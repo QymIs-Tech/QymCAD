@@ -16,6 +16,7 @@ What the program says to the person before it becomes words. A module never form
 - `Arg::count` - the one conversion of a count into an argument, held at `i64::MAX`
 - `Arg::place` - a place of a list as a person counts it, from 1: the one conversion of an index into an argument
 - `Arg::path` - a path of the person's system as the system writes it: the one conversion of a file or folder into an argument
+- `Arg::Clock` - a length of time, shown as a clock reads it
 - `Arg::length`, `Arg::length_digits`, `LengthArg`, `UnitWritten` - a length in millimetres, shown with its unit after it or as digits alone
 - `Arg::names` - a list of display names (`Arg::List`), joined by the catalogue's own form of a list
 - `Arg`, `Measure`, `Precision` - every other argument: a person's own text shown as typed (`Arg::Text`), an angle, a plain number and the digits it shows

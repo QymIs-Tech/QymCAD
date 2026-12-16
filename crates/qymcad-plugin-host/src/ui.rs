@@ -131,7 +131,7 @@ impl PluginState {
         }
         let mut icons = vec![&tool.head.icon];
         icons.extend(tool.modes.iter().flat_map(|mode| mode.choices.iter().filter_map(|choice| choice.icon.as_ref())));
-        icons.extend(tool.presses.iter().filter_map(|press| press.icon.as_ref()));
+        icons.extend(tool.presses.iter().filter_map(|press| press.face.icon()));
         if let Some(refused) = self.missing_file(&icons, &[&tool.head.help]) {
             return refused;
         }

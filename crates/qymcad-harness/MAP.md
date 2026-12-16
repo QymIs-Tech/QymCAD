@@ -739,6 +739,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn manual_step(driver: &mut Driver, words: &str) -> Result<(), DriverError>` - A MANUAL STEP PUT AFTER THE LAST ROW OF THE PLAN: its tool taken, `words` typed, Enter.
 - `pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String` - THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
 - `pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str) -> Result<(), DriverError>` - THE NUMBER OF A TOOL TYPED ON ITS CARD in the panel "Tools", its card unfolded first where it is folded, Enter.
+- `pub fn laid_volume(driver: &mut Driver, tag: &str) -> Result<f64, DriverError>` - The volume of what the view shows laid by the Machining under `tag`, mm^3: what a person sees of the stock of a simulation, of its cutter, or of the copies.
 
 ## `qymcad_harness::fixture`
 
@@ -1111,6 +1112,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
 - `const BY_HAND: &str` - The words of the manual step of the chain.
 - `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.
+- `fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP PLAYED WITHOUT A MACHINE: "Simulate" taken, the stock whole, "To end" pressed - less of it is left - and Esc gives the copies back.
 - `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation, the first with the tool under the number typed and the feed typed.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).

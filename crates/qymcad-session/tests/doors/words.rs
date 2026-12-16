@@ -25,7 +25,7 @@ fn told_since(bench: &Bench, seen: u64) -> Vec<String> {
             let args = phrase.args.iter().map(|arg| match &arg.value {
                 Arg::Text(text) => format!("{}={text}", arg.name),
                 Arg::Phrase(inner) => format!("{}=<{:?}>", arg.name, inner.key),
-                Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::List(_) => {
+                Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Clock(_) | Arg::List(_) => {
                     format!("{}={:?}", arg.name, arg.value)
                 }
             });

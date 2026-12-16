@@ -1,0 +1,16 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / simulate">
+<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<g id="Stock">
+<path d="M6 15L14 19V25L6 21V15Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M14 19L22 15V21L14 25V19Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M6 15L14 11L22 15L14 19L6 15Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+</g>
+<g id="Cutter">
+<path d="M14 2V15" stroke="var(--icon-stroke, #000000FF)" stroke-width="4"/>
+<path d="M14 2.5V14.5" stroke="var(--icon-accent, #18F2F2FF)" stroke-width="2"/>
+</g>
+<path id="Play" d="M22 3L30 8L22 13V3Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+</g>
+</svg>

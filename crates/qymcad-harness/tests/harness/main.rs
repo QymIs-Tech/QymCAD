@@ -45,6 +45,7 @@ mod machining_rates;
 mod machining_rows;
 mod machining_setup;
 mod machining_shelf;
+mod machining_simulate;
 mod machining_tools;
 mod menu_items;
 mod menus;
@@ -405,8 +406,8 @@ pub(crate) fn put_resource(home: &CheckHome, file: &ResourceFile<'_>) {
     std::fs::write(folder.join(file.name), file.text).expect("the resource put in");
 }
 
-/// THE SHARE OF THE PIXELS the picture got differs from the one wanted in; all of them where their sizes differ: the one
-/// comparison of two pictures the checks make.
+/// THE SHARE OF THE PIXELS the picture got differs from the one wanted in; all of them where their sizes differ: the
+/// one comparison of two pictures the checks make.
 pub(crate) fn pictures_apart(pair: qymcad_harness::Against<&qymcad_raster::Picture>) -> f64 {
     let qymcad_harness::Against { want, got } = pair;
     if want.size() != got.size() {
@@ -464,10 +465,10 @@ pub(crate) fn framed(driver: &Driver, field: egui::Rect) -> bool {
     driver.harness().seen().shapes.iter().any(|clipped| found(&clipped.shape, field))
 }
 
-/// HOW THE NAME `name` TYPED IN A NAME ROW STANDS REFUSED, read off the screen: the name row found by the name it shows,
-/// the value standing in its row left of it, the words of the refusal - holding the name and more - on a line under
-/// the row, within 80 points, starting where the value's box does (within 12, the glyph of their tone first). `None`
-/// when it stands so - the name framed, the value not, the words under the row; else what is not so.
+/// HOW THE NAME `name` TYPED IN A NAME ROW STANDS REFUSED, read off the screen: the name row found by the name it
+/// shows, the value standing in its row left of it, the words of the refusal - holding the name and more - on a line
+/// under the row, within 80 points, starting where the value's box does (within 12, the glyph of their tone first).
+/// `None` when it stands so - the name framed, the value not, the words under the row; else what is not so.
 pub(crate) fn name_row_lacks(driver: &mut Driver, name: &str) -> Option<String> {
     let inputs = driver.harness().seen().nodes.clone();
     let row = inputs.iter().find(|node| node.value.as_deref() == Some(name)).and_then(|node| node.bounds);

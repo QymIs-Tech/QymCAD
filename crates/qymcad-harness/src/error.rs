@@ -163,6 +163,13 @@ pub enum DriverError {
         /// The operations.
         operations: usize,
     },
+    /// A simulation played to its end cuts nothing of the stock it began with.
+    NothingCut {
+        /// The volume of the stock at the start, mm^3.
+        whole: f64,
+        /// What is left of it at the end, mm^3.
+        left: f64,
+    },
     /// The setup holds no copy of the machine chosen on its bar.
     MachineNotKept {
         /// The kit it holds, as written for the report.
@@ -246,6 +253,9 @@ impl fmt::Display for DriverError {
             }
             DriverError::ProgramsWritten { files, operations } => {
                 write!(f, "{files} programs written of {operations} operations")
+            }
+            DriverError::NothingCut { whole, left } => {
+                write!(f, "a simulation leaves {left} mm^3 of a stock of {whole} mm^3")
             }
             DriverError::MachineNotKept { kit } => write!(f, "the setup keeps no copy of the machine chosen: {kit}"),
             DriverError::SectionHolds { code, sides, records } => {

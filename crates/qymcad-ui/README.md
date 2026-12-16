@@ -47,7 +47,8 @@ of a list by dragging (`RowCarry`).
 - `icon_page`, `IconPageView`, `IconPageState`, `IconPageAsk` - the page of the icon themes
 - `FolderAsk`, `FolderTool`, `FolderNote`, `PackageAsk` - what a theme's author asked of a folder theme, and what the cleaning or the packing came to
 - `names_under`, `names_matching`, `NamedRow`, `Listed` - the names under a field that hold what is typed, found as the tree finds a name (a made one by its English words too), the first rows drawn and the rest counted, the row pressed: the field of words of a tool and the field that brings a component into the context
-- `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel
+- `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel,
+  and the line of a value the tool plays (`Derived::track`), where a press beside a mark takes the mark
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
 - `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
 - `shape_spot` - what a box by a drawn shape stands by: a handle of the tool, the caption of a dimension laid over the view

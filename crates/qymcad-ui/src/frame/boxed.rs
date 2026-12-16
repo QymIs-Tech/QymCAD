@@ -257,7 +257,9 @@ fn main_box(
     // on after Enter ends in "Close (Esc)" alone, as the released box of a section standing on.
     // A box of the bar alone, no value in it, ends as the bar it stands for: a tool ended by its own clicks or by Esc
     // shows no Apply it never had.
-    let box_ends = match (main.view.held_as, in_box.is_empty()) {
+    // A tool that makes nothing (a simulation, whose box holds its time) has nothing to apply: its box ends as its bar.
+    let nothing_made = main.view.spec.product == qymcad_tool::ProductKind::Nothing;
+    let box_ends = match (main.view.held_as, in_box.is_empty() || nothing_made) {
         (qymcad_tool::HeldAs::InHand, true) | (qymcad_tool::HeldAs::LeftOn, _) => main.view.ends(),
         (qymcad_tool::HeldAs::InHand, false) => Ends::ApplyCancel,
     };

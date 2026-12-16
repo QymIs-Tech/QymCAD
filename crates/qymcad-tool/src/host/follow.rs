@@ -6,6 +6,10 @@
 use super::{FrameTick, HeldTool, HostEffect, HostView, ToolHost, refresh};
 use crate::{Animates, Follow, Gesture, Moved, Pick};
 
+/// The longest time one frame moves what is played: ten frames a second, about the slowest a movement is still seen as
+/// one. A frame that stalled longer (a rebuild, a window dragged) moves it no further, so nothing leaps.
+const LONGEST_FRAME: std::time::Duration = std::time::Duration::from_millis(100);
+
 /// The pointer followed: the ghost kept to draw; a state the pointer moved the tool to put in, the stage worked out
 /// again. A state equal to the one held changes nothing, so a pointer resting asks no preview.
 pub(super) fn followed(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>) -> Vec<HostEffect> {
@@ -45,9 +49,9 @@ pub(super) fn frame(host: &mut ToolHost, tick: FrameTick, view: &HostView<'_>) -
     followed(host, &pick, view)
 }
 
-/// The pick a frame gives the tool in hand, marked with the time since the frame before; `None` for a tool that does
-/// not animate.
+/// The pick a frame gives the tool in hand, marked with the time since the frame before, at most [`LONGEST_FRAME`];
+/// `None` for a tool that does not animate.
 pub(super) fn frame_pick(held: &HeldTool, tick: FrameTick) -> Option<Pick> {
     (held.derived.animates == Animates::EveryFrame)
-        .then_some(Pick { gesture: Gesture::Frame { since: tick.since }, ..tick.pointer })
+        .then_some(Pick { gesture: Gesture::Frame { since: tick.since.min(LONGEST_FRAME) }, ..tick.pointer })
 }

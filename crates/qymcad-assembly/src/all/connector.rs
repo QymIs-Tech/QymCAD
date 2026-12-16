@@ -562,7 +562,7 @@ pub(crate) fn roll_press(key: &PressKey, shown: Shown) -> PressSpec {
     PressSpec {
         key: key.clone(),
         word: builtin(key!("j-roll-90")),
-        icon: Some(qymcad_tool::IconRef::Glyph(qymcad_tool::ItemGlyph::Turn)),
+        face: qymcad_tool::PressFace::IconWords(qymcad_tool::IconRef::Glyph(qymcad_tool::ItemGlyph::Turn)),
         shown,
         hint: Some(builtin(key!("j-roll-hint"))),
     }

@@ -279,7 +279,7 @@ THE TABLES THE HELP IS WRITTEN FROM: the keys the program answers, area by area,
 
 ## `qymcad::laid`
 
-What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
+What the workbench worked in, or the tool in hand in its place, lays in the view, made ready for the scene once a
 
 - `pub(crate) struct LaidNow` - What is laid in the view this frame.
 - `impl LaidNow`
@@ -289,7 +289,8 @@ What the workbench worked in lays in the view, made ready for the scene once a f
 - `pub(crate) fn document_replaced(world: &mut World)` - A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is framed on what the add-on lays of it, once drawn.
 - `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
 - `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for the first copy, so the first part brought in stands framed on its table.
-- `pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow` - THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names, drawn by the session; a shape the kernel refused is left out.
+- `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
+- `pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too.
 
 ## `qymcad`

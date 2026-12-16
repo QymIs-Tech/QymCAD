@@ -6,11 +6,11 @@
 use qymcad_cam::{PartCopyId, copy_name};
 use qymcad_doc::LaidRef;
 use qymcad_math::{Length, Relative};
-use qymcad_post::Table;
-use qymcad_scene::{LaidLook, LaidPlate, PlateReach};
+use qymcad_post::{Machine, Table};
+use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateUnder};
 use qymcad_tool::{BenchLaid, BenchView, LaidShape, SectionCode};
 
-use crate::kit::{KitAt, kit_of};
+use crate::kit::{KitAt, machine_of};
 use crate::section::held_in;
 
 /// The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
@@ -55,22 +55,25 @@ pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
     }
     // the table of the machine of the last setup made, as the copy it keeps says it; else a plate around the parts
     let machine = section.setups().last().and_then(|entry| {
-        // a setup of no machine has no table to read: its controller is not read for it
-        entry.setup.kit.machine()?;
-        let at = KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves };
-        kit_of(&entry.setup.kit, at).ok()?.machine
+        machine_of(&entry.setup.kit, KitAt { setup: entry.id, sides: Some(sides), shelves: view.shelves })
     });
-    let plate = match machine.map(|machine| machine.table()) {
+    BenchLaid { shapes, plate: Some(table_under(machine.as_ref())) }
+}
+
+/// THE TABLE UNDER WHAT IS LAID: that of `machine` when its profile says its size, else a plate around the bodies.
+pub(crate) fn table_under(machine: Option<&Machine>) -> LaidPlate {
+    match machine.map(Machine::table) {
         Some(Table::Plate(size)) => LaidPlate {
             item: LaidRef::new(TABLE, 0),
             reach: PlateReach::Fixed { width: size.width(), depth: size.depth() },
             thickness: size.thickness(),
+            under: PlateUnder::Bodies,
         },
         Some(Table::AroundParts) | None => LaidPlate {
             item: LaidRef::new(TABLE, 0),
             reach: PlateReach::AroundBodies { margin: Relative::of(TABLE_MARGIN) },
             thickness: Length::mm(TABLE_DEPTH),
+            under: PlateUnder::Bodies,
         },
-    };
-    BenchLaid { shapes, plate: Some(plate) }
+    }
 }

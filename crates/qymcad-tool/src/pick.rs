@@ -81,14 +81,14 @@ pub enum Gesture {
     /// A frame of the view drawn while the tool animates ([`crate::Animates::EveryFrame`]), the pointer where it
     /// stands, this long after the frame before.
     Frame {
-        /// The time since the frame before.
+        /// The time since the frame before, a tenth of a second at most.
         since: Duration,
     },
 }
 
 /// The distance, mm, within which two places of a pick are one place: 8 points of the screen at the zoom of the pick,
-/// at most [`tol::ONE_PLACE_MOST`] and at least the weld of a sketch's points ([`tol::WELD`]); and the zoom itself, for a
-/// tool that names a thing by how far from it the pointer stands on the screen (the zone of a corner).
+/// at most [`tol::ONE_PLACE_MOST`] and at least the weld of a sketch's points ([`tol::WELD`]); and the zoom itself, for
+/// a tool that names a thing by how far from it the pointer stands on the screen (the zone of a corner).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrabReach {
     reach: f64,

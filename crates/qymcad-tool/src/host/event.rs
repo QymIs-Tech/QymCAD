@@ -45,6 +45,9 @@ pub enum ToolEvent {
     /// A frame of the view drawn while the tool animates ([`crate::Animates::EveryFrame`]); a tool that does not
     /// animate takes nothing from it.
     Frame(FrameTick),
+    /// The place of a track dragged or pressed ([`crate::Derived::track`]): the number goes into its field, as one
+    /// dragged by a handle does, and the keyboard stays where it is.
+    Tracked(Tracked),
     /// Text typed into a field.
     Typed(FieldTyped),
     /// Text typed into the field of one value of a slot ([`crate::FieldValue::PerItem`]).
@@ -119,6 +122,7 @@ impl ToolEvent {
     pub fn is_of_bar_or_box(&self) -> bool {
         match self {
             ToolEvent::Typed(_)
+            | ToolEvent::Tracked(_)
             | ToolEvent::TypedAt(_)
             | ToolEvent::Focused(_)
             | ToolEvent::LeftField(_)
@@ -178,6 +182,15 @@ pub struct DescribedFill {
     pub items: Vec<qymcad_select::Picked>,
     /// The description they were found by, kept with them in the slot.
     pub query: Option<qymcad_doc::TopoQuery>,
+}
+
+/// A place on the track of a tool.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tracked {
+    /// The field of the track.
+    pub field: FieldKey,
+    /// The number there.
+    pub at: f64,
 }
 
 /// Text typed into a field.

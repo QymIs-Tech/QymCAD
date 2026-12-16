@@ -279,6 +279,8 @@ icons! {
     MachiningEngrave = "machining/engrave";
     /// Machining: a step done by hand between the operations, a hand over the table of the machine.
     MachiningManual = "machining/manual_step";
+    /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.
+    MachiningSimulate = "machining/simulate";
 }
 
 impl IconId {

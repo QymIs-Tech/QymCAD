@@ -546,6 +546,10 @@ pub struct Derived {
     /// ([`qymcad_scene::Carried`]): the body or the sketch its gizmo drags, moved as the hand moves with no rebuild
     /// until Enter. Empty for a tool that drags nothing.
     pub carried: Vec<qymcad_scene::Carried>,
+    /// The bodies the tool lays in place of those of the workbench.
+    pub lays: Option<crate::ToolLaid>,
+    /// The track of one of its fields, drawn on the bar.
+    pub track: Option<crate::Track>,
 }
 
 /// The words an option of the bar shows for this take, and what it says under the pointer.

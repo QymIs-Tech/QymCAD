@@ -485,6 +485,13 @@ pub fn glyph_of(glyph: ItemGlyph) -> &'static str {
         ItemGlyph::Turn => ph::ARROW_CLOCKWISE,
         ItemGlyph::Aim => ph::CROSSHAIR,
         ItemGlyph::Play => ph::PLAY,
+        ItemGlyph::Pause => ph::PAUSE,
+        ItemGlyph::ToStart => ph::ARROW_LINE_LEFT,
+        ItemGlyph::ToEnd => ph::ARROW_LINE_RIGHT,
+        ItemGlyph::StepBack => ph::SKIP_BACK,
+        ItemGlyph::StepOn => ph::SKIP_FORWARD,
+        ItemGlyph::Back => ph::REWIND,
+        ItemGlyph::On => ph::FAST_FORWARD,
         ItemGlyph::Write => ph::FILE_ARROW_DOWN,
     }
 }

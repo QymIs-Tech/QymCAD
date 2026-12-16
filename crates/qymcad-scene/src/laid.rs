@@ -1,6 +1,7 @@
-//! What a workbench lays in the view beside the bodies of the CAD: the copy of a part a machining keeps, the table it
-//! stands on. The one job owned here: a laid body made a scene item as a body of the CAD is - placed, cut by the
-//! section, picked whole, lit by the selection - its look taken from the palette, never a colour of the code.
+//! What a workbench, or its tool in hand, lays in the view beside the bodies of the CAD: the copy of a part a machining
+//! keeps, what is left of a stock as it is cut and the cutter over it, the table under them. The one job owned here: a
+//! laid body made a scene item as a body of the CAD is - placed, cut by the section, picked whole, lit by the selection
+//! - its look taken from the palette, never a colour of the code.
 
 use std::sync::Arc;
 
@@ -44,6 +45,17 @@ pub struct LaidPlate {
     pub reach: PlateReach,
     /// How deep it is.
     pub thickness: Length,
+    /// What it stands under.
+    pub under: PlateUnder,
+}
+
+/// What a plate stands under.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PlateUnder {
+    /// The bodies laid, as they stand.
+    Bodies,
+    /// This box of the world: a stock that is cut keeps its table, whatever is left of it.
+    Box(Span3),
 }
 
 /// How far a plate reaches in its plane.
@@ -80,6 +92,15 @@ impl LaidPlate {
             }
         }
         self.thickness.mm.to_bits().hash(hasher);
+        match self.under {
+            PlateUnder::Bodies => 0_u8.hash(hasher),
+            PlateUnder::Box(span) => {
+                1_u8.hash(hasher);
+                for at in [span.min, span.max] {
+                    [at.x.to_bits(), at.y.to_bits(), at.z.to_bits()].hash(hasher);
+                }
+            }
+        }
     }
 
     /// THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: its top at the bottom of `over`, `thickness`
@@ -116,14 +137,17 @@ pub(crate) struct PlateMemo {
     lines: Arc<[EdgeLine]>,
 }
 
-/// THE PLATE `plate` UNDER THE BODIES LAID among `items`, made a laid body; from `memo` while the box is the same.
-/// `None` while nothing is laid, or for a box no mesh holds.
+/// THE PLATE `plate` UNDER THE BODIES LAID among `items`, or under the box it names, made a laid body; from `memo`
+/// while the box is the same. `None` while nothing is laid, or for a box no mesh holds.
 pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody> {
-    let over = items
-        .iter()
-        .filter(|item| matches!(item.item(), ItemRef::Laid(_)))
-        .filter_map(SceneItem::full_bounds)
-        .reduce(Span3::union)?;
+    let over = match plate.under {
+        PlateUnder::Box(span) => span,
+        PlateUnder::Bodies => items
+            .iter()
+            .filter(|item| matches!(item.item(), ItemRef::Laid(_)))
+            .filter_map(SceneItem::full_bounds)
+            .reduce(Span3::union)?,
+    };
     let span = plate.span_under(over);
     if memo.as_ref().is_none_or(|held| held.span != span) {
         let mesh = qymcad_mesh::Mesh::cuboid(span).ok()?;
@@ -150,6 +174,10 @@ pub enum LaidLook {
     },
     /// The table of a machine: [`Role::MachineTable`].
     Table,
+    /// What is left of a stock as it is cut: [`Role::MachineStock`].
+    Stock,
+    /// The cutter over it: [`Role::MachineCutter`].
+    Cutter,
 }
 
 impl LaidLook {
@@ -159,7 +187,7 @@ impl LaidLook {
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table => false,
+            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter => false,
         }
     }
 }
@@ -194,6 +222,8 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
     let tint = match laid.look {
         LaidLook::Part { of } => lifted(rules.view.colours().of_part(of, rules.view.components()), input.palette),
         LaidLook::Table => input.palette.colour(Role::MachineTable),
+        LaidLook::Stock => input.palette.colour(Role::MachineStock),
+        LaidLook::Cutter => input.palette.colour(Role::MachineCutter),
     };
     let wanted = asked(input.tool_looks, &|asked| asked == item);
     Some(SceneItem {

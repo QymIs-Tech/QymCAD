@@ -8,7 +8,7 @@ use qymcad_tool::{FieldEntry, FieldInput, FieldOrigin};
 use qymcad_value::Quantity;
 
 /// Every quantity a field can be shown in.
-const QUANTITIES: [Quantity; 9] = [
+const QUANTITIES: [Quantity; 10] = [
     Quantity::Length,
     Quantity::Angle,
     Quantity::Count,
@@ -17,6 +17,7 @@ const QUANTITIES: [Quantity; 9] = [
     Quantity::Scale,
     Quantity::Feed,
     Quantity::Turns,
+    Quantity::Time,
     Quantity::Plain,
 ];
 
@@ -45,10 +46,10 @@ fn alike(pair: &Held) -> bool {
 }
 
 proptest! {
-    /// A NUMBER WRITTEN INTO A FIELD OF ANY QUANTITY AND TYPED BACK IS WRITTEN THE SAME AGAIN: the field writes a number
-    /// in the unit it is shown in, to the digits it shows (the share 0.37 is written `37`, a length -428862.52086 is
-    /// written `-428862.5209`), and the text typed back holds the number those digits say, which the field writes as
-    /// the same text; the field holds the number written itself.
+    /// A NUMBER WRITTEN INTO A FIELD OF ANY QUANTITY AND TYPED BACK IS WRITTEN THE SAME AGAIN: the field writes a
+    /// number in the unit it is shown in, to the digits it shows (the share 0.37 is written `37`, a length
+    /// -428862.52086 is written `-428862.5209`), and the text typed back holds the number those digits say, which the
+    /// field writes as the same text; the field holds the number written itself.
     #[test]
     fn a_number_written_into_a_field_and_typed_back_is_written_the_same_again(
         at in 0usize..QUANTITIES.len(),

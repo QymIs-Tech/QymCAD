@@ -17,8 +17,8 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, choose_setup, machining_on, machining_section,
-    manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
+    RowCarried, RunEnds, RunOn, bring_in_at, carry_plan_row, choose_setup, laid_volume, machining_on,
+    machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
 };
 use crate::person::RowButton;
 
@@ -76,6 +76,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "a manual step typed, standing last in the plan", typed);
     let led = carry_the_step_first(driver);
     watch.step(driver, "the manual step dragged above the first operation, which keeps its name", led);
+    let played = play_the_setup(driver);
+    watch.step(driver, "the setup simulated to its end: less of the stock is left, the document untouched", played);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
@@ -287,6 +289,20 @@ fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let leads = lead.is_some_and(|step| step.words.as_str() == BY_HAND);
     let words = if leads { first } else { BY_HAND.to_owned() };
     if leads && driver.widget(&words).is_some() { Ok(StepKind::Edit) } else { Err(DriverError::NoSuchWords { words }) }
+}
+
+/// THE SETUP PLAYED WITHOUT A MACHINE: "Simulate" taken, the stock whole, "To end" pressed - less of it is left - and
+/// Esc gives the copies back.
+fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate"))?;
+    driver.settle()?;
+    let whole = laid_volume(driver, "machining-stock")?;
+    driver.press_words(&driver.say(key!("cam-sim-to-end")))?;
+    driver.settle()?;
+    let left = laid_volume(driver, "machining-stock")?;
+    driver.escape()?;
+    driver.settle()?;
+    if left > 0.0 && left < whole { Ok(StepKind::Look) } else { Err(DriverError::NothingCut { whole, left }) }
 }
 
 /// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation, the

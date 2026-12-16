@@ -97,7 +97,9 @@ impl FrameHost<Ask> for Program {
         }
         super::tool::watch_rebuilds(&mut self.world);
         let held = super::tool::held_records(&self.hand.tools);
-        self.world.laid = crate::laid::laid_now(&self.world, &held);
+        let in_hand = self.hand.tools.held();
+        let lays = in_hand.as_ref().and_then(|tool| tool.derived.lays.as_ref());
+        self.world.laid = crate::laid::laid_now(&self.world, crate::laid::InHand { held: &held, lays });
         crate::laid::let_go_unlaid(&mut self.world);
         if self.world.laid.drawing() {
             ctx.request_repaint();
@@ -376,7 +378,8 @@ impl Program {
         }
     }
 
-    /// THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the shell.
+    /// THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the
+    /// shell.
     fn open_session_dialogs(&mut self) {
         let wanted: Vec<&'static str> = self
             .world

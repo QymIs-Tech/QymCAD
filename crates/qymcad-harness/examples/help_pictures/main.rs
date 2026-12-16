@@ -34,7 +34,7 @@ mod window;
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
     contour_in_hand, contour_made, engrave_in_hand, holes_found, manual_step_in_hand, part_searched_to_bring_in,
-    pocket_in_hand, setup_in_hand,
+    pocket_in_hand, setup_in_hand, setup_simulated,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -183,6 +183,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-contour", take: Take::Window(contour_in_hand) },
     Shot { picture: "machining-program", take: Take::Window(contour_made) },
     Shot { picture: "machining-manual-step", take: Take::Window(manual_step_in_hand) },
+    Shot { picture: "machining-simulate", take: Take::Window(setup_simulated) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
     Shot { picture: "machining-drill", take: Take::Window(holes_found) },
     Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },
@@ -427,9 +428,9 @@ fn contract_of(driver: &mut Driver, tool: &ToolOf) -> Result<ToolContract, Strin
     ))
 }
 
-/// The tool applied on its contract's fixture and picks at each value of `growth`, the largest first: the view fitted on
-/// it and held for the rest, so the frames show the part grow rather than three pictures of one size; each frame undone
-/// before the next.
+/// The tool applied on its contract's fixture and picks at each value of `growth`, the largest first: the view fitted
+/// on it and held for the rest, so the frames show the part grow rather than three pictures of one size; each frame
+/// undone before the next.
 fn grown(driver: &mut Driver, growth: &Growth, frames: &Path) -> Result<usize, String> {
     let contract = contract_of(driver, &growth.tool)?;
     Fixture::build_named(&contract.fixture, driver).map_err(said)?;

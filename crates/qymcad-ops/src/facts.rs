@@ -147,8 +147,8 @@ pub trait DerivedFacts {
     /// resolve to one edge of the body.
     fn edge_facts(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeFacts>;
 
-    /// The edges on the face `face` of a body as it was last built: those the kernel lists with the face on one of their
-    /// sides now, whatever faces their names were made between. Empty for a body not built.
+    /// The edges on the face `face` of a body as it was last built: those the kernel lists with the face on one of
+    /// their sides now, whatever faces their names were made between. Empty for a body not built.
     fn edges_on_face(&self, body: BodyRef, face: NameId) -> Vec<NameId>;
 
     /// A vertex of a body as it was last built, in world space: the point the reference finds. `None` when the
@@ -193,9 +193,9 @@ pub trait DerivedFacts {
     /// nothing: [`ShapeDrawn::Unfinished`].
     fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> ShapeDrawn;
 
-    /// THE VALUE AN ADD-ON DERIVES under `ask.key` (the path of an operation laid for the view): what landed, or
-    /// [`DerivedAnswer::Waiting`] while a job of the next tick computes it once - a frame never computes it. The facts a
-    /// check of an operation reads derive nothing: [`DerivedAnswer::Unfinished`].
+    /// THE VALUE AN ADD-ON DERIVES under `ask.key` (the path of an operation laid for the view, the run of a setup):
+    /// what landed, or [`DerivedAnswer::Waiting`] while a job of the next tick computes it once - a frame never
+    /// computes it. The facts a check of an operation reads derive nothing: [`DerivedAnswer::Unfinished`].
     fn derived(&self, ask: &DeriveAsk<'_>) -> DerivedAnswer;
 
     /// How many freedoms the whole stack of joints, mates and relations leaves a component where the last solve put
@@ -375,6 +375,17 @@ pub struct DeriveAsk<'a> {
     pub key: u128,
     /// What computes the value, made only when the key is new: a frame that finds it landed makes nothing.
     pub make: &'a dyn Fn() -> std::sync::Arc<dyn Derive>,
+    /// How long it is kept.
+    pub keeps: Keeps,
+}
+
+/// How long a derived value is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keeps {
+    /// For the life of the open document: a small value many are asked of, as the path of an operation.
+    Document,
+    /// Until another value of this name is asked: a big one shown alone, as the run of a whole setup.
+    Last(&'static str),
 }
 
 /// What the seat of derived values answers of one key ([`DerivedFacts::derived`]).

@@ -65,7 +65,7 @@ pub use input::{
     BasePlaneRule, CadBodies, Carried, DocCurves, Editing, HandShown, HelperOutlines, ItemLook, LookAsk, Neighbours,
     NoCurves, Outlines, SceneInput, SectionPlane, ShowRules, SketchBodies, SketchCurves, UsedSketches, clash_looks,
 };
-pub use laid::{LaidBody, LaidLook, LaidPlate, PlateReach};
+pub use laid::{LaidBody, LaidLook, LaidPlate, PlateReach, PlateUnder};
 pub use look::{FaceColours, Fill, Look, LookRow, Paint, Pass};
 pub use scene::{BoundsOf, EdgeSource, Scene, SceneDatum, SceneItem, part_scene, scene_bounds, scene_of};
 pub use section::{CapMesh, section_caps};

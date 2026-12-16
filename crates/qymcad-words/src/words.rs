@@ -7,7 +7,7 @@ use qymcad_phrase::{
     Arg, DisplayName, Key, LanguageChoice, LanguageCode, LengthArg, MAX_PHRASE_DEPTH, MessageKey, Phrase, UnitWritten,
     key,
 };
-use qymcad_value::{NumberStyle, Quantity, format_value, plain_digits};
+use qymcad_value::{NumberStyle, Quantity, clock_digits, format_value, plain_digits};
 
 use crate::keys::{key_label, keys_in_text};
 use crate::search::find;
@@ -125,8 +125,8 @@ impl Words {
         format_value(&self.numbers, quantity, value).map_or_else(|| value.to_string(), |shown| shown.digits)
     }
 
-    /// The sides of a box as one size: the digits of every side joined by ` x `, the unit once after them (`40 x 30 x 10
-    /// mm`), as a card and the import screen write a size.
+    /// The sides of a box as one size: the digits of every side joined by ` x `, the unit once after them (`40 x 30 x
+    /// 10 mm`), as a card and the import screen write a size.
     #[must_use]
     pub fn sides(&self, sides: &[f64]) -> String {
         let joined: Vec<String> = sides.iter().map(|side| self.digits(Quantity::Length, *side)).collect();
@@ -197,6 +197,7 @@ impl Words {
                 other @ (Arg::Length(_)
                 | Arg::Angle(_)
                 | Arg::Number(_)
+                | Arg::Clock(_)
                 | Arg::Text(_)
                 | Arg::Phrase(_)
                 | Arg::List(_)) => FluentValue::from(self.said_arg(other, how, depth + 1)?),
@@ -224,6 +225,7 @@ impl Words {
             Arg::Angle(degrees) => Some(self.digits(Quantity::Angle, *degrees)),
             Arg::Number(measure) if measure.value.is_finite() => Some(plain_digits(measure.value, measure.precision)),
             Arg::Number(measure) => Some(measure.value.to_string()),
+            Arg::Clock(time) => Some(clock_digits(*time)),
             Arg::Text(text) => Some(text.clone()),
             Arg::Phrase(inner) => self.render(inner, how, depth),
             Arg::List(items) => self.list(items, how, depth),

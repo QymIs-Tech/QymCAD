@@ -299,3 +299,17 @@ pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str
     driver.enter()?;
     driver.settle()
 }
+
+/// The volume of what the view shows laid by the Machining under `tag`, mm^3: what a person sees of the stock of a
+/// simulation, of its cutter, or of the copies.
+///
+/// # Errors
+/// The view is not laid yet.
+pub fn laid_volume(driver: &mut Driver, tag: &str) -> Result<f64, DriverError> {
+    let view = driver.view()?;
+    let laid = |item: &qymcad_scene::SceneItem| match item.item() {
+        qymcad_doc::ItemRef::Laid(laid) => laid.kind() == qymcad_doc::LaidKind::of(tag),
+        qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) => false,
+    };
+    Ok(view.scene.items().iter().filter(|item| laid(item)).map(|item| item.built().mesh().volume()).sum())
+}

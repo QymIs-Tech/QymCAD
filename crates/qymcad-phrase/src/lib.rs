@@ -15,6 +15,7 @@ mod language;
 mod shown;
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -116,6 +117,8 @@ pub enum Arg {
     Angle(f64),
     /// A plain number with no unit.
     Number(Measure),
+    /// A time of the clock, shown as minutes and seconds, the hours before them past the first (`1:23`, `1:02:05`).
+    Clock(Duration),
     /// A person's own text (a name, a file name): shown exactly as typed, never looked up.
     Text(String),
     /// A nested phrase (the name of an operation inside a message). Depth is bounded by [`MAX_PHRASE_DEPTH`].
@@ -178,7 +181,7 @@ impl Arg {
         match self {
             Arg::Phrase(inner) => inner.depth(),
             Arg::List(items) => items.iter().map(Arg::depth).max().unwrap_or(0),
-            Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Text(_) => 0,
+            Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Clock(_) | Arg::Text(_) => 0,
         }
     }
 }

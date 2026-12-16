@@ -546,6 +546,7 @@ fn caption(kind: &ConstraintKind, value: Option<f64>, mode: DimMode, lead: &[Str
         | Quantity::Scale
         | Quantity::Feed
         | Quantity::Turns
+        | Quantity::Time
         | Quantity::Plain => Arg::length_digits(shown),
     };
     let mut value = Phrase::new(said).with("value", number);

@@ -609,7 +609,7 @@ fn turn_presses(keys: &Keys) -> [PressSpec; 2] {
     [&keys.swap, &keys.flip].map(|turned| PressSpec {
         key: turned.press.clone(),
         word: builtin(turned.word),
-        icon: Some(qymcad_tool::IconRef::Glyph(turned.glyph)),
+        face: qymcad_tool::PressFace::IconWords(qymcad_tool::IconRef::Glyph(turned.glyph)),
         shown: Shown::When(begun(keys)),
         hint: Some(builtin(turned.hint)),
     })
@@ -626,7 +626,7 @@ fn hold_presses(keys: &Keys) -> Vec<PressSpec> {
     let press = |key: &PressKey, word: Key, when: Condition| PressSpec {
         key: key.clone(),
         word: builtin(word),
-        icon: None,
+        face: qymcad_tool::PressFace::Words,
         shown: Shown::When(Condition::All(vec![begun(keys), when])),
         hint: Some(builtin(key!("j-as-built-hint"))),
     };
@@ -639,9 +639,9 @@ fn hold_presses(keys: &Keys) -> Vec<PressSpec> {
 }
 
 /// The buttons of the play: each play of a slot, shown on a joint edited - a new one from its second click, which makes
-/// it, as well as one reopened - of a kind its words fit, while nothing plays, as the released foot of a joint offered it beside "Hold as
-/// it stands"; a freedom with no range says so at the press. The stop, shown while one plays. Reported behaviour: a new
-/// joint offered no run until it was applied and reopened.
+/// it, as well as one reopened - of a kind its words fit, while nothing plays, as the released foot of a joint offered
+/// it beside "Hold as it stands"; a freedom with no range says so at the press. The stop, shown while one plays.
+/// Reported behaviour: a new joint offered no run until it was applied and reopened.
 fn play_presses(keys: &Keys) -> Result<Vec<PressSpec>, KitFault> {
     let mut presses = Vec::new();
     for play in &keys.plays {
@@ -650,7 +650,7 @@ fn play_presses(keys: &Keys) -> Result<Vec<PressSpec>, KitFault> {
         presses.push(PressSpec {
             key: play.press.clone(),
             word: builtin(play.moves.word()),
-            icon: Some(qymcad_tool::IconRef::Glyph(ItemGlyph::Play)),
+            face: qymcad_tool::PressFace::IconWords(qymcad_tool::IconRef::Glyph(ItemGlyph::Play)),
             shown: Shown::When(Condition::All(vec![editing(), kinds, still])),
             hint: Some(builtin(key!("j-anim-hint"))),
         });
@@ -658,7 +658,7 @@ fn play_presses(keys: &Keys) -> Result<Vec<PressSpec>, KitFault> {
     presses.push(PressSpec {
         key: keys.stop.clone(),
         word: builtin(key!("j-anim-stop")),
-        icon: None,
+        face: qymcad_tool::PressFace::Words,
         shown: Shown::When(when_fact(&keys.playing)),
         hint: None,
     });
@@ -702,7 +702,7 @@ struct PartSection<'k> {
 pub(super) fn layout(keys: &Keys) -> BoxLayout {
     let switch = |key: &SwitchKey| BoxOption::Switch(key.clone());
     let mut top: Vec<BoxRow> = keys.slots.iter().map(|one| BoxRow::of(&one.drive).option(switch(&one.lock))).collect();
-    top.push(BoxRow { caption: None, cells: Vec::new() }.option(switch(&keys.global)));
+    top.push(BoxRow::bare().option(switch(&keys.global)));
     let mut sections = vec![BoxSection::plain(top)];
     let parts = [
         PartSection { end: &keys.end_a, tag: key!("j-tag-a"), slot: &keys.first },
@@ -731,7 +731,7 @@ pub(super) fn layout(keys: &Keys) -> BoxLayout {
         .iter()
         .map(|one| {
             // captioned by what the slot is for the kind on its switch of the lower limit ([`super::Joint::derive`])
-            let mut row = BoxRow { caption: None, cells: Vec::new() }.option(switch(&one.min_on));
+            let mut row = BoxRow::bare().option(switch(&one.min_on));
             row.cells.push(field(&one.min));
             row = row.option(switch(&one.max_on));
             row.cells.push(field(&one.max));

@@ -5,7 +5,7 @@
 use proptest::prelude::*;
 use qymcad_doc::LaidRef;
 use qymcad_math::{Length, Point3, Relative, Span3, tol};
-use qymcad_scene::{LaidPlate, PlateReach};
+use qymcad_scene::{LaidPlate, PlateReach, PlateUnder};
 
 /// A box of bodies anywhere within a metre, of any size up to half of one.
 fn bodies() -> impl Strategy<Value = Span3> {
@@ -28,7 +28,7 @@ proptest! {
     ) {
         // whether two numbers are one, to the precision of the box
         let near = |a: f64, b: f64| (a - b).abs() <= tol::WELD.mm;
-        let plate = |reach| LaidPlate { item: LaidRef::new("table", 0), reach, thickness: Length::mm(thickness) };
+        let plate = |reach| LaidPlate { item: LaidRef::new("table", 0), reach, thickness: Length::mm(thickness), under: PlateUnder::Bodies };
         let around = plate(PlateReach::AroundBodies { margin: Relative::of(share) }).span_under(over);
         let x = share * (over.max.x - over.min.x);
         let y = share * (over.max.y - over.min.y);

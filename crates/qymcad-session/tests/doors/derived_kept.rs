@@ -1,0 +1,93 @@
+//! THE VALUES DERIVED AND HOW LONG THEY ARE KEPT: one kept for the document is computed once and answers ever after;
+//! one kept until another of its name is asked is let go then, also while its job still runs, and computed again when
+//! it is asked again.
+
+use std::any::Any;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Weak};
+use std::time::Instant;
+
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps};
+use qymcad_phrase::Phrase;
+
+use crate::bench::{Bench, Jobs};
+
+/// How many times the values of a bench were computed.
+#[derive(Default)]
+struct Told {
+    times: AtomicUsize,
+}
+
+impl Derive for Counted {
+    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        self.told.times.fetch_add(1, Ordering::SeqCst);
+        Ok(Arc::new(self.key))
+    }
+}
+
+/// What computes the value of a key: the key itself.
+struct Counted {
+    key: u128,
+    told: Arc<Told>,
+}
+
+/// The value of `key` asked to be kept as `keeps`, what computes it counted by `told`.
+fn asked(bench: &Bench, key: u128, keeps: Keeps, told: &Arc<Told>) -> DerivedAnswer {
+    let make = || -> Arc<dyn Derive> { Arc::new(Counted { key, told: Arc::clone(told) }) };
+    let read = bench.session.read();
+    read.facts().derived(&DeriveAsk { key, make: &make, keeps })
+}
+
+/// The value of `key` computed and read; who holds it from then on is the seat alone.
+fn landed(bench: &mut Bench, key: u128, keeps: Keeps, told: &Arc<Told>) -> Weak<dyn Any + Send + Sync> {
+    let _waiting = asked(bench, key, keeps, told);
+    bench.settle();
+    match asked(bench, key, keeps, told) {
+        DerivedAnswer::Ready(value) => {
+            assert_eq!(value.downcast_ref::<u128>(), Some(&key), "another value answers");
+            Arc::downgrade(&value)
+        }
+        DerivedAnswer::Waiting | DerivedAnswer::Refused(_) | DerivedAnswer::Unfinished => panic!("{key} did not land"),
+    }
+}
+
+#[test]
+fn a_value_is_kept_for_the_document_or_until_another_of_its_name_is_asked() {
+    let mut bench = Bench::new("derived-kept");
+    let told = Arc::new(Told::default());
+    let path = landed(&mut bench, 1, Keeps::Document, &told);
+    let first = landed(&mut bench, 2, Keeps::Last("run"), &told);
+    let other = landed(&mut bench, 3, Keeps::Last("other"), &told);
+    assert!(first.upgrade().is_some(), "a value of another name lets it go");
+    let second = landed(&mut bench, 4, Keeps::Last("run"), &told);
+    assert!(first.upgrade().is_none(), "the value before it is still held");
+    for (name, held) in [("the path", &path), ("the other", &other), ("the second", &second)] {
+        assert!(held.upgrade().is_some(), "{name} is let go");
+    }
+    assert_eq!(told.times.load(Ordering::SeqCst), 4, "a value is computed more than once");
+    let _again = landed(&mut bench, 2, Keeps::Last("run"), &told);
+    assert_eq!(told.times.load(Ordering::SeqCst), 5, "a value let go is not computed again");
+}
+
+#[test]
+fn a_value_let_go_while_its_job_runs_is_dropped_as_it_lands_and_answers_when_asked_again_before() {
+    for back in [1_u128, 2] {
+        let mut bench = Bench::with_jobs("derived-running", Jobs::OnWorkers);
+        let told = Arc::new(Told::default());
+        let hold = bench.hold_workers();
+        let keeps = Keeps::Last("run");
+        let _first = asked(&bench, 1, keeps, &told);
+        let _started = bench.session.tick(Instant::now());
+        let _second = asked(&bench, 2, keeps, &told);
+        let _started = bench.session.tick(Instant::now());
+        // asked back and forth, the one asked last is the one kept
+        let _last = asked(&bench, back, keeps, &told);
+        drop(hold);
+        bench.settle();
+        assert!(
+            matches!(asked(&bench, back, keeps, &told), DerivedAnswer::Ready(_)),
+            "{back} asked last does not stand"
+        );
+        assert_eq!(told.times.load(Ordering::SeqCst), 2, "{back}: a running job is started again");
+    }
+}

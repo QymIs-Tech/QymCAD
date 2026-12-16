@@ -111,6 +111,7 @@ impl Scope<'_> {
                 | Arg::Length(_)
                 | Arg::Angle(_)
                 | Arg::Number(_)
+                | Arg::Clock(_)
                 | Arg::Text(_)
                 | Arg::Phrase(_)) => match self.item_out(single, parts) {
                     wit::ListItem::Count(n) => wit::Arg::Count(n),
@@ -135,9 +136,13 @@ impl Scope<'_> {
                     self.items_out(item, parts, items);
                 }
             }
-            Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Text(_) | Arg::Phrase(_) => {
-                items.push(self.item_out(arg, parts));
-            }
+            Arg::Count(_)
+            | Arg::Length(_)
+            | Arg::Angle(_)
+            | Arg::Number(_)
+            | Arg::Clock(_)
+            | Arg::Text(_)
+            | Arg::Phrase(_) => items.push(self.item_out(arg, parts)),
         }
     }
 
@@ -149,6 +154,8 @@ impl Scope<'_> {
             Arg::Length(length) => wit::ListItem::Length(length.mm),
             Arg::Angle(degrees) => wit::ListItem::Angle(*degrees),
             Arg::Number(m) => wit::ListItem::Number(measure_out(*m)),
+            // the package carries no time: a plugin reads its digits
+            Arg::Clock(time) => wit::ListItem::Text(qymcad_value::clock_digits(*time)),
             Arg::Text(text) => wit::ListItem::Text(text.clone()),
             Arg::List(_) => wit::ListItem::Text(String::new()),
             Arg::Phrase(inner) => {

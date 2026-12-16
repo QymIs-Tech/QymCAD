@@ -7,16 +7,17 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, CamSection, ImportedPart, OperationDraft, OperationInput, OperationParts, PathOf,
-    SetupId, SetupLaid, operation_path,
+    CamOperation, CamRefusal, CamSection, OperationDraft, OperationInput, OperationParts, PathOf, SetupId, SetupLaid,
+    operation_path,
 };
 use qymcad_doc::Refusal;
-use qymcad_math::tol;
-use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts};
+use qymcad_math::{Fnv128, tol};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_toolpath::RunKind;
 
+use crate::derived::{Seen, seen};
 use crate::section::told;
 
 /// The width of the lines of the path drawn, points: a line of a sketch at rest, so the path reads beside the edges.
@@ -38,7 +39,7 @@ pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<Operati
 /// # Errors
 ///
 /// The setup is gone, or does not measure.
-fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid, CamRefusal> {
+pub(crate) fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid, CamRefusal> {
     held.measured(held.setup(id).ok_or(CamRefusal::NoSuchSetup { setup: id })?)
 }
 
@@ -73,66 +74,52 @@ fn laid(path: &PathOf) -> Vec<Overlay> {
         .collect()
 }
 
-/// The path of an operation at rest, as the view has it.
-pub(crate) enum PathSeen {
-    /// Computed: the runs laid in the world.
-    Laid(Arc<[Overlay]>),
-    /// Being computed.
-    Waiting,
-    /// Not computed, for this reason.
-    Refused(Phrase),
-}
-
 /// THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of
 /// the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once
 /// by a job and every frame reads it - the view that draws it and the row of the plan that says why it is not there.
-pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> PathSeen {
-    let unfinished = || PathSeen::Refused(Phrase::new(key!("cam-path-unfinished")));
+pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<[Overlay]>> {
     let Some(tool) = held.tool(op.tool) else {
-        return PathSeen::Refused(CamRefusal::NoSuchTool { tool: op.tool }.phrase());
+        return Seen::Refused(CamRefusal::NoSuchTool { tool: op.tool }.phrase());
     };
     let setup = match setup_measured(op.setup, held) {
         Ok(setup) => setup,
-        Err(refusal) => return PathSeen::Refused(refusal.phrase()),
+        Err(refusal) => return Seen::Refused(refusal.phrase()),
     };
-    let parts: Vec<&ImportedPart> = op.parts().into_iter().filter_map(|part| held.part(part)).collect();
-    let key = path_key(PathAsked { op, tool }, setup, &parts);
+    let mut hash = Fnv128::new();
+    hash.bytes(PATH_TAG.as_bytes());
+    operation_in(&mut hash, PathAsked { op, tool }, held);
+    setup_in(&mut hash, setup);
     // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
     let make = || -> Arc<dyn Derive> {
         let op = OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
         let parts = OperationParts::of(held, &op.kind);
         Arc::new(PathLaid { op, setup, parts })
     };
-    match facts.derived(&DeriveAsk { key, make: &make }) {
-        DerivedAnswer::Ready(value) => {
-            value.downcast::<Arc<[Overlay]>>().map_or_else(|_| unfinished(), |runs| PathSeen::Laid(Arc::clone(&runs)))
-        }
-        DerivedAnswer::Waiting => PathSeen::Waiting,
-        DerivedAnswer::Refused(phrase) => PathSeen::Refused(phrase),
-        DerivedAnswer::Unfinished => unfinished(),
-    }
+    seen(facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
 }
 
 /// An operation held and the tool of the table it names: what its path is keyed by.
 #[derive(Clone, Copy)]
-struct PathAsked<'a> {
+pub(crate) struct PathAsked<'a> {
     /// The operation.
-    op: &'a CamOperation,
+    pub(crate) op: &'a CamOperation,
     /// Its tool.
-    tool: &'a qymcad_cam::CamTool,
+    pub(crate) tool: &'a qymcad_cam::CamTool,
 }
 
-/// The key of the path of an operation: the digest of the operation, of its tool and of every part it cuts
-/// ([`qymcad_doc::record_digest`]), with the numbers of its setup as measured - equal keys, equal paths; a tool changed
-/// in the table changes the key. Read every frame, so nothing is cloned for it.
-fn path_key(asked: PathAsked<'_>, setup: SetupLaid, parts: &[&ImportedPart]) -> u128 {
-    let mut hash = qymcad_math::Fnv128::new();
-    hash.bytes(PATH_TAG.as_bytes());
+/// What the path of an operation is computed from put into the key `hash`: the digest of the operation, of its tool and
+/// of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the
+/// table changes the key. Read every frame, so nothing is cloned for it.
+pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
     hash.bytes(&qymcad_doc::record_digest(asked.op).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
-    for part in parts {
-        hash.bytes(&qymcad_doc::record_digest(*part).to_le_bytes());
+    for part in asked.op.parts().into_iter().filter_map(|part| held.part(part)) {
+        hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
     }
+}
+
+/// The numbers of a setup as measured put into the key `hash`.
+pub(crate) fn setup_in(hash: &mut Fnv128, setup: SetupLaid) {
     // the axes of the setup with its stock: a flat stock turned over keeps its zero, not its axes
     let axes = setup.frame.rotation.matrix();
     let turned = [axes.x, axes.y, axes.z].into_iter().flat_map(|v| [v.x, v.y, v.z]);
@@ -140,7 +127,6 @@ fn path_key(asked: PathAsked<'_>, setup: SetupLaid, parts: &[&ImportedPart]) -> 
     for number in points.chain(turned) {
         hash.bytes(&number.to_le_bytes());
     }
-    hash.value()
 }
 
 /// What tells the path of an operation apart from another value the Machining derives under its digest.

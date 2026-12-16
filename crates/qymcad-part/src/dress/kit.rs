@@ -617,7 +617,13 @@ pub(super) fn switch(key: &SwitchKey, word: Key) -> SwitchSpec {
 
 /// A one-shot button of the bar, shown always.
 pub(super) fn press(key: &PressKey, word: Key) -> PressSpec {
-    PressSpec { key: key.clone(), word: builtin(word), icon: None, shown: Shown::Always, hint: None }
+    PressSpec {
+        key: key.clone(),
+        word: builtin(word),
+        face: qymcad_tool::PressFace::Words,
+        shown: Shown::Always,
+        hint: None,
+    }
 }
 
 /// While the switch `switch` is ticked.

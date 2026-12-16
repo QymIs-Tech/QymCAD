@@ -253,6 +253,13 @@ const SHOWN: &[Shown] = &[
         digits: Some("12250"),
         unit: Some("unit-turns-suffix"),
     },
+    Shown {
+        style: MM2,
+        quantity: Quantity::Time,
+        value: 83.46,
+        digits: Some("83.5"),
+        unit: Some("unit-seconds-suffix"),
+    },
     Shown { style: MM2, quantity: Quantity::Plain, value: -0.0001, digits: Some("0"), unit: None },
     Shown { style: MM2, quantity: Quantity::Plain, value: f64::NAN, digits: None, unit: None },
     Shown { style: MM2, quantity: Quantity::Length, value: f64::INFINITY, digits: None, unit: None },
@@ -265,6 +272,29 @@ fn format_value_shows_digits_and_unit_by_quantity_in_every_style() {
         let want =
             row.digits.map(|digits| DisplayNumber { digits: digits.to_owned(), unit_key: row.unit.map(Key::new) });
         assert_eq!(got, want, "{:?} {:?} {}", row.style, row.quantity, row.value);
+    }
+}
+
+/// A time and the digits of the clock it is shown in.
+struct Clock {
+    seconds: f64,
+    digits: &'static str,
+}
+
+#[test]
+fn a_time_of_the_clock_is_minutes_and_seconds_with_the_hours_before_them() {
+    let rows = [
+        Clock { seconds: 0.0, digits: "0:00" },
+        Clock { seconds: 7.99, digits: "0:07" },
+        Clock { seconds: 59.999, digits: "0:59" },
+        Clock { seconds: 60.0, digits: "1:00" },
+        Clock { seconds: 3599.0, digits: "59:59" },
+        Clock { seconds: 3725.0, digits: "1:02:05" },
+        Clock { seconds: 360_000.0, digits: "100:00:00" },
+    ];
+    for row in rows {
+        let time = std::time::Duration::from_secs_f64(row.seconds);
+        assert_eq!(qymcad_value::clock_digits(time), row.digits, "{} s", row.seconds);
     }
 }
 

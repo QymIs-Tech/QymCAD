@@ -68,15 +68,35 @@ pub(crate) enum SetupAsked {
     Of(SetupId),
 }
 
+impl SetupAsked {
+    /// The setup it names: the one chosen, else `was` with nothing said; `None` for the last one made, which the caller
+    /// finds among those it may take.
+    fn named(self, was: Option<SetupId>) -> Option<SetupId> {
+        match self {
+            SetupAsked::Of(setup) => Some(setup),
+            SetupAsked::Unsaid => was,
+            SetupAsked::Last => None,
+        }
+    }
+
+    /// THE SETUP IT COMES TO where no part says which: the one it names, else the last made; `None` with no setup made.
+    pub(crate) fn of_plan(self, held: &CamSection, was: Option<SetupId>) -> Option<SetupId> {
+        self.named(was).or_else(|| held.setups().last().map(|entry| entry.id))
+    }
+}
+
 /// THE SETUP `request` ASKS by the key of its choice.
 ///
 /// # Errors
 ///
 /// The setup chosen is gone.
 pub(crate) fn asked(request: &SectionRequest, held: &CamSection) -> Result<SetupAsked, Refusal> {
-    let Some(is) = request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP) else {
-        return Ok(SetupAsked::Unsaid);
-    };
+    chosen(request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP), held)
+}
+
+/// The setup the choice `is` of the group names among those of `held`.
+fn chosen(is: Option<&ModeIs>, held: &CamSection) -> Result<SetupAsked, Refusal> {
+    let Some(is) = is else { return Ok(SetupAsked::Unsaid) };
     if is.choice.as_str() == LAST.code {
         return Ok(SetupAsked::Last);
     }
@@ -93,11 +113,7 @@ pub(crate) fn asked(request: &SectionRequest, held: &CamSection) -> Result<Setup
 /// The setup chosen gone or without one of the parts; a part of no setup; parts of no one setup.
 pub(crate) fn of_parts(request: &SectionRequest, held: &CamSection, parts: &[PartCopyId]) -> Result<SetupId, Refusal> {
     let holds = |id: &SetupId| held.setup(*id).is_some_and(|setup| parts.iter().all(|part| setup.parts.contains(part)));
-    let one = match asked(request, held)? {
-        SetupAsked::Of(setup) => Some(setup),
-        SetupAsked::Unsaid => operation_named(request, held).map(|op| op.setup),
-        SetupAsked::Last => None,
-    };
+    let one = asked(request, held)?.named(operation_named(request, held).map(|op| op.setup));
     if let Some(one) = one {
         return if holds(&one) { Ok(one) } else { Err(told(&SetupChoiceSaid::NotOfPart)) };
     }
@@ -134,6 +150,11 @@ impl SetupChoice {
         LAST.group(&self.group, key!("cam-op-setup"))
     }
 
+    /// The key of the group: a tool that puts it in its box names it there.
+    pub(crate) fn group(&self) -> &ModeKey {
+        &self.group
+    }
+
     /// `state` with the setup `id` chosen.
     pub(crate) fn put(&self, mut state: ToolState, id: SetupId) -> ToolState {
         if let Some(choice) = setup_key(id) {
@@ -159,6 +180,16 @@ impl SetupChoice {
     /// The setups of the section `code` of the document listed ([`SetupChoice::live`]); none while it does not read.
     pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, code: &SectionCode) -> Option<LiveChoices> {
         crate::section::held_in(read.doc, code).ok().map(|section| self.live(&section, state))
+    }
+
+    /// THE SETUP CHOSEN IN `state`, the last made when none is.
+    ///
+    /// # Errors
+    ///
+    /// The setup chosen is gone, or none is made.
+    pub(crate) fn standing(&self, state: &ToolState, section: &CamSection) -> Result<SetupId, Refusal> {
+        let asked = chosen(self.asked(state).as_ref(), section)?;
+        asked.of_plan(section, None).ok_or_else(|| told(&SetupChoiceSaid::NoSetup))
     }
 
     /// The setup chosen in `state`, as a request carries it.

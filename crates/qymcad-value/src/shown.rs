@@ -141,6 +141,7 @@ pub const fn unit_key(quantity: Quantity) -> Option<Key> {
         Quantity::Share => Some(key!("unit-percent-suffix")),
         Quantity::Feed => Some(key!("unit-feed-suffix")),
         Quantity::Turns => Some(key!("unit-turns-suffix")),
+        Quantity::Time => Some(key!("unit-seconds-suffix")),
         Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Plain => None,
     }
 }
@@ -158,6 +159,7 @@ pub const fn shown_per_stored(quantity: Quantity) -> f64 {
         | Quantity::Scale
         | Quantity::Feed
         | Quantity::Turns
+        | Quantity::Time
         | Quantity::Plain => 1.0,
     }
 }
@@ -182,9 +184,13 @@ pub fn format_value(style: &NumberStyle, quantity: Quantity, value: f64) -> Opti
         Quantity::Length => digits(value, style.length_decimals.count()),
         Quantity::Angle => digits(value, style.angle_decimals.count()),
         Quantity::Share => per_cent_digits(value),
-        Quantity::Count | Quantity::Ratio | Quantity::Scale | Quantity::Feed | Quantity::Turns | Quantity::Plain => {
-            plain_digits(value, own_precision(quantity))
-        }
+        Quantity::Count
+        | Quantity::Ratio
+        | Quantity::Scale
+        | Quantity::Feed
+        | Quantity::Turns
+        | Quantity::Time
+        | Quantity::Plain => plain_digits(value, own_precision(quantity)),
     };
     Some(DisplayNumber { digits, unit_key: unit_key(quantity) })
 }
@@ -208,6 +214,7 @@ pub fn shown_value(style: &NumberStyle, quantity: Quantity, value: f64) -> f64 {
         | Quantity::Scale
         | Quantity::Feed
         | Quantity::Turns
+        | Quantity::Time
         | Quantity::Plain => format_value(style, quantity, value).map(|shown| shown.digits).unwrap_or_default(),
     };
     stored.parse::<f64>().unwrap_or(value)
@@ -249,14 +256,23 @@ pub fn plain_digits(value: f64, precision: Precision) -> String {
     digits(value, decimals)
 }
 
+/// A TIME OF THE CLOCK in digits: minutes and seconds, the hours before them past the first (`0:07`, `1:23`,
+/// `1:02:05`), the second not over yet not counted.
+#[must_use]
+pub fn clock_digits(time: std::time::Duration) -> String {
+    let whole = time.as_secs();
+    let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
+    if hours > 0 { format!("{hours}:{minutes:02}:{seconds:02}") } else { format!("{minutes}:{seconds:02}") }
+}
+
 /// The digits a quantity with no setting of its own is shown with: a count whole, a ratio to two digits, a share in
-/// per cent to one (laid by `per_cent_digits` from the share's own [`SHARE_DECIMALS`]), a feed and a speed to one, a
-/// scale and a plain number to three.
+/// per cent to one (laid by `per_cent_digits` from the share's own [`SHARE_DECIMALS`]), a feed, a speed and a time to
+/// one, a scale and a plain number to three.
 const fn own_precision(quantity: Quantity) -> Precision {
     match quantity {
         Quantity::Count => Precision::Whole,
         Quantity::Ratio => Precision::Hundredths,
-        Quantity::Share | Quantity::Feed | Quantity::Turns => Precision::Tenths,
+        Quantity::Share | Quantity::Feed | Quantity::Turns | Quantity::Time => Precision::Tenths,
         Quantity::Length | Quantity::Angle | Quantity::Scale | Quantity::Plain => Precision::Thousandths,
     }
 }

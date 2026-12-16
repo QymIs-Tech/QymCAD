@@ -8,8 +8,9 @@ use qymcad_ops::DerivedFacts;
 use qymcad_phrase::{Arg, Notice, Phrase, Tone, key};
 use qymcad_tool::{BenchView, ItemChoice, RowCode, Watched, WorkbenchId};
 
+use crate::derived::Seen;
 use crate::named::{OperationSort, RowSort, SectionRecord, operations_named};
-use crate::path_view::{PathSeen, path_seen};
+use crate::path_view::path_seen;
 
 /// The entry of the menu of a row that writes by the copy as it was brought in.
 const AS_COPIED: &str = "as-copied";
@@ -49,7 +50,7 @@ impl Found {
 }
 
 /// `notice` of an operation as its setup says it: named by the operation.
-fn said_in_setup(name: Phrase, notice: Notice) -> Notice {
+pub(crate) fn said_in_setup(name: Phrase, notice: Notice) -> Notice {
     Notice {
         tone: notice.tone,
         phrase: Phrase::new(key!("cam-operation-said"))
@@ -95,12 +96,13 @@ impl<'a> RowsRead<'a> {
     /// Why the path of `entry` is refused, if it is.
     fn refused(&self, entry: OperationEntry<'_>) -> Option<Notice> {
         match path_seen(entry.op, self.section, self.facts) {
-            PathSeen::Refused(phrase) => Some(Notice { tone: Tone::Refusal, phrase }),
-            PathSeen::Laid(_) | PathSeen::Waiting => None,
+            Seen::Refused(phrase) => Some(Notice { tone: Tone::Refusal, phrase }),
+            Seen::Ready(_) | Seen::Waiting => None,
         }
     }
 
-    /// What tells that `entry` cuts an old copy: its curves or a part it cuts changed in the CAD since it was brought in.
+    /// What tells that `entry` cuts an old copy: its curves or a part it cuts changed in the CAD since it was brought
+    /// in.
     fn old_copy(&self, entry: OperationEntry<'_>) -> Option<Notice> {
         let row = OperationId::row(RowSort::Operation(OperationSort::of(&entry.op.kind)));
         let own = RowCode::numbered(row, entry.id.raw());

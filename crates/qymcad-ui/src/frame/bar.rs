@@ -12,7 +12,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::{Palette, Role};
 use qymcad_tool::{
     BoxOption, ChoiceKey, Flow, IconRef, InputRef, ItemDoes, ItemEvent, Lit, ModeGroup, ModeIs, Need, OptionOf,
-    PressSpec, Reset, RestBar, SlotKey, SlotSpec, Stage, SwitchIs, SwitchSpec, ToolEvent, ToolView, Wanted,
+    PressFace, PressSpec, Reset, RestBar, SlotKey, SlotSpec, Stage, SwitchIs, SwitchSpec, ToolEvent, ToolView, Wanted,
 };
 use qymcad_tool::{GroupPlace, SwitchLook};
 use qymcad_words::Words;
@@ -96,6 +96,9 @@ pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>, row
     for said in &view.derived.bar_says {
         item(ui, rows, |ui| weak_words(ui, look.words.say(said)));
     }
+    if let Some(track) = &view.derived.track {
+        events.extend(item(ui, rows, |ui| super::track::draw_track(ui, track, look.words, look.palette)));
+    }
     events
 }
 
@@ -154,11 +157,22 @@ fn bar_options(ui: &mut Ui, view: &ToolView<'_>, options: &OptionLook<'_>, rows:
     for group in shown.iter().copied().filter(|group| !leads(view, group)) {
         events.extend(item(ui, rows, |ui| modes(ui, view, group, options)));
     }
-    for press in view.spec.presses.iter().filter(|p| {
-        let option = BoxOption::Press(p.key.clone());
-        option_shown(view, &option) && !placed(view, &option)
-    }) {
-        events.extend(item(ui, rows, |ui| press_button(ui, view, press, options)));
+    let presses: Vec<&PressSpec> = view
+        .spec
+        .presses
+        .iter()
+        .filter(|p| {
+            let option = BoxOption::Press(p.key.clone());
+            option_shown(view, &option) && !placed(view, &option)
+        })
+        .collect();
+    // neighbours of icons alone are one item, as the buttons of a player stand together
+    for run in presses.chunk_by(|a, b| matches!((&a.face, &b.face), (PressFace::Icon(_), PressFace::Icon(_)))) {
+        item(ui, rows, |ui| {
+            for press in run {
+                events.extend(press_button(ui, view, press, options));
+            }
+        });
     }
     events
 }
@@ -459,14 +473,9 @@ fn switch_box(ui: &mut Ui, view: &ToolView<'_>, switch: &SwitchSpec, look: &Opti
 /// Its hint ends with the key that presses it now, "U" or "Alt+U" while a field holds the keyboard, as the released
 /// hint did: a person who pressed U in a field and got nothing learns to try Alt.
 fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &OptionLook<'_>) -> Vec<ToolEvent> {
-    let icon = match &press.icon {
-        Some(IconRef::Glyph(glyph)) => Some(ButtonIcon::Glyph(glyph_of(*glyph))),
-        Some(IconRef::Builtin(_) | IconRef::Plugin(_)) | None => None,
-    };
     let shown = view.derived.press_words(press);
-    let words = look.words.say(&shown.word);
     let lit = if view.derived.lit.contains(&press.key) { Lit::On } else { Lit::Off };
-    let button = worded_button(ui, icon, words, Shape { size: crate::number::BOX_GLYPH, lit });
+    let button = press_face(ui, &PressDrawn { face: &press.face, word: &shown.word, lit }, look.words);
     let said = shown.hint.map(|hint| look.words.say(&hint));
     let hint = match look.tips.key_of(&view.spec.id, &press.key) {
         Some(key) => Some(said.map_or_else(|| key.clone(), |said| format!("{said}  ({key})"))),
@@ -477,6 +486,36 @@ fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &Opti
         None => button,
     };
     if button.clicked() { vec![ToolEvent::Pressed(press.key.clone())] } else { Vec::new() }
+}
+
+/// A one-shot button as it is drawn: what it shows, its word and whether it is lit.
+struct PressDrawn<'a> {
+    face: &'a PressFace,
+    word: &'a Phrase,
+    lit: Lit,
+}
+
+/// The button itself: a glyph before its word, or the glyph alone with its word under the pointer, said to a reader of
+/// the screen too, where the sign alone says nothing.
+fn press_face(ui: &mut Ui, press: &PressDrawn<'_>, words: &Words) -> egui::Response {
+    let PressDrawn { face, word, lit } = *press;
+    let size = crate::number::BOX_GLYPH;
+    let icon = match face.icon() {
+        Some(IconRef::Glyph(glyph)) => Some(ButtonIcon::Glyph(glyph_of(*glyph))),
+        Some(IconRef::Builtin(_) | IconRef::Plugin(_)) | None => None,
+    };
+    match (face, icon) {
+        (PressFace::Icon(_), Some(icon)) => {
+            let state = if lit == Lit::On { ButtonState::Selected } else { ButtonState::Idle };
+            let button = icon_button(ui, &IconButton { icon, tip: word, state, size, words });
+            let named = words.say(word);
+            button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, lit == Lit::On, &named));
+            button
+        }
+        (PressFace::Words | PressFace::IconWords(_) | PressFace::Icon(_), icon) => {
+            worded_button(ui, icon, words.say(word), Shape { size, lit })
+        }
+    }
 }
 
 /// A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row

@@ -32,6 +32,8 @@ pub enum Quantity {
     Feed,
     /// A speed of a spindle in turns a minute.
     Turns,
+    /// A time in seconds.
+    Time,
     /// A number with no unit.
     Plain,
 }

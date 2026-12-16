@@ -91,7 +91,7 @@ fn contour_pick(key: &PressKey, slot: &SlotKey, hint: qymcad_phrase::Key) -> Pre
     PressSpec {
         key: key.clone(),
         word: builtin(key!("cmd-pick-contours")),
-        icon: Some(IconRef::Glyph(ItemGlyph::Polygon)),
+        face: qymcad_tool::PressFace::IconWords(IconRef::Glyph(ItemGlyph::Polygon)),
         shown: Shown::When(Condition::Filled(slot.clone())),
         hint: Some(builtin(hint)),
     }
@@ -327,8 +327,8 @@ pub(super) fn contract(keys: &Keys) -> Result<ToolContract, PartFault> {
         undo: Some(builtin(key!("f-sweep"))),
         undo_steps: 1,
         kernel_refusal: None,
-        // the square's first dimension, its width, set to 20: the bar grows wider, its depth stays 10 (the square is two
-        // sizes, not one)
+        // the square's first dimension, its width, set to 20: the bar grows wider, its depth stays 10 (the square is
+        // two sizes, not one)
         upstream: Some(Upstream {
             change: UpstreamChange::SketchDimension { to: 20.0 },
             outcome: slab(Plan { width: 20.0, depth: 10.0 }, Rise { bottom: 0.0, top: 40.0 }),

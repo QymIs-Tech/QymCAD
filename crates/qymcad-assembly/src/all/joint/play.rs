@@ -16,10 +16,6 @@ use crate::common::{memo_number, memo_slot};
 /// The time a pass in one direction takes, s: two seconds, as the old sweep of a freedom ran it.
 const PASS_S: f64 = 2.0;
 
-/// The longest time one frame moves the play, s: a frame that stalled longer (a rebuild, a window dragged) moves it
-/// no further than this, so the play never leaps across its range.
-const LONGEST_FRAME_S: f64 = 0.1;
-
 /// The number a pass out is kept as.
 const OUT: f64 = 1.0;
 
@@ -77,7 +73,7 @@ impl Play {
     /// The play a frame `since` after the frame before moves to: along its range by the share of a pass the time is,
     /// turning back at either end.
     pub(super) fn stepped(self, since: Duration) -> Play {
-        let step = since.as_secs_f64().clamp(0.0, LONGEST_FRAME_S) / PASS_S;
+        let step = since.as_secs_f64() / PASS_S;
         match self.way {
             Way::Out if self.along + step >= 1.0 => Play { along: 1.0, way: Way::Back, ..self },
             Way::Out => Play { along: self.along + step, ..self },

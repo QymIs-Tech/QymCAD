@@ -4,6 +4,8 @@ use super::{
     FieldEntry, FieldNamed, FieldOrigin, FieldTyped, FieldValue, HostEffect, HostSaid, HostView, ItemTyped, Keyboard,
     NameEntry, PerItemField, Product, ToolHost, refresh, said, unknown, usual,
 };
+use crate::Tracked;
+use qymcad_doc::ValueInput;
 
 /// THE VALUE THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands: its quantity (a length, an angle, a count) and
 /// its range - what a number typed into it is read as, and what a number dragged into it is rounded and held to.
@@ -44,10 +46,32 @@ pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'
         FieldEntry::typed(&typed.text, FieldOrigin::Typed, quantity_of(held, &typed.field, view))
     };
     held.state.fields.insert(typed.field.clone(), entry.named(name));
-    if let Some(next) = held.tool.hooks().and_then(|hooks| hooks.typed(&held.state, &typed.field)) {
+    follows_the_value(held, &typed.field);
+    held.keyboard = Keyboard::InField(typed.field);
+    refresh::refresh(host, view)
+}
+
+/// What follows a value the person gave the field `field`: the state the tool moves to by it.
+fn follows_the_value(held: &mut super::HeldTool, field: &crate::FieldKey) {
+    if let Some(next) = held.tool.hooks().and_then(|hooks| hooks.typed(&held.state, field)) {
         held.state = next;
     }
-    held.keyboard = Keyboard::InField(typed.field);
+}
+
+/// A place of the track taken: its number put into the field of the track, held between its two ends; nothing for a
+/// tool that shows no track of that field.
+pub(super) fn tracked_to(host: &mut ToolHost, tracked: Tracked, view: &HostView<'_>) -> Vec<HostEffect> {
+    let Some(held) = host.held.as_mut() else { return Vec::new() };
+    let Some(track) = held.derived.track.as_ref().filter(|track| track.field == tracked.field) else {
+        return Vec::new();
+    };
+    let Tracked { field, at } = tracked;
+    let at = ValueInput::Literal(at.min(track.most).max(0.0));
+    let quantity = quantity_of(held, &field, view);
+    let name = held.state.entry(&field).map_or(NameEntry::None, |e| e.name.clone());
+    let entry = FieldEntry::of_input_shown(&at, FieldOrigin::Dragged, quantity).named(name);
+    held.state.fields.insert(field.clone(), entry);
+    follows_the_value(held, &field);
     refresh::refresh(host, view)
 }
 

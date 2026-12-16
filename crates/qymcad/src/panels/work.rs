@@ -309,8 +309,8 @@ pub(crate) fn splash(ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
                 let _words = ui.label(dim(words.say(&job.label)));
                 if matches!(job.kind, JobKind::Load | JobKind::Import) {
                     // minutes and seconds, as the released card counted a long import
-                    let seconds = Instant::now().saturating_duration_since(job.started).as_secs();
-                    let _time = ui.label(dim(format!("{}:{:02}", seconds / 60, seconds % 60)).monospace());
+                    let runs = Instant::now().saturating_duration_since(job.started);
+                    let _time = ui.label(dim(qymcad_value::clock_digits(runs)).monospace());
                 }
                 // the way out of a file read, as the released card offered it for a project opened too
                 if qymcad_session::lets_go(job.kind) {

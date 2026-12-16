@@ -1,13 +1,15 @@
-//! What the workbench worked in lays in the view, made ready for the scene once a frame: every exact shape it keeps
-//! drawn through the session's seat of drawings ([`qymcad_ops::DerivedFacts::drawn_shape`]), and the plate it asks
-//! under them. The one job owned here: the shapes a workbench names turned into the bodies the scene lays, whether one
-//! still waits to be drawn, so the window draws the frame that shows it, and the view framed on them once they are
-//! drawn as an add-on is entered - the view of the CAD put aside, given back on leaving.
+//! What the workbench worked in, or the tool in hand in its place, lays in the view, made ready for the scene once a
+//! frame: every exact shape it keeps drawn through the session's seat of drawings
+//! ([`qymcad_ops::DerivedFacts::drawn_shape`]), and the plate it asks under them. The one job owned here: the shapes a
+//! workbench names turned into the bodies the scene lays, whether one still waits to be drawn, so the window draws the
+//! frame that shows it, and the view framed on them once they are drawn as an add-on is entered - the view of the CAD
+//! put aside, given back on leaving.
 
 use std::sync::Arc;
 
 use qymcad_ops::ShapeDrawn;
 use qymcad_scene::{LaidBody, LaidPlate};
+use qymcad_tool::LaidBy;
 
 use crate::program::World;
 use crate::program::tool::Holding;
@@ -21,6 +23,8 @@ pub(crate) struct LaidNow {
     pub(crate) plate: Option<LaidPlate>,
     /// The items whose shape is asked of the session and not drawn yet: the next frames show them.
     pub(crate) waiting: Vec<qymcad_doc::LaidRef>,
+    /// Whose bodies they are.
+    pub(crate) by: LaidBy,
 }
 
 impl LaidNow {
@@ -61,9 +65,9 @@ pub(crate) fn document_replaced(world: &mut World) {
     }
 }
 
-/// THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put
-/// aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again;
-/// the CAD chosen, the view put aside comes back.
+/// THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is
+/// put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed
+/// again; the CAD chosen, the view put aside comes back.
 fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
     match (was, world.add_on.as_ref()) {
         (_, None) => {
@@ -85,9 +89,22 @@ pub(crate) fn fit_due(world: &World) -> bool {
     world.laid_fit == LaidFit::Wanted && !world.laid.drawing() && !world.laid.bodies.is_empty()
 }
 
-/// THE BODIES LAID NOW where the person stands, as `held` says what the tool in hand holds: what each workbench names,
-/// drawn by the session; a shape the kernel refused is left out.
-pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
+/// What the tool in hand has to do with what is laid.
+#[derive(Clone, Copy)]
+pub(crate) struct InHand<'a> {
+    /// What it holds.
+    pub(crate) held: &'a Holding,
+    /// What it lays itself ([`qymcad_tool::Derived::lays`]).
+    pub(crate) lays: Option<&'a qymcad_tool::ToolLaid>,
+}
+
+/// THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds,
+/// what each workbench names, drawn by the session; a shape the kernel refused is left out.
+pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
+    let InHand { held, lays } = hand;
+    if let Some(own) = lays {
+        return LaidNow { bodies: own.bodies.clone(), plate: own.plate, waiting: Vec::new(), by: LaidBy::Tool };
+    }
     let asked = world.with_bench(held, |view| world.registry.laid(view));
     if asked.is_empty() {
         return LaidNow::default();
@@ -117,8 +134,12 @@ pub(crate) fn laid_now(world: &World, held: &Holding) -> LaidNow {
 /// pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new
 /// copy does not draw is let go too. A copy offers no vertex ([`qymcad_scene::LaidLook::offers_elements`]). A copy
 /// whose shape is still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again
-/// keeps the picks of the elements it still has.
+/// keeps the picks of the elements it still has. While the tool in hand lays its own bodies in place of the workbench's
+/// nothing is let go: the copies stand again, selected as they were, once it is put down.
 pub(crate) fn let_go_unlaid(world: &mut World) {
+    if world.laid.by == LaidBy::Tool {
+        return;
+    }
     let laid = &world.laid;
     let drawn = |item: qymcad_doc::LaidRef| laid.bodies.iter().find(|body| body.item == item);
     let stands = |picked: &qymcad_select::Picked, item: qymcad_doc::LaidRef| {

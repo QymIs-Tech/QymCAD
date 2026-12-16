@@ -27,6 +27,7 @@ mod connectors;
 mod copies;
 mod cut_pieces;
 mod deletes;
+mod derived_kept;
 mod dirty_key;
 mod drawn_whole;
 mod edge_sets;

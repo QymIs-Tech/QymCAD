@@ -1,0 +1,599 @@
+//! The tool "Simulate": a setup played without a machine. While it is in hand the stock as it is cut and the cutter
+//! over it stand in the view in place of the parts; its bar holds the buttons of a player and the track of the time
+//! with a mark where something goes wrong, its box the time, the setup and the speed. It makes nothing and changes
+//! nothing. The one job owned here: the tool, its spec, its command and its contract, and where its time stands; the
+//! run and what is drawn of it are [`crate::sim_view`]'s.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use qymcad_cam::{CamSection, OperationId, SetupId, SetupSide, SimEventKind, SimStep, Simulation};
+use qymcad_doc::{Refusal, ValueInput};
+use qymcad_ops::DerivedFacts;
+use qymcad_phrase::{Arg, Key, Measure, Notice, Phrase, Precision, Said, Tone, key};
+use qymcad_post::AxisRates;
+use qymcad_raster::OverlayList;
+use qymcad_scene::{LaidPlate, PlateUnder};
+use qymcad_tool::kit::{KitFault, builtin, head};
+use qymcad_tool::{
+    After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
+    Condition, ContextCase, ContextKind, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault,
+    FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer,
+    ItemGlyph, Lit, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick,
+    PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, SectionCode, Shown, SwitchCase,
+    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart,
+    ToolState, Track, TrackMark, WorkbenchId, usual,
+};
+use qymcad_toolpath::{AxisFeeds, Feed};
+use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
+
+use crate::command::{BarCommand, bar_row};
+use crate::derived::Seen;
+use crate::kit::{KitAt, machine_of};
+use crate::laid::{copy_of, table_under};
+use crate::named::operations_named;
+use crate::op_setup::SetupChoice;
+use crate::row_said::said_in_setup;
+use crate::section::{held_in, told};
+use crate::sim_view::{RunAsked, RunShown, run_seen};
+use crate::tool_parts::field_range;
+
+/// The code of the tool and of its command.
+pub(crate) const TOOL: &str = "simulate";
+/// The article of the help.
+const ARTICLE: &str = "machining/09-simulate";
+/// The longest time the field takes, seconds: eleven days of work.
+const LONGEST: f64 = 1.0e6;
+/// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
+const RAPID_UNKNOWN: f64 = 5000.0;
+
+/// A speed of playing.
+struct Speed {
+    /// The code of its choice.
+    code: &'static str,
+    /// Its word.
+    word: Key,
+    /// How many seconds of the work go by in one.
+    times: f64,
+}
+
+/// The speed of a fresh take: a minute of work in six seconds.
+const FIRST_SPEED: &str = "x10";
+
+/// The speeds, how many seconds of work pass in one.
+const SPEEDS: [Speed; 4] = [
+    Speed { code: "x1", word: key!("cam-sim-speed-1"), times: 1.0 },
+    Speed { code: "x10", word: key!("cam-sim-speed-10"), times: 10.0 },
+    Speed { code: "x100", word: key!("cam-sim-speed-100"), times: 100.0 },
+    Speed { code: "x1000", word: key!("cam-sim-speed-1000"), times: 1000.0 },
+];
+
+/// What a button of the player does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Does {
+    /// Back to the start.
+    Start,
+    /// A step along the run.
+    Step(SimStep),
+    /// Plays on, from the start once at the end.
+    Play,
+    /// Stands.
+    Pause,
+    /// On to the end.
+    End,
+}
+
+/// A button of the player.
+struct Button {
+    does: Does,
+    code: &'static str,
+    word: Key,
+    glyph: ItemGlyph,
+}
+
+/// The buttons, in the order of the bar.
+const BUTTONS: [Button; 8] = [
+    Button { does: Does::Start, code: "to-start", word: key!("cam-sim-to-start"), glyph: ItemGlyph::ToStart },
+    Button {
+        does: Does::Step(SimStep::OperationBack),
+        code: "operation-back",
+        word: key!("cam-sim-operation-back"),
+        glyph: ItemGlyph::Back,
+    },
+    Button {
+        does: Does::Step(SimStep::MoveBack),
+        code: "move-back",
+        word: key!("cam-sim-move-back"),
+        glyph: ItemGlyph::StepBack,
+    },
+    Button { does: Does::Play, code: "play", word: key!("cam-sim-play"), glyph: ItemGlyph::Play },
+    Button { does: Does::Pause, code: "pause", word: key!("cam-sim-pause"), glyph: ItemGlyph::Pause },
+    Button {
+        does: Does::Step(SimStep::MoveOn),
+        code: "move-on",
+        word: key!("cam-sim-move-on"),
+        glyph: ItemGlyph::StepOn,
+    },
+    Button {
+        does: Does::Step(SimStep::OperationOn),
+        code: "operation-on",
+        word: key!("cam-sim-operation-on"),
+        glyph: ItemGlyph::On,
+    },
+    Button { does: Does::End, code: "to-end", word: key!("cam-sim-to-end"), glyph: ItemGlyph::ToEnd },
+];
+
+/// Why there is nothing to play.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SimulateSaid {
+    /// No setup is made yet.
+    NoSetup,
+    /// The setup has no operation.
+    NoOperations,
+}
+
+impl Said for SimulateSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            SimulateSaid::NoSetup => Phrase::new(key!("cam-sim-no-setup")),
+            SimulateSaid::NoOperations => Phrase::new(key!("cam-sim-no-operations")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            SimulateSaid::NoSetup | SimulateSaid::NoOperations => Tone::Refusal,
+        }
+    }
+}
+
+/// What goes wrong, in words: a flight through material breaks the cutter, a plunge of one that does not cut at its
+/// centre may.
+fn event_said(kind: SimEventKind) -> Notice {
+    let (tone, phrase) = match kind {
+        SimEventKind::RapidInStock => (Tone::Error, key!("cam-sim-rapid-in-stock")),
+        SimEventKind::PlungeInStock => (Tone::Warning, key!("cam-sim-plunge-in-stock")),
+    };
+    Notice { tone, phrase: Phrase::new(phrase) }
+}
+
+/// The time `seconds` as the words say it.
+fn clock(seconds: f64) -> Arg {
+    Arg::Clock(Duration::try_from_secs_f64(seconds).unwrap_or_default())
+}
+
+/// The tool.
+pub(crate) struct SimulateTool {
+    spec: ToolSpec,
+    section: SectionCode,
+    setup: SetupChoice,
+    time: FieldKey,
+    speed: ModeKey,
+    stops: SwitchKey,
+    playing: FactKey,
+}
+
+/// What the tool shows as it stands.
+struct Showing {
+    section: CamSection,
+    setup: SetupId,
+    /// The table of the machine of the setup; none under parts turned over, where the CAD's bottom looks up.
+    table: Option<LaidPlate>,
+    /// Whether the rapids of its machine are known.
+    rapids: AxisRates,
+    run: Seen<Arc<RunShown>>,
+}
+
+/// What the bar and the view show a run from.
+#[derive(Clone, Copy)]
+struct ShownAt<'a> {
+    showing: &'a Showing,
+    shown: &'a RunShown,
+    read: &'a ToolRead<'a>,
+}
+
+/// A run and what its time is read from.
+#[derive(Clone, Copy)]
+struct At<'a> {
+    run: &'a Simulation,
+    read: &'a ToolRead<'a>,
+}
+
+/// The group of the speeds.
+fn speed_group(speed: &ModeKey) -> Result<ModeGroup, KitFault> {
+    let mut choices = Vec::new();
+    for one in &SPEEDS {
+        let key = ChoiceKey::new(one.code)?;
+        choices.push(ModeChoice { key, word: builtin(one.word), icon: None, hint: None });
+    }
+    let first = ChoiceKey::new(FIRST_SPEED)?;
+    let caption = Some(builtin(key!("cam-sim-speed")));
+    Ok(ModeGroup { caption, ..ModeGroup::plain(speed.clone(), choices, first) })
+}
+
+/// The rows of the box over the time: what is played and how, set once, so the bar keeps to the player on one line.
+fn box_rows(setup: &SetupChoice, speed: &ModeKey, stops: &SwitchKey) -> Vec<BoxRow> {
+    let of = |caption: Key, group: &ModeKey| BoxRow::captioned(builtin(caption)).option(BoxOption::Mode(group.clone()));
+    vec![
+        of(key!("cam-op-setup"), setup.group()),
+        of(key!("cam-sim-speed"), speed),
+        BoxRow::bare().option(BoxOption::Switch(stops.clone())),
+    ]
+}
+
+/// The buttons of the player: "Play" while it stands, "Pause" while it plays.
+fn presses(playing: &FactKey) -> Result<Vec<PressSpec>, KitFault> {
+    let plays = || Condition::Fact(playing.clone());
+    let mut presses = Vec::new();
+    for button in &BUTTONS {
+        let shown = match button.does {
+            Does::Play => Shown::When(Condition::Not(Box::new(plays()))),
+            Does::Pause => Shown::When(plays()),
+            Does::Start | Does::Step(_) | Does::End => Shown::Always,
+        };
+        presses.push(PressSpec {
+            key: PressKey::new(button.code)?,
+            word: builtin(button.word),
+            face: qymcad_tool::PressFace::Icon(qymcad_tool::IconRef::Glyph(button.glyph)),
+            shown,
+            hint: None,
+        });
+    }
+    Ok(presses)
+}
+
+impl SimulateTool {
+    /// The tool of the workbench `bench`.
+    ///
+    /// # Errors
+    ///
+    /// A code of the tool, its field, its groups or its buttons is no code: a fault of this crate's own data.
+    pub(crate) fn new(bench: &WorkbenchId) -> Result<SimulateTool, KitFault> {
+        let time = FieldKey::new("time")?;
+        let setup = SetupChoice::new()?;
+        let speed = ModeKey::new("speed")?;
+        let stops = SwitchKey::new("stops")?;
+        let playing = FactKey::new("playing")?;
+        let seconds = ValueSpec {
+            quantity: Quantity::Time,
+            range: field_range(0.0..=LONGEST),
+            number: NumberKind::Real,
+            zero: ZeroRule::Takes,
+        };
+        let spec = ToolSpec {
+            id: qymcad_tool::kit::tool_id(bench, TOOL)?,
+            head: head(key!("cam-simulate"), qymcad_tool::IconId::MachiningSimulate, ARTICLE)?,
+            flow: Flow::Command,
+            modes: vec![setup.spec()?, speed_group(&speed)?],
+            switches: vec![SwitchSpec {
+                key: stops.clone(),
+                word: builtin(key!("cam-sim-stops")),
+                default: Lit::On,
+                shown: Shown::Always,
+                hint: Some(builtin(key!("cam-sim-stops-hint"))),
+                look: SwitchLook::Tick,
+            }],
+            presses: presses(&playing)?,
+            slots: Vec::new(),
+            fields: vec![FieldSpec {
+                key: time.clone(),
+                caption: builtin(key!("cam-sim-time")),
+                value: FieldValue::Own(seconds),
+                default: FieldDefault::Number(0.0),
+                anchor: FieldAnchor::InBox,
+                naming: Naming::Plain,
+                shown: Shown::Always,
+            }],
+            handles: Vec::new(),
+            ends: Ends::Close,
+            after_apply: AfterApply::Continue,
+            product: ProductKind::Nothing,
+            reopens: Vec::new(),
+            remembers: Remember::Nothing,
+            box_place: BoxPlace::ViewCorner,
+            preview: PreviewKind::InputsOnly,
+            layout: BoxLayout { sections: vec![BoxSection::plain(box_rows(&setup, &speed, &stops))], foot: Vec::new() },
+        };
+        Ok(SimulateTool { spec, section: SectionCode::new(crate::CODE)?, setup, time, speed, stops, playing })
+    }
+
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { code: TOOL, hint: key!("cam-simulate-hint") })
+    }
+
+    /// The section, one setup in it at least: with none there is nothing to play, and the tool says what to do first.
+    fn with_setups(&self, read: &ToolRead<'_>) -> Result<CamSection, Refusal> {
+        let section = held_in(read.doc, &self.section)?;
+        if section.setups().next().is_none() {
+            return Err(told(&SimulateSaid::NoSetup));
+        }
+        Ok(section)
+    }
+
+    /// What the tool shows in `state`: the run of the setup chosen, as the seat of derived values has it.
+    fn showing(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Showing, Refusal> {
+        let section = self.with_setups(read)?;
+        let setup = self.setup.standing(state, &section)?;
+        if section.operations_of(setup).next().is_none() {
+            return Err(told(&SimulateSaid::NoOperations));
+        }
+        let sides = read.doc.section(self.section.code());
+        let made = section.setup(setup);
+        // a setup whose controller is gone still plays: only what writes its program is lost
+        let machine = made.and_then(|made| machine_of(&made.kit, KitAt { setup, sides, shelves: read.shelves }));
+        let rapids = machine.as_ref().map_or(AxisRates::Unknown, qymcad_post::Machine::rapid);
+        let rates = match rapids {
+            AxisRates::Known(rates) => rates,
+            AxisRates::Unknown => {
+                let rate = Feed::new(RAPID_UNKNOWN).map_err(|refusal| told(&refusal))?;
+                AxisFeeds { xy: rate, z: rate }
+            }
+        };
+        let table = made.filter(|made| made.side == SetupSide::Top).map(|_| table_under(machine.as_ref()));
+        let facts: &dyn DerivedFacts = read.facts;
+        let run = run_seen(RunAsked { setup, held: &section, rates }, facts).map_err(|refusal| told(&refusal))?;
+        Ok(Showing { section, setup, table, rapids, run })
+    }
+
+    /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
+    /// read.
+    fn time(&self, state: &ToolState, at: At<'_>) -> f64 {
+        usual::field_number(state, &self.time, at.read).map_or(0.0, |time| time.clamp(0.0, at.run.total()))
+    }
+
+    /// `state` at `time`.
+    fn at(&self, state: &ToolState, time: f64) -> ToolState {
+        let mut next = state.clone();
+        let entry = FieldEntry::of_input_shown(&ValueInput::Literal(time), FieldOrigin::Dragged, Some(Quantity::Time));
+        next.fields.insert(self.time.clone(), entry);
+        next
+    }
+
+    /// Whether the run plays.
+    fn plays(&self, state: &ToolState) -> Found {
+        Found::from(Condition::Fact(self.playing.clone()).holds(state))
+    }
+
+    /// The run played on by `since` of the clock of the window: to where something goes wrong first, when it stops
+    /// there; standing once at the end.
+    fn played(&self, state: &ToolState, at: At<'_>, since: Duration) -> ToolState {
+        let run = at.run;
+        let now = self.time(state, at);
+        let speed = SPEEDS
+            .iter()
+            .find(|speed| state.choice(&self.speed).is_some_and(|choice| choice.as_str() == speed.code))
+            .map_or(1.0, |speed| speed.times);
+        let on = now + since.as_secs_f64() * speed;
+        let stop = match state.lit(&self.stops) {
+            Lit::On => run.events().iter().map(|event| event.time).find(|time| *time > now && *time <= on),
+            Lit::Off => None,
+        };
+        let comes = stop.unwrap_or_else(|| on.min(run.total()));
+        let mut next = self.at(state, comes);
+        if stop.is_some() || comes >= run.total() {
+            next.set_fact(&self.playing, Found::Not);
+        }
+        next
+    }
+
+    /// What the bar and the view show of a run at the time of `state`.
+    fn shown(&self, state: &ToolState, at: ShownAt<'_>) -> Derived {
+        let ShownAt { showing, shown, read } = at;
+        let run = shown.run();
+        let time = self.time(state, At { run, read });
+        let laid = shown.laid(time);
+        let named = |id: OperationId| {
+            operations_named(&showing.section, showing.setup).find(|one| one.entry.id == id).map(|one| one.name)
+        };
+        let mut bar_says =
+            vec![Phrase::new(key!("cam-sim-time-of")).with("now", clock(time)).with("total", clock(run.total()))];
+        bar_says.extend(run.cutter_at(time).and_then(|at| named(at.operation)));
+        if !run.events().is_empty() {
+            let count = qymcad_value::count32(run.events().len());
+            bar_says.push(Phrase::new(key!("cam-sim-problems")).with("n", Arg::count(count)));
+        }
+        let mut says: Vec<Notice> = run.event_at(time).map(|event| event_said(event.kind)).into_iter().collect();
+        says.extend(run.left_out().iter().filter_map(|left| {
+            let why = Notice { tone: Tone::Warning, phrase: left.refusal.phrase() };
+            Some(said_in_setup(named(left.operation)?, why))
+        }));
+        if showing.rapids == AxisRates::Unknown {
+            let phrase = Phrase::new(key!("cam-sim-rapids-unknown"))
+                .with("rate", Arg::Number(Measure { value: RAPID_UNKNOWN, precision: Precision::Whole }));
+            says.push(Notice { tone: Tone::Info, phrase });
+        }
+        says.extend(laid.refused.map(|refusal| Notice::of(&refusal)));
+        let plate = showing.table.map(|table| LaidPlate { under: PlateUnder::Box(shown.stock()), ..table });
+        let marks = run.events().iter().map(|event| TrackMark { at: event.time, said: event_said(event.kind) });
+        Derived {
+            says,
+            bar_says,
+            lays: Some(ToolLaid { bodies: laid.bodies, plate }),
+            track: Some(Track {
+                field: self.time.clone(),
+                at: time,
+                most: run.total(),
+                hint: Phrase::new(key!("cam-sim-track-hint")),
+                marks: marks.collect(),
+            }),
+            animates: match self.plays(state) {
+                Found::Holds => Animates::EveryFrame,
+                Found::Not => Animates::Still,
+            },
+            ..Derived::default()
+        }
+    }
+
+    /// The run found ready, and `None` while it is computed or refused.
+    fn ready(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Arc<RunShown>> {
+        match self.showing(state, read).ok()?.run {
+            Seen::Ready(shown) => Some(shown),
+            Seen::Waiting | Seen::Refused(_) => None,
+        }
+    }
+}
+
+impl Tool for SimulateTool {
+    fn spec(&self) -> &ToolSpec {
+        &self.spec
+    }
+
+    /// Opens on the last setup made, or on that of the part selected; with no setup made the tool is not taken, and
+    /// says what to do first.
+    fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        let section = self.with_setups(read)?;
+        let state = usual::start_from_selection(&self.spec, start);
+        let part = start.left.iter().find_map(|picked| match picked.item {
+            qymcad_doc::ItemRef::Laid(laid) => copy_of(laid, &self.section),
+            qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) => None,
+        });
+        Ok(match part.and_then(|part| section.setups_of(part).last()) {
+            Some(setup) => self.setup.put(state, setup),
+            None => state,
+        })
+    }
+
+    /// The tool picks nothing: a click in the view is not its own.
+    fn hit(&self, _state: &ToolState, _pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
+        HitAnswer::Pass
+    }
+
+    /// A button of the player. A jump stands where it comes to; "Play" at the end plays from the start.
+    fn pressed(&self, state: &ToolState, press: &PressKey, read: &ToolRead<'_>) -> PressAnswer {
+        let Some(button) = BUTTONS.iter().find(|button| button.code == press.as_str()) else {
+            return PressAnswer::Pass;
+        };
+        let Some(shown) = self.ready(state, read) else { return PressAnswer::Pass };
+        let run = shown.run();
+        let now = self.time(state, At { run, read });
+        let stands = |time: f64| {
+            let mut next = self.at(state, time);
+            next.set_fact(&self.playing, Found::Not);
+            next
+        };
+        PressAnswer::Replace(Box::new(match button.does {
+            Does::Start => stands(0.0),
+            Does::Step(step) => stands(run.stepped(now, step)),
+            Does::End => stands(run.total()),
+            Does::Pause => stands(now),
+            Does::Play => {
+                let mut next = self.at(state, if now >= run.total() { 0.0 } else { now });
+                next.set_fact(&self.playing, Found::Holds);
+                next
+            }
+        }))
+    }
+
+    /// A frame of the view plays the run on.
+    fn pointer(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Follow {
+        let Gesture::Frame { since } = at.gesture else { return Follow::Nothing };
+        if self.plays(state) == Found::Not {
+            return Follow::Nothing;
+        }
+        let Some(shown) = self.ready(state, read) else { return Follow::Nothing };
+        let state = self.played(state, At { run: shown.run(), read }, since);
+        Follow::Moves(Box::new(Moved { state, ghost: OverlayList::default() }))
+    }
+
+    /// The stock and the cutter at the time of the field, the time on the bar, what goes wrong under it.
+    fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
+        let choices: Vec<_> = self.setup.offered(state, read, &self.section).into_iter().collect();
+        let refused = |notice| Derived { says: vec![notice], ..Derived::default() };
+        let derived = match self.showing(state, read) {
+            Ok(showing) => match &showing.run {
+                Seen::Ready(shown) => self.shown(state, ShownAt { showing: &showing, shown, read }),
+                Seen::Waiting => {
+                    Derived { bar_says: vec![Phrase::new(key!("cam-sim-computing"))], ..Derived::default() }
+                }
+                Seen::Refused(phrase) => refused(Notice { tone: Tone::Refusal, phrase: phrase.clone() }),
+            },
+            Err(refusal) => refused(Notice::of(&refusal)),
+        };
+        Derived { choices, ..derived }
+    }
+
+    fn request(&self, state: &ToolState, _read: &ToolRead<'_>) -> Draft {
+        usual::makes_nothing(&self.spec, state)
+    }
+
+    fn hooks(&self) -> Option<&dyn FrameHooks> {
+        Some(self)
+    }
+
+    fn back(&self, state: &ToolState) -> Back {
+        usual::release_every_pick(&self.spec, state)
+    }
+
+    /// Enter makes nothing and leaves the run where it stands.
+    fn after(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After {
+        After::Continue(Box::new(state.clone()))
+    }
+
+    fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+        usual::reopen_from_values(&self.spec, target, read)
+    }
+}
+
+impl FrameHooks for SimulateTool {
+    /// A time given by the person, typed or taken on the track, stands the run there.
+    fn typed(&self, state: &ToolState, field: &FieldKey) -> Option<ToolState> {
+        (*field == self.time && self.plays(state) == Found::Holds).then(|| {
+            let mut next = state.clone();
+            next.set_fact(&self.playing, Found::Not);
+            next
+        })
+    }
+}
+
+impl SimulateTool {
+    /// THE CONTRACT of the tool: over a block on its setup it is taken by its command and changes nothing.
+    ///
+    /// # Errors
+    ///
+    /// The code of the fixture is no code.
+    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+        let mut modes = Vec::new();
+        for speed in &SPEEDS {
+            let mode = ModeIs { group: self.speed.clone(), choice: ChoiceKey::new(speed.code)? };
+            modes.push(ModeCase { mode, outcome: ModeOutcome::Builds(Outcome::Unchanged) });
+        }
+        Ok(ToolContract {
+            tool: self.spec.id.clone(),
+            taken: TakenBy::Command,
+            fixture: qymcad_tool::kit::fixture("block-on-setup")?,
+            fixtures: Vec::new(),
+            picks: Vec::new(),
+            wrong: Vec::new(),
+            typical: vec![FieldCase { field: self.time.clone(), typical: 5.0, outcome: Outcome::Unchanged }],
+            items: Vec::new(),
+            sequences: Vec::new(),
+            reopened: Vec::new(),
+            words: Vec::new(),
+            modes,
+            switches: vec![SwitchCase {
+                switch: SwitchIs { key: self.stops.clone(), is: Lit::Off },
+                mode: None,
+                outcome: ModeOutcome::Builds(Outcome::Unchanged),
+            }],
+            result: Outcome::Unchanged,
+            node: None,
+            undo: None,
+            undo_steps: 0,
+            kernel_refusal: None,
+            upstream: None,
+            dependency: None,
+            contexts: vec![ContextCase {
+                context: ContextKind::RootPart,
+                outcome: ModeOutcome::Builds(Outcome::Unchanged),
+            }],
+            curves: Vec::new(),
+            budget: crate::tool_parts::CONTRACT_BUDGET,
+            skips: Vec::new(),
+        })
+    }
+}

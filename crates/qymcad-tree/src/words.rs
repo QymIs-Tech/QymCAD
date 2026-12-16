@@ -56,7 +56,9 @@ fn number(quantity: Quantity, value: f64) -> Arg {
                 .unwrap_or(value),
             precision: Precision::Tenths,
         }),
-        Quantity::Feed | Quantity::Turns => Arg::Number(Measure { value, precision: Precision::Tenths }),
+        Quantity::Feed | Quantity::Turns | Quantity::Time => {
+            Arg::Number(Measure { value, precision: Precision::Tenths })
+        }
         Quantity::Ratio | Quantity::Scale | Quantity::Plain => {
             Arg::Number(Measure { value, precision: Precision::Thousandths })
         }

@@ -174,7 +174,13 @@ fn every_mesh_refusal_has_its_own_key_and_tone() {
 fn count_of(phrase: &Phrase, name: &str) -> Option<i64> {
     phrase.args.iter().find(|a| a.name == name).and_then(|a| match a.value {
         Arg::Count(n) => Some(n),
-        Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Text(_) | Arg::Phrase(_) | Arg::List(_) => None,
+        Arg::Length(_)
+        | Arg::Angle(_)
+        | Arg::Number(_)
+        | Arg::Clock(_)
+        | Arg::Text(_)
+        | Arg::Phrase(_)
+        | Arg::List(_) => None,
     })
 }
 

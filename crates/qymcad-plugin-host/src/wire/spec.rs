@@ -145,9 +145,9 @@ impl Scope<'_> {
         Some(PressSpec {
             key: PressKey::new(&press.key).ok()?,
             word: self.key(&press.word)?,
-            icon: match &press.icon {
-                Some(icon) => Some(self.icon(icon)?),
-                None => None,
+            face: match &press.icon {
+                Some(icon) => qymcad_tool::PressFace::IconWords(self.icon(icon)?),
+                None => qymcad_tool::PressFace::Words,
             },
             shown: shown_in(&press.shown)?,
             hint: None,

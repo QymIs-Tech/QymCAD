@@ -127,7 +127,7 @@ impl DrillTool {
             presses: vec![PressSpec {
                 key: same.clone(),
                 word: builtin(key!("cam-drill-same-diameter")),
-                icon: None,
+                face: qymcad_tool::PressFace::Words,
                 shown: Shown::When(picked.clone()),
                 hint: Some(builtin(key!("cam-drill-same-diameter-hint"))),
             }],

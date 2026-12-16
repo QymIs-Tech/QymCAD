@@ -27,7 +27,8 @@ pub trait FrameHooks: Send + Sync {
 
     /// The state a number typed into a field moves the tool to, `state` already holding the text, when a switch follows
     /// the field: the lock of a freedom of a joint closed by its value typed, as the released box pinned a value typed
-    /// into its field. `None`, as most tools answer: the text alone.
+    /// into its field; a run that plays stopped at the time given. A place of a track taken ([`crate::Track`]) is a
+    /// number given so too. `None`, as most tools answer: the text alone.
     fn typed(&self, _state: &ToolState, _field: &FieldKey) -> Option<ToolState> {
         None
     }

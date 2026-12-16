@@ -280,10 +280,10 @@ fn thicken_node(inputs: &OneFaceInputs) -> FeatureKind {
     })
 }
 
-/// What a plate grown on a face of `source` is welded onto, so the plate joins the body it grows from: a face of a solid grows into
-/// that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a part returns
-/// into it), and stands alone when the part has no solid but the sheet. A body not built yet is taken as a solid, the
-/// body a face is most often picked on.
+/// What a plate grown on a face of `source` is welded onto, so the plate joins the body it grows from: a face of a
+/// solid grows into that solid; a face of a sheet grows into the solid body of the part worked in (a sheet copied off a
+/// part returns into it), and stands alone when the part has no solid but the sheet. A body not built yet is taken as a
+/// solid, the body a face is most often picked on.
 fn plate_join(read: &ToolRead<'_>, source: BodyRef) -> ThickenJoin {
     let made = |body: BodyRef| read.facts.body_facts(body).map(|facts| facts.made);
     if made(source) != Some(BodyMade::Exact(BodyKind::Sheet)) {
@@ -382,7 +382,7 @@ impl Draft {
         }];
         // the released pick of the neutral face: a cube before its words, what it does under the pointer
         spec.presses = vec![PressSpec {
-            icon: Some(IconRef::Glyph(ItemGlyph::Cube)),
+            face: qymcad_tool::PressFace::IconWords(IconRef::Glyph(ItemGlyph::Cube)),
             hint: Some(builtin(key!("cmd-draft-neutral-hint"))),
             ..kit::press(&to_neutral, key!("cmd-neutral-face"))
         }];

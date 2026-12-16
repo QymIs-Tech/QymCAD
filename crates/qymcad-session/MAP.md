@@ -91,7 +91,7 @@ The exact shapes of bodies as the kernel saves them. The one job owned here: the
 
 ## `qymcad_session::derived`
 
-The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view,
+The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view, the
 
 - `pub(crate) struct DerivedSeat` - The values asked, by their key.
 - `pub(crate) struct DerivedLanded` - A value landed, with the work its job did on its own thread, counted on the thread it lands on.
@@ -103,7 +103,7 @@ The seat of the values the add-ons derive off the window's thread: the path of a
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf` - A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no value of the seat runs as that job.
-- `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, run to its end (a path is short beside a rebuild and is kept for the document).
+- `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, run to its end: what it computes knows no document, so an edit made meanwhile asks another key and waits for nothing of this one.
 - `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it.
 
 ## `qymcad_session::door`
@@ -707,6 +707,7 @@ The one shape of a seat of answers a job of the next tick computes: asked by key
   - `fn default() -> Self`
 - `impl<K: Ord, W, A: Clone> JobSeat<K, W, A>`
   - `pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A>` - The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what `want` gives - called only then.
+  - `pub(crate) fn forget(&mut self, key: &K)` - The answer of `key` forgotten: dropped now, or when its job ends.
   - `pub(crate) fn start_wanted(&mut self, job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether an answer waits to be started.
   - `pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf` - The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.

@@ -227,6 +227,8 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `fn hinted(response: egui::Response, hint: Option<&Phrase>, look: &OptionLook<'_>) -> egui::Response` - An option with the words its spec says when the pointer rests on it (what a way of drawing does, what a switch changes), as the released bar said them; an option with none says nothing more than its word.
 - `fn switch_box(ui: &mut Ui, view: &ToolView<'_>, switch: &SwitchSpec, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A switch: a tick box, on or off, read at a glance as every tick box of the program; or a glyph held pressed in while on, its face and its words under the pointer by its state (`SwitchLook::Held`).
 - `fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A one-shot button: a glyph of the font of icons before its words when its spec names one, as the released presses wore `ph::*` there; an icon of a theme or of a plugin is not drawn on the bar of a tool, the bar holding no icons.
+- `struct PressDrawn` - A one-shot button as it is drawn: what it shows, its word and whether it is lit.
+- `fn press_face(ui: &mut Ui, press: &PressDrawn<'_>, words: &Words) -> egui::Response` - The button itself: a glyph before its word, or the glyph alone with its word under the pointer, said to a reader of the screen too, where the sign alone says nothing.
 - `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden.
 - `fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent>` - A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
 - `fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent>` - THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words, the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed its sections ("1:Sketch 2", "contour 2/3", the cross).
@@ -375,6 +377,23 @@ THE ROWS OF A BOX, laid out as the tool's layout says ([`BoxLayout`]): the field
 - `fn tag_words(tag: &Tag, look: &BoxLook<'_>) -> String` - The words of a tag.
 - `fn is_reference(view: &ToolView<'_>, placed: &BoxField) -> bool` - Whether the value of `placed` stands as a reference now: its switch is on.
 - `fn reference_switch(ui: &mut Ui, view: &ToolView<'_>, placed: &BoxField, look: &BoxLook<'_>) -> Vec<ToolEvent>` - THE "REF." SWITCH of a value that can be a reference, its meaning under the pointer.
+
+## `qymcad_ui::frame::track`
+
+THE TRACK OF THE TOOL IN HAND on its bar ([`qymcad_tool::Track`]): a line from zero to the far end, filled up to
+
+- `const LEAST_WIDTH: f32` - The least width of a track, points: a point of it is twelve seconds in a work of an hour.
+- `const HEIGHT: f32` - The height a track takes of the row, points: that of a button.
+- `const LINE: f32` - The thickness of its line, points.
+- `const KNOB: f32` - The radius of the knob, points.
+- `const MARK_REACH: f32` - How near to a mark a press takes the mark, points.
+- `const MARK: f32` - The width of a mark, points.
+- `pub(super) fn draw_track(ui: &mut Ui, track: &Track, words: &Words, palette: &Palette) -> Vec<ToolEvent>` - Draws `track` into the row and answers where it was pressed or dragged to.
+- `struct Line` - The line of a track on the screen.
+- `impl Line`
+  - `fn place(&self, at: f64) -> f32` - Where the number `at` stands.
+  - `fn number(&self, x: f32) -> f64` - The number at the place `x`, held to the line.
+  - `fn mark_near<'a>(&self, track: &'a Track, x: f32) -> Option<&'a TrackMark>` - The mark nearest to the place `x`, within the reach of a press.
 
 ## `qymcad_ui::frame::words`
 

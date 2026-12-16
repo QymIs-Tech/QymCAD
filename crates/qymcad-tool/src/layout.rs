@@ -222,8 +222,8 @@ pub struct FoldIs {
 
 impl BoxLayout {
     /// Whether the layout places option `option` in the box - in a row, at the foot, as the "ref." of a value or as
-    /// the title of a section opened by a switch: such a mode, switch or press is not drawn on the bar (a slot's readout
-    /// is read on the bar by the bar's own rule).
+    /// the title of a section opened by a switch: such a mode, switch or press is not drawn on the bar (a slot's
+    /// readout is read on the bar by the bar's own rule).
     #[must_use]
     pub fn places(&self, option: &BoxOption) -> bool {
         let titled = |section: &BoxSection| matches!((&section.opens, option), (Opens::BySwitch(key), BoxOption::Switch(switch)) if key == switch);
@@ -299,6 +299,12 @@ impl BoxSection {
 }
 
 impl BoxRow {
+    /// A row of no caption and nothing in it yet.
+    #[must_use]
+    pub fn bare() -> BoxRow {
+        BoxRow { caption: None, cells: Vec::new() }
+    }
+
     /// The row of field `key` under the field's own caption.
     #[must_use]
     pub fn of(key: &FieldKey) -> BoxRow {

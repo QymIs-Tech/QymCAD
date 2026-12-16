@@ -79,6 +79,13 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
     }
 }
 
+/// THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine,
+/// whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
+pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
+    kit.machine()?;
+    kit_of(kit, at).ok()?.machine
+}
+
 /// THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section;
 /// the controller of the shelf of the id a setup of no machine names.
 ///

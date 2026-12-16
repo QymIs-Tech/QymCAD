@@ -432,8 +432,8 @@ pub struct ItemChosen {
     pub choice: RowCode,
 }
 
-/// A glyph of the toolkit's font of icons a button of a panel wears before its words, a button of an item of a list or a
-/// held switch of a tool in their place, as the released panels and bars drew `ph::*` there.
+/// A glyph of the toolkit's font of icons a button of a panel wears before its words, a button of an item of a list or
+/// a held switch of a tool in their place, as the released panels and bars drew `ph::*` there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ItemGlyph {
     /// A ruler: a dimension made a reference.
@@ -470,6 +470,20 @@ pub enum ItemGlyph {
     Aim,
     /// A triangle pointing on: a motion played.
     Play,
+    /// Two bars: what plays stands.
+    Pause,
+    /// An arrow back to a line: back to the start.
+    ToStart,
+    /// An arrow on to a line: on to the end.
+    ToEnd,
+    /// A triangle back to a bar: one step back.
+    StepBack,
+    /// A triangle on to a bar: one step on.
+    StepOn,
+    /// Two triangles back: a stretch back.
+    Back,
+    /// Two triangles on: a stretch on.
+    On,
     /// A file with an arrow down into it: a thing written into a file (the program of an operation).
     Write,
 }

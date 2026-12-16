@@ -17,6 +17,7 @@ fn every_kind_of_argument_adds_the_depth_of_the_phrases_inside_it() {
         Row { arg: Arg::Count(3), depth: 1 },
         Row { arg: Arg::length(1.0), depth: 1 },
         Row { arg: Arg::Angle(1.0), depth: 1 },
+        Row { arg: Arg::Clock(std::time::Duration::from_secs(83)), depth: 1 },
         Row { arg: Arg::Number(measure), depth: 1 },
         Row { arg: Arg::Text("a".into()), depth: 1 },
         Row { arg: Arg::Phrase(Box::new(inner())), depth: 2 },

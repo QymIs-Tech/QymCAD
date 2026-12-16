@@ -13,7 +13,8 @@
 //!   [`ValueSpec::judge`].
 //! - [`Limits`]: the table of the program's size limits, each with the reason for its value.
 //! - [`format_value`]: THE display of a number by its quantity in the person's [`NumberStyle`] (unit of a length,
-//!   decimals), [`plain_digits`] for a number of no quantity; a typed number may carry a unit (`1in`); [`Formula::literal`]: the stored text of a number.
+//!   decimals), [`plain_digits`] for a number of no quantity; a typed number may carry a unit (`1in`);
+//!   [`Formula::literal`]: the stored text of a number.
 //! - [`grid_cell`], [`count_of`]: the checked float -> integer casts, for a coordinate grid and for a count;
 //!   [`steps_of`]: the fewest steps of a width that cover a span.
 
@@ -36,6 +37,6 @@ pub use judge::{LimitError, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 pub use limits::Limits;
 pub use names::{CaretWord, Ident, IdentError, Rename, caret_word};
 pub use shown::{
-    Decimals, DecimalsError, DisplayNumber, LengthUnit, NumberStyle, format_value, plain_digits, shown_per_stored,
-    shown_value, unit_key,
+    Decimals, DecimalsError, DisplayNumber, LengthUnit, NumberStyle, clock_digits, format_value, plain_digits,
+    shown_per_stored, shown_value, unit_key,
 };

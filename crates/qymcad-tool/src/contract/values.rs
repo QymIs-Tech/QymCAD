@@ -141,6 +141,7 @@ pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<
             | Quantity::Scale
             | Quantity::Feed
             | Quantity::Turns
+            | Quantity::Time
             | Quantity::Plain => "mm",
         };
         let typed = shown_text(Some(spec), typical);

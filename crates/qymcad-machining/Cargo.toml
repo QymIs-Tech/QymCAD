@@ -18,6 +18,9 @@ qymcad-doc.workspace = true
 qymcad-ops.workspace = true
 qymcad-kernel-port.workspace = true
 qymcad-math.workspace = true
+# the stock as it is cut and the cutter over it, made meshes for the view
+qymcad-mesh.workspace = true
+qymcad-rebuild.workspace = true
 qymcad-scene.workspace = true
 qymcad-pick.workspace = true
 # the stock and the zero of a setup are laid over the view (`marks.rs`)

@@ -7,7 +7,7 @@ use qymcad_doc::Refusal;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_tool::SectionRequest;
 
-use crate::op_setup::{self, SetupAsked};
+use crate::op_setup;
 use crate::section::told;
 
 /// The field of the words.
@@ -47,12 +47,7 @@ pub(crate) fn asked(
 ) -> Result<ManualStep, Refusal> {
     let typed = request.words.iter().find(|set| set.field.as_str() == WORDS).map_or("", |set| set.text.as_str());
     let words = StepWords::new(typed).map_err(|refusal| told(&refusal))?;
-    let one = match op_setup::asked(request, held)? {
-        SetupAsked::Of(setup) => Some(setup),
-        SetupAsked::Unsaid => was.map(|step| step.setup),
-        SetupAsked::Last => None,
-    };
-    let last = || held.setups().last().map(|entry| entry.id);
-    let setup = one.or_else(last).ok_or_else(|| told(&ManualSaid::NoSetup))?;
+    let asked = op_setup::asked(request, held)?;
+    let setup = asked.of_plan(held, was.map(|step| step.setup)).ok_or_else(|| told(&ManualSaid::NoSetup))?;
     Ok(ManualStep { setup, words })
 }

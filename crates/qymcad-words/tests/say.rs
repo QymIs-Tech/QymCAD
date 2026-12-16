@@ -125,6 +125,11 @@ fn every_phrase_of_the_table_says_its_text() {
             phrase: Phrase::new(key!("outer")).with("inner", Arg::Phrase(Box::new(Phrase::new(key!("inner"))))),
             want: "Not done: the cut",
         },
+        Row {
+            language: "en",
+            phrase: Phrase::new(key!("plain")).with("n", Arg::Clock(std::time::Duration::from_millis(83_900))),
+            want: "1:23",
+        },
     ];
     for row in rows {
         assert_eq!(

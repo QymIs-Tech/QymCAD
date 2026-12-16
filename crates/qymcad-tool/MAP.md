@@ -489,6 +489,7 @@ The events of the tool in hand and their payloads, as the frame's input phase re
   - `pub fn is_of_bar_or_box(&self) -> bool` - Whether the event comes from the bar or the box of a tool, not from the model or a key: what a view left on after Enter still answers with nothing in hand.
 - `pub struct SetAt` - A set of the values of a slot ([`crate::SlotSets`]).
 - `pub struct DescribedFill` - The elements an expansion of a pick found, for a slot.
+- `pub struct Tracked` - A place on the track of a tool.
 - `pub struct FieldTyped` - Text typed into a field.
 - `pub struct ItemTyped` - Text typed into the field of one value of a slot.
 - `pub struct FieldNamed` - Text typed into the name row of a field.
@@ -505,10 +506,11 @@ The events of the tool in hand and their payloads, as the frame's input phase re
 
 The pointer followed by the tool in hand: resting, moving, dragged, or standing while the view is drawn for a tool
 
+- `const LONGEST_FRAME: std::time::Duration` - The longest time one frame moves what is played: ten frames a second, about the slowest a movement is still seen as one.
 - `pub(super) fn followed(host: &mut ToolHost, pick: &Pick, view: &HostView<'_>) -> Vec<HostEffect>` - The pointer followed: the ghost kept to draw; a state the pointer moved the tool to put in, the stage worked out again.
 - `pub(super) fn ghost_only(held: &mut HeldTool, pick: &Pick, view: &HostView<'_>)` - The pointer followed while Apply runs: the ghost drawn, the state kept as it went to the session.
 - `pub(super) fn frame(host: &mut ToolHost, tick: FrameTick, view: &HostView<'_>) -> Vec<HostEffect>` - A frame of the view: followed as the pointer is, for a tool that animates; nothing for any other.
-- `pub(super) fn frame_pick(held: &HeldTool, tick: FrameTick) -> Option<Pick>` - The pick a frame gives the tool in hand, marked with the time since the frame before; `None` for a tool that does not animate.
+- `pub(super) fn frame_pick(held: &HeldTool, tick: FrameTick) -> Option<Pick>` - The pick a frame gives the tool in hand, marked with the time since the frame before, at most [`LONGEST_FRAME`]; `None` for a tool that does not animate.
 
 ## `qymcad_tool::host::gesture`
 
@@ -725,6 +727,8 @@ A value typed into a field of the tool, at an item of a list of fields, or a nam
 - `pub(in crate::host) fn value_spec_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::ValueSpec>` - THE VALUE THE FIELD `field` OF THE TOOL IN HAND TAKES as it stands: its quantity (a length, an angle, a count) and its range - what a number typed into it is read as, and what a number dragged into it is rounded and held to.
 - `fn quantity_of(held: &super::HeldTool, field: &crate::FieldKey, view: &HostView<'_>) -> Option<qymcad_value::Quantity>` - The quantity of the field `field` ([`value_spec_of`]).
 - `pub(super) fn typed_in(host: &mut ToolHost, typed: FieldTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into a field: read once, the name row kept, the keyboard in the field.
+- `fn follows_the_value(held: &mut super::HeldTool, field: &crate::FieldKey)` - What follows a value the person gave the field `field`: the state the tool moves to by it.
+- `pub(super) fn tracked_to(host: &mut ToolHost, tracked: Tracked, view: &HostView<'_>) -> Vec<HostEffect>` - A place of the track taken: its number put into the field of the track, held between its two ends; nothing for a tool that shows no track of that field.
 - `pub(super) fn typed_at(host: &mut ToolHost, typed: ItemTyped, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the field of one value of a slot: read once; empty text gives the value back its field's number.
 - `pub(super) fn named_in(host: &mut ToolHost, named: FieldNamed, view: &HostView<'_>) -> Vec<HostEffect>` - Text typed into the name row of a field; empty takes the name away: the name the document holds for the field's value, when it holds one, goes with the step ([`NameEntry::Cleared`]), as the released name row took it away.
 
@@ -941,6 +945,7 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
   - `pub fn plain(rows: Vec<BoxRow>) -> BoxSection` - The rows at the top of a box: no title, never folded.
   - `pub fn titled(word: MessageKey, opens: Opens, rows: Vec<BoxRow>) -> BoxSection` - A section under the title of catalogue words `word`, opened as `opens` says.
 - `impl BoxRow`
+  - `pub fn bare() -> BoxRow` - A row of no caption and nothing in it yet.
   - `pub fn of(key: &FieldKey) -> BoxRow` - The row of field `key` under the field's own caption.
   - `pub fn captioned(caption: MessageKey) -> BoxRow` - A row under caption `caption` with nothing after it yet.
   - `pub fn tagged(mut self, tag: Tag, key: &FieldKey) -> BoxRow` - The same row with field `key` after what it holds, `tag` before it.
@@ -985,6 +990,15 @@ A pick of the tool in hand: what is under the pointer, where it is, which keys a
   - `pub fn joins(&self, distance: f64) -> bool` - Whether two places `distance` mm apart are one place.
 - `pub enum PointerPlace` - Where the pointer is.
 - `pub struct SheetPlace` - A point of the sheet of a sketch.
+
+## `qymcad_tool::plays`
+
+What a tool that plays something over time shows: the bodies it lays in the view in place of those of the workbench,
+
+- `pub struct ToolLaid` - WHAT THE TOOL IN HAND LAYS IN THE VIEW, in place of what the workbench lays ([`crate::Workbench::laid`]): the stock as it is cut and the cutter over it, meshes of the tool's own with no kernel behind them.
+- `pub enum LaidBy` - Whose bodies stand in the view.
+- `pub struct Track` - THE TRACK OF A TOOL: a number of one of its fields shown as a place on a line from zero, dragged along it ([`crate::ToolEvent::Tracked`]), with the places that matter marked - the time of a simulation with what goes wrong in it.
+- `pub struct TrackMark` - A place marked on a track: a press on it goes there.
 
 ## `qymcad_tool::reads`
 
@@ -1170,6 +1184,31 @@ The door of a request on an add-on's own section: the section the document holds
 - `pub trait BodyShapes` - The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]).
 - `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn BodyShapes) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the bodies its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
 
+## `qymcad_tool::spec::options`
+
+THE OPTIONS OF A TOOL as data: its groups of exclusive modes, its switches and its one-shot buttons, with what each
+
+- `pub struct ModeGroup` - A group of exclusive modes on the bar.
+- `impl ModeGroup`
+  - `pub fn plain(key: ModeKey, choices: Vec<ModeChoice>, default: ChoiceKey) -> ModeGroup` - A group with no caption, always shown, in the row of the bar, opening on `default`.
+- `pub enum GroupPlace` - WHERE A MODE GROUP STANDS ON THE BAR. Every group is a drop-down list showing the choice in force, its choices one of several.
+- `pub struct ModeChoice` - One choice of a mode group.
+- `pub struct SwitchSpec` - An on/off switch on the bar.
+- `pub enum SwitchLook` - How a switch is drawn.
+- `pub struct HeldFaces` - The two faces of a held switch.
+- `pub struct HeldFace` - A face of a held switch: its glyph and what it says under the pointer.
+- `pub enum PressFace` - What a one-shot button shows.
+- `impl PressFace`
+  - `pub fn icon(&self) -> Option<&IconRef>` - The icon it shows, when it shows one.
+- `pub struct PressSpec` - A one-shot button on the bar (flip, swap the reference face, reset the axis).
+- `pub enum Lit` - Whether a switch is on.
+- `impl Lit`
+  - `pub fn flipped(self) -> Lit` - The other state.
+- `impl From<qymcad_settings::Switched> for Lit`
+  - `fn from(ticked: qymcad_settings::Switched) -> Lit`
+- `impl From<Lit> for qymcad_settings::Switched`
+  - `fn from(lit: Lit) -> qymcad_settings::Switched`
+
 ## `qymcad_tool::spec::product`
 
 What a tool makes: the kind of its product, a set of kinds a tool lays one draft at a time, and the kind of a
@@ -1201,23 +1240,6 @@ A tool as data: its head, its flow, its modes, switches and presses, its pick sl
 - `pub struct Drawing` - How a drawing tool lays.
 - `pub enum Lays` - When a drawing tool lays its shape.
 - `pub enum Finish` - What finishes a drawing.
-- `pub struct ModeGroup` - A group of exclusive modes on the bar.
-- `impl ModeGroup`
-  - `pub fn plain(key: ModeKey, choices: Vec<ModeChoice>, default: ChoiceKey) -> ModeGroup` - A group with no caption, always shown, in the row of the bar, opening on `default`.
-- `pub enum GroupPlace` - WHERE A MODE GROUP STANDS ON THE BAR. Every group is a drop-down list showing the choice in force, its choices one of several.
-- `pub struct ModeChoice` - One choice of a mode group.
-- `pub struct SwitchSpec` - An on/off switch on the bar.
-- `pub enum SwitchLook` - How a switch is drawn.
-- `pub struct HeldFaces` - The two faces of a held switch.
-- `pub struct HeldFace` - A face of a held switch: its glyph and what it says under the pointer.
-- `pub struct PressSpec` - A one-shot button on the bar (flip, swap the reference face, reset the axis).
-- `pub enum Lit` - Whether a switch is on.
-- `impl Lit`
-  - `pub fn flipped(self) -> Lit` - The other state.
-- `impl From<qymcad_settings::Switched> for Lit`
-  - `fn from(ticked: qymcad_settings::Switched) -> Lit`
-- `impl From<Lit> for qymcad_settings::Switched`
-  - `fn from(lit: Lit) -> qymcad_settings::Switched`
 - `pub enum Shown` - When a part of a tool is shown.
 - `pub enum Condition` - A test of the tool's state.
 - `pub struct ModeIs` - A mode group set to a choice.

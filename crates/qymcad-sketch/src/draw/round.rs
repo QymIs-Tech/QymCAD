@@ -144,7 +144,7 @@ impl RoundBox {
         let referred = |key: &FieldKey| {
             BoxCell::Field(BoxField { key: key.clone(), tag: None, reference: Some(self.reference.clone()) })
         };
-        let mut row = BoxRow { caption: None, cells: Vec::new() }.led(&self.sign);
+        let mut row = BoxRow::bare().led(&self.sign);
         row.cells.extend([referred(&self.diameter), referred(&self.radius)]);
         BoxLayout { sections: vec![BoxSection::plain(vec![row])], foot: Vec::new() }
     }

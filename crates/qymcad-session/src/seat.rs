@@ -1,6 +1,7 @@
 //! The one shape of a seat of answers a job of the next tick computes: asked by key from a frame, started by the tick,
-//! settled when its job lands or ends, kept by key for the life of the open document. The one job owned here: the
-//! state of each answer of such a seat - the drawings of copies and the values the add-ons derive keep theirs in it.
+//! settled when its job lands or ends, kept by key for the life of the open document or until it is forgotten. The one
+//! job owned here: the state of each answer of such a seat - the drawings of copies and the values the add-ons derive
+//! keep theirs in it.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +24,8 @@ enum Stand<W, A> {
     Wanted(W),
     /// Running as this job.
     Running(JobId),
+    /// Running as this job and forgotten: what it gives is dropped when it lands.
+    Forgotten(JobId),
     /// Landed.
     Answered(A),
 }
@@ -54,10 +57,26 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
         match self.asked.get(&key) {
             Some(Stand::Answered(answer)) => Asked::Landed(answer.clone()),
             Some(Stand::Wanted(_) | Stand::Running(_)) => Asked::Waiting,
+            // asked again before its job ended: its answer is wanted after all
+            Some(Stand::Forgotten(id)) => {
+                let id = *id;
+                self.asked.insert(key, Stand::Running(id));
+                Asked::Waiting
+            }
             None => {
                 self.asked.insert(key, Stand::Wanted(want()));
                 Asked::Waiting
             }
+        }
+    }
+
+    /// The answer of `key` forgotten: dropped now, or when its job ends.
+    pub(crate) fn forget(&mut self, key: &K) {
+        match self.asked.remove_entry(key) {
+            Some((key, Stand::Running(id) | Stand::Forgotten(id))) => {
+                self.asked.insert(key, Stand::Forgotten(id));
+            }
+            Some((_, Stand::Wanted(_) | Stand::Answered(_))) | None => {}
         }
     }
 
@@ -81,6 +100,11 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
 
     /// The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.
     pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf {
+        let before = self.asked.len();
+        self.asked.retain(|_, state| !matches!(state, Stand::Forgotten(running) if *running == id));
+        if self.asked.len() < before {
+            return JobOf::Seat;
+        }
         let found = self.asked.values_mut().find(|state| matches!(state, Stand::Running(running) if *running == id));
         match found {
             Some(state) => {

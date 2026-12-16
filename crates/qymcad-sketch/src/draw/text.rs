@@ -168,7 +168,7 @@ impl TextRule {
         spec.presses = vec![PressSpec {
             key: font_file.clone(),
             word: MessageKey::Builtin(key!("font-from-file")),
-            icon: None,
+            face: qymcad_tool::PressFace::Words,
             shown: not_note,
             hint: Some(MessageKey::Builtin(key!("opt-pick-font"))),
         }];
@@ -183,7 +183,7 @@ impl TextRule {
             shown: Shown::Always,
             hint: Some(builtin(key!("opt-text-as-note"))),
         });
-        let note_row = BoxRow { caption: None, cells: Vec::new() }.option(BoxOption::Switch(note.clone()));
+        let note_row = BoxRow::bare().option(BoxOption::Switch(note.clone()));
         spec.layout = BoxLayout { sections: vec![BoxSection::plain(vec![height.row(), note_row])], foot: Vec::new() };
         Ok(TextRule { spec, kinds, note, at, words, height, font, font_file, last: Mutex::new(None) })
     }
@@ -208,7 +208,8 @@ impl TextRule {
             return Ok(fallback);
         }
         let lower = asked.to_lowercase();
-        // a face named whole, "family style", as the window of the fonts writes a face that is not its family's plain one
+        // a face named whole, "family style", as the window of the fonts writes a face that is not its family's plain
+        // one
         let whole = |face: &&FontFace| format!("{} {}", face.family, face.style).to_lowercase() == lower;
         let family = |face: &&FontFace| face.family.to_lowercase() == lower;
         let begun = |face: &&FontFace| face.family.to_lowercase().starts_with(&lower);
@@ -407,8 +408,8 @@ impl ShapeRule for TextRule {
         let Some(words) = state.words(&self.words) else {
             return HitAnswer::Refuse(DrawSaid::TextWithoutWords.refusal());
         };
-        // A CLICK ON A LABEL STANDING THERE LAYS NOTHING: the next thing a person does to mend a label is a double click
-        // on it, and each click of it laid a label of its own over it
+        // A CLICK ON A LABEL STANDING THERE LAYS NOTHING: the next thing a person does to mend a label is a double
+        // click on it, and each click of it laid a label of its own over it
         if !self.notes(state) && matches!(pick.on, Hit::Sketch { hit: SketchHit::Text(_), .. }) {
             return HitAnswer::Refuse(Refusal::informed(Phrase::new(key!("sk-text-on-label")), RefusalPlace::Whole));
         }

@@ -92,6 +92,15 @@ the box of its path as the view draws it): what does not fit is refused in words
 the copies is the table of the machine of the last setup made when its profile gives its size (`laid.rs`), else a
 plate reaching a fifth of their size past them on every side.
 
+The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine: it makes nothing and lays
+the stock, cut as far as the time it stands at, and the cutter in place of the copies (`sim_view.rs`), the table under
+the whole stock. The time is its one field and the line of its bar; the buttons of the bar play, pause and go by moves
+and operations; the setup, the speed and "Stop at problems" stand in its box, and what goes wrong on a move is said in
+the corner of the view. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
+it is made from, and only the tiles of the stock a step changed are meshed again; the run asked before another one is
+let go. `derived.rs` is the one reading of a value computed so - ready, waited for or refused - for the paths and for
+the run.
+
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
 under the next number, where it came from kept; a reopened operation opens on its own tool.

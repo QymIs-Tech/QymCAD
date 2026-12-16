@@ -23,7 +23,7 @@ mod typed;
 use click::{clicked, steps_the_tool};
 use missed::{forget_told, missed, missed_beside};
 pub(super) use typed::value_spec_of;
-use typed::{named_in, typed_at, typed_in};
+use typed::{named_in, tracked_to, typed_at, typed_in};
 
 /// One event.
 pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect> {
@@ -46,6 +46,7 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::Frame(tick) => follow::frame(host, tick, view),
         ToolEvent::OfferSaid(typed) => given::offer_said(host, typed, view),
         ToolEvent::FileChosen(chosen) => given::file_chosen(host, chosen, view),
+        ToolEvent::Tracked(tracked) => tracked_to(host, tracked, view),
         ToolEvent::Typed(typed) => typed_in(host, typed, view),
         ToolEvent::TypedAt(typed) => typed_at(host, typed, view),
         ToolEvent::Focused(field) => focused(held, field),
@@ -187,6 +188,7 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
         | ToolEvent::Item(_)
         | ToolEvent::Described(_)
         | ToolEvent::HandleMoved(_)
+        | ToolEvent::Tracked(_)
         | ToolEvent::HandleReleased(_)
         | ToolEvent::HandleClicked(_)
         | ToolEvent::NewSet(_)

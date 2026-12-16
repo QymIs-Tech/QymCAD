@@ -177,7 +177,7 @@ impl ViewSection {
             presses: vec![PressSpec {
                 key: SECTION_FLIP,
                 word: MessageKey::Builtin(key!("sec-flip-btn")),
-                icon: None,
+                face: crate::PressFace::Words,
                 shown: Shown::When(Condition::Filled(SECTION_PLANE)),
                 hint: Some(MessageKey::Builtin(key!("sec-flip-hint"))),
             }],

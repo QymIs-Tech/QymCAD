@@ -1,12 +1,13 @@
-//! The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view,
-//! later its simulation ([`qymcad_ops::DerivedFacts::derived`]). The one job owned here: a value asked through the
+//! The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view, the
+//! run of a setup simulated ([`qymcad_ops::DerivedFacts::derived`]). The one job owned here: a value asked through the
 //! facts is noted as wanted under its key, computed by a job of the one job runner the next tick starts - a frame
-//! never computes it - and answered from what landed, kept by key for the life of the open document.
+//! never computes it - and answered from what landed, kept as it is asked to be ([`Keeps`]).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
-use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer};
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, Keeps};
 use qymcad_phrase::{Phrase, key};
 
 use crate::output::JobOut;
@@ -16,6 +17,8 @@ use crate::seat::{Asked, JobOf, JobSeat};
 #[derive(Default)]
 pub(crate) struct DerivedSeat {
     seat: JobSeat<u128, Arc<dyn Derive>, DerivedAnswer>,
+    /// The key asked last under each name of [`Keeps::Last`].
+    last: BTreeMap<&'static str, u128>,
 }
 
 /// A value landed, with the work its job did on its own thread, counted on the thread it lands on.
@@ -34,6 +37,12 @@ impl DerivedSeat {
     /// The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made
     /// then.
     pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer {
+        if let Keeps::Last(name) = ask.keeps
+            && let Some(was) = self.last.insert(name, ask.key)
+            && was != ask.key
+        {
+            self.seat.forget(&was);
+        }
         match self.seat.answer(ask.key, ask.make) {
             Asked::Landed(answer) => answer,
             Asked::Waiting => DerivedAnswer::Waiting,
@@ -63,7 +72,8 @@ impl DerivedSeat {
     }
 }
 
-/// The spec of a derivation: quiet, run to its end (a path is short beside a rebuild and is kept for the document).
+/// The spec of a derivation: quiet, run to its end: what it computes knows no document, so an edit
+/// made meanwhile asks another key and waits for nothing of this one.
 pub(crate) fn derive_spec() -> JobSpec {
     JobSpec {
         kind: JobKind::Question,

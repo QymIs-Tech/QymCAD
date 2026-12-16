@@ -179,7 +179,13 @@ fn phrase_of<'p>(phrase: &'p Phrase, key: &str) -> Option<&'p Phrase> {
     }
     phrase.args.iter().find_map(|arg| match &arg.value {
         Arg::Phrase(inner) => phrase_of(inner, key),
-        Arg::Count(_) | Arg::Length(_) | Arg::Angle(_) | Arg::Number(_) | Arg::Text(_) | Arg::List(_) => None,
+        Arg::Count(_)
+        | Arg::Length(_)
+        | Arg::Angle(_)
+        | Arg::Number(_)
+        | Arg::Clock(_)
+        | Arg::Text(_)
+        | Arg::List(_) => None,
     })
 }
 

@@ -14,10 +14,11 @@ use qymcad_raster::{
     Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
     VeilLook, box_veil,
 };
-use qymcad_tool::{BenchView, SectionCode, ViewOver};
+use qymcad_tool::{BenchView, LaidBy, SectionCode, ViewOver};
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
-use crate::path_view::{PathSeen, path_seen};
+use crate::derived::Seen;
+use crate::path_view::path_seen;
 use crate::section::held_in;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
@@ -58,14 +59,17 @@ impl SetupMarks {
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
         for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
             let Ok(laid) = section.measured(entry.setup) else { continue };
-            marks.extend(stock_marks(laid));
+            // a stock being cut stands in place of its box
+            if view.laid_by == LaidBy::Workbench {
+                marks.extend(stock_marks(laid));
+            }
             marks.extend(zero_marks(camera, laid, entry.setup.offset.index()));
         }
         // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
         // plan. The operation the tool in hand changes is shown by its preview, as it will stand.
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
         for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
-            if let PathSeen::Laid(runs) = path_seen(entry.op, &section, view.facts) {
+            if let Seen::Ready(runs) = path_seen(entry.op, &section, view.facts) {
                 marks.extend(runs.iter().cloned());
             }
         }

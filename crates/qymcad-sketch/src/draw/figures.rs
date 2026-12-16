@@ -157,7 +157,7 @@ impl PolygonRule {
         let referred = |key: &FieldKey| {
             BoxCell::Field(BoxField { key: key.clone(), tag: None, reference: Some(radius.switch.clone()) })
         };
-        let mut size_row = BoxRow { caption: None, cells: Vec::new() }.led(&round.sign);
+        let mut size_row = BoxRow::bare().led(&round.sign);
         size_row.cells.extend([referred(&radius.field), referred(&round.diameter)]);
         let rows = vec![size_row, side.row(), turn.row(), count.row()];
         spec.layout = BoxLayout { sections: vec![BoxSection::plain(rows)], foot: Vec::new() };
@@ -442,8 +442,8 @@ impl ShapeRule for PolygonRule {
     /// always keeps. Sized by its side when it was laid by its two ends or a dimension holds its first side.
     fn read_sizes(&self, record: AnyId, read: &ToolRead<'_>, state: &mut ToolState) {
         let Some(circle) = polygon_circle(read, record) else { return };
-        // the way it stands on its circle shows on the bar: about its circle circumscribed, through it inscribed, held by
-        // the length of its side by its side. Reported behaviour: a polygon built by its side reopened "inscribed"
+        // the way it stands on its circle shows on the bar: about its circle circumscribed, through it inscribed, held
+        // by the length of its side by its side. Reported behaviour: a polygon built by its side reopened "inscribed"
         let by_side = usual::value_key(&OpField::SketchSize(SketchSize::PolygonSide), &state.editing, &read.doc);
         let stands = match (by_side, circle.on_circle) {
             (Some(_), _) => Some(&self.edge),

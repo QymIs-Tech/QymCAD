@@ -181,7 +181,7 @@ fn tick(key: SwitchKey, word: Key, default: Lit) -> SwitchSpec {
 
 /// A row of the box holding one option.
 fn option_row(option: BoxOption) -> BoxRow {
-    BoxRow { caption: None, cells: Vec::new() }.option(option)
+    BoxRow::bare().option(option)
 }
 
 /// The pattern along a path: what is copied, the path, the count and the spacing or the whole path. It reopens

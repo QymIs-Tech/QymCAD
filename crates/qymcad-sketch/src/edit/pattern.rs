@@ -441,7 +441,7 @@ fn directions_layout() -> BoxLayout {
     let [count, spacing, angle, second_count, second_spacing, second_angle] = &LINEAR_NUMBERS;
     let direction = |opens, row: &RowKeys, numbers: [&Referable; 3]| {
         let from = BoxRow::captioned(MessageKey::Builtin(key!("box-axis"))).option(BoxOption::Mode(row.from.clone()));
-        let flip = BoxRow { caption: None, cells: Vec::new() }.option(BoxOption::Switch(row.flip.clone()));
+        let flip = BoxRow::bare().option(BoxOption::Switch(row.flip.clone()));
         let rows = std::iter::once(from).chain(numbers.iter().map(|number| number.row())).chain([flip]).collect();
         PatternDirection { opens, rows }
     };

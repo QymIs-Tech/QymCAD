@@ -424,7 +424,6 @@ The joint: two anchors picked on two parts (a face centre, an edge middle, the e
 The play of a freedom of a reopened joint: its drive run over its range ([`qymcad_ops::drive_sweep`]) and back,
 
 - `const PASS_S: f64` - The time a pass in one direction takes, s: two seconds, as the old sweep of a freedom ran it.
-- `const LONGEST_FRAME_S: f64` - The longest time one frame moves the play, s: a frame that stalled longer (a rebuild, a window dragged) moves it no further than this, so the play never leaps across its range.
 - `const OUT: f64` - The number a pass out is kept as.
 - `const BACK: f64` - The number a pass back is kept as.
 - `enum Way` - Which way a play runs.

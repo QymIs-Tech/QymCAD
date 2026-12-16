@@ -218,7 +218,7 @@ fn phrase_line(phrase: &Phrase) -> String {
             // A length and an angle as the factory style writes their digits: the words crate's own door.
             Arg::Length(length) => digits(Quantity::Length, length.mm),
             Arg::Angle(degrees) => digits(Quantity::Angle, *degrees),
-            other @ (Arg::Number(_) | Arg::List(_)) => format!("{other:?}"),
+            other @ (Arg::Number(_) | Arg::Clock(_) | Arg::List(_)) => format!("{other:?}"),
         };
         line = format!("{line} {}={value}", arg.name);
     }
@@ -478,8 +478,8 @@ fn a_body_is_called_by_its_turn_among_every_body_made_and_a_changed_body_keeps_i
 }
 
 /// THE MENU OF AN OPERATION ASKS WHAT THE RELEASED MENU DID: the bar right below it or back at the end, the operation
-/// switched off or on, moved up past the operation above it (a sketch between them keeps its place) or down past the one
-/// below; the first operation has nothing above to pass, the last nothing below.
+/// switched off or on, moved up past the operation above it (a sketch between them keeps its place) or down past the
+/// one below; the first operation has nothing above to pass, the last nothing below.
 #[test]
 fn the_menu_of_an_operation_asks_what_the_released_menu_did() {
     use qymcad_ops::{NodeStateChange, OpRequest, Reorder, TimelineOp};

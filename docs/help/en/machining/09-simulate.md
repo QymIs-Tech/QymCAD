@@ -1,0 +1,44 @@
+# Simulation
+
+Simulation plays the operations of a setup without a machine: you see the cutter take the material off, how long the
+work takes and where something goes wrong. Nothing changes in the document.
+
+## How to play a setup
+
+![The tool "Simulate": the stock half cut, the cutter on it, the time, the buttons and the track on the bar.](img/machining-simulate.png)
+
+1. Set up the part (**Set up**) and add operations.
+2. Press **Simulate** on the bar. The stock and the cutter stand in the view in place of the parts. If a part was
+   selected before, its setup opens, otherwise the last one. Choose another in the box, at **Setup**.
+3. Press **Play** on the bar: a button says its name under the pointer. The speed is chosen in the box: x10 is ten
+   seconds of work in one.
+4. Drag the knob along the track to any moment of the work, or type the **Time** in seconds.
+5. Press Esc to put the tool down.
+
+**Previous move** and **Next move** go one movement at a time, **Previous operation** and **Next operation** one
+operation at a time.
+
+## What is marked on the track
+
+A coloured mark stands where something goes wrong. Click it: the cutter stands at that place, and words in the corner of
+the view say what happened and what to do. While **Stop at problems** is on, playing stops at every mark by itself.
+
+- **A rapid move through the material**: the cutter flies through what is not cut yet.
+- **A plunge straight down**: a cutter that does not cut at its centre goes down into the material.
+
+## What the simulation does not know
+
+- The clamps, the holder and the machine itself: collisions with them are not checked.
+- What happens between operations: every operation is a program of its own, so a change of cutter and the way to the first
+  point are neither timed nor checked.
+- The speed of rapid moves, if no machine is chosen or its description does not say it. 5000 mm/min is taken then, and
+  the words in the corner of the view say so.
+
+## When it did not work
+
+- **"Set up a part first: a setup with its operations is simulated."** Make a setup with **Set up**.
+- **"The setup has no operations yet."** Add an operation, or choose another setup in the box.
+- **An operation says why it is not played.** Its path cannot be built: open it by a double click in the **Work plan** and
+  mend it. The other operations are played.
+- **The walls of the stock are stepped.** The stock is counted in cells, up to a thousand along its longer side. This does
+  not change the program for the machine.

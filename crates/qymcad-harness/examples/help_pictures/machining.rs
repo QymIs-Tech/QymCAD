@@ -5,9 +5,9 @@ use qymcad_tool::{FieldKey, code};
 
 use super::said;
 
-/// THE MACHINING WITH NOTHING BROUGHT IN YET, over an assembly of two blocks: "Bring part in" in hand, the blocks of the
-/// CAD shown to be picked, and the end of the second block's name typed in the field of the name - the list under the
-/// field holds that part alone. The pointer is left over the empty plan, where no hint stands by it.
+/// THE MACHINING WITH NOTHING BROUGHT IN YET, over an assembly of two blocks: "Bring part in" in hand, the blocks of
+/// the CAD shown to be picked, and the end of the second block's name typed in the field of the name - the list under
+/// the field holds that part alone. The pointer is left over the empty plan, where no hint stands by it.
 pub(super) fn part_searched_to_bring_in(driver: &mut Driver) -> Result<(), String> {
     Fixture::TwoBlocksInAssembly.build(driver).map_err(said)?;
     qymcad_harness::machining_on(driver).map_err(said)?;
@@ -57,6 +57,16 @@ pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {
     let carried = qymcad_harness::RowCarried { row: words, above: &second };
     qymcad_harness::carry_plan_row(driver, carried).map_err(said)?;
     driver.double_click_words(words).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// The block on its setup with a contour round its top, "Simulate" in hand and the time typed halfway: the stock half
+/// cut, the cutter on it, the time on the bar over the track.
+pub(super) fn setup_simulated(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::Applied)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).map_err(said)?;
+    driver.settle().map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("time")), "30").map_err(said)?;
     driver.settle().map_err(said)
 }
 

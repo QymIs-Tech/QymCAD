@@ -157,8 +157,9 @@ pub trait Workbench: Send + Sync {
         ToolHint::Row
     }
 
-    /// WHAT THE STATUS LINE SHOWS BESIDE WHAT WAS SAID while the workbench is worked in where `view` says, in the colour
-    /// of its role (the Sketch's: the degrees of freedom of the sketch open and where it stands). None by default.
+    /// WHAT THE STATUS LINE SHOWS BESIDE WHAT WAS SAID while the workbench is worked in where `view` says, in the
+    /// colour of its role (the Sketch's: the degrees of freedom of the sketch open and where it stands). None by
+    /// default.
     fn status_words(&self, _view: &BenchView<'_>) -> Option<crate::TintedRow> {
         None
     }
@@ -322,7 +323,8 @@ pub struct BenchView<'a> {
     pub switches: &'a PathSwitches,
     /// The selection.
     pub selection: &'a Selection,
-    /// The records the tool in hand holds in its slots ([`crate::ToolState::records_held`]); empty with nothing in hand.
+    /// The records the tool in hand holds in its slots ([`crate::ToolState::records_held`]); empty with nothing in
+    /// hand.
     pub held: &'a [AnyId],
     /// The record the tool in hand reopened for editing ([`crate::Editing::record`]): a dimension whose box stands at
     /// the geometry, read by a list that shows its row in words while the box holds it.
@@ -338,6 +340,8 @@ pub struct BenchView<'a> {
     pub add_on: Option<&'a WorkbenchId>,
     /// The tool in hand, if any: a workbench shows what its tool needs while it is in hand.
     pub in_hand: Option<&'a crate::ToolId>,
+    /// Whose bodies stand in the view: those the workbench lays, or those its tool in hand lays in their place.
+    pub laid_by: crate::LaidBy,
     /// What stood after the last rebuild ([`Workbench::after_rebuild`]), each under the workbench that saw it.
     pub standing: &'a [crate::Owned<Watched>],
     /// The trials of the session: a solve asked of a sketch as it stands (the freedom its panel tells).
@@ -420,7 +424,8 @@ pub enum BenchAsk {
     Pick(AnyId),
     /// Open a sketch for editing, as a double click on its row in the tree opens it.
     OpenSketch(Id<SketchRec>),
-    /// Set a switch a workbench declares, as its chip on the path bar sets it: the toggle of a panel that stands for it.
+    /// Set a switch a workbench declares, as its chip on the path bar sets it: the toggle of a panel that stands for
+    /// it.
     Switch(SwitchSet),
     /// Delete records after the program's one question: what goes and what is built on it, by name. A button of a
     /// card never deletes past it - whether a person was asked must not depend on which door they took.
@@ -429,7 +434,8 @@ pub enum BenchAsk {
     /// folder, job and words.
     Export(BenchFile),
     /// Write every one of these files the workbench made (the programs of a setup) into a folder the person chooses,
-    /// each under the name it is offered under; files of those names there already are replaced only after one question.
+    /// each under the name it is offered under; files of those names there already are replaced only after one
+    /// question.
     ExportAll(Vec<BenchFile>),
 }
 

@@ -897,7 +897,7 @@ The fillet a contract of a dressing tool lays downstream of the node, and what i
 
 ## `qymcad_part::dress::kit::layout`
 
-THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use asks.
+THE BOX OF A DRESSING TOOL: the seldom switches of a tool folded in its box, so its bar keeps to what every use
 
 - `pub(in crate::dress) fn folded_options(options: Vec<BoxOption>) -> qymcad_tool::BoxLayout` - THE BOX OF A DRESSING TOOL WITH ITS SELDOM OPTIONS FOLDED: its fields at the top as the spec lays them, and the switches and buttons `options` in a section "More options" folded as the box opens, a row each - the bar over the view keeps to what every use of the tool asks.
 
