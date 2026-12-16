@@ -51,3 +51,12 @@ impl SpindleSpeed {
         self.rpm
     }
 }
+
+/// How fast the axes of a machine go: the rapids, or the fastest feed. Each axis keeps to its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AxisFeeds {
+    /// Along X and along Y.
+    pub xy: Feed,
+    /// Along Z.
+    pub z: Feed,
+}

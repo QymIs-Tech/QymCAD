@@ -26,7 +26,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
   `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
-  `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `Rates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
+  `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
 - `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its
   machine before it is written: the path along each axis, the speeds of the spindle, the feeds, the tool numbers

@@ -81,7 +81,7 @@ impl ArcTo {
     /// curve, for the picture, its length and the checks. `None` where the start stands on the centre.
     #[must_use]
     pub fn curve(&self, from: Point3) -> Option<Arc2> {
-        Arc2::from_ends(self.centre, Ends2 { start: plan(from), end: plan(self.to) }, self.turn)
+        Arc2::from_ends(self.centre, Ends2 { start: from.flat(), end: self.to.flat() }, self.turn)
     }
 }
 
@@ -309,11 +309,11 @@ impl ToolpathWriter {
                 }
             }
             Motion::Arc { arc, .. } => {
-                if plan(from).distance(plan(arc.to)) <= tol::SAME_POINT.mm {
+                if from.flat().distance(arc.to.flat()) <= tol::SAME_POINT.mm {
                     return Err(MoveRefusal::WholeTurn);
                 }
-                let start = plan(from).distance(arc.centre);
-                let end = plan(arc.to).distance(arc.centre);
+                let start = from.flat().distance(arc.centre);
+                let end = arc.to.flat().distance(arc.centre);
                 if start <= tol::SAME_POINT.mm || (start - end).abs() > tol::WELD.mm {
                     return Err(MoveRefusal::ArcEndsOffCircle { start: Length::mm(start), end: Length::mm(end) });
                 }
@@ -358,9 +358,4 @@ pub enum MoveRefusal {
         /// How far the end stands from the centre.
         end: Length,
     },
-}
-
-/// A point of space seen from above: its X and Y.
-pub(crate) fn plan(p: Point3) -> Point2 {
-    Point2 { x: p.x, y: p.y }
 }

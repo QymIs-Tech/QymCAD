@@ -72,9 +72,9 @@ impl FlatEndMill {
     ///
     /// # Errors
     ///
-    /// The refusal of [`Reach::checked`].
+    /// The refusal of [`DepthAsked::checked`].
     pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
-        Reach { depth, flute_length: self.flute_length }.checked()
+        DepthAsked { depth, flute_length: self.flute_length }.checked()
     }
 }
 
@@ -124,8 +124,7 @@ impl TwistDrill {
     /// angle - 0.30 of the diameter at 118 deg.
     #[must_use]
     pub fn tip_length(self) -> Length {
-        let half = self.tip_angle.to_radians() / 2.0;
-        Length::mm(self.diameter.length().mm / 2.0 / half.tan())
+        Length::mm(self.diameter.length().mm / 2.0 * cone_rise(self.tip_angle))
     }
 
     /// How deep it cuts at most.
@@ -138,27 +137,33 @@ impl TwistDrill {
     ///
     /// # Errors
     ///
-    /// The refusal of [`Reach::checked`].
+    /// The refusal of [`DepthAsked::checked`].
     pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
-        Reach { depth, flute_length: self.flute_length }.checked()
+        DepthAsked { depth, flute_length: self.flute_length }.checked()
     }
+}
+
+/// How much higher a cone of the whole angle `included` stands for every mm off its axis: one over the tangent of half
+/// the angle.
+pub(crate) fn cone_rise(included: Angle) -> f64 {
+    1.0 / (included.to_radians() / 2.0).tan()
 }
 
 /// How deep a tool of any tip is asked to cut, and how far up its flutes run.
 #[derive(Clone, Copy)]
-struct Reach {
+struct DepthAsked {
     depth: Length,
     flute_length: Length,
 }
 
-impl Reach {
+impl DepthAsked {
     /// Whether the depth stays within the flutes: past them the shank rubs the wall and the chips pack.
     ///
     /// # Errors
     ///
     /// [`InputRefusal::DeeperThanFlutes`].
     fn checked(self) -> Result<(), InputRefusal> {
-        let Reach { depth, flute_length } = self;
+        let DepthAsked { depth, flute_length } = self;
         if depth.mm > flute_length.mm + tol::SAME_POINT.mm {
             return Err(InputRefusal::DeeperThanFlutes { depth, flute_length });
         }

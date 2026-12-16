@@ -10,7 +10,7 @@ use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
-use qymcad_toolpath::{Feed, RecordName, SpindleSpeed};
+use qymcad_toolpath::{AxisFeeds, Feed, RecordName, SpindleSpeed};
 use serde::Deserialize;
 
 /// The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
@@ -155,16 +155,7 @@ pub enum AxisRates {
     /// Not known.
     Unknown,
     /// Known.
-    Known(Rates),
-}
-
-/// A rate along X and Y, and one along Z.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rates {
-    /// Along X and Y.
-    pub xy: Feed,
-    /// Along Z.
-    pub z: Feed,
+    Known(AxisFeeds),
 }
 
 /// How a tool is changed.
@@ -375,7 +366,7 @@ fn rates_of(file: RatesFile) -> Result<AxisRates, MachineProblem> {
         RatesFile::Unknown => Ok(AxisRates::Unknown),
         RatesFile::Known { xy_mm_min, z_mm_min } => {
             let feed = |rate| Feed::new(rate).map_err(|_| MachineProblem::RateNotPositive);
-            Ok(AxisRates::Known(Rates { xy: feed(xy_mm_min)?, z: feed(z_mm_min)? }))
+            Ok(AxisRates::Known(AxisFeeds { xy: feed(xy_mm_min)?, z: feed(z_mm_min)? }))
         }
     }
 }

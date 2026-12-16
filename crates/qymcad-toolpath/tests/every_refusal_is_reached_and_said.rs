@@ -6,15 +6,15 @@
 use std::time::Duration;
 
 use qymcad_curve2::{Contour, Winding};
-use qymcad_math::{Angle, Length, Point2, Point3};
+use qymcad_math::{Angle, Length, Point2, Point3, Span3};
 use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
-    ArcTo, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingPlan,
-    CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell, Engagement, Feed, FeedRef,
-    FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, MachineLimits,
-    MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal, ProgramRefusal, ProgramWriter,
-    RoundTipSize, Side, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange,
-    ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
+    ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape,
+    CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell,
+    Engagement, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads,
+    MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal, ProgramRefusal,
+    ProgramWriter, RoundTipSize, Side, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover,
+    ToolChange, ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -375,10 +375,25 @@ fn profile_cases() -> Vec<Reached> {
     ]
 }
 
+/// The refusals of a block of material: a box flat along Z, a cell of no length.
+fn block_cases() -> Vec<Reached> {
+    let whole = |height: f64, cell: f64| {
+        let span = Span3 { min: Point3::ORIGIN, max: Point3 { x: 20.0, y: 10.0, z: height } };
+        BlockLeft::whole(BlockAsk { span, cell: Length::mm(cell) })
+    };
+    vec![
+        Reached { said: refused(whole(0.0, 1.0)), key: "toolpath-block-no-box", tone: Tone::Refusal },
+        Reached { said: refused(whole(5.0, 0.0)), key: "toolpath-block-no-cell", tone: Tone::Error },
+    ]
+}
+
 #[test]
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
     let cases: Vec<Reached> =
-        [input_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases()].into_iter().flatten().collect();
+        [input_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases(), block_cases()]
+            .into_iter()
+            .flatten()
+            .collect();
     for case in cases {
         let phrase = case.said.phrase();
         assert_eq!(phrase.key.text(), case.key, "the key of {phrase:?}");

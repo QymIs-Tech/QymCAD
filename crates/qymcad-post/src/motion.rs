@@ -7,9 +7,9 @@
 
 use std::f64::consts::FRAC_PI_2;
 
-use qymcad_curve2::{Arc2, Curve, Ends2};
-use qymcad_math::{Length, Point2, Point3};
-use qymcad_toolpath::{ArcTo, Motion};
+use qymcad_curve2::Curve;
+use qymcad_math::{Length, Point3};
+use qymcad_toolpath::{ArcTo, Helix, Motion};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::PostRefusal;
@@ -142,8 +142,9 @@ impl Run<'_> {
         let plane = ArcPlane::Xy;
         let from = self.place.known().ok_or(PostRefusal::OutOfOrder)?;
         let to = self.point_of(arc.to);
-        let ends = Ends2 { start: plan(from), end: plan(to) };
-        let turning = Arc2::from_ends(self.plan_of(arc.centre), ends, arc.turn).ok_or(PostRefusal::OutOfOrder)?;
+        let asked = ArcTo { to, centre: self.plan_of(arc.centre), turn: arc.turn };
+        let helix = Helix::new(from, &asked).ok_or(PostRefusal::OutOfOrder)?;
+        let turning = helix.round();
         let controller = self.controller;
         let arcs = &controller.arcs;
         let centre = arcs.centre;
@@ -153,7 +154,7 @@ impl Run<'_> {
                 ArcFallbackFile::Refuse => Err(PostRefusal::ArcNotWritable { plane }),
                 ArcFallbackFile::Lines { sag_mm } => {
                     let sag = self.length_of(sag_mm);
-                    self.arc_as_lines(Span { from, to, turning }, Chords { sag, feed })
+                    self.arc_as_lines(helix, Chords { sag, feed })
                 }
             };
         }
@@ -165,8 +166,8 @@ impl Run<'_> {
         let pieces = pieces_of(Stride { span: sweep.abs(), step: widest })?;
         let mode = if sweep > 0.0 { MotionMode::Counter } else { MotionMode::Clockwise };
         for piece in 1..=pieces {
-            let end = Span { from, to, turning }.point(PieceOf { piece, pieces });
-            let start = plan(self.place.known().ok_or(PostRefusal::OutOfOrder)?);
+            let end = end_of(helix, PieceOf { piece, pieces });
+            let start = self.place.known().ok_or(PostRefusal::OutOfOrder)?.flat();
             let format = self.format(NumberRole::Axis);
             let tail = match centre {
                 ArcCentre::Incremental => vec![
@@ -190,16 +191,16 @@ impl Run<'_> {
 
     /// An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`: the arc laid by
     /// [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
-    fn arc_as_lines(&mut self, span: Span, chords: Chords) -> Result<(), PostRefusal> {
+    fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal> {
         let Chords { sag, feed } = chords;
-        let laid = Curve::Round(span.turning).polyline(Length::mm(sag));
+        let laid = Curve::Round(helix.round()).polyline(Length::mm(sag));
         let most = usize::try_from(MAX_ARC_PIECES).unwrap_or(usize::MAX);
         if laid.len() > most.saturating_add(1) {
             return Err(PostRefusal::ArcTooManyPieces { most: MAX_ARC_PIECES });
         }
         let last = laid.len().saturating_sub(1);
         for (place, point) in laid.iter().enumerate().skip(1) {
-            let to = if place == last { span.to } else { span.at(span.turning.share_of(*point)) };
+            let to = if place == last { helix.to() } else { helix.at(helix.round().share_of(*point)) };
             self.line(to, feed)?;
         }
         Ok(())
@@ -299,36 +300,14 @@ struct Chords {
     feed: f64,
 }
 
-/// An arc between two points of space: the arc seen from above in program units and the ends, Z running evenly
-/// with the share of the sweep.
-#[derive(Clone, Copy, Debug)]
-struct Span {
-    from: Point3,
-    to: Point3,
-    turning: Arc2,
-}
-
-impl Span {
-    /// The place at `share` of the sweep, 0 at the start and 1 at the end ([`Curve::at`]).
-    fn at(self, share: f64) -> Point3 {
-        let flat = Curve::Round(self.turning).at(share);
-        Point3 { x: flat.x, y: flat.y, z: self.from.z + (self.to.z - self.from.z) * share }
-    }
-
-    /// The end of piece `of.piece` of `of.pieces`; the last is the exact end of the arc.
-    fn point(self, of: PieceOf) -> Point3 {
-        let PieceOf { piece, pieces } = of;
-        if piece >= pieces { self.to } else { self.at(f64::from(piece) / f64::from(pieces)) }
-    }
+/// The end of piece `of.piece` of `of.pieces` of `helix`; the last is the exact end of the arc.
+fn end_of(helix: Helix, of: PieceOf) -> Point3 {
+    let PieceOf { piece, pieces } = of;
+    if piece >= pieces { helix.to() } else { helix.at(f64::from(piece) / f64::from(pieces)) }
 }
 
 /// The fewest pieces no wider than `stride.step` an arc of `stride.span` is cut into ([`steps_of`]).
 fn pieces_of(stride: Stride) -> Result<u32, PostRefusal> {
     steps_of(stride, CountRange { min: 1, max: MAX_ARC_PIECES })
         .ok_or(PostRefusal::ArcTooManyPieces { most: MAX_ARC_PIECES })
-}
-
-/// A point of space seen from above.
-const fn plan(point: Point3) -> Point2 {
-    Point2 { x: point.x, y: point.y }
 }

@@ -78,7 +78,7 @@ fn traced_as_it_should(traced: &Traced, cut: Cut) -> Result<(), TestCaseError> {
     let cuts: Vec<_> = path.drawn(tol::SAG_MAX).into_iter().filter(|run| run.kind == RunKind::Cut).collect();
     for run in &cuts {
         for p in &run.points {
-            let off = traced.chain.distance_to(Point2 { x: p.x, y: p.y }).unwrap_or(f64::INFINITY);
+            let off = traced.chain.distance_to(p.flat()).unwrap_or(f64::INFINITY);
             prop_assert!(off <= sag, "a cut {} off its chain at {:?}", off, p);
             prop_assert!(
                 levels.iter().any(|z| (p.z - z).abs() <= tol::SAME_POINT.mm),
@@ -92,8 +92,8 @@ fn traced_as_it_should(traced: &Traced, cut: Cut) -> Result<(), TestCaseError> {
         let Ends { start, end } = ends_of(&traced.chain);
         for run in &cuts {
             let (Some(first), Some(last)) = (run.points.first(), run.points.last()) else { continue };
-            let first = Point2 { x: first.x, y: first.y };
-            let last = Point2 { x: last.x, y: last.y };
+            let first = first.flat();
+            let last = last.flat();
             prop_assert!(first.distance(start) <= sag, "a course begun off the start of its chain: {:?}", first);
             prop_assert!(last.distance(end) <= sag, "a course ended off the end of its chain: {:?}", last);
         }

@@ -1,7 +1,7 @@
 //! The reference part, whose program every post writes to its golden: the program holds every step of the language,
 //! its two profiles keep the cutter where it belongs, and it is laid the same every time.
 
-use qymcad_math::{Point2, Point3, tol};
+use qymcad_math::{Point3, tol};
 use qymcad_toolpath::{Motion, MoveKind, Step};
 
 #[path = "common/reference.rs"]
@@ -10,7 +10,7 @@ use reference::{HOLE_CENTRE, hole, hole_path, outline, outline_path, reference_p
 
 /// How far a point seen from above stands from the nearest place of `chain`.
 fn gap_to(chain: &qymcad_curve2::Contour<usize>, p: Point3) -> f64 {
-    chain.distance_to(Point2 { x: p.x, y: p.y }).unwrap_or(f64::INFINITY)
+    chain.distance_to(p.flat()).unwrap_or(f64::INFINITY)
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn the_hole_is_cut_on_a_circle_of_radius_two_in_four_passes() {
             continue;
         }
         let to = leg.step.to();
-        let from_centre = Point2 { x: to.x, y: to.y }.distance(HOLE_CENTRE);
+        let from_centre = to.flat().distance(HOLE_CENTRE);
         assert!((from_centre - 2.0).abs() <= tol::WELD.mm, "a cut of the hole ends {from_centre} from its centre");
         assert!((gap_to(&chain, to) - 3.0).abs() <= tol::WELD.mm);
         assert!(matches!(leg.step.motion(), Motion::Arc { .. }), "the hole is cut by arcs alone");

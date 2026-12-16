@@ -150,7 +150,6 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn min(self) -> SpindleSpeed` - The slowest.
   - `pub fn max(self) -> SpindleSpeed` - The fastest.
 - `pub enum AxisRates` - The rates of the axes: the rapids, or the fastest feed.
-- `pub struct Rates` - A rate along X and Y, and one along Z.
 - `pub enum ToolChange` - How a tool is changed.
 - `pub enum MachineProblem` - Why a file is no profile of a machine.
 - `impl From<crate::file::FileFault> for MachineProblem`
@@ -223,17 +222,13 @@ Rapids, straight feeds and arcs as blocks: which axis words, which motion word, 
   - `pub(crate) fn rapid_axes(&mut self, to: Point3, rule: AxisRule) -> Result<(), PostRefusal>` - A rapid to `to` on the axes `rule` names.
   - `pub(crate) fn line(&mut self, to: Point3, feed: f64) -> Result<(), PostRefusal>` - A straight feed to `to` at `feed` program units per minute.
   - `fn arc(&mut self, arc: &ArcTo, feed: f64) -> Result<(), PostRefusal>` - An arc of the toolpath, in the XY plane (the toolpath turns arcs in no other), at `feed`.
-  - `fn arc_as_lines(&mut self, span: Span, chords: Chords) -> Result<(), PostRefusal>` - An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`: the arc laid by [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
+  - `fn arc_as_lines(&mut self, helix: Helix, chords: Chords) -> Result<(), PostRefusal>` - An arc spelt out in straight feeds whose chords stand off it by at most `chords.sag`: the arc laid by [`Curve::polyline`], Z running evenly with the share of the sweep each point stands at.
   - `pub(crate) fn block(&mut self, request: MotionBlock) -> Result<(), PostRefusal>` - One block of `request`: the one place the modal rules, the distance mode and the tool length word apply.
   - `fn motion_word(&self, mode: MotionMode) -> String` - The controller's word of `mode`.
 - `struct PieceOf` - One piece of an arc cut into even pieces: its place, from 1, and how many there are.
 - `struct Chords` - How an arc is spelt out in straight feeds: the most a chord stands off the arc, and the feed per minute.
-- `struct Span` - An arc between two points of space: the arc seen from above in program units and the ends, Z running evenly with the share of the sweep.
-- `impl Span`
-  - `fn at(self, share: f64) -> Point3` - The place at `share` of the sweep, 0 at the start and 1 at the end ([`Curve::at`]).
-  - `fn point(self, of: PieceOf) -> Point3` - The end of piece `of.piece` of `of.pieces`; the last is the exact end of the arc.
+- `fn end_of(helix: Helix, of: PieceOf) -> Point3` - The end of piece `of.piece` of `of.pieces` of `helix`; the last is the exact end of the arc.
 - `fn pieces_of(stride: Stride) -> Result<u32, PostRefusal>` - The fewest pieces no wider than `stride.step` an arc of `stride.span` is cut into ([`steps_of`]).
-- `const fn plan(point: Point3) -> Point2` - A point of space seen from above.
 
 ## `qymcad_post::number`
 

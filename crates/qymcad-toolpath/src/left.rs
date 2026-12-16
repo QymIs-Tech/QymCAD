@@ -1,0 +1,277 @@
+//! What is left of a block of material as a cutter passes over it: one height for every square cell of a grid on the
+//! plane of the setup. The one job owned here: the material a cutter swept along moves takes off - heights only fall -
+//! for a block cut from above, where nothing is reached from under. The cells are kept in square tiles shared by every
+//! copy of the block, so a copy costs a list of pointers and a cut copies only the tiles it lowers.
+
+use std::sync::Arc;
+
+use qymcad_math::{Box2, Length, Point2, Span2, Span3, single, work};
+use qymcad_value::{CellSide, CountRange, Stride, count32, grid_cell, real, steps_of};
+
+use crate::sweep::{Reach, Sweep3};
+
+/// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
+/// tiles for every 6.4 mm of its way, and only those are drawn again.
+pub const TILE: usize = 64;
+
+/// The most cells along a side of a grid: the heights of a block take at most 16 MiB.
+const MOST_CELLS: u32 = 2048;
+
+/// What a block is laid from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockAsk {
+    /// The box of the material, in the frame of the setup.
+    pub span: Span3,
+    /// The side of a cell asked; a longer one is taken where the grid would pass 2048 cells a side.
+    pub cell: Length,
+}
+
+/// A cell by its column and row from the lower corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CellAt {
+    /// The column, along X.
+    pub column: usize,
+    /// The row, along Y.
+    pub row: usize,
+}
+
+/// The grid of a block: its two corners, the side of a cell, the cells along X and along Y.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BlockGrid {
+    corner: Point2,
+    far: Point2,
+    cell: CellSide,
+    columns: usize,
+    rows: usize,
+}
+
+/// One tile of heights, row by row; those past the edge of the block are kept and never read.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeightTile {
+    heights: Vec<f32>,
+}
+
+/// THE BLOCK AS IT IS LEFT: its grid, its bottom and its tiles.
+#[derive(Clone, Debug)]
+pub struct BlockLeft {
+    grid: BlockGrid,
+    bottom: f32,
+    tiles: Vec<Arc<HeightTile>>,
+}
+
+/// What a cut took off: what the events of a simulation read.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct CutDone {
+    /// The cells it tried: the work it was.
+    pub tried: u32,
+    /// The cells it lowered.
+    pub lowered: u32,
+    /// The most it lowered a cell by, mm.
+    pub deepest: f64,
+}
+
+/// Why a block is not laid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockRefusal {
+    /// Its box is empty along an axis or not finite.
+    NoBox,
+    /// The cell asked is no length above zero.
+    NoCell,
+}
+
+/// Where a cell is kept: its tile and its place in it.
+#[derive(Clone, Copy, Debug)]
+struct Kept {
+    tile: usize,
+    place: usize,
+}
+
+/// A run of cells along a side of a grid, the last not among them.
+#[derive(Clone, Copy, Debug)]
+struct CellRun {
+    from: usize,
+    past: usize,
+}
+
+impl BlockGrid {
+    /// The cells along X.
+    #[must_use]
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+
+    /// The cells along Y.
+    #[must_use]
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// The side of a cell.
+    #[must_use]
+    pub fn cell(&self) -> CellSide {
+        self.cell
+    }
+
+    /// The far corner of the block: the last column and row end there, short of a whole cell.
+    #[must_use]
+    pub fn far(&self) -> Point2 {
+        self.far
+    }
+
+    /// The lower corner of the cell `at`.
+    #[must_use]
+    pub fn corner_of(&self, at: CellAt) -> Point2 {
+        let side = self.cell.size();
+        Point2 { x: self.corner.x + real(at.column) * side, y: self.corner.y + real(at.row) * side }
+    }
+
+    /// The middle of what the cell `at` holds of the block: where its height is read.
+    #[must_use]
+    pub fn middle_of(&self, at: CellAt) -> Point2 {
+        let side = self.cell.size();
+        let corner = self.corner_of(at);
+        corner.lerp(Point2 { x: (corner.x + side).min(self.far.x), y: (corner.y + side).min(self.far.y) }, 0.5)
+    }
+
+    /// How many tiles stand along X.
+    #[must_use]
+    pub fn tiles_across(&self) -> usize {
+        self.columns.div_ceil(TILE)
+    }
+
+    fn kept(&self, at: CellAt) -> Option<Kept> {
+        (at.column < self.columns && at.row < self.rows).then(|| Kept {
+            tile: (at.row / TILE) * self.tiles_across() + at.column / TILE,
+            place: (at.row % TILE) * TILE + at.column % TILE,
+        })
+    }
+
+    /// The cells of a side of `count` cells that the run from `from` to `to`, mm from the corner, stands on.
+    fn run(&self, reach: Reach, count: usize) -> CellRun {
+        let last = i64::try_from(count).unwrap_or(i64::MAX);
+        let held = |offset: f64| {
+            let cell = grid_cell(offset, self.cell).unwrap_or(0).clamp(0, last);
+            usize::try_from(cell).unwrap_or(0)
+        };
+        CellRun { from: held(reach.from), past: held(reach.to).saturating_add(1).min(count) }
+    }
+}
+
+impl HeightTile {
+    /// The heights, row by row, [`TILE`] a row.
+    #[must_use]
+    pub fn heights(&self) -> &[f32] {
+        &self.heights
+    }
+}
+
+impl BlockLeft {
+    /// A BLOCK UNTOUCHED: every cell at the top of its box. The cells are the size asked, or as long as the grid of
+    /// 2048 a side needs them; those of the last column and row hold what is left of the box.
+    ///
+    /// # Errors
+    ///
+    /// [`BlockRefusal`] for a box or a cell that lays no grid.
+    pub fn whole(ask: BlockAsk) -> Result<BlockLeft, BlockRefusal> {
+        let BlockAsk { span, cell } = ask;
+        let extent = span.max - span.min;
+        if !(span.is_whole() && extent.x > 0.0 && extent.y > 0.0 && extent.z > 0.0) {
+            return Err(BlockRefusal::NoBox);
+        }
+        if !(cell.mm.is_finite() && cell.mm > 0.0) {
+            return Err(BlockRefusal::NoCell);
+        }
+        let side = cell.mm.max(extent.x.max(extent.y) / f64::from(MOST_CELLS));
+        let count = |length: f64| {
+            steps_of(Stride { span: length, step: side }, CountRange { min: 1, max: MOST_CELLS })
+                .and_then(|count| usize::try_from(count).ok())
+                .ok_or(BlockRefusal::NoCell)
+        };
+        let grid = BlockGrid {
+            corner: span.min.flat(),
+            far: span.max.flat(),
+            cell: CellSide::new(side).ok_or(BlockRefusal::NoCell)?,
+            columns: count(extent.x)?,
+            rows: count(extent.y)?,
+        };
+        // one tile stands for them all until a cut lowers a cell of one
+        let tile = Arc::new(HeightTile { heights: vec![single(span.max.z); TILE * TILE] });
+        let tiles = vec![tile; grid.tiles_across() * grid.rows.div_ceil(TILE)];
+        Ok(BlockLeft { grid, bottom: single(span.min.z), tiles })
+    }
+
+    /// The grid.
+    #[must_use]
+    pub fn grid(&self) -> BlockGrid {
+        self.grid
+    }
+
+    /// The bottom of the block.
+    #[must_use]
+    pub fn bottom(&self) -> f32 {
+        self.bottom
+    }
+
+    /// The tiles, row by row: a tile no cut touched is the very one of the block it was copied from.
+    #[must_use]
+    pub fn tiles(&self) -> &[Arc<HeightTile>] {
+        &self.tiles
+    }
+
+    /// The height of what is left over the cell `at`; `None` off the grid.
+    #[must_use]
+    pub fn height(&self, at: CellAt) -> Option<f32> {
+        let Kept { tile, place } = self.grid.kept(at)?;
+        self.tiles.get(tile)?.heights.get(place).copied()
+    }
+
+    /// THE MATERIAL A CUTTER SWEPT TAKES OFF: every cell whose middle it covers lowered to the lowest its bottom passes
+    /// there, never under the bottom of the block. The tries are counted as [`work::WorkKind::CellSwept`].
+    pub fn cut(&mut self, swept: &Sweep3) -> CutDone {
+        let mut done = CutDone::default();
+        let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return done };
+        let grid = self.grid;
+        let rows = grid.run(Reach { from: min.y - grid.corner.y, to: max.y - grid.corner.y }, grid.rows);
+        for row in rows.from..rows.past {
+            let y = grid.middle_of(CellAt { column: 0, row }).y;
+            for reach in swept.reaches_at(y) {
+                let reach = Reach { from: reach.from - grid.corner.x, to: reach.to - grid.corner.x };
+                let columns = grid.run(reach, grid.columns);
+                let tried = columns.past.saturating_sub(columns.from);
+                work::did(work::WorkKind::CellSwept, tried);
+                done.tried = done.tried.saturating_add(count32(tried));
+                for column in columns.from..columns.past {
+                    let at = CellAt { column, row };
+                    let Some(lowest) = swept.lowest_over(grid.middle_of(at)) else { continue };
+                    done.lower(self.lower(at, single(lowest)));
+                }
+            }
+        }
+        done
+    }
+
+    /// The cell `at` lowered to `level`: by how much, mm; nothing for a cell no higher.
+    fn lower(&mut self, at: CellAt, level: f32) -> f64 {
+        let level = level.max(self.bottom);
+        let Some(Kept { tile, place }) = self.grid.kept(at) else { return 0.0 };
+        let Some(held) = self.tiles.get_mut(tile) else { return 0.0 };
+        let was = held.heights.get(place).copied().unwrap_or(level);
+        if level >= was {
+            return 0.0;
+        }
+        if let Some(height) = Arc::make_mut(held).heights.get_mut(place) {
+            *height = level;
+        }
+        f64::from(was) - f64::from(level)
+    }
+}
+
+impl CutDone {
+    /// A cell lowered by `by`.
+    fn lower(&mut self, by: f64) {
+        if by > 0.0 {
+            self.lowered = self.lowered.saturating_add(1);
+            self.deepest = self.deepest.max(by);
+        }
+    }
+}

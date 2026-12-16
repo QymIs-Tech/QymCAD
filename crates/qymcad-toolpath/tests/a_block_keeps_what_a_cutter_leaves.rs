@@ -1,0 +1,158 @@
+//! THE BLOCK AS IT IS LEFT: heights only fall and never under the bottom, in any order of the cuts, a cut made twice is
+//! a cut made once, a copy shares every tile a cut did not lower, and a pocket cleared takes off what the cutter covers.
+
+use proptest::prelude::*;
+use qymcad_curve2::Winding;
+use qymcad_math::{Length, Point2, Point3, Span3, work};
+use qymcad_toolpath::{ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Course, CutterSwept, Helix, Sweep3};
+
+/// A block 40 x 30 x 10 with its top at 0, in cells of `cell`.
+fn block(cell: f64) -> BlockLeft {
+    let span = Span3 { min: Point3 { x: -5.0, y: 2.0, z: -10.0 }, max: Point3 { x: 35.0, y: 32.0, z: 0.0 } };
+    BlockLeft::whole(BlockAsk { span, cell: Length::mm(cell) }).expect("a block")
+}
+
+/// A cut, straight or turning, that may run off the block and under its bottom, of a flat cutter or a ball.
+fn cut() -> impl Strategy<Value = Sweep3> {
+    let place = || (-10.0..40.0, -5.0..40.0, -12.0..2.0).prop_map(|(x, y, z)| Point3 { x, y, z });
+    let way = (place(), place(), any::<bool>()).prop_map(|(from, to, turning)| {
+        // half a turn about the middle of the two ends
+        let arc = ArcTo { to, centre: from.flat().lerp(to.flat(), 0.5), turn: Winding::CounterClockwise };
+        Helix::new(from, &arc).filter(|_| turning).map_or(Course::Straight { from, to }, Course::Round)
+    });
+    (way, 0.5..6.0, any::<bool>(), 0.2..=1.0).prop_map(|(course, radius, ball, upto)| {
+        let radius = Length::mm(radius);
+        let bottom = if ball { Bottom::Rounded { corner: radius } } else { Bottom::Flat };
+        Sweep3::new(course, CutterSwept { radius, bottom }).upto(upto)
+    })
+}
+
+/// Every cell of the grid of `left`.
+fn cells(left: &BlockLeft) -> impl Iterator<Item = CellAt> {
+    let (columns, rows) = (left.grid().columns(), left.grid().rows());
+    (0..rows).flat_map(move |row| (0..columns).map(move |column| CellAt { column, row }))
+}
+
+/// The heights of every cell.
+fn heights(left: &BlockLeft) -> Vec<f32> {
+    cells(left).map(|at| left.height(at).expect("a cell of the grid")).collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+
+    #[test]
+    fn every_cell_stands_at_the_lowest_of_the_cuts_over_its_middle_in_any_order(
+        cuts in proptest::collection::vec(cut(), 1..6),
+    ) {
+        let mut left = block(0.5);
+        for one in &cuts {
+            left.cut(one);
+        }
+        for at in cells(&left) {
+            let middle = left.grid().middle_of(at);
+            let lowest = cuts.iter().filter_map(|one| one.lowest_over(middle)).fold(0.0, f64::min).max(-10.0);
+            let held = f64::from(left.height(at).expect("a cell"));
+            prop_assert!((held - lowest).abs() < 1e-5, "{at:?}: {held} against {lowest}");
+        }
+        let mut turned = block(0.5);
+        for one in cuts.iter().rev() {
+            turned.cut(one);
+        }
+        prop_assert_eq!(heights(&left), heights(&turned), "the order of the cuts changes what is left");
+        let again: u32 = cuts.iter().map(|one| left.cut(one).lowered).sum();
+        prop_assert_eq!(again, 0, "a cut made twice takes off more than once");
+    }
+
+    #[test]
+    fn a_copy_shares_the_tiles_a_cut_did_not_lower_and_keeps_its_own_heights(one in cut()) {
+        let whole = block(0.2);
+        let before = heights(&whole);
+        let mut left = whole.clone();
+        let done = left.cut(&one);
+        prop_assert_eq!(&heights(&whole), &before, "a cut of a copy lowered the block it was copied from");
+        let mut lowered = 0_u32;
+        for at in cells(&left) {
+            lowered += u32::from(left.height(at) < whole.height(at));
+        }
+        prop_assert_eq!(done.lowered, lowered);
+        for (tile, kept) in left.tiles().iter().zip(whole.tiles()) {
+            prop_assert_eq!(std::sync::Arc::ptr_eq(tile, kept), tile == kept, "a tile is copied with nothing lowered in it");
+        }
+    }
+}
+
+/// A groove of a 6 mm cutter through the middle, 2 mm deep, 20 mm long: its area is 6 x 20 and the circle of its ends.
+#[test]
+fn a_groove_takes_off_the_area_the_cutter_covers() {
+    let mut left = block(0.05);
+    let at = |x: f64| Point3 { x, y: 17.0, z: -2.0 };
+    let cutter = CutterSwept { radius: Length::mm(3.0), bottom: Bottom::Flat };
+    let done = left.cut(&Sweep3::new(Course::Straight { from: at(5.0), to: at(25.0) }, cutter));
+    let area = f64::from(done.lowered) * left.grid().cell().size().powi(2);
+    let true_area = 6.0 * 20.0 + core::f64::consts::PI * 9.0;
+    assert!((area - true_area).abs() < 0.005 * true_area, "{area} against {true_area}");
+    assert!((done.deepest - 2.0).abs() < 1e-6, "{}", done.deepest);
+}
+
+/// A LONG SLANTED CUT TRIES A BAND ABOUT ITSELF, not its whole box: a 1 mm cutter from corner to corner of a block of
+/// 120 000 cells lowers about 5000 of them.
+#[test]
+fn a_slanted_cut_tries_the_cells_about_it_and_not_its_whole_box() {
+    let mut left = block(0.1);
+    let from = Point3 { x: -5.0, y: 2.0, z: -1.0 };
+    let cutter = CutterSwept { radius: Length::mm(0.5), bottom: Bottom::Flat };
+    let course = Course::Straight { from, to: Point3 { x: 35.0, y: 32.0, z: -1.0 } };
+    let before = work::done_here();
+    let done = left.cut(&Sweep3::new(course, cutter));
+    let tried = work::done_here().since(before).of(work::WorkKind::CellSwept);
+    assert!(done.lowered > 4500, "{}", done.lowered);
+    assert!(tried < 3 * u64::from(done.lowered), "{tried} cells tried to lower {}", done.lowered);
+}
+
+/// A RING TRIES THE CELLS OF ITS RING, not its whole box: half a turn of R 12 of a 1 mm cutter lowers about 3800 cells
+/// of the 31 000 of its box.
+#[test]
+fn a_turn_tries_the_cells_of_its_ring_and_not_its_whole_box() {
+    let mut left = block(0.1);
+    let at = |x: f64| Point3 { x, y: 10.0, z: -1.0 };
+    let arc = ArcTo { to: at(3.0), centre: Point2 { x: 15.0, y: 10.0 }, turn: Winding::CounterClockwise };
+    let course = Course::Round(Helix::new(at(27.0), &arc).expect("a turn"));
+    let cutter = CutterSwept { radius: Length::mm(0.5), bottom: Bottom::Flat };
+    let before = work::done_here();
+    let done = left.cut(&Sweep3::new(course, cutter));
+    let tried = work::done_here().since(before).of(work::WorkKind::CellSwept);
+    assert!(done.lowered > 3500, "{}", done.lowered);
+    assert!(tried * 2 < 3 * u64::from(done.lowered), "{tried} cells tried to lower {}", done.lowered);
+}
+
+/// THE LAST COLUMN AND ROW hold what is left of the block: their middles stand in it, so a cutter that passes the block
+/// by touches none of them.
+#[test]
+fn a_cutter_passing_the_block_by_lowers_no_cell_of_its_last_column() {
+    let span = Span3 { min: Point3 { x: 0.0, y: 0.0, z: -5.0 }, max: Point3 { x: 10.2, y: 10.2, z: 0.0 } };
+    let mut left = BlockLeft::whole(BlockAsk { span, cell: Length::mm(1.0) }).expect("a block");
+    assert_eq!(left.grid().columns(), 11);
+    let last = left.grid().middle_of(CellAt { column: 10, row: 10 });
+    assert!(last.distance(Point2 { x: 10.1, y: 10.1 }) < 1e-9, "{last:?}");
+    let at = |y: f64| Point3 { x: 11.25, y, z: -2.0 };
+    let cutter = CutterSwept { radius: Length::mm(1.0), bottom: Bottom::Flat };
+    let done = left.cut(&Sweep3::new(Course::Straight { from: at(-5.0), to: at(15.0) }, cutter));
+    assert_eq!(done.lowered, 0);
+}
+
+#[test]
+fn a_block_longer_than_its_grid_takes_longer_cells_and_one_of_no_size_is_refused() {
+    let span = Span3 { min: Point3 { x: 0.0, y: 0.0, z: -10.0 }, max: Point3 { x: 4096.0, y: 10.0, z: 0.0 } };
+    let left = BlockLeft::whole(BlockAsk { span, cell: Length::mm(0.1) }).expect("a long block");
+    assert_eq!(left.grid().columns(), 2048);
+    assert!((left.grid().cell().size() - 2.0).abs() < 1e-12);
+    let far = left.grid().middle_of(CellAt { column: 2047, row: 0 });
+    assert!(far.distance(Point2 { x: 4095.0, y: 1.0 }) < 1e-9, "{far:?}");
+    let flat = Span3 { max: Point3 { z: -10.0, ..span.max }, ..span };
+    assert_eq!(BlockLeft::whole(BlockAsk { span: flat, cell: Length::mm(1.0) }).err(), Some(BlockRefusal::NoBox));
+    for cell in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let asked = BlockLeft::whole(BlockAsk { span, cell: Length::mm(cell) }).err();
+        assert_eq!(asked, Some(BlockRefusal::NoCell), "{cell}");
+    }
+}

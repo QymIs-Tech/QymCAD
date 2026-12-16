@@ -7,9 +7,25 @@
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
-    CutterClass, CuttingRefusal, InputRefusal, MaterialProblem, MotionShape, MoveKind, MoveRefusal, ProfileRefusal,
-    ProgramRefusal,
+    BlockRefusal, CutterClass, CuttingRefusal, InputRefusal, MaterialProblem, MotionShape, MoveKind, MoveRefusal,
+    ProfileRefusal, ProgramRefusal,
 };
+
+impl Said for BlockRefusal {
+    fn phrase(&self) -> Phrase {
+        match self {
+            BlockRefusal::NoBox => Phrase::new(key!("toolpath-block-no-box")),
+            BlockRefusal::NoCell => Phrase::new(key!("toolpath-block-no-cell")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            BlockRefusal::NoBox => Tone::Refusal,
+            BlockRefusal::NoCell => Tone::Error,
+        }
+    }
+}
 
 impl Said for InputRefusal {
     fn phrase(&self) -> Phrase {

@@ -121,7 +121,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     }
     let points = kit::samples(&path, &[MoveKind::Cut, MoveKind::Ramp, MoveKind::LeadIn]);
     for p in &points {
-        let flat = Point2 { x: p.x, y: p.y };
+        let flat = p.flat();
         prop_assert!(region.contains(flat), "a cut stands out of the pocket: {:?}", flat);
         let off = region.distance_to(flat).unwrap_or(f64::INFINITY);
         prop_assert!(
@@ -160,7 +160,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
         .filter(|run| {
             run.kind == RunKind::Cut && run.points.iter().all(|p| (p.z - heights.bottom()).abs() <= tol::WELD.mm)
         })
-        .map(|run| run.points.iter().map(|p| Point2 { x: p.x, y: p.y }).collect())
+        .map(|run| run.points.iter().map(|p| p.flat()).collect())
         .collect();
     let steps = 20;
     for i in 1..steps {

@@ -15,11 +15,15 @@
 //! - [`ProfileJob::toolpath`] is the 2D profile: chains of exact plane curves offset by the one offset of the program
 //!   ([`qymcad_curve2::Contour::offset_joined`]), cut level by level, entered and left by leads, climb or
 //!   conventional.
+//! - [`Course`] is the way a move goes; [`Sweep3`] a cutter swept along it, [`BlockLeft`] what is left of a block as
+//!   cutters pass over it, [`Clocked`] a path against the clock: what a simulation reads.
 //! - [`WorkOffset`] is the offset of the controller (`G54`, ...) that holds the zero of a setup.
 //!
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
 //! itself through [`qymcad_phrase::Said`].
 
+mod clock;
+mod course;
 mod cut;
 mod cutter;
 mod cutting;
@@ -27,6 +31,7 @@ mod drawn;
 mod drill;
 mod entry;
 mod input;
+mod left;
 mod moves;
 mod offset;
 mod order;
@@ -39,8 +44,11 @@ mod records;
 mod rings;
 mod said;
 mod spelt;
+mod sweep;
 mod tool;
 
+pub use clock::{Clocked, Moment, Spent, Stretch};
+pub use course::{Course, Helix};
 pub use cutter::{BullNoseSize, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize};
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits,
@@ -50,6 +58,7 @@ pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
 pub use entry::Entry;
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
+pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };
@@ -61,7 +70,8 @@ pub use program::{
     Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,
     SpindleTurn, Step, ToolChange,
 };
-pub use rate::{Feed, SpindleSpeed};
+pub use rate::{AxisFeeds, Feed, SpindleSpeed};
 pub use records::{MaterialFamily, MaterialRecord, RecordName, ToolRecord};
 pub use spelt::CycleMove;
+pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};

@@ -35,8 +35,8 @@ pub use controller::{Controller, built_in_controllers};
 pub use emit::{Axis, GCode, emit};
 pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use machine::{
-    AxisRates, Machine, MachineProblem, PlateSize, Rates, RpmRange, SpindleRange, Table, ToolChange, TravelBox,
-    Travels, built_in_machines,
+    AxisRates, Machine, MachineProblem, PlateSize, RpmRange, SpindleRange, Table, ToolChange, TravelBox, Travels,
+    built_in_machines,
 };
 pub use machine_check::{MachineCheck, MachineRefusal};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};

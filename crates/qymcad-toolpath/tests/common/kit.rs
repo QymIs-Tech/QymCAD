@@ -4,8 +4,8 @@
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads,
-    Motion, MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
+    Course, Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize,
+    Leads, Motion, MoveKind, ProfileJob, Side, SpindleTurn, Start, StepDown, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -208,7 +208,7 @@ pub(crate) const FED: [MoveKind; 6] =
 
 /// How far `p` stands from the nearest of `chains`, seen from above.
 pub(crate) fn gap(chains: &[Contour<usize>], p: Point3) -> f64 {
-    gap_2(chains, Point2 { x: p.x, y: p.y })
+    gap_2(chains, p.flat())
 }
 
 /// How far `q` stands from the nearest of `chains`.
@@ -257,12 +257,9 @@ pub(crate) fn hands(path: &Toolpath, chains: &[Contour<usize>]) -> Vec<Hand> {
 
 /// The curve a fed move of `leg` draws seen from above.
 pub(crate) fn seen_from_above(leg: &qymcad_toolpath::Leg<'_>) -> Option<Curve> {
-    let Start::At(from) = leg.start else { return None };
-    Some(match leg.step.motion() {
-        Motion::Rapid { to } | Motion::Line { to, .. } => {
-            Curve::Line(Segment2 { from: Point2 { x: from.x, y: from.y }, to: Point2 { x: to.x, y: to.y } })
-        }
-        Motion::Arc { arc, .. } => Curve::Round(arc.curve(from).expect("an arc move is an arc")),
+    Some(match leg.course()? {
+        Course::Straight { from, to } => Curve::Line(Segment2 { from: from.flat(), to: to.flat() }),
+        Course::Round(helix) => Curve::Round(helix.round()),
     })
 }
 
@@ -282,7 +279,7 @@ pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> O
         match leg.step.kind() {
             MoveKind::Cut => made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z })),
             MoveKind::Plunge if to.z < top - tol::SAME_POINT.mm => {
-                let at = Point2 { x: to.x, y: to.y };
+                let at = to.flat();
                 let cleared = |p: Point2| {
                     made.iter().any(|one| {
                         one.z <= to.z + tol::SAME_POINT.mm
@@ -336,10 +333,10 @@ pub(crate) fn first_pass_area(path: &Toolpath) -> f64 {
             MoveKind::Plunge => began = true,
             MoveKind::Cut => {
                 let Start::At(from) = leg.start else { continue };
-                ring.push(Point2 { x: from.x, y: from.y });
+                ring.push(from.flat());
                 if let Motion::Arc { .. } = leg.step.motion() {
                     let laid = leg.laid(tol::SAG_MIN).expect("a move from where the one before ended");
-                    ring.extend(laid.into_iter().skip(1).map(|p| Point2 { x: p.x, y: p.y }));
+                    ring.extend(laid.into_iter().skip(1).map(Point3::flat));
                     ring.pop();
                 }
             }

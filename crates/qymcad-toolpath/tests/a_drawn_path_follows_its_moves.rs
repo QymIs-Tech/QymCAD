@@ -42,7 +42,7 @@ fn the_runs_of_a_drawn_path_are_its_moves_laid_one_after_another() {
                                 let points = leg.laid(sag).expect("a move from where the one before ended");
                                 let to = leg.step.to();
                                 for p in &points {
-                                    let flat = Point2 { x: p.x, y: p.y };
+                                    let flat = p.flat();
                                     let off = flat.distance(circle.centre) - circle.radius;
                                     assert!(off.abs() <= tol::WELD.mm, "{what}: a point of an arc stands {off} off");
                                     // Z runs with the share of the turn passed

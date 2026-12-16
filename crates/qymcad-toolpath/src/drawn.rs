@@ -5,7 +5,7 @@
 use qymcad_curve2::Curve;
 use qymcad_math::{Length, Point3};
 
-use crate::{Leg, Motion, MoveKind, Start, Toolpath};
+use crate::{Course, Leg, MoveKind, Toolpath};
 
 /// What a run of a drawn toolpath is: the four looks a person tells a path by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -49,21 +49,21 @@ impl Leg<'_> {
     /// move from where nobody knows: the first of a path.
     #[must_use]
     pub fn laid(&self, sag: Length) -> Option<Vec<Point3>> {
-        let Start::At(from) = self.start else { return None };
-        let to = self.step.to();
-        let Motion::Arc { arc, .. } = self.step.motion() else { return Some(vec![from, to]) };
-        let Some(curve) = arc.curve(from) else { return Some(vec![from, to]) };
-        let mut points: Vec<Point3> = Curve::Round(curve)
+        let helix = match self.course()? {
+            Course::Straight { from, to } => return Some(vec![from, to]),
+            Course::Round(helix) => helix,
+        };
+        let mut points: Vec<Point3> = Curve::Round(helix.round())
             .polyline(sag)
             .into_iter()
-            .map(|at| Point3::at(at, from.z + (to.z - from.z) * curve.share_of(at)))
+            .map(|at| Point3::at(at, helix.height(helix.round().share_of(at))))
             .collect();
         // the ends are the move's own, not the circle's points 1e-16 off them: the moves of a path drawn join exactly
         if let Some(first) = points.first_mut() {
-            *first = from;
+            *first = helix.from();
         }
         if let Some(end) = points.last_mut() {
-            *end = to;
+            *end = helix.to();
         }
         Some(points)
     }

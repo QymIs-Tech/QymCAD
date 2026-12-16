@@ -7,7 +7,8 @@
 use qymcad_math::{Angle, Length};
 use serde::{Deserialize, Serialize};
 
-use crate::tool::{flutes_checked, within_straight};
+use crate::sweep::{Bottom, CutterSwept};
+use crate::tool::{cone_rise, flutes_checked, within_straight};
 use crate::{FlatEndMill, FlatEndMillSize, InputRefusal, ToolDiameter, TwistDrill, TwistDrillSize};
 
 /// The kind of a cutter with its sizes.
@@ -114,6 +115,16 @@ impl CutterShape {
         }
     }
 
+    /// WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so does a
+    /// ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of theirs tells.
+    #[must_use]
+    pub fn cuts_at_centre(&self) -> bool {
+        match self {
+            CutterShape::Drill(_) | CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::BallEnd(_) => true,
+            CutterShape::FlatEnd(_) | CutterShape::BullNose(_) => false,
+        }
+    }
+
     /// The cutting diameter: the D of every rate.
     #[must_use]
     pub fn diameter(&self) -> Length {
@@ -124,6 +135,24 @@ impl CutterShape {
             CutterShape::VBit(size) | CutterShape::Chamfer(size) => size.diameter,
             CutterShape::Drill(size) => size.size.diameter,
         }
+    }
+
+    /// THE CUTTER AS THE STOCK SEES IT when it is swept: its radius and its bottom. Of a cutter its check takes
+    /// ([`CutterShape::refused`]): the corner and the tip of one it refuses may be wider than the cutter.
+    #[must_use]
+    pub fn swept(&self) -> CutterSwept {
+        let half = |size: Length| Length::mm(size.mm / 2.0);
+        let radius = half(self.diameter());
+        let bottom = match self {
+            CutterShape::FlatEnd(_) => Bottom::Flat,
+            CutterShape::BallEnd(_) => Bottom::Rounded { corner: radius },
+            CutterShape::BullNose(size) => Bottom::Rounded { corner: size.corner },
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
+                Bottom::Pointed { tip: half(size.tip), rise: cone_rise(size.included) }
+            }
+            CutterShape::Drill(size) => Bottom::Pointed { tip: Length::mm(0.0), rise: cone_rise(size.size.tip_angle) },
+        };
+        CutterSwept { radius, bottom }
     }
 
     /// How many flutes cut: the z of a feed per tooth.
@@ -176,7 +205,7 @@ impl CutterShape {
     /// [`InputRefusal::NotFlatEndMill`] for a drill; the refusal of the sizes of the cutter.
     pub fn on_a_line(&self) -> Result<FlatEndMill, InputRefusal> {
         let cone = |size: ConeSize| {
-            let height = (size.diameter.mm - size.tip.mm) / 2.0 / (size.included.to_radians() / 2.0).tan();
+            let height = (size.diameter.mm - size.tip.mm) / 2.0 * cone_rise(size.included);
             FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: Length::mm(height) }
         };
         if let Some(refused) = self.refused() {
