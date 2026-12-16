@@ -35,6 +35,7 @@ mod machining;
 mod machining_contour;
 mod machining_drill;
 mod machining_engrave;
+mod machining_kits;
 mod machining_manual;
 mod machining_op_setup;
 mod machining_outline;
@@ -116,6 +117,7 @@ mod windows;
 use std::path::Path;
 
 use qymcad_harness::{CheckHome, Driver, Machine};
+use qymcad_home::{Folder, Home, ResourceKind};
 
 /// THE PROGRAM STARTED ON A FRESH HOME WHOSE SETTINGS `change` CHANGED, as a person changes them and starts again.
 pub(crate) fn start_with_settings(name: &str, change: impl FnOnce(&mut qymcad_settings::Settings)) -> Driver {
@@ -391,17 +393,23 @@ pub(crate) fn names_in(folder: &Path) -> Vec<String> {
 /// A file of a resource of the person's: its kind, its name in the folder of that kind and its text.
 pub(crate) struct ResourceFile<'a> {
     /// The kind: its folder.
-    pub(crate) kind: qymcad_home::ResourceKind,
+    pub(crate) kind: ResourceKind,
     /// The name of the file.
     pub(crate) name: &'a str,
     /// Its text.
     pub(crate) text: &'a str,
 }
 
+/// The files of `kind` in the person's folder of `driver`, by name; none while nothing made the folder.
+pub(crate) fn resource_files(driver: &Driver, kind: ResourceKind) -> Vec<String> {
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
+    if folder.is_dir() { names_in(&folder) } else { Vec::new() }
+}
+
 /// THE FILE `file` PUT IN THE FOLDER OF THE RESOURCES OF ITS KIND of `home`, before the program starts on it: the
 /// person's own controller, library, ...
 pub(crate) fn put_resource(home: &CheckHome, file: &ResourceFile<'_>) {
-    let folder = qymcad_home::Home::under(home.path().to_path_buf()).folder(qymcad_home::Folder::Resource(file.kind));
+    let folder = Home::under(home.path().to_path_buf()).folder(Folder::Resource(file.kind));
     std::fs::create_dir_all(&folder).expect("the folder of the resources");
     std::fs::write(folder.join(file.name), file.text).expect("the resource put in");
 }

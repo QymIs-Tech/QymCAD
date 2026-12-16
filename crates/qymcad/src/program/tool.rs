@@ -18,11 +18,10 @@ use qymcad_session::{GestureStep, OpOutcome, SketchScopeChange, ViewLoan};
 use qymcad_tool::{
     AfterMade, ApplyAnswer, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, BodyShapes, CommandId, FrameTick, Gesture,
     GestureJob, GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick,
-    PointerPlace, PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, ShownWords, TakeRequest, ToolEvent,
-    ToolHint, ToolHost, ToolRequest, ViewLeft, ViewRequest, WorkbenchId, section_applied,
+    PointerPlace, PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, TakeRequest, ToolEvent, ToolHint,
+    ToolHost, ToolRequest, ViewLeft, ViewRequest, WorkbenchId, section_applied,
 };
 use qymcad_view::{CameraChange, TURN_TIME};
-use qymcad_words::Words;
 
 use super::{Program, World};
 use crate::ask::{ChooseFor, CommandAsk, FileAsk};
@@ -322,8 +321,20 @@ impl Program {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
                 }
                 BenchAsk::Export(file) => self.choose(&super::route::ChosenFor::Written(file)),
+                BenchAsk::Shelf(ask) => super::held::shelf_asked(self, ask),
                 BenchAsk::ExportAll(files) => self.choose(&super::route::ChosenFor::WrittenAll(files)),
             }
+        }
+    }
+
+    /// THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
+    pub(crate) fn change_shelf(&mut self, ask: qymcad_tool::ShelfAsk) {
+        let said = match self.world.shelves.change(self.world.session.read().home(), ask) {
+            Ok(said) => said,
+            Err(refusal) => vec![Notice::of(&refusal)],
+        };
+        for notice in said {
+            self.world.session.say(notice, Source::Program);
         }
     }
 
@@ -431,7 +442,6 @@ pub(crate) fn with_views<R>(
     };
     let switches = world.path_switches();
     let trials = read.trials();
-    let words = ShownByProgram { words: &world.words };
     let host = HostView {
         doc: head.view(),
         selection: read.selection(),
@@ -447,7 +457,7 @@ pub(crate) fn with_views<R>(
         fonts: &world.fonts,
         shelves: &world.shelves,
         probe: &trials,
-        words: &words,
+        words: &world.words,
         turn: match read.view().view {
             qymcad_view::View::Flat(sheet) => sheet.turn,
             qymcad_view::View::Space(_) => qymcad_view::SheetTurn::Square,
@@ -475,7 +485,7 @@ pub(crate) fn with_views<R>(
         zoom: zoom_of(&read.view().view),
         numbers: *world.words.numbers(),
         settings: &world.tool_settings,
-        words: &ShownByProgram { words: &world.words },
+        words: &world.words,
     };
     act(&host, &bench)
 }
@@ -525,17 +535,6 @@ pub(crate) fn held_records(tools: &ToolHost) -> Holding {
 fn zoom_of(view: &qymcad_view::View) -> GrabReach {
     let scale = view.px_per_mm();
     if scale > 0.0 { GrabReach::at_zoom(1.0 / scale) } else { GrabReach::least() }
-}
-
-/// The words a tool reads a phrase as: the program's.
-struct ShownByProgram<'a> {
-    words: &'a Words,
-}
-
-impl ShownWords for ShownByProgram<'_> {
-    fn say(&self, phrase: &Phrase) -> String {
-        self.words.say(phrase)
-    }
 }
 
 /// THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies

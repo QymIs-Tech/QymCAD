@@ -15,7 +15,8 @@ use qymcad_scheme::Role;
 use qymcad_settings::{FieldId, SettingRow, SettingValue, SettingsChange, SettingsStore, Switched};
 
 use crate::{
-    CardKey, ChoiceKey, Code, CommandId, IconRef, Lit, ModeChoice, Owned, PanelCode, RowCode, SwitchKey, WorkbenchId,
+    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, Lit, ModeChoice, Owned, PanelCode,
+    RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
 };
 
 /// A card of the properties a workbench declares: shown when the selection holds things of these kinds.
@@ -52,6 +53,9 @@ pub enum PanelSlot {
     /// In the place of the cards, after them, while its workbench is worked in: a section of the properties, as the
     /// released program stood the joints of the Assembly under the properties of what is picked.
     Cards,
+    /// In a window of its own over the others, opened by the workbench ([`crate::window_key`]) and closed with its
+    /// cross or when its workbench is left.
+    Window,
 }
 
 /// A switch of the path bar a workbench declares (snap and grid in a sketch, the gizmo's snap in 3D).
@@ -225,6 +229,14 @@ pub enum UiRow {
     /// A number of the workbench's own - no value of the document - edited in place, given once, by Enter or by leaving
     /// the field ([`UiEvent::Numbered`]).
     Number(NumberRow),
+    /// A text of many lines edited in place.
+    Text(TextRow),
+    /// Words read line by line, not changed.
+    Code(CodeRow),
+    /// Parts beside each other.
+    Columns(ColumnsRow),
+    /// Buttons on one line.
+    Buttons(ButtonsRow),
 }
 
 /// A number of a workbench edited in place.
@@ -558,6 +570,8 @@ pub enum UiEvent {
     Renamed(Renamed),
     /// A number given in a number row.
     Numbered(Numbered),
+    /// A text given in a text row.
+    TextGiven(TextGiven),
     /// An item of a list carried and let go on another ([`ListRow::carry`]): the workbench turns it into its one
     /// operation, or refuses it in words.
     ListCarried(ListCarried),

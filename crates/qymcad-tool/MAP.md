@@ -25,6 +25,9 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
+- `pub enum ShelfAsk` - A CHANGE OF THE PERSON'S FOLDER OF RESOURCES: a built-in one is never changed.
+- `pub struct ShelfFile` - A file of the person's to write.
+- `pub struct ShelfRef` - A resource of the shelf named.
 - `pub struct BenchFile` - BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.
 - `pub struct SwitchSet` - A switch set from a panel.
 - `pub struct MakeAsk` - A change of the document asked with what follows what it made.
@@ -292,6 +295,13 @@ The values a contract point types into a field, generated from the spec the fiel
 - `pub fn bad_texts(spec: Option<&ValueSpec>, naming: Naming, typical: f64) -> Vec<BadText>` - THE TEXTS A FIELD MUST REFUSE: the ones every number field refuses whatever its range (nothing, letters, the words of no number and of an infinity, a number with two points, a division by zero, a name with no value; a decimal comma is a number, `1,5` is 1.5), then those its spec refuses (a unit of another quantity written after the number, past each finite end, zero where refused, a fraction where only whole numbers are taken), and a circle where the field can be named.
 - `pub fn shown_text(spec: Option<&ValueSpec>, value: f64) -> String` - The number `value` of a field judged by `spec` as a person types it there: in the unit the field is shown in ([`qymcad_value::shown_per_stored`]), so the share 0.5 is typed `50`; as it is stored where no spec is known.
 - `pub fn number_text(value: f64) -> String` - A number as a person types it: the shortest text that reads back as the same number.
+
+## `qymcad_tool::copied`
+
+A copy a person makes of a resource - a colour scheme, a machine, a controller - told apart from what is there
+
+- `pub fn copied_name(name: &str, taken: &[String], words: &dyn ShownWords) -> String` - THE NAME OF A COPY of what reads `name`: "`name` (copy)" in the language of `words`, "(copy 2)", "(copy 3)"... past the names `taken` holds.
+- `pub fn copied_id(id: &str, taken: &dyn Fn(&str) -> bool) -> Option<ResourceId>` - THE ID OF A COPY of the resource `id`: "`id`-copy", "`id`-copy-2", "`id`-copy-3"... past the ids `taken` says are held; `None` for an id that makes none.
 
 ## `qymcad_tool::declared`
 
@@ -1422,6 +1432,18 @@ The state of a tool in hand: what its modes and switches are set to, what its sl
   - `pub fn reveal(&self, state: &ToolState) -> Option<Reveal>` - THE MODES AND THE SWITCHES A PERSON SETS SO THE CONDITION HOLDS over `state`: a mode or a switch it names set as it names them, the first choice of an `Any` that can be made to hold; `None` when a part of it no mode or switch sets (a slot to fill, a fact of a record, a reopen) does not hold.
   - `pub fn revealable(&self, fresh: &ToolState) -> bool` - Whether the condition can be made to hold from `fresh`, a fresh take, by the modes and switches it names and by the slots it wants filled, as the ordinary clicks of a contract fill them: a field shown so is typed into by the contract after it sets them ([`Condition::reveal`]); one shown only on a reopen or by a fact of a record is not.
 - `pub struct Reveal` - The modes and the switches set so a condition holds ([`Condition::reveal`]).
+
+## `qymcad_tool::text_rows`
+
+The declared rows of a window that works on a text: the text edited, words read line by line, the parts of a window
+
+- `pub fn window_key(bench: &WorkbenchId, panel: &PanelCode) -> Result<DialogKey, CodeError>` - THE KEY THE WINDOW `panel` OF THE WORKBENCH `bench` IS OPENED BY ([`crate::BenchAsk::Dialog`]): the one spelling, read by the workbench that asks for its window and by the program that holds it ([`crate::PanelSlot::Window`]).
+- `pub struct TextRow` - A text of many lines edited in place, its lines numbered, given at every key that changes it ([`crate::UiEvent::TextGiven`]); it takes the height its container has left and scrolls.
+- `pub struct CodeRow` - Words read line by line in letters of one width, their lines numbered, not changed: a file that is only read, a program written.
+- `pub struct ColumnsRow` - Parts beside each other, each as high as its container has left: the last row of what holds them.
+- `pub struct Column` - One of the parts beside each other.
+- `pub struct ButtonsRow` - Buttons on one line, going on to the next where the width ends.
+- `pub struct TextGiven` - A text given in a text row.
 
 ## `qymcad_tool::tool::product`
 

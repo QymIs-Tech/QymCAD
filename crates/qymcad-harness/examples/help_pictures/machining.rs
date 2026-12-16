@@ -70,6 +70,17 @@ pub(super) fn setup_simulated(driver: &mut Driver) -> Result<(), String> {
     driver.settle().map_err(said)
 }
 
+/// The block on its setup with a contour round its top, the window of the machines and the controllers open: GRBL
+/// copied as the person's own, the text of the copy, the program of the contour beside it.
+pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::Applied)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
+    driver.settle().map_err(said)?;
+    driver.press_words("GRBL 1.1").map_err(said)?;
+    driver.press(qymcad_phrase::key!("cam-kit-copy")).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// "Cut contour" run on the top of the copy of the block on its setup, ending as `ends` says.
 fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
     Fixture::BlockOnSetup.build(driver).map_err(said)?;

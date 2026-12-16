@@ -2,7 +2,8 @@
 //! loads from the home at the start - the controllers a setup writes its programs for, the machines it is cut on, the
 //! libraries of cutters and of materials - the built-in ones and the person's own from their folder. The one job owned
 //! here: each resource read by its kind's own reader when the shelf is loaded and kept with its name and its bytes, a
-//! file that does not read said and left off, one whose id was met before left off. A workbench reads the bytes again
+//! file that does not read said and left off, one whose id was met before left off; and a change a workbench asks of
+//! the person's folder, after which its kind is read again. A workbench reads the bytes again
 //! by its own reader of the kind: the shelf knows no kind's shape.
 
 use std::marker::PhantomData;
@@ -13,7 +14,7 @@ use qymcad_home::{
 };
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
-use qymcad_tool::{ShelfDoor, ShelfFrom, ShelfItem};
+use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem};
 use qymcad_tooling::{MaterialLibrary, ToolLibrary};
 
 /// The shelves of the person's resources a workbench reads.
@@ -34,22 +35,10 @@ impl ResourceShelves {
     /// The shelves of `home`, read now.
     pub(crate) fn of(home: &Home) -> ResourceShelves {
         let mut told = Vec::new();
-        let controllers =
-            loaded::<Controller>(home, &qymcad_post::built_in_controllers(), key!("controller-load-failed"), &mut told);
-        let machines =
-            loaded::<Machine>(home, &qymcad_post::built_in_machines(), key!("machine-load-failed"), &mut told);
-        let tools = loaded::<ToolLibrary>(
-            home,
-            &qymcad_tooling::built_in_tool_libraries(),
-            key!("tooling-load-failed"),
-            &mut told,
-        );
-        let materials = loaded::<MaterialLibrary>(
-            home,
-            &qymcad_tooling::built_in_material_libraries(),
-            key!("tooling-load-failed"),
-            &mut told,
-        );
+        let controllers = loaded::<Controller>(home, &qymcad_post::built_in_controllers(), &mut told);
+        let machines = loaded::<Machine>(home, &qymcad_post::built_in_machines(), &mut told);
+        let tools = loaded::<ToolLibrary>(home, &qymcad_tooling::built_in_tool_libraries(), &mut told);
+        let materials = loaded::<MaterialLibrary>(home, &qymcad_tooling::built_in_material_libraries(), &mut told);
         ResourceShelves { controllers, machines, tools, materials, told }
     }
 
@@ -58,12 +47,101 @@ impl ResourceShelves {
     pub(crate) fn told(&self) -> Vec<Notice> {
         self.told.clone()
     }
+
+    /// THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources
+    /// ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it:
+    /// what is asked of the shelf next reads the change, with no restart. The words of what was done, after those of
+    /// every file that stopped reading since it was last said.
+    ///
+    /// # Errors
+    ///
+    /// The bytes do not read as their kind, a built-in one is named, the disk refuses, or the kind is none this shelf
+    /// holds; nothing is changed.
+    pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal> {
+        let kind = match &ask {
+            ShelfAsk::Save(file) => file.kind,
+            ShelfAsk::Remove(gone) => gone.kind,
+        };
+        let mut unread = Vec::new();
+        let change = Change { home, ask, unread: &mut unread };
+        let changed = match kind {
+            ResourceKind::Controller => {
+                change.made::<Controller>(&qymcad_post::built_in_controllers(), &mut self.controllers)
+            }
+            ResourceKind::Machine => change.made::<Machine>(&qymcad_post::built_in_machines(), &mut self.machines),
+            ResourceKind::ToolLibrary => {
+                change.made::<ToolLibrary>(&qymcad_tooling::built_in_tool_libraries(), &mut self.tools)
+            }
+            ResourceKind::MaterialLibrary => {
+                change.made::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries(), &mut self.materials)
+            }
+            ResourceKind::Scheme
+            | ResourceKind::IconTheme
+            | ResourceKind::Template
+            | ResourceKind::LibraryPart
+            | ResourceKind::LibraryCategory
+            | ResourceKind::Font
+            | ResourceKind::SettingsProfile
+            | ResourceKind::Dictionary => Err(Refusal::new(Phrase::new(key!("shelf-kind-not-changed")))),
+        };
+        let done = Notice { tone: Tone::Done, phrase: changed? };
+        unread.retain(|notice| !self.told.contains(notice));
+        self.told.extend(unread.iter().cloned());
+        unread.push(done);
+        Ok(unread)
+    }
 }
 
-/// The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said by `failed`.
-fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], failed: Key, told: &mut Vec<Notice>) -> Vec<ShelfItem> {
+/// A change of the person's folder to carry out.
+struct Change<'a> {
+    /// The folder of the person.
+    home: &'a Home,
+    /// The change.
+    ask: ShelfAsk,
+    /// What is said of the files of the folder that do not read.
+    unread: &'a mut Vec<Notice>,
+}
+
+impl Change<'_> {
+    /// The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and `list` made
+    /// what the shelf holds after it.
+    fn made<T: Shown>(self, built_in: &[BuiltIn], list: &mut Vec<ShelfItem>) -> Result<Phrase, Refusal> {
+        let mut loaded = ResourceShelf::<KeptFile<T>>::load(self.home, built_in);
+        let said = match self.ask {
+            ShelfAsk::Save(file) => {
+                let bytes = ResourceBytes::File(file.bytes);
+                let id = loaded.save(self.home, KeptFile::<T>::read(bytes.clone())?, bytes)?;
+                let path = loaded.get(&id).and_then(|shelved| shelved.source.path()).map(|path| path.display());
+                let path = path.map_or_else(String::new, |path| path.to_string());
+                Phrase::new(key!("resource-written")).with("path", Arg::Text(path))
+            }
+            ShelfAsk::Remove(gone) => {
+                let name = loaded.get(&gone.id).map(|shelved| shelved.item.name.clone());
+                loaded.remove(self.home, &gone.id)?;
+                let name = name.map_or_else(|| Arg::Text(gone.id.as_str().to_owned()), Arg::from);
+                Phrase::new(key!("resource-deleted")).with("name", name)
+            }
+        };
+        self.unread.extend(unread_said(&loaded));
+        *list = shown(loaded);
+        Ok(said)
+    }
+}
+
+/// The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said in `told`.
+fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], told: &mut Vec<Notice>) -> Vec<ShelfItem> {
     let shelf = ResourceShelf::<KeptFile<T>>::load(home, built_in);
-    told.extend(shelf.rejected.iter().map(|rejected| rejected_said(rejected, failed)));
+    told.extend(unread_said(&shelf));
+    shown(shelf)
+}
+
+/// What is said of the files of `shelf` that did not read.
+fn unread_said<T: Shown>(shelf: &ResourceShelf<KeptFile<T>>) -> impl Iterator<Item = Notice> + '_ {
+    shelf.rejected.iter().map(|rejected| rejected_said(rejected, T::UNREAD))
+}
+
+/// What a workbench reads of `shelf`: every resource whose id no earlier one took.
+fn shown<T: Shown>(shelf: ResourceShelf<KeptFile<T>>) -> Vec<ShelfItem> {
     shelf
         .items
         .into_iter()
@@ -109,29 +187,40 @@ impl ShelfDoor for ResourceShelves {
 
 /// A resource the shelf keeps: the name it shows.
 trait Shown: Resource {
+    /// The words a file of the kind that does not read is said by.
+    const UNREAD: Key;
+
     /// The name shown in a list.
     fn shown(&self) -> DisplayName;
 }
 
 impl Shown for Controller {
+    const UNREAD: Key = key!("controller-load-failed");
+
     fn shown(&self) -> DisplayName {
         DisplayName::Given(self.name().to_owned())
     }
 }
 
 impl Shown for Machine {
+    const UNREAD: Key = key!("machine-load-failed");
+
     fn shown(&self) -> DisplayName {
         Machine::shown(self)
     }
 }
 
 impl Shown for ToolLibrary {
+    const UNREAD: Key = key!("tooling-load-failed");
+
     fn shown(&self) -> DisplayName {
         ToolLibrary::shown(self)
     }
 }
 
 impl Shown for MaterialLibrary {
+    const UNREAD: Key = key!("tooling-load-failed");
+
     fn shown(&self) -> DisplayName {
         MaterialLibrary::shown(self)
     }

@@ -140,11 +140,33 @@ fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Ref
     let machine_bytes =
         shelf_bytes(shelves, ResourceKind::Machine, machine).ok_or_else(|| told(&KitSaid::MachineGone))?;
     let read = Machine::parse(&machine_bytes).map_err(|problem| told(&problem))?;
-    let controller_bytes = shelf_bytes(shelves, ResourceKind::Controller, read.controller())
-        .ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
-    let controller = Controller::parse(&controller_bytes).map_err(|problem| told(&problem))?;
+    let driven = driven_by(&read, shelves)?;
     Ok(KitBytes {
         machine: ResourceText { id: read.id().clone(), bytes: machine_bytes },
-        controller: ResourceText { id: controller.id().clone(), bytes: controller_bytes },
+        controller: ResourceText { id: driven.controller.id().clone(), bytes: driven.bytes },
     })
+}
+
+/// A controller of the shelf and the bytes it was read from.
+struct Driven {
+    controller: Controller,
+    bytes: Arc<[u8]>,
+}
+
+/// The controller of the shelf the machine `machine` names.
+fn driven_by(machine: &Machine, shelves: &dyn ShelfDoor) -> Result<Driven, Refusal> {
+    let bytes = shelf_bytes(shelves, ResourceKind::Controller, machine.controller())
+        .ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
+    let controller = Controller::parse(&bytes).map_err(|problem| told(&problem))?;
+    Ok(Driven { controller, bytes })
+}
+
+/// THE MACHINE `machine` WITH THE CONTROLLER IT NAMES, off the shelf: what a machine being edited writes with.
+///
+/// # Errors
+///
+/// The controller is on no shelf, or does not read.
+pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
+    let controller = driven_by(&machine, shelves)?.controller;
+    Ok(KitRead { machine: Some(machine), controller })
 }

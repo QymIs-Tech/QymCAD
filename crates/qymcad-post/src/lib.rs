@@ -17,6 +17,7 @@
 //! for the person: every refusal says itself through [`qymcad_phrase::Said`].
 
 mod controller;
+mod copy;
 mod cycle;
 mod emit;
 mod file;
@@ -32,7 +33,9 @@ mod template;
 mod writer;
 
 pub use controller::{Controller, built_in_controllers};
+pub use copy::CopyAs;
 pub use emit::{Axis, GCode, emit};
+pub use file::RonWrong;
 pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use machine::{
     AxisRates, Machine, MachineProblem, PlateSize, RpmRange, SpindleRange, Table, ToolChange, TravelBox, Travels,

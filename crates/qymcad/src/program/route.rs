@@ -81,7 +81,7 @@ impl Program {
             Ask::PlaneFace(ask) => self.plane_face(ask),
             Ask::Delete(ask) => self.delete(ask),
             Ask::Unlink(ask) => super::unlink::answered(self, ask),
-            Ask::ReplaceFiles(answer) => super::replace::answered(self, answer),
+            Ask::Held(answer) => super::held::answered(self, answer),
             Ask::SeatLost(ask) => super::seats::answered(self, ask),
             Ask::SelectAll => self.select_all(),
             Ask::FocusSearch => self.focus_search(),

@@ -111,6 +111,8 @@ pub enum ControllerProblem {
         line: usize,
         /// The column of the fault, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: crate::RonWrong,
     },
     /// The id is empty, holds a control character, or has spaces at its ends.
     BadId,
@@ -176,7 +178,7 @@ impl From<crate::file::FileFault> for ControllerProblem {
         match fault {
             crate::file::FileFault::TooBig { limit } => ControllerProblem::TooBig { limit },
             crate::file::FileFault::NotText => ControllerProblem::NotText,
-            crate::file::FileFault::NotRon { line, column } => ControllerProblem::NotRon { line, column },
+            crate::file::FileFault::NotRon { line, column, wrong } => ControllerProblem::NotRon { line, column, wrong },
         }
     }
 }
@@ -186,8 +188,8 @@ impl Said for ControllerProblem {
         let phrase = Phrase::new(self.key());
         match self {
             ControllerProblem::TooBig { limit } => phrase.with("limit", Arg::count(*limit)),
-            ControllerProblem::NotRon { line, column } => {
-                phrase.with("line", Arg::count(*line)).with("column", Arg::count(*column))
+            ControllerProblem::NotRon { line, column, wrong } => {
+                phrase.with("line", Arg::count(*line)).with("column", Arg::count(*column)).with("wrong", wrong.said())
             }
             ControllerProblem::BadNumberFormat { role } => phrase.with("role", word_of(role.key())),
             ControllerProblem::BadTemplate { block, line, fault } => {

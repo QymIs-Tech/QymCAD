@@ -1,0 +1,51 @@
+# Machines and controllers
+
+A controller describes how your machine reads G-code: its words, the format of its numbers, the beginning and the end of
+a program. A machine is the travel of its axes, its table, the speeds of its spindle and the controller that drives it.
+Both are text files. In the window **Machines and controllers** you read them, make your own copy and edit it, and see
+at once what the program becomes.
+
+## How to make your own controller
+
+![The window "Machines and controllers": the lists on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
+
+1. Add at least one operation to the **Work plan**: it shows what every edit changes.
+2. Press **Edit machines and controllers** on the bar of the Machining.
+3. Choose on the left the controller most like yours.
+4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not change.
+5. Edit the text. The program of the operation with that text stands on the right at once. Choose another operation on
+   the left, in the list **Operation of the sample**.
+6. Press **Write**.
+7. Open the setup by a double click in the **Work plan**, choose your controller on the bar and press Enter.
+
+A machine of your own is made the same way: copy one of the **Machines** and write in the travels, the speeds and the
+feeds. In the line `controller` give the id of the controller, as the line `id` of its file says it. Press **Write**,
+open the setup, choose your machine on the bar and press Enter. After that a program that does not fit the travels of
+the machine is not written, and the message says why.
+
+## What the buttons do
+
+- **Write** puts the text into the file of your folder. Until then the list says **not written** beside the file.
+- **Undo all edits** puts back the text as the file holds it. Ctrl+Z takes back a single edit.
+- **Delete** removes the file from your folder; the program asks first: Enter for yes, Esc for no. It cannot be brought
+  back.
+
+You may close the window and open it again: edits not written stay. They do not stay once you leave the program, so press
+**Write**.
+
+## A setup does not change by itself
+
+A setup with a machine chosen keeps its own copy of the machine and the controller in the project, so an old project is
+written as it was before. To take the changes, open the setup by a double click and press Enter. A setup with only a
+controller chosen takes them at once.
+
+## When it did not work
+
+- **"The controller file cannot be read, line 12, column 5: ..."** The line is marked in the text. The message says which word is not
+  there and which may be, or what is missing. While the text cannot be read it is not written, and the program before the
+  last edits stays on the right.
+- **"This file is known by the id ..."** The line `id` was changed in the text. Put it back; for another id, make a copy.
+- **The file is not on the bar of "Set up".** Its id is not made of small Latin letters, digits and dashes. Make a copy:
+  its id fits.
+- **A file you put into the folder yourself is not in the list.** It could not be read: the program named it and said why.
+  Correct it in a text editor and start the program again.

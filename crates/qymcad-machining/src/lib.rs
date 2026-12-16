@@ -1,7 +1,8 @@
 //! The Machining workbench: the work of a part on a machine tool, in setups and operations. The one job owned here:
 //! say to the program what the Machining contributes and when it is the workbench worked in. It is an add-on: off until
 //! the person ticks it on the page of the add-ons, and then its panel, the ticks of that panel on its page of the
-//! settings and its help come with it. It holds its head and its panels "Work plan" and "Tools".
+//! settings and its help come with it. It holds its head, its panels "Work plan" and
+//! "Tools" and its window of the machines and the controllers.
 
 mod bring_in;
 mod chain;
@@ -15,6 +16,9 @@ mod engrave_tool;
 mod engraves;
 mod find_tool;
 mod kit;
+mod kit_sample;
+mod kit_text;
+mod kit_window;
 mod laid;
 mod manual_tool;
 mod manuals;
@@ -40,12 +44,14 @@ use std::sync::Arc;
 
 use qymcad_help::{SectionId, WorkbenchHelp};
 use qymcad_phrase::{Notice, Phrase, key};
-use qymcad_tool::kit::{KitFault, bench_id, builtin};
+use qymcad_tool::kit::{KitFault, bench_id, builtin, head};
 use qymcad_tool::{
     ActOutcome, ActionCode, AddOnSwitch, BenchAsk, BenchHead, BenchKind, BenchView, CardKey, Claim, DeclaredCard,
     DeclaredPanel, IconId, IconRef, Lit, PanelCode, PanelSlot, PanelSpec, RegisterRefusal, Registrar, SectionCode,
     SectionUse, UiEvent, ViewLayout, ViewOver, Workbench, WorkbenchId,
 };
+
+use crate::command::{BarCommand, action_row};
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under
 /// it.
@@ -56,16 +62,21 @@ const HELP_SECTION: &str = "machining";
 const PLAN_PANEL: &str = "plan";
 /// The code of the panel of the tools: the table of tools of the section.
 const TOOLS_PANEL: &str = "tools";
+/// The code of the command that opens the window of the machines and the controllers.
+const KITS: &str = "kits";
+/// The article of that command.
+const KITS_ARTICLE: &str = "machining/10-machines";
 /// The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 const HELP_ORDER: u16 = 5;
 
 /// The Machining workbench, as the program's list of built-in workbenches holds it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct MachiningBench {
     id: WorkbenchId,
     help: SectionId,
     plan: PanelCode,
     tools: PanelCode,
+    kits: kit_window::KitWindow,
     section: SectionCode,
 }
 
@@ -82,7 +93,8 @@ impl MachiningBench {
         let plan = PanelCode::new(PLAN_PANEL)?;
         let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = SectionCode::new(CODE)?;
-        Ok(MachiningBench { id, help, plan, tools, section })
+        let kits = kit_window::KitWindow::new(&id)?;
+        Ok(MachiningBench { id, help, plan, tools, kits, section })
     }
 
     /// WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in"
@@ -140,6 +152,13 @@ impl MachiningBench {
             slot: PanelSlot::Cards,
             title: builtin(key!("cam-tools-title")),
         });
+        reg.panel(PanelSpec {
+            key: self.kits.panel.clone(),
+            slot: PanelSlot::Window,
+            title: builtin(key!("cam-kits-title")),
+        });
+        let kits = head(key!("cam-kits"), IconId::MachiningKits, KITS_ARTICLE)?;
+        reg.command(action_row(&self.id, &kits, &BarCommand { code: KITS, hint: key!("cam-kits-hint") })?);
         reg.help(WorkbenchHelp {
             section: self.help.clone(),
             title: builtin(key!("help-section-machining")),
@@ -216,9 +235,10 @@ impl Workbench for MachiningBench {
         if view.add_on.is_some_and(|chosen| *chosen == self.id) { Claim::Active } else { Claim::Available }
     }
 
-    /// The Machining acts on nothing yet: its commands come with its tools.
-    fn act(&self, _action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
-        ActOutcome::default()
+    /// "Edit machines and controllers" opens its window; every other command of the Machining takes a tool.
+    fn act(&self, action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
+        let opened = (action.as_str() == KITS).then(|| self.kits.opened());
+        ActOutcome { asks: opened.into_iter().collect() }
     }
 
     /// The Machining declares no card yet.
@@ -233,6 +253,12 @@ impl Workbench for MachiningBench {
             DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
+        } else if *panel == self.kits.panel {
+            let rows = match section::held_in(view.doc, &self.section) {
+                Ok(section) => self.kits.rows(view, &section),
+                Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
+            };
+            DeclaredPanel { rows }
         } else {
             DeclaredPanel { rows: Vec::new() }
         }
@@ -242,6 +268,9 @@ impl Workbench for MachiningBench {
     /// reopens "Set up" on it, its cross removes it; the button of the row of a tool updates it from its library, its
     /// cross takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
+        if let Some(asks) = self.kits.event(event, view) {
+            return ActOutcome { asks };
+        }
         let asked = |step, picked| {
             plan::row_request(view, &plan::RowAsk { bench: &self.id, code: &self.section, step }, picked)
         };
@@ -263,7 +292,8 @@ impl Workbench for MachiningBench {
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListPicked(_)
-            | UiEvent::Renamed(_) => None,
+            | UiEvent::Renamed(_)
+            | UiEvent::TextGiven(_) => None,
             UiEvent::Numbered(numbered) => tool_table::number_asked(&self.id, numbered),
         };
         ActOutcome { asks: ask.into_iter().collect() }

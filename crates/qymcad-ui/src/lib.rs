@@ -43,6 +43,7 @@ mod scheme_page;
 mod settings;
 mod spinner;
 mod start_splash;
+mod text_rows;
 mod voice;
 
 pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, RowCarry, zone_at};

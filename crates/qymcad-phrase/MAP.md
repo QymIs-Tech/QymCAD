@@ -83,3 +83,4 @@ The words a phrase is read as, behind a trait: the program reads them out of its
 - `pub struct NoWords` - The words of a program that holds no catalogue (a check): a phrase is read as its key and arguments written out, so two phrases read alike exactly when they are equal.
 - `impl ShownWords for NoWords`
   - `fn say(&self, phrase: &Phrase) -> String`
+  - `fn owned(&self) -> Arc<dyn ShownWords + Send + Sync>`

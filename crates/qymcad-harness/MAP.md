@@ -556,8 +556,8 @@ THE DRIVER: the program under a check, driven only through its door for checks, 
   - `pub(crate) fn frame(&mut self, events: Vec<egui::Event>)` - ONE FRAME with `events`, at the driver's clock, the modifiers held as the driver holds them.
   - `pub fn frames_seen(&mut self, count: u32, mut seen: impl FnMut(&Driver))` - `count` FRAMES with no input, a frame's time apart as a window draws them, `seen` called after each: a play of a mechanism watched as it runs, where waiting for rest would wait for its end.
   - `pub(crate) fn frame_time()` - A frame's time of the wall clock, as a window waits between two frames: a job the frame started runs meanwhile.
-  - `pub fn settle(&mut self) -> Result<(), DriverError>` - RUN FRAMES with no input until the program is at rest: no job running, no preview awaited by the tool in hand.
-  - `fn at_rest(&self) -> bool` - Whether nothing runs: no job of the session, no preview and no Apply the tool in hand waits for.
+  - `pub fn settle(&mut self) -> Result<(), DriverError>` - RUN FRAMES with no input until the program is at rest: no job running, no preview awaited by the tool in hand, no page running on after the wheel.
+  - `fn at_rest(&self) -> bool` - Whether nothing runs: no job of the session, no preview and no Apply the tool in hand waits for, no turn of the view, no sign held, no page moving.
   - `fn running(&self) -> Option<StillRuns>` - What runs now: a job of the session, the tool in hand waiting for its check or its Apply; `None` at rest.
   - `pub fn view(&mut self) -> Result<ViewSeen, DriverError>` - THE 3D VIEW as the window draws it now: the scene, the camera, the sketch open.
   - `pub fn picture(&mut self, size: PixelSize) -> Result<Picture, DriverError>` - A PICTURE OF THE 3D VIEW, drawn by the raster from the scene the window shows.
@@ -1096,6 +1096,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 
 - `const FLOOR: f64` - The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
+- `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the window "Machines and controllers" and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.
 - `fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError>` - Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.

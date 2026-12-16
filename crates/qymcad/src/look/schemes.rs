@@ -5,7 +5,7 @@
 use qymcad_home::{Home, ResourceId};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Tone, key};
-use qymcad_scheme::{Palette, SchemeProblem};
+use qymcad_scheme::Palette;
 use qymcad_ui::SchemeEdit;
 use qymcad_words::Words;
 
@@ -76,17 +76,7 @@ impl Looks {
         let schemes = self.schemes();
         let taken = self.taken_ids(None);
         let names: Vec<String> = schemes.iter().map(|scheme| words.name(&scheme.display_name())).collect();
-        let first = words.say(&Phrase::new(key!("scheme-copy-of")).with("name", Arg::Text(was.clone())));
-        let numbered = (2_u32..).map(|n| {
-            words.say(
-                &Phrase::new(key!("scheme-copy-of-n"))
-                    .with("name", Arg::Text(was.clone()))
-                    .with("n", Arg::Text(n.to_string())),
-            )
-        });
-        let Some(name) = std::iter::once(first).chain(numbered).find(|name| !names.contains(name)) else {
-            return SchemeEdited::told(Notice::of(&SchemeProblem::NoFreeId));
-        };
+        let name = qymcad_tool::copied_name(&was, &names, words);
         let copy = match self.palette.copy(&taken, &name) {
             Ok(copy) => copy,
             Err(problem) => return SchemeEdited::told(Notice::of(&problem)),
@@ -154,7 +144,7 @@ impl Looks {
         match self.shelve(home, self.palette.clone()) {
             Ok(id) => {
                 let path = self.path_of(&id);
-                SchemeEdited::told(info(Phrase::new(key!("scheme-saved")).with("path", Arg::Text(path))))
+                SchemeEdited::told(info(Phrase::new(key!("resource-written")).with("path", Arg::Text(path))))
             }
             Err(notice) => SchemeEdited::told(notice),
         }

@@ -1,0 +1,285 @@
+//! THE WINDOW "MACHINES AND CONTROLLERS", from the click: a built-in controller copied as the person's own, edited with
+//! the program of an operation beside it, written, offered by "Set up" with no restart, deleted after one question;
+//! a text that does not read said and not written; what is not written kept while the window is closed.
+
+use std::path::Path;
+
+use qymcad_harness::{Driver, Fixture};
+use qymcad_home::{Folder, Home, ResourceKind};
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, code};
+
+use crate::machining::cam_section;
+
+/// The text of the file `name` of `kind` in the person's folder.
+fn text_in(driver: &Driver, kind: ResourceKind, name: &str) -> String {
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
+    std::fs::read_to_string(folder.join(name)).unwrap_or_default()
+}
+
+/// The program with a contour of the block, the window of the machines and the controllers open over it.
+fn window_over_a_contour(name: &str) -> Driver {
+    let mut driver = crate::start(name);
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::applied_on_top(&mut driver, code!("contour"));
+    open(&mut driver);
+    driver
+}
+
+/// The window opened by its command.
+fn open(driver: &mut Driver) {
+    driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
+    driver.settle().expect("the program comes to rest");
+    assert!(driver.harness().dialog_open("machining-kits"), "the window did not open");
+}
+
+/// The text of the file being edited, a controller or a machine: its field and what it holds.
+fn edited(driver: &Driver) -> qymcad::harness::SeenNode {
+    let is = |text: &str| text.contains("Controller(") || text.contains("Machine(");
+    let nodes = driver.harness().seen().nodes.clone();
+    nodes.into_iter().find(|node| node.value.as_deref().is_some_and(is)).expect("no text is edited")
+}
+
+/// Whether the window shows words holding every one of `pieces`.
+fn says(driver: &Driver, pieces: &[&str]) -> bool {
+    driver.harness().seen().nodes.iter().any(|node| {
+        let words = node.label.as_deref().or(node.value.as_deref()).unwrap_or_default();
+        words.len() < 200 && pieces.iter().all(|piece| words.contains(piece))
+    })
+}
+
+/// The text edited put in full as `text`, as a paste over all of it.
+fn put(driver: &mut Driver, text: &str) {
+    let place = edited(driver).bounds.expect("the text stands on the screen");
+    // the visible beginning of the text: its field runs far below the window
+    driver.click(place.min + egui::vec2(60.0, 40.0)).expect("the text clicked");
+    driver.replace_text(text).expect("the text typed");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// GRBL copied as the person's own, the copy open.
+fn copied(driver: &mut Driver) -> String {
+    driver.press_words("GRBL 1.1").expect("GRBL in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    edited(driver).value.expect("the text of the copy")
+}
+
+#[test]
+fn a_built_in_controller_is_copied_edited_written_and_offered_by_set_up_with_no_restart() {
+    let mut driver = window_over_a_contour("machining-kits-own");
+    let text = copied(&mut driver);
+    assert_eq!(
+        crate::resource_files(&driver, ResourceKind::Controller),
+        vec!["grbl-copy.ron".to_owned()],
+        "the copy is written"
+    );
+    assert!(text.contains("GRBL 1.1 (copy)"), "the copy is named after what it copies");
+    assert!(text.contains("// "), "the comments of the file are lost in the copy");
+    put(&mut driver, &text.replace("extension: \"nc\"", "extension: \"own\"").replace("\"G21\"", "\"G21.7\""));
+    assert!(says(&driver, &["G21.7"]), "the program beside the text does not follow it");
+    assert!(!text_in(&driver, ResourceKind::Controller, "grbl-copy.ron").contains("G21.7"), "written before Write");
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    assert!(text_in(&driver, ResourceKind::Controller, "grbl-copy.ron").contains("G21.7"), "Write wrote nothing");
+    close(&mut driver);
+
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let own = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("grbl-copy")) };
+    driver.set_mode(&own).expect("the copy chosen on the bar of Set up");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let written_for =
+        cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
+    assert_eq!(written_for.as_deref(), Some("grbl-copy"), "the setup is not written for the copy");
+    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    crate::write_pressed(&mut driver, &contour);
+    let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("a name offered");
+    driver.quit();
+    assert_eq!(Path::new(&offered).extension().and_then(|end| end.to_str()), Some("own"), "offered as {offered}");
+}
+
+/// The window closed by its cross.
+fn close(driver: &mut Driver) {
+    let title = driver.say(key!("cam-kits-title"));
+    crate::windows::close_window(driver, &title);
+}
+
+#[test]
+fn a_text_that_does_not_read_is_said_with_its_place_and_not_written() {
+    let mut driver = window_over_a_contour("machining-kits-fault");
+    let text = copied(&mut driver);
+    let spoilt = text.replace("extension:", "extention:");
+    put(&mut driver, &spoilt);
+    let wrong = spoilt.lines().position(|line| line.contains("extention:")).expect("the line at fault") + 1;
+    let said = says(&driver, &[&format!("line {wrong},"), "extention"]);
+    assert!(said, "the fault of line {wrong} is not said in the window");
+    assert!(says(&driver, &["G21"]), "the program before the edits is gone while the text does not read");
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let written = text_in(&driver, ResourceKind::Controller, "grbl-copy.ron");
+    driver.quit();
+    assert_eq!(written, text, "a text that does not read was written");
+}
+
+/// An id typed over the one the file is known by would make a second file, or write over another: refused in words.
+#[test]
+fn a_file_whose_id_was_changed_is_not_written() {
+    let mut driver = window_over_a_contour("machining-kits-id");
+    let text = copied(&mut driver);
+    put(&mut driver, &text.replacen("id: \"grbl-copy\"", "id: \"fanuc-0i\"", 1));
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let why = Phrase::new(key!("cam-kit-id-changed")).with("id", Arg::Text("grbl-copy".to_owned()));
+    let words = driver.harness().say(&why);
+    let told = driver.harness().told().iter().any(|told| told.words == words);
+    let files = crate::resource_files(&driver, ResourceKind::Controller);
+    driver.quit();
+    assert!(told, "why the file is not written is not said");
+    assert_eq!(files, vec!["grbl-copy.ron".to_owned()], "a second file was written");
+}
+
+#[test]
+fn what_is_not_written_stays_while_another_file_is_looked_at_and_the_window_is_closed() {
+    let mut driver = window_over_a_contour("machining-kits-draft");
+    let text = copied(&mut driver);
+    let typed = text.replace("extension: \"nc\"", "extension: \"own\"");
+    put(&mut driver, &typed);
+    let undo = driver.harness().document().map(|doc| doc.key);
+    driver.press_words("Fanuc 0i").expect("another controller in the list");
+    driver.settle().expect("the program comes to rest");
+    close(&mut driver);
+    open(&mut driver);
+    driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(edited(&driver).value.as_deref(), Some(typed.as_str()), "the text typed is lost");
+    driver.press(key!("cam-kit-revert")).expect("Undo all edits");
+    driver.settle().expect("the program comes to rest");
+    let reverted = edited(&driver).value;
+    let after = driver.harness().document().map(|doc| doc.key);
+    driver.quit();
+    assert_eq!(reverted.as_deref(), Some(text.as_str()), "the text is not the text of the file");
+    assert_eq!(undo, after, "the edits of a file changed the document");
+}
+
+#[test]
+fn a_file_of_the_persons_is_deleted_only_after_the_question() {
+    let mut driver = window_over_a_contour("machining-kits-delete");
+    let _text = copied(&mut driver);
+    driver.press(key!("cam-kit-delete")).expect("Delete");
+    driver.press(key!("confirm-no")).expect("No");
+    driver.settle().expect("the program comes to rest");
+    let kept = crate::resource_files(&driver, ResourceKind::Controller);
+    driver.press(key!("cam-kit-delete")).expect("Delete");
+    driver.press(key!("confirm-yes")).expect("Yes");
+    driver.settle().expect("the program comes to rest");
+    let left = crate::resource_files(&driver, ResourceKind::Controller);
+    let listed = driver.widgets("GRBL 1.1 (copy)").len();
+    driver.quit();
+    assert_eq!(kept, vec!["grbl-copy.ron".to_owned()], "No deleted the file");
+    assert!(left.is_empty(), "Yes left {left:?}");
+    assert_eq!(listed, 0, "the deleted file is still listed");
+}
+
+/// A machine copied as the person's own, its travel cut to ten millimetres: the program of the contour is refused in
+/// the window by the words its writing would be refused by.
+#[test]
+fn a_machine_too_small_for_the_path_is_said_beside_its_text() {
+    let mut driver = window_over_a_contour("machining-kits-machine");
+    driver.press_words(&driver.say(key!("cam-machine-generic-router"))).expect("the router in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    let text = edited(&driver).value.expect("the text of the machine");
+    put(&mut driver, &text.replace("travels: Unknown", "travels: Known(x_mm: 10.0, y_mm: 10.0, z_mm: 10.0)"));
+    let refused = says(&driver, &["past the 10"]);
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let files = crate::resource_files(&driver, ResourceKind::Machine);
+    let written = files.first().map(|file| text_in(&driver, ResourceKind::Machine, file)).unwrap_or_default();
+    driver.quit();
+    assert!(refused, "the machine too small is not said in the window");
+    assert_eq!(files.len(), 1, "one machine of the person's: {files:?}");
+    assert!(written.contains("x_mm: 10.0"), "the machine edited is not written");
+}
+
+/// A copy copied again is a third file with a name of its own; a step back taken in the text takes back its edit and no
+/// step of the document.
+#[test]
+fn a_second_copy_is_a_file_of_its_own_and_undo_in_the_text_leaves_the_document_alone() {
+    let mut driver = window_over_a_contour("machining-kits-twice");
+    let text = copied(&mut driver);
+    driver.press_words("GRBL 1.1").expect("the built-in one in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    let second = edited(&driver).value.expect("the text of the second copy");
+    let files = crate::resource_files(&driver, ResourceKind::Controller);
+    let before = driver.harness().document().map(|doc| doc.key);
+    put(&mut driver, &second.replace("extension: \"nc\"", "extension: \"own\""));
+    driver.undo().expect("Ctrl+Z");
+    driver.settle().expect("the program comes to rest");
+    let back = edited(&driver).value;
+    let after = driver.harness().document().map(|doc| doc.key);
+    driver.quit();
+    assert_eq!(files, vec!["grbl-copy-2.ron".to_owned(), "grbl-copy.ron".to_owned()]);
+    assert!(text != second && second.contains("GRBL 1.1 (copy 2)"), "the second copy has the name of the first");
+    assert_ne!(back.as_deref(), Some(second.replace("\"nc\"", "\"own\"").as_str()), "Ctrl+Z took nothing back");
+    assert_eq!(before, after, "Ctrl+Z in the text took back a step of the document");
+}
+
+/// An add-on switched builds the workbenches again; a text typed and not written outlives it.
+#[test]
+fn what_is_not_written_outlives_the_workbenches_built_again() {
+    let mut driver = window_over_a_contour("machining-kits-addons");
+    let text = copied(&mut driver);
+    let typed = text.replace("extension: \"nc\"", "extension: \"own\"");
+    put(&mut driver, &typed);
+    close(&mut driver);
+    let machining = driver.say(key!("wb-machining"));
+    driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
+    for _twice in 0..2 {
+        driver.press_words(&machining).expect("the tick of the Machining");
+        driver.settle().expect("the program comes to rest");
+    }
+    driver.close_settings_if_open().expect("the settings closed");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining chosen again");
+    open(&mut driver);
+    driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");
+    driver.settle().expect("the program comes to rest");
+    let held = edited(&driver).value;
+    driver.quit();
+    assert_eq!(held.as_deref(), Some(typed.as_str()), "the text typed is lost");
+}
+
+/// A file of the person's broken outside the program is said when the folder is read again, and what was typed into it
+/// is there once it reads.
+#[test]
+fn a_file_broken_outside_is_said_and_keeps_what_was_typed_into_it() {
+    let mut driver = window_over_a_contour("machining-kits-broken");
+    let text = copied(&mut driver);
+    let typed = text.replace("extension: \"nc\"", "extension: \"own\"");
+    put(&mut driver, &typed);
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::Controller));
+    std::fs::write(folder.join("grbl-copy.ron"), "Controller(").expect("the file broken");
+    for copied in ["Fanuc 0i", "GRBL 1.1"] {
+        driver.press_words(copied).expect("a controller in the list");
+        driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+        driver.settle().expect("the program comes to rest");
+    }
+    let told = driver.harness().told().iter().filter(|told| told.words.contains("grbl-copy.ron, ")).count();
+    let files = crate::resource_files(&driver, ResourceKind::Controller);
+    let second = text_in(&driver, ResourceKind::Controller, "grbl-copy-2.ron");
+    std::fs::write(folder.join("grbl-copy.ron"), &text).expect("the file mended");
+    driver.press_words("Mach3").expect("a controller in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list again");
+    driver.settle().expect("the program comes to rest");
+    let held = edited(&driver).value;
+    driver.quit();
+    assert!(files.contains(&"grbl-copy-2.ron".to_owned()), "the id of the broken file is taken: {files:?}");
+    assert!(second.contains("id: \"grbl-copy-2\""), "two files hold one id");
+    assert_eq!(told, 1, "the file that stopped reading is said once");
+    assert_eq!(held.as_deref(), Some(typed.as_str()), "the text typed is lost");
+}

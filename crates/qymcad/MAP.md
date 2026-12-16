@@ -117,18 +117,28 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
 - `impl ResourceShelves`
   - `pub(crate) fn of(home: &Home) -> ResourceShelves` - The shelves of `home`, read now.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
-- `fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], failed: Key, told: &mut Vec<Notice>) -> Vec<ShelfItem>` - The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said by `failed`.
+  - `pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal>` - THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it: what is asked of the shelf next reads the change, with no restart.
+- `struct Change` - A change of the person's folder to carry out.
+- `impl Change<'_>`
+  - `fn made<T: Shown>(self, built_in: &[BuiltIn], list: &mut Vec<ShelfItem>) -> Result<Phrase, Refusal>` - The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and `list` made what the shelf holds after it.
+- `fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], told: &mut Vec<Notice>) -> Vec<ShelfItem>` - The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said in `told`.
+- `fn unread_said<T: Shown>(shelf: &ResourceShelf<KeptFile<T>>) -> impl Iterator<Item = Notice> + '_` - What is said of the files of `shelf` that did not read.
+- `fn shown<T: Shown>(shelf: ResourceShelf<KeptFile<T>>) -> Vec<ShelfItem>` - What a workbench reads of `shelf`: every resource whose id no earlier one took.
 - `pub(crate) fn rejected_said(rejected: &Rejected, failed: Key) -> Notice` - THE WORDS OF A FILE THAT DID NOT READ: `failed` with its file and why - the one way the start says a resource of the person's not read, a scheme as a controller or a library.
 - `impl ShelfDoor for ResourceShelves`
   - `fn items(&self, kind: ResourceKind) -> &[ShelfItem]`
 - `trait Shown` - A resource the shelf keeps: the name it shows.
 - `impl Shown for Controller`
+  - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
 - `impl Shown for Machine`
+  - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
 - `impl Shown for ToolLibrary`
+  - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
 - `impl Shown for MaterialLibrary`
+  - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
 - `struct KeptFile` - A resource as the shelf keeps it: read by the kind's own reader, kept with its name and the bytes it was read from.
 - `impl<T: Shown> KeptFile<T>`
@@ -213,6 +223,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn panel_laid(&self, key: &str) -> Option<egui::Rect>` - WHERE THE PANEL `key` STOOD in the last frame; `None` when that frame did not draw it (hidden, or not of the workbench worked in).
   - `pub fn faces_seen(&self) -> qymcad_pick::space::FacesSeen` - What a click on a face takes now: the face in front, or the one behind while the key of seeing through is held and a tool waits for a face.
   - `pub fn sign_shown(&self) -> bool` - Whether the last frame painted the sign of a rebuild: it stays up to [`qymcad_ui::SIGN_HOLDS`] after its rebuild ends, dimming the panels or veiling the view.
+  - `pub fn wheel_runs_on(&self) -> bool` - Whether a turn of the wheel still moves what it was turned over: the toolkit spreads it over several frames.
   - `pub fn dialog_open(&self, id: &str) -> bool` - Whether a dialog of the shell is open.
   - `pub fn quit(mut self)` - END THE PROGRAM as a closed window ends it: the session waits for its jobs, the run ends.
   - `pub fn window_would_not_open(start: HarnessStart)` - A START WHOSE WINDOW WOULD NOT OPEN on the graphics it planned, as the toolkit fails on a driver that cannot draw: the graphics planned and journalled, then the run ended as a failed start ends, with its report.
@@ -426,6 +437,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in a place, cards for what is picked -
 
 - `const PANEL_WIDTH: f32` - The width a declared panel at a side starts at, points.
+- `const WINDOW_SIZE: egui::Vec2` - The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each other, inside a window of the program of 1280 by 720.
 - `pub(crate) struct BenchPanels` - WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 - `impl BenchPanels`
   - `pub(crate) fn of(registry: &Registry) -> BenchPanels` - The declared panels and cards of every workbench of `registry`, the cards in their declared order.
@@ -436,13 +448,23 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
   - `fn panels(&self) -> Vec<PanelSpec<Ask>>`
   - `fn cards(&self) -> Vec<CardSpec<Ask>>`
   - `fn dialogs(&self) -> Vec<Box<dyn Dialog<Ask>>>`
+- `fn panel_host(owned: &Owned<qymcad_tool::PanelSpec>) -> DeclaredPanelHost` - The panel `owned` as the program draws it, whatever its place.
 - `struct DeclaredPanelHost` - A declared panel of a workbench.
+- `impl DeclaredPanelHost`
+  - `fn rows(&mut self, ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - The rows of the panel, as its workbench declares them for this frame, and what the person did on them.
 - `impl Panel<Ask> for DeclaredPanelHost`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
   - `fn live(&self, view: &dyn PanelView) -> Live`
 - `impl Card<Ask> for DeclaredPanelHost`
   - `fn wanted(&self, view: &dyn PanelView) -> Live`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
+- `struct DeclaredWindowHost` - A DECLARED PANEL IN A WINDOW OF ITS OWN ([`PanelSlot::Window`]): the rows of its workbench under the title of the panel, among the other windows; closed with its cross, or when its workbench is left.
+- `impl Dialog<Ask> for DeclaredWindowHost`
+  - `fn id(&self) -> DialogId`
+  - `fn modality(&self) -> Modality`
+  - `fn title(&self, view: &dyn PanelView) -> String`
+  - `fn size(&self) -> egui::Vec2`
+  - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 - `struct DeclaredCardHost` - A declared card of a workbench.
 - `impl Card<Ask> for DeclaredCardHost`
   - `fn wanted(&self, view: &dyn PanelView) -> Live`
@@ -498,7 +520,7 @@ THE PROGRAM'S DIALOGS, hosted by the shell: the question about unsaved work and 
 - `pub(crate) const REPORT: &str` - The report of a problem.
 - `pub(crate) const UPDATES: &str` - The check for a newer version.
 - `pub(crate) const UNLINK: &str` - The question before a tied component is moved by hand.
-- `pub(crate) const REPLACE_FILES: &str` - The question before files of a folder are replaced.
+- `pub(crate) const HELD: &str` - The question before files of a folder are replaced, or a file of the person's own is deleted.
 - `pub(crate) const SEAT_LOST: &str` - The question when a step took away the support of a sketch.
 - `pub(crate) fn all() -> Vec<Box<dyn Dialog<Ask>>>` - Every dialog of the program.
 - `struct Unsaved` - THE QUESTION ABOUT UNSAVED WORK: save, leave it, or stay.
@@ -640,6 +662,17 @@ THE WINDOW OF THE FONTS of the machine, opened by the font button of the text to
 - `fn row_text(face: &FontFace) -> String` - What a row says of a face: its family and style, and the file that tells it from a namesake.
 - `fn source_text(face: &FontFace) -> String` - Where a face comes from, in words: its file, or the family of the face baked into the program.
 - `fn field_text(face: &FontFace) -> String` - What the field of the font is given for a face, so the text tool takes that very face: its family for the plain face it takes by its family ("Regular"), its whole name "family style" for any other, the file of a face with a namesake in another file, which a name would not tell apart.
+
+## `qymcad::panels::held`
+
+THE QUESTION BEFORE WHAT IS HELD FOR A YES ([`crate::program::held`]): how many files of the same names the folder
+
+- `pub(crate) struct HeldQuestion` - The question about what is held.
+- `impl Dialog<Ask> for HeldQuestion`
+  - `fn id(&self) -> DialogId`
+  - `fn modality(&self) -> Modality`
+  - `fn title(&self, view: &dyn PanelView) -> String`
+  - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 
 ## `qymcad::panels::help`
 
@@ -1007,17 +1040,6 @@ THE ROW OF A QUESTION OF TWO ANSWERS, one for every question the program asks so
 
 - `pub(crate) struct Answers` - The words of the two answers.
 - `pub(crate) fn yes_or_no(ui: &mut egui::Ui, words: &Words, answers: Answers) -> Option<YesNo>` - The two answers drawn in `ui`: the answer given this frame, by a key or a button.
-
-## `qymcad::panels::replace`
-
-THE QUESTION BEFORE FILES OF A FOLDER ARE REPLACED ([`crate::program::replace`]): how many files of the same names
-
-- `pub(crate) struct ReplaceQuestion` - THE QUESTION "REPLACE THE FILES?".
-- `impl Dialog<Ask> for ReplaceQuestion`
-  - `fn id(&self) -> DialogId`
-  - `fn modality(&self) -> Modality`
-  - `fn title(&self, view: &dyn PanelView) -> String`
-  - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
 
 ## `qymcad::panels::report`
 
@@ -1531,6 +1553,18 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn open_session_dialogs(&mut self)` - THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the shell.
   - `pub(crate) fn end(self)` - END THE PROGRAM after its window closed: the session waits for its jobs, the plugins and the threads stop, and the run ends with how it ended.
 
+## `qymcad::program::held`
+
+WHAT IS DONE ONLY AFTER A YES: the files a workbench made written into a folder that holds files of their names
+
+- `pub(crate) enum Held` - What is held for a yes.
+- `pub(crate) struct Removing` - The file to delete.
+- `pub(crate) struct Replacing` - The files held for the answer.
+- `pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf)` - `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
+- `pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
+- `fn question(program: &mut Program, held: Held)` - The question about `held` put.
+- `pub(crate) fn answered(program: &mut Program, answer: YesNo)` - The answer: yes does what is held, no lets it go.
+
 ## `qymcad::program::keys`
 
 THE KEYS OF A FRAME, as the settings name them: a key the toolkit reports pressed made a [`Chord`] of the settings'
@@ -1595,14 +1629,6 @@ THE PROGRAM: one value owning every owner of the running program - the session, 
   - `pub(crate) fn path_switches(&self) -> PathSwitches` - The switches of the path bar, as a tool reads them.
 - `impl Program`
   - `pub(crate) fn of(view: &dyn PanelView) -> Option<&Program>` - The program read by a panel through the shell's view.
-
-## `qymcad::program::replace`
-
-THE FILES A WORKBENCH MADE, WRITTEN INTO THE FOLDER CHOSEN: the chooser of a folder asks nothing about the files in
-
-- `pub(crate) struct Replacing` - The files held for the answer.
-- `pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf)` - `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
-- `pub(crate) fn answered(program: &mut Program, answer: YesNo)` - The answer: yes writes the files held, no lets them go.
 
 ## `qymcad::program::rescale`
 
@@ -1740,6 +1766,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn apply_request(&mut self, request: ApplyRequest) -> ApplyOutcome` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
   - `fn view_request(&mut self, request: ViewRequest)` - A VIEW a tool asked for: a section of the scene, the sketch's sheet shown flat or the space in front, both borrowed through the one loan of the session, or the view as it was - the section taken off and a view borrowed given back whole, the camera as the person left it before the tool.
   - `pub(crate) fn bench_asks(&mut self, asks: Vec<BenchAsk>)` - WHAT A WORKBENCH ASKED in answer to an action, a row of its panel or a late answer of a plugin.
+  - `pub(crate) fn change_shelf(&mut self, ask: qymcad_tool::ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
   - `fn make(&mut self, ask: &MakeAsk)` - A CHANGE AND WHAT FOLLOWS WHAT IT MADE: the records the step made become the selection, or the component it made is entered, as its card's way inside enters it.
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.
   - `pub(crate) fn retry_previews(&mut self)` - ASK AGAIN every preview the session had not answered.
@@ -1750,9 +1777,6 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `pub(crate) struct Holding` - What the tool in hand holds of the document, as the workbenches read it: the records in its slots, and the record it reopened for editing.
 - `pub(crate) fn held_records(tools: &ToolHost) -> Holding` - What the tool in hand holds of the document; nothing with nothing in hand.
 - `fn zoom_of(view: &qymcad_view::View) -> GrabReach` - The reach of a pick at the zoom `view` stands at, as the viewport gives a pick its reach.
-- `struct ShownByProgram` - The words a tool reads a phrase as: the program's.
-- `impl ShownWords for ShownByProgram<'_>`
-  - `fn say(&self, phrase: &Phrase) -> String`
 - `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of bodies taken from the session.
 - `struct Copier` - The copies of bodies the session takes, as the tool crate asks them.
 - `impl BodyShapes for Copier<'_>`
@@ -1786,7 +1810,8 @@ THE QUESTION BEFORE A TIED COMPONENT IS MOVED BY HAND: a part whose sketch stand
 THE WORKBENCHES OF THE PROGRAM: the list of the built-in ones - the only place the workbench crates are named -
 
 - `pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure>` - THE BUILT-IN WORKBENCHES, in the order the registry asks them which is worked in: an open sketch is the Sketch's before the kind of the component decides between the Part and the Assembly; the Machining, an add-on, is worked in only when chosen.
-- `pub(crate) fn build(plugins: Option<&PluginHost>, switches: &AddOnStates, words: &Words, help: &HelpIndex, said: &mut Vec<Notice>) -> Result<Registry, StartFailure>` - THE REGISTRY of the built-in workbenches and the plugins', the add-ons as `switches` hold them.
+- `pub(crate) struct Benches` - Where the workbenches of a registry come from.
+- `pub(crate) fn build(benches: Benches<'_>, switches: &AddOnStates, words: &Words, help: &HelpIndex, said: &mut Vec<Notice>) -> Result<Registry, StartFailure>` - THE REGISTRY of the built-in workbenches and the plugins', the add-ons as `switches` hold them.
 - `const PLUGIN_WORDS_FILE: &str` - The name a plugin's catalogue of one language is read under.
 - `pub(crate) fn catalogue_with_plugins(registry: &Registry) -> Catalogue` - THE CATALOGUE of the program with the words every plugin registered, each under its plugin.
 - `pub(crate) fn with_own_places(registry: &Registry) -> Vec<WorkbenchId>` - THE ADD-ONS WHOSE PANELS STAND APART: built into the program, on, and declaring panels.

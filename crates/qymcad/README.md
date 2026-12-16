@@ -9,20 +9,20 @@ the home, the look and the lifecycle. Written here is the wiring of the window: 
 settings, words, help, colour scheme and icon themes, fonts, kernel and its self-test, graphics chosen before the window
 opens, plugins, registry) and the end on every way out; the request type of the window (`Ask`) and the one place every
 request is answered; the frame run in the shell's fixed phases, with the keys the settings bind; the adapter that turns
-the registry into the shell's panels and cards, built again while the program runs when an add-on is switched on its
+the registry into the shell's panels, cards and windows, built again while the program runs when an add-on is switched on its
 page of the settings; and the program's own places and windows - the menu bar, the path bar
 with the search of the commands, the bar of tools, the tree (rename in place, drag, search, row menus), the cards of a
 body, of a component (its name, the way in or up, what it holds, its place typed and turned, fixed or free, the
 references it reads, its removal), of a datum plane, axis and point (how it is placed with its numbers, where it
 stands, a new sketch on a plane, the face a plane is offset from picked in the view, its removal), the rebuild's
-words under a sketch's card, and of a node, the line of messages with its fault badges, the window of faults, the question before a delete, the question "Unlink?" before a part tied in context is moved by hand, the question before files of a folder are replaced by the files a workbench wrote into it, the
+words under a sketch's card, and of a node, the line of messages with its fault badges, the window of faults, the question before a delete, the question "Unlink?" before a part tied in context is moved by hand, the question before files of a folder are replaced by the files a workbench wrote into it or a file of the person's own is deleted, the
 settings window with the page of keys and the ticks of the panels, the edits of the colour schemes and the tools of a
 folder icon theme, the help window with the tables it writes (keys, mouse, settings), the parameters window, the
 properties of the document, the parts library, the scale of a file brought in and the plane a drawing lands on, the
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
 of the machine, the person's shelf of resources (the controllers and the libraries of cutters and materials, built in
-and their own, read at the start), and the system's file chooser and message box. It also holds the one door a check
+and their own, read at the start and again after a file of theirs is written or deleted), and the system's file chooser and message box. It also holds the one door a check
 drives the program through (`harness`): the program started on a given home, run frame by frame with the toolkit's raw
 input, and read as the accessibility tree, as the session, as a picture of the 3D view and as a picture of the whole
 window.
@@ -35,7 +35,7 @@ window.
 - `harness::built_in_add_ons`, `harness::MACHINING` - the add-ons the program ships, which a check switches on before it starts, and the code of the Machining a check names it by
 - `harness::Harness::start`, `Harness::start_greeted`, `HarnessStart`, `MachineGraphics`, `ScreenSize`, `ThisCopy`, `AnswerFrom`, `WindowDensity` - the program started for a check on a given home, language, window size, pixels a point and graphics, as a given copy (a release or not, how it is installed, whether a check of updates asks the site or is given its answer); greeted, the start screen stands as a person's start shows it
 - `Harness::window_would_not_open` - a start whose window fails on the graphics it planned, ended as a failed start ends, with its report
-- `Harness::frame`, `Harness::settle`, `Harness::busy`, `Busy`, `Harness::sign_shown`, `Harness::quit` - run one frame with the toolkit's raw input, run frames until the program is at rest, whether a job runs, whether the sign of a rebuild is still painted, end the program as a closed window ends it
+- `Harness::frame`, `Harness::settle`, `Harness::busy`, `Busy`, `Harness::sign_shown`, `Harness::wheel_runs_on`, `Harness::quit` - run one frame with the toolkit's raw input, run frames until the program is at rest, whether a job runs, whether the sign of a rebuild is still painted or a turn of the wheel still moves a page, end the program as a closed window ends it
 - `Harness::seen`, `Seen`, `SeenNode`, `Seen::labelled` - what the last frame showed, as the accessibility tree reads it, and the first widget with given words
 - `Harness::faces_seen` - whether a click on a face takes the face in front or the one behind (the key of seeing through held)
 - `Harness::panel_laid`, `Harness::tools_bar_laid`, `Harness::dialog_open`, `Harness::titles`, `Harness::copied`, `Harness::glyphs_missing` - where a panel or the bar of tools stood, whether a dialog is open, every title the window was told, every text put on the clipboard of the system, the characters the interface fonts cannot draw (none to ask before the program runs)

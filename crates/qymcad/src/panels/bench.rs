@@ -2,7 +2,8 @@
 //! made panels and cards of the shell, each drawn from the rows its workbench answers for this frame by the interface
 //! crate's one drawing of declared rows ([`declared_panel`], [`declared_card`]). A declared panel or card stands only
 //! while its workbench is the one worked in; a card only while something it shows for is picked; a panel declared for
-//! the place of the cards stands after the cards, whatever is picked. The commands a workbench places on a card stand
+//! the place of the cards stands after the cards, whatever is picked; one declared for a window is a dialog its
+//! workbench opens. The commands a workbench places on a card stand
 //! under it as buttons.
 
 use qymcad_doc::{DocView, SpecSource, ValueInput, ValueKey};
@@ -13,11 +14,12 @@ use qymcad_pick::{PickScope, Wants};
 use qymcad_select::Accepts;
 use qymcad_settings::PanelKey;
 use qymcad_shell::{
-    Card, CardKey, CardSpec, Content, Contribution, ContributionId, Dialog, Live, Panel, PanelSpec, PanelView, Place,
-    Slot,
+    Card, CardKey, CardSpec, Content, Contribution, ContributionId, Dialog, DialogId, DialogOutcome, Live, Modality,
+    Panel, PanelSpec, PanelView, Place, Slot,
 };
 use qymcad_tool::{
     CardKey as BenchCardKey, CommandPlace, Owned, PanelCode, PanelSlot, Registry, WorkbenchId, usual::reopened_field,
+    window_key,
 };
 use qymcad_ui::{
     Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Drivers, Judged, declared_card,
@@ -31,6 +33,9 @@ use crate::program::Program;
 
 /// The width a declared panel at a side starts at, points.
 const PANEL_WIDTH: f32 = 260.0;
+/// The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each
+/// other, inside a window of the program of 1280 by 720.
+const WINDOW_SIZE: egui::Vec2 = egui::vec2(1080.0, 560.0);
 
 /// WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 pub(crate) struct BenchPanels {
@@ -71,18 +76,12 @@ impl Contribution<Ask> for BenchPanels {
                     PanelSlot::Left => Slot::Left,
                     PanelSlot::Right => Slot::Right,
                     PanelSlot::Bottom => Slot::Bottom,
-                    PanelSlot::Cards => return None,
-                };
-                let host = DeclaredPanelHost {
-                    bench: owned.bench.clone(),
-                    code: owned.item.key.clone(),
-                    title: Phrase::of_key(owned.item.title.clone()),
-                    state: DeclaredState::new(egui::Id::new("declared-panel").with(&key)),
+                    PanelSlot::Cards | PanelSlot::Window => return None,
                 };
                 Some(PanelSpec {
                     key: PanelKey(key),
                     place: Place::new(slot).resizable(PANEL_WIDTH),
-                    content: Content::Panel(Box::new(host)),
+                    content: Content::Panel(Box::new(panel_host(owned))),
                 })
             })
             .collect()
@@ -104,20 +103,33 @@ impl Contribution<Ask> for BenchPanels {
             })
             .chain(self.panels.iter().filter(|owned| owned.item.slot == PanelSlot::Cards).map(|owned| {
                 let key = panel_key(&owned.bench, &owned.item.key).0;
-                let host = DeclaredPanelHost {
-                    bench: owned.bench.clone(),
-                    code: owned.item.key.clone(),
-                    title: Phrase::of_key(owned.item.title.clone()),
-                    state: DeclaredState::new(egui::Id::new("declared-panel").with(&key)),
-                };
-                let card: Box<dyn Card<Ask>> = Box::new(host);
+                let card: Box<dyn Card<Ask>> = Box::new(panel_host(owned));
                 CardSpec { key: CardKey::new(&key), card }
             }))
             .collect()
     }
 
     fn dialogs(&self) -> Vec<Box<dyn Dialog<Ask>>> {
-        Vec::new()
+        self.panels
+            .iter()
+            .filter(|owned| owned.item.slot == PanelSlot::Window)
+            .filter_map(|owned| {
+                let id = DialogId::new(window_key(&owned.bench, &owned.item.key).ok()?.as_str());
+                let dialog: Box<dyn Dialog<Ask>> = Box::new(DeclaredWindowHost { id, panel: panel_host(owned) });
+                Some(dialog)
+            })
+            .collect()
+    }
+}
+
+/// The panel `owned` as the program draws it, whatever its place.
+fn panel_host(owned: &Owned<qymcad_tool::PanelSpec>) -> DeclaredPanelHost {
+    let key = panel_key(&owned.bench, &owned.item.key).0;
+    DeclaredPanelHost {
+        bench: owned.bench.clone(),
+        code: owned.item.key.clone(),
+        title: Phrase::of_key(owned.item.title.clone()),
+        state: DeclaredState::new(egui::Id::new("declared-panel").with(&key)),
     }
 }
 
@@ -129,16 +141,23 @@ struct DeclaredPanelHost {
     state: DeclaredState,
 }
 
-impl Panel<Ask> for DeclaredPanelHost {
-    fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
-        let Some(program) = Program::of(view) else { return Vec::new() };
+impl DeclaredPanelHost {
+    /// The rows of the panel, as its workbench declares them for this frame, and what the person did on them.
+    fn rows(&mut self, ui: &mut egui::Ui, program: &Program) -> Vec<Ask> {
         let world = &program.world;
         let held = crate::program::tool::held_records(&program.hand.tools);
         let found = world.with_bench(&held, |bench| world.registry.panel(&self.bench, &self.code, bench));
         let Some(panel) = found else { return Vec::new() };
-        ui.strong(world.words.say(&self.title));
         let events = with_look(program, |look| declared_panel(ui, &panel, look, &mut self.state));
         asks_of(&self.bench, events)
+    }
+}
+
+impl Panel<Ask> for DeclaredPanelHost {
+    fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
+        let Some(program) = Program::of(view) else { return Vec::new() };
+        ui.strong(program.world.words.say(&self.title));
+        self.rows(ui, program)
     }
 
     fn live(&self, view: &dyn PanelView) -> Live {
@@ -155,6 +174,40 @@ impl Card<Ask> for DeclaredPanelHost {
 
     fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask> {
         Panel::fill(self, ui, view)
+    }
+}
+
+/// A DECLARED PANEL IN A WINDOW OF ITS OWN ([`PanelSlot::Window`]): the rows of its workbench under the title of the
+/// panel, among the other windows; closed with its cross, or when its workbench is left.
+struct DeclaredWindowHost {
+    id: DialogId,
+    panel: DeclaredPanelHost,
+}
+
+impl Dialog<Ask> for DeclaredWindowHost {
+    fn id(&self) -> DialogId {
+        self.id.clone()
+    }
+
+    fn modality(&self) -> Modality {
+        Modality::Modeless
+    }
+
+    fn title(&self, view: &dyn PanelView) -> String {
+        Program::of(view).map_or_else(String::new, |program| program.world.words.say(&self.panel.title))
+    }
+
+    fn size(&self) -> egui::Vec2 {
+        WINDOW_SIZE
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask> {
+        match Program::of(view) {
+            Some(program) if active(view, &self.panel.bench) == Live::Wanted => {
+                DialogOutcome::Open(self.panel.rows(ui, program))
+            }
+            Some(_) | None => DialogOutcome::Closed(Vec::new()),
+        }
     }
 }
 

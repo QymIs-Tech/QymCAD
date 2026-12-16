@@ -31,6 +31,7 @@ use crate::frame::ToolIcons;
 use crate::icon::{Shape, icon_widget, worded_button};
 use crate::look::role_colour;
 use crate::number::{NumberView, Step, number_field};
+use crate::text_rows::{TypedText, buttons_row, code_row, columns_row, text_row};
 use crate::voice::{NoticeSize, notice_job, say, tone_mark};
 
 /// The width of the text box of a value row, in points: the width of a number of the settings window.
@@ -92,7 +93,8 @@ pub struct DeclaredLook<'a> {
 /// a person opened or closed. Owned by the caller, one per panel or card.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DeclaredState {
-    id: Id,
+    /// What names the panel or card: its fields are told apart under it.
+    pub(crate) id: Id,
     values: BTreeMap<ValueKey, FieldState>,
     folds: BTreeMap<RowCode, Fold>,
     /// The names being typed into name rows, by row.
@@ -101,6 +103,8 @@ pub struct DeclaredState {
     numbers: BTreeMap<RowCode, FieldState>,
     /// The carry of each list whose items are carried, by row.
     carries: BTreeMap<RowCode, RowCarry<RowCode>>,
+    /// The texts being edited in text rows, by row.
+    pub(crate) texts: BTreeMap<RowCode, TypedText>,
 }
 
 impl DeclaredState {
@@ -114,6 +118,7 @@ impl DeclaredState {
             names: BTreeMap::new(),
             numbers: BTreeMap::new(),
             carries: BTreeMap::new(),
+            texts: BTreeMap::new(),
         }
     }
 
@@ -147,7 +152,12 @@ pub fn declared_card(
 }
 
 /// The rows, top to bottom.
-fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
+pub(crate) fn rows(
+    ui: &mut Ui,
+    rows: &[UiRow],
+    look: &DeclaredLook<'_>,
+    state: &mut DeclaredState,
+) -> Vec<DeclaredEvent> {
     let mut events = Vec::new();
     for row in rows {
         events.extend(one_row(ui, row, look, state));
@@ -218,6 +228,13 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
         UiRow::List(list) => list_row(ui, list, look, state),
         UiRow::Name(row) => name_row(ui, row, look, state),
         UiRow::Number(row) => number_row(ui, row, look, state),
+        UiRow::Text(row) => text_row(ui, row, look, state),
+        UiRow::Code(row) => {
+            code_row(ui, row, state.id);
+            Vec::new()
+        }
+        UiRow::Columns(row) => columns_row(ui, row, look, state),
+        UiRow::Buttons(row) => buttons_row(ui, row, look),
         UiRow::Group(group) => {
             let fold = state.folds.get(&group.id).copied().unwrap_or(group.fold);
             let caret = match fold {
@@ -260,7 +277,7 @@ fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>
 
 /// A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a
 /// press runs its command or sends its event.
-fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent> {
+pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent> {
     let words = look.words;
     let icon = row.icon.as_ref().and_then(|icon| look.icons.icon(icon));
     let button =

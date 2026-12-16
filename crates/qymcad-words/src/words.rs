@@ -45,6 +45,17 @@ struct Render<'a> {
     fallback: Fallback,
 }
 
+/// The words the program is read in, for what sees no catalogue: a tool, a workbench, a program of a machine.
+impl qymcad_phrase::ShownWords for Words {
+    fn say(&self, phrase: &Phrase) -> String {
+        Words::say(self, phrase)
+    }
+
+    fn owned(&self) -> Arc<dyn qymcad_phrase::ShownWords + Send + Sync> {
+        Arc::new(self.clone())
+    }
+}
+
 impl Words {
     /// The words of `catalogue` in the language `choice` resolves to on a machine with `system` locale
     /// ([`Catalogue::resolve`]), writing keys in `style`.

@@ -277,6 +277,7 @@ pub(crate) fn ui_event(event: &UiEvent, view: &BenchView<'_>, names: &Rows) -> A
         | UiEvent::ListPressed(_)
         | UiEvent::Renamed(_)
         | UiEvent::Numbered(_)
+        | UiEvent::TextGiven(_)
         | UiEvent::ListCarried(_) => None,
     };
     ActOutcome { asks: ask.into_iter().collect() }

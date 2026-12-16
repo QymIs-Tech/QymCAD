@@ -14,7 +14,7 @@ fn the_words_of_a_scheme_made_stand_on_its_page_and_the_view_menu_lists_it() {
     driver.settings_page(key!("settings-sec-appearance")).expect("the page of the appearance: the theme");
     driver.press(key!("scheme-duplicate")).expect("Make my own copy");
     driver.settle().expect("the program comes to rest");
-    let file = scheme_files(&driver).first().cloned().expect("the copy is written");
+    let file = crate::resource_files(&driver, ResourceKind::Scheme).first().cloned().expect("the copy is written");
     let path =
         Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::Scheme)).join(file);
     let name = format!("{} (copy)", driver.say(key!("scheme-dark")));

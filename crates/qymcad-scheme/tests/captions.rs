@@ -38,7 +38,9 @@ fn every_phrase() -> Vec<Phrase> {
     phrases.extend(EDITOR.iter().map(|key| Phrase::new(*key)));
     let text = |value: &str| Arg::Text(value.to_owned());
     phrases.push(Phrase::new(key!("scheme-created")).with("name", text("X")).with("path", text("/p")));
-    phrases.push(Phrase::new(key!("scheme-saved")).with("path", text("/p")));
+    phrases.push(Phrase::new(key!("resource-written")).with("path", text("/p")));
+    phrases.push(Phrase::new(key!("copy-of")).with("name", text("X")));
+    phrases.push(Phrase::new(key!("copy-of-n")).with("name", text("X")).with("n", text("2")));
     phrases.push(Phrase::new(key!("scheme-deleted")).with("name", text("X")));
     let failures = [key!("scheme-load-failed")];
     for failed in failures {

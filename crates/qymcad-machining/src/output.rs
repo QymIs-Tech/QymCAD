@@ -127,21 +127,32 @@ fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), R
     machine.refused(&MachineCheck { program, reach }).map_or(Ok(()), |refusal| Err(told(&refusal)))
 }
 
-/// THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program ([`program_of`]), written
-/// for the controller of its setup as the shelf holds it, offered as `NN_<its name>`, `NN` its place in its setup, with
-/// the controller's extension, its names said in the words of `writing`; held against the machine of its setup first,
-/// when the setup names one.
+/// What the file of an operation is made from: its path, the machine and the controller it is written for, the words its
+/// names are said in.
+#[derive(Clone, Copy)]
+pub(crate) struct FileFrom<'a> {
+    /// The path of the operation.
+    pub(crate) path: &'a PathOf,
+    /// The machine and the controller.
+    pub(crate) kit: &'a KitRead,
+    /// The words of the program.
+    pub(crate) words: &'a dyn ShownWords,
+}
+
+/// THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as
+/// a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place in its setup, with the controller's
+/// extension; held against the machine first, when there is one. The one making of a file of an operation: the file
+/// written and the sample shown for a controller being edited are the same bytes.
 ///
 /// # Errors
 ///
-/// The operation or its kit is gone, two cutters have the number of its tool, its path refused, a value or a step the
-/// toolpath or the post refuses, a program that does not fit the machine.
-pub(crate) fn file_of(
+/// The operation is gone, two cutters have the number of its tool, a value or a step the toolpath or the post refuses,
+/// a program that does not fit the machine.
+pub(crate) fn file_from(
     section: &CamSection,
     operation: OperationId,
-    writing: Writing<'_>,
+    from: FileFrom<'_>,
 ) -> Result<BenchFile, Refusal> {
-    let words = writing.words;
     let gone = || told(&OutputSaid::NoOperation);
     let place = section.operations().position(|entry| entry.id == operation).ok_or_else(gone)?;
     let held = section.operation(operation).ok_or_else(gone)?;
@@ -150,9 +161,8 @@ pub(crate) fn file_of(
     if section.number_shared(held.tool).is_some() {
         return Err(told(&OutputSaid::NumberTwice { number: op.tool.number }));
     }
-    let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let program = program_of(&op, &path, &section.steps_around(operation))?;
+    let program = program_of(&op, from.path, &section.steps_around(operation))?;
     let name = DisplayName::Made(operation_name(place, OperationSort::of(&op.kind)));
     let number = qymcad_value::count32(place + 1);
     let info = ProgramInfo {
@@ -161,17 +171,35 @@ pub(crate) fn file_of(
         units: ProgramUnits::Millimetres,
         offset: setup.offset,
     };
-    let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
-    fits_machine(&kit, &program, &path)?;
-    let code = emit(Job { program: &program, info: &info, names: words }, &kit.controller)
+    fits_machine(from.kit, &program, from.path)?;
+    let code = emit(Job { program: &program, info: &info, names: from.words }, &from.kit.controller)
         .map_err(|refusal| told(&refusal))?;
-    let stem = qymcad_home::safe_file_stem(&format!("{:02}_{}", in_setup + 1, words.name(&name)));
+    let stem = qymcad_home::safe_file_stem(&format!("{:02}_{}", in_setup + 1, from.words.name(&name)));
     Ok(BenchFile {
         stem,
         extension: code.extension().to_owned(),
         kind: key!("cam-gcode-file"),
         bytes: code.text().as_bytes().to_vec(),
     })
+}
+
+/// THE FILE OF THE OPERATION `operation` of `section` as it is written: its path computed, for the machine and the
+/// controller of its setup ([`kit_of`]), made by [`file_from`].
+///
+/// # Errors
+///
+/// The operation or its kit is gone, its path refused, what [`file_from`] refuses.
+pub(crate) fn file_of(
+    section: &CamSection,
+    operation: OperationId,
+    writing: Writing<'_>,
+) -> Result<BenchFile, Refusal> {
+    let gone = || told(&OutputSaid::NoOperation);
+    let op = crate::path_view::held_draft(section.operation(operation).ok_or_else(gone)?, section)?;
+    let path = crate::path_view::path_of(&op, section)?;
+    let setup = section.setup(op.setup).ok_or_else(gone)?;
+    let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
+    file_from(section, operation, FileFrom { path: &path, kit: &kit, words: writing.words })
 }
 
 /// THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or

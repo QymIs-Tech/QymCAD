@@ -72,10 +72,12 @@ The chain of a cut as the person picked it on a copy: a flat face of a copy (its
 
 ## `qymcad_machining::command`
 
-The commands of the Machining on its bar. The one job owned here: the row of a command that takes a tool of the
+The commands of the Machining on its bar. The one job owned here: the row of a command - one that takes a
 
 - `pub(crate) struct BarCommand` - What a command of the Machining's bar says beyond the head of its tool.
 - `pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` taking the tool of `spec`: named, drawn and helped as the head of the tool is ([`qymcad_tool::ToolHead`]), on the bar of the Machining, no key bound.
+- `pub(crate) fn action_row(bench: &WorkbenchId, head: &ToolHead, command: &BarCommand) -> Result<CommandRow, KitFault>` - THE ROW OF THE COMMAND `command` that runs the action of the same code of the Machining ([`qymcad_tool::Workbench::act`]), named, drawn and helped as `head` says, on its bar, no key bound.
+- `fn row_of(bench: &WorkbenchId, head: &ToolHead, command: &BarCommand, runs: Runs) -> Result<CommandRow, KitFault>` - The row of `command` on the bar of `bench`, running `runs`.
 
 ## `qymcad_machining::cut_tool`
 
@@ -326,6 +328,101 @@ THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of
 - `pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal>` - THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section; the controller of the shelf of the id a setup of no machine names.
 - `pub(crate) fn asked_with(setup: qymcad_cam::Setup, machine: Option<&ResourceId>, shelves: &dyn ShelfDoor) -> Result<SetupAsk, Refusal>` - THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the shelf as they stand now, each read by its kind's reader where it enters - a setup reopened and applied takes a changed file of its machine into the project; the copy the setup keeps already when the shelf cannot give the machine whole (its file gone or spoilt, its controller gone); with no machine, the setup as asked.
 - `fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Refusal>` - The copy of the machine `machine` and of the controller it names off the shelf, each read where it enters.
+- `struct Driven` - A controller of the shelf and the bytes it was read from.
+- `fn driven_by(machine: &Machine, shelves: &dyn ShelfDoor) -> Result<Driven, Refusal>` - The controller of the shelf the machine `machine` names.
+- `pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal>` - THE MACHINE `machine` WITH THE CONTROLLER IT NAMES, off the shelf: what a machine being edited writes with.
+
+## `qymcad_machining::kit_sample`
+
+THE SAMPLE OF A PROGRAM beside the text of a machine or a controller being edited: the program an operation would be
+
+- `const SAMPLE_TAG: &str` - What tells a sample apart from another value the Machining derives under its digest; one is kept at a time.
+- `pub(crate) struct SampleAsk` - What a sample is asked of.
+- `pub(crate) fn sample_seen(ask: &SampleAsk<'_>, view: &BenchView<'_>) -> Seen<Arc<[String]>>` - THE PROGRAM OF AN OPERATION WRITTEN WITH THE FILE of `ask`, line by line: the bytes the operation would be written as, by the one door that writes it ([`file_from`]), or why it would not be.
+- `struct SampleMade` - A sample made off the window's thread.
+- `impl Derive for SampleMade`
+  - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+
+## `qymcad_machining::kit_text`
+
+A MACHINE OR A CONTROLLER AS A TEXT BEING EDITED. The one job owned here: the file of a kind read by its kind's one
+
+- `pub(crate) enum KitKind` - The kinds of files the window edits.
+- `impl KitKind`
+  - `pub(crate) const ALL: [KitKind; 2]` - Both, in the order of the window.
+  - `pub(crate) fn resource(self) -> ResourceKind` - Its kind on the shelf.
+  - `fn word(self) -> &'static str` - The word the id of a copy is made of when the id copied makes none a list can hold.
+- `pub(crate) struct TextFault` - A text that does not read.
+- `impl TextFault`
+  - `fn of_controller(problem: &ControllerProblem) -> TextFault` - The fault of the file of a controller.
+  - `fn of_machine(problem: &MachineProblem) -> TextFault` - The fault of the file of a machine.
+- `pub(crate) enum KitFile` - A file of the window read.
+- `impl KitFile`
+  - `pub(crate) fn read(kind: KitKind, text: &str) -> Result<KitFile, TextFault>` - THE TEXT `text` READ as a file of `kind`, by the one reader of the kind.
+  - `pub(crate) fn id(&self) -> &ResourceId` - The id the file holds.
+  - `pub(crate) fn kit(&self, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal>` - What a program is written with by the file: a controller alone, a machine with the controller of the shelf it names.
+- `pub(crate) struct KitCopy` - A copy of a file, to be written as the person's own.
+- `pub(crate) fn copy_of(item: &ShelfItem, kind: KitKind, from: &CopyFrom<'_>) -> Result<KitCopy, Notice>` - THE COPY OF THE FILE `item` of `kind`, standing as `text`, as the person's own file: the same letters, the comments with them, under an id no file of the kind holds and the name "... (copy)". The id is one the list of "Set up" takes.
+- `pub(crate) struct CopyFrom` - What a copy is made from besides the file itself.
+- `pub(crate) enum KitTextSaid` - What the window says of a file beyond what its reader says.
+- `impl Said for KitTextSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+
+## `qymcad_machining::kit_window`
+
+THE WINDOW "MACHINES AND CONTROLLERS": the files of the shelf in a list, the text of the one chosen - read only for
+
+- `const PANEL: &str` - The code of the window among the panels of the Machining.
+- `const SHARES: [NonZeroU8; 3]` - The shares of the width: the lists, the text, the sample.
+- `const fn share(of: u8) -> NonZeroU8` - A share of the width; one for none.
+- `struct Codes` - The rows of the window, as their events name them.
+- `impl Codes`
+  - `fn new() -> Result<Codes, KitFault>`
+  - `fn list(&self, kind: KitKind) -> &RowCode` - The list of the files of `kind`.
+- `const ITEM: &str` - The beginning of the code of an item of a list of the window: its place in the list, or the number of its operation, follows.
+- `pub(crate) struct KitWindow` - The window of the machines and the controllers.
+- `struct Desk` - What the person has on the desk of the window.
+- `struct FileRef` - A file of the window.
+- `impl FileRef`
+  - `fn text_key(&self) -> String` - What names the text of the file among the texts.
+  - `fn on_shelf(&self) -> ShelfRef` - The file as the shelf names it.
+- `struct ReadText` - A text read, kept so it is read once however many frames show it.
+- `struct Sample` - A sample of a program and what it is of.
+- `struct SampledWhat` - What a sample is of: the sample made last stays for it while its text does not read, or the next is being made.
+- `struct Shown` - The file chosen as the window shows it.
+- `struct Chosen` - A file of the window and its item on the shelf.
+- `fn files<'a>(view: &BenchView<'a>) -> impl Iterator<Item = Chosen<'a>> + use<'a>` - Every file of the window, the controllers first.
+- `fn text_of(item: &ShelfItem) -> Arc<str>` - The text of the file of `item`; nothing for a folder, which no kind of the window is.
+- `impl Desk`
+  - `fn shown<'a>(&mut self, view: &BenchView<'a>) -> Option<Shown<'a>>` - The file chosen with its text; the first controller when none is chosen or the one chosen is gone.
+  - `fn read(&mut self, shown: &Shown<'_>) -> Result<Arc<KitFile>, TextFault>` - The text of `shown` read, once for a text.
+- `impl KitWindow`
+  - `pub(crate) fn new(bench: &WorkbenchId) -> Result<KitWindow, KitFault>` - The window of the workbench `bench`.
+  - `pub(crate) fn opened(&self) -> BenchAsk` - What opens the window.
+  - `fn desk(&self) -> MutexGuard<'_, Desk>` - The desk; one a panic left is read as it stands.
+  - `pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow>` - THE ROWS OF THE WINDOW: the lists, the text and the sample beside each other.
+  - `fn lists(&self, desk: &Desk, view: &BenchView<'_>, listed: &Listed<'_>) -> Vec<UiRow>` - The files of each kind, and the operations a sample is made of.
+  - `fn text(&self, shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - The text of the file, what may be done with it and what is said of it.
+  - `fn sample(&self, desk: &mut Desk, view: &BenchView<'_>, of: &Sampled<'_>) -> Vec<UiRow>` - The program of the operation chosen as the text would write it; while the text does not read, or the next one is being made, the program made before it stays.
+  - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
+  - `fn picked(&self, desk: &mut Desk, picked: &ListPicked, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - An item of a list of the window picked: a file chosen, or the operation of the sample.
+  - `fn pressed(&self, desk: &mut Desk, code: &RowCode, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - A button of the window pressed.
+- `struct Listed` - What the lists of the window are laid by.
+- `struct Sampled` - What the sample of the window is made by.
+- `fn operation_of(desk: &Desk, section: &CamSection) -> Option<OperationId>` - The operation the sample is of: the one chosen while the plan holds it, else the first of the plan.
+- `fn name_of(section: &CamSection, operation: OperationId) -> Option<Phrase>` - The name the operation `operation` goes by in the plan.
+- `fn stands(shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - What is said of the file as it stands: why it does not read, that it is built in, or whether it is written - and, of the person's own, when a setup takes a change of it.
+- `fn typed(desk: &mut Desk, given: &TextGiven, view: &BenchView<'_>)` - What was typed into the text of the window kept as the draft of the file it is of.
+- `fn saved(desk: &mut Desk, shown: &Shown<'_>) -> BenchAsk` - The file shown written as it stands, or why it is not.
+- `fn copied(desk: &mut Desk, shown: &Shown<'_>, view: &BenchView<'_>) -> BenchAsk` - A copy of the file shown written as the person's own and chosen, or why none is made.
+- `fn write(kind: KitKind, bytes: Vec<u8>) -> BenchAsk` - The ask that writes `bytes` into the person's folder of `kind`.
+- `fn lit_for<T: PartialEq>(one: &T, chosen: Option<&T>) -> ItemLit` - Lit when `one` is the one chosen.
+- `struct Item` - What an item of a list of the window says.
+- `fn list_item(item: &Item) -> ListItem` - An item of a list of the window: picked, with no icon and no button.
+- `fn group(id: &RowCode, title: Key, items: Vec<ListItem>) -> UiRow` - A list under its title, folded by it.
+- `struct Face` - What a button of the window says and tells under the pointer.
+- `fn button(code: &RowCode, face: &Face) -> ButtonRow` - A button of the window.
 
 ## `qymcad_machining::laid`
 
@@ -348,6 +445,8 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `const HELP_SECTION: &str` - The folder of the Machining's section of the help.
 - `const PLAN_PANEL: &str` - The code of the panel of the plan of work: the setups and their operations in the order they are cut.
 - `const TOOLS_PANEL: &str` - The code of the panel of the tools: the table of tools of the section.
+- `const KITS: &str` - The code of the command that opens the window of the machines and the controllers.
+- `const KITS_ARTICLE: &str` - The article of that command.
 - `const HELP_ORDER: u16` - The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 - `pub struct MachiningBench` - The Machining workbench, as the program's list of built-in workbenches holds it.
 - `impl MachiningBench`
@@ -363,7 +462,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn head(&self) -> BenchHead`
   - `fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal>`
   - `fn claims(&self, view: &BenchView<'_>) -> Claim` - Never taking the window by itself: the Machining is worked in when it is the add-on chosen on the path bar, and offered in every other context.
-  - `fn act(&self, _action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - The Machining acts on nothing yet: its commands come with its tools.
+  - `fn act(&self, action: &ActionCode, _view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - "Edit machines and controllers" opens its window; every other command of the Machining takes a tool.
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the table of tools.
   - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a part brings it in again, its cross takes it out; a double click on the row of a setup reopens "Set up" on it, its cross removes it; the button of the row of a tool updates it from its library, its cross takes it out of the table.
@@ -596,7 +695,9 @@ The program of an operation written for the controller of its setup: the path of
 - `fn by_hand(key: Key, words: &StepWords) -> DisplayName` - The note `key` holding the words of a manual step, as a program says it.
 - `fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its speed, the moves, the spindle off, what is done by hand after the last operation of a setup.
 - `fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal>` - `program` along `path` held against the machine of `kit`, when the setup names one.
-- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section`: its path computed, laid as a program ([`program_of`]), written for the controller of its setup as the shelf holds it, offered as `NN_<its name>`, `NN` its place in its setup, with the controller's extension, its names said in the words of `writing`; held against the machine of its setup first, when the setup names one.
+- `pub(crate) struct FileFrom` - What the file of an operation is made from: its path, the machine and the controller it is written for, the words its names are said in.
+- `pub(crate) fn file_from(section: &CamSection, operation: OperationId, from: FileFrom<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place in its setup, with the controller's extension; held against the machine first, when there is one.
+- `pub(crate) fn file_of(section: &CamSection, operation: OperationId, writing: Writing<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section` as it is written: its path computed, for the machine and the controller of its setup ([`kit_of`]), made by [`file_from`].
 - `pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal>` - THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or none is made, so no program of a setup is written while one of them is refused.
 
 ## `qymcad_machining::path_view`
@@ -610,7 +711,8 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
 - `pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
 - `fn laid(path: &PathOf) -> Vec<Overlay>` - The runs of `path` laid in the world.
-- `pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<[Overlay]>>` - THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view that draws it and the row of the plan that says why it is not there.
+- `pub(crate) struct PathFound` - The path of an operation, computed.
+- `pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>>` - THE PATH OF THE OPERATION `op` AT REST, in its setup and laid in the world: asked of the seat of derived values under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view that draws it, the row of the plan that says why it is not there, the sample of a program.
 - `pub(crate) struct PathAsked` - An operation held and the tool of the table it names: what its path is keyed by.
 - `pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection)` - What the path of an operation is computed from put into the key `hash`: the digest of the operation, of its tool and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table changes the key.
 - `pub(crate) fn setup_in(hash: &mut Fnv128, setup: SetupLaid)` - The numbers of a setup as measured put into the key `hash`.

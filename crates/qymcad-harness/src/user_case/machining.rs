@@ -78,10 +78,33 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the manual step dragged above the first operation, which keeps its name", led);
     let played = play_the_setup(driver);
     watch.step(driver, "the setup simulated to its end: less of the stock is left, the document untouched", played);
+    let edited = copy_the_controller(driver);
+    watch.step(driver, "a controller copied as the person's own in the window of the machines and controllers", edited);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
+}
+
+/// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the window "Machines and controllers" and the copy deleted after
+/// the question: the shelf holds it, then does not, the document untouched.
+fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("kits"))?;
+    driver.settle()?;
+    driver.press_words("GRBL 1.1")?;
+    driver.press(key!("cam-kit-copy"))?;
+    driver.settle()?;
+    driver.press_words("GRBL 1.1 (copy)")?;
+    driver.press(key!("cam-kit-delete"))?;
+    driver.settle()?;
+    driver.press(key!("confirm-yes"))?;
+    driver.settle()?;
+    if driver.widget("GRBL 1.1 (copy)").is_some() {
+        return Err(DriverError::StillShown { words: "GRBL 1.1 (copy)".to_owned() });
+    }
+    // the window leaves with the workbench
+    press_machining(driver)?;
+    press_machining(driver).map(|()| StepKind::Look)
 }
 
 /// A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar

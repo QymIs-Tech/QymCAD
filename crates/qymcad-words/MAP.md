@@ -94,6 +94,9 @@ The catalogue in one language: the one render of a phrase, of a display name and
 - `pub struct Words` - The catalogue in the person's language, with the platform's spelling of keys.
 - `enum Fallback` - Whether a lookup may fall back to English and then to the key.
 - `struct Render` - How a phrase is rendered: in which language, with which fallback.
+- `impl qymcad_phrase::ShownWords for Words`
+  - `fn say(&self, phrase: &Phrase) -> String`
+  - `fn owned(&self) -> Arc<dyn qymcad_phrase::ShownWords + Send + Sync>`
 - `impl Words`
   - `pub fn new(catalogue: Arc<Catalogue>, choice: &LanguageChoice, system: &SystemLocale, style: KeyStyle) -> Words` - The words of `catalogue` in the language `choice` resolves to on a machine with `system` locale ([`Catalogue::resolve`]), writing keys in `style`.
   - `pub fn with_numbers(self, numbers: NumberStyle) -> Words` - The same words showing numbers as `numbers` sets (the unit of a length, the decimals): the person's settings.

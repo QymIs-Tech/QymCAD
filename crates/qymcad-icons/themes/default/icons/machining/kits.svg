@@ -1,0 +1,17 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / kits">
+<g id="Controller">
+<path d="M3 5H19V21H3V5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M5.5 7.5H16.5V13.5H5.5V7.5Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M6 17.5H8M10 17.5H12M14 17.5H16" stroke="var(--icon-stroke, #000000FF)" stroke-width="2"/>
+</g>
+<g id="Stand">
+<path d="M9 21H13V28H9V21Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+</g>
+<g id="Page">
+<path d="M15 11H25L29 15V29H15V11Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M25 11V15H29" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path d="M18 18.5H24M18 22H26M18 25.5H22" stroke="var(--icon-stroke, #000000FF)"/>
+</g>
+</g>
+</svg>

@@ -39,24 +39,34 @@ pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure> {
     Ok(vec![Arc::new(sketch), Arc::new(part), Arc::new(assembly), Arc::new(machining)])
 }
 
+/// Where the workbenches of a registry come from.
+#[derive(Clone, Copy)]
+pub(crate) struct Benches<'a> {
+    /// The built-in ones, made once for a run of the program ([`built_in`]): what one keeps of its own - the texts of
+    /// the window "Machines and controllers" not written yet - outlives a registry built again.
+    pub(crate) own: &'a [Arc<dyn Workbench>],
+    /// The plugins, when their engine started.
+    pub(crate) plugins: Option<&'a PluginHost>,
+}
+
 /// THE REGISTRY of the built-in workbenches and the plugins', the add-ons as `switches` hold them. What could not be
 /// registered is added to `said`.
 ///
 /// # Errors
 /// What the built-in workbenches alone could not register: a fault of the build, said in words.
 pub(crate) fn build(
-    plugins: Option<&PluginHost>,
+    benches: Benches<'_>,
     switches: &AddOnStates,
     words: &Words,
     help: &HelpIndex,
     said: &mut Vec<Notice>,
 ) -> Result<Registry, StartFailure> {
-    let own = built_in()?;
+    let Benches { own, plugins } = benches;
     let articles = Articles { help, plugins };
     let holds = |key: &qymcad_phrase::Key| words.catalogue().holds_english(key);
     let shelf = WordsOf { holds: &holds };
     let shelves = Shelves { articles: &articles, words: &shelf };
-    let mut all = own.clone();
+    let mut all = own.to_vec();
     if let Some(host) = plugins {
         all.extend(host.benches());
     }
@@ -66,7 +76,7 @@ pub(crate) fn build(
             Err(errors) => said.extend(errors.iter().map(|error| Notice::of(error))),
         }
     }
-    Registry::build(&own, switches, &shelves).map_err(|errors| StartFailure::Registry { errors })
+    Registry::build(own, switches, &shelves).map_err(|errors| StartFailure::Registry { errors })
 }
 
 /// The name a plugin's catalogue of one language is read under.

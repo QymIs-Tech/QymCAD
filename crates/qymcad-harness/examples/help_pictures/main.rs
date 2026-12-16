@@ -33,8 +33,8 @@ mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
-    contour_in_hand, contour_made, engrave_in_hand, holes_found, manual_step_in_hand, part_searched_to_bring_in,
-    pocket_in_hand, setup_in_hand, setup_simulated,
+    contour_in_hand, contour_made, controller_edited, engrave_in_hand, holes_found, manual_step_in_hand,
+    part_searched_to_bring_in, pocket_in_hand, setup_in_hand, setup_simulated,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -75,8 +75,19 @@ enum Take {
     /// One picture of the whole window - the menus, the bars, the panels and a window opened over them - in a state
     /// reached by the function.
     Window(fn(&mut Driver) -> Result<(), String>),
+    /// One picture of a window of the program alone, opened by the function: the line of messages under it names the
+    /// files of this machine, and no picture of the help shows them.
+    Dialog(Dialog),
     /// Frames a function draws and writes itself into the folder it is given, answering how many.
     Film(fn(&mut Driver, &Path) -> Result<usize, String>),
+}
+
+/// A window of the program a picture shows alone.
+struct Dialog {
+    /// Opens it and brings it to the state shown.
+    reach: fn(&mut Driver) -> Result<(), String>,
+    /// The key of the words of its title.
+    title: qymcad_phrase::Key,
 }
 
 /// What a sketch of two frames draws, and the tool applied to it between them.
@@ -101,6 +112,9 @@ struct Shot {
     picture: &'static str,
     take: Take,
 }
+
+/// The window of the machines and the controllers over a contour, a copy of GRBL open in it.
+const CONTROLLER_EDITED: Dialog = Dialog { reach: controller_edited, title: qymcad_phrase::key!("cam-kits-title") };
 
 /// How far in from the lower left corner of the view the pointer is left, points: off the model of every scene, which
 /// the fit centres.
@@ -184,6 +198,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-program", take: Take::Window(contour_made) },
     Shot { picture: "machining-manual-step", take: Take::Window(manual_step_in_hand) },
     Shot { picture: "machining-simulate", take: Take::Window(setup_simulated) },
+    Shot { picture: "machining-kits", take: Take::Dialog(CONTROLLER_EDITED) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
     Shot { picture: "machining-drill", take: Take::Window(holes_found) },
     Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },
@@ -331,7 +346,7 @@ fn main() -> Result<(), String> {
                 // a window opened for a picture stays open over the next scene, and a film may carry the panels or the
                 // buttons of the bar, kept in the settings of its home: the program is started afresh in a home of
                 // its own
-                if matches!(shot.take, Take::Window(_) | Take::Film(_)) {
+                if matches!(shot.take, Take::Window(_) | Take::Dialog(_) | Take::Film(_)) {
                     driver.quit();
                     driver = start()?;
                 }
@@ -368,6 +383,14 @@ fn drawn(driver: &mut Driver, shot: &Shot, out: &Path) -> Result<usize, String> 
         Take::Window(reach) => {
             reach(driver)?;
             write_window(driver, out, shot.picture)?;
+            Ok(1)
+        }
+        Take::Dialog(dialog) => {
+            (dialog.reach)(driver)?;
+            let title = driver.say(dialog.title);
+            let place = driver.window(&title).ok_or("the window is not on the screen")?;
+            let clear = qymcad_ui::screen_rect_of(place);
+            write_cut(driver, &Cut { folder: out, name: shot.picture, clear })?;
             Ok(1)
         }
         Take::Sketched(steps) => {

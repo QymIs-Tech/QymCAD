@@ -281,6 +281,8 @@ icons! {
     MachiningManual = "machining/manual_step";
     /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.
     MachiningSimulate = "machining/simulate";
+    /// Machining: the files of the machines and the controllers, a page of words beside a control panel.
+    MachiningKits = "machining/kits";
 }
 
 impl IconId {

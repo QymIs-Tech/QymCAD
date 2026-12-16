@@ -23,6 +23,8 @@ alone, and a comment on a line of its own longer than the line takes is broken b
 ## Doors
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
+- `Controller::copied`, `Machine::copied`, `CopyAs` - the text of a file under another id and name, everything else in
+  it left as it stands, the comments with it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
   `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
@@ -39,7 +41,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   written form of a number in a word
 - `Template::parse`, `Template::mentions`, `Placeholder`, `Placeholder::ALL`, `Placeholder::name`, `TemplateFault` -
   the grammar of a block template and its closed placeholders
-- `ControllerProblem`, `PostRefusal`, `NumberRole`, `CoolantName`, `ArcPlane`, `CycleName`, `BlockName` - why a file
+- `ControllerProblem`, `RonWrong`, `PostRefusal`, `NumberRole`, `CoolantName`, `ArcPlane`, `CycleName`, `BlockName` - why a file
   was not read and why a program was not written; each says itself through `Said`
 
 ## Must not

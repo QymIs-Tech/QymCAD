@@ -437,6 +437,36 @@ pub enum BenchAsk {
     /// each under the name it is offered under; files of those names there already are replaced only after one
     /// question.
     ExportAll(Vec<BenchFile>),
+    /// Change the person's folder of resources: the shelf a workbench reads ([`crate::ShelfDoor`]) holds the change on
+    /// the next frame.
+    Shelf(ShelfAsk),
+}
+
+/// A CHANGE OF THE PERSON'S FOLDER OF RESOURCES: a built-in one is never changed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShelfAsk {
+    /// Write a file of the person's: over their file of the id the bytes hold, or a new one for an id nobody has.
+    Save(ShelfFile),
+    /// Remove a file of the person's.
+    Remove(ShelfRef),
+}
+
+/// A file of the person's to write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShelfFile {
+    /// The kind of the resource.
+    pub kind: qymcad_home::ResourceKind,
+    /// Its bytes, its id inside them.
+    pub bytes: Vec<u8>,
+}
+
+/// A resource of the shelf named.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ShelfRef {
+    /// Its kind.
+    pub kind: qymcad_home::ResourceKind,
+    /// Its id.
+    pub id: qymcad_home::ResourceId,
 }
 
 /// BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.

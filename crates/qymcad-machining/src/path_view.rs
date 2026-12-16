@@ -74,10 +74,20 @@ fn laid(path: &PathOf) -> Vec<Overlay> {
         .collect()
 }
 
-/// THE PATH OF THE OPERATION `op` AT REST, laid in the world: asked of the seat of derived values under the digest of
-/// the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once
-/// by a job and every frame reads it - the view that draws it and the row of the plan that says why it is not there.
-pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<[Overlay]>> {
+/// The path of an operation, computed.
+#[derive(Debug)]
+pub(crate) struct PathFound {
+    /// The path, in the frame of its setup: what a program is made of.
+    pub(crate) path: PathOf,
+    /// Its runs laid in the world: what the view draws.
+    pub(crate) runs: Vec<Overlay>,
+}
+
+/// THE PATH OF THE OPERATION `op` AT REST, in its setup and laid in the world: asked of the seat of derived values
+/// under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it
+/// is computed once by a job and every frame reads it - the view that draws it, the row of the plan that says why it is
+/// not there, the sample of a program.
+pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
     let Some(tool) = held.tool(op.tool) else {
         return Seen::Refused(CamRefusal::NoSuchTool { tool: op.tool }.phrase());
     };
@@ -143,8 +153,8 @@ impl Derive for PathLaid {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, parts: &self.parts };
         let path = operation_path(input).map_err(|refusal| refusal.phrase())?;
-        let runs: Arc<[Overlay]> = Arc::from(laid(&path));
-        Ok(Arc::new(runs))
+        let runs = laid(&path);
+        Ok(Arc::new(Arc::new(PathFound { path, runs })))
     }
 }
 

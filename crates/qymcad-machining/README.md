@@ -111,6 +111,11 @@ as the library of the shelf holds it now (the operation of the section "tool-upd
 operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
 from, and takes its number, its place in the changer (the operation of the section "tool-number").
 
+The window "Machines and controllers" (`kit_window.rs`) lists the controllers and the machines of the shelf; a built-in
+one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
+question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
+refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.
+
 ## Doors
 - `MachiningBench::new`, `MachiningBench` - the workbench, as the program's list of built-in workbenches holds it
 - `CODE` - the code of the Machining: its workbench, settings, panels and section of the document are kept under it

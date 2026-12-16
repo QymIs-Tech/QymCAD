@@ -19,6 +19,7 @@ A controller description read and checked: the one reader of a controller file, 
 - `pub struct Controller` - A controller description, every part of it checked.
 - `impl Controller`
   - `pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem>` - The controller described by the RON text in `bytes`.
+  - `pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, ControllerProblem>` - THE FILE `text` OF A CONTROLLER WRITTEN AGAIN as the copy `to`: its id and its name changed, every other letter of it - the comments too - as it stands.
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
@@ -38,6 +39,27 @@ A controller description read and checked: the one reader of a controller file, 
   - `const LIMITS: Limits`
   - `fn read(bytes: ResourceBytes) -> Result<Controller, Refusal>`
   - `fn id(&self) -> ResourceId`
+
+## `qymcad_post::copy`
+
+A RESOURCE FILE OF THIS CRATE WRITTEN AGAIN UNDER ANOTHER ID AND NAME: the values of its own `id` and `name` put in
+
+- `pub struct CopyAs` - What a copy of a resource file is known by.
+- `pub(crate) struct Put` - A value to put in the place of the value of a field of the record itself.
+- `pub(crate) fn quoted(text: &str) -> String` - `text` as a RON string.
+- `pub(crate) fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field of the record holds.
+- `struct Field` - A field of the record itself: where its name and its value stand in the text.
+- `enum Piece` - What a piece of a RON text is.
+- `struct Laid` - A piece of a text and where it stands in it.
+- `fn pieces(text: &str) -> impl Iterator<Item = Laid> + '_` - The pieces of `text`, one after another, to its end.
+- `struct Walk` - The walk over the pieces of a record, as far as it has come.
+- `impl Walk`
+  - `fn past(&mut self, laid: Laid)` - The walk past `laid`.
+  - `fn value(&mut self, piece: Piece, here: &Range<usize>)` - The value being walked ended at `piece`, or reaching to its end.
+- `fn fields_of(text: &str) -> Vec<Field>` - The fields of the record `text` holds, in their order: those one bracket deep.
+- `fn between(rest: &str) -> usize` - How many bytes of `rest` are the spaces or the one comment it begins with: to the end of the line, or nested between `/*` and `*/`.
+- `fn word_length(rest: &str) -> usize` - How many bytes the word `rest` begins with holds: a string to its closing quote, a raw one to the quote with its marks, one character to its closing mark, anything else to the next space, bracket, comma, colon, quote or comment.
+- `fn closed(inside: &str, close: char) -> Option<usize>` - How many bytes of `inside` run to the mark `close` and past it, a character after a backslash standing for itself.
 
 ## `qymcad_post::cycle`
 
@@ -105,6 +127,10 @@ The engine: the program of one operation and one controller -> the text of one G
 THE TEXT OF A RESOURCE FILE OF THIS CRATE READ AS RON: held to its kind's largest size, text, and the shape of its
 
 - `pub(crate) enum FileFault` - Why the bytes of a file are no RON of the shape asked.
+- `pub enum RonWrong` - WHAT IS WRONG IN A FILE THAT IS NO RON OF ITS KIND, at the place of the fault.
+- `impl RonWrong`
+  - `fn of(code: ron::Error) -> RonWrong` - What `code` says is wrong.
+  - `pub(crate) fn said(&self) -> Arg` - What is wrong, as words that stand inside the words of a problem.
 - `pub(crate) fn ron_file<T: DeserializeOwned>(bytes: &[u8], limit: u64) -> Result<T, FileFault>` - THE FILE `bytes` READ AS RON of the shape `T`, held to `limit` bytes; an optional value may be written bare, without `Some(..)`.
 
 ## `qymcad_post::job`
@@ -170,6 +196,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `fn rates_of(file: RatesFile) -> Result<AxisRates, MachineProblem>` - The rates of the file, each above zero.
 - `impl Machine`
   - `pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem>` - THE ONE READER OF A PROFILE: the bytes of a file, checked whole.
+  - `pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, MachineProblem>` - THE FILE `text` OF A PROFILE WRITTEN AGAIN as the copy `to`: its id and its name changed - a name of the catalogue made a typed one - every other letter of it, the comments too, as it stands.
   - `pub fn id(&self) -> &ResourceId` - The stable id a setup names the profile by.
   - `pub fn shown(&self) -> DisplayName` - THE NAME AS SHOWN: its own, a built-in one in the person's language, else its id.
   - `pub fn controller(&self) -> &ResourceId` - The id of the controller it is driven by.

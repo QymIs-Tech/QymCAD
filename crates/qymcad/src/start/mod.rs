@@ -214,7 +214,9 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
         PluginLoad::PersonsFolder => load_plugins(&rest.home, &mailbox, &plugin_words, &mut said),
         PluginLoad::Nothing => None,
     };
-    let registry = registry::build(plugins.as_ref(), &store.settings().add_ons, &words, &help, &mut said)?;
+    let built_in = registry::built_in()?;
+    let benches = registry::Benches { own: &built_in, plugins: plugins.as_ref() };
+    let registry = registry::build(benches, &store.settings().add_ons, &words, &help, &mut said)?;
     let plugins_speak = !registry.words().is_empty();
     let catalogue = if plugins_speak { Arc::new(registry::catalogue_with_plugins(&registry)) } else { catalogue };
     let words = if plugins_speak {
@@ -246,6 +248,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             fonts,
             shelves,
             session,
+            built_in,
             registry,
             plugins,
             mailbox,

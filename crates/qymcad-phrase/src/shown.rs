@@ -2,6 +2,8 @@
 //! as its key, and every reader of words below the interface - a tool comparing names, a post writing a name into a
 //! program - reads them through it. The one job owned here: the door of the words, so no crate holds a second one.
 
+use std::sync::Arc;
+
 use crate::{DisplayName, Phrase};
 
 /// The words the person reads a phrase as, in the language chosen: what a tool compares a name it offers with the names
@@ -15,6 +17,9 @@ pub trait ShownWords {
     fn name(&self, name: &DisplayName) -> String {
         name.said(&|phrase| self.say(phrase))
     }
+
+    /// The same words owned, for a job off the window's thread: a program of a machine is written there with them.
+    fn owned(&self) -> Arc<dyn ShownWords + Send + Sync>;
 }
 
 /// The words of a program that holds no catalogue (a check): a phrase is read as its key and arguments written out, so
@@ -25,5 +30,9 @@ pub struct NoWords;
 impl ShownWords for NoWords {
     fn say(&self, phrase: &Phrase) -> String {
         format!("{phrase:?}")
+    }
+
+    fn owned(&self) -> Arc<dyn ShownWords + Send + Sync> {
+        Arc::new(*self)
     }
 }

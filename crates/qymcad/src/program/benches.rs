@@ -54,7 +54,7 @@ impl Program {
         let mut said = Vec::new();
         let switches = self.world.store.settings().add_ons.clone();
         let built = crate::registry::build(
-            self.world.plugins.as_ref(),
+            crate::registry::Benches { own: &self.world.built_in, plugins: self.world.plugins.as_ref() },
             &switches,
             &self.world.words,
             &self.world.help,

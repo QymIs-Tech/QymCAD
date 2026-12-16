@@ -79,8 +79,8 @@ pub enum Ask {
     Delete(DeleteAsk),
     /// The answer to the question before a tied component is moved by hand.
     Unlink(YesNo),
-    /// The answer to the question before files already in the folder chosen are replaced.
-    ReplaceFiles(YesNo),
+    /// The answer to the question before what is held for a yes: files replaced, a file of the person's own deleted.
+    Held(YesNo),
     /// The answer to the question about sketches whose support a step took away.
     SeatLost(SeatLostAsk),
     /// Everything of what is open selected: the geometry of the open sketch, else every row of the tree.
@@ -402,7 +402,7 @@ impl ShellAsk for Ask {
             | Ask::PlaneFace(_)
             | Ask::Delete(_)
             | Ask::Unlink(_)
-            | Ask::ReplaceFiles(_)
+            | Ask::Held(_)
             | Ask::SeatLost(_)
             | Ask::SelectAll
             | Ask::FocusSearch

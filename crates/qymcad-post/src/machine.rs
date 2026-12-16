@@ -13,6 +13,8 @@ use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
 use qymcad_toolpath::{AxisFeeds, Feed, RecordName, SpindleSpeed};
 use serde::Deserialize;
 
+use crate::copy::{CopyAs, Put, quoted, with_values};
+
 /// The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
 const MAX_MACHINE_BYTES: u64 = 16 * 1024;
 
@@ -188,6 +190,8 @@ pub enum MachineProblem {
         line: usize,
         /// The column of the fault, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: crate::RonWrong,
     },
     /// The file is of a format this build does not read.
     Newer {
@@ -215,7 +219,7 @@ impl From<crate::file::FileFault> for MachineProblem {
         match fault {
             crate::file::FileFault::TooBig { limit } => MachineProblem::TooBig { limit },
             crate::file::FileFault::NotText => MachineProblem::NotText,
-            crate::file::FileFault::NotRon { line, column } => MachineProblem::NotRon { line, column },
+            crate::file::FileFault::NotRon { line, column, wrong } => MachineProblem::NotRon { line, column, wrong },
         }
     }
 }
@@ -228,9 +232,10 @@ impl Said for MachineProblem {
                 Phrase::new(key!("machine-problem-too-big")).with("limit", Arg::count(*limit))
             }
             MachineProblem::NotText => Phrase::new(key!("machine-problem-not-text")),
-            MachineProblem::NotRon { line, column } => Phrase::new(key!("machine-problem-not-ron"))
+            MachineProblem::NotRon { line, column, wrong } => Phrase::new(key!("machine-problem-not-ron"))
                 .with("line", Arg::count(*line))
-                .with("column", Arg::count(*column)),
+                .with("column", Arg::count(*column))
+                .with("wrong", wrong.said()),
             MachineProblem::Newer { format } => {
                 Phrase::new(key!("machine-problem-newer")).with("format", Arg::count(*format))
             }
@@ -398,6 +403,21 @@ impl Machine {
                 }
             },
         })
+    }
+
+    /// THE FILE `text` OF A PROFILE WRITTEN AGAIN as the copy `to`: its id and its name changed - a name of the
+    /// catalogue made a typed one - every other letter of it, the comments too, as it stands.
+    ///
+    /// # Errors
+    ///
+    /// The [`MachineProblem`] of the copy, when it does not read, or of a text that holds no id or name.
+    pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, MachineProblem> {
+        let puts = [
+            Put { field: "id", value: quoted(to.id.as_str()) },
+            Put { field: "name", value: format!("Typed({})", quoted(to.name)) },
+        ];
+        let copy = with_values(text, &puts).map_err(|wrong| MachineProblem::NotRon { line: 1, column: 1, wrong })?;
+        Machine::parse(copy.as_bytes()).map(|_| copy)
     }
 
     /// The stable id a setup names the profile by.

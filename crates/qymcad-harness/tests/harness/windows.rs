@@ -6,7 +6,7 @@ use qymcad_harness::{Button, DragPath, Driver, Fixture};
 use qymcad_phrase::key;
 
 /// The window titled `title` closed by the cross of its title: the button standing rightmost on its top line.
-fn close_window(driver: &mut Driver, title: &str) {
+pub(crate) fn close_window(driver: &mut Driver, title: &str) {
     let shown = driver.window(title).unwrap_or_else(|| panic!("the window {title:?} is open"));
     let top = egui::Rect::from_min_max(shown.min, egui::pos2(shown.max.x, shown.min.y + 30.0));
     let cross = driver
@@ -16,7 +16,8 @@ fn close_window(driver: &mut Driver, title: &str) {
         .iter()
         .filter(|node| node.role == "Button")
         .filter_map(|node| node.bounds)
-        .filter(|rect| top.contains(rect.center()))
+        // whole on the line: a button of a panel the window stands over reaches out from under its edge
+        .filter(|rect| top.contains_rect(*rect))
         .max_by(|a, b| a.right().total_cmp(&b.right()))
         .unwrap_or_else(|| panic!("the window {title:?} has a cross"));
     driver.click(cross.center()).expect("the cross is pressed");

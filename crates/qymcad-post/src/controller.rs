@@ -10,6 +10,7 @@ use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::Said;
 
+use crate::copy::{CopyAs, Put, quoted, with_values};
 use crate::number::{NumberFormat, NumberSpec};
 use crate::problem::{ControllerProblem, NumberRole};
 use crate::schema::{
@@ -173,6 +174,18 @@ impl Controller {
                 end: lines_of(&file.blocks.end, BlockName::End)?,
             },
         })
+    }
+
+    /// THE FILE `text` OF A CONTROLLER WRITTEN AGAIN as the copy `to`: its id and its name changed, every other letter
+    /// of it - the comments too - as it stands.
+    ///
+    /// # Errors
+    ///
+    /// The [`ControllerProblem`] of the copy, when it does not read, or of a text that holds no id or name.
+    pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, ControllerProblem> {
+        let puts = [Put { field: "id", value: quoted(to.id.as_str()) }, Put { field: "name", value: quoted(to.name) }];
+        let copy = with_values(text, &puts).map_err(|wrong| ControllerProblem::NotRon { line: 1, column: 1, wrong })?;
+        Controller::parse(copy.as_bytes()).map(|_| copy)
     }
 
     /// The stable id a machine names the controller by.

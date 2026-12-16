@@ -16,17 +16,6 @@ fn scheme_named(driver: &Driver) -> String {
     driver.harness().settings().map(|settings| settings.appearance.scheme.as_str().to_owned()).unwrap_or_default()
 }
 
-/// The files of the person's folder of schemes.
-fn scheme_files(driver: &Driver) -> Vec<String> {
-    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::Scheme));
-    let mut names: Vec<String> = std::fs::read_dir(folder)
-        .map(|entries| entries.filter_map(Result::ok).map(|entry| entry.file_name().to_string_lossy().into_owned()))
-        .map(Iterator::collect)
-        .unwrap_or_default();
-    names.sort();
-    names
-}
-
 /// A COPY OF A BUILT-IN SCHEME IS MADE, EDITED AND DELETED ON ITS PAGE, as the released page did it: "Make my own copy"
 /// under the dark scheme writes "Dark (copy)" to the person's folder, chooses it and opens its editor (the name, light
 /// or dark, the colours by group) and named after its title; renamed, its one file moves along with the title, as the
@@ -41,7 +30,11 @@ fn a_copy_of_a_built_in_scheme_is_made_renamed_and_deleted_on_its_page() {
     driver.settle().expect("the program comes to rest");
     let copy = scheme_named(&driver);
     assert_ne!(copy, "dark", "the copy is chosen");
-    assert_eq!(scheme_files(&driver), vec![format!("{copy}.ron")], "the copy is written under its title");
+    assert_eq!(
+        crate::resource_files(&driver, ResourceKind::Scheme),
+        vec![format!("{copy}.ron")],
+        "the copy is written under its title"
+    );
     let copy_name = driver.say(key!("scheme-dark"));
     let listed = format!("{} {copy_name} (copy)", egui_phosphor::regular::PENCIL_SIMPLE);
     assert!(!driver.widgets(&listed).is_empty(), "the copy is listed as {listed:?}");
@@ -54,11 +47,19 @@ fn a_copy_of_a_built_in_scheme_is_made_renamed_and_deleted_on_its_page() {
     assert_eq!(scheme_named(&driver), "Workshop", "the renamed scheme is not chosen under the id of its name");
     let renamed = format!("{} Workshop", egui_phosphor::regular::PENCIL_SIMPLE);
     assert!(!driver.widgets(&renamed).is_empty(), "the copy is listed by its new name");
-    assert_eq!(scheme_files(&driver), vec!["Workshop.ron".to_owned()], "the file did not move with the title");
+    assert_eq!(
+        crate::resource_files(&driver, ResourceKind::Scheme),
+        vec!["Workshop.ron".to_owned()],
+        "the file did not move with the title"
+    );
     driver.press(key!("scheme-delete")).expect("Delete scheme");
     driver.settle().expect("the program comes to rest");
     assert_eq!(scheme_named(&driver), "dark", "the dark scheme is chosen again");
-    assert!(scheme_files(&driver).is_empty(), "the file is removed: {:?}", scheme_files(&driver));
+    assert!(
+        crate::resource_files(&driver, ResourceKind::Scheme).is_empty(),
+        "the file is removed: {:?}",
+        crate::resource_files(&driver, ResourceKind::Scheme)
+    );
     driver.quit();
 }
 

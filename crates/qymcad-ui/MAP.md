@@ -52,10 +52,10 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
   - `pub fn fold(&self, group: &RowCode) -> Option<Fold>` - The fold of group `group`, as a person left it; `None` while it stands as declared.
 - `pub fn declared_panel(ui: &mut Ui, panel: &DeclaredPanel, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared panel into the container `ui` is bounded by; a list in it takes what height is left and scrolls.
 - `pub fn declared_card(ui: &mut Ui, card: &DeclaredCard, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared card: its title, then its rows.
-- `fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
+- `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
-- `fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
+- `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
 - `fn note(ui: &mut Ui, phrase: &Phrase, words: &Words)` - Words weak and small: a row of a note, the note after an item's words.
 - `fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its value, its own button and its delete - a cross or a trash, pressed the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit.
 - `struct Carried` - An item of a list as its carry takes it: the list, the item, its words.
@@ -699,6 +699,23 @@ THE SPLASH OF THE START: the window opens under the card of the program for [`ST
 - `fn first_frame_id() -> egui::Id` - Where the memory of the window keeps the first frame.
 - `pub fn start_splash_up(ctx: &egui::Context) -> bool` - Whether the splash of the start stands at this frame: [`START_SPLASH`] has not passed since the first frame.
 - `pub fn start_splash_passed_over(ctx: &egui::Context)` - The splash of the start passed over: a check of the window starts at the program, not at its card.
+
+## `qymcad_ui::text_rows`
+
+THE ROWS OF A WINDOW THAT WORKS ON A TEXT, drawn: the text edited with its lines numbered and the line at fault
+
+- `const ENDLESS_HEIGHT: f32` - The height of a row of text, or of parts beside each other, in a container that ends nowhere (a panel that scrolls), points: some twenty lines.
+- `const FAULT_WASH: f32` - How much of the colour of an error the line at fault is laid over with: the words on it stay read.
+- `pub(crate) struct TypedText` - A text being edited in a text row.
+- `fn height_left(ui: &Ui) -> f32` - The height a row that takes what is left has in `ui`.
+- `fn digits_of(lines: usize) -> usize` - The digits the numbers of `lines` lines are written with.
+- `fn laid_text(text: &str, font: &FontId, colour: egui::Color32, fault: Option<Washed>) -> LayoutJob` - The text `text` laid unwrapped in letters of `font`, the line `fault` (from 1) washed.
+- `struct Washed` - A line washed with a colour.
+- `pub(crate) fn text_row(ui: &mut Ui, row: &TextRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A text row: the text typed in place beside the numbers of its lines, given at every key that changes it.
+- `pub(crate) fn code_row(ui: &mut Ui, row: &CodeRow, under: Id)` - Words read line by line beside the numbers of the lines.
+- `fn code_lines(ui: &mut Ui, row: &CodeRow, under: Id)` - The lines of a code row in a container of their own, whose spacing is theirs alone.
+- `pub(crate) fn columns_row(ui: &mut Ui, row: &ColumnsRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Parts beside each other, each of its share of the width and as high as what is left, each clipped to its own room: what one holds never widens it, so the window keeps the size it was dragged to.
+- `pub(crate) fn buttons_row(ui: &mut Ui, row: &ButtonsRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - Buttons on one line, wrapped where the width ends.
 
 ## `qymcad_ui::voice`
 

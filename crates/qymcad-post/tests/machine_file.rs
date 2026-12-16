@@ -12,7 +12,7 @@ use proptest::prelude::*;
 use qymcad_home::{BuiltIn, Resource, ResourceBytes};
 use qymcad_phrase::{Said, Tone};
 use qymcad_post::{
-    AxisRates, Machine, MachineProblem, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
+    AxisRates, Machine, MachineProblem, RonWrong, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
     built_in_machines,
 };
 
@@ -62,7 +62,15 @@ struct Row {
 fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
     let row = |from, to, problem| Row { from, to, problem };
     let rows = [
-        row("travels: Unknown,", "travels: Unknwn,", MachineProblem::NotRon { line: 10, column: 14 }),
+        row(
+            "travels: Unknown,",
+            "travels: Unknwn,",
+            MachineProblem::NotRon {
+                line: 10,
+                column: 14,
+                wrong: RonWrong::Unknown { word: "Unknwn".to_owned(), known: &["Unknown", "Known"] },
+            },
+        ),
         row("format: 1,", "format: 2,", MachineProblem::Newer { format: 2 }),
         row("id: \"generic-router\"", "id: \"\"", MachineProblem::BadId),
         row("controller: \"grbl\"", "controller: \" grbl\"", MachineProblem::BadController),

@@ -50,6 +50,10 @@ impl ShownWords for CatalogueNames {
     fn say(&self, phrase: &Phrase) -> String {
         self.words.say(phrase)
     }
+
+    fn owned(&self) -> Arc<dyn ShownWords + Send + Sync> {
+        Arc::new(self.words.clone())
+    }
 }
 
 /// The RON text of the built-in controller `id`.
