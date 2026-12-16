@@ -6,9 +6,11 @@
 //! click elsewhere writes the name, trimmed, through the document's one edit door as one step - a name left empty or
 //! unchanged writes nothing - and Esc gives the rename up.
 
-use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, Name};
+use qymcad_doc::{AnyId, BodyRef, DocView, ItemRef, LaidRef, Name};
+use qymcad_ui::{ItemRenaming, RenameLook, RenameNews, RowRename};
 
 use crate::ask::{Ask, RenameAsk};
+use crate::program::tool::Holding;
 use crate::program::{Program, World};
 
 /// WHAT F2 OR THE MENU'S RENAME OPENS THE FIELD ON: the last item selected - a body in its row, a record by the row
@@ -19,8 +21,8 @@ pub(crate) fn renamed_of(world: &World) -> Option<ItemRef> {
     let last = read.selection().items().last().map(|picked| picked.item)?;
     let id = match last {
         ItemRef::Body(body) => return Some(ItemRef::Body(body)),
-        // what a workbench lays has no row of the tree to rename
-        ItemRef::Laid(_) => return None,
+        // a record of the add-on worked in, renamed in its row of the panel where its workbench names it
+        ItemRef::Laid(item) => return laid_name(world, item).map(|_| last),
         ItemRef::Record(id) => id,
     };
     let id = if renamable(id) { id } else { row_record(world, id).unwrap_or(id) };
@@ -55,7 +57,7 @@ pub(super) struct Drawn<'a> {
     pub(super) names: &'a qymcad_ops::ShownName<'a>,
 }
 
-/// THE FIELD OF A ROW BEING RENAMED: the record, what is typed, and whether it was given the keyboard yet.
+/// THE FIELD OF A ROW BEING RENAMED: the record and what is typed.
 #[derive(Default)]
 pub(super) struct RenameField {
     open: Option<Open>,
@@ -64,18 +66,7 @@ pub(super) struct RenameField {
 /// A field open on a record or a body.
 struct Open {
     id: ItemRef,
-    typed: String,
-    shown: String,
-    focus: Focus,
-}
-
-/// Whether the field still has to take the keyboard.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Focus {
-    /// It takes it at its first drawing.
-    Wanted,
-    /// It took it.
-    Taken,
+    field: RowRename,
 }
 
 impl RenameField {
@@ -89,14 +80,13 @@ impl RenameField {
                 let name = match id {
                     ItemRef::Record(record) => super::seen::record_name(&program.world, record),
                     ItemRef::Body(body) => super::seen::body_name(&program.world, body),
-                    // never renamed ([`renamed_of`]): no field opens on it
+                    // its row stands in a list of its workbench ([`laid_renaming`])
                     ItemRef::Laid(_) => {
                         self.open = None;
                         return;
                     }
                 };
-                let shown = program.world.words.name(&name);
-                self.open = Some(Open { id, typed: shown.clone(), shown, focus: Focus::Wanted });
+                self.open = Some(Open { id, field: RowRename::open(program.world.words.name(&name)) });
             }
         }
     }
@@ -114,42 +104,30 @@ impl RenameField {
     /// THE FIELD, drawn in the row; what it ends with is asked.
     pub(super) fn draw(&mut self, ui: &mut egui::Ui, view: &Drawn<'_>, asks: &mut Vec<Ask>) {
         let Some(open) = self.open.as_mut() else { return };
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut open.typed)
-                .id(egui::Id::new("tree-rename-field"))
-                .desired_width(FIELD_WIDTH),
-        );
-        // The field is told by the words of the command that opened it, so it is found as what it is.
-        response.widget_info(|| {
-            let mut info = egui::WidgetInfo::text_edit(true, open.typed.as_str(), open.typed.as_str(), "");
-            info.label = Some(view.caption.to_owned());
-            info
-        });
-        let doc = view.doc;
-        if open.focus == Focus::Wanted {
-            response.request_focus();
-            open.focus = Focus::Taken;
-            return;
+        let look = RenameLook { id: egui::Id::new("tree-rename-field"), caption: view.caption, width: FIELD_WIDTH };
+        match open.field.draw(ui, &look) {
+            RenameNews::Typing => return,
+            RenameNews::Left => {}
+            RenameNews::Given(name) => {
+                asks.extend(rename_to(view.doc, &Given { item: open.id, name, names: view.names }).map(Ask::Operation));
+            }
         }
-        if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            asks.push(Ask::Rename(RenameAsk::End));
-            return;
-        }
-        if response.lost_focus() {
-            asks.extend(
-                typed_rename(
-                    doc,
-                    &Typed {
-                        item: open.id,
-                        name: qymcad_ui::TypedName { text: &open.typed, shown: &open.shown },
-                        names: view.names,
-                    },
-                )
-                .map(Ask::Operation),
-            );
-            asks.push(Ask::Rename(RenameAsk::End));
-        }
+        asks.push(Ask::Rename(RenameAsk::End));
     }
+}
+
+/// THE ROW OF A WORKBENCH WHOSE NAME IS TYPED OVER: the record of the add-on worked in the program names, with the name
+/// it shows now; none while its workbench gives it none.
+pub(crate) fn laid_renaming(program: &Program) -> Option<ItemRenaming> {
+    let ItemRef::Laid(item) = program.hand.renaming? else { return None };
+    let shown = program.world.words.say(&laid_name(&program.world, item)?);
+    Some(ItemRenaming { item, shown })
+}
+
+/// The name the add-on worked in gives the record `item` of its own; `None` for one the person does not name.
+fn laid_name(world: &World, item: LaidRef) -> Option<qymcad_phrase::Phrase> {
+    let add_on = world.add_on.as_ref()?;
+    world.with_bench(&Holding::default(), |view| world.registry.laid_name(add_on, item, view))
 }
 
 /// A name typed for a record or a body, in place of the name it showed.
@@ -165,6 +143,17 @@ pub(crate) struct Typed<'a> {
 /// THE RENAME A NAME TYPED ASKS, in a row of the tree or the field of a card: none when it is empty or the name shown,
 /// else the one rename of what is named ([`qymcad_ops::rename_item_request`]).
 pub(crate) fn typed_rename(doc: DocView<'_>, typed: &Typed<'_>) -> Option<qymcad_ops::OpRequest> {
-    let name = typed.name.given()?;
-    qymcad_ops::rename_item_request(doc, typed.item, Name::Given(name), typed.names)
+    rename_to(doc, &Given { item: typed.item, name: typed.name.given()?, names: typed.names })
+}
+
+/// A name given to a record or a body.
+struct Given<'a> {
+    item: ItemRef,
+    name: String,
+    names: &'a qymcad_ops::ShownName<'a>,
+}
+
+/// The rename of `given` ([`qymcad_ops::rename_item_request`]).
+fn rename_to(doc: DocView<'_>, given: &Given<'_>) -> Option<qymcad_ops::OpRequest> {
+    qymcad_ops::rename_item_request(doc, given.item, Name::Given(given.name.clone()), given.names)
 }

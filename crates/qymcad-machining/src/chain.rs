@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, ImportedPart, IslandTaken, PartCopyId, PartEntry};
+use qymcad_cam::{
+    CamRefusal, CamSection, ChainEdge, ChainTaken, ImportedPart, IslandTaken, PartCopyId, PartEntry, SetupSide,
+};
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Contour, TaggedEdge};
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
@@ -18,8 +20,9 @@ use qymcad_select::Picked;
 use qymcad_tool::{SectionCtx, SlotValue, ToolRead};
 
 use crate::kept::OwnSection;
-use crate::laid::{copy_of, copy_side};
+use crate::laid::{copy_of, copy_side, up_in_copy};
 use crate::section::told;
+use crate::swept::PartUnder;
 
 /// Why the picks of a contour make no chain, beyond what the CAM's data says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,13 +126,15 @@ impl<'a> ChainRead<'a> {
 }
 
 /// A chain picked and the islands inside it: what a contour runs along (the chain alone) and a pocket clears.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct RegionTaken {
     /// The chain: the outer loop of the face, or the loop of the edges.
     pub(crate) outline: ChainTaken,
     /// What stands up inside it, in the plane of the chain: the holes of the face whose walls go up, the loops of edges
     /// inside the outer one.
     pub(crate) islands: Vec<IslandTaken>,
+    /// The part it lies on.
+    pub(crate) part: PartUnder,
 }
 
 /// THE CHAIN `picks` MAKE AND ITS ISLANDS: one flat face of a copy - its outer loop, the islands its holes round which
@@ -165,7 +170,11 @@ fn region_picked(copy: PickedCopy<'_>, loops: LoopsFor) -> Result<RegionTaken, R
         face_chain(body, on, loops)?
     };
     let outline = ChainTaken { part: picked.part, imports: imported.imports, plane: laid.plane, edges: laid.edges };
-    Ok(RegionTaken { outline, islands: laid.islands })
+    Ok(RegionTaken {
+        outline,
+        islands: laid.islands,
+        part: PartUnder { drawn, plane: laid.plane, placed: imported.placed },
+    })
 }
 
 /// What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
@@ -179,15 +188,15 @@ pub(crate) struct PickedCopy<'a> {
 }
 
 /// THE CHAINS `picks` MAKE, one to every copy they lie on, in the order the copies were first picked - the chains of a
-/// contour of several parts; each the chain of [`region_of`], its islands left out.
+/// contour of several parts; each the region of [`region_of`], its islands left out.
 ///
 /// # Errors
 ///
 /// A pick of no copy; the refusal of [`region_of`] for the picks of a copy.
-pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<ChainTaken>, Refusal> {
+pub(crate) fn chains_of(picks: &[SlotValue], read: ChainRead<'_>) -> Result<Vec<RegionTaken>, Refusal> {
     copies_picked(picks, read.own)?
         .into_iter()
-        .map(|picked| region_picked(drawn_copy(picked, read)?, LoopsFor::Contour).map(|region| region.outline))
+        .map(|picked| region_picked(drawn_copy(picked, read)?, LoopsFor::Contour))
         .collect()
 }
 
@@ -203,14 +212,22 @@ pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Resul
 /// The copy of `picked` as the view draws it.
 fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal> {
     let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let entry = PartEntry { id: picked.part, part: imported };
-    let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
-    let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
-        Some(ShapeDrawn::Drawn(drawn)) => drawn,
-        Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),
-        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => return Err(told(&ChainSaid::CopyUndrawn)),
-    };
+    let drawn = copy_drawn(PartEntry { id: picked.part, part: imported }, read).map_err(|said| told(&said))?;
     Ok(PickedCopy { picked, imported, drawn })
+}
+
+/// The copy of the part `entry` as the view draws it.
+///
+/// # Errors
+///
+/// [`ChainSaid::CopyDrawing`] while it is being drawn, [`ChainSaid::CopyUndrawn`] where it could not be.
+pub(crate) fn copy_drawn(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Arc<Drawn>, ChainSaid> {
+    let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
+    match side.map(|side| read.facts.drawn_shape(side)) {
+        Some(ShapeDrawn::Drawn(drawn)) => Ok(drawn),
+        Some(ShapeDrawn::Waiting) => Err(ChainSaid::CopyDrawing),
+        Some(ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished) | None => Err(ChainSaid::CopyUndrawn),
+    }
 }
 
 /// The faces and the edges picked, of one copy.
@@ -388,11 +405,10 @@ fn nested(mut loops: Vec<Contour<NameId>>, wanted: LoopsFor) -> Result<LoopsNest
 /// through the first point of the first.
 fn edges_chain(body: BodyDrawn<'_>, picked: EdgesPicked<'_>, loops: LoopsFor) -> Result<LaidChain, Refusal> {
     let EdgesPicked { names, placed } = picked;
-    let up = placed.rotation.inverse().apply_unit(Unit3::Z);
     let line_of = |name: &NameId| body.lines.iter().find(|line| line.name == *name);
     let first = names.first().and_then(line_of).and_then(|line| line.points.first().copied());
     let origin = first.ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
-    let frame = Frame3::from_normal(Plane { origin, normal: up }, Angle::ZERO);
+    let frame = Frame3::from_normal(Plane { origin, normal: up_in_copy(placed, SetupSide::Top) }, Angle::ZERO);
     let on = FaceLaidOn { frame, carry: Placement::IDENTITY };
     let mut laid = Vec::new();
     for name in names {

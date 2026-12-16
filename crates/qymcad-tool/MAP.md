@@ -21,6 +21,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
+- `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
@@ -348,6 +349,8 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub enum ItemDelete` - Whether an item of a list carries a button that deletes what it stands for: a joint, a mate, a relation or a connector of the panel of joints is deleted from its own row, as the list is where a person finds it.
 - `pub struct GroupRow` - A titled group of rows.
 - `pub enum Fold` - Whether a group, or a section of the box of a tool, is folded.
+- `impl Fold`
+  - `pub fn flipped(self) -> Fold` - The other of the two: what a press of its arrow leaves.
 - `pub enum UiEvent` - What the person did in a declared row.
 - `pub struct ListCarried` - An item of a list carried and let go.
 - `pub struct Numbered` - A number given in a number row: another than it held, judged by its spec.
@@ -647,7 +650,7 @@ The tool in hand: the one place that holds it, and the one stage machine that dr
   - `pub fn step(&mut self, event: ToolEvent, view: &HostView<'_>) -> Vec<HostEffect>` - One event of the tool in hand.
   - `fn said_on_the_line(&mut self) -> Vec<HostEffect>` - THE REFUSALS AND ERRORS AN EVENT WAS ANSWERED WITH, taken off the plate and said on the status line, once: the plate tells what the tool is doing, the line what came of what the person did, so the same words never stand in both places.
   - `pub fn put_down(&mut self, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down: the view it asked for returned unless it was applied, what it keeps remembered.
-  - `pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect>` - The tool in hand put down without a word when the record it edits is no longer in the head of the history - a record of an add-on's section when its tool no longer reopens it - deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]).
+  - `pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect>` - The tool in hand put down without a word when the record it edits is no longer in the head of the history - a record of an add-on's section when its tool says it is gone - deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]).
   - `pub fn replace_tools(&mut self, tools: Arc<ToolTable>) -> Vec<HostEffect>` - The tools of a new registry (an add-on switched on or off): a tool in hand the new table does not hold is put down.
 
 ## `qymcad_tool::host::refresh`
@@ -840,6 +843,21 @@ What the frame draws a tool from: its spec, its state, its stage and gate, and w
   - `pub fn ask(&self, slot: &crate::SlotSpec) -> qymcad_phrase::Phrase` - What a slot asks for on the bar while it holds nothing, for this take ([`ask_of`]).
   - `pub fn refusal_at(&self, at: &InputRef) -> Option<&Refusal>` - The refusal standing at a field, when the stage stands refused there.
 - `fn gate_of(view: &ToolView<'_>) -> Gate` - The gate of the stage of `view`.
+
+## `qymcad_tool::item_rows`
+
+WHAT AN ITEM OF A LIST SAYS OF THE WORK IT STANDS FOR: where it stands in a list drawn as a tree, the state its work
+
+- `pub struct ItemPlace` - Where an item stands in a list drawn as a tree; the default is an item of a plain list.
+- `impl ItemPlace`
+  - `pub fn at(depth: u8) -> ItemPlace` - The place of an item that stands under `depth` others, none under it.
+  - `pub fn over(depth: u8) -> ItemPlace` - The place of an item that stands under `depth` others, with items under it shown from the start.
+- `pub enum ItemUnder` - Whether items stand under an item of a tree.
+- `pub enum WorkState` - The state of the work an item stands for.
+- `impl WorkState`
+  - `pub const ALL: [WorkState; 5]` - Every state.
+- `pub struct ItemState` - The state of an item and what it says under the pointer.
+- `pub struct ItemCell` - A short value in a column on the right of an item ("T1", "3:10"); the cells of the items of a list stand in columns counted from the left.
 
 ## `qymcad_tool::items`
 
@@ -1145,12 +1163,15 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - THE LOOKS EVERY WORKBENCH ASKS of the scene where the person stands ([`Workbench::looks`]), in the order the workbenches were registered.
   - `pub fn faces_seen(&self, view: &BenchView<'_>, key: crate::KeyHeld) -> qymcad_pick::space::FacesSeen` - How a tool waiting for a face takes one: through the near faces when any workbench asks it where the person stands ([`crate::Workbench::faces_seen`]).
   - `pub fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - Whether the helper geometry stands: each kind hidden when any workbench hides it where the person stands ([`crate::Workbench::outlines`]).
-  - `pub fn laid(&self, view: &BenchView<'_>) -> Vec<crate::BenchLaid>` - What every workbench lays in the view where the person stands ([`crate::Workbench::laid`]), each its own: a plate is laid under the shapes of the workbench that asks it.
+  - `pub fn laid(&self, view: &BenchView<'_>) -> Vec<crate::BenchLaid>` - What every workbench lays in the view where the person stands ([`crate::Workbench::laid`]), each its own: a plate is laid under the shapes of the workbench that asks it, and one may name its records with nothing drawn.
   - `pub fn section_records(&self, code: &SectionCode, section: &qymcad_doc::Section) -> u32` - HOW MANY RECORDS THE SECTION `section` OF THE CODE `code` HOLDS, read by the add-on that keeps it ([`crate::Workbench::section_records`]); none when no add-on keeps it.
   - `pub fn layouts(&self, view: &BenchView<'_>, over: &crate::ViewOver<'_>) -> Vec<Arc<dyn crate::ViewLayout>>` - The layouts every workbench lays over the view where the person stands ([`crate::Workbench::layouts`]).
   - `pub fn rest_bar(&self, bench: &WorkbenchId) -> Option<crate::RestBar>` - The bar of workbench `bench` with nothing in hand ([`Workbench::rest_bar`]).
   - `pub fn bar_tells(&self, bench: &WorkbenchId) -> crate::BarTells` - What the bars of workbench `bench` tell beside their ends ([`Workbench::bar_tells`]).
   - `pub fn view_menu(&self, bench: &WorkbenchId, view: &BenchView<'_>) -> Option<crate::ViewMenu>` - The menu of the view workbench `bench` lays out where `view` says ([`Workbench::view_menu`]).
+  - `pub fn laid_name(&self, bench: &WorkbenchId, item: qymcad_doc::LaidRef, view: &BenchView<'_>) -> Option<Phrase>` - The name of a record of the workbench `bench` ([`Workbench::laid_name`]).
+  - `pub fn laid_renamed(&self, bench: &WorkbenchId, named: &crate::LaidNamed, view: &BenchView<'_>) -> Option<BenchAsk>` - What a name typed over that of a record of the workbench `bench` asks ([`Workbench::laid_renamed`]).
+  - `pub fn laid_deleted(&self, bench: &WorkbenchId, view: &BenchView<'_>) -> Vec<BenchAsk>` - What the general delete asks of the records of the workbench `bench` selected ([`Workbench::laid_deleted`]).
   - `pub fn press_takes(&self, bench: &WorkbenchId, hit: &qymcad_pick::Hit, view: &BenchView<'_>) -> bool` - Whether a bare press of the left button on `hit`, nothing in hand, takes it to drag while `bench` is worked in ([`Workbench::press_takes`]); a workbench not registered takes everything.
   - `pub fn picked_said(&self, bench: &WorkbenchId, hit: &qymcad_pick::Hit, change: &qymcad_select::SelectionChange, view: &BenchView<'_>) -> Option<Notice>` - The words of a click on `hit` that makes `change` of the selection, nothing in hand, while `bench` is worked in ([`Workbench::picked_said`]).
   - `pub fn tool_hint(&self, bench: &WorkbenchId) -> crate::ToolHint` - Whose words stand on the plate as the hint of a tool of `bench` in hand ([`Workbench::tool_hint`]); the row's for a workbench not registered.

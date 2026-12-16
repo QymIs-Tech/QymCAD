@@ -12,24 +12,29 @@ const MOST_CHARACTERS: u32 = 200;
 /// The characters that take no width and are not spaces of Unicode: words of these alone are a blank row.
 const UNSEEN: [char; 3] = ['\u{200b}', '\u{2060}', '\u{feff}'];
 
+/// `text` ON ONE LINE, as words the person types for a row of the plan are kept: a break of a line, a tab or another
+/// control character is a space, as a space of no width is; spaces run together are one, those at the ends left out.
+pub(crate) fn one_line(text: &str) -> String {
+    let words: Vec<&str> = text
+        .split(|letter: char| letter.is_whitespace() || letter.is_control() || UNSEEN.contains(&letter))
+        .filter(|word| !word.is_empty())
+        .collect();
+    words.join(" ")
+}
+
 /// THE WORDS OF A MANUAL STEP: one line, not blank, its words one space apart, at most 200 characters.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "WordsStored", into = "WordsStored")]
 pub struct StepWords(String);
 
 impl StepWords {
-    /// The words `text` gives on one line: a break of a line, a tab or another control character between them is a
-    /// space, as a space of no width is; spaces run together are one, those at the ends are left out.
+    /// The words `text` gives on one line ([`one_line`]).
     ///
     /// # Errors
     ///
     /// [`crate::CamRefusal::StepBlank`] for no words, [`crate::CamRefusal::StepTooLong`].
     pub fn new(text: &str) -> Result<StepWords, crate::CamRefusal> {
-        let words: Vec<&str> = text
-            .split(|letter: char| letter.is_whitespace() || letter.is_control() || UNSEEN.contains(&letter))
-            .filter(|word| !word.is_empty())
-            .collect();
-        let line = words.join(" ");
+        let line = one_line(text);
         if line.is_empty() {
             return Err(crate::CamRefusal::StepBlank);
         }
@@ -95,6 +100,14 @@ impl PlanRow {
         }
     }
 
+    /// Puts the row into the setup `setup`.
+    pub(crate) fn put_into(&mut self, setup: SetupId) {
+        match self {
+            PlanRow::Operation(op) => op.setup = setup,
+            PlanRow::Manual(step) => step.setup = setup,
+        }
+    }
+
     /// The operation, of a row that is one.
     #[must_use]
     pub fn operation(&self) -> Option<&CamOperation> {
@@ -114,11 +127,31 @@ impl PlanRow {
     }
 }
 
+/// WHETHER A ROW OF THE PLAN IS WORKED - cut, timed and written into a program - or left out of all three and kept.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RowUse {
+    /// Worked.
+    #[default]
+    Worked,
+    /// Left out.
+    Suppressed,
+}
+
+impl RowUse {
+    /// Whether it is the use a file leaves unsaid.
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+    fn unsaid(&self) -> bool {
+        *self == RowUse::default()
+    }
+}
+
 /// One row of the plan with its id.
 #[derive(Clone, Copy, Debug)]
 pub struct RowEntry<'a> {
     /// The id: an operation and a manual step are numbered by one counter, so a row is named by it alone.
     pub id: OperationId,
+    /// Whether it is worked.
+    pub used: RowUse,
     /// The row.
     pub row: &'a PlanRow,
 }
@@ -147,16 +180,20 @@ pub struct StepsAround {
 pub(crate) struct HeldRow {
     /// The id.
     pub(crate) id: OperationId,
+    /// Whether it is worked.
+    pub(crate) used: RowUse,
     /// The row.
     pub(crate) row: PlanRow,
 }
 
 /// A row as a file keeps it: an operation under `op`, as every version before the manual steps wrote it, or a step
-/// under `manual`.
+/// under `manual`; a row left out says so, one worked says nothing, as before any could be left out.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RowStored {
     id: OperationId,
+    #[serde(default, skip_serializing_if = "RowUse::unsaid")]
+    used: RowUse,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -182,7 +219,7 @@ impl TryFrom<RowStored> for HeldRow {
             (None, Some(step)) => PlanRow::Manual(step),
             (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoRow),
         };
-        Ok(HeldRow { id: stored.id, row })
+        Ok(HeldRow { id: stored.id, used: stored.used, row })
     }
 }
 
@@ -192,6 +229,6 @@ impl From<HeldRow> for RowStored {
             PlanRow::Operation(op) => (Some(*op), None),
             PlanRow::Manual(step) => (None, Some(step)),
         };
-        RowStored { id: held.id, op, manual }
+        RowStored { id: held.id, used: held.used, op, manual }
     }
 }

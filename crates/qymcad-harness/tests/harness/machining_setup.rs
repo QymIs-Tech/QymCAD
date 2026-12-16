@@ -188,12 +188,12 @@ fn plan_row(driver: &Driver, words: &str) -> egui::Pos2 {
     row.unwrap_or_else(|| panic!("the plan shows a row {words}")).center()
 }
 
-/// A SETUP IS REOPENED FROM ITS ROW OF THE PLAN AND CHANGED AS ONE STEP, AND ITS CROSS TAKES IT OUT: the setup of the
+/// A SETUP IS REOPENED FROM ITS ROW OF THE PLAN AND CHANGED AS ONE STEP, AND ITS MENU TAKES IT OUT: the setup of the
 /// block made, its row double-clicked - "Set up" in hand on it, its side margin of 2 in its field; 7 typed and Enter -
-/// the one setup has the side margin 7, one step, which undo takes back to 2; the cross of its row takes it out, the
+/// the one setup has the side margin 7, one step, which undo takes back to 2; "Delete" of its row takes it out, the
 /// part stays, and undo brings it back.
 #[test]
-fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cross() {
+fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_menu() {
     let mut driver = block_in_machining("machining-setup-reopened");
     setup_on_the_copy(&mut driver);
     driver.enter().expect("Enter");
@@ -219,18 +219,16 @@ fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cro
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert!((side_of(&driver) - 2.0).abs() <= tol::SAME_POINT.mm, "undo did not take the change back in one step");
-    let cross = driver.button_on_row(plan_row(&driver, &words), egui_phosphor::regular::X);
-    driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
-    driver.settle().expect("the program comes to rest");
-    assert_eq!(cam_section(&driver).setups().count(), 0, "the cross left the setup");
-    assert_eq!(cam_section(&driver).parts().count(), 1, "the cross took the part out with the setup");
+    crate::row_deleted(&mut driver, &words);
+    assert_eq!(cam_section(&driver).setups().count(), 0, "the menu left the setup");
+    assert_eq!(cam_section(&driver).parts().count(), 1, "the menu took the part out with the setup");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert_eq!(cam_section(&driver).setups().count(), 1, "undo did not bring the setup back");
 }
 
-/// A SETUP TAKEN OUT WHILE "SET UP" IS OPEN ON IT PUTS THE TOOL DOWN: the setup reopened by its row, then its cross
-/// pressed - the tool is in hand no more, as a tool open on a record of the document is put down when the record goes.
+/// A SETUP TAKEN OUT WHILE "SET UP" IS OPEN ON IT PUTS THE TOOL DOWN: the setup reopened by its row, then deleted
+/// by its menu - the tool is in hand no more, as a tool open on a record of the document is put down when the record goes.
 #[test]
 fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
     let mut driver = block_in_machining("machining-setup-gone");
@@ -241,10 +239,8 @@ fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
     driver.double_click(plan_row(&driver, &words)).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     assert!(driver.harness().held(|_| ()).is_some(), "GUARD: the setup is reopened");
-    let cross = driver.button_on_row(plan_row(&driver, &words), egui_phosphor::regular::X);
-    driver.click(cross.expect("the cross of the setup's row")).expect("the cross of the setup");
-    driver.settle().expect("the program comes to rest");
-    assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: the cross took the setup out");
+    crate::row_deleted(&mut driver, &words);
+    assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: the menu took the setup out");
     assert!(driver.harness().held(|_| ()).is_none(), "the tool stays open on a setup taken out");
 }
 
@@ -271,6 +267,19 @@ fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
     driver.quit();
 }
 
+/// The first setup reopened from its row and turned over, "The bottom (turned over)" chosen, Enter; the words of the row.
+pub(crate) fn turned_over(driver: &mut Driver) -> String {
+    let row = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
+    driver.double_click_words(&row).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let from = qymcad_tool::ModeKey::of(code!("from"));
+    let bottom = qymcad_tool::ModeIs { group: from, choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
+    driver.set_mode(&bottom).expect("the bottom chosen on the bar");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    row
+}
+
 /// A SETUP TURNED OVER CUTS FROM THE BOTTOM, from the click: the setup of the block reopened from its row, "The bottom
 /// (turned over)" chosen in "Cut from", Enter - the setup cuts from the bottom, its zero on the bottom of the stock;
 /// reopened again it stands on the bottom.
@@ -278,14 +287,8 @@ fn two_faces_of_one_copy_selected_before_setup_are_taken_as_the_one_copy() {
 fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock() {
     let mut driver = crate::start("machining-setup-turned-over");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let row = qymcad_harness::plan_row_words(&driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&row).expect("the row of the setup double-clicked");
-    driver.settle().expect("the program comes to rest");
+    let row = turned_over(&mut driver);
     let from = qymcad_tool::ModeKey::of(code!("from"));
-    let bottom = qymcad_tool::ModeIs { group: from.clone(), choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
-    driver.set_mode(&bottom).expect("the bottom chosen on the bar");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
     let section = cam_section(&driver);
     let setup = section.setups().next().map(|entry| entry.setup.clone()).expect("the setup");
     let laid = section.measured(&setup).expect("it measures");

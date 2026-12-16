@@ -16,7 +16,8 @@ outline is taken from each part.
 
 The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads out of
 a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
-counts from the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Type the
+counts from the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Change the
+margins of the setup later, and the bottom of the cut stays at its place in the part: the depth is counted anew. Type the
 **Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick
 **Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
 
@@ -37,6 +38,9 @@ adding it. The cutter you typed comes back the next time.
 
 ## When it did not work
 
+- **"The cutter goes ... into the part".** The part stands higher than the bottom where the cutter runs: the shelf round
+  a boss, a rail or a rounding beside the outline, or, with **Inside** on, the face selected. Type the depth the message
+  names, or select a contour farther from what stands in the way.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
 - **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press

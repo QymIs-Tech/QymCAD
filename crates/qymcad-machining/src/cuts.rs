@@ -5,17 +5,18 @@
 //! preview of the tool make.
 
 use qymcad_cam::{
-    CamTool, ContourRecord, ContourSide, HeightAt, HeightFrom, OpLeads, OpRates, OperationDraft, OperationKind,
-    PocketRecord, SetupId,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, HeightAt, OpLeads, OpRates, OperationDraft,
+    OperationKind, PocketRecord, SetupId, SetupSide,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest, SlotValue};
 
-use crate::chain::{ChainRead, chains_of, region_of};
+use crate::chain::{ChainRead, RegionTaken, chains_of, region_of};
 use crate::named::{OperationSort, picks_in};
-use crate::section::typed;
+use crate::section::{told, typed};
+use crate::swept::{CutOver, Swept};
 
 /// The slot the faces or the edges of the chain are put in.
 pub(crate) const CHAIN: &str = "chain";
@@ -60,6 +61,9 @@ pub(crate) struct OperationAsked {
     pub(crate) tool: CamTool,
     /// The record of its kind.
     pub(crate) kind: OperationKind,
+    /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
+    /// goes into nothing, and for a hole drilled and letters cut.
+    pub(crate) part_at: Option<Length>,
 }
 
 impl OperationAsked {
@@ -100,7 +104,8 @@ fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> Pocket
 /// THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the
 /// chain its picks make on a copy and the islands inside it ([`region_of`]), cut in the setup chosen
 /// ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it
-/// unless a step is typed; down from the top of the stock by the depth typed, to the chain where none is. A contour
+/// unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in
+/// the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the chain where none is. A contour
 /// runs outside the chain, or inside where its switch is on, with arc leads of half the cutter; a pocket clears inside
 /// the chain round its islands, stepping over 0.4 of the cutter unless a stepover is typed. The rest of the record is
 /// the defaults of a fresh one.
@@ -125,40 +130,56 @@ pub(crate) fn operation_asked(
 fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
     let shape = CutShape::of(sort, &picks_in(request, CHAIN), read)?;
     let setup = crate::op_setup::of_parts(request, read.section, &shape.parts())?;
-    let number = |field| typed(request, field, &CutSaid::NotNumber);
     let chosen = crate::tools::chosen(request, read)?;
     // the diameter is typed for the fresh tool alone: its field stands hidden while another tool is chosen
-    let diameter = if chosen.is_none() { number(DIAMETER)?.map(Length::mm) } else { None };
-    let typed = CutTyped {
-        diameter,
-        step: number(STEP)?.map(Length::mm),
-        bottom: number(DEPTH)?.map(|depth| HeightAt { from: HeightFrom::StockTop, offset: Length::mm(-depth) }),
-    };
+    let diameter = if chosen.is_none() { length_typed(request, DIAMETER)? } else { None };
+    let depth = length_typed(request, DEPTH)?;
+    let bottom = depth.map(|depth| shape.bottom_at(read.section, setup, depth)).transpose()?;
+    let typed = CutTyped { diameter, step: length_typed(request, STEP)?, bottom };
     let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(typed.diameter));
     let rates = crate::op_rates::cut_rates(request, OpRates::DEFAULT)?;
+    let side = side_asked(request);
+    let part_at = shape.part_at(Band {
+        side,
+        from: read.section.setup(setup).map(|setup| setup.side).unwrap_or_default(),
+        wide: tool.diameter(),
+        // the bottom typed is kept against the chain; none typed, it stands at the chain
+        bottom: typed.bottom.map_or(Length::mm(0.0), |bottom| bottom.offset),
+    });
     let kind = match shape {
-        CutShape::Chains(chains) => {
-            let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);
-            let side = if inside { ContourSide::Inside } else { ContourSide::Outside };
+        CutShape::Chains(regions) => {
+            let chains = regions.into_iter().map(|region| region.outline).collect();
             let record = contour_typed(ContourRecord::of(chains, &tool), &tool, typed, side);
             OperationKind::Contour(ContourRecord { rates, ..record })
         }
         CutShape::Region(region) => {
             let record = pocket_typed(PocketRecord::of(region.outline, region.islands, &tool), &tool, typed);
             let across = tool.diameter().mm;
-            let stepover = number(STEPOVER)?.map_or(Length::mm(across * PocketRecord::STEPOVER_SHARE), Length::mm);
+            let offered = Length::mm(across * PocketRecord::STEPOVER_SHARE);
+            let stepover = length_typed(request, STEPOVER)?.unwrap_or(offered);
             OperationKind::Pocket(PocketRecord { stepover, rates, ..record })
         }
     };
-    Ok(OperationAsked { setup, tool, kind })
+    Ok(OperationAsked { setup, tool, kind, part_at })
+}
+
+/// The length typed in the field `field` of a cut; `None` for one not typed.
+fn length_typed(request: &SectionRequest, field: &str) -> Result<Option<Length>, Refusal> {
+    Ok(typed(request, field, &CutSaid::NotNumber)?.map(Length::mm))
+}
+
+/// The side a contour runs on, by its switch.
+fn side_asked(request: &SectionRequest) -> ContourSide {
+    let inside = request.switches.iter().any(|switch| switch.key.as_str() == INSIDE && switch.is == Lit::On);
+    if inside { ContourSide::Inside } else { ContourSide::Outside }
 }
 
 /// What the picks of a cut make: the chains of a contour, one to a copy; the region of a pocket on one copy.
 enum CutShape {
-    /// The chains of a contour.
-    Chains(Vec<qymcad_cam::ChainTaken>),
+    /// The chains of a contour, each the outline of its region.
+    Chains(Vec<RegionTaken>),
     /// The outline and the islands of a pocket.
-    Region(crate::chain::RegionTaken),
+    Region(Box<RegionTaken>),
 }
 
 impl CutShape {
@@ -167,17 +188,60 @@ impl CutShape {
     fn of(sort: CutSort, picks: &[SlotValue], read: ChainRead<'_>) -> Result<CutShape, Refusal> {
         Ok(match sort {
             CutSort::Contour => CutShape::Chains(chains_of(picks, read)?),
-            CutSort::Pocket => CutShape::Region(region_of(picks, read)?),
+            CutSort::Pocket => CutShape::Region(Box::new(region_of(picks, read)?)),
         })
+    }
+
+    /// The regions picked: one to a copy of a contour, the one of a pocket.
+    fn regions(&self) -> &[RegionTaken] {
+        match self {
+            CutShape::Chains(regions) => regions,
+            CutShape::Region(region) => core::slice::from_ref(region),
+        }
+    }
+
+    /// The bottom `depth` under the top of the stock of the setup `setup`, kept against the chain: the first of a
+    /// contour, all its chains at one level, or the outline.
+    fn bottom_at(&self, section: &CamSection, setup: SetupId, depth: Length) -> Result<HeightAt, Refusal> {
+        let first = self.regions().first().ok_or_else(|| told(&CamRefusal::NoChain))?;
+        let refs = section.height_refs(setup, &first.outline).map_err(|refusal| told(&refusal))?;
+        Ok(refs.at_depth(depth))
     }
 
     /// The parts it cuts.
     fn parts(&self) -> Vec<qymcad_cam::PartCopyId> {
+        self.regions().iter().map(|region| region.outline.part).collect()
+    }
+
+    /// How high the part stands over the chains where a cut of `band` goes into it
+    /// ([`crate::swept::PartUnder::highest`]): the highest of the parts of a contour.
+    fn part_at(&self, band: Band) -> Option<Length> {
+        let Band { side, from, wide, bottom } = band;
+        let over = |region: &RegionTaken, swept: Swept<'_>| {
+            let chain = region.outline.contour().ok()?;
+            region.part.highest(&CutOver { chain: &chain, swept, from, wide, bottom })
+        };
         match self {
-            CutShape::Chains(chains) => chains.iter().map(|chain| chain.part).collect(),
-            CutShape::Region(region) => vec![region.outline.part],
+            CutShape::Chains(regions) => {
+                let each = regions.iter().filter_map(|region| over(region, Swept::Beside(side)));
+                each.max_by(|one, other| one.mm.total_cmp(&other.mm))
+            }
+            CutShape::Region(region) => {
+                let islands: Vec<_> = region.islands.iter().filter_map(|island| island.contour().ok()).collect();
+                over(region, Swept::Within(&islands))
+            }
         }
     }
+}
+
+/// How a cut is run along its chains: the side of a contour, the side of the parts its setup cuts from, the diameter of
+/// the cutter, and how high the bottom stands over the chain.
+#[derive(Clone, Copy)]
+struct Band {
+    side: ContourSide,
+    from: SetupSide,
+    wide: Length,
+    bottom: Length,
 }
 
 /// The sorts of operation cut along a chain by a flat end mill: one tool each.

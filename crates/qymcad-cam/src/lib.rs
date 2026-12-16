@@ -13,7 +13,7 @@
 //! - [`PlanRow`], [`ManualStep`], [`StepWords`]: a row of the plan - an operation, or a step done by hand between
 //!   operations - in the one order of the plan.
 //! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
-//!   remove a setup; add, change and remove an operation.
+//!   remove a setup; add, change and remove an operation; name, leave out, copy and carry the rows of the plan.
 //! - [`CamId`]: the id of a part, a setup or an operation, given once.
 //! - [`read_section`], [`write_section`]: the bytes of the section, with a version of their own, so a change of the
 //!   CAM's data never raises the schema of the document.
@@ -31,6 +31,7 @@ mod path;
 mod print;
 mod records;
 mod refusal;
+mod rows;
 mod section;
 mod setup;
 mod simulate;
@@ -47,7 +48,7 @@ pub use drill::{
 pub use engrave::{CurveRun, CurvesTaken, EngraveRecord, FIRST_DEPTH, SketchPick, SketchSource, runs_print};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
-pub use manual::{ManualStep, PlanRow, RowEntry, StepWords, StepsAround};
+pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
     CamOperation, ChainEdge, ChainTaken, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, IslandTaken,
@@ -55,13 +56,13 @@ pub use operation::{
     ToolValues,
 };
 pub use path::{
-    OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path, pocket_path,
+    HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path,
+    pocket_path,
 };
 pub use print::{Drift, Fingerprint, Seen, drift};
-pub use records::{
-    ManualChangeAsk, OperationChangeAsk, OperationMoveAsk, RecordOp, RowPlace, SetupAsk, SetupChangeAsk, ToolChangeAsk,
-};
+pub use records::{ManualChangeAsk, OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
+pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, SetupFor, copy_name};
 pub use setup::{
     KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,

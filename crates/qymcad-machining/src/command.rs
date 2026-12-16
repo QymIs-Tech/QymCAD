@@ -4,8 +4,8 @@
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    ActionCode, BarGroup, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Runs, Shelf, ToolHead, ToolRun,
-    ToolSpec, WorkbenchId,
+    ActionCode, BarGroup, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Runs, Shelf, ToolHead,
+    ToolRun, ToolSpec, WorkbenchId,
 };
 
 /// THE GROUPS OF THE BAR of the Machining in the order of the work, each under its caption.
@@ -80,7 +80,10 @@ pub(crate) struct BarCommand {
 ///
 /// The code of the command is none, or its article no article path.
 pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRow, KitFault> {
-    row_of(&spec.id.bench, command, Runs::Tool(ToolRun { tool: spec.id.clone(), preset: None }))
+    Ok(CommandRow {
+        runs: Runs::Tool(ToolRun { tool: spec.id.clone(), preset: None }),
+        ..action_row(&spec.id.bench, command)?
+    })
 }
 
 /// THE ROW OF THE COMMAND `command` that runs the action of the same code of the Machining
@@ -90,11 +93,31 @@ pub(crate) fn bar_row(spec: &ToolSpec, command: &BarCommand) -> Result<CommandRo
 ///
 /// The code of the command is none, or its article no article path.
 pub(crate) fn action_row(bench: &WorkbenchId, command: &BarCommand) -> Result<CommandRow, KitFault> {
-    row_of(bench, command, Runs::Action(ActionCode::new(command.head.code)?))
+    Ok(CommandRow {
+        group: Some(command.group.group()?),
+        shelf: Shelf::Bar,
+        places: vec![CommandPlace::Toolbar],
+        ..picked_row(bench, &PickedCommand { head: command.head, hint: command.hint, key: Binding::Unbound })?
+    })
 }
 
-/// The row of `command` on the bar of `bench`, running `runs`.
-fn row_of(bench: &WorkbenchId, command: &BarCommand, runs: Runs) -> Result<CommandRow, KitFault> {
+/// A command of the Machining on what is selected in the plan: in the menu of a row, found by the search and the keys.
+pub(crate) struct PickedCommand {
+    /// What it is named and drawn by.
+    pub(crate) head: CommandHead,
+    /// What it does, said under the pointer.
+    pub(crate) hint: Key,
+    /// Its factory key.
+    pub(crate) key: Binding,
+}
+
+/// THE ROW OF THE COMMAND `command` on what is selected, running the action of the same code of the Machining; it is on
+/// no bar.
+///
+/// # Errors
+///
+/// The code of the command is none, or its article no article path.
+pub(crate) fn picked_row(bench: &WorkbenchId, command: &PickedCommand) -> Result<CommandRow, KitFault> {
     let head = command.head.tool_head()?;
     Ok(CommandRow {
         id: CommandId { bench: bench.clone(), command: qymcad_value::Code::new(command.head.code)? },
@@ -103,12 +126,12 @@ fn row_of(bench: &WorkbenchId, command: &BarCommand, runs: Runs) -> Result<Comma
         icon: head.icon,
         help: head.help,
         action: qymcad_tool::kit::action(bench, command.head.code)?,
-        key: qymcad_tool::Binding::Unbound,
-        group: Some(command.group.group()?),
-        shelf: Shelf::Bar,
-        places: vec![CommandPlace::Toolbar],
+        key: command.key.clone(),
+        group: None,
+        shelf: Shelf::SearchOnly,
+        places: Vec::new(),
         needs: Needs::Anything,
-        runs,
+        runs: Runs::Action(ActionCode::new(command.head.code)?),
         lit_by: LitBy::Tool,
     })
 }

@@ -138,9 +138,10 @@ A manual step of the plan: words for the machinist between the operations of a s
 
 - `const MOST_CHARACTERS: u32` - The most characters the words of a step hold: three lines of a comment of GRBL, whose line takes 79.
 - `const UNSEEN: [char; 3]` - The characters that take no width and are not spaces of Unicode: words of these alone are a blank row.
+- `pub(crate) fn one_line(text: &str) -> String` - `text` ON ONE LINE, as words the person types for a row of the plan are kept: a break of a line, a tab or another control character is a space, as a space of no width is; spaces run together are one, those at the ends left out.
 - `pub struct StepWords` - THE WORDS OF A MANUAL STEP: one line, not blank, its words one space apart, at most 200 characters.
 - `impl StepWords`
-  - `pub fn new(text: &str) -> Result<StepWords, crate::CamRefusal>` - The words `text` gives on one line: a break of a line, a tab or another control character between them is a space, as a space of no width is; spaces run together are one, those at the ends are left out.
+  - `pub fn new(text: &str) -> Result<StepWords, crate::CamRefusal>` - The words `text` gives on one line ([`one_line`]).
   - `pub fn as_str(&self) -> &str` - The words.
 - `struct WordsStored` - The words as a file keeps them.
 - `impl TryFrom<WordsStored> for StepWords`
@@ -152,14 +153,18 @@ A manual step of the plan: words for the machinist between the operations of a s
 - `pub enum PlanRow` - What a row of the plan does.
 - `impl PlanRow`
   - `pub fn setup(&self) -> SetupId` - The setup the row stands in.
+  - `pub(crate) fn put_into(&mut self, setup: SetupId)` - Puts the row into the setup `setup`.
   - `pub fn operation(&self) -> Option<&CamOperation>` - The operation, of a row that is one.
   - `pub fn manual(&self) -> Option<&ManualStep>` - The manual step, of a row that is one.
+- `pub enum RowUse` - WHETHER A ROW OF THE PLAN IS WORKED - cut, timed and written into a program - or left out of all three and kept.
+- `impl RowUse`
+  - `fn unsaid(&self) -> bool` - Whether it is the use a file leaves unsaid.
 - `pub struct RowEntry` - One row of the plan with its id.
 - `impl<'a> RowEntry<'a>`
   - `pub fn operation(self) -> Option<OperationEntry<'a>>` - The row as an operation with its id, when it is one.
 - `pub struct StepsAround` - THE STEPS DONE BY HAND AROUND AN OPERATION, in their order: what its program says before its first move and after its last.
 - `pub(crate) struct HeldRow` - A row as the section keeps it: its id beside it, in the order of the plan.
-- `struct RowStored` - A row as a file keeps it: an operation under `op`, as every version before the manual steps wrote it, or a step under `manual`.
+- `struct RowStored` - A row as a file keeps it: an operation under `op`, as every version before the manual steps wrote it, or a step under `manual`; a row left out says so, one worked says nothing, as before any could be left out.
 - `impl TryFrom<RowStored> for HeldRow`
   - `type Error`
   - `fn try_from(stored: RowStored) -> Result<HeldRow, crate::codec::StoredFault>`
@@ -283,9 +288,16 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `struct LayAsk` - What a plane of a copy is laid in its setup from.
 - `struct LaidPlane` - A plane of a copy laid in the XY plane of its setup.
 - `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal>` - THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and the curves of a sketch alike.
-- `fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal>` - The chain of a copy laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
+- `fn chain_laid(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal>` - The plane of a chain laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
+- `fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal>` - The chain of a copy laid in its setup: of the copy the part holds now ([`chain_laid`]).
 - `struct LaidChain` - A chain laid in the XY plane of its setup.
-- `struct HeightRefs` - What the heights of an operation are measured from, in the frame of the setup.
+- `pub struct HeightRefs` - WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
+- `impl HeightRefs`
+  - `pub fn level(self, height: HeightAt) -> f64` - The level `height` stands at.
+  - `pub fn depth(self, height: HeightAt) -> Length` - How deep `height` stands under the top of the stock.
+  - `pub fn at_depth(self, depth: Length) -> HeightAt` - THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it is in the part.
+- `impl CamSection`
+  - `pub fn height_refs(&self, setup: SetupId, chain: &ChainTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `chain` in the setup `setup` are measured from, as that setup stands now; the chain of the copy its part holds now, as a path takes it.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 - `struct EngraveInput` - What the path of an engraving is computed from.
 - `fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
@@ -310,9 +322,7 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `pub struct SetupChangeAsk` - Change the setup `id` to what `ask` asks.
 - `pub(crate) struct RecordStep` - What a record operation made, and the side files it puts and drops: the copies of the kits of setups.
 - `impl RecordStep`
-  - `fn of(made: Made) -> RecordStep` - A step that made `made` and touched no side file.
-- `pub enum RowPlace` - Where a row of the plan is carried to in the order of its setup: before the one it is let go on, or after it.
-- `pub struct OperationMoveAsk` - Carry the row `id` of the plan - an operation or a manual step - before or after the row `onto` of its setup: the order the work is done in.
+  - `pub(crate) fn of(made: Made) -> RecordStep` - A step that made `made` and touched no side file.
 - `pub struct OperationChangeAsk` - Change the operation `id` to `op`: its place in the plan kept.
 - `pub struct ManualChangeAsk` - Change the manual step `id` to `step`: its place in the plan kept.
 - `pub enum RecordOp` - An operation on a setup or a row of the plan of the section.
@@ -321,11 +331,11 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
 - `fn activation_refused(section: &CamSection, id: SetupId) -> Option<CamRefusal>` - Why the setup `id` may not be made the active one: none such, or it is already.
 - `fn step_change_refused(section: &CamSection, ask: &ManualChangeAsk) -> Option<CamRefusal>` - Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
-- `fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, the two of other setups, or carried where it stands in the plan.
 - `fn tool_removal_refused(section: &CamSection, id: CamToolId) -> Option<CamRefusal>` - Why the tool `id` may not be taken out: none such, or an operation names it.
 - `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - a number another cutter holds, or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
+- `fn draft_refused(section: &CamSection, op: &OperationDraft) -> Option<CamRefusal>` - Why the operation `op` may not be written: its name ([`rows::name_refused`]), or its record of chains taken now.
 - `fn setup_put(section: &mut CamSection, id: SetupId, ask: &SetupAsk) -> Result<RecordStep, CamRefusal>` - The setup `id` put as `ask` asks it, which kept `held` before: its kit written by the section, the side files of its copy put and dropped.
 - `pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordStep, CamRefusal>` - `op` applied to `section`, checked before: the record it made or changed, and the side files of the copies of the kits of setups it put and dropped.
 - `fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal>` - The draft `op` put under `id`, its tool found in the table or put in.
@@ -333,8 +343,8 @@ The operations on the records of the CAM section that copy no shape: make, chang
 - `impl OperationDraft`
   - `pub(crate) fn checked(&self) -> Checked<'_>` - The draft as its record is checked.
 - `impl CamSection`
-  - `pub(crate) fn step_refused(&self, step: &ManualStep) -> Option<CamRefusal>` - Why the manual step `step` may not stand in the plan: its setup is not held; its words were checked as they were made ([`crate::StepWords::new`]).
-  - `pub(crate) fn held_refused(&self, op: &CamOperation, age: ChainAge) -> Option<CamRefusal>` - The check of an operation the section holds: its tool held in the table, then its record ([`CamSection::record_refused`]).
+  - `fn stands_refused(&self, setup: SetupId) -> Option<CamRefusal>` - Why a manual step may not stand in the setup `setup`: the setup is not held; the words of a step were checked as they were made ([`crate::StepWords::new`]).
+  - `pub(crate) fn row_refused(&self, row: &PlanRow, setup: SetupId) -> Option<CamRefusal>` - WHY THE ROW `row` MAY NOT STAND IN THE SETUP `setup`, its own or another: the tool of an operation not held in the table, its name, its record ([`CamSection::record_refused`]), its chains of this copy or of one before; the setup not held.
   - `pub(crate) fn record_refused(&self, op: &Checked<'_>, age: ChainAge) -> Option<CamRefusal>` - THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken from a copy of the age `age` allows, its tool one that serves its kind, its shape and its values taken.
 
 ## `qymcad_cam::refusal`
@@ -345,6 +355,36 @@ Why a change of the CAM section, or its bytes, are refused, in named variants. T
 - `impl Said for CamRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+
+## `qymcad_cam::rows`
+
+THE OPERATIONS ON THE RECORDS OF THE PLAN AS THEY STAND, whatever is in them: a setup or an operation renamed, rows
+
+- `pub enum RowPlace` - Where a row of the plan is carried to: before the one it is let go on, or after it.
+- `pub struct OperationMoveAsk` - Carry the row `id` of the plan - an operation or a manual step - before or after the row `onto`: the order the work is done in.
+- `pub enum Renamed` - A record of the section that takes a name of the person's: a manual step is named by its words.
+- `pub struct RenameAsk` - Name the record `of` the text `name`.
+- `pub struct RowsUseAsk` - Work the rows `rows` of the plan or leave them out, as one step.
+- `pub struct RowsCarryAsk` - Put the rows `rows` of the plan into the setup `setup` after its last, as one step.
+- `pub struct SetupCopyAsk` - Copy the setup `id` with every row of the plan in it.
+- `fn rows_gone(section: &CamSection, rows: &[OperationId]) -> Option<CamRefusal>` - The first row of `rows` the section does not hold, as a refusal; that none is named, when none is.
+- `pub(crate) fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, carried where it stands in the plan, or let go on a row of a setup it may not be worked in.
+- `pub(crate) fn name_refused(name: Option<&Name>) -> Option<CamRefusal>` - THE LAW OF A NAME of a setup or an operation: why `name` is none - blank, or not kept as [`one_line`] leaves it.
+- `pub(crate) fn rename_refused(section: &CamSection, ask: &RenameAsk) -> Option<CamRefusal>` - Why the record of `ask` may not be named so: gone, a blank name, or the name it has.
+- `pub(crate) fn use_refused(section: &CamSection, ask: &RowsUseAsk) -> Option<CamRefusal>` - Why the rows of `ask` may not be worked or left out so: none named, one gone, every one so already.
+- `pub(crate) fn carry_refused(section: &CamSection, ask: &RowsCarryAsk) -> Option<CamRefusal>` - Why the rows of `ask` may not go into its setup: none named, one gone, the setup gone, every one in it already, or one that may not be worked there - the setup does not hold its part.
+- `pub(crate) fn removal_refused(section: &CamSection, rows: &[OperationId]) -> Option<CamRefusal>` - Why the rows `rows` may not be taken out: none named, or one gone.
+- `pub(crate) fn setup_copy_refused(section: &CamSection, ask: &SetupCopyAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not be copied: gone, or the bytes given are not those of the machine it keeps.
+- `enum Found` - Whether bytes given are those of a copy kept.
+- `fn copies(copy: &KitCopy, bytes: &KitBytes) -> Found` - Whether `bytes` are the machine and the controller `copy` names.
+- `fn copied_name(name: Option<&Name>, taken: &[Name]) -> Option<Name>` - `name` as a copy of its record is named: one the person gave numbered apart from those of `taken` ([`apart_by`]: "Slot", "Slot 2", "Slot 3"); none where none was given.
+- `fn names_of_operations(section: &CamSection) -> Vec<Name>` - The names the person gave the operations of `section`.
+- `fn copied_row(section: &CamSection, row: &PlanRow, setup: SetupId) -> PlanRow` - The row `row` as its copy in the setup `setup` is: named by [`copied_name`].
+- `pub(crate) fn rename(section: &mut CamSection, ask: &RenameAsk) -> Result<RecordStep, CamRefusal>` - The record of `ask` named.
+- `pub(crate) fn duplicate_row(section: &mut CamSection, id: OperationId) -> Result<RecordStep, CamRefusal>` - The row `id` copied right after itself, worked or left out as it is.
+- `pub(crate) fn carry(section: &mut CamSection, ask: &RowsCarryAsk) -> RecordStep` - The rows of `ask` put into its setup after its last, in the order of the plan.
+- `pub(crate) fn remove(section: &mut CamSection, rows: &[OperationId]) -> RecordStep` - The rows `rows` taken out; one named twice is taken out once.
+- `pub(crate) fn duplicate_setup(section: &mut CamSection, ask: &SetupCopyAsk) -> Result<RecordStep, CamRefusal>` - The setup of `ask` copied with its rows after the last of the plan, its machine kept in side files of its own; the copy is the setup worked in, as one just made is.
 
 ## `qymcad_cam::section`
 
@@ -379,9 +419,12 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn activate_last(&mut self)` - Lets the last setup made be the active one.
   - `pub fn rows(&self) -> impl Iterator<Item = RowEntry<'_>>` - THE ROWS OF THE PLAN in their order: the operations as they are cut, the manual steps between them.
   - `pub fn row(&self, id: OperationId) -> Option<&PlanRow>` - One row of the plan, an operation or a manual step.
+  - `pub(crate) fn entry(&self, id: OperationId) -> Option<RowEntry<'_>>` - One row of the plan with its use.
   - `pub fn operations(&self) -> impl Iterator<Item = OperationEntry<'_>>` - The operations, in the order they are cut: the rows of the plan but its manual steps.
   - `pub fn operation(&self, id: OperationId) -> Option<&CamOperation>` - One operation.
   - `pub fn operations_of(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>>` - The operations of the setup `setup`, in the order they are cut.
+  - `pub fn worked(&self) -> impl Iterator<Item = OperationEntry<'_>>` - THE OPERATIONS THAT ARE WORKED, in the order they are cut: every one but those left out.
+  - `pub fn worked_in(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>>` - The operations of the setup `setup` that are worked ([`CamSection::worked`]).
   - `pub fn steps_around(&self, id: OperationId) -> StepsAround` - THE MANUAL STEPS AROUND THE OPERATION `id` in the order of its setup: those since the operation before it, and - for the last operation of the setup - those after it.
   - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per body of the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of one before (an operation stale since its part came in again).
   - `fn rows_whole(&self) -> bool` - Whether every row of the plan is whole: its id given by its counter and given once, an operation as adding it checks, a manual step of a setup held.
@@ -402,9 +445,11 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn put_setup(&mut self, id: SetupId, setup: Setup)` - Puts `setup` under `id`.
   - `pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup>` - Takes the setup of `id` out, and the rows of the plan that stand in it.
   - `pub(crate) fn fresh_operation(&mut self) -> Option<OperationId>` - A fresh id of a row of the plan, the next one moved past it; `None` when every id was given.
-  - `pub(crate) fn put_row(&mut self, id: OperationId, row: PlanRow)` - Puts `row` under `id`: in its place when the id is held, after the last otherwise.
-  - `pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize>` - THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is let go on; `None` when either is gone or it would stand where it stands - the one rule of a carry, for its check and for the carry itself.
-  - `pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk)` - The row of `ask` carried to its place ([`CamSection::carried_to`]); nothing where it has none.
+  - `pub(crate) fn put_row(&mut self, id: OperationId, row: PlanRow)` - Puts `row` under `id`: in its place and used as it was when the id is held, after the last and worked otherwise.
+  - `pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize>` - THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one rule of a carry, for its check and for the carry itself.
+  - `pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk)` - The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on; nothing where it has none.
+  - `pub(crate) fn carry_last(&mut self, id: OperationId, setup: SetupId)` - The row of `id` put last in the plan, in the setup `setup`.
+  - `pub(crate) fn use_rows(&mut self, ids: &[OperationId], used: RowUse)` - The rows of `ids` used as `used`.
   - `pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow>` - Takes the row of `id` out of the plan.
 
 ## `qymcad_cam::setup`
@@ -456,7 +501,7 @@ A setup of the Machining: which parts it machines, the stock they are cut from, 
   - `pub fn stock_top(self) -> f64` - The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the level of the zero for a stock of no finite corner.
 - `pub struct SetupEntry` - One setup of the section with its id.
 - `impl CamSection`
-  - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
+  - `pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal>` - THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its name ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
   - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
 
 ## `qymcad_cam::simulate`

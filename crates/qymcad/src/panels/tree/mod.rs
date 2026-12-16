@@ -31,7 +31,7 @@ use qymcad_shell::{Live, Panel, PanelView};
 use qymcad_tool::{GrabBy, Origin, ReopenTarget, RowKind, ToolRequest};
 use qymcad_tree::{Building, Group, Mark, NodeMenu, RowsInOrder, Shows, Tail};
 
-pub(crate) use self::rename::{Typed, renamed_of, typed_rename};
+pub(crate) use self::rename::{Typed, laid_renaming, renamed_of, typed_rename};
 pub(crate) use self::seen::record_name;
 use self::seen::{Seen, SeenRow};
 use crate::ask::{Ask, FileAsk, ToolAsk};
@@ -441,7 +441,7 @@ fn row_text(program: &Program, ui: &egui::Ui, row: &SeenRow) -> RowText {
     }
     let mut rich = egui::RichText::new(text);
     if look.building != Building::Built {
-        rich = rich.weak().italics();
+        rich = qymcad_ui::left_out(rich);
     } else if let Some(tone) = tone {
         rich = rich.color(qymcad_ui::tone_colour_in(tone, palette, ui));
     }

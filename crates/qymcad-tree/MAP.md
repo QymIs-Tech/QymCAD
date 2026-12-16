@@ -169,6 +169,7 @@ Which rows the tree of a context holds, group by group, in the order they are dr
 - `pub struct RowsInOrder` - THE ORDER OF THE ROWS for a range picked with Shift: what each row picks, top to bottom.
 - `impl RowsInOrder`
   - `pub fn of(rows: &[TreeRow]) -> RowsInOrder` - The order of `rows`.
+  - `pub fn of_picks(picks: Vec<Picked>) -> RowsInOrder` - The order of the items of a list that each pick a thing, `picks` top to bottom.
 - `impl RowOrder for RowsInOrder`
   - `fn rows(&self) -> &[Picked]`
 

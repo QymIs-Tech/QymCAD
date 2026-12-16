@@ -11,11 +11,12 @@ use qymcad_cam::{
     StockAt,
 };
 use qymcad_doc::{LaidRef, NameId, Section};
-use qymcad_kernel_port::{FaceName, FaceRole, NameSource, NodeKey};
+use qymcad_kernel_port::{FaceName, FaceRole, Junction, NameSource, NodeKey};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3, Span3};
 use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, Said, key};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_toolpath::{AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE};
@@ -32,6 +33,8 @@ const STOCK: &str = "machining-stock";
 const GOUGE: &str = "machining-gouge";
 /// The tag the cutter is laid under.
 const CUTTER: &str = "machining-cutter";
+/// The width of the edges of a part seen through the stock, points: thinner than a path, which is drawn at 1.5.
+const PART_LINE: f64 = 1.0;
 /// How far the cutter drawn stands over the top of the stock at its deepest, in its diameters.
 const CUTTER_OVER: f64 = 2.0;
 /// How many flats the cutter drawn has round it: one of 20 mm is 0.005 mm off round between.
@@ -60,7 +63,7 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
     let laid = setup_measured(setup, held)?;
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
-    for entry in held.operations_of(setup) {
+    for entry in held.worked_in(setup) {
         let tool = held.tool(entry.op.tool).ok_or(CamRefusal::NoSuchTool { tool: entry.op.tool })?;
         hash.bytes(&entry.id.raw().to_le_bytes());
         operation_in(&mut hash, PathAsked { op: entry.op, tool }, held);
@@ -79,7 +82,7 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
     }
     let make = || -> Arc<dyn Derive> {
         let operations = held
-            .operations_of(setup)
+            .worked_in(setup)
             .filter_map(|entry| {
                 let parts = OperationParts::of(held, &entry.op.kind);
                 Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts })
@@ -147,6 +150,17 @@ impl PartDrawn {
             hash.bytes(&value.to_le_bytes());
         }
     }
+
+    /// Its edges as lines of the world, the seams of its round faces left out: they are no corner of it.
+    fn outline(&self) -> impl Iterator<Item = Overlay> + '_ {
+        let stroke = Stroke { width: PART_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
+        self.drawn.lines.iter().filter(|line| line.junction != Junction::Seam).map(move |line| Overlay::Lines {
+            space: Space::World,
+            points: line.points.iter().map(|point| self.placed.point(*point)).collect(),
+            role: OverlayRole::PartInStock,
+            stroke,
+        })
+    }
 }
 
 /// The triangles of the parts `drawn`, carried to the axes `frame` of their setup.
@@ -177,7 +191,8 @@ impl Derive for RunMade {
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
         let ask = SimAsk { setup: self.setup, operations: &self.operations, rates: self.rates, parts: parts.as_ref() };
         let run = qymcad_cam::simulate(ask).map_err(|refusal| refusal.phrase())?;
-        let shown = RunShown { run, parts: seen, stock, frame, drawn: Mutex::default() };
+        let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
+        let shown = RunShown { run, parts: seen, outline, stock, frame, drawn: Mutex::default() };
         Ok(Arc::new(Arc::new(shown)))
     }
 }
@@ -187,6 +202,8 @@ impl Derive for RunMade {
 pub(crate) struct RunShown {
     run: Simulation,
     parts: PartsSeen,
+    /// The edges of the parts, in the world.
+    outline: Vec<Overlay>,
     /// The box of the whole stock, in the world.
     stock: Span3,
     /// Where the axes of the setup stand in the world.
@@ -249,6 +266,13 @@ impl RunShown {
     /// Whether its cuts are held against its parts.
     pub(crate) fn parts(&self) -> PartsSeen {
         self.parts
+    }
+
+    /// THE EDGES OF THE PARTS OVER THE STOCK, in the world: the part stands inside the stock, and seen through it tells
+    /// where the cutter may go. Reported behaviour: a cut into the part was told of while only the block and the cutter
+    /// were seen, and nothing showed what it was cut into.
+    pub(crate) fn outline(&self) -> &[Overlay] {
+        &self.outline
     }
 
     /// The box of the whole stock, in the world: what its table stands under.

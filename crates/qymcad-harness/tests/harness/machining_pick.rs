@@ -10,7 +10,7 @@ use qymcad_math::Point3;
 use qymcad_select::Picked;
 use qymcad_tool::Aim;
 
-use crate::machining::{cam_section, copy_item, press_part_button};
+use crate::machining::{cam_section, copy_item, press_part_entry};
 
 /// The things the selection holds now.
 fn picked(driver: &Driver) -> Vec<Picked> {
@@ -87,7 +87,8 @@ fn a_click_on_an_edge_of_a_copy_selects_the_edge_and_a_click_on_the_table_takes_
 
 /// AN ELEMENT OF A COPY BROUGHT IN AGAIN STAYS SELECTED WHILE THE NEW COPY HAS IT, AND IS LET GO OF WHEN IT HAS NOT:
 /// the block drilled through brought in, then the hole deleted in the CAD - the copy keeps the part as it came in; the
-/// top of the copy and the rim of its hole selected, and the part brought in again from its row of the plan. The top
+/// part brought in again from its row of the plan and the step taken back; the top of the copy and the rim of its hole
+/// selected, and the step made again. The top
 /// stays selected, through the frames the new copy is drawn in as well; the rim is let go of, gone with the hole - a
 /// pick of it would stand invisible, acted on by nothing.
 #[test]
@@ -107,6 +108,11 @@ fn an_element_of_a_copy_brought_in_again_stays_selected_while_the_copy_has_it_an
     driver.settle().expect("the program comes to rest");
     assert!(driver.last_node(Some(qymcad_doc::FeatureCode::Hole)).is_err(), "GUARD: the hole is deleted");
     qymcad_harness::press_machining(&mut driver).expect("the Machining worked in");
+    // the menu of the row selects the part alone, so the picks are made once the step is taken back and come under it
+    // again by the redo
+    press_part_entry(&mut driver, qymcad_phrase::key!("cam-reimport-hint"));
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
     // the rim of the hole on the top of the copy, at its right
     let rim = Aim::Edge(Point3 { x: block.width / 2.0 + 10.0, y: block.depth / 2.0, z: block.height });
     driver.select(&[top, rim]).expect("the top and the rim of the hole of the copy selected");
@@ -117,7 +123,7 @@ fn an_element_of_a_copy_brought_in_again_stays_selected_while_the_copy_has_it_an
     let faces: Vec<_> = held(&driver, TopoKind::Face);
     assert_eq!(faces.len(), 1, "GUARD: the top of the copy is selected: {:?}", picked(&driver));
     assert_eq!(held(&driver, TopoKind::Edge).len(), 1, "GUARD: the rim of the hole is selected: {:?}", picked(&driver));
-    press_part_button(&mut driver, egui_phosphor::regular::SWAP);
+    driver.redo().expect("redo");
     driver.settle().expect("the program comes to rest");
     assert_eq!(held(&driver, TopoKind::Face), faces, "the top the copy still has is let go of");
     assert_eq!(held(&driver, TopoKind::Edge), Vec::new(), "the rim of a hole the copy no longer has is still selected");

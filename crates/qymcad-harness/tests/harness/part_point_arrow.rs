@@ -48,8 +48,7 @@ fn the_arrow_of_the_point_set_along_an_edge_stands_at_it_and_a_drag_moves_its_sh
         steps: Some(8),
     };
     driver.drag(&path).expect("the arrow dragged");
-    let key = FieldKey::new("point-share").expect("a field key");
-    let share = driver.harness().held(|tool| tool.state.entry(&key).and_then(crate::entry_number)).flatten();
+    let share = crate::number_in_hand(&driver, code!("point-share"));
     driver.quit();
     let want = 0.5 + 40.0 / f64::from(per_mm) / TOP_FRONT_LENGTH;
     assert!(
@@ -102,9 +101,7 @@ fn the_arrow_of_the_second_point_moves_the_second_points_share_alone() {
         steps: Some(8),
     };
     driver.drag(&path).expect("the arrow dragged");
-    let share = |item: u32| {
-        driver.harness().held(|tool| tool.state.item_entry(&key, item).and_then(crate::entry_number)).flatten()
-    };
+    let share = |item: u32| crate::item_number(&driver, &key, item);
     let first = share(0);
     let second = share(1);
     driver.quit();

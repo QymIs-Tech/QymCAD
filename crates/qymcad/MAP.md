@@ -310,7 +310,7 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least laid - while nothing is (no part brought in, or "Bring part in" in hand, which lays nothing) the framing waits for the first copy, so the first part brought in stands framed on its table.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
 - `pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
-- `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too.
+- `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
 
 ## `qymcad`
 
@@ -444,7 +444,7 @@ THE BARS OF THE WINDOW: the bar of the path (where the person stands, the way ou
 
 THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in a place, cards for what is picked -
 
-- `const PANEL_WIDTH: f32` - The width a declared panel at a side starts at, points.
+- `const PANEL_WIDTH: f32` - The width a declared panel at a side starts at, points: that of the tree it stands in place of, so the view keeps its size and its camera when a workbench is chosen and left.
 - `const WINDOW_SIZE: egui::Vec2` - The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each other, inside a window of the program of 1280 by 720.
 - `pub(crate) struct BenchPanels` - WHAT THE WORKBENCHES DECLARED, as the shell registers it.
 - `impl BenchPanels`
@@ -460,6 +460,12 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
 - `struct DeclaredPanelHost` - A declared panel of a workbench.
 - `impl DeclaredPanelHost`
   - `fn rows(&mut self, ui: &mut egui::Ui, program: &Program) -> Vec<Ask>` - The rows of the panel, as its workbench declares them for this frame, and what the person did on them.
+- `pub(super) struct Answered` - What the person did on declared rows of a workbench in a frame.
+- `pub(super) struct ItemMenu` - THE MENU OF THE ITEMS of the declared rows of one place - a panel, a card - while it stands open.
+- `struct MenuOpen` - A menu standing open.
+- `impl ItemMenu`
+  - `pub(super) fn answered(&mut self, ui: &egui::Ui, program: &Program, answered: Answered<'_>) -> Vec<Ask>` - WHAT A FRAME OF DECLARED ROWS ASKS OF THE PROGRAM, the menu of their items laid: opened over an item by the right button, which selects that item alone unless it is selected already, and laid from the next frame, over it.
+  - `fn laid(&mut self, ui: &egui::Ui, program: &Program, frame: u64) -> Vec<Ask>` - The menu over what is selected, while it stands open; let go by a place not drawn since the frame before, or where nothing selected has one.
 - `impl Panel<Ask> for DeclaredPanelHost`
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
   - `fn live(&self, view: &dyn PanelView) -> Live`
@@ -479,7 +485,8 @@ THE REGISTRY -> CONTRIBUTION ADAPTER: what the workbenches declared - panels in 
   - `fn fill(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> Vec<Ask>`
 - `fn active(view: &dyn PanelView, bench: &WorkbenchId) -> Live` - Wanted while `bench` is the workbench worked in.
 - `pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_>) -> R) -> R` - The look a declared row is drawn with: the words, the colours, the document's values with the completion of their names, the icons.
-- `pub(super) fn asks_of(bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask>` - The requests of what the person did on a declared panel or card.
+- `fn asks_of(program: &Program, bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask>` - The requests of what the person did on a declared panel or card.
+- `fn named_anew(program: &Program, bench: &WorkbenchId, renamed: ItemRenamed) -> Option<Ask>` - What the name typed over that of a record of the workbench `bench` asks; nothing for a name given up.
 - `pub(super) struct DocValues` - THE DOCUMENT'S VALUES as a field of a stored value reads them - a declared row, a number of a node's card, a formula of the parameters window: the text a field holds, the judge of a text typed, the quantity of a value, each by the document's own door.
 - `impl DeclaredValues for DocValues<'_>`
   - `fn stored(&self, key: &ValueKey) -> String`
@@ -816,6 +823,12 @@ THE MENU: the program's own menus - the document's files, the history and the cl
 - `fn placed_items(ui: &mut egui::Ui, program: &Program, commands: &[CommandId], asks: &mut Vec<Ask>)` - The commands a workbench placed under a menu of the program's own, after a line.
 - `pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &CommandId, asks: &mut Vec<Ask>)` - A command as an item of a menu: its name, lit while its tool is in hand; faded while it has nothing to work on, why under the pointer, its press saying the same.
 - `pub(crate) fn item(ui: &mut egui::Ui, label: String, ask: Ask, asks: &mut Vec<Ask>)` - An item of a menu: clicked, it answers `ask` and the menu closes.
+- `pub(crate) enum MenuStays` - Whether a menu over the window stays open after a frame.
+- `pub(crate) enum MenuAge` - Whether a menu over the window opened in this frame: the click that opened it is no click elsewhere.
+- `pub(crate) struct MenuAnswer` - What a frame of a menu over the window answered.
+- `pub(crate) struct MenuShown` - Where and how a menu over the window is shown.
+- `pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut egui::Ui, &mut Vec<Ask>)) -> MenuAnswer` - A MENU OVER THE WINDOW, at the pointer whose right button asked it - over the view, on an item of a list: the items `fill` lays, until one is chosen or the person clicks elsewhere.
+- `pub(crate) fn bench_menu(program: &Program) -> Option<qymcad_tool::ViewMenu>` - The menu the workbench worked in lays out over what is selected ([`qymcad_tool::Workbench::view_menu`]).
 - `pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuItem], asks: &mut Vec<Ask>)` - THE ITEMS A WORKBENCH LAID IN THE MENU OF THE VIEW ([`qymcad_tool::Workbench::view_menu`]), in its order: an item greyed while it has nothing to work on, its tip under the pointer; a submenu opening its list; a line across.
 - `pub(crate) fn clip_label(words: &Words, how: ClipHow, several: Option<usize>) -> String` - THE ICON AND WORDS OF A COPY OR A CUT in a menu: of `several` things counted in the words when there are several, with its key when it takes one thing, as the released menus of the tree and of the view said them.
 - `pub(crate) fn piece_at(program: &Program, picked: Option<&qymcad_select::Picked>) -> qymcad_tool::OnPiece` - Whether a menu opened on `picked` is opened on a piece ([`qymcad_tree::Facts::is_piece`]).
@@ -1258,16 +1271,19 @@ A ROW OF THE TREE RENAMED IN PLACE: the field stands where the row's name stood,
 - `fn renamable(id: AnyId) -> bool` - Whether a record has a name a row of the tree can be renamed to.
 - `const FIELD_WIDTH: f32` - The width of the field, points: a name of a part or a node fits, the row stays one line.
 - `pub(super) struct Drawn` - What the field is drawn with: the document, and the words it is told by.
-- `pub(super) struct RenameField` - THE FIELD OF A ROW BEING RENAMED: the record, what is typed, and whether it was given the keyboard yet.
+- `pub(super) struct RenameField` - THE FIELD OF A ROW BEING RENAMED: the record and what is typed.
 - `struct Open` - A field open on a record or a body.
-- `enum Focus` - Whether the field still has to take the keyboard.
 - `impl RenameField`
   - `pub(super) fn follow(&mut self, program: &Program)` - Follow the record the program names: a new one opens the field on its shown name, the same one keeps what is typed, none closes the field.
   - `pub(super) fn stands_on(&self, id: AnyId) -> bool` - Whether the field stands on the row of `id`.
   - `pub(super) fn stands_on_body(&self, body: BodyRef) -> bool` - Whether the field stands on the row of `body`.
   - `pub(super) fn draw(&mut self, ui: &mut egui::Ui, view: &Drawn<'_>, asks: &mut Vec<Ask>)` - THE FIELD, drawn in the row; what it ends with is asked.
+- `pub(crate) fn laid_renaming(program: &Program) -> Option<ItemRenaming>` - THE ROW OF A WORKBENCH WHOSE NAME IS TYPED OVER: the record of the add-on worked in the program names, with the name it shows now; none while its workbench gives it none.
+- `fn laid_name(world: &World, item: LaidRef) -> Option<qymcad_phrase::Phrase>` - The name the add-on worked in gives the record `item` of its own; `None` for one the person does not name.
 - `pub(crate) struct Typed` - A name typed for a record or a body, in place of the name it showed.
 - `pub(crate) fn typed_rename(doc: DocView<'_>, typed: &Typed<'_>) -> Option<qymcad_ops::OpRequest>` - THE RENAME A NAME TYPED ASKS, in a row of the tree or the field of a card: none when it is empty or the name shown, else the one rename of what is named ([`qymcad_ops::rename_item_request`]).
+- `struct Given` - A name given to a record or a body.
+- `fn rename_to(doc: DocView<'_>, given: &Given<'_>) -> Option<qymcad_ops::OpRequest>` - The rename of `given` ([`qymcad_ops::rename_item_request`]).
 
 ## `qymcad::panels::tree::search`
 
@@ -1349,9 +1365,6 @@ WHETHER A NEWER VERSION EXISTS, as the window asks and says it: the check at sta
 
 The menu of the view: whether it stays open, what it offers for one component and for several, the items it expands,
 
-- `pub(super) enum MenuStays` - Whether the menu of the view stays open after a frame.
-- `pub(super) enum MenuAge` - Whether the menu of the view opened in this frame: the click that opened it is no click elsewhere.
-- `pub(super) struct MenuAnswer` - What a frame of the menu of the view answered.
 - `pub(super) fn canvas_menu(ui: &mut egui::Ui, program: &Program, at: &MenuAt, age: MenuAge) -> MenuAnswer` - THE MENU OF THE VIEW at `at`: the menu the workbench worked in lays out over what is selected, else its commands placed on what is under the pointer and the paste.
 - `fn several_components(ui: &mut egui::Ui, program: &Program, asks: &mut Vec<Ask>)` - THE COPY AND THE CUT OF SEVERAL COMPONENTS TAKEN, at the top of the menu of the view: two or more components selected (by a frame, or with Shift) are copied or cut by the right button over the view as the tree offers it, counted in the words, as the released menu over the view offered them (`frame_select::menu`).
 - `fn expand_items(ui: &mut egui::Ui, program: &Program, at: &MenuAt, asks: &mut Vec<Ask>)` - THE ITEMS OF THE EXPANSION of the face or the edge under the pointer that the tool in hand takes ([`qymcad_tool::expansions`]), under their title, the item last given to the tool marked; none outside a tool or in an assembly.
@@ -1658,6 +1671,7 @@ The answers of the table of `route.rs` whose work is more than a call: an event 
 - `impl Program`
   - `pub(super) fn bench_event(&mut self, BenchEvent { bench, event }: BenchEvent)` - An event of a workbench's own panel, handed to its registry with the tools held, and what it asks carried out.
   - `pub(super) fn select(&mut self, change: SelectionChange)` - A change of the selection, read against the rows of the tree in their order.
+  - `pub(super) fn select_item(&mut self, clicked: &qymcad_ui::ItemSelected)` - AN ITEM OF A LIST OF AN ADD-ON CLICKED: the pick of what it stands for for the tool in hand; with none in hand it joins the selection as a row of the tree does - alone, with Shift the run from the row clicked before, with the command key added or let go.
   - `pub(crate) fn navigate(&mut self, change: ContextChange)` - A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this workbench or another - a refusal said.
   - `pub(super) fn history(&mut self, step: HistoryMove)` - Undo or Redo: a step taken back or brought back puts back the component it was worked in with, and a tool of the workbench left is put down, as a step into a component puts it down.
   - `pub(super) fn focus_search(&self)` - The search field of the commands given the keyboard on the next frame.
@@ -1801,6 +1815,7 @@ THE TREE'S REQUESTS, answered: the rename of a row in place (which row the field
   - `pub(crate) fn plane_face(&mut self, ask: PlaneFaceAsk)` - A WORK PLANE WAITS FOR ITS FACE, or stops waiting: the line of messages asks for the face when it starts.
   - `pub(crate) fn delete(&mut self, ask: DeleteAsk)` - THE DELETE OF WHAT IS SELECTED: asked first, then one step.
   - `fn ask_delete(&mut self)` - The question put, about the records and bodies of the selection a delete takes; the geometry of the open sketch goes at once.
+  - `fn delete_laid(&mut self, add_on: &WorkbenchId)` - The records of `add_on` selected, deleted as it asks.
   - `pub(crate) fn ask_delete_of(&mut self, doomed: Vec<ItemRef>)` - THE ONE QUESTION before a delete, about `doomed`: every door of a delete (the key, the menu of a row, a button of a card) ends here.
 - `fn sketch_items(picked: &[AnyId]) -> SketchItems` - The items of a sketch among `picked`.
 - `fn items_empty(items: &SketchItems) -> bool` - Whether no item is named.

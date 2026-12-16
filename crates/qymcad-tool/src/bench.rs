@@ -48,6 +48,23 @@ pub trait Workbench: Send + Sync {
     /// takes is taken from there.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, origin: &crate::Origin) -> ActOutcome;
 
+    /// THE NAME OF THE RECORD `item` OF ITS OWN as its row shows it ([`BenchLaid::records`]), to be typed over in the row;
+    /// `None` by default and for a record the person does not name.
+    fn laid_name(&self, _item: qymcad_doc::LaidRef, _view: &BenchView<'_>) -> Option<qymcad_phrase::Phrase> {
+        None
+    }
+
+    /// WHAT A NAME TYPED OVER THAT OF A RECORD OF ITS OWN ASKS ([`Workbench::laid_name`]).
+    fn laid_renamed(&self, _named: &LaidNamed, _view: &BenchView<'_>) -> Option<BenchAsk> {
+        None
+    }
+
+    /// WHAT THE GENERAL DELETE ASKS of the records of its own selected, asked while it is the add-on worked in: nothing of
+    /// the CAD is deleted then.
+    fn laid_deleted(&self, _view: &BenchView<'_>) -> Vec<BenchAsk> {
+        Vec::new()
+    }
+
     /// WHY ITS COMMAND `command` HAS NOTHING TO WORK ON as `view` stands (an operation of a machining with no setup
     /// made): its button stands faded and says it, and the command run is refused with the same words. `None` by
     /// default: what a row needs of the document it says by [`crate::Needs`]. A workbench of a plugin has no way to
@@ -374,6 +391,18 @@ pub struct BenchLaid {
     pub shapes: Vec<LaidShape>,
     /// A plate laid under them, when it asks one.
     pub plate: Option<qymcad_scene::LaidPlate>,
+    /// The records of its section with no body in the view that an item of a list selects
+    /// ([`crate::ItemExtras::selects`]): an operation, a setup. One gone from here leaves the selection.
+    pub records: Vec<qymcad_doc::LaidRef>,
+}
+
+/// A name typed for a record of an add-on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LaidNamed {
+    /// The record.
+    pub item: qymcad_doc::LaidRef,
+    /// What was typed.
+    pub name: String,
 }
 
 /// An exact shape a workbench keeps in a side file of its section, laid in the view.

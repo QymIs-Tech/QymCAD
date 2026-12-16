@@ -2,7 +2,7 @@
 //! The one job owned here: the stage of a section, and why a command is too early at it - for its button, its run and
 //! the plan that leads the person on ([`crate::lead`]) alike.
 
-use qymcad_cam::CamSection;
+use qymcad_cam::{CamSection, SetupId};
 use qymcad_doc::Refusal;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
@@ -40,25 +40,38 @@ impl Stage {
     }
 }
 
-/// Why a command finds no part to work on.
+/// Why a command finds nothing to work on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StageSaid {
+pub(crate) enum StageSaid {
     /// No part is brought in.
     NoPart,
+    /// Every operation of the setup is left out.
+    NothingWorked,
+    /// No one row of the plan the command works on is selected.
+    NotPicked,
 }
 
 impl Said for StageSaid {
     fn phrase(&self) -> Phrase {
         match self {
             StageSaid::NoPart => Phrase::new(key!("cam-lack-part")),
+            StageSaid::NothingWorked => Phrase::new(key!("cam-nothing-worked")),
+            StageSaid::NotPicked => Phrase::new(key!("cam-no-row-picked")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            StageSaid::NoPart => Tone::Refusal,
+            StageSaid::NoPart | StageSaid::NothingWorked | StageSaid::NotPicked => Tone::Refusal,
         }
     }
+}
+
+/// Why nothing of the setup `setup` is cut when every operation of it is left out; `None` for a setup with one worked
+/// or with none at all, whose caller says what to add.
+pub(crate) fn nothing_worked(section: &CamSection, setup: SetupId) -> Option<Refusal> {
+    let all_left = section.worked_in(setup).next().is_none() && section.operations_of(setup).next().is_some();
+    all_left.then(|| told(&StageSaid::NothingWorked))
 }
 
 /// WHY THE COMMAND `command` IS TOO EARLY over `section`, in the words its tool refuses with; `None` when it may run. A
@@ -66,7 +79,8 @@ impl Said for StageSaid {
 /// setup, so it waits for an operation there; "Simulate" runs on a setup with none: in hand it says what to do.
 pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
     let stage = Stage::of(section);
-    let empty = || section.active_setup().is_none_or(|active| section.operations_of(active.id).next().is_none());
+    let active = section.active_setup().map(|active| active.id);
+    let empty = || active.is_none_or(|active| section.worked_in(active).next().is_none());
     let no_setup = stage < Stage::SetUp;
     let lacks: &dyn Said = match command {
         crate::bring_in::TOOL | crate::KITS => return None,
@@ -75,7 +89,10 @@ pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
         crate::manual_tool::TOOL if no_setup => &ManualSaid::NoSetup,
         crate::simulate_tool::TOOL if no_setup => &SimulateSaid::NoSetup,
         _ if no_setup => &SetupChoiceSaid::NoSetup,
-        crate::WRITE if empty() => &OutputSaid::EmptySetup,
+        crate::WRITE if empty() => {
+            let left = active.and_then(|active| nothing_worked(section, active));
+            return Some(left.unwrap_or_else(|| told(&OutputSaid::EmptySetup)));
+        }
         _ => return None,
     };
     Some(told(lacks))

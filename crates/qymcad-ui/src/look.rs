@@ -13,6 +13,7 @@ use egui_phosphor::regular as ph;
 use qymcad_math::Rgb;
 use qymcad_phrase::Tone;
 use qymcad_scheme::{Brightness, InterfacePaint, Palette, Role};
+use qymcad_tool::WorkState;
 
 /// How a tone looks: the colour its words and mark are drawn in, and the icon of its mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +48,26 @@ pub fn look_of(tone: Tone, palette: &Palette) -> Look {
         Tone::Refusal => marked(Role::ErrorMild, ph::X),
         Tone::Error => marked(Role::Error, ph::X_CIRCLE),
     }
+}
+
+/// The look of the state of a piece of work: one refused and one outdated look as a notice of an error and of a warning
+/// do, one done, being computed or left out wears a mark of its own in the colour of the place.
+#[must_use]
+pub fn work_look(state: WorkState, palette: &Palette) -> Look {
+    let plain = |icon| Look { colour: None, icon: Some(icon) };
+    match state {
+        WorkState::Ready => plain(ph::CHECK),
+        WorkState::Computing => plain(ph::CIRCLE_NOTCH),
+        WorkState::Outdated => look_of(Tone::Warning, palette),
+        WorkState::Refused => look_of(Tone::Error, palette),
+        WorkState::Suppressed => plain(ph::PROHIBIT),
+    }
+}
+
+/// The words of a thing left out or not built: grey and slanted, in a tree of the document and in a list alike.
+#[must_use]
+pub fn left_out(words: egui::RichText) -> egui::RichText {
+    words.weak().italics()
 }
 
 /// The colour of a tone where a colour must be drawn (a frame round a field, a mark alone): the tone's own, or the

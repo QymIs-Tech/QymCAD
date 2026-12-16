@@ -25,6 +25,7 @@ mod lead;
 mod manual_tool;
 mod manuals;
 mod marks;
+mod menu;
 mod named;
 mod op_bar;
 mod op_layout;
@@ -32,20 +33,23 @@ mod op_rates;
 mod op_setup;
 mod output;
 mod path_view;
+mod picked;
 mod plan;
-mod row_said;
+mod row_state;
 mod section;
 mod setup_tool;
 mod setups;
 mod sim_view;
 mod simulate_tool;
 mod stage;
+mod swept;
 mod tool_parts;
 mod tool_table;
 mod tools;
 
 use std::sync::Arc;
 
+use qymcad_cam::{OperationEntry, SetupId};
 use qymcad_help::{SectionId, WorkbenchHelp};
 use qymcad_phrase::{Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, bench_id, builtin};
@@ -57,6 +61,9 @@ use qymcad_tool::{
 
 use crate::command::{BarCommand, CamGroup, action_row};
 use crate::kept::OwnSection;
+use crate::menu::PlanMenu;
+use crate::picked::{OnePicked, PlanPicked};
+use crate::row_state::RowsRead;
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under
 /// it.
@@ -96,7 +103,28 @@ pub struct MachiningBench {
     plan: PanelCode,
     tools: PanelCode,
     kits: kit_window::KitWindow,
+    menu: PlanMenu,
     section: OwnSection,
+}
+
+/// What a program cut over an old copy of its part does: a command alone never writes one, only the entry of the menu
+/// that says so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OldCopy {
+    /// It is refused, saying where it is asked for.
+    Refused,
+    /// It is written.
+    Written,
+}
+
+impl OldCopy {
+    /// Whether a program over the copy `old` says is old may be written.
+    fn held(self, old: Option<Notice>) -> Result<(), qymcad_doc::Refusal> {
+        match (self, old) {
+            (OldCopy::Refused, Some(old)) => Err(section::told(&output::OutputSaid::OldCopy { why: old.phrase })),
+            (OldCopy::Refused, None) | (OldCopy::Written, _) => Ok(()),
+        }
+    }
 }
 
 impl MachiningBench {
@@ -113,7 +141,8 @@ impl MachiningBench {
         let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = OwnSection::new()?;
         let kits = kit_window::KitWindow::new(&id)?;
-        Ok(MachiningBench { id, help, plan, tools, kits, section })
+        let menu = PlanMenu::new(&id)?;
+        Ok(MachiningBench { id, help, plan, tools, kits, menu, section })
     }
 
     /// WHETHER THE VIEW SHOWS WHAT THE MACHINING LAYS, the CAD aside: while it is worked in, but while "Bring part in"
@@ -123,7 +152,7 @@ impl MachiningBench {
         self.claims(view) == Claim::Active && !bringing
     }
 
-    /// What the button of a row of the plan writes, read off the section by `make`: its files offered to a chooser, or
+    /// What a command writes, read off the section by `make`: its files offered to a chooser, or
     /// why nothing is written, said.
     fn written(
         &self,
@@ -137,37 +166,48 @@ impl MachiningBench {
         asked.unwrap_or_else(|refusal| BenchAsk::Say(Notice::of(&refusal)))
     }
 
-    /// What the button of the row `picked` writes: the program of an operation into a file, the programs of every
-    /// operation of a setup into a folder; `None` for a row that writes nothing, a manual step among them. Over a copy
-    /// the CAD has changed since the button is a menu ([`row_said::RowSaid`]), so this is asked by its entry alone.
-    fn row_written(&self, view: &BenchView<'_>, picked: &qymcad_tool::ListPicked) -> Option<BenchAsk> {
-        if let Some(operation) = named::record_picked::<qymcad_cam::OperationId>(picked) {
-            if operation.sort == named::RowSort::Manual {
-                return None;
-            }
-            return Some(self.written(view, |section, writing| {
-                output::file_of(section, operation.id, writing).map(BenchAsk::Export)
-            }));
-        }
-        let setup = named::record_picked::<qymcad_cam::SetupId>(picked)?;
-        Some(
-            self.written(view, |section, writing| {
-                output::files_of(section, setup.id, writing).map(BenchAsk::ExportAll)
-            }),
-        )
+    /// What of the plan is selected, when the section reads.
+    fn picked(&self, view: &BenchView<'_>) -> PlanPicked {
+        PlanPicked::of(view.selection.items(), &self.section)
     }
 
-    /// What "Write programs" writes: the programs of the active setup into a folder. Over a copy the CAD has changed
-    /// since it writes nothing and says where that is asked for: a press alone never writes by an old copy.
-    fn active_written(&self, view: &BenchView<'_>) -> BenchAsk {
-        self.written(view, |section, writing| {
-            let active = section.active_setup().ok_or_else(|| section::told(&output::OutputSaid::EmptySetup))?;
-            let files = output::files_of(section, active.id, writing)?;
-            match row_said::RowsRead::of(view, &self.id, section).old_copy_in(active.id) {
-                Some(old) => Err(section::told(&output::OutputSaid::OldCopy { why: old.phrase })),
-                None => Ok(BenchAsk::ExportAll(files)),
+    /// What writes the program of the one thing selected: that of an operation into a file, those of a setup into a
+    /// folder; `None` for nothing that is cut.
+    fn picked_written(&self, view: &BenchView<'_>, old: OldCopy) -> Option<BenchAsk> {
+        match self.picked(view).one()? {
+            OnePicked::Part(_) => None,
+            OnePicked::Setup(setup) => Some(self.setup_written(view, setup, old)),
+            OnePicked::Row(row) => {
+                let operation = menu::is_cut(row)?;
+                Some(self.written(view, |section, writing| {
+                    let file = output::file_of(section, operation, writing)?;
+                    let op = section.operation(operation).map(|op| OperationEntry { id: operation, op });
+                    let read = RowsRead::of(view, &self.id, section);
+                    old.held(op.and_then(|op| read.old_copy(op))).map(|()| BenchAsk::Export(file))
+                }))
             }
+        }
+    }
+
+    /// What writes the programs of `setup` into a folder.
+    fn setup_written(&self, view: &BenchView<'_>, setup: SetupId, old: OldCopy) -> BenchAsk {
+        self.written(view, |section, writing| {
+            let files = output::files_of(section, setup, writing)?;
+            let read = RowsRead::of(view, &self.id, section);
+            old.held(read.old_copy_in(setup)).map(|()| BenchAsk::ExportAll(files))
         })
+    }
+
+    /// What "Write programs" writes: the programs of the active setup into a folder.
+    fn active_written(&self, view: &BenchView<'_>) -> BenchAsk {
+        let section = match self.section.held_in(view.doc) {
+            Ok(section) => section,
+            Err(refusal) => return BenchAsk::Say(Notice::of(&refusal)),
+        };
+        match section.active_setup() {
+            Some(active) => self.setup_written(view, active.id, OldCopy::Refused),
+            None => BenchAsk::Say(Notice::of(&section::told(&output::OutputSaid::EmptySetup))),
+        }
     }
 
     /// Everything the Machining registers: its panels, its tools, the operations of its section of the document and
@@ -237,6 +277,9 @@ impl MachiningBench {
         reg.command(action_row(&self.id, &write)?);
         let open = BarCommand { head: KITS_HEAD, hint: key!("cam-kits-hint"), group: CamGroup::Library };
         reg.command(action_row(&self.id, &open)?);
+        for command in menu::commands(&self.id)? {
+            reg.command(command);
+        }
         Ok(())
     }
 }
@@ -269,12 +312,15 @@ impl Workbench for MachiningBench {
         if view.add_on.is_some_and(|chosen| *chosen == self.id) { Claim::Active } else { Claim::Available }
     }
 
-    /// "Edit machines and controllers" opens its window, "Write programs" writes the active setup; every other command
-    /// of the Machining takes a tool.
+    /// "Edit machines and controllers" opens its window, "Write programs" writes the active setup, the commands on what
+    /// is selected write and copy it; every other command of the Machining takes a tool.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
         let ask = match action.as_str() {
             KITS => Some(self.kits.opened()),
             WRITE => Some(self.active_written(view)),
+            menu::WRITE_PICKED => self.picked_written(view, OldCopy::Refused),
+            menu::WRITE_COPIED => self.picked_written(view, OldCopy::Written),
+            menu::DUPLICATE => self.menu.duplicated(&self.picked(view)),
             _ => None,
         };
         ActOutcome { asks: ask.into_iter().collect() }
@@ -286,10 +332,42 @@ impl Workbench for MachiningBench {
         if command.as_str() == KITS {
             return None;
         }
-        match self.section.held_in(view.doc) {
-            Ok(section) => stage::early(command.as_str(), &section),
-            Err(refusal) => Some(refusal),
-        }
+        let section = match self.section.held_in(view.doc) {
+            Ok(section) => section,
+            Err(refusal) => return Some(refusal),
+        };
+        let one = self.picked(view).one();
+        let takes = match command.as_str() {
+            menu::DUPLICATE => matches!(one, Some(OnePicked::Setup(_) | OnePicked::Row(_))),
+            menu::WRITE_PICKED | menu::WRITE_COPIED => match one {
+                Some(OnePicked::Row(row)) => menu::is_cut(row).is_some(),
+                Some(OnePicked::Setup(_)) => true,
+                Some(OnePicked::Part(_)) | None => false,
+            },
+            other => return stage::early(other, &section),
+        };
+        (!takes).then(|| section::told(&stage::StageSaid::NotPicked))
+    }
+
+    /// The menu of what is selected in the plan ([`PlanMenu::over`]).
+    fn view_menu(&self, view: &BenchView<'_>) -> Option<qymcad_tool::ViewMenu> {
+        let section = self.section.held_in(view.doc).ok()?;
+        let read = RowsRead::of(view, &self.id, &section);
+        self.menu.over(&menu::MenuOver { section: &section, read, picked: &self.picked(view) })
+    }
+
+    /// The name of a setup, of an operation or the words of a manual step.
+    fn laid_name(&self, item: qymcad_doc::LaidRef, view: &BenchView<'_>) -> Option<Phrase> {
+        menu::name_shown(&*self.section.held_in(view.doc).ok()?, item)
+    }
+
+    fn laid_renamed(&self, named: &qymcad_tool::LaidNamed, view: &BenchView<'_>) -> Option<BenchAsk> {
+        self.menu.renamed(&*self.section.held_in(view.doc).ok()?, named)
+    }
+
+    fn laid_deleted(&self, view: &BenchView<'_>) -> Vec<BenchAsk> {
+        let Ok(section) = self.section.held_in(view.doc) else { return Vec::new() };
+        self.menu.deleted(&section, &self.picked(view))
     }
 
     /// The Machining declares no card yet.
@@ -315,34 +393,23 @@ impl Workbench for MachiningBench {
         }
     }
 
-    /// The button of the row of a part brings it in again, its cross takes it out; a click on the row of a setup
-    /// makes it the active one, a double click - whose first click does so too - reopens "Set up" on it, its cross
-    /// removes it; the button of the row of a tool updates it from its library, its cross takes it out of the table.
+    /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a
+    /// row let go on another is carried there; the button of the row of a tool updates it from its library, its cross
+    /// takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         if let Some(asks) = self.kits.event(event, view) {
             return ActOutcome { asks };
         }
-        let asked =
-            |step, picked| plan::row_request(view, &plan::RowAsk { bench: &self.id, own: &self.section, step }, picked);
+        let held = || self.section.held_in(view.doc).ok();
         let ask = match event {
-            UiEvent::ListPressed(picked) => self
-                .row_written(view, picked)
-                .or_else(|| tool_table::update_asked(&self.id, picked))
-                .or_else(|| asked(section::CamStep::Reimport, picked)),
-            UiEvent::ListDeleted(picked) => plan::record_removed(&self.id, picked)
-                .or_else(|| tool_table::remove_asked(&self.id, picked))
-                .or_else(|| asked(section::CamStep::Remove, picked)),
+            UiEvent::ListPressed(picked) => tool_table::update_asked(&self.id, picked)
+                .or_else(|| plan::setup_activated(&*held()?, &self.id, picked)),
+            UiEvent::ListDeleted(picked) => tool_table::remove_asked(&self.id, picked),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
-            UiEvent::ListPicked(picked) => {
-                let step = section::CamStep::ActivateSetup;
-                plan::setup_activated(view, &plan::RowAsk { bench: &self.id, own: &self.section, step }, picked)
-            }
-            UiEvent::ListChosen(chosen) => {
-                row_said::writes_as_copied(&chosen.choice).then(|| self.row_written(view, &chosen.item)).flatten()
-            }
-            // a row carried in the list of the plan: the order the work is done in, within its setup
-            UiEvent::ListCarried(carry) => named::carried(&self.id, carry),
-            UiEvent::Button(_)
+            UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),
+            UiEvent::ListPicked(_)
+            | UiEvent::ListChosen(_)
+            | UiEvent::Button(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::Renamed(_)
@@ -381,9 +448,16 @@ impl Workbench for MachiningBench {
             .collect()
     }
 
-    /// The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD stands.
+    /// The copies of the parts brought in and the table under them, in place of the CAD; their records alone while
+    /// "Bring part in" shows the CAD, nothing while the CAD is worked in.
     fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid {
-        if self.shows_its_own(view) { laid::laid(view, &self.section) } else { qymcad_tool::BenchLaid::default() }
+        if self.shows_its_own(view) {
+            laid::laid(view, &self.section)
+        } else if self.claims(view) == Claim::Active {
+            laid::records_alone(view, &self.section)
+        } else {
+            qymcad_tool::BenchLaid::default()
+        }
     }
 
     /// The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.

@@ -13,8 +13,10 @@ use qymcad_ops::{Cascade, DeleteItems, OpRequest, SketchItems, SketchOp};
 use qymcad_phrase::Tone;
 use qymcad_session::OpOutcome;
 use qymcad_shell::{DialogId, ShellRequest};
+use qymcad_tool::WorkbenchId;
 
 use super::Program;
+use super::tool::Holding;
 use crate::ask::{DeleteAsk, PlaneFaceAsk, RenameAsk};
 use crate::panels::dialogs;
 
@@ -72,8 +74,12 @@ impl Program {
     }
 
     /// The question put, about the records and bodies of the selection a delete takes; the geometry of the open sketch
-    /// goes at once. With nothing to delete nothing is asked.
+    /// goes at once. With nothing to delete nothing is asked. In an add-on only its own records go, at once, as it asks
+    /// ([`qymcad_tool::Workbench::laid_deleted`]): nothing of the CAD is deleted from it.
     fn ask_delete(&mut self) {
+        if let Some(add_on) = self.world.add_on.clone() {
+            return self.delete_laid(&add_on);
+        }
         let read = self.world.session.read();
         let doc = read.doc();
         let picked: Vec<AnyId> = read
@@ -111,6 +117,13 @@ impl Program {
             return;
         }
         self.ask_delete_of(doomed);
+    }
+
+    /// The records of `add_on` selected, deleted as it asks.
+    fn delete_laid(&mut self, add_on: &WorkbenchId) {
+        let world = &self.world;
+        let asks = world.with_bench(&Holding::default(), |view| world.registry.laid_deleted(add_on, view));
+        self.bench_asks(asks);
     }
 
     /// THE ONE QUESTION before a delete, about `doomed`: every door of a delete (the key, the menu of a row, a button

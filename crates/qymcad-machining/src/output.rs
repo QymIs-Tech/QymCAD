@@ -13,8 +13,9 @@ use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
 use crate::kit::{KitAt, KitRead, kit_of};
-use crate::named::{OperationSort, operation_name, operations_named};
+use crate::named::{operation_name, worked_named};
 use crate::section::told;
+use crate::stage::nothing_worked;
 
 /// The O-word the operations are numbered from: the operation at the place `n` of the plan (from 1) is written as
 /// program `FIRST_PROGRAM + n`, the first as 1001 - clear of the numbers a controller keeps for its own (below 1000
@@ -26,6 +27,8 @@ const FIRST_PROGRAM: u32 = 1000;
 pub(crate) enum OutputSaid {
     /// The operation is no longer in the machining.
     NoOperation,
+    /// The operation is left out of the work.
+    LeftOut,
     /// The setup has no operation to write.
     EmptySetup,
     /// Two cutters of the table have the number of the tool: the controller would change the wrong one in.
@@ -51,6 +54,7 @@ impl Said for OutputSaid {
     fn phrase(&self) -> Phrase {
         match self {
             OutputSaid::NoOperation => Phrase::new(key!("cam-write-no-operation")),
+            OutputSaid::LeftOut => Phrase::new(key!("cam-write-left-out")),
             OutputSaid::EmptySetup => Phrase::new(key!("cam-setup-no-operations")),
             OutputSaid::NumberTwice { number } => {
                 Phrase::new(key!("cam-write-number-twice")).with("number", Arg::count(*number))
@@ -67,6 +71,7 @@ impl Said for OutputSaid {
     fn tone(&self) -> Tone {
         match self {
             OutputSaid::NoOperation
+            | OutputSaid::LeftOut
             | OutputSaid::EmptySetup
             | OutputSaid::NumberTwice { .. }
             | OutputSaid::OldCopy { .. }
@@ -172,7 +177,7 @@ pub(crate) fn file_from(
     }
     let setup = section.setup(op.setup).ok_or_else(gone)?;
     let program = program_of(&op, from.path, &section.steps_around(operation))?;
-    let name = DisplayName::Made(operation_name(place, OperationSort::of(&op.kind)));
+    let name = DisplayName::Made(operation_name(place, held));
     let number = qymcad_value::count32(place + 1);
     let info = ProgramInfo {
         name: name.clone(),
@@ -205,13 +210,16 @@ pub(crate) fn file_of(
 ) -> Result<BenchFile, Refusal> {
     let gone = || told(&OutputSaid::NoOperation);
     let op = crate::path_view::held_draft(section.operation(operation).ok_or_else(gone)?, section)?;
+    if section.worked().all(|entry| entry.id != operation) {
+        return Err(told(&OutputSaid::LeftOut));
+    }
     let path = crate::path_view::path_of(&op, section)?;
     let setup = section.setup(op.setup).ok_or_else(gone)?;
     let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
     file_from(section, operation, FileFrom { path: &path, kit: &kit, words: writing.words })
 }
 
-/// THE FILES OF EVERY OPERATION OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or
+/// THE FILES OF EVERY OPERATION WORKED OF `setup`, each as [`file_of`] makes it, in the order they are cut: all of them or
 /// none is made, so no program of a setup is written while one of them is refused.
 ///
 /// # Errors
@@ -219,10 +227,13 @@ pub(crate) fn file_of(
 /// The setup has no operation; the first operation refused, named, with why.
 pub(crate) fn files_of(section: &CamSection, setup: SetupId, writing: Writing<'_>) -> Result<Vec<BenchFile>, Refusal> {
     let mut files = Vec::new();
-    for named in operations_named(section, setup) {
+    for named in worked_named(section, setup) {
         files.push(file_of(section, named.entry.id, writing).map_err(|refusal| {
             told(&OutputSaid::NotWritten { operation: named.name, why: Notice::of(&refusal).phrase })
         })?);
     }
-    if files.is_empty() { Err(told(&OutputSaid::EmptySetup)) } else { Ok(files) }
+    if files.is_empty() {
+        return Err(nothing_worked(section, setup).unwrap_or_else(|| told(&OutputSaid::EmptySetup)));
+    }
+    Ok(files)
 }

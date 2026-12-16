@@ -42,34 +42,34 @@ One of named variants, chosen from a drop-down list. The variants carry their na
 THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredPanel`], [`DeclaredCard`]) with the
 
 - `const VALUE_WIDTH: f32` - The width of the text box of a value row, in points: the width of a number of the settings window.
-- `const ROW_ICON: f32` - The size of the icon of a button or of an item of a list, in points: the height of a line of body text.
+- `pub(crate) const ROW_ICON: f32` - The size of the icon of a button or of an item of a list, in points: the height of a line of body text.
 - `pub enum DeclaredEvent` - What a declared row asks the program to do.
+- `pub struct ItemSelected` - An item that stands for a record of an add-on, clicked, among the items of its list that stand for one too.
+- `pub struct ItemRenaming` - An item that stands for a record of an add-on whose name is typed over in its row.
+- `pub struct ItemRenamed` - How the name of an item typed over ended.
+- `pub struct MenuPlace` - Where the menu of an item is asked.
 - `pub trait DeclaredValues` - What only the caller knows about the values of the rows: what the document holds and how a text is judged, by the document's own check of the value.
 - `pub struct DeclaredLook` - What declared rows are drawn with.
 - `pub struct DeclaredState` - What the drawing of declared rows keeps between frames: the state of each value field and the fold of each group a person opened or closed.
+- `pub(crate) struct RenameOpen` - The field of the name of an item, open.
 - `impl DeclaredState`
   - `pub fn new(id: Id) -> DeclaredState` - The state of rows not drawn yet; `id` names the panel or card, its fields are told apart under it.
   - `pub fn fold(&self, group: &RowCode) -> Option<Fold>` - The fold of group `group`, as a person left it; `None` while it stands as declared.
+  - `pub(crate) fn fold_as(&mut self, group: &RowCode, fold: Fold)` - The fold of `group` left by a person at `fold`.
 - `pub fn declared_panel(ui: &mut Ui, panel: &DeclaredPanel, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared panel into the container `ui` is bounded by; a list in it takes what height is left and scrolls.
 - `pub fn declared_card(ui: &mut Ui, card: &DeclaredCard, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared card: its title, then its rows.
 - `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
+- `pub(crate) fn fold_caret(fold: Fold) -> &'static str` - The arrow before what folds by it.
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
 - `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
-- `fn note(ui: &mut Ui, phrase: &Phrase, words: &Words)` - Words weak and small: a row of a note, the note after an item's words.
-- `fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its value, its own button and its delete - a cross or a trash, pressed the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit.
-- `struct Carried` - An item of a list as its carry takes it: the list, the item, its words.
-- `fn carry_item(label: egui::Response, item: Carried<'_>, state: &mut DeclaredState) -> egui::Response` - The label of an item of a carried list, sensing drags too (a selectable label senses clicks only), taken by the list's carry when its drag begins; the label as it was for a list whose items are not carried.
-- `fn drops_of(carry: ListCarry) -> Option<Drops>` - How a list takes a carried item; `None` for a list whose items are not carried.
-- `fn carried(list: &ListRow, news: CarryNews<RowCode>) -> Option<DeclaredEvent>` - The event of what the carry of an item of `list` answered: the item let go on another, or the carry given up in words.
-- `fn item_button(ui: &mut Ui, button: &ItemButton, words: &Words, named: &dyn Fn() -> ListPicked) -> Option<DeclaredEvent>` - The button of its own of an item: a press, or a menu of its entries, the entry picked closing it.
-- `pub fn glyph_of(glyph: ItemGlyph) -> &'static str` - The glyph of the toolkit's font of icons drawn for `glyph`.
+- `pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words)` - Words weak and small: a row of a note, the note after an item's words.
 - `fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A name row: its caption and the name typed in place, given at every key that changes it, as the released field of a name gave it (`name_edit` -> `changed()`), when it is not empty and not the name held.
 - `fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A number row: its caption and the field of the number ([`number_field`]), given when it is another than it held.
 - `fn value_row(ui: &mut Ui, row: &ValueRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A value row: its caption and the field of the value.
 - `const FORMULA_MARK: &str` - The mark before the field of a number a formula may give: the same in every language, no word.
 - `pub fn stored_number(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_>) -> Option<ValueInput>` - The [`stored_field`] of a number, led by the mark of a formula on its line, as the released number of a card and of a feature (`dim_expr_field_in`); the released table of parameters draws its formulas without it.
-- `fn value_field(ui: &mut Ui, key: &ValueKey, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The field of the value `key` of a row or of an item of a list ([`stored_field`]), a commit made the document's one request for the value ([`value_request`]).
+- `pub(crate) fn value_field(ui: &mut Ui, key: &ValueKey, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The field of the value `key` of a row or of an item of a list ([`stored_field`]), a commit made the document's one request for the value ([`value_request`]).
 - `pub struct StoredField` - What the field of a value the document stores is drawn with.
 - `pub fn stored_field(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_>) -> Option<ValueInput>` - THE FIELD OF A VALUE THE DOCUMENT STORES - a declared row, a number of a card, a formula of the parameters: the formula or number the document holds, judged by the document's own check while typed, names offered; on a commit of a text other than the one stored, the input to set (a commit of the same text changes nothing and makes no step).
 - `pub fn stored_name(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_>) -> Option<OpRequest>` - THE NAME OF A VALUE THE DOCUMENT STORES, typed by its field - a number of a card: the name held, judged by the document's own check while typed (taken, or no name), the refusal said under the field; on a commit of a text other than the name held, the request that gives the name, or that takes it away for an empty text (a commit of the same text asks nothing), as the released driver name of a number of a card (`dim_expr_field_in`).
@@ -503,12 +503,56 @@ THE TOOLS OF AN ICON THEME'S AUTHOR on the page of the icon themes, for a theme 
 - `pub(crate) fn folder_tools(ui: &mut Ui, view: &FolderTheme<'_>, form: &mut Option<PackagerForm>) -> Option<FolderAsk>` - THE TOOLS OF A FOLDER THEME: "Clean all icon SVGs" while it holds a file that does not pass, "Package" while it is turned on (as the released manager offered it), and the form of the packager.
 - `fn trimmed(fields: &ManifestFields) -> ManifestFields` - The fields with the spaces at their ends taken off, as the released packager took them.
 
+## `qymcad_ui::list_rows`
+
+A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high each, with their marks, icons, words,
+
+- `const INDENT: f32` - How far an item under another of a tree is set in, in points: the step of the tree of the document.
+- `const COLUMN_GAP: f32` - The gap before a column on the right of the items, in points.
+- `const NAME_KEPT: f32` - How much of the words of an item its columns leave whole, in points: some fourteen letters, the names the items are given by themselves ("Contour 12") and the short ones a person gives.
+- `const RENAME_LEAST: f32` - The least width of the field a name is typed over in, in points.
+- `pub(crate) fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of its state after them), a click on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its value, the cells of its columns, the mark of its state, its own button and its delete - a cross or a trash, pressed the delete of the item ([`UiEvent::ListDeleted`]); an item lit stands lit.
+- `fn fold_of(list: &ListRow, item: &ListItem, state: &DeclaredState) -> Option<Fold>` - How the items under `item` stand: as the person left them by its arrow, else as declared; `None` for an item with none under it.
+- `fn unfolded<'a>(list: &'a ListRow, state: &DeclaredState) -> Vec<&'a ListItem>` - The items of a list no folded item hides: those under one, deeper than it, up to the next as high.
+- `struct Columns` - The columns on the right of the items of a list, the same for every item of it: a list scrolled keeps them.
+- `impl Columns`
+  - `fn give_way(&mut self, ui: &Ui, names: f32)` - THE WORDS OF THE ITEMS COME BEFORE THE COLUMNS: where the list is too narrow for both, the first columns are let go one by one until `names` - the room the items take up to the end of their words - stands before the rest.
+  - `fn width(&self) -> f32` - The room they take of a row, the gap before each in it.
+  - `fn kept(&self, ui: &Ui) -> f32` - The room of a row kept for them and the buttons after them, with the gap before them.
+- `fn columns_of(ui: &Ui, items: &[&ListItem], words: &Words) -> Columns` - The columns the `items` of a list are laid with.
+- `fn after_words(ui: &Ui, item: &ListItem, words: &Words) -> f32` - The room the note and the field of the value of `item` take after its words.
+- `struct NameLaid` - What the words of the items of a list are laid with.
+- `fn names_room(ui: &Ui, items: &[&ListItem], laid: &NameLaid<'_>) -> f32` - The room the widest of `items` takes from the left edge to the end of its words, words past [`NAME_KEPT`] cut to it: its place in the tree, its arrow, its mark and its icon before them, its note and its field after.
+- `fn cell_text(ui: &Ui, cell: &ItemCell, words: &Words) -> std::sync::Arc<egui::Galley>` - The words of a cell laid on one line, small and weak.
+- `fn small_text(ui: &Ui, said: &Phrase, words: &Words) -> std::sync::Arc<egui::Galley>` - `said` laid on one line, small and weak.
+- `struct RowsDrawn` - What the items of a list in sight are drawn with.
+- `impl RowsDrawn<'_>`
+  - `fn item(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One item, on its line.
+  - `fn renamed(&self, ui: &mut Ui, renaming: &ItemRenaming, state: &mut DeclaredState) -> Option<DeclaredEvent>` - The field of the name of an item in place of its words, as wide as they may be; another item named starts afresh on the name of that one.
+  - `fn said(&self, ui: &mut Ui, item: &ListItem)` - What the item says of its state, one line high, as every item of the list is: cut to the room the columns and the buttons leave right of it, never wrapped and never widening the panel (laid to the width the line offers, a fault of 90 characters pushed the panel's left edge 200 points into the view).
+  - `fn stands(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState)` - Where the item stands in its tree: set in under what it is under, the arrow that folds what is under it before it, the room of an arrow before one with nothing under it.
+  - `fn label(&self, ui: &mut Ui, item: &ListItem, state: &mut DeclaredState) -> egui::Response` - The words of an item, a press of it the press of the item: lit for its state, for what it stands for pointed at in the view, for the record it selects selected.
+  - `fn pressed(&self, label: &egui::Response, item: &ListItem) -> Vec<DeclaredEvent>` - What a press on the words of `item` answers.
+  - `fn tail(&self, ui: &mut Ui, item: &ListItem)` - The columns of `item` at the right edge of the panel: each cell at the right of its column, then the mark of the state, what each says under the pointer.
+- `enum Pressed` - Whether a delete was pressed.
+- `fn deleted(ui: &mut Ui, delete: ItemDelete, words: &Words) -> Pressed` - The delete of an item, as `delete` offers it, drawn and pressed.
+- `fn buttons_room(ui: &Ui, item: &ListItem) -> f32` - The room the buttons after the columns take on the line of `item`: a glyph on a small button each, the gap before it.
+- `fn row_edge(ui: &Ui) -> f32` - The right edge the panel shows of a row: a list scrolls, so its room may run on past it.
+- `struct Carried` - An item of a list as its carry takes it: the list, the item, its words.
+- `fn carry_item(label: egui::Response, item: Carried<'_>, state: &mut DeclaredState) -> egui::Response` - The label of an item of a carried list, sensing drags too (a selectable label senses clicks only), taken by the list's carry when its drag begins; the label as it was for a list whose items are not carried.
+- `fn drops_of(carry: ListCarry) -> Option<Drops>` - How a list takes a carried item; `None` for a list whose items are not carried.
+- `fn carried(list: &ListRow, news: CarryNews<RowCode>) -> Option<DeclaredEvent>` - The event of what the carry of an item of `list` answered: the item let go on another, or the carry given up in words.
+- `fn item_button(ui: &mut Ui, button: &ItemButton, words: &Words, named: &dyn Fn() -> ListPicked) -> Option<DeclaredEvent>` - The button of its own of an item: a press, or a menu of its entries, the entry picked closing it.
+- `pub fn glyph_of(glyph: ItemGlyph) -> &'static str` - The glyph of the toolkit's font of icons drawn for `glyph`.
+
 ## `qymcad_ui::look`
 
 The look of the program in the toolkit's terms: the one conversion of a scheme colour into a toolkit colour, the
 
 - `pub struct Look` - How a tone looks: the colour its words and mark are drawn in, and the icon of its mark.
 - `pub fn look_of(tone: Tone, palette: &Palette) -> Look` - The look of `tone` in `palette`: the only place a tone picks its colour and its icon.
+- `pub fn work_look(state: WorkState, palette: &Palette) -> Look` - The look of the state of a piece of work: one refused and one outdated look as a notice of an error and of a warning do, one done, being computed or left out wears a mark of its own in the colour of the place.
+- `pub fn left_out(words: egui::RichText) -> egui::RichText` - The words of a thing left out or not built: grey and slanted, in a tree of the document and in a list alike.
 - `pub fn tone_colour_in(tone: Tone, palette: &Palette, ui: &egui::Ui) -> Color32` - The colour of a tone where a colour must be drawn (a frame round a field, a mark alone): the tone's own, or the plain text colour of `ui` for a tone said as plain text.
 - `pub const INTERFACE_ROLES: [Role; 14]` - Every role [`visuals_of`] lays over the toolkit's look when a scheme paints the interface.
 - `pub fn visuals_of(palette: &Palette) -> Visuals` - The toolkit's look made from a scheme.
@@ -592,6 +636,17 @@ THE SIGN OF A REBUILD IN TIME, as the released program decided it: a rebuild tha
 - `const SIGN_KEPT: &str` - The key the sign painted last is kept under in the memory of the window.
 - `pub fn rebuild_sign_shown(ctx: &egui::Context) -> Option<RebuildSign>` - THE SIGN THE LAST FRAME PAINTED, read from the memory of the window and left there; `None` when it painted none.
 - `pub fn rebuild_sign_now(ctx: &egui::Context, running: Option<&RebuildRunning>) -> Option<RebuildSign>` - The sign of this frame by [`rebuild_sign`], the one painted the frame before kept in the memory of the window: the sign outlives its rebuild by up to [`SIGN_HOLDS`], and the document has nothing to keep it in.
+
+## `qymcad_ui::rename_row`
+
+THE NAME OF A ROW TYPED OVER IN PLACE: the field that stands where the name stood, in a row of the tree of the
+
+- `pub struct RowRename` - A name being typed over.
+- `pub struct RenameLook` - What the field of a name is laid with.
+- `pub enum RenameNews` - What a frame of the field answers.
+- `impl RowRename`
+  - `pub fn open(shown: String) -> RowRename` - The field opened on the name `shown`.
+  - `pub fn draw(&mut self, ui: &mut Ui, look: &RenameLook<'_>) -> RenameNews` - The field, drawn.
 
 ## `qymcad_ui::scheme_page`
 

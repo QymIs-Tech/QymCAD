@@ -10,7 +10,8 @@ use crate::SelectionOp;
 /// The kind of place a click selects in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PlaceKind {
-    /// The tree of the document: rows in an order, so a range has a meaning.
+    /// The tree of the document, or a list of an add-on whose items stand for its records: rows in an order, so a range
+    /// has a meaning.
     Tree,
     /// The 3D view: no order between the things shown.
     Viewport,

@@ -9,13 +9,14 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
 use crate::kept::OwnSection;
-use crate::named::{OperationSort, named, named_in};
+use crate::kit::{KitAt, kept_bytes};
+use crate::named::{OperationSort, every_named, named, named_in};
 use crate::setups::{asked, machine_asked};
 use crate::tools::{renumbered, updated};
 use qymcad_cam::{
     Bring, CamOp, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft, OperationId,
-    OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk,
-    SetupChangeAsk, SetupId,
+    OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, RowUse,
+    RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
 };
 use qymcad_doc::{AnyId, BodyRef, ItemRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
 use qymcad_math::Box3;
@@ -49,10 +50,22 @@ pub(crate) enum CamStep {
     AddManual,
     /// Change the manual step named to what the request asks.
     ChangeManual,
-    /// Remove the row of the plan named, an operation or a manual step.
+    /// Remove the rows of the plan named, operations and manual steps.
     RemoveOperation,
-    /// Carry the row of the plan named before or after another of its setup.
+    /// Carry the row of the plan named before or after another.
     MoveOperation,
+    /// Put the rows of the plan named into the setup named, after its last.
+    CarryRows,
+    /// Name the setup or the operation named.
+    Rename,
+    /// Leave the rows of the plan named out of the work.
+    LeaveOut,
+    /// Work the rows of the plan named that are left out.
+    Work,
+    /// Copy the row of the plan named right after itself.
+    DuplicateRow,
+    /// Copy the setup named with its rows and its machine.
+    DuplicateSetup,
     /// Find every hole of the copy picked and add a drilling to each diameter, as one step.
     FindHoles,
     /// Take the tool of the table named out: one no operation cuts with.
@@ -65,7 +78,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 23] = [
+    pub(crate) const ALL: [CamStep; 29] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -85,6 +98,12 @@ impl CamStep {
         CamStep::ChangeManual,
         CamStep::RemoveOperation,
         CamStep::MoveOperation,
+        CamStep::CarryRows,
+        CamStep::Rename,
+        CamStep::LeaveOut,
+        CamStep::Work,
+        CamStep::DuplicateRow,
+        CamStep::DuplicateSetup,
         CamStep::FindHoles,
         CamStep::RemoveTool,
         CamStep::UpdateTool,
@@ -113,6 +132,12 @@ impl CamStep {
             CamStep::ChangeManual => key!("cam-step-manual-change"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
             CamStep::MoveOperation => key!("cam-step-operation-move"),
+            CamStep::CarryRows => key!("cam-step-rows-carry"),
+            CamStep::Rename => key!("cam-step-rename"),
+            CamStep::LeaveOut => key!("cam-step-leave-out"),
+            CamStep::Work => key!("cam-step-work"),
+            CamStep::DuplicateRow => key!("cam-step-operation-copy"),
+            CamStep::DuplicateSetup => key!("cam-step-setup-copy"),
             CamStep::FindHoles => key!("cam-step-find-holes"),
             CamStep::RemoveTool => key!("cam-step-tool-remove"),
             CamStep::UpdateTool => key!("cam-step-tool-update"),
@@ -142,6 +167,12 @@ impl CamStep {
             CamStep::ChangeManual => "manual-change",
             CamStep::RemoveOperation => "operation-remove",
             CamStep::MoveOperation => "operation-move",
+            CamStep::CarryRows => "rows-carry",
+            CamStep::Rename => "rename",
+            CamStep::LeaveOut => "leave-out",
+            CamStep::Work => "work",
+            CamStep::DuplicateRow => "operation-copy",
+            CamStep::DuplicateSetup => "setup-copy",
             CamStep::FindHoles => "find-holes",
             CamStep::RemoveTool => "tool-remove",
             CamStep::UpdateTool => "tool-update",
@@ -320,8 +351,24 @@ impl CamSectionOp {
             }
             CamStep::AddManual => Ok(CamOp::Record(RecordOp::AddManual(crate::manuals::asked(request, held, None)?))),
             CamStep::ChangeManual => Ok(CamOp::Record(RecordOp::ChangeManual(step_changed(request, held)?))),
-            CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveOperation(named(request)?))),
+            CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveRows(every_named(request)))),
             CamStep::MoveOperation => Ok(CamOp::Record(RecordOp::MoveOperation(row_carried(request)?))),
+            CamStep::CarryRows => {
+                let ask = RowsCarryAsk { rows: every_named(request), setup: named(request)? };
+                Ok(CamOp::Record(RecordOp::CarryRows(ask)))
+            }
+            CamStep::Rename => Ok(CamOp::Record(RecordOp::Rename(renamed(request)?))),
+            CamStep::LeaveOut | CamStep::Work => {
+                let used = if self.step == CamStep::Work { RowUse::Worked } else { RowUse::Suppressed };
+                Ok(CamOp::Record(RecordOp::UseRows(RowsUseAsk { rows: every_named(request), used })))
+            }
+            CamStep::DuplicateRow => Ok(CamOp::Record(RecordOp::DuplicateRow(named(request)?))),
+            CamStep::DuplicateSetup => {
+                let id: SetupId = named(request)?;
+                let at = KitAt { setup: id, sides: ctx.doc.section(self.section.code()), shelves: ctx.shelves };
+                let kit = held.setup(id).and_then(|setup| kept_bytes(&setup.kit, at));
+                Ok(CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id, kit })))
+            }
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
@@ -347,6 +394,19 @@ fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualCha
     let id: OperationId = named(request)?;
     let step = crate::manuals::asked(request, held, held.row(id).and_then(PlanRow::manual))?;
     Ok(ManualChangeAsk { id, step })
+}
+
+/// The field of the name of a request that gives a record another.
+pub(crate) const NAME: &str = "name";
+
+/// The setup or the operation `request` names, named by its text.
+fn renamed(request: &SectionRequest) -> Result<RenameAsk, Refusal> {
+    let of = match named::<SetupId>(request) {
+        Ok(setup) => Renamed::Setup(setup),
+        Err(_) => Renamed::Operation(named(request)?),
+    };
+    let typed = request.words.iter().find(|set| set.field.as_str() == NAME);
+    Ok(RenameAsk { of, name: typed.map(|set| set.text.clone()).unwrap_or_default() })
 }
 
 /// The row of the plan `request` names carried before or after the one it was let go on.
@@ -383,6 +443,12 @@ impl SectionOp for CamSectionOp {
             | CamStep::ChangeManual
             | CamStep::RemoveOperation
             | CamStep::MoveOperation
+            | CamStep::CarryRows
+            | CamStep::Rename
+            | CamStep::LeaveOut
+            | CamStep::Work
+            | CamStep::DuplicateRow
+            | CamStep::DuplicateSetup
             | CamStep::FindHoles
             | CamStep::RemoveTool
             | CamStep::UpdateTool

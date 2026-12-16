@@ -30,8 +30,8 @@ parts from the bottom; a setup just made is the active one, and new operations g
 ## The active setup
 
 New operations, manual steps and the button **Write programs** work with the active setup: its row in the **Work plan**
-is lit. The setup made last is the active one; click the row of another to make it active - **Undo** takes it back. A
-double click opens a setup and makes it active too.
+bears a circle with a dot. The setup made last is the active one; to make another active, press the empty circle in its
+row or choose **Make active** in the menu of the right button. **Undo** takes it back.
 
 When the active setup does not hold the part you cut, the operation goes into the only setup of that part, and the bar
 says which; when there are several, choose the **Setup** on the bar.
@@ -59,8 +59,9 @@ The margins you typed come back the next time you make a setup.
 ## Changing or removing a setup
 
 Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on
-it, with its parts, margins and zero; change them and press Enter - the setup changes as one step. The cross of its
-row removes the setup with its operations and manual steps; its parts stay brought in. **Undo** takes either back.
+it, with its parts, margins and zero; change them and press Enter - the setup changes as one step. To remove a setup with
+its operations and manual steps, select its row and press Delete, or choose **Delete** in the menu of the right button;
+its parts stay brought in. **Undo** takes either back.
 
 ## When it did not work
 

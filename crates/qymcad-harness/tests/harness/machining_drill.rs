@@ -204,14 +204,7 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
 fn find_holes_from_a_setup_turned_over_drills_the_hole_from_below() {
     let mut driver = crate::start("machining-find-holes-below");
     Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
-    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&row).expect("the row of the setup double-clicked");
-    driver.settle().expect("the program comes to rest");
-    let from = qymcad_tool::ModeKey::of(code!("from"));
-    let bottom = qymcad_tool::ModeIs { group: from, choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
-    driver.set_mode(&bottom).expect("the bottom chosen on the bar");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
+    crate::machining_setup::turned_over(&mut driver);
     let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
     let run = qymcad_harness::RunOn { aim: &top, command: code!("find-holes"), ends: qymcad_harness::RunEnds::Applied };
     qymcad_harness::run_on(&mut driver, run).expect("the holes found");

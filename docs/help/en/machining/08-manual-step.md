@@ -12,10 +12,10 @@ chips. The machine does not run it; the program of an operation says it.
 3. With more than one setup, choose the **Setup** on the bar. The active one is chosen first.
 4. Press Enter. The step stands last in the **Work plan**, and the field is empty for the next one. Press Esc
    twice to leave the field and put the tool down.
-5. Drag its row above or below an operation of the same setup to put it in its place.
+5. Drag its row above or below another row of the plan to put it in its place.
 
-Each is one step: **Undo** takes it back. Double-click the row to change the words or the setup; the cross of the row
-takes the step out.
+Each is one step: **Undo** takes it back. Double-click the row to change the words or the setup. To take the step
+out, select its row and press Delete.
 
 ## Where the words are written
 
@@ -37,7 +37,6 @@ the program. A long step is broken into several lines where the controller limit
   **Setup** on the bar.
 - **The words are in another program.** The step is said by the operations of its own setup: double-click its row and
   look at **Setup** on the bar.
-- **The row does not move.** It was let go on a row of another setup. Drag it within its own setup, or double-click it
-  and choose the other setup on the bar.
+- **The row does not move.** It was let go outside the plan. Let it go above or below another row, or on a setup.
 - **The words are not in the program.** Write the program again: a file written before the step was added does not
   change. Words of a setup with no operation are written nowhere: add an operation first.

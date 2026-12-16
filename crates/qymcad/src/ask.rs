@@ -33,6 +33,8 @@ pub enum Ask {
     BenchAsks(Vec<BenchAsk>),
     /// The selection changed.
     Select(SelectionChange),
+    /// An item of a list of an add-on clicked: the record it stands for joins the selection as the keys held say.
+    SelectItem(qymcad_ui::ItemSelected),
     /// An item shown or hidden by its tick in the tree: view state of the document, never a step.
     HandShow(qymcad_scene::HandShown),
     /// The camera moved.
@@ -377,6 +379,7 @@ impl ShellAsk for Ask {
             | Ask::Bench(_)
             | Ask::BenchAsks(_)
             | Ask::Select(_)
+            | Ask::SelectItem(_)
             | Ask::HandShow(_)
             | Ask::View(_)
             | Ask::Fit

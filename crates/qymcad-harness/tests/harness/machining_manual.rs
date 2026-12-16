@@ -63,9 +63,9 @@ fn a_manual_step_is_dragged_among_the_operations_and_said_in_the_program_it_stan
     driver.quit();
 }
 
-/// A STEP IS REOPENED BY A DOUBLE CLICK ON ITS ROW WITH ITS WORDS, changed as one step, and taken out by its cross.
+/// A STEP IS REOPENED BY A DOUBLE CLICK ON ITS ROW WITH ITS WORDS, changed as one step, and deleted by the menu.
 #[test]
-fn a_manual_step_is_reopened_from_its_row_with_its_words_and_taken_out_by_its_cross() {
+fn a_manual_step_is_reopened_from_its_row_with_its_words_and_taken_out_by_its_menu() {
     let mut driver = crate::start("machining-manual-reopened");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     manual_step(&mut driver, "Turn the clamp").expect("the step typed");
@@ -85,14 +85,13 @@ fn a_manual_step_is_reopened_from_its_row_with_its_words_and_taken_out_by_its_cr
     driver.settle().expect("the program comes to rest");
     assert_eq!(plan(&driver), vec!["Turn both clamps"], "the step is made again or lost, not changed");
     assert!(driver.harness().held(|_| ()).is_none(), "the step changed, the tool still asks for another");
-    let cross = qymcad_harness::RowButton { words: "Turn both clamps", glyph: egui_phosphor::regular::X };
-    driver.press_row_button(cross).expect("the cross of the row");
-    assert!(plan(&driver).is_empty(), "the cross left the step");
-    // each back and again: the cross, then the words changed
+    crate::row_deleted(&mut driver, "Turn both clamps");
+    assert!(plan(&driver).is_empty(), "the menu left the step");
+    // each back and again: the delete, then the words changed
     for want in ["Turn both clamps", "Turn the clamp"] {
         driver.undo().expect("undo");
         driver.settle().expect("the program comes to rest");
-        assert_eq!(plan(&driver), vec![want], "undo of the cross, then of the change");
+        assert_eq!(plan(&driver), vec![want], "undo of the delete, then of the change");
     }
     driver.redo().expect("redo");
     driver.settle().expect("the program comes to rest");
@@ -167,8 +166,7 @@ fn a_manual_step_stands_in_the_setup_chosen_and_goes_with_it() {
     );
 
     let second = plan_row_words(&driver, key!("cam-plan-setup-row"), 2);
-    let cross = qymcad_harness::RowButton { words: &second, glyph: egui_phosphor::regular::X };
-    driver.press_row_button(cross).expect("the cross of the setup");
+    crate::row_deleted(&mut driver, &second);
     assert_eq!(plan(&driver), vec!["Blow out the chips"], "the setup does not go with its steps alone");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
@@ -192,8 +190,7 @@ fn a_manual_step_of_a_setup_removed_meanwhile_is_refused_in_words() {
     driver.type_field(&words, "Turn the clamp").expect("the words typed");
     qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
     let second = plan_row_words(&driver, key!("cam-plan-setup-row"), 2);
-    let cross = qymcad_harness::RowButton { words: &second, glyph: egui_phosphor::regular::X };
-    driver.press_row_button(cross).expect("the cross of the setup");
+    crate::row_deleted(&mut driver, &second);
     driver.settle().expect("the program comes to rest");
     assert!(driver.field_node(&words).is_ok(), "GUARD: the tool is still in hand");
     let raw = driver

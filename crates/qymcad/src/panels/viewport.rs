@@ -40,7 +40,9 @@ use crate::scene::{camera_of, marks_of, open_freedom, scene_now};
 use crate::start::Canvas;
 
 mod menu;
-use menu::{MenuAge, MenuStays, canvas_menu, look_of};
+use menu::{canvas_menu, look_of};
+
+use crate::panels::menu::{MenuAge, MenuStays};
 
 /// THE RENDERER OF THE VIEW, as the area draws through it.
 enum ViewCanvas {

@@ -99,11 +99,11 @@ fn cutter_of_the_contour(driver: &Driver) -> Option<f64> {
     Some(section.tool(entry.op.tool)?.diameter().mm)
 }
 
-/// A CONTOUR IS REOPENED FROM ITS ROW OF THE PLAN, CHANGED AS ONE STEP, AND TAKEN OUT BY ITS CROSS: the contour of the
+/// A CONTOUR IS REOPENED FROM ITS ROW OF THE PLAN, CHANGED AS ONE STEP, AND TAKEN OUT BY ITS MENU: the contour of the
 /// top made, its row "Contour 1" double-clicked - "Cut contour" in hand on it - the cutter typed 4 and Enter: the one
-/// contour has the cutter 4, one step more; the cross of its row takes it out, and undo brings it back.
+/// contour has the cutter 4, one step more; "Delete" of its row takes it out, and undo brings it back.
 #[test]
-fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_cross() {
+fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_menu() {
     let mut driver = crate::start("machining-contour-reopened");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     contour_on_the_top(&mut driver);
@@ -121,19 +121,17 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_c
     assert_eq!(contours(&cam_section(&driver)).len(), 1, "the contour reopened was made again, not changed");
     assert_eq!(cutter_of_the_contour(&driver), Some(4.0), "the cutter typed is not the contour's");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the change is not one step");
-    let at = driver.widgets(&row).into_iter().find_map(|node| node.bounds).expect("the row of the contour").center();
-    let cross = driver.button_on_row(at, egui_phosphor::regular::X).expect("the cross of the row");
-    driver.click(cross).expect("the cross clicked");
+    crate::row_deleted(&mut driver, &row);
     driver.settle().expect("the program comes to rest");
-    assert!(contours(&cam_section(&driver)).is_empty(), "the cross left the contour");
+    assert!(contours(&cam_section(&driver)).is_empty(), "the menu left the contour");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert_eq!(contours(&cam_section(&driver)).len(), 1, "undo did not bring the contour back");
     driver.quit();
 }
 
-/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, the button of its row "Contour 1"
-/// pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and the file chosen
+/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, "Write the program" of the menu of its
+/// row "Contour 1" pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and the file chosen
 /// answered: the file holds a program of G-code that changes the cutter in, starts the spindle and cuts, and it is
 /// said written.
 #[test]
@@ -164,8 +162,8 @@ fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
     driver.quit();
 }
 
-/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path is derived
-/// by a job once and stands in the view; ten frames more draw it and compute nothing.
+/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path and the
+/// time its row says are derived by a job once each, and the path stands in the view; ten frames more draw it and compute nothing.
 #[test]
 fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     let mut driver = crate::start("machining-contour-once");
@@ -176,7 +174,7 @@ fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let derived = |since| qymcad_math::work::done_here().since(since).of(qymcad_math::work::WorkKind::Derived);
-    assert_eq!(derived(made), 1, "the path at rest is not derived once after Enter");
+    assert_eq!(derived(made), 2, "the path at rest and its time are not derived once each after Enter");
     let rest = qymcad_math::work::done_here();
     driver.frames_seen(10, |_| {});
     assert_eq!(derived(rest), 0, "the path at rest is derived again over ten frames");

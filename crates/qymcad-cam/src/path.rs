@@ -12,7 +12,7 @@ use qymcad_toolpath::{DrawnRun, Entry, Heights, HeightsSpec, PocketJob, ProfileJ
 
 use crate::{
     CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, ContourSide, HeightAt, HeightFrom, ImportedPart,
-    OpHeights, OperationKind, PartCopyId, PocketRecord, SetupLaid,
+    OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -279,12 +279,17 @@ fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
     Ok(LaidPlane { map, refs: HeightRefs { stock_top: setup.stock_top(), chain: level } })
 }
 
-/// The chain of a copy laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
-fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal> {
+/// The plane of a chain laid in its setup: of the copy the part holds now ([`laid_in_setup`]).
+fn chain_laid(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal> {
     if chain.imports != part.imports {
         return Err(CamRefusal::ChainNotOfCopy);
     }
-    let laid = laid_in_setup(LayAsk { plane: chain.plane, setup, part })?;
+    laid_in_setup(LayAsk { plane: chain.plane, setup, part })
+}
+
+/// The chain of a copy laid in its setup: of the copy the part holds now ([`chain_laid`]).
+fn chain_in_setup(chain: &ChainTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidChain, CamRefusal> {
+    let laid = chain_laid(chain, setup, part)?;
     Ok(LaidChain { map: laid.map, chain: chain.contour()?.transformed(laid.map), refs: laid.refs })
 }
 
@@ -298,30 +303,67 @@ struct LaidChain {
     refs: HeightRefs,
 }
 
-/// What the heights of an operation are measured from, in the frame of the setup.
-#[derive(Clone, Copy, Debug)]
-struct HeightRefs {
+/// WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a
+/// level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeightRefs {
     /// The top of the stock.
     stock_top: f64,
     /// The plane of the chain.
     chain: f64,
 }
 
-/// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal> {
-    let at = |height: HeightAt| {
+impl HeightRefs {
+    /// The level `height` stands at.
+    #[must_use]
+    pub fn level(self, height: HeightAt) -> f64 {
         let base = match height.from {
-            HeightFrom::StockTop => refs.stock_top,
-            HeightFrom::Chain => refs.chain,
+            HeightFrom::StockTop => self.stock_top,
+            HeightFrom::Chain => self.chain,
             HeightFrom::Zero => 0.0,
         };
         base + height.offset.mm
-    };
+    }
+
+    /// How deep `height` stands under the top of the stock.
+    #[must_use]
+    pub fn depth(self, height: HeightAt) -> Length {
+        Length::mm(self.stock_top - self.level(height))
+    }
+
+    /// THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it
+    /// is in the part. One within [`tol::SAME_POINT`] of the chain is the chain's own.
+    #[must_use]
+    pub fn at_depth(self, depth: Length) -> HeightAt {
+        let over = self.stock_top - depth.mm - self.chain;
+        let offset = if over.abs() <= tol::SAME_POINT.mm { 0.0 } else { over };
+        HeightAt { from: HeightFrom::Chain, offset: Length::mm(offset) }
+    }
+}
+
+impl CamSection {
+    /// WHAT THE HEIGHTS OF A CUT along `chain` in the setup `setup` are measured from, as that setup stands now; the
+    /// chain of the copy its part holds now, as a path takes it.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`] for one gone from the section, the refusal of
+    /// [`CamSection::measured`], [`CamRefusal::ChainNotOfCopy`] for a chain of an earlier copy,
+    /// [`CamRefusal::ChainNotLevel`] for one not square to the axis of the setup.
+    pub fn height_refs(&self, setup: SetupId, chain: &ChainTaken) -> Result<HeightRefs, CamRefusal> {
+        let part = self.part(chain.part).ok_or(CamRefusal::NoSuchPart { part: chain.part })?;
+        let setup = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
+        chain_laid(chain, setup, part).map(|laid| laid.refs)
+    }
+}
+
+/// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal> {
     Heights::new(HeightsSpec {
-        clearance: at(heights.clearance),
-        retract: at(heights.retract),
-        top: at(heights.top),
-        bottom: at(heights.bottom),
+        clearance: refs.level(heights.clearance),
+        retract: refs.level(heights.retract),
+        top: refs.level(heights.top),
+        bottom: refs.level(heights.bottom),
     })
 }
 

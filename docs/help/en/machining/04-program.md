@@ -4,18 +4,18 @@ Each operation is written as a program of G-code into a file of its own, for the
 
 ## Writing an operation
 
-![The contour of the block made: its row Contour 1 in the Work plan with the file button and the cross, its path standing round the top of the block.](img/machining-program.png)
+![The contour of the block made: its row Contour 1 in the Work plan with its cutter and its time, its path standing round the top of the block.](img/machining-program.png)
 
 1. Make the operation (**Cut contour**): it stands in the **Work plan** as **Contour 1**, **Contour 2**, in the order
    they are cut.
-2. Press the file button of its row. The file chooser opens in the folder of the last file written, offering the name
+2. Right-click its row and choose **Write the program**. The file chooser opens in the folder of the last file written, offering the name
    `01_Contour 1` with the extension of the controller.
 3. Choose where to write it.
 
 ## Writing a whole setup
 
-1. Press **Write programs** on the bar: the active setup is written. Or press the file button of the row of the setup
-   you want (**Setup 1**) in the **Work plan**.
+1. Press **Write programs** on the bar: the active setup is written. Or right-click the row of the setup you want
+   (**Setup 1**) in the **Work plan** and choose **Write the program**. Suppressed operations are not written.
 2. Choose a folder. The program of every operation of the setup is written into it, a file each, numbered in the order
    they are cut: `01_Contour 1`, `02_Pocket 2`.
 3. When files of these names are in the folder already, the program asks once for all of them: **Yes** (Enter)
@@ -24,9 +24,9 @@ Each operation is written as a program of G-code into a file of its own, for the
 ## When the part changed in the CAD
 
 The rows of an operation and of its setup are marked when the part changed in the CAD after it was brought in: rest the
-pointer on the mark to read why. Bring the part in again by the button of its row, open the operation by a double click,
+pointer on the mark to read why. Right-click the row of the part and bring it in again, open the operation by a double click,
 press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it was,
-press the file button of the row and choose **Write the program of the copy as it was brought in**; the button
+choose **Write the program of the copy as it was brought in** in the menu of the row; the button
 **Write programs** does not write by an old copy and says so.
 
 ## What the program holds
@@ -43,7 +43,7 @@ rises to the clearance height, then goes across to the cut.
 ## When it did not work
 
 - **"The controller of the setup is not known to this program".** The setup names a controller this program does not
-  have. Remove the setup from its row and make it again: a new setup is written for a controller the program knows.
+  have. Delete the setup and make it again: a new setup is written for a controller the program knows.
 - **The words of a refused path, also read off the mark of the row.** The path of the operation could not be computed:
   open the operation from its row and mend what the message at the tool says.
 - **"No program of the setup is written".** One operation of the setup is refused; the message names it and says why.

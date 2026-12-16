@@ -19,9 +19,7 @@ fn stock(driver: &mut Driver) -> f64 {
 
 /// The time the field holds, seconds.
 fn time(driver: &Driver) -> f64 {
-    let field = FieldKey::of(code!("time"));
-    let held = driver.harness().held(|tool| tool.state.entry(&field).and_then(crate::entry_number));
-    held.flatten().expect("the time of the tool in hand")
+    crate::number_in_hand(driver, code!("time")).expect("the time of the tool in hand")
 }
 
 /// A button of the player pressed and the program come to rest.

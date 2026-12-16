@@ -162,11 +162,11 @@ fn with_nothing_selected_bringing_in_waits_and_a_click_on_the_body_brings_it_in(
     driver.quit();
 }
 
-/// The button `glyph` on the row of the one part of the plan pressed.
-pub(crate) fn press_part_button(driver: &mut Driver, glyph: &str) {
+/// The entry `entry` of the menu of the row of the one part of the plan pressed.
+pub(crate) fn press_part_entry(driver: &mut Driver, entry: qymcad_phrase::Key) {
     let part = brought_in(driver).first().copied().expect("a part in the plan");
     let words = shown_name(driver, part);
-    driver.press_row_button(qymcad_harness::RowButton { words: &words, glyph }).expect("the button of the part");
+    crate::of_the_row(driver, &words, entry);
 }
 
 /// The block selected and brought into the Machining, chosen on the path bar.
@@ -183,18 +183,18 @@ fn block_brought_in(name: &str) -> Driver {
 }
 
 #[test]
-fn a_row_of_the_plan_brings_an_unchanged_part_in_again_never_and_its_cross_takes_it_out() {
+fn a_row_of_the_plan_brings_an_unchanged_part_in_again_never_and_its_menu_takes_it_out() {
     let mut driver = block_brought_in("machining-row");
     let said = driver.harness().told_count();
-    press_part_button(&mut driver, egui_phosphor::regular::SWAP);
+    press_part_entry(&mut driver, key!("cam-reimport-hint"));
     driver.settle().expect("the program comes to rest");
     let unchanged = driver.say(key!("cam-part-unchanged"));
     assert!(driver.harness().words_since(said).contains(&unchanged), "the part as it came in is said unchanged");
     assert_eq!(held(&driver).copies, 1, "nothing was brought in again");
-    press_part_button(&mut driver, egui_phosphor::regular::X);
+    press_part_entry(&mut driver, key!("props-delete"));
     driver.settle().expect("the program comes to rest");
     let gone = held(&driver);
-    assert_eq!(gone.parts, 0, "the cross took the part out");
+    assert_eq!(gone.parts, 0, "the menu took the part out");
     assert_eq!(gone.copies, 0, "and its copy");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");

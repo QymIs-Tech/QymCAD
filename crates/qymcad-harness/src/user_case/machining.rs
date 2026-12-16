@@ -20,7 +20,7 @@ use crate::fixture::machining::{
     RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_setup, laid_volume,
     machining_on, machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
 };
-use crate::person::RowButton;
+use crate::person::RowEntry;
 
 /// THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought
 /// in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it,
@@ -56,6 +56,10 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the pocket reopened and put in the setup of the housing, chosen on its bar", kept);
     let carried = carry_the_pocket_first(driver);
     watch.step(driver, "the row of the pocket dragged above the contour: the pocket cut first, one step", carried);
+    let named = name_the_pocket(driver);
+    watch.step(driver, "the pocket named over its row of the plan, one step", named);
+    let unnamed = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 4));
+    watch.step(driver, "the name undone", unnamed.map(|_| StepKind::Undo));
     let listed = tool_listed(driver);
     watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
     let numbered = number_the_tool(driver);
@@ -278,19 +282,38 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
 }
 
-/// THE FIRST OF TWO SETUPS MADE ACTIVE BY A CLICK ON ITS ROW: a second setup of the copy under `side` made, which new
-/// work goes into, the row of the first clicked - new work goes into it - and both steps undone, one at a time.
+/// THE FIRST OF TWO SETUPS MADE ACTIVE BY THE MENU OF ITS ROW: a second setup of the copy under `side` made, which new
+/// work goes into, the entry "Make active" of the first - new work goes into it - and both steps undone, one at a time.
 fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim) {
     let second = run_on(driver, RunOn { aim: side, command: code!("setup"), ends: RunEnds::Applied })
         .and_then(|()| active_is(driver, 1));
     watch.step(driver, "a second setup made: new work goes into it", second.map(|()| StepKind::Edit));
     let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
-    let first = driver.press_words(&words).and_then(|()| driver.settle()).and_then(|()| active_is(driver, 0));
-    watch.step(driver, "the row of the first setup clicked: new work goes into it", first.map(|()| StepKind::Edit));
+    let entry = RowEntry { words: &words, entry: key!("cam-menu-activate") };
+    let first = driver.row_menu(entry).and_then(|()| active_is(driver, 0));
+    watch.step(
+        driver,
+        "the first setup made active by its menu: new work goes into it",
+        first.map(|()| StepKind::Edit),
+    );
     let back = driver.undo().and_then(|()| driver.settle()).and_then(|()| active_is(driver, 1));
-    watch.step(driver, "the click undone: the second setup takes new work again", back.map(|()| StepKind::Undo));
+    watch.step(driver, "that undone: the second setup takes new work again", back.map(|()| StepKind::Undo));
     let alone = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
     watch.step(driver, "the second setup undone", alone.map(|_| StepKind::Undo));
+}
+
+/// THE POCKET GIVEN A NAME: its row clicked, F2, the name typed in place of its words, Enter - the row shows it.
+fn name_the_pocket(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    const NAME: &str = "Floor";
+    let row = plan_row_words(driver, key!("cam-plan-pocket-row"), 1);
+    driver.press_words(&row)?;
+    driver.settle()?;
+    driver.key(egui::Key::F2)?;
+    driver.replace_text(NAME)?;
+    driver.enter()?;
+    driver.settle()?;
+    let shown = driver.widget(NAME).is_some();
+    if shown { Ok(StepKind::Edit) } else { Err(DriverError::NoSuchWords { words: NAME.to_owned() }) }
 }
 
 /// Whether the setup new work goes into is the one at `place` among the setups, from 0.
@@ -350,11 +373,11 @@ fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     if left > 0.0 && left < whole { Ok(StepKind::Look) } else { Err(DriverError::NothingCut { whole, left }) }
 }
 
-/// THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation, the
-/// first with the tool under the number typed and the feed typed.
+/// THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row pressed, a folder chosen - a file
+/// for every operation, the first with the tool under the number typed and the feed typed.
 fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
-    driver.press_row_button(RowButton { words: &words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN })?;
+    driver.row_menu(RowEntry { words: &words, entry: key!("cam-menu-write") })?;
     let folder = driver.home().file("programs of the housing");
     driver.answer_file(&folder)?;
     let files = std::fs::read_dir(&folder).map_or(0, Iterator::count);

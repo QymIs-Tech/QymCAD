@@ -97,6 +97,8 @@ impl Screen {
                 completion: Completion::Not,
                 icons: &Nothing,
                 pointed: None,
+                selected: &[],
+                renaming: None,
             };
             answered.extend(declared_panel(ui, &panel, &look, state));
         });

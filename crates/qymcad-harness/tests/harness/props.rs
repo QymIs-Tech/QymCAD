@@ -2,7 +2,7 @@
 //! every operation laid on it afterwards, in the tree and in its card; a sketch picked in the tree names on its card
 //! what is built on it.
 
-use qymcad_harness::{Button, Driver, Entry, Fixture, ToolUse, Typed};
+use qymcad_harness::{Driver, Entry, Fixture, ToolUse, Typed};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
@@ -60,16 +60,7 @@ fn the_card_of_a_body_shows_the_name_its_row_shows_and_what_built_it() {
         driver.tree_row_showing(words).unwrap_or_else(|error| panic!("the tree has the row {words:?}: {error:?}"))
     };
     let row = row_of(&driver, &body_words(&driver, 1));
-    let before = driver.harness().seen().nodes.clone();
-    driver.click_with(row.center(), Button::Secondary).expect("the menu of the row");
-    let rename = driver.say(key!("act-rename"));
-    let item = driver
-        .widgets(&rename)
-        .into_iter()
-        .filter(|node| !before.contains(node))
-        .find_map(|node| node.bounds)
-        .expect("the menu of a body's row holds Rename");
-    driver.click(item.center()).expect("Rename pressed");
+    driver.menu_item_over(row.center(), &driver.say(key!("act-rename"))).expect("Rename pressed");
     driver.replace_text("Housing").expect("typed");
     driver.enter().expect("Enter");
     let renamed = row_of(&driver, "Housing");

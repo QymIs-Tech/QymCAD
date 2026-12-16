@@ -1971,6 +1971,7 @@ The one refusal type of every operation of the program.
   - `pub fn structure(reason: StructureRefusal, record: AnyId) -> Refusal` - A refusal by the structure of the document, placed at `record`: the one way it is said.
   - `pub fn gone_whole() -> Refusal` - The refusal that what a request names is gone, placed at the request as a whole (a gesture no longer open, an embedded file, a sample): no record stands for it.
   - `pub fn gone(record: AnyId) -> Refusal` - The refusal that `record` is gone from the document, placed at it.
+  - `pub fn is_gone(&self) -> bool` - Whether the refusal says that what it names is gone from the document, rather than why it cannot be done now.
   - `pub fn of_name(&self) -> bool` - Whether the refusal is of the name given with a value (taken, or no name), not of the value: said with the caption of the name row, and framed on that row.
   - `pub fn hint(&self) -> Option<Phrase>` - What the refusal says under the pointer past its words: a taken name, why two values cannot share one, as the released name row said (`sk-driver-name-taken-hint`); none for any other refusal, whose words say all.
 - `pub enum RefusalCode` - Why a request was refused.

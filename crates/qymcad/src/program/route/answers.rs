@@ -24,6 +24,22 @@ impl Program {
         self.world.session.select(change, &rows);
     }
 
+    /// AN ITEM OF A LIST OF AN ADD-ON CLICKED: the pick of what it stands for for the tool in hand; with none in hand it
+    /// joins the selection as a row of the tree does - alone, with Shift the run from the row clicked before, with the
+    /// command key added or let go.
+    pub(super) fn select_item(&mut self, clicked: &qymcad_ui::ItemSelected) {
+        if self.hand.tools.held().is_some() {
+            let hit = qymcad_pick::Hit::Body { item: qymcad_doc::ItemRef::Laid(clicked.item) };
+            self.tool_event(qymcad_tool::ToolEvent::Pick(qymcad_tool::Pick::off_view(hit)));
+            return;
+        }
+        let held = self.hand.ctx.as_ref().map_or(egui::Modifiers::NONE, |ctx| ctx.input(|input| input.modifiers));
+        let op = qymcad_select::selection_op(qymcad_select::PlaceKind::Tree, qymcad_ui::selection_modifiers(held));
+        let pick = |item: qymcad_doc::LaidRef| qymcad_select::Picked::whole(qymcad_doc::ItemRef::Laid(item));
+        let rows = qymcad_tree::RowsInOrder::of_picks(clicked.shown.iter().copied().map(pick).collect());
+        self.world.session.select(SelectionChange::of(op, vec![pick(clicked.item)]), &rows);
+    }
+
     /// A step into or out of a component: the tool in hand is put down - it was taken for the component left, of this
     /// workbench or another - a refusal said. Reported behaviour: the mirror taken in an assembly stayed in hand once a
     /// subassembly was stepped into by a double click on its row.

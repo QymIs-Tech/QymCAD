@@ -20,7 +20,8 @@ use qymcad_view::{ArrowAt, Camera, ScreenVec};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, controller_of};
-use crate::path_view::path_seen;
+use crate::path_view::{aside, path_seen};
+use crate::picked::{PathLook, PlanPicked};
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
 /// layouts of the sketch 2 to 6, the glyphs of the joints 7.
@@ -68,13 +69,20 @@ impl SetupMarks {
             marks.extend(zero_marks(camera, laid, offset_said(entry.setup, at)));
         }
         // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
-        // plan. The operation the tool in hand changes is shown by its preview, as it will stand.
+        // plan, one left out is not cut. With a setup or an operation selected its paths stand bright and the others
+        // aside. The operation the tool in hand changes is shown by its preview, as it will stand.
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
-        for entry in section.operations().filter(|entry| Some(entry.id) != changed) {
-            if let Seen::Ready(found) = path_seen(entry.op, &section, view.facts) {
-                marks.extend(found.runs.iter().cloned());
+        let picked = PlanPicked::of(view.selection.items(), own);
+        let mut bright = Vec::new();
+        for entry in section.worked().filter(|entry| Some(entry.id) != changed) {
+            let Seen::Ready(found) = path_seen(entry.op, &section, view.facts) else { continue };
+            match picked.looks(entry) {
+                PathLook::Bright => bright.extend(found.runs.iter().cloned()),
+                PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
             }
         }
+        // over those set aside
+        marks.extend(bright);
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }
 }
@@ -82,7 +90,7 @@ impl SetupMarks {
 /// What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine
 /// shows it; by its number where the controller does not read or has no such offset. The file of the controller is
 /// read for it at every frame, once for each setup: 0.05 to 0.08 ms for one of the built-in ones.
-fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase {
+pub(crate) fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase {
     let word = controller_of(&setup.kit, at).ok().and_then(|controller| controller.offset_word(setup.offset));
     word.map_or_else(
         || Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(setup.offset.index()))),

@@ -44,6 +44,28 @@ pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {
     contour_on_setup(driver, RunEnds::Applied)
 }
 
+/// The block on two setups: two contours and a manual step in the first, the second contour left out of the work, and
+/// the menu of the first contour open over the plan.
+pub(super) fn plan_with_its_menu(driver: &mut Driver) -> Result<(), String> {
+    contour_on_setup(driver, RunEnds::Applied)?;
+    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    for command in [code!("contour"), code!("setup")] {
+        if command == code!("setup") {
+            qymcad_harness::manual_step(driver, "Turn the clamp").map_err(said)?;
+        }
+        qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends: RunEnds::Applied }).map_err(said)?;
+    }
+    let contour = |driver: &Driver, place| {
+        qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-contour-row"), place)
+    };
+    let second = contour(driver, 2);
+    let suppress = qymcad_harness::RowEntry { words: &second, entry: qymcad_phrase::key!("act-suppress") };
+    driver.row_menu(suppress).map_err(said)?;
+    let first = driver.place_of(&contour(driver, 1)).map_err(said)?;
+    driver.click_with(first, qymcad_harness::Button::Secondary).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// The block on its setup with two contours made, the manual step between them reopened by a double click on its row:
 /// its words in the field, its setup on the bar.
 pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {

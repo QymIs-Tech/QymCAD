@@ -468,7 +468,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
 - `impl Driver`
   - `pub fn take_by(&mut self, tool: &ToolId, door: EntryDoor) -> Result<DoorTaken, DriverError>` - TAKE A TOOL BY ONE DOOR: the button of its command, its key, its name typed in the search of the commands, or its command chosen from the menu of its workbench.
   - `pub fn take_from_view_menu(&mut self, tool: &ToolId, over: &qymcad_tool::Aim) -> Result<DoorTaken, DriverError>` - TAKE A TOOL FROM THE MENU OF THE VIEW: a right click at `over`, the first of the ordinary picks of its contract, and its command chosen from the menu that opens - a command placed over that kind of pick, or over a piece.
-  - `fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError>` - THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed.
+  - `pub fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError>` - THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed: one the window did not show before the click, so a button of the same words elsewhere is never pressed in its place.
   - `fn row_of_kind(&self, kinds: &[qymcad_tool::RowKind]) -> Option<qymcad_doc::AnyId>` - The first record of the document whose row in the tree is of one of `kinds` - the row a person right-clicks for the menu of rows of that kind - among every record ([`qymcad_doc::each_record`]).
   - `pub fn search_for(&mut self, name: &str) -> Result<(), DriverError>` - RUN A COMMAND BY ITS NAME typed in the search of the commands: the search opened by its key, the name typed, the row it lists pressed.
   - `pub fn command_named(&self, name: &str) -> Option<CommandId>` - The command of the registry a search reaches by its words.
@@ -974,11 +974,13 @@ A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands
 
 ## `qymcad_harness::person::rows`
 
-The buttons of the rows of the lists of the panels, pressed as a person presses them: found by the words the row
+The buttons and the menus of the rows of the lists of the panels, pressed as a person presses them: found by the
 
 - `pub struct RowButton` - A button of a row of a list: the words the row shows and the glyph of the button.
+- `pub struct RowEntry` - An entry of the menu of a row of a list: the words the row shows and the key of the words of the entry.
 - `impl Driver`
   - `pub fn button_on_row(&self, row: Pos2, glyph: &str) -> Option<Pos2>` - THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap of a row of a list of a panel, the one standing on that row's line and not on a neighbour's.
+  - `pub fn row_menu(&mut self, row: RowEntry<'_>) -> Result<(), DriverError>` - THE ENTRY OF THE MENU OF A ROW PRESSED: the menu opened by the right button on the row - of the widgets showing its words (the path bar, a card may show them too), the one whose menu has the entry - the program let come to rest after.
   - `pub fn press_row_button(&mut self, button: RowButton<'_>) -> Result<(), DriverError>` - THE BUTTON OF THE ROW SHOWING ITS WORDS PRESSED, the program let come to rest: of the widgets showing them (a title, the path bar, a card may show them too), the one with that button on its line.
 
 ## `qymcad_harness::person`
@@ -1111,13 +1113,14 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
-- `fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE FIRST OF TWO SETUPS MADE ACTIVE BY A CLICK ON ITS ROW: a second setup of the copy under `side` made, which new work goes into, the row of the first clicked - new work goes into it - and both steps undone, one at a time.
+- `fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE FIRST OF TWO SETUPS MADE ACTIVE BY THE MENU OF ITS ROW: a second setup of the copy under `side` made, which new work goes into, the entry "Make active" of the first - new work goes into it - and both steps undone, one at a time.
+- `fn name_the_pocket(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE POCKET GIVEN A NAME: its row clicked, F2, the name typed in place of its words, Enter - the row shows it.
 - `fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError>` - Whether the setup new work goes into is the one at `place` among the setups, from 0.
 - `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
 - `const BY_HAND: &str` - The words of the manual step of the chain.
 - `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.
 - `fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP PLAYED WITHOUT A MACHINE: "Simulate" taken, the stock whole, "To end" pressed - less of it is left - and Esc gives the copies back.
-- `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: the button of its row pressed, a folder chosen - a file for every operation, the first with the tool under the number typed and the feed typed.
+- `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row pressed, a folder chosen - a file for every operation, the first with the tool under the number typed and the feed typed.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 - `struct SectionHeld` - What the Machining's section holds after a step: its side files and its records.

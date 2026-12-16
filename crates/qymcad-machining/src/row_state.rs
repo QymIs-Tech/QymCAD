@@ -1,0 +1,195 @@
+//! WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether its path is ready, being computed,
+//! cut over an old copy of its part, refused or left out, and how long it takes. The one job owned here: that word read
+//! off the path the view shows ([`PathAt::seen`]) and off the marks the last rebuild left standing - for the plan, for
+//! the menu of a row and for the writing of a program alike; a setup says what the worst of its operations does.
+
+use std::any::Any;
+use std::sync::Arc;
+
+use qymcad_cam::{CamSection, OperationEntry, OperationId, RowUse, SetupId};
+use qymcad_math::Fnv128;
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
+use qymcad_phrase::{Arg, Key, Notice, Phrase, Said, key};
+use qymcad_tool::{BenchView, ItemState, RowCode, Watched, WorkState, WorkbenchId};
+use qymcad_toolpath::AxisFeeds;
+
+use crate::derived::{Seen, seen};
+use crate::named::{OperationSort, RowSort, SectionRecord, worked_named};
+use crate::path_view::{PathAt, PathFound};
+
+/// `notice` of an operation as its setup says it: named by the operation.
+pub(crate) fn said_in_setup(name: Phrase, notice: Notice) -> Notice {
+    Notice { tone: notice.tone, phrase: SaidOf { operation: name, why: notice.phrase }.phrase() }
+}
+
+/// Words and the operation they are of.
+struct SaidOf {
+    operation: Phrase,
+    why: Phrase,
+}
+
+impl SaidOf {
+    /// The words named by their operation.
+    fn phrase(self) -> Phrase {
+        Phrase::new(key!("cam-operation-said"))
+            .with("operation", Arg::Phrase(Box::new(self.operation)))
+            .with("why", Arg::Phrase(Box::new(self.why)))
+    }
+}
+
+/// What the words of a row are read off.
+#[derive(Clone)]
+pub(crate) struct RowsRead<'a> {
+    section: &'a CamSection,
+    facts: &'a dyn DerivedFacts,
+    standing: Vec<&'a Watched>,
+}
+
+/// What the row of an operation says.
+#[derive(Clone, Debug)]
+pub(crate) struct RowSeen {
+    /// Its state, and what it says under the pointer.
+    pub(crate) state: ItemState,
+    /// How long it is cut, seconds; `None` while its path is not there.
+    pub(crate) seconds: Option<f64>,
+}
+
+impl<'a> RowsRead<'a> {
+    /// The rows of `section` of the workbench `bench`, as `view` stands.
+    pub(crate) fn of(view: &BenchView<'a>, bench: &WorkbenchId, section: &'a CamSection) -> RowsRead<'a> {
+        let standing = view.standing.iter().filter(|owned| owned.bench == *bench).map(|owned| &owned.item).collect();
+        RowsRead { section, facts: view.facts, standing }
+    }
+
+    /// The words the last rebuild left standing on the row `about`.
+    pub(crate) fn standing(&self, about: &RowCode) -> Option<Notice> {
+        self.standing.iter().find(|watched| watched.about == *about).and_then(|watched| watched.notice.clone())
+    }
+
+    /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids `rates`: left out, its path
+    /// refused, being computed, cut over curves or a part changed in the CAD since, or ready.
+    pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, rates: Option<AxisFeeds>) -> RowSeen {
+        let says = |state, said| RowSeen { state: ItemState { state, said }, seconds: None };
+        if used == RowUse::Suppressed {
+            return says(WorkState::Suppressed, Phrase::new(key!("cam-state-suppressed")));
+        }
+        let at = match PathAt::of(entry.op, self.section) {
+            Ok(at) => at,
+            Err(refusal) => return says(WorkState::Refused, refusal.phrase()),
+        };
+        match at.seen(self.facts) {
+            Seen::Refused(why) => says(WorkState::Refused, why),
+            Seen::Waiting => says(WorkState::Computing, Phrase::new(key!("cam-state-computing"))),
+            Seen::Ready(found) => {
+                let seconds = rates.and_then(|rates| match time_seen(&at, &found, rates, self.facts) {
+                    Seen::Ready(seconds) => Some(seconds),
+                    Seen::Waiting | Seen::Refused(_) => None,
+                });
+                let state = match self.old_copy(entry) {
+                    Some(old) => ItemState { state: WorkState::Outdated, said: old.phrase },
+                    None => ItemState { state: WorkState::Ready, said: Phrase::new(key!("cam-state-ready")) },
+                };
+                RowSeen { state, seconds }
+            }
+        }
+    }
+
+    /// What the first operation worked in `setup` that cuts an old copy says, named by it.
+    pub(crate) fn old_copy_in(&self, setup: SetupId) -> Option<Notice> {
+        worked_named(self.section, setup).find_map(|named| Some(said_in_setup(named.name, self.old_copy(named.entry)?)))
+    }
+
+    /// What tells that `entry` cuts an old copy: its curves or a part it cuts changed in the CAD since it was brought
+    /// in.
+    pub(crate) fn old_copy(&self, entry: OperationEntry<'_>) -> Option<Notice> {
+        let row = OperationId::row(RowSort::Operation(OperationSort::of(&entry.op.kind)));
+        let own = RowCode::numbered(row, entry.id.raw());
+        let parts = entry.op.parts().into_iter().filter_map(crate::plan::part_row);
+        own.into_iter().chain(parts).find_map(|about| self.standing(&about))
+    }
+}
+
+/// What the row of an operation says, with the name it goes by.
+pub(crate) struct SeenNamed {
+    /// Its name.
+    pub(crate) name: Phrase,
+    /// What its row says.
+    pub(crate) seen: RowSeen,
+}
+
+/// How much a state says over another, the worst the most: what a setup says of its operations. One left out says
+/// nothing over any other.
+fn rank(state: WorkState) -> u8 {
+    match state {
+        WorkState::Suppressed => 0,
+        WorkState::Ready => 1,
+        WorkState::Computing => 2,
+        WorkState::Outdated => 3,
+        WorkState::Refused => 4,
+    }
+}
+
+/// WHAT A SETUP SAYS of its operations `rows`: the first of the worst of them, named by it where something is wrong;
+/// `None` for a setup of none.
+pub(crate) fn worst_of(rows: &[SeenNamed]) -> Option<ItemState> {
+    let most = rows.iter().map(|row| rank(row.seen.state.state)).max()?;
+    let worst = rows.iter().find(|row| rank(row.seen.state.state) == most)?;
+    let ItemState { state, said } = worst.seen.state.clone();
+    let said = match state {
+        WorkState::Refused | WorkState::Outdated => SaidOf { operation: worst.name.clone(), why: said }.phrase(),
+        WorkState::Ready | WorkState::Computing => said,
+        WorkState::Suppressed => Phrase::new(key!("cam-nothing-worked")),
+    };
+    Some(ItemState { state, said })
+}
+
+/// How long the operations of a setup are cut together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum SetupTime {
+    /// Every one worked is in it.
+    Whole(f64),
+    /// One is not there yet, or refused: the setup takes longer.
+    From(f64),
+}
+
+/// THE TIME OF A SETUP of the operations `rows`: those worked, together; `None` while none of them is timed.
+pub(crate) fn time_of(rows: &[SeenNamed]) -> Option<SetupTime> {
+    let worked = || rows.iter().filter(|row| row.seen.state.state != WorkState::Suppressed);
+    let timed: Vec<f64> = worked().filter_map(|row| row.seen.seconds).collect();
+    let all: f64 = timed.iter().sum();
+    match timed.len() {
+        0 => None,
+        count if count == worked().count() => Some(SetupTime::Whole(all)),
+        _ => Some(SetupTime::From(all)),
+    }
+}
+
+/// What tells the time of an operation apart from another value derived of it.
+const TIME_TAG: &str = "machining-time";
+/// The words of a time that ended with nothing.
+const TIME_UNFINISHED: Key = key!("cam-path-unfinished");
+
+/// THE TIME OF THE PATH `found` of the operation `at`, seconds, its rapids at `rates`: worked out once, as every move of
+/// a long path is walked for it, and apart from the path, which another machine does not change.
+fn time_seen(at: &PathAt<'_>, found: &Arc<PathFound>, rates: AxisFeeds, facts: &dyn DerivedFacts) -> Seen<f64> {
+    let mut hash = Fnv128::new();
+    hash.bytes(TIME_TAG.as_bytes());
+    hash.bytes(&at.key().to_le_bytes());
+    for rate in [rates.xy, rates.z] {
+        hash.bytes(&rate.mm_per_min().to_le_bytes());
+    }
+    let make = || -> Arc<dyn Derive> { Arc::new(TimeTold { found: Arc::clone(found), rates }) };
+    seen(facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, TIME_UNFINISHED)
+}
+
+/// The time of a path, told off the window's thread.
+struct TimeTold {
+    found: Arc<PathFound>,
+    rates: AxisFeeds,
+}
+
+impl Derive for TimeTold {
+    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        Ok(Arc::new(self.found.path.clocked(self.rates).total()))
+    }
+}

@@ -429,6 +429,12 @@ impl RowsInOrder {
     pub fn of(rows: &[TreeRow]) -> RowsInOrder {
         RowsInOrder(rows.iter().map(|row| row.picked).collect())
     }
+
+    /// The order of the items of a list that each pick a thing, `picks` top to bottom.
+    #[must_use]
+    pub fn of_picks(picks: Vec<Picked>) -> RowsInOrder {
+        RowsInOrder(picks)
+    }
 }
 
 impl RowOrder for RowsInOrder {

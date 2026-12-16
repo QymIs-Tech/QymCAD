@@ -34,11 +34,13 @@ mod frame;
 mod icon;
 mod icon_page;
 mod icon_tools;
+mod list_rows;
 mod look;
 mod markdown;
 mod names;
 mod number;
 mod rebuild_sign;
+mod rename_row;
 mod scheme_page;
 mod settings;
 mod spinner;
@@ -49,8 +51,8 @@ mod voice;
 pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, RowCarry, zone_at};
 pub use choice::{ChoiceList, Labelled, choice, choices_of};
 pub use declared::{
-    DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, StoredField, TypedName, declared_card, declared_panel,
-    glyph_of, stored_field, stored_name, stored_number,
+    DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace,
+    StoredField, TypedName, declared_card, declared_panel, stored_field, stored_name, stored_number,
 };
 pub use edge::{Pressed, pos_of, press_of, pressed_chord, rect_of, screen_of, screen_rect_of, selection_modifiers};
 pub use field::{
@@ -68,7 +70,8 @@ pub use icon::{
 };
 pub use icon_page::{IconPageAsk, IconPageState, IconPageView, IconTab, icon_page};
 pub use icon_tools::{FolderAsk, FolderNote, FolderTool, PackageAsk, PackagerForm};
-pub use look::{INTERFACE_ROLES, Look, colour, look_of, tone_colour_in, visuals_of};
+pub use list_rows::glyph_of;
+pub use look::{INTERFACE_ROLES, Look, colour, left_out, look_of, tone_colour_in, visuals_of, work_look};
 pub use markdown::{MarkdownView, Pictures, markdown};
 pub use names::{Listed, NamedRow, names_matching, names_under};
 pub use number::{NumberEvent, NumberView, Step, number_field};
@@ -76,6 +79,7 @@ pub use rebuild_sign::{
     REBUILD_SIGN, RebuildRunning, RebuildSign, SAVE_WAIT, SIGN_AFTER, SIGN_HOLDS, SignLook, SignMoment, SignTimes,
     rebuild_sign, rebuild_sign_now, rebuild_sign_shown, save_wait_now, sign_since,
 };
+pub use rename_row::{RenameLook, RenameNews, RowRename};
 pub use scheme_page::{Editing, RoleColour, SchemeEdit, SchemePageState, SchemePageView, scheme_page};
 pub use settings::{
     Card, CardSamples, SettingsAsk, SettingsHost, SettingsView, SettingsWindowState, Spread, settings_window,

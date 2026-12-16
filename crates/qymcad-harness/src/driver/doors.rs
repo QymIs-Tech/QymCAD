@@ -128,11 +128,19 @@ impl Driver {
         Ok(DoorTaken::Taken)
     }
 
-    /// THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed.
-    fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError> {
+    /// THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed: one the window did not show
+    /// before the click, so a button of the same words elsewhere is never pressed in its place.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when the menu holds no such item.
+    pub fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError> {
+        let before: Vec<_> = self.widgets(words).into_iter().map(|node| node.bounds).collect();
         self.click_with(at, crate::Button::Secondary)?;
         self.settle()?;
-        self.press_words(words)
+        let shown = self.widgets(words).into_iter().map(|node| node.bounds);
+        let item = shown.filter(|bounds| !before.contains(bounds)).flatten().last();
+        let item = item.ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })?;
+        self.click(item.center())
     }
 
     /// The first record of the document whose row in the tree is of one of `kinds` - the row a person right-clicks

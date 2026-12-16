@@ -7,8 +7,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use qymcad_cam::{CamSection, OperationId, SetupFor, SetupId, SetupSide, SimEventKind, SimStep, Simulation};
-use qymcad_doc::{Refusal, ValueInput};
+use qymcad_cam::{CamSection, OperationId, PlanRow, SetupFor, SetupId, SimEventKind, SimStep, Simulation};
+use qymcad_doc::{ItemRef, LaidRef, Refusal, ValueInput};
 use qymcad_ops::DerivedFacts;
 use qymcad_phrase::{Arg, Key, Measure, Notice, Phrase, Precision, Said, Tone, key};
 use qymcad_post::AxisRates;
@@ -20,24 +20,25 @@ use qymcad_tool::{
     After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
     Condition, ContextCase, ContextKind, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault,
     FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer,
-    ItemGlyph, Lit, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick,
-    PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, SwitchCase, SwitchIs,
-    SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart, ToolState,
-    Track, TrackMark, WorkbenchId, usual,
+    ItemGlyph, Lit, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome,
+    Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, SwitchCase,
+    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart,
+    ToolState, Track, TrackMark, WorkbenchId, usual,
 };
-use qymcad_toolpath::{AxisFeeds, Feed};
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, machine_of};
+use crate::kit::{KitAt, RAPID_UNKNOWN, machine_of, rapid_rates};
 use crate::laid::{copy_of, table_under};
 use crate::named::operations_named;
 use crate::op_setup::SetupChoice;
-use crate::row_said::said_in_setup;
+use crate::picked::{OnePicked, PlanPicked};
+use crate::row_state::said_in_setup;
 use crate::section::told;
 use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
+use crate::stage::nothing_worked;
 use crate::tool_parts::field_range;
 
 /// The code of the tool and of its command.
@@ -51,8 +52,6 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 };
 /// The longest time the field takes, seconds: eleven days of work.
 const LONGEST: f64 = 1.0e6;
-/// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
-const RAPID_UNKNOWN: f64 = 5000.0;
 
 /// A speed of playing.
 struct Speed {
@@ -166,7 +165,7 @@ fn event_said(kind: SimEventKind) -> Notice {
 }
 
 /// The time `seconds` as the words say it.
-fn clock(seconds: f64) -> Arg {
+pub(crate) fn clock(seconds: f64) -> Arg {
     Arg::Clock(Duration::try_from_secs_f64(seconds).unwrap_or_default())
 }
 
@@ -179,6 +178,24 @@ pub(crate) struct SimulateTool {
     speed: ModeKey,
     stops: SwitchKey,
     playing: FactKey,
+}
+
+/// What the tool opens on.
+struct OpenedOn {
+    /// The setup played; the active one where none.
+    setup: Option<SetupId>,
+    /// The operation its time stands at the start of.
+    from: Option<OperationId>,
+}
+
+/// What an add-on lays that `item` is, when it is laid by one.
+fn laid_of(item: ItemRef) -> Option<LaidRef> {
+    if let ItemRef::Laid(laid) = item { Some(laid) } else { None }
+}
+
+/// The operation `state` waits to stand at the start of, its run not ready yet.
+fn waits_for(state: &ToolState) -> Option<OperationId> {
+    <[u8; 8]>::try_from(state.memo.bytes()).ok().map(|raw| OperationId::of_raw(u64::from_le_bytes(raw)))
 }
 
 /// What the tool shows as it stands.
@@ -327,26 +344,19 @@ impl SimulateTool {
     fn showing(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Showing, Refusal> {
         let section = self.with_setups(read)?;
         let setup = self.setup.standing(state, &section)?;
-        if section.operations_of(setup).next().is_none() {
-            return Err(told(&SimulateSaid::NoOperations));
+        if section.worked_in(setup).next().is_none() {
+            return Err(nothing_worked(&section, setup).unwrap_or_else(|| told(&SimulateSaid::NoOperations)));
         }
         let sides = read.doc.section(self.section.code());
         let made = section.setup(setup);
         // a setup whose controller is gone still plays: only what writes its program is lost
         let machine = made.and_then(|made| machine_of(&made.kit, KitAt { setup, sides, shelves: read.shelves }));
-        let rapids = machine.as_ref().map_or(AxisRates::Unknown, qymcad_post::Machine::rapid);
-        let rates = match rapids {
-            AxisRates::Known(rates) => rates,
-            AxisRates::Unknown => {
-                let rate = Feed::new(RAPID_UNKNOWN).map_err(|refusal| told(&refusal))?;
-                AxisFeeds { xy: rate, z: rate }
-            }
-        };
-        let table = made.filter(|made| made.side == SetupSide::Top).map(|_| table_under(machine.as_ref()));
+        let rapids = rapid_rates(machine.as_ref())?;
+        let table = made.and_then(|made| table_under(made.side, machine.as_ref()));
         let facts: &dyn DerivedFacts = read.facts;
-        let run =
-            run_seen(RunAsked { setup, held: &section, sides, rates }, facts).map_err(|refusal| told(&refusal))?;
-        Ok(Showing { section, setup, table, rapids, run })
+        let run = run_seen(RunAsked { setup, held: &section, sides, rates: rapids.rates }, facts)
+            .map_err(|refusal| told(&refusal))?;
+        Ok(Showing { section, setup, table, rapids: rapids.told, run })
     }
 
     /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
@@ -355,12 +365,38 @@ impl SimulateTool {
         usual::field_number(state, &self.time, at.read).map_or(0.0, |time| time.clamp(0.0, at.run.total()))
     }
 
-    /// `state` at `time`.
+    /// `state` at `time`, whatever it waited to stand at.
     fn at(&self, state: &ToolState, time: f64) -> ToolState {
-        let mut next = state.clone();
+        let mut next = ToolState { memo: Memo::empty(), ..state.clone() };
         let entry = FieldEntry::of_input_shown(&ValueInput::Literal(time), FieldOrigin::Dragged, Some(Quantity::Time));
         next.fields.insert(self.time.clone(), entry);
         next
+    }
+
+    /// The setup the tool opens on by what of the plan is selected - that of the row, the setup itself, that of the
+    /// part - and the operation it stands at the start of; nothing for nothing selected and for several things.
+    fn opened_on(&self, section: &CamSection, start: &ToolStart) -> OpenedOn {
+        // an element of a copy clicked in the view names its part, which is no row of the plan selected
+        let clicked = || {
+            let items = start.left.iter().map(|picked| picked.item);
+            items.filter_map(laid_of).find_map(|laid| copy_of(laid, &self.section)).map(OnePicked::Part)
+        };
+        match PlanPicked::of(&start.left, &self.section).one().or_else(clicked) {
+            Some(OnePicked::Setup(setup)) => OpenedOn { setup: Some(setup), from: None },
+            Some(OnePicked::Row(row)) => {
+                OpenedOn { setup: section.row(row.id).map(PlanRow::setup), from: crate::menu::is_cut(row) }
+            }
+            // of several setups of the part, none of them active, the first: the active one does not hold it
+            Some(OnePicked::Part(part)) => {
+                let setup = match section.setup_for(&[part]) {
+                    SetupFor::One(setup) => Some(setup),
+                    SetupFor::Several => section.setups_of(part).next(),
+                    SetupFor::NoSetup | SetupFor::NotTogether => None,
+                };
+                OpenedOn { setup, from: None }
+            }
+            None => OpenedOn { setup: None, from: None },
+        }
     }
 
     /// Whether the run plays.
@@ -425,6 +461,7 @@ impl SimulateTool {
         Derived {
             says,
             bar_says,
+            inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
             lays: Some(ToolLaid { bodies: laid.bodies, plate }),
             track: Some(Track {
                 field: self.time.clone(),
@@ -433,9 +470,10 @@ impl SimulateTool {
                 hint: Phrase::new(key!("cam-sim-track-hint")),
                 marks: marks.collect(),
             }),
-            animates: match self.plays(state) {
-                Found::Holds => Animates::EveryFrame,
-                Found::Not => Animates::Still,
+            animates: if self.plays(state) == Found::Holds || waits_for(state).is_some() {
+                Animates::EveryFrame
+            } else {
+                Animates::Still
             },
             ..Derived::default()
         }
@@ -455,25 +493,18 @@ impl Tool for SimulateTool {
         &self.spec
     }
 
-    /// Opens on the active setup, or on that of the part selected; with no setup made the tool is not taken, and
-    /// says what to do first.
+    /// Opens on the active setup, or on that of what is selected in the plan, at the start of the operation selected;
+    /// with no setup made the tool is not taken, and says what to do first.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let section = self.with_setups(read)?;
         let state = usual::start_from_selection(&self.spec, start);
-        let part = start.left.iter().find_map(|picked| match picked.item {
-            qymcad_doc::ItemRef::Laid(laid) => copy_of(laid, &self.section),
-            qymcad_doc::ItemRef::Record(_) | qymcad_doc::ItemRef::Body(_) => None,
-        });
-        // of several setups of the part, none of them active, the first: the active one does not hold it
-        let of_part = part.and_then(|part| match section.setup_for(&[part]) {
-            SetupFor::One(setup) => Some(setup),
-            SetupFor::Several => section.setups_of(part).next(),
-            SetupFor::NoSetup | SetupFor::NotTogether => None,
-        });
-        Ok(match of_part {
+        let OpenedOn { setup, from } = self.opened_on(&section, start);
+        let mut state = match setup {
             Some(setup) => self.setup.put(state, setup),
             None => state,
-        })
+        };
+        state.memo = from.map_or_else(Memo::empty, |operation| Memo::of(operation.raw().to_le_bytes().to_vec()));
+        Ok(state)
     }
 
     /// The tool picks nothing: a click in the view is not its own.
@@ -507,14 +538,23 @@ impl Tool for SimulateTool {
         }))
     }
 
-    /// A frame of the view plays the run on.
+    /// A frame of the view plays the run on; the first one with the run ready stands it at the start of the operation
+    /// the tool was opened on, and where it stood when that one is not in the run.
     fn pointer(&self, state: &ToolState, at: &Pick, read: &ToolRead<'_>) -> Follow {
         let Gesture::Frame { since } = at.gesture else { return Follow::Nothing };
-        if self.plays(state) == Found::Not {
+        let waits = waits_for(state);
+        if self.plays(state) == Found::Not && waits.is_none() {
             return Follow::Nothing;
         }
         let Some(shown) = self.ready(state, read) else { return Follow::Nothing };
-        let state = self.played(state, At { run: shown.run(), read }, since);
+        let at = At { run: shown.run(), read };
+        let state = match waits {
+            Some(operation) => {
+                let starts = at.run.runs().iter().find(|run| run.operation == operation).map(|run| run.start);
+                self.at(state, starts.unwrap_or_else(|| self.time(state, at)))
+            }
+            None => self.played(state, at, since),
+        };
         Follow::Moves(Box::new(Moved { state, ghost: OverlayList::default() }))
     }
 
@@ -525,9 +565,12 @@ impl Tool for SimulateTool {
         let derived = match self.showing(state, read) {
             Ok(showing) => match &showing.run {
                 Seen::Ready(shown) => self.shown(state, ShownAt { showing: &showing, shown, read }),
-                Seen::Waiting => {
-                    Derived { bar_says: vec![Phrase::new(key!("cam-sim-computing"))], ..Derived::default() }
-                }
+                Seen::Waiting => Derived {
+                    bar_says: vec![Phrase::new(key!("cam-sim-computing"))],
+                    // told of every frame while it waits to stand at an operation
+                    animates: if waits_for(state).is_some() { Animates::EveryFrame } else { Animates::Still },
+                    ..Derived::default()
+                },
                 Seen::Refused(phrase) => refused(Notice { tone: Tone::Refusal, phrase: phrase.clone() }),
             },
             Err(refusal) => refused(Notice::of(&refusal)),
@@ -560,8 +603,9 @@ impl Tool for SimulateTool {
 impl FrameHooks for SimulateTool {
     /// A time given by the person, typed or taken on the track, stands the run there.
     fn typed(&self, state: &ToolState, field: &FieldKey) -> Option<ToolState> {
-        (*field == self.time && self.plays(state) == Found::Holds).then(|| {
-            let mut next = state.clone();
+        let moves = self.plays(state) == Found::Holds || waits_for(state).is_some();
+        (*field == self.time && moves).then(|| {
+            let mut next = ToolState { memo: Memo::empty(), ..state.clone() };
             next.set_fact(&self.playing, Found::Not);
             next
         })

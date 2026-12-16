@@ -9,11 +9,14 @@
 //! the tool of each sort, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::cuts`].
 
-use qymcad_cam::{ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind};
+use qymcad_cam::{
+    CamOperation, CamRefusal, ChainTaken, ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind,
+    PartEntry,
+};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
-use qymcad_math::{Length, Point3, Unit3};
+use qymcad_math::{Length, Point3, Unit3, tol};
 use qymcad_notice::Notice;
-use qymcad_phrase::{Key, key};
+use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
@@ -29,6 +32,7 @@ use qymcad_tool::{
 };
 use qymcad_value::Quantity;
 
+use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{CHAIN, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, operation_asked};
 use crate::kept::OwnSection;
@@ -38,7 +42,7 @@ use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
-use crate::section::CamStep;
+use crate::section::{CamStep, told};
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
 };
@@ -112,7 +116,69 @@ pub(crate) struct CutTool {
     bar: OpBar,
 }
 
+/// The bottom at the chain itself: the depth a cut is offered.
+const AT_CHAIN: HeightAt = HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
+
+/// A cut that goes into the part.
+struct PastPart {
+    /// How far it goes into it.
+    into: Length,
+    /// The depth that stops at the part under the cutter.
+    to_face: Length,
+}
+
+impl PastPart {
+    /// WHAT IS SAID OF IT: how far it goes into the part and the depth that stops at it; where the part stands at the
+    /// top of the stock, with nothing over it to take away, what to cut instead. Reported behaviour: a pocket on the
+    /// whole top face of a part was cut far below it, the part went away layer by layer, and the first word of it came
+    /// from the simulation, the part not seen there.
+    fn notice(&self) -> Notice {
+        let phrase = if self.to_face.mm > tol::WELD.mm {
+            Phrase::new(key!("cam-cut-into-part")).with("depth", Arg::length(self.to_face.mm))
+        } else {
+            Phrase::new(key!("cam-cut-into-bare-part"))
+        };
+        Notice { tone: Tone::Warning, phrase: phrase.with("into", Arg::length(self.into.mm)) }
+    }
+}
+
 impl CutTool {
+    /// THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom. The
+    /// chain its bottom is kept against is the one it keeps; of a part brought in again since, the one its picks make
+    /// on the copy held now, and where they make none, the one it kept. `None` for a bottom at the chain, which follows
+    /// the chain as a fresh one does, and in a setup that does not measure.
+    ///
+    /// # Errors
+    ///
+    /// The part was brought in again and its copy is still being drawn: the depth is not known yet, and one taken
+    /// short of it would move the bottom of the cut.
+    fn depth_again(
+        &self,
+        op: &CamOperation,
+        state: &ToolState,
+        read: &ToolRead<'_>,
+    ) -> Result<Option<Length>, Refusal> {
+        let Some(cut) = op.kind.cut().filter(|cut| cut.heights.bottom != AT_CHAIN) else { return Ok(None) };
+        let section = self.section.held_in(read.doc)?;
+        let refs = match (section.height_refs(op.setup, cut.chain), section.part(cut.chain.part)) {
+            (Err(CamRefusal::ChainNotOfCopy), Some(part)) => {
+                let held = SectionHeld { section: &section, own: &self.section };
+                let entry = PartEntry { id: cut.chain.part, part };
+                if matches!(copy_drawn(entry, ChainRead::of_tool(read, held)), Err(ChainSaid::CopyDrawing)) {
+                    return Err(told(&ChainSaid::CopyDrawing));
+                }
+                if let Ok(Some(Drafted { asked, held })) = self.drafted(state, read) {
+                    asked.kind.cut().and_then(|again| held.height_refs(asked.setup, again.chain).ok())
+                } else {
+                    let kept = ChainTaken { imports: part.imports, ..cut.chain.clone() };
+                    section.height_refs(op.setup, &kept).ok()
+                }
+            }
+            (refs, _) => refs.ok(),
+        };
+        Ok(refs.map(|refs| refs.depth(cut.heights.bottom)))
+    }
+
     /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let drafted = match self.drafted(state, read) {
@@ -130,15 +196,15 @@ impl CutTool {
         if let Some(laid) = laid
             && let Some(placed) = placed
             && let Some(cut) = cut
+            && let Ok(refs) = held.height_refs(asked.setup, cut.chain)
         {
             let chain = cut.chain;
             let plane = chain.plane.moved(placed);
             let middle = chain.contour().ok().and_then(|contour| contour.centroid());
             let centre = middle.map_or(plane.origin, |at| placed.point(chain.plane.lift(at)));
-            let to_chain = laid.stock_top() - laid.in_setup(plane.origin).z;
             let diameter = op.tool.diameter().mm;
             derived.defaults = vec![
-                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(to_chain) },
+                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(refs.depth(AT_CHAIN).mm) },
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
             if self.sort == CutSort::Pocket {
@@ -146,7 +212,14 @@ impl CutTool {
                 derived.defaults.push(FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(stepover) });
             }
             // the arrow of the depth over the middle of the chain, down the Z of the setup
-            let bottom = laid.stock_top() + cut.heights.bottom.offset.mm;
+            let bottom = refs.level(cut.heights.bottom);
+            if let Some(over) = asked.part_at {
+                let face = HeightAt { from: HeightFrom::Chain, offset: over };
+                let into = refs.level(face) - bottom;
+                if into > tol::HELD.mm {
+                    derived.says.push(PastPart { into: Length::mm(into), to_face: refs.depth(face) }.notice());
+                }
+            }
             derived.handles = vec![HandlePlace {
                 handle: self.depth_arrow.clone(),
                 at: laid.frame.point(Point3 { z: bottom, ..laid.in_setup(centre) }),
@@ -432,26 +505,21 @@ impl Tool for CutTool {
         After::PutDown
     }
 
-    /// REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth (where one
-    /// was typed), cutter and step in their fields, the stepover of a pocket, the side of a contour switched; Enter
-    /// changes it as one step.
+    /// REOPENED ON A CUT, its row of the plan double-clicked: the edges of its chain in the slot, its depth as it stands
+    /// now ([`CutTool::depth_again`]), cutter and step in their fields, the stepover of a pocket, the side of a contour
+    /// switched; Enter changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
         let section = self.section.held_in(read.doc)?;
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;
-        let cut = op.kind.cut().ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         state.slots.insert(self.chain.clone(), SlotFill::of(self.picks_of(&op.kind)));
         let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
-        let HeightAt { from, offset } = cut.heights.bottom;
-        if from == HeightFrom::StockTop {
-            state.fields.insert(self.depth.clone(), kept(-offset.mm));
-        }
         let rates = match &op.kind {
             OperationKind::Contour(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
@@ -466,7 +534,11 @@ impl Tool for CutTool {
                 record.rates
             }
         };
-        Ok(self.bar.reopened(Rates::from(rates).reopened(state), op))
+        let mut state = self.bar.reopened(Rates::from(rates).reopened(state), op);
+        if let Some(depth) = self.depth_again(op, &state, read)? {
+            state.fields.insert(self.depth.clone(), kept(depth.mm));
+        }
+        Ok(state)
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -478,7 +550,7 @@ impl FrameHooks for CutTool {
     /// A click on nothing is refused in words, the tool staying in hand.
     fn missed(&self, _state: &ToolState) -> Option<Refusal> {
         let missed = words_of(self.sort).missed;
-        Some(Refusal::said(qymcad_phrase::Phrase::new(missed), qymcad_doc::RefusalPlace::Whole))
+        Some(Refusal::said(Phrase::new(missed), qymcad_doc::RefusalPlace::Whole))
     }
 }
 

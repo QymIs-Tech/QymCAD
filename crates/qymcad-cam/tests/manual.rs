@@ -147,14 +147,16 @@ proptest! {
         if let (Some(from), Some(to)) = (made.get(carried), made.get(onto)) {
             let ask = OperationMoveAsk { id: from.id, onto: to.id, place };
             let moved = apply(&section, &CamOp::Record(RecordOp::MoveOperation(ask)));
-            let crosses = matches!(moved, Err(CamRefusal::CarriedAcrossSetups { .. }));
-            prop_assert_eq!(crosses, from.row.setup != to.row.setup);
+            // an operation stays with its part, a step crosses
+            let strange = matches!(moved, Err(CamRefusal::PartNotInSetup { .. }));
+            prop_assert_eq!(strange, from.row.setup != to.row.setup && from.row.asked == Asked::Operation);
             if let Ok(applied) = moved {
                 section = applied.section;
+                prop_assert_eq!(section.row(from.id).map(PlanRow::setup), Some(setups[to.row.setup]));
             }
         }
         if let Some(step) = made.get(changed).filter(|made| made.row.asked == Asked::Step) {
-            let other = ManualStep { setup: setups[1 - step.row.setup], words: words("in the other") };
+            let other = ManualStep { setup: setups[1 - step.row.setup], words: words("changed") };
             let ask = ManualChangeAsk { id: step.id, step: other };
             section = apply(&section, &CamOp::Record(RecordOp::ChangeManual(ask))).expect("the step changed").section;
         }

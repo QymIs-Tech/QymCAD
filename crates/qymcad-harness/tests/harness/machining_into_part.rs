@@ -1,0 +1,314 @@
+//! A CUT GOING INTO THE PART IS SEEN BEFORE IT IS MADE: "Clear pocket" and "Cut contour", going deeper than the part
+//! stands under the cutter - the face picked, the floor of a pocket of the part under its rim, the shelf round a boss, a
+//! rail beside it, the rounding at its foot, a pin alone in the middle of a pocket - say how deep they go into it and the
+//! depth that stops at it, and with no stock over it what to cut instead; a cut to the face, one round the part and one
+//! down a hole drilled through say nothing. A part turned over is held from the side it is cut from. A simulation shows
+//! the edges of the part through the stock.
+
+use qymcad_harness::{Fixture, RunEnds, RunOn, words_of};
+use qymcad_math::Point3;
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_tool::kit::BLOCK;
+use qymcad_tool::{Aim, FieldKey, code};
+use qymcad_view::StandardView;
+
+use crate::machining::{cut_pixels, pixels_of};
+
+/// What a cut is asked of and how deep, and the face of the part it goes past.
+struct Case {
+    says: &'static str,
+    aim: Aim,
+    tool: qymcad_value::Code,
+    /// Cut inside the chain: the switch of a contour.
+    inside: qymcad_tool::Lit,
+    /// The diameter of the cutter, as typed.
+    wide: &'static str,
+    depth: f64,
+    /// What it goes past; `None` for a cut that goes into nothing.
+    past: Option<Past>,
+}
+
+/// What of the part a cut goes past.
+#[derive(Clone, Copy)]
+enum Past {
+    /// A level face this deep under the top of the stock.
+    Face(f64),
+    /// A slope or a rounding, the highest of it under the cutter at no round depth.
+    Slope,
+}
+
+/// The stock over the part of the fixture, mm.
+const OVER: f64 = 1.0;
+
+/// What is wrong with the words said of the cuts `cases`, each taken in hand and typed on the setup the driver stands at.
+fn wrongly_said(driver: &mut qymcad_harness::Driver, cases: Vec<Case>) -> Vec<String> {
+    let mut faults = Vec::new();
+    for case in cases {
+        driver.clear_selection().expect("the selection let go");
+        let run = RunOn { aim: &case.aim, command: case.tool, ends: RunEnds::InHand };
+        qymcad_harness::run_on(driver, run).expect("the cut taken");
+        // the switch comes back as the cut before it left it
+        let inside = driver.say(key!("cam-contour-inside"));
+        let lit = driver.widget(&inside).and_then(|node| node.ticked).map(|is| is == qymcad_settings::Switched::On);
+        if lit.is_some_and(|lit| lit != (case.inside == qymcad_tool::Lit::On)) {
+            driver.press_words(&inside).expect("the side of the cut");
+        }
+        driver.type_field(&FieldKey::of(code!("diameter")), case.wide).expect("the cutter typed");
+        faults.extend(wrong_words(driver, Typed { says: case.says, depth: case.depth, past: case.past }));
+        driver.escape().expect("Esc");
+        driver.settle().expect("the program comes to rest");
+    }
+    faults
+}
+
+/// A depth typed into the cut in hand, and what of the part it goes past.
+#[derive(Clone, Copy)]
+struct Typed {
+    says: &'static str,
+    depth: f64,
+    past: Option<Past>,
+}
+
+/// What is wrong with the words said of the cut in hand once its depth is `typed`; `None` for the right words.
+fn wrong_words(driver: &mut qymcad_harness::Driver, typed: Typed) -> Option<String> {
+    let Typed { says, depth, past } = typed;
+    driver.type_field(&FieldKey::of(code!("depth")), &format!("{depth}")).expect("the depth typed");
+    driver.settle().expect("the program comes to rest");
+    let said = |past: f64| {
+        let into = Arg::length(depth - past);
+        driver.harness().say(&if past > 0.0 {
+            Phrase::new(key!("cam-cut-into-part")).with("into", into).with("depth", Arg::length(past))
+        } else {
+            Phrase::new(key!("cam-cut-into-bare-part")).with("into", into)
+        })
+    };
+    // either is told by the words before its first number
+    let before: String = said(OVER).chars().take_while(|c| !c.is_ascii_digit()).collect();
+    let seen = driver.harness().seen();
+    let shown = seen.nodes.iter().filter_map(words_of).find(|words| words.contains(before.trim()));
+    // the mark of a warning stands before the words
+    let right = match (&shown, past) {
+        (Some(shown), Some(Past::Face(past))) => shown.ends_with(&said(past)),
+        (Some(_), Some(Past::Slope)) | (None, None) => true,
+        (Some(_), None) | (None, Some(_)) => false,
+    };
+    (!right).then(|| format!("{says}: {shown:?}"))
+}
+
+#[test]
+fn a_cut_past_a_face_of_the_part_says_how_deep_it_goes_into_it() {
+    let mut driver = crate::start("machining-into-part");
+    Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
+    let top = || Aim::Face(Point3 { x: 36.0, y: 26.0, z: BLOCK.height });
+    let rim = || Aim::Edge(Point3 { x: 8.0, y: 5.0, z: BLOCK.height });
+    // the rim of the hole 5 deep
+    let blind = || Aim::Edge(Point3 { x: 25.0, y: 22.0, z: BLOCK.height });
+    let (off, on) = (qymcad_tool::Lit::Off, qymcad_tool::Lit::On);
+    let case = |says, aim, tool, inside, depth, past| Case { says, aim, tool, inside, wide: "3", depth, past };
+    let cases = vec![
+        case("a pocket to the face", top(), code!("pocket"), off, OVER, None),
+        case("a pocket 4 into the part", top(), code!("pocket"), off, OVER + 4.0, Some(Past::Face(OVER))),
+        case("a contour round the part", top(), code!("contour"), off, OVER + 4.0, None),
+        case("a contour inside the face", top(), code!("contour"), on, OVER + 0.5, Some(Past::Face(OVER))),
+        case("a pocket down the hole", rim(), code!("pocket"), off, OVER + 4.0, None),
+        case("a pocket to the floor of the blind hole", blind(), code!("pocket"), off, OVER + 5.0, None),
+        case("a pocket past the floor", blind(), code!("pocket"), off, OVER + 8.0, Some(Past::Face(OVER + 5.0))),
+        case(
+            "a contour inside past the floor",
+            blind(),
+            code!("contour"),
+            on,
+            OVER + 8.0,
+            Some(Past::Face(OVER + 5.0)),
+        ),
+    ];
+    let mut faults = wrongly_said(&mut driver, cases);
+    // with no stock over the part there is no depth that stops at its face
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    driver.double_click_words(&setup).expect("the setup reopened");
+    driver.settle().expect("the program comes to rest");
+    driver.type_field(&FieldKey::of(code!("top")), "0").expect("no margin over the top");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let bare =
+        case("a pocket in a part with no stock over it", top(), code!("pocket"), off, 2.0, Some(Past::Face(0.0)));
+    faults.extend(wrongly_said(&mut driver, vec![bare]));
+    driver.quit();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// The words of a contour round the top of the boss of 20 x 10 that stands 10 over the top of the
+/// block, for every depth of `cuts`, the part first changed by `change`.
+fn wrongly_said_round_the_boss(name: &str, change: fn(&mut qymcad_harness::Driver), cuts: &[RoundBoss]) -> Vec<String> {
+    let mut driver = crate::start(name);
+    Fixture::BlockWithBossAndBore.build(&mut driver).expect("the block with a boss");
+    change(&mut driver);
+    driver.put_down().expect("nothing in hand");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
+    let top = || Aim::Face(Point3 { x: 13.0, y: 13.0, z: BLOCK.height + 10.0 });
+    qymcad_harness::bring_in_at(&mut driver, &top()).expect("the part brought in");
+    let setup = RunOn { aim: &top(), command: code!("setup"), ends: RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, setup).expect("the part set up");
+    let case = |cut: &RoundBoss| Case {
+        says: cut.says,
+        aim: top(),
+        tool: code!("contour"),
+        inside: qymcad_tool::Lit::Off,
+        wide: cut.wide,
+        depth: cut.depth,
+        past: cut.past,
+    };
+    let faults = wrongly_said(&mut driver, cuts.iter().map(case).collect());
+    driver.quit();
+    faults
+}
+
+/// A contour round the boss: how deep, and what it goes past.
+struct RoundBoss {
+    says: &'static str,
+    wide: &'static str,
+    depth: f64,
+    past: Option<Past>,
+}
+
+/// How deep under the top of the stock the shelf round the boss stands.
+const SHELF: f64 = OVER + 10.0;
+
+/// A rail 38 long and 5 high stands on the block 1 mm from the boss, its ends farther from it than the cutter is wide.
+fn with_a_rail(driver: &mut qymcad_harness::Driver) {
+    let shelf = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
+    qymcad_harness::sketch_on(driver, shelf).expect("a sketch on the shelf");
+    let corner = |x, y| qymcad_math::Point2 { x, y };
+    let rail = qymcad_harness::Corners { from: corner(1.0, 21.0), to: corner(39.0, 25.0) };
+    qymcad_harness::rectangle(driver, rail).expect("the rail drawn");
+    driver.finish_open().expect("the sketch finished");
+    qymcad_harness::extrude(driver, 5.0).expect("the rail extruded");
+}
+
+/// The foot of the boss at its front rounded by 2.
+fn with_a_rounded_foot(driver: &mut qymcad_harness::Driver) {
+    let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
+    driver.clear_selection().expect("nothing selected");
+    let foot = vec![Aim::Edge(Point3 { x: 20.0, y: 10.0, z: BLOCK.height })];
+    let radius = vec![qymcad_harness::Typed::number(code!("radius"), 2.0)];
+    driver.use_tool(&qymcad_harness::ToolUse::of(fillet, foot, radius)).expect("the foot rounded");
+}
+
+#[test]
+fn a_contour_round_a_boss_says_when_it_goes_into_what_stands_round_it() {
+    let cut = |says, depth, past| RoundBoss { says, wide: "3", depth, past };
+    let shelf = [cut("down to the shelf", SHELF, None), cut("past the shelf", SHELF + 3.0, Some(Past::Face(SHELF)))];
+    let rail = [
+        cut("through the rail", SHELF, Some(Past::Face(OVER + 5.0))),
+        cut("over it", OVER + 4.0, None),
+        // the rail stands from 1 to 5 off the boss, the middle of a cutter of 12 past it
+        RoundBoss { wide: "12", ..cut("a wide cutter through the rail", SHELF, Some(Past::Face(OVER + 5.0))) },
+    ];
+    let foot = [cut("into the rounded foot", SHELF, Some(Past::Slope)), cut("over the foot", SHELF - 2.0, None)];
+    let mut faults = wrongly_said_round_the_boss("machining-into-shelf", |_| {}, &shelf);
+    faults.extend(wrongly_said_round_the_boss("machining-into-rail", with_a_rail, &rail));
+    faults.extend(wrongly_said_round_the_boss("machining-into-foot", with_a_rounded_foot, &foot));
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+fn a_cut_of_a_part_turned_over_is_held_against_it_from_below() {
+    let mut driver = crate::start("machining-into-part-below");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    crate::machining_setup::turned_over(&mut driver);
+    let under = || Aim::Face(Point3 { x: 20.0, y: 15.0, z: 0.0 });
+    let case = |says, depth, past| Case {
+        says,
+        aim: under(),
+        tool: code!("pocket"),
+        inside: qymcad_tool::Lit::Off,
+        wide: "3",
+        depth,
+        past,
+    };
+    let cases = vec![
+        case("a pocket to the face below", OVER, None),
+        case("a pocket 4 into the part from below", OVER + 4.0, Some(Past::Face(OVER))),
+    ];
+    let faults =
+        driver.looking_from(StandardView::Bottom, |driver| Ok(wrongly_said(driver, cases))).expect("looked at");
+    driver.quit();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A pin 1 by 1, 3 high, on the top of the block between the columns of places the preview asks (1.25 mm apart in a part
+/// 40 wide), the pocket inside the edges of that top down to its face.
+#[test]
+fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
+    const PIN: f64 = 3.0;
+    let mut driver = crate::start("machining-into-pin");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
+    qymcad_harness::sketch_on(&mut driver, top).expect("a sketch on the top");
+    let corner = |x, y| qymcad_math::Point2 { x, y };
+    let pin = qymcad_harness::Corners { from: corner(17.0, 15.0), to: corner(18.0, 16.0) };
+    qymcad_harness::rectangle(&mut driver, pin).expect("the pin drawn");
+    driver.finish_open().expect("the sketch finished");
+    qymcad_harness::extrude(&mut driver, PIN).expect("the pin extruded");
+    driver.put_down().expect("nothing in hand");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
+    let side = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
+    qymcad_harness::bring_in_at(&mut driver, &side).expect("the part brought in");
+    let setup = RunOn { aim: &side, command: code!("setup"), ends: RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, setup).expect("the part set up");
+    driver.clear_selection().expect("the selection let go");
+    let pocket = driver.tool(qymcad::harness::MACHINING, code!("pocket")).expect("the pocket");
+    let edge = |x, y| Aim::Edge(Point3 { x, y, z: BLOCK.height });
+    let (x, y) = (BLOCK.width, BLOCK.depth);
+    let edges = vec![edge(x / 4.0, 0.0), edge(x, y / 4.0), edge(x / 4.0, y), edge(0.0, y / 4.0)];
+    let mut using = qymcad_harness::ToolUse::of(pocket, edges, Vec::new());
+    using.end = qymcad_harness::End::InHand;
+    driver.use_tool(&using).expect("the pocket taken");
+    let through = Typed { says: "down to the face through the pin", depth: OVER + PIN, past: Some(Past::Face(OVER)) };
+    let fault = wrong_words(&mut driver, through);
+    driver.quit();
+    assert_eq!(fault, None);
+}
+
+#[test]
+fn a_simulation_shows_the_edges_of_the_part_through_the_whole_stock() {
+    let mut driver = crate::start("machining-part-in-stock");
+    Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
+    let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
+    let run = RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("a contour cut");
+    driver.clear_selection().expect("the selection let go");
+    let before = pixels_of(&mut driver, &[qymcad_scheme::Role::MachinePart]);
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+    let seen = pixels_of(&mut driver, &[qymcad_scheme::Role::MachinePart]);
+    driver.quit();
+    assert!(seen > before + 200, "the part is not seen in the whole stock: {seen} pixels, {before} before");
+}
+
+/// Reported behaviour: the outline of a part whose corners are splines leaving the sides at a slant was refused a
+/// contour by a cutter of 6 mm, as if the cutter left nothing of it.
+#[test]
+fn a_part_with_spline_corners_is_cut_round_by_the_cutter_offered() {
+    let Some(sample) = crate::private_samples::sample("cam/part-with-spline-corners.qcad") else {
+        eprintln!("PASSED OVER: cam/part-with-spline-corners.qcad is not among the private samples");
+        return;
+    };
+    let mut driver = crate::start("machining-spline-corners");
+    driver.open(&sample).expect("the sample opens");
+    driver.settle().expect("the program comes to rest");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
+    let before = cut_pixels(&mut driver);
+    let top = Aim::Face(Point3 { x: 0.0, y: 16.0, z: 18.0 });
+    let run = RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand };
+    qymcad_harness::run_on(&mut driver, run).expect("the contour taken");
+    let drawn = cut_pixels(&mut driver);
+    let made = crate::machining::cam_section(&driver).operations().count();
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let after = crate::machining::cam_section(&driver).operations().count();
+    driver.quit();
+    assert!(drawn > before + 50, "the path is not drawn before Enter: {drawn} pixels, {before} before");
+    assert_eq!(after, made + 1, "Enter added no contour");
+}

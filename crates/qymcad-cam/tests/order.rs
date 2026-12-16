@@ -1,5 +1,5 @@
 //! THE ORDER OF THE ROWS OF THE PLAN: an operation or a manual step carried before or after another row of its setup
-//! takes that place, and none is carried into another setup.
+//! takes that place, one let go on a row of another setup goes into it when that setup holds its part.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -11,7 +11,7 @@ use qymcad_cam::{
 };
 
 #[test]
-fn a_row_carried_before_or_after_another_of_its_setup_takes_that_place_and_none_crosses_setups() {
+fn a_row_carried_before_or_after_another_takes_that_place_and_crosses_only_into_a_setup_that_holds_its_part() {
     let mut plan = set_up(2);
     // an operation, a manual step and an operation of the first setup, an operation of the second
     let words = StepWords::new("turn the clamp").expect("words");
@@ -58,7 +58,13 @@ fn a_row_carried_before_or_after_another_of_its_setup_takes_that_place_and_none_
     let unchanged = check(&held, &carry(ids[1], ids[0], RowPlace::After));
     assert_eq!(unchanged, Some(CamRefusal::OperationUnchanged { operation: ids[1] }));
     let across = check(&held, &carry(ids[0], ids[3], RowPlace::Before));
-    assert_eq!(across, Some(CamRefusal::CarriedAcrossSetups { operation: ids[3] }));
+    let stranger = CamRefusal::PartNotInSetup { part: plan.parts[0], setup: plan.setups[1] };
+    assert_eq!(across, Some(stranger), "an operation in a setup without its part");
+    // a manual step cuts no part: let go beside the last row it stands by already, it goes into that setup
+    let last_of_first = apply(&held, &carry(ids[1], ids[2], RowPlace::After)).expect("the step carried last").section;
+    let crossed = apply(&last_of_first, &carry(ids[1], ids[3], RowPlace::Before)).expect("the step crosses").section;
+    assert_eq!(order(&crossed), vec![ids[0], ids[2], ids[1], ids[3]]);
+    assert_eq!(crossed.row(ids[1]).map(qymcad_cam::PlanRow::setup), Some(plan.setups[1]), "it stayed in its setup");
     let gone = OperationId::of_raw(99);
     assert_eq!(
         check(&held, &carry(ids[0], gone, RowPlace::Before)),

@@ -9,10 +9,14 @@ use qymcad_cam::{KitBytes, KitCopy, KitPart, ResourceText, SetupAsk, SetupId, Se
 use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
-use qymcad_post::{Controller, Machine};
+use qymcad_post::{AxisRates, Controller, Machine};
 use qymcad_tool::{ShelfDoor, ShelfItem};
+use qymcad_toolpath::{AxisFeeds, Feed};
 
 use crate::section::told;
+
+/// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
+pub(crate) const RAPID_UNKNOWN: f64 = 5000.0;
 
 /// Why a setup has nothing to write with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,8 +86,48 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
 /// THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine,
 /// whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
 pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
-    kit.machine()?;
-    kit_of(kit, at).ok()?.machine
+    machine_read(kit, at).ok()?
+}
+
+/// The machine whose copy the setup keeps; `None` for a setup of no machine.
+///
+/// # Errors
+///
+/// The copy lost or spoilt.
+fn machine_read(kit: &SetupKit, at: KitAt<'_>) -> Result<Option<Machine>, Refusal> {
+    match kit {
+        SetupKit::Unbound { .. } => Ok(None),
+        SetupKit::Copied(copy) => {
+            let bytes = copied_side(copy, at, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            Machine::parse(&bytes).map(Some).map_err(|_| told(&KitSaid::CopyUnread))
+        }
+    }
+}
+
+/// HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RapidRates {
+    /// The rates counted by.
+    pub(crate) rates: AxisFeeds,
+    /// Those its machine says; unknown for rates assumed.
+    pub(crate) told: AxisRates,
+}
+
+/// THE RAPIDS OF `machine` the time of a setup is counted by: those it says, else [`RAPID_UNKNOWN`].
+///
+/// # Errors
+///
+/// The rate assumed is no feed: a fault of this crate's own data.
+pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refusal> {
+    let said = machine.map_or(AxisRates::Unknown, Machine::rapid);
+    let rates = match said {
+        AxisRates::Known(rates) => rates,
+        AxisRates::Unknown => {
+            let rate = Feed::new(RAPID_UNKNOWN).map_err(|refusal| told(&refusal))?;
+            AxisFeeds { xy: rate, z: rate }
+        }
+    };
+    Ok(RapidRates { rates, told: said })
 }
 
 /// THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section;
@@ -93,14 +137,7 @@ pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
 pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal> {
-    let machine = match kit {
-        SetupKit::Unbound { .. } => None,
-        SetupKit::Copied(copy) => {
-            let bytes = copied_side(copy, at, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
-            Some(Machine::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))?)
-        }
-    };
-    Ok(KitRead { machine, controller: controller_of(kit, at)? })
+    Ok(KitRead { machine: machine_read(kit, at)?, controller: controller_of(kit, at)? })
 }
 
 /// THE CONTROLLER THE SETUP WRITES FOR alone, its machine not read: the copy it keeps; that of the shelf of the id a
@@ -127,6 +164,16 @@ pub(crate) fn controller_of(kit: &SetupKit, at: KitAt<'_>) -> Result<Controller,
 fn copied_side(copy: &KitCopy, at: KitAt<'_>, part: KitPart) -> Option<Arc<[u8]>> {
     let name = kit_name(at.setup, copy.rev, part)?;
     at.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
+}
+
+/// THE BYTES OF THE COPY A SETUP KEEPS of its machine and its controller, for a copy of the setup to keep its own;
+/// `None` for a setup of no machine, and for a copy the section lost.
+pub(crate) fn kept_bytes(kit: &SetupKit, at: KitAt<'_>) -> Option<KitBytes> {
+    let SetupKit::Copied(copy) = kit else { return None };
+    Some(KitBytes {
+        machine: ResourceText { id: copy.machine.clone(), bytes: copied_side(copy, at, KitPart::Machine)? },
+        controller: ResourceText { id: copy.controller.clone(), bytes: copied_side(copy, at, KitPart::Controller)? },
+    })
 }
 
 /// THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the

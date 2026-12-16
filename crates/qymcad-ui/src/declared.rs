@@ -9,35 +9,37 @@
 
 use std::collections::BTreeMap;
 
-use egui::{Button, Id, RichText, ScrollArea, Ui};
+use egui::{Button, Id, RichText, Ui};
 use egui_phosphor::regular as ph;
-use qymcad_doc::{AnyId, ValueInput, ValueKey};
+use qymcad_doc::{AnyId, LaidRef, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::{GiveName, OpRequest, ValueOp};
-use qymcad_phrase::{DisplayName, Phrase, Tone, key};
+use qymcad_phrase::{DisplayName, Phrase, key};
 use qymcad_scheme::Palette;
+use qymcad_select::Picked;
 use qymcad_tool::{
-    ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ItemButton, ItemChosen,
-    ItemDelete, ItemGlyph, ItemLit, ListCarried, ListCarry, ListPicked, ListRow, Lit, NameRow, NumberRow, Numbered,
+    ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, Lit, NameRow, NumberRow, Numbered,
     Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
 use qymcad_words::Words;
 
-use crate::carry::{CarryNews, Drops, LaidRow, RowCarry};
+use crate::carry::RowCarry;
 use crate::choice::{ChoiceList, Labelled, choice};
 use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judged, expr_field};
 use crate::frame::ToolIcons;
-use crate::icon::{Shape, icon_widget, worded_button};
+use crate::icon::{Shape, worded_button};
+use crate::list_rows::list_row;
 use crate::look::role_colour;
 use crate::number::{NumberView, Step, number_field};
+use crate::rename_row::RowRename;
 use crate::text_rows::{TypedText, buttons_row, code_row, columns_row, text_row};
-use crate::voice::{NoticeSize, notice_job, say, tone_mark};
+use crate::voice::{NoticeSize, say};
 
 /// The width of the text box of a value row, in points: the width of a number of the settings window.
 const VALUE_WIDTH: f32 = 90.0;
 /// The size of the icon of a button or of an item of a list, in points: the height of a line of body text.
-const ROW_ICON: f32 = 16.0;
+pub(crate) const ROW_ICON: f32 = 16.0;
 
 /// What a declared row asks the program to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,8 +53,50 @@ pub enum DeclaredEvent {
     Operation(Box<OpRequest>),
     /// The record an item of a list stands for, under the pointer: lit in the view.
     Hovered(AnyId),
+    /// An item that stands for a record of an add-on, clicked: it joins the selection as the keys held say.
+    Selected(ItemSelected),
+    /// The right button on such an item: it is selected unless it is already, and the menu of the selection opens.
+    MenuAsked(MenuPlace),
+    /// The name of such an item typed over, and the field closed.
+    Renamed(ItemRenamed),
     /// Something to tell the person: a carry of an item given up.
     Said(Notice),
+}
+
+/// An item that stands for a record of an add-on, clicked, among the items of its list that stand for one too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemSelected {
+    /// The record the item stands for.
+    pub item: LaidRef,
+    /// Those of the items no fold hides, top to bottom: the run Shift takes is cut from them.
+    pub shown: Vec<LaidRef>,
+}
+
+/// An item that stands for a record of an add-on whose name is typed over in its row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemRenaming {
+    /// The record the item stands for.
+    pub item: LaidRef,
+    /// The name it shows: what the field opens on.
+    pub shown: String,
+}
+
+/// How the name of an item typed over ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ItemRenamed {
+    /// The record the item stands for.
+    pub item: LaidRef,
+    /// The name given; `None` for a name given up, left empty or as it was.
+    pub name: Option<String>,
+}
+
+/// Where the menu of an item is asked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuPlace {
+    /// The record the item stands for.
+    pub item: LaidRef,
+    /// Where the pointer is.
+    pub at: egui::Pos2,
 }
 
 /// What only the caller knows about the values of the rows: what the document holds and how a text is judged, by the
@@ -87,6 +131,10 @@ pub struct DeclaredLook<'a> {
     /// The record a glyph of the view under the pointer stands for: the item of a list that stands for it is drawn
     /// lit, as the released list of joints lit the row of the glyph the pointer was over.
     pub pointed: Option<AnyId>,
+    /// What is selected: the item that stands for a record of an add-on among it is drawn lit.
+    pub selected: &'a [Picked],
+    /// The item whose name is typed over: the field stands in place of its words.
+    pub renaming: Option<&'a ItemRenaming>,
 }
 
 /// What the drawing of declared rows keeps between frames: the state of each value field and the fold of each group
@@ -97,14 +145,27 @@ pub struct DeclaredState {
     pub(crate) id: Id,
     values: BTreeMap<ValueKey, FieldState>,
     folds: BTreeMap<RowCode, Fold>,
+    /// The folds of the items of the lists drawn as trees, by the list and the item.
+    pub(crate) item_folds: BTreeMap<RowCode, BTreeMap<RowCode, Fold>>,
     /// The names being typed into name rows, by row.
     names: BTreeMap<RowCode, String>,
     /// The state of the field of each number row, by row.
     numbers: BTreeMap<RowCode, FieldState>,
     /// The carry of each list whose items are carried, by row.
-    carries: BTreeMap<RowCode, RowCarry<RowCode>>,
+    pub(crate) carries: BTreeMap<RowCode, RowCarry<RowCode>>,
     /// The texts being edited in text rows, by row.
     pub(crate) texts: BTreeMap<RowCode, TypedText>,
+    /// The name of an item being typed over.
+    pub(crate) renaming: Option<RenameOpen>,
+}
+
+/// The field of the name of an item, open.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RenameOpen {
+    /// The record the item stands for.
+    pub(crate) item: LaidRef,
+    /// What is typed.
+    pub(crate) field: RowRename,
 }
 
 impl DeclaredState {
@@ -115,10 +176,12 @@ impl DeclaredState {
             id,
             values: BTreeMap::new(),
             folds: BTreeMap::new(),
+            item_folds: BTreeMap::new(),
             names: BTreeMap::new(),
             numbers: BTreeMap::new(),
             carries: BTreeMap::new(),
             texts: BTreeMap::new(),
+            renaming: None,
         }
     }
 
@@ -126,6 +189,11 @@ impl DeclaredState {
     #[must_use]
     pub fn fold(&self, group: &RowCode) -> Option<Fold> {
         self.folds.get(group).copied()
+    }
+
+    /// The fold of `group` left by a person at `fold`.
+    pub(crate) fn fold_as(&mut self, group: &RowCode, fold: Fold) {
+        let _was = self.folds.insert(group.clone(), fold);
     }
 }
 
@@ -237,17 +305,9 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
         UiRow::Buttons(row) => buttons_row(ui, row, look),
         UiRow::Group(group) => {
             let fold = state.folds.get(&group.id).copied().unwrap_or(group.fold);
-            let caret = match fold {
-                Fold::Open => ph::CARET_DOWN,
-                Fold::Folded => ph::CARET_RIGHT,
-            };
-            let title = format!("{caret} {}", words.say(&group.title));
+            let title = format!("{} {}", fold_caret(fold), words.say(&group.title));
             if ui.add(Button::new(RichText::new(title).strong()).frame(false)).clicked() {
-                let flipped = match fold {
-                    Fold::Open => Fold::Folded,
-                    Fold::Folded => Fold::Open,
-                };
-                let _was = state.folds.insert(group.id.clone(), flipped);
+                state.fold_as(&group.id, fold.flipped());
             }
             match fold {
                 Fold::Open => {
@@ -257,6 +317,14 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
                 Fold::Folded => Vec::new(),
             }
         }
+    }
+}
+
+/// The arrow before what folds by it.
+pub(crate) fn fold_caret(fold: Fold) -> &'static str {
+    match fold {
+        Fold::Open => ph::CARET_DOWN,
+        Fold::Folded => ph::CARET_RIGHT,
     }
 }
 
@@ -297,220 +365,8 @@ pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) 
 }
 
 /// Words weak and small: a row of a note, the note after an item's words.
-fn note(ui: &mut Ui, phrase: &Phrase, words: &Words) {
+pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words) {
     ui.label(RichText::new(words.say(phrase)).weak().small());
-}
-
-/// A list: each item its mark, its icon and its words (said further under the pointer, a weak note and what it says of
-/// its state after them), a click
-/// on it the pick of the item, the pointer over it the record it stands for lit in the view; then the field of its
-/// value, its own button and its delete - a cross or a trash, pressed the delete of the item
-/// ([`UiEvent::ListDeleted`]); an item lit stands lit. It takes the height of its items, up to what its container has
-/// left, and scrolls past it: a list under others in the place of the cards leaves room for what follows it. Each item
-/// stands one row of a field high.
-fn list_row(ui: &mut Ui, list: &ListRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
-    let words = look.words;
-    let mut events = Vec::new();
-    let id = state.id.with(("list", list.id.as_str()));
-    // only the items in sight are laid out, as the released list of a sketch laid them: every item of the 1 089
-    // constraints of the sample of the report laid out took 0.68 s of each frame of the test build at rest, its words
-    // said again for each
-    let height = ui.spacing().interact_size.y;
-    let _list = ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show_rows(
-        ui,
-        height,
-        list.items.len(),
-        |ui, in_sight| {
-            let mut laid: Vec<LaidRow<RowCode>> = Vec::new();
-            for item in list.items.get(in_sight).unwrap_or_default() {
-                let icon = item.icon.as_ref().and_then(|icon| look.icons.icon(icon));
-                let named = || ListPicked { row: list.id.clone(), item: item.id.clone() };
-                let row = ui.horizontal(|ui| {
-                    if let Some(mark) = &item.extras.mark {
-                        let _mark = tone_mark(ui, mark, look.palette, words);
-                    }
-                    if let Some(icon) = icon {
-                        let _shown = icon_widget(ui, icon, ROW_ICON);
-                    }
-                    let pointed = item.about.is_some() && item.about == look.pointed;
-                    let text = words.say(&item.text);
-                    let mut label = ui.selectable_label(item.lit == ItemLit::Lit || pointed, &text);
-                    label = carry_item(label, Carried { list, item: &item.id, text: &text }, state);
-                    if let Some(hint) = &item.extras.hint {
-                        label = label.on_hover_text(words.say(hint));
-                    }
-                    if let Some(said) = &item.extras.note {
-                        note(ui, said, words);
-                    }
-                    for said in &item.extras.said {
-                        // one line high, as every item of the list is: cut to the room the panel shows right of it,
-                        // the delete kept in it, never wrapped and never widening the panel (laid to the width the
-                        // line offers, a fault of 90 characters pushed the panel's left edge 200 points into the view)
-                        let job = notice_job(ui, &said.notice, NoticeSize::Small, look.palette, words);
-                        let room = ui.clip_rect().right() - ui.cursor().left() - ui.spacing().interact_size.x;
-                        let shown = ui
-                            .scope(|ui| {
-                                ui.set_max_width(room.max(0.0));
-                                ui.add(egui::Label::new(job).truncate())
-                            })
-                            .inner;
-                        // under the pointer what to do; the words in full where they were cut the toolkit shows itself
-                        if let Some(hint) = &said.hint {
-                            let _hint = shown.on_hover_text(words.say(hint));
-                        }
-                    }
-                    if label.double_clicked() {
-                        events.push(DeclaredEvent::Row(UiEvent::ListOpened(named())));
-                    } else if label.clicked() {
-                        events.push(DeclaredEvent::Row(UiEvent::ListPicked(named())));
-                    }
-                    if let Some(key) = &item.extras.value {
-                        events.extend(value_field(ui, key, look, state));
-                    }
-                    if let Some(button) = &item.extras.button {
-                        events.extend(item_button(ui, button, words, &named));
-                    }
-                    let deleted = match item.delete {
-                        ItemDelete::Offered => {
-                            let hint = words.say_key(key!("props-delete"));
-                            ui.small_button(ph::X).on_hover_text(hint).clicked()
-                        }
-                        ItemDelete::Trash => {
-                            let hint = words.say_key(key!("sk-delete"));
-                            ui.small_button(ph::TRASH).on_hover_text(hint).clicked()
-                        }
-                        ItemDelete::Kept => false,
-                    };
-                    if deleted {
-                        events.push(DeclaredEvent::Row(UiEvent::ListDeleted(named())));
-                    }
-                });
-                laid.push(LaidRow { key: item.id.clone(), rect: row.response.rect });
-                // the whole row under the pointer lights what it stands for, as the released list lit the constraint of
-                // the row the pointer was over
-                if ui.rect_contains_pointer(row.response.rect)
-                    && let Some(about) = item.about
-                {
-                    events.push(DeclaredEvent::Hovered(about));
-                }
-            }
-            if let Some(drops) = drops_of(list.carry)
-                && let Some(carry) = state.carries.get_mut(&list.id)
-            {
-                events.extend(carried(list, carry.follow(ui, &laid, drops)));
-            }
-        },
-    );
-    events
-}
-
-/// An item of a list as its carry takes it: the list, the item, its words.
-#[derive(Clone, Copy)]
-struct Carried<'a> {
-    list: &'a ListRow,
-    item: &'a RowCode,
-    text: &'a str,
-}
-
-/// The label of an item of a carried list, sensing drags too (a selectable label senses clicks only), taken by the
-/// list's carry when its drag begins; the label as it was for a list whose items are not carried.
-fn carry_item(label: egui::Response, item: Carried<'_>, state: &mut DeclaredState) -> egui::Response {
-    if drops_of(item.list.carry).is_none() {
-        return label;
-    }
-    let label = label.interact(egui::Sense::click_and_drag());
-    state.carries.entry(item.list.id.clone()).or_default().take(&label, item.item.clone(), item.text);
-    label
-}
-
-/// How a list takes a carried item; `None` for a list whose items are not carried.
-fn drops_of(carry: ListCarry) -> Option<Drops> {
-    match carry {
-        ListCarry::Fixed => None,
-        ListCarry::Between => Some(Drops::Between),
-        ListCarry::BetweenAndInto => Some(Drops::BetweenAndInto),
-    }
-}
-
-/// The event of what the carry of an item of `list` answered: the item let go on another, or the carry given up in
-/// words. An item let go on itself moves nowhere.
-fn carried(list: &ListRow, news: CarryNews<RowCode>) -> Option<DeclaredEvent> {
-    match news {
-        CarryNews::Landed(landed) if landed.taken != landed.aim.target => {
-            Some(DeclaredEvent::Row(UiEvent::ListCarried(ListCarried {
-                row: list.id.clone(),
-                item: landed.taken,
-                onto: landed.aim.target,
-                zone: landed.aim.zone,
-            })))
-        }
-        CarryNews::GivenUp => {
-            Some(DeclaredEvent::Said(Notice { tone: Tone::Info, phrase: Phrase::new(key!("row-carry-given-up")) }))
-        }
-        CarryNews::Landed(_) | CarryNews::Nothing => None,
-    }
-}
-
-/// The button of its own of an item: a press, or a menu of its entries, the entry picked closing it.
-fn item_button(
-    ui: &mut Ui,
-    button: &ItemButton,
-    words: &Words,
-    named: &dyn Fn() -> ListPicked,
-) -> Option<DeclaredEvent> {
-    if button.menu.is_empty() {
-        let pressed = ui.small_button(glyph_of(button.glyph)).on_hover_text(words.say(&button.hint)).clicked();
-        return pressed.then(|| DeclaredEvent::Row(UiEvent::ListPressed(named())));
-    }
-    let mut chosen = None;
-    let _menu = ui
-        .menu_button(glyph_of(button.glyph), |ui| {
-            for entry in &button.menu {
-                let mut shown = ui.button(words.say(&entry.words));
-                if let Some(hint) = &entry.hint {
-                    shown = shown.on_hover_text(words.say(hint));
-                }
-                if shown.clicked() {
-                    chosen = Some(entry.code.clone());
-                    ui.close();
-                }
-            }
-        })
-        .response
-        .on_hover_text(words.say(&button.hint));
-    chosen.map(|choice| DeclaredEvent::Row(UiEvent::ListChosen(ItemChosen { item: named(), choice })))
-}
-
-/// The glyph of the toolkit's font of icons drawn for `glyph`.
-#[must_use]
-pub fn glyph_of(glyph: ItemGlyph) -> &'static str {
-    match glyph {
-        ItemGlyph::Ruler => ph::RULER,
-        ItemGlyph::Function => ph::FUNCTION,
-        ItemGlyph::Link => ph::LINK,
-        ItemGlyph::Pencil => ph::PENCIL_SIMPLE,
-        ItemGlyph::Trash => ph::TRASH,
-        ItemGlyph::Stop => ph::ARROWS_IN_LINE_HORIZONTAL,
-        ItemGlyph::Lock => ph::LOCK,
-        ItemGlyph::LockOpen => ph::LOCK_OPEN,
-        ItemGlyph::Swap => ph::SWAP,
-        ItemGlyph::Flip => ph::ARROWS_DOWN_UP,
-        ItemGlyph::Polygon => ph::POLYGON,
-        ItemGlyph::Cube => ph::CUBE,
-        ItemGlyph::Move => ph::ARROWS_OUT_CARDINAL,
-        ItemGlyph::Place => ph::ARROW_SQUARE_OUT,
-        ItemGlyph::Turn => ph::ARROW_CLOCKWISE,
-        ItemGlyph::Aim => ph::CROSSHAIR,
-        ItemGlyph::Play => ph::PLAY,
-        ItemGlyph::Pause => ph::PAUSE,
-        ItemGlyph::ToStart => ph::ARROW_LINE_LEFT,
-        ItemGlyph::ToEnd => ph::ARROW_LINE_RIGHT,
-        ItemGlyph::StepBack => ph::SKIP_BACK,
-        ItemGlyph::StepOn => ph::SKIP_FORWARD,
-        ItemGlyph::Back => ph::REWIND,
-        ItemGlyph::On => ph::FAST_FORWARD,
-        ItemGlyph::Write => ph::FILE_ARROW_DOWN,
-    }
 }
 
 /// A name row: its caption and the name typed in place, given at every key that changes it, as the released field of
@@ -588,7 +444,12 @@ pub fn stored_number(ui: &mut Ui, field: &mut FieldState, value: &StoredField<'_
 
 /// The field of the value `key` of a row or of an item of a list ([`stored_field`]), a commit made the document's one
 /// request for the value ([`value_request`]).
-fn value_field(ui: &mut Ui, key: &ValueKey, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
+pub(crate) fn value_field(
+    ui: &mut Ui,
+    key: &ValueKey,
+    look: &DeclaredLook<'_>,
+    state: &mut DeclaredState,
+) -> Vec<DeclaredEvent> {
     let id = state.id.with(("value", key));
     let field = state.values.entry(key.clone()).or_insert_with(|| FieldState::new(id));
     let value = StoredField {

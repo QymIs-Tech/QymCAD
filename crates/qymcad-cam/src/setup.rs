@@ -3,11 +3,13 @@
 //! the one measure of it - the box of its stock grown from the copies of its parts and the point of its zero on that
 //! box - read by the check of an operation, the view, a tool's preview and the toolpaths alike.
 
+use qymcad_doc::Name;
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Bits128, Box3, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
+use crate::rows::name_refused;
 use crate::{CamRefusal, CamSection, PartCopyId, PartExtent, SetupId};
 
 /// How far the stock reaches past the parts: one margin on the four sides, one over the top. The bottom stands where
@@ -137,6 +139,8 @@ impl ZeroAt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "SetupStored", into = "SetupStored")]
 pub struct Setup {
+    /// The name the person gave it; `None`: shown by its place among the setups.
+    pub name: Option<Name>,
     /// The parts it machines, each once, by id; one at least. Kept in the order of their ids.
     pub parts: Vec<PartCopyId>,
     /// Its stock.
@@ -231,6 +235,8 @@ impl SetupKit {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetupStored {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<Name>,
     parts: Vec<PartCopyId>,
     stock: Stock,
     zero: ZeroAt,
@@ -246,6 +252,7 @@ struct SetupStored {
 impl From<Setup> for SetupStored {
     fn from(setup: Setup) -> SetupStored {
         SetupStored {
+            name: setup.name,
             parts: setup.parts,
             stock: setup.stock,
             zero: setup.zero,
@@ -268,6 +275,7 @@ impl TryFrom<SetupStored> for Setup {
             (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoKit),
         };
         Ok(Setup {
+            name: stored.name,
             parts: stored.parts,
             stock: stored.stock,
             zero: stored.zero,
@@ -283,6 +291,7 @@ impl Setup {
     #[must_use]
     pub fn of(parts: Vec<PartCopyId>) -> Setup {
         Setup {
+            name: None,
             parts,
             stock: Stock::AroundParts(Margins::DEFAULT),
             zero: ZeroAt::DEFAULT,
@@ -374,10 +383,10 @@ pub struct SetupEntry<'a> {
 }
 
 impl CamSection {
-    /// THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its own
-    /// values, then why it does not measure (a part not in the section, a part kept unmeasured).
+    /// THE CHECK OF A SETUP in the section, for an operation that makes or changes it and for a file read: its name
+    /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept unmeasured).
     pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal> {
-        setup.refused().or_else(|| self.measured(setup).err())
+        name_refused(setup.name.as_ref()).or_else(|| setup.refused()).or_else(|| self.measured(setup).err())
     }
 
     /// THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero

@@ -175,7 +175,7 @@ impl SetupChoice {
     /// the plan names it.
     pub(crate) fn live(&self, section: &CamSection, state: &ToolState) -> LiveChoices {
         let setups = section.setups().enumerate().filter_map(|(place, entry)| {
-            Some(LiveChoice { key: setup_key(entry.id)?, name: DisplayName::Made(setup_name(place)) })
+            Some(LiveChoice { key: setup_key(entry.id)?, name: DisplayName::Made(setup_name(place, entry.setup)) })
         });
         // the setup chosen removed while the tool is in hand: the bar says so, and the section refuses it
         let chosen = state.choice(&self.group).map(|key| LiveChoice {

@@ -23,6 +23,7 @@ use qymcad_tool::{
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::kept::OwnSection;
+use crate::laid::copies_alone;
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
@@ -160,7 +161,9 @@ impl Tool for FindTool {
 
     /// What was selected before the command is taken at once: the copy of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        let mut state = usual::start_from_selection(&self.spec, start);
+        copies_alone(&mut state, &self.copy, &self.section);
+        Ok(state)
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {

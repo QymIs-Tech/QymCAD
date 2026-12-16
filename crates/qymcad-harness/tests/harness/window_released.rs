@@ -23,16 +23,7 @@ const MENU_BAR: f32 = 30.0;
 /// brought up, never a widget of the same words standing before it (the Edit menu's title for the Edit item).
 fn row_menu_item(driver: &mut Driver, id: AnyId, item: qymcad_phrase::Key) {
     let at = row_rect(driver, id).center();
-    let before = driver.harness().seen().nodes.clone();
-    driver.click_with(at, Button::Secondary).expect("the menu of the row");
-    let words = driver.say(item);
-    let place = driver
-        .widgets(&words)
-        .into_iter()
-        .filter(|node| !before.contains(node))
-        .find_map(|node| node.bounds)
-        .unwrap_or_else(|| panic!("the menu of the row holds {words:?}"));
-    driver.click(place.center()).expect("the item pressed");
+    driver.menu_item_over(at, &driver.say(item)).expect("the item of the menu of the row");
 }
 
 /// How many steps the history can undo and redo.

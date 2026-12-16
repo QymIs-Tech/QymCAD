@@ -70,7 +70,8 @@ pub(crate) struct CurvesRead<'a> {
 
 /// THE CURVES `picks` MAKE FOR AN ENGRAVING: the runs of their sketch ([`sketch_runs`]) on the part brought in from the
 /// component the sketch is drawn in - the part `read` names when it is one, else the one the setup `read` names holds,
-/// else the one in the most setups - the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
+/// else the one in the most setups - the plane carried from the world into that part's frame by where its component stands
+/// in the CAD now, with their print.
 ///
 /// # Errors
 ///
@@ -157,5 +158,5 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
     record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) };
     record.step_down = number(STEP)?.map_or(Length::mm(depth), Length::mm);
     record.rates = crate::op_rates::cut_rates(request, record.rates)?;
-    Ok(OperationAsked { setup, tool, kind: OperationKind::Engrave(record) })
+    Ok(OperationAsked { setup, tool, kind: OperationKind::Engrave(record), part_at: None })
 }

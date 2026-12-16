@@ -715,7 +715,7 @@ impl ToolHost {
     }
 
     /// The tool in hand put down without a word when the record it edits is no longer in the head of the history - a
-    /// record of an add-on's section when its tool no longer reopens it -
+    /// record of an add-on's section when its tool says it is gone -
     /// deleted by another door (the cross of its row, the tree) or taken away by undo while the tool was open - as the
     /// released editing of a joint was left when its joint went (`edit = None`); else its picks let go with words when
     /// one of them is gone, or the tool put down when a click on a body took it ([`refresh::picks_gone`]). The head,
@@ -723,8 +723,12 @@ impl ToolHost {
     pub fn let_go_gone(&mut self, view: &HostView<'_>) -> Vec<HostEffect> {
         let read = view.read();
         let gone = self.held.as_ref().is_some_and(|held| match held.state.editing {
-            // a record of an add-on's section stands while its tool still reopens it: the add-on reads its own section
-            crate::Editing::AddOn(item) => held.tool.reopen(&ReopenTarget::AddOn(item), &read).is_err(),
+            // the add-on reads its own section, so its tool is asked; one that cannot be reopened now - the part it is
+            // made on brought in again and still being drawn - stands, and what is typed in it with it
+            crate::Editing::AddOn(item) => {
+                let again = held.tool.reopen(&ReopenTarget::AddOn(item), &read);
+                again.is_err_and(|refusal| refusal.is_gone())
+            }
             editing @ (crate::Editing::New
             | crate::Editing::Node(_)
             | crate::Editing::Joint(_)

@@ -8,7 +8,8 @@ work takes and where something goes wrong. Nothing changes in the document.
 ![The tool "Simulate": the stock half cut, the cutter on it, the time, the buttons and the track on the bar.](img/machining-simulate.png)
 
 1. Set up the part (**Set up**) and add operations.
-2. Press **Simulate** on the bar. The stock and the cutter stand in the view in place of the parts. If a part was
+2. Press **Simulate** on the bar. The stock and the cutter stand in the view, and light blue lines inside the stock show the edges of
+   the part: what the cutter takes outside these lines is the margin, inside them it is the part itself. If a part was
    selected before, its setup opens, otherwise the active one. Choose another in the box, at **Setup**.
 3. Press **Play** on the bar: a button says its name under the pointer. The speed is chosen in the box: x10 is ten
    seconds of work in one.
@@ -24,7 +25,10 @@ A coloured mark stands where something goes wrong. Click it: the cutter stands a
 the view say what happened and what to do. While **Stop at problems** is on, playing stops at every mark by itself.
 
 - **A rapid move through the material**: the cutter flies through what is not cut yet.
-- **A cut into the part**: the cutter takes off what should stay. The place turns red on the stock.
+- **A cut into the part**: the cutter takes off what should stay. The place turns red on the stock. Most often a pocket
+  was made on the whole top face of the part and deeper than it: it clears everything inside the edge of the face, which is
+  the part itself. To cut the part out of the stock, take **Cut contour** outside; to make a window in it, pick the edges
+  of the window for **Clear pocket**.
 - **A plunge straight down**: a cutter that does not cut at its centre goes down into the material.
 
 ## What the simulation does not know

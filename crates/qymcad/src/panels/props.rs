@@ -102,6 +102,8 @@ struct PickedCard {
     node: super::props_node::NodeCard,
     /// What the card a workbench declares for a record of its own keeps between frames.
     record: qymcad_ui::DeclaredState,
+    /// The menu of the items of that card.
+    record_menu: super::bench::ItemMenu,
     /// The card of a body last read and what it was read for.
     body_read: Option<BodyReading>,
     /// The card of a component.
@@ -133,6 +135,7 @@ impl Default for PickedCard {
             typing: None,
             node: super::props_node::NodeCard::default(),
             record: qymcad_ui::DeclaredState::new(egui::Id::new("record-card")),
+            record_menu: super::bench::ItemMenu::default(),
             body_read: None,
             component: super::props_component::ComponentCardState::default(),
             datum: super::props_datum::DatumCardState::default(),
@@ -228,7 +231,8 @@ impl Card<Ask> for PickedCard {
             let events = super::bench::with_look(program, |look| {
                 qymcad_ui::declared_card(ui, &card.item, look, &mut self.record)
             });
-            let mut asks = super::bench::asks_of(&card.bench, events);
+            let answered = super::bench::Answered { bench: &card.bench, events };
+            let mut asks = self.record_menu.answered(ui, program, answered);
             // under a sketch's card, what its node's last rebuild said, as the released card of a sketch said it
             if let AnyId::Sketch(sketch) = *record
                 && let Some(found) = qymcad_tree::sketch_found(doc, read.derived(), sketch)

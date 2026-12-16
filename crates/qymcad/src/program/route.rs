@@ -47,6 +47,7 @@ impl Program {
             Ask::HandShow(tick) => self.world.session.hand_show(tick),
             Ask::MeshDetail(choice) => self.mesh_detail(choice),
             Ask::Select(change) => self.select(change),
+            Ask::SelectItem(clicked) => self.select_item(&clicked),
             Ask::View(change) => {
                 let _applied = self.world.session.view(change);
             }

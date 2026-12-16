@@ -23,6 +23,8 @@ pub(crate) struct LaidNow {
     pub(crate) plate: Option<LaidPlate>,
     /// The items whose shape is asked of the session and not drawn yet: the next frames show them.
     pub(crate) waiting: Vec<qymcad_doc::LaidRef>,
+    /// The records of the add-on with no body that are selected by their rows.
+    pub(crate) records: Vec<qymcad_doc::LaidRef>,
     /// Whose bodies they are.
     pub(crate) by: LaidBy,
 }
@@ -103,7 +105,7 @@ pub(crate) struct InHand<'a> {
 pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
     let InHand { held, lays } = hand;
     if let Some(own) = lays {
-        return LaidNow { bodies: own.bodies.clone(), plate: own.plate, waiting: Vec::new(), by: LaidBy::Tool };
+        return LaidNow { bodies: own.bodies.clone(), plate: own.plate, by: LaidBy::Tool, ..LaidNow::default() };
     }
     let asked = world.with_bench(held, |view| world.registry.laid(view));
     if asked.is_empty() {
@@ -126,16 +128,17 @@ pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
             }
         }
         now.plate = now.plate.or(laid.plate);
+        now.records.extend(laid.records);
     }
     now
 }
 
 /// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no
 /// pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new
-/// copy does not draw is let go too. A copy offers no vertex ([`qymcad_scene::LaidLook::offers_elements`]). A copy
-/// whose shape is still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again
-/// keeps the picks of the elements it still has. While the tool in hand lays its own bodies in place of the workbench's
-/// nothing is let go: the copies stand again, selected as they were, once it is put down.
+/// copy does not draw is let go too, and a record with no body its add-on names no more. A copy offers no vertex
+/// ([`qymcad_scene::LaidLook::offers_elements`]). A copy whose shape is still being drawn is missing from what is laid,
+/// and its picks wait for it: a copy brought in again keeps the picks of the elements it still has. While the tool in
+/// hand lays its own bodies in place of the workbench's nothing is let go: the copies stand again, selected as they were, once it is put down.
 pub(crate) fn let_go_unlaid(world: &mut World) {
     if world.laid.by == LaidBy::Tool {
         return;
@@ -143,7 +146,7 @@ pub(crate) fn let_go_unlaid(world: &mut World) {
     let laid = &world.laid;
     let drawn = |item: qymcad_doc::LaidRef| laid.bodies.iter().find(|body| body.item == item);
     let stands = |picked: &qymcad_select::Picked, item: qymcad_doc::LaidRef| {
-        if laid.waiting.contains(&item) {
+        if laid.waiting.contains(&item) || laid.records.contains(&item) {
             return true;
         }
         let Some(body) = drawn(item) else {

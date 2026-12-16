@@ -20,9 +20,31 @@ groups of the buttons.
 
 The **Work plan** panel lists the setups and their operations in the order they are cut. It stands in the window
 while you work in the Machining. On the page of the Machining, tick the panel to show it and untick it to hide it;
-shown, it can be moved in the window like any other. Drag the row of an operation above or below another of its
-setup to change the order they are cut in; **Undo** takes it back. An operation is not carried into another setup.
-Words for the machinist stand among the operations as **Manual steps** and are dragged alike.
+shown, it can be moved in the window like any other.
+
+![The Work plan: a setup with two contours and a manual step, the cutter, the time and the state in the rows; the menu of a row is open.](img/machining-plan.png)
+
+The row of an operation shows its cutter, its time and its state: the path is ready, is being computed, could not be made,
+or the operation is suppressed. Rest the pointer on the mark to read more. Words for the machinist stand among the
+operations as **Manual steps**.
+
+- **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup or
+  on the row of the setup itself.
+- **Several rows at once.** Click them holding Ctrl or Shift: they are moved, suppressed and deleted together.
+
+Right-click a row for its menu:
+
+- **Edit** opens the operation again, as a double click does;
+- **Rename** (F2) changes the name in the row itself;
+- **Duplicate** (Ctrl+D) puts a copy after it;
+- **Move to another setup** moves what is selected;
+- **Suppress** keeps the operation in the plan but does not cut, simulate or write it; **Enable (clear the
+  suppression)** puts it back to work;
+- **Simulate from here** opens the simulation at the start of this operation;
+- **Write the program** writes its file;
+- **Delete** (the Delete key) takes the row out.
+
+**Undo** takes back each of these. The menu of a setup also has **Make active**, **Suppress all** and **Simulate**.
 
 ## The Tools panel
 

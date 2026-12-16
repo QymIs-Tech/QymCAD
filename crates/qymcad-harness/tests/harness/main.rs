@@ -37,8 +37,11 @@ mod machining_bar;
 mod machining_contour;
 mod machining_drill;
 mod machining_engrave;
+mod machining_into_part;
 mod machining_kits;
 mod machining_manual;
+mod machining_margins;
+mod machining_menu;
 mod machining_op_setup;
 mod machining_outline;
 mod machining_pick;
@@ -50,6 +53,7 @@ mod machining_setup;
 mod machining_shelf;
 mod machining_simulate;
 mod machining_tools;
+mod machining_tree;
 mod menu_items;
 mod menus;
 mod numbers;
@@ -188,6 +192,12 @@ pub(crate) fn held_overlays(driver: &mut Driver) -> Vec<qymcad_raster::Overlay> 
 /// 0..1, whatever unit its text is shown in).
 pub(crate) fn item_number(driver: &Driver, field: &qymcad_tool::FieldKey, item: u32) -> Option<f64> {
     driver.harness().held(|tool| tool.state.item_entry(field, item).and_then(entry_number)).flatten()
+}
+
+/// The number the field `field` of the tool in hand holds, typed or offered.
+pub(crate) fn number_in_hand(driver: &Driver, field: qymcad_tool::Code) -> Option<f64> {
+    let field = qymcad_tool::FieldKey::of(field);
+    driver.harness().held(|tool| tool.state.entry(&field).and_then(entry_number)).flatten()
 }
 
 /// The number a field holds as a literal, as it is stored; `None` for a formula, words or a field that waits.
@@ -371,13 +381,22 @@ pub(crate) fn applied_on_top(driver: &mut Driver, command: qymcad_tool::Code) {
     qymcad_harness::run_on(driver, run).expect("the command applied on the top of the block");
 }
 
-/// The button that writes the programs of the row showing `words` pressed, the program come to rest.
+/// "Write the program" of the menu of the row showing `words` pressed, the program come to rest.
 pub(crate) fn write_pressed(driver: &mut Driver, words: &str) {
-    let button = qymcad_harness::RowButton { words, glyph: egui_phosphor::regular::FILE_ARROW_DOWN };
-    driver.press_row_button(button).expect("the button that writes pressed");
+    of_the_row(driver, words, qymcad_phrase::key!("cam-menu-write"));
 }
 
-/// The programs of the setup standing `place`-th in the plan from 1 asked for by the button of its row.
+/// The row showing `words` deleted by its menu, the program come to rest.
+pub(crate) fn row_deleted(driver: &mut Driver, words: &str) {
+    of_the_row(driver, words, qymcad_phrase::key!("props-delete"));
+}
+
+/// The entry `entry` of the menu of the row showing `words` pressed, the program come to rest.
+pub(crate) fn of_the_row(driver: &mut Driver, words: &str, entry: qymcad_phrase::Key) {
+    driver.row_menu(qymcad_harness::RowEntry { words, entry }).expect("the entry of the menu of the row");
+}
+
+/// The programs of the setup standing `place`-th in the plan from 1 asked for by the menu of its row.
 pub(crate) fn write_the_setup(driver: &mut Driver, place: u32) {
     let words = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), place);
     write_pressed(driver, &words);

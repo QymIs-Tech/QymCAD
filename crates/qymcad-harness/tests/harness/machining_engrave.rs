@@ -103,19 +103,21 @@ pub(crate) struct MarkAsked<'a> {
     pub(crate) says: &'a str,
 }
 
-/// Whether a widget left of the words of the row on their line - the mark of a row of a list, before its icon - says
+/// Whether a widget on the line of the row - its mark before its words, the mark of its state at its right end - says
 /// what is asked under the pointer resting on it.
-pub(crate) fn marked_before(driver: &mut Driver, asked: &MarkAsked<'_>) -> bool {
+pub(crate) fn row_marked(driver: &mut Driver, asked: &MarkAsked<'_>) -> bool {
     let nodes = driver.harness().seen().nodes.clone();
     let row = Some(asked.row);
     let Some(at) = nodes.iter().find(|node| node.label.as_deref() == row).and_then(|node| node.bounds) else {
         return false;
     };
-    let before = nodes
-        .iter()
-        .filter_map(|node| node.bounds)
-        .filter(|bounds| bounds.max.x <= at.min.x + 1.0 && (at.min.y..=at.max.y).contains(&bounds.center().y));
-    for bounds in before {
+    // the plan stands left of the view
+    let panel = driver.view().expect("the view").clear.min.x;
+    let on_line = nodes.iter().filter_map(|node| node.bounds).filter(|bounds| {
+        let beside = bounds.max.x <= at.min.x + 1.0 || bounds.min.x >= at.max.x - 1.0;
+        beside && f64::from(bounds.max.x) <= panel && (at.min.y..=at.max.y).contains(&bounds.center().y)
+    });
+    for bounds in on_line {
         driver.rest_over(bounds.center());
         if !driver.widgets(asked.says).is_empty() {
             return true;
@@ -150,7 +152,7 @@ fn a_sketch_changed_in_the_cad_after_its_engraving_is_said_once_and_marks_the_ro
     assert_eq!(driver.harness().words_since(settled), Vec::<String>::new(), "the change is said once");
     press_machining(&mut driver).expect("the Machining worked in");
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-engrave-row"), 1);
-    let marked = marked_before(&mut driver, &MarkAsked { row: &row, says: &words });
+    let marked = row_marked(&mut driver, &MarkAsked { row: &row, says: &words });
     assert!(marked, "the row of the engraving has no mark that says the change");
     driver.quit();
 }

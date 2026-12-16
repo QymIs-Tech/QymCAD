@@ -63,6 +63,12 @@ impl Refusal {
         Refusal::structure(StructureRefusal::Gone, record)
     }
 
+    /// Whether the refusal says that what it names is gone from the document, rather than why it cannot be done now.
+    #[must_use]
+    pub fn is_gone(&self) -> bool {
+        matches!(self.cause, RefusalCode::Structure(StructureRefusal::Gone))
+    }
+
     /// Whether the refusal is of the name given with a value (taken, or no name), not of the value: said with the
     /// caption of the name row, and framed on that row.
     #[must_use]

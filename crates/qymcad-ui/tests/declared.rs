@@ -32,6 +32,9 @@ use qymcad_words::Words;
 #[path = "declared/icons_painted.rs"]
 mod icons_painted;
 
+#[path = "declared/tree.rs"]
+mod tree;
+
 const ENGLISH: &str = "language-name = English
 card-title = Gear
 grid-snap = Snap to the grid
@@ -48,6 +51,9 @@ gear-first = First item
 gear-second = Second item
 gear-second-note = held twice
 gear-second-stuck = cannot hold
+tree-item = Item { $n }
+tree-cell = Cell { $n }
+tree-long = A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item 
 props-delete = Delete
 f-number-or-expr = 50 or w/2
 ";
@@ -217,6 +223,8 @@ struct Bench {
     words: Words,
     palette: Palette,
     texts: Vec<Painted>,
+    /// How large the window is.
+    screen: egui::Vec2,
 }
 
 /// Where a drag starts and ends.
@@ -258,12 +266,13 @@ impl Bench {
             words: words(),
             palette: dark(),
             texts: Vec::new(),
+            screen: SCREEN,
         }
     }
 
     fn frame(&mut self, events: Vec<Event>) -> Vec<DeclaredEvent> {
         let input =
-            RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), ..RawInput::default() };
+            RawInput { events, screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.screen)), ..RawInput::default() };
         let mut answered = Vec::new();
         let output = self.ctx.run_ui(input, |ui| {
             let look = DeclaredLook {
@@ -273,6 +282,8 @@ impl Bench {
                 completion: Completion::Not,
                 icons: &GearIcons,
                 pointed: None,
+                selected: &[],
+                renaming: None,
             };
             answered.extend(declared_card(ui, &self.card, &look, &mut self.state));
         });

@@ -519,7 +519,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
     assert_eq!(changed.section.operation(contour).map(|op| op.tool), Some(mill_id), "the contour names another tool");
     assert!(changed.section.whole(), "the section changed is no section");
     // the drilling taken out: its drill, named by no operation, may not change to no tool nor to the end mill
-    let removed = apply(&held, &CamOp::Record(RecordOp::RemoveOperation(drilling))).expect("the drilling removed");
+    let removed = apply(&held, &CamOp::Record(RecordOp::RemoveRows(vec![drilling]))).expect("the drilling removed");
     let unnumbered = CamOp::Record(change(drill_id, CamTool { number: 0, ..drill.clone() }));
     let refused = Some(CamRefusal::Value { value: InputRefusal::ToolNumberZero });
     assert_eq!(check(&removed.section, &unnumbered), refused, "a tool of no number");

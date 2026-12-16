@@ -1,8 +1,8 @@
 //! THE CAM SECTION OVER ANY RUN OF OPERATIONS: bringing parts in, bringing one in again and taking one out, making,
-//! changing and removing setups, adding, changing, carrying and removing operations and manual steps, in any order, on
-//! any bodies, keep after every step: one part per body of the CAD, ids never given twice, the side files of the
-//! add-on's section exactly the copies of the parts, its main bytes the section read back, every setup of parts the
-//! section holds with its stock around every one of them, every row of the plan of a setup it holds, an operation on a
+//! changing, naming, copying and removing setups, adding, changing, naming, copying, leaving out, carrying and removing
+//! operations and manual steps, in any order, on any bodies, keep after every step: one part per body of the CAD, ids
+//! never given twice, the side files of the add-on's section exactly the copies of the parts, its main bytes the
+//! section read back, every setup of parts the section holds with its stock around every one of them, every row of the plan of a setup it holds, an operation on a
 //! part of that setup; a refused operation changes nothing and is refused exactly when its check says so. The bytes of
 //! a section read back as written, older versions read through their steps, and bytes of a later version or no section
 //! are refused in words.
@@ -19,8 +19,9 @@ use qymcad_cam::{
     CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, IslandTaken, KitBytes,
     KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId,
     OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
-    RemoveAsk, ResourceText, RowPlace, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide,
-    SketchSource, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
+    RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup,
+    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, SketchSource, StepWords, ZeroAt, apply,
+    check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -121,10 +122,34 @@ enum OpDraw {
     AddManual { setup: u64 },
     /// A row by its place among the rows of the plan (or past them), made a manual step of the setup drawn.
     ChangeManual { id: u64, setup: u64 },
-    /// A row by its place among the rows of the plan (or past them).
-    RemoveOperation { id: u64 },
+    /// Rows by their places among the rows of the plan (or past them).
+    RemoveRows(Vec<u64>),
+    /// A setup or a row by its place, named one of two texts or blank.
+    Rename { of: RenamedDraw, name: &'static str },
+    /// Rows by their places, worked or left out.
+    UseRows { rows: Vec<u64>, used: RowUse },
+    /// A row by its place.
+    DuplicateRow { id: u64 },
+    /// A setup by its place, the bytes of its machine given or kept back.
+    DuplicateSetup { id: u64, kit: KitGiven },
+    /// Rows by their places, put into a setup by its place.
+    CarryRows { rows: Vec<u64>, setup: u64 },
     /// A row by its place carried before or after another by its place.
     MoveOperation { id: u64, onto: u64, place: RowPlace },
+}
+
+/// What a draw names, by its place.
+#[derive(Clone, Copy, Debug)]
+enum RenamedDraw {
+    Setup(u64),
+    Row(u64),
+}
+
+/// Whether the copy of a setup is asked with the bytes of the machine the setup keeps.
+#[derive(Clone, Copy, Debug)]
+enum KitGiven {
+    Given,
+    KeptBack,
 }
 
 /// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, and the copy of
@@ -213,6 +238,10 @@ fn operation_draw() -> impl Strategy<Value = OperationDraw> {
     )
 }
 
+fn rows_draw() -> impl Strategy<Value = Vec<u64>> {
+    prop::collection::vec(0u64..4, 0..3)
+}
+
 fn op_draw() -> impl Strategy<Value = OpDraw> {
     prop_oneof![
         prop::collection::vec(body_draw(), 0..3).prop_map(OpDraw::Import),
@@ -226,7 +255,18 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
         (0u64..3, operation_draw()).prop_map(|(id, op)| OpDraw::ChangeOperation { id, op }),
         (0u64..3).prop_map(|setup| OpDraw::AddManual { setup }),
         (0u64..3, 0u64..3).prop_map(|(id, setup)| OpDraw::ChangeManual { id, setup }),
-        (0u64..3).prop_map(|id| OpDraw::RemoveOperation { id }),
+        rows_draw().prop_map(OpDraw::RemoveRows),
+        (
+            prop_oneof![(0u64..3).prop_map(RenamedDraw::Setup), (0u64..4).prop_map(RenamedDraw::Row)],
+            prop_oneof![Just("Slot"), Just(" Slot 2 "), Just("  ")]
+        )
+            .prop_map(|(of, name)| OpDraw::Rename { of, name }),
+        (rows_draw(), prop_oneof![Just(RowUse::Worked), Just(RowUse::Suppressed)])
+            .prop_map(|(rows, used)| OpDraw::UseRows { rows, used }),
+        (0u64..4).prop_map(|id| OpDraw::DuplicateRow { id }),
+        (0u64..3, prop_oneof![4 => Just(KitGiven::Given), 1 => Just(KitGiven::KeptBack)])
+            .prop_map(|(id, kit)| OpDraw::DuplicateSetup { id, kit }),
+        (rows_draw(), 0u64..3).prop_map(|(rows, setup)| OpDraw::CarryRows { rows, setup }),
         (0u64..3, 0u64..3, prop_oneof![Just(RowPlace::Before), Just(RowPlace::After)])
             .prop_map(|(id, onto, place)| OpDraw::MoveOperation { id, onto, place }),
     ]
@@ -330,8 +370,30 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
     }
 }
 
+/// The section as a run left it, with the side files its changes put.
+#[derive(Clone, Copy)]
+struct Stands<'a> {
+    section: &'a CamSection,
+    files: &'a Section,
+}
+
+/// The bytes of the machine the setup `id` keeps, read off the side files of the section; none of a setup of none.
+fn kit_kept(stands: Stands<'_>, setup: SetupId) -> Option<KitBytes> {
+    let SetupKit::Copied(copy) = &stands.section.setup(setup)?.kit else { return None };
+    let text = |part, id: &ResourceId| {
+        let name = kit_name(setup, copy.rev, part)?;
+        Some(ResourceText { id: id.clone(), bytes: Arc::clone(stands.files.side(&name)?.bytes()) })
+    };
+    Some(KitBytes {
+        machine: text(KitPart::Machine, &copy.machine)?,
+        controller: text(KitPart::Controller, &copy.controller)?,
+    })
+}
+
 /// The operation of a draw.
-fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
+fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
+    let section = stands.section;
+    let rows = |places: &[u64]| places.iter().map(|place| pick_operation(section, *place)).collect::<Vec<_>>();
     let bring = |b: &BodyDraw| world.bring(*b);
     match draw {
         OpDraw::Import(bodies) => CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect() }),
@@ -356,7 +418,29 @@ fn op_of(world: &World, section: &CamSection, draw: &OpDraw) -> CamOp {
             id: pick_operation(section, *id),
             step: step_of(section, *setup),
         })),
-        OpDraw::RemoveOperation { id } => CamOp::Record(RecordOp::RemoveOperation(pick_operation(section, *id))),
+        OpDraw::RemoveRows(places) => CamOp::Record(RecordOp::RemoveRows(rows(places))),
+        OpDraw::Rename { of, name } => CamOp::Record(RecordOp::Rename(RenameAsk {
+            of: match of {
+                RenamedDraw::Setup(id) => Renamed::Setup(pick_setup(section, *id)),
+                RenamedDraw::Row(id) => Renamed::Operation(pick_operation(section, *id)),
+            },
+            name: (*name).to_owned(),
+        })),
+        OpDraw::UseRows { rows: places, used } => {
+            CamOp::Record(RecordOp::UseRows(RowsUseAsk { rows: rows(places), used: *used }))
+        }
+        OpDraw::DuplicateRow { id } => CamOp::Record(RecordOp::DuplicateRow(pick_operation(section, *id))),
+        OpDraw::DuplicateSetup { id, kit } => {
+            let id = pick_setup(section, *id);
+            let kit = match kit {
+                KitGiven::Given => kit_kept(stands, id),
+                KitGiven::KeptBack => None,
+            };
+            CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id, kit }))
+        }
+        OpDraw::CarryRows { rows: places, setup } => {
+            CamOp::Record(RecordOp::CarryRows(RowsCarryAsk { rows: rows(places), setup: pick_setup(section, *setup) }))
+        }
         OpDraw::MoveOperation { id, onto, place } => CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk {
             id: pick_operation(section, *id),
             onto: pick_operation(section, *onto),
@@ -398,7 +482,7 @@ proptest! {
         let mut files = Section::default();
         let mut given: BTreeSet<PartCopyId> = BTreeSet::new();
         for draw in &draws {
-            let op = op_of(&world, &section, draw);
+            let op = op_of(&world, Stands { section: &section, files: &files }, draw);
             let checked = check(&section, &op);
             match apply(&section, &op) {
                 Ok(applied) => {

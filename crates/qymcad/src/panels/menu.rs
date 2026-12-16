@@ -301,6 +301,70 @@ pub(crate) fn item(ui: &mut egui::Ui, label: String, ask: Ask, asks: &mut Vec<As
     }
 }
 
+/// Whether a menu over the window stays open after a frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuStays {
+    /// It stays.
+    Open,
+    /// An item was chosen or the person clicked elsewhere.
+    Closes,
+}
+
+/// Whether a menu over the window opened in this frame: the click that opened it is no click elsewhere. Reported
+/// behaviour: the menu closed in the very frame its right click opened it, taken for a click beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuAge {
+    /// It opened in this frame.
+    OpenedNow,
+    /// It stood before.
+    Standing,
+}
+
+/// What a frame of a menu over the window answered.
+pub(crate) struct MenuAnswer {
+    pub(crate) menu: MenuStays,
+    pub(crate) asks: Vec<Ask>,
+}
+
+/// Where and how a menu over the window is shown.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MenuShown {
+    /// What tells it from the other menus of the window.
+    pub(crate) id: &'static str,
+    /// Its corner: where the pointer was.
+    pub(crate) at: egui::Pos2,
+    /// Whether it opened in this frame.
+    pub(crate) age: MenuAge,
+}
+
+/// A MENU OVER THE WINDOW, at the pointer whose right button asked it - over the view, on an item of a list: the items
+/// `fill` lays, until one is chosen or the person clicks elsewhere.
+pub(crate) fn menu_at(ui: &egui::Ui, shown: MenuShown, fill: impl FnOnce(&mut egui::Ui, &mut Vec<Ask>)) -> MenuAnswer {
+    let mut asks = Vec::new();
+    let area = egui::Area::new(egui::Id::new(shown.id)).order(egui::Order::Foreground).fixed_pos(shown.at).show(
+        ui.ctx(),
+        |ui| {
+            // the style and the layout egui's own context menu gives its rows - buttons without a frame, each as wide
+            // as the widest - as the released menu over the view was drawn
+            egui::containers::menu::menu_style(ui.style_mut());
+            egui::Frame::menu(ui.style()).show(ui, |ui| {
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| fill(ui, &mut asks))
+            })
+        },
+    );
+    let elsewhere = shown.age == MenuAge::Standing && area.response.clicked_elsewhere();
+    let menu = if !asks.is_empty() || elsewhere { MenuStays::Closes } else { MenuStays::Open };
+    MenuAnswer { menu, asks }
+}
+
+/// The menu the workbench worked in lays out over what is selected ([`qymcad_tool::Workbench::view_menu`]).
+pub(crate) fn bench_menu(program: &Program) -> Option<qymcad_tool::ViewMenu> {
+    let world = &program.world;
+    let bench = world.active_bench()?;
+    let held = crate::program::tool::held_records(&program.hand.tools);
+    world.with_bench(&held, |view| world.registry.view_menu(&bench, view))
+}
+
 /// THE ITEMS A WORKBENCH LAID IN THE MENU OF THE VIEW ([`qymcad_tool::Workbench::view_menu`]), in its order: an item
 /// greyed while it has nothing to work on, its tip under the pointer; a submenu opening its list; a line across. The
 /// item of the general delete carries the mark of a delete, as every delete of the window does. Chosen, an item runs
@@ -319,7 +383,8 @@ pub(crate) fn bench_items(ui: &mut egui::Ui, program: &Program, items: &[MenuIte
                 let label = if general == Some(GeneralAction::Delete) { format!("{} {said}", ph::TRASH) } else { said };
                 let mut response = ui.add_enabled(entry.live == Live::Yes, egui::Button::new(label));
                 if let Some(tip) = &entry.tip {
-                    response = response.on_hover_text(words.say(tip));
+                    let tip = words.say(tip);
+                    response = response.on_hover_text(&tip).on_disabled_hover_text(&tip);
                 }
                 if !response.clicked() {
                     continue;

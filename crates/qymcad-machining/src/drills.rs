@@ -154,7 +154,7 @@ struct CopyHoles {
 fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyHoles, Refusal> {
     let setup = crate::op_setup::of_parts(request, read.section, &[copy.picked.part])?;
     let side = read.section.setup(setup).map(|setup| setup.side).unwrap_or_default();
-    let down = copy.imported.placed.rotation.inverse().apply_unit(side.turn().apply_unit(Unit3::Z.reversed()));
+    let down = crate::laid::up_in_copy(copy.imported.placed, side).reversed();
     let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
     Ok(CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down, setup })
 }
@@ -226,7 +226,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         CycleChoice::ChipBreak => DrillCycleKind::ChipBreak { step },
     };
     record.rates = crate::op_rates::drill_rates(request, record.rates)?;
-    Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record) })
+    Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record), part_at: None })
 }
 
 /// The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.

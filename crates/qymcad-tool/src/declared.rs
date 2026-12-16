@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_doc::{AnyId, ValueInput, ValueKey};
+use qymcad_doc::{AnyId, LaidRef, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::{OpRequest, SetValue, ValueOp};
 use qymcad_phrase::{DisplayName, LanguageCode, MessageKey, Phrase, PluginId};
@@ -15,8 +15,8 @@ use qymcad_scheme::Role;
 use qymcad_settings::{FieldId, SettingRow, SettingValue, SettingsChange, SettingsStore, Switched};
 
 use crate::{
-    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, Lit, ModeChoice, Owned, PanelCode,
-    RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
+    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, ItemCell, ItemPlace, ItemState, Lit,
+    ModeChoice, Owned, PanelCode, RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
 };
 
 /// A card of the properties a workbench declares: shown when the selection holds things of these kinds.
@@ -401,6 +401,16 @@ pub struct ItemExtras {
     /// What the item says of its state after its note, small, in the tone of each, on the same line: a joint that
     /// could not enter the solve, one the others leave unsatisfied, one at its stop, as the released row wrote them.
     pub said: Vec<ItemSaid>,
+    /// Where it stands in a list drawn as a tree.
+    pub place: ItemPlace,
+    /// The state of the work it stands for, its mark on the right of the item.
+    pub state: Option<ItemState>,
+    /// The short values in the columns on its right.
+    pub cells: Vec<ItemCell>,
+    /// The record of an add-on a click on it selects, beside what is selected as the keys held say; it stands lit
+    /// while selected, and the right button on it opens the menu of the selection. `None`: a click is the workbench's
+    /// ([`UiEvent::ListPicked`]).
+    pub selects: Option<LaidRef>,
 }
 
 /// A state an item of a list says on its line: the words in their tone, and what they say further under the pointer.
@@ -496,8 +506,10 @@ pub enum ItemGlyph {
     Back,
     /// Two triangles on: a stretch on.
     On,
-    /// A file with an arrow down into it: a thing written into a file (the program of an operation).
-    Write,
+    /// A round box with a dot: the one of several that is in use.
+    Chosen,
+    /// A round box with none: one that may be put in use in its place.
+    Unchosen,
 }
 
 /// Whether an item of a list is drawn lit: a state of what it stands for shown on the item itself, as a grounded part
@@ -545,6 +557,17 @@ pub enum Fold {
     Open,
     /// Folded.
     Folded,
+}
+
+impl Fold {
+    /// The other of the two: what a press of its arrow leaves.
+    #[must_use]
+    pub fn flipped(self) -> Fold {
+        match self {
+            Fold::Open => Fold::Folded,
+            Fold::Folded => Fold::Open,
+        }
+    }
 }
 
 /// What the person did in a declared row.

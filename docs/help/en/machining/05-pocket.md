@@ -16,7 +16,8 @@ islands that stand up in it.
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
 arrow down at the floor: it counts from the top of the stock and starts down to the floor itself. Type another depth,
-or drag the arrow. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
+or drag the arrow. Change the margins of the setup later, and the floor stays at its place in the part: the depth is
+counted anew. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
 the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
@@ -36,6 +37,12 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 
 ## When it did not work
 
+- **"The cutter goes ... into the part".** The part stands higher than the bottom under the cutter: the face selected, or
+  the floor of a pocket whose edge is selected. Type the depth the message names. To cut the part out of the stock, take
+  **Cut contour** outside; to make a pocket in the part, select its edges or its floor.
+- **"... there is no stock over it to take away".** The top of the part is the top of the stock, so there is nothing to
+  clear over it. Select the edges or the floor of a pocket of the part, or give the stock a margin over the top in the
+  setup.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
 - **"Missed: click a face or an edge of a part on the table".** The click was on empty space. Click the part, or press

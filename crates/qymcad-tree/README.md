@@ -23,7 +23,7 @@ frames.
 - `rows`, `TreeRow`, `TreeRow::stands`, `Group`, `Shows`, `Mark` - the rows of the context, top to bottom, each with its group, what it stands for, what it picks and the rebuild's mark; a part worked in with its neighbours shown (`TreeInput` carries the scene's `Neighbours`) lists them under `Group::Context`, each a row of `Shows::Around` whose tick hides it around that part
 - `look`, `RowLook`, `Glyph`, `Tail`, `Building`, `CloneMark` - what a row says: glyph, words, what follows them, whether it builds, the part a clone repeats
 - `built_above_bar` - how many rows of operations the rollback bar leaves built above it
-- `RowsInOrder::of` - the order a range picked with Shift runs in
+- `RowsInOrder::of`, `RowsInOrder::of_picks` - the order a range picked with Shift runs in: the rows of the tree, the items of a list
 - `origin_rows`, `OriginRow` - the three base planes and the origin point under the Origin, each with the request a click makes and the base plane a tool in hand that takes a plane is given
 - `sketch_on_base_plane` - the request of a new sketch on a base plane of a part, at the plane's origin
 - `source_rows`, `SourceRows`, `SourceRow` - the kept files of the imports the level worked in shows (the root every one, an assembly or a part the files read inside it), their sizes in words and the file a click brings in again

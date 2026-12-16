@@ -18,8 +18,8 @@ use qymcad_tool::{GroupPlace, SwitchLook};
 use qymcad_words::Words;
 
 use super::{EndsLook, PressTips, ToolIcons, draw_ends};
-use crate::declared::glyph_of;
 use crate::icon::{ButtonIcon, ButtonState, ButtonTip, IconButton, Shape, icon_button, icon_widget, worded_button};
+use crate::list_rows::glyph_of;
 use crate::look::role_colour;
 use crate::voice::tone_mark;
 

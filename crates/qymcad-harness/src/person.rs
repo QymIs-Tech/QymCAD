@@ -16,7 +16,7 @@ use qymcad_tool::{
 };
 
 pub use modes::{ListChoice, Reached};
-pub use rows::RowButton;
+pub use rows::{RowButton, RowEntry};
 
 use crate::driver::{Driver, Entry};
 use crate::error::DriverError;

@@ -6,32 +6,35 @@
 //! workbench opens. The commands a workbench places on a card stand
 //! under it as buttons.
 
-use qymcad_doc::{DocView, SpecSource, ValueInput, ValueKey};
+use qymcad_doc::{DocView, ItemRef, SpecSource, ValueInput, ValueKey};
 use qymcad_notice::Notice;
 use qymcad_ops::OpsSettle;
 use qymcad_phrase::Phrase;
 use qymcad_pick::{PickScope, Wants};
-use qymcad_select::Accepts;
+use qymcad_select::{Accepts, Picked, SelectionChange, SelectionOp};
 use qymcad_settings::PanelKey;
 use qymcad_shell::{
     Card, CardKey, CardSpec, Content, Contribution, ContributionId, Dialog, DialogId, DialogOutcome, Live, Modality,
     Panel, PanelSpec, PanelView, Place, Slot,
 };
 use qymcad_tool::{
-    CardKey as BenchCardKey, CommandPlace, Owned, PanelCode, PanelSlot, Registry, WorkbenchId, usual::reopened_field,
-    window_key,
+    CardKey as BenchCardKey, CommandPlace, LaidNamed, Owned, PanelCode, PanelSlot, Registry, WorkbenchId,
+    usual::reopened_field, window_key,
 };
 use qymcad_ui::{
-    Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Drivers, Judged, declared_card,
-    declared_panel,
+    Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Drivers, ItemRenamed, Judged,
+    declared_card, declared_panel,
 };
 use qymcad_value::{Ident, Quantity};
 
+use super::menu::{MenuAge, MenuShown, MenuStays, bench_items, bench_menu, menu_at};
 use super::named::named_values;
-use crate::ask::{Ask, BenchEvent, CommandAsk};
+use crate::ask::{Ask, BenchEvent, CommandAsk, RenameAsk};
 use crate::program::Program;
+use crate::program::tool::Holding;
 
-/// The width a declared panel at a side starts at, points.
+/// The width a declared panel at a side starts at, points: that of the tree it stands in place of, so the view keeps its
+/// size and its camera when a workbench is chosen and left.
 const PANEL_WIDTH: f32 = 260.0;
 /// The size the window of a declared panel starts at, points: a list, a text of 80 letters and a program beside each
 /// other, inside a window of the program of 1280 by 720.
@@ -97,6 +100,7 @@ impl Contribution<Ask> for BenchPanels {
                     key: owned.item.key.clone(),
                     shows_for: Wants { kinds: owned.item.shows_for.clone(), scope: PickScope::AnyVisible },
                     state: DeclaredState::new(egui::Id::new("declared-card").with(&key)),
+                    menu: ItemMenu::default(),
                 };
                 let card: Box<dyn Card<Ask>> = Box::new(host);
                 CardSpec { key: CardKey::new(&key), card }
@@ -130,6 +134,7 @@ fn panel_host(owned: &Owned<qymcad_tool::PanelSpec>) -> DeclaredPanelHost {
         code: owned.item.key.clone(),
         title: Phrase::of_key(owned.item.title.clone()),
         state: DeclaredState::new(egui::Id::new("declared-panel").with(&key)),
+        menu: ItemMenu::default(),
     }
 }
 
@@ -139,6 +144,7 @@ struct DeclaredPanelHost {
     code: PanelCode,
     title: Phrase,
     state: DeclaredState,
+    menu: ItemMenu,
 }
 
 impl DeclaredPanelHost {
@@ -149,7 +155,67 @@ impl DeclaredPanelHost {
         let found = world.with_bench(&held, |bench| world.registry.panel(&self.bench, &self.code, bench));
         let Some(panel) = found else { return Vec::new() };
         let events = with_look(program, |look| declared_panel(ui, &panel, look, &mut self.state));
-        asks_of(&self.bench, events)
+        self.menu.answered(ui, program, Answered { bench: &self.bench, events })
+    }
+}
+
+/// What the person did on declared rows of a workbench in a frame.
+pub(super) struct Answered<'a> {
+    /// The workbench.
+    pub(super) bench: &'a WorkbenchId,
+    /// What they did.
+    pub(super) events: Vec<DeclaredEvent>,
+}
+
+/// THE MENU OF THE ITEMS of the declared rows of one place - a panel, a card - while it stands open.
+#[derive(Debug, Default)]
+pub(super) struct ItemMenu {
+    open: Option<MenuOpen>,
+}
+
+/// A menu standing open.
+#[derive(Clone, Copy, Debug)]
+struct MenuOpen {
+    at: egui::Pos2,
+    /// The frame it was drawn in last: a place not drawn since let its menu go.
+    drawn: u64,
+}
+
+impl ItemMenu {
+    /// WHAT A FRAME OF DECLARED ROWS ASKS OF THE PROGRAM, the menu of their items laid: opened over an item by the right
+    /// button, which selects that item alone unless it is selected already, and laid from the next frame, over it.
+    pub(super) fn answered(&mut self, ui: &egui::Ui, program: &Program, answered: Answered<'_>) -> Vec<Ask> {
+        let Answered { bench, events } = answered;
+        let frame = ui.ctx().cumulative_frame_nr();
+        let asked =
+            events.iter().find_map(|event| if let DeclaredEvent::MenuAsked(menu) = event { Some(*menu) } else { None });
+        let mut asks = asks_of(program, bench, events);
+        let Some(menu) = asked else {
+            asks.extend(self.laid(ui, program, frame));
+            return asks;
+        };
+        self.open = Some(MenuOpen { at: menu.at, drawn: frame });
+        ui.ctx().request_repaint();
+        let item = Picked::whole(ItemRef::Laid(menu.item));
+        if !program.world.session.read().selection().contains(&item) {
+            asks.push(Ask::Select(SelectionChange::of(SelectionOp::Replace, vec![item])));
+        }
+        asks
+    }
+
+    /// The menu over what is selected, while it stands open; let go by a place not drawn since the frame before, or
+    /// where nothing selected has one.
+    fn laid(&mut self, ui: &egui::Ui, program: &Program, frame: u64) -> Vec<Ask> {
+        let Some(open) = self.open.take().filter(|open| open.drawn.saturating_add(1) >= frame) else {
+            return Vec::new();
+        };
+        let Some(menu) = bench_menu(program) else { return Vec::new() };
+        let shown = MenuShown { id: "item-menu", at: open.at, age: MenuAge::Standing };
+        let answer = menu_at(ui, shown, |ui, asks| bench_items(ui, program, &menu.items, asks));
+        if answer.menu == MenuStays::Open {
+            self.open = Some(MenuOpen { drawn: frame, ..open });
+        }
+        answer.asks
     }
 }
 
@@ -217,6 +283,7 @@ struct DeclaredCardHost {
     key: BenchCardKey,
     shows_for: Wants,
     state: DeclaredState,
+    menu: ItemMenu,
 }
 
 impl Card<Ask> for DeclaredCardHost {
@@ -234,7 +301,7 @@ impl Card<Ask> for DeclaredCardHost {
         let found = world.with_bench(&held, |bench| world.registry.card(&self.bench, &self.key, bench));
         let Some(card) = found else { return Vec::new() };
         let events = with_look(program, |look| declared_card(ui, &card, look, &mut self.state));
-        let mut asks = asks_of(&self.bench, events);
+        let mut asks = self.menu.answered(ui, program, Answered { bench: &self.bench, events });
         let buttons: Vec<_> = world
             .registry
             .commands()
@@ -273,6 +340,7 @@ pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_
     let doc = read.doc();
     let specs = OpsSettle::new(world.pool.budget());
     let rows = named_values(world);
+    let renaming = super::tree::laid_renaming(program);
     let values = DocValues { doc, specs: &specs };
     let look = DeclaredLook {
         words: &world.words,
@@ -281,24 +349,43 @@ pub(super) fn with_look<R>(program: &Program, draw: impl FnOnce(&DeclaredLook<'_
         completion: Completion::Offered(Drivers { rows: &rows, view: doc }),
         icons: &world.looks,
         pointed: program.hand.pointed,
+        selected: read.selection().items(),
+        renaming: renaming.as_ref(),
     };
     draw(&look)
 }
 
 /// The requests of what the person did on a declared panel or card.
-pub(super) fn asks_of(bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask> {
-    events
-        .into_iter()
-        .map(|event| match event {
+fn asks_of(program: &Program, bench: &WorkbenchId, events: Vec<DeclaredEvent>) -> Vec<Ask> {
+    let mut asks = Vec::new();
+    for event in events {
+        let ask = match event {
             DeclaredEvent::Row(event) => Ask::Bench(BenchEvent { bench: bench.clone(), event }),
             DeclaredEvent::Command(command) => {
                 Ask::Command(CommandAsk { command, origin: qymcad_tool::Origin::Properties })
             }
             DeclaredEvent::Operation(request) => Ask::Operation(*request),
             DeclaredEvent::Hovered(record) => Ask::Listed(record),
+            DeclaredEvent::Selected(clicked) => Ask::SelectItem(clicked),
+            // the place the rows stand in opens the menu ([`ItemMenu`])
+            DeclaredEvent::MenuAsked(_) => continue,
+            DeclaredEvent::Renamed(renamed) => {
+                asks.extend(named_anew(program, bench, renamed));
+                Ask::Rename(RenameAsk::End)
+            }
             DeclaredEvent::Said(notice) => Ask::Say(notice),
-        })
-        .collect()
+        };
+        asks.push(ask);
+    }
+    asks
+}
+
+/// What the name typed over that of a record of the workbench `bench` asks; nothing for a name given up.
+fn named_anew(program: &Program, bench: &WorkbenchId, renamed: ItemRenamed) -> Option<Ask> {
+    let named = LaidNamed { item: renamed.item, name: renamed.name? };
+    let world = &program.world;
+    let ask = world.with_bench(&Holding::default(), |view| world.registry.laid_renamed(bench, &named, view))?;
+    Some(Ask::BenchAsks(vec![ask]))
 }
 
 /// THE DOCUMENT'S VALUES as a field of a stored value reads them - a declared row, a number of a node's card, a

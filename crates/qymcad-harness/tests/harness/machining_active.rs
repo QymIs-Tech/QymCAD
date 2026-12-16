@@ -1,4 +1,4 @@
-//! THE ACTIVE SETUP, from the click: the row of a setup clicked makes it the one new work goes into - every operation,
+//! THE ACTIVE SETUP, from the click: the button of the row of a setup makes it the one new work goes into - every operation,
 //! the holes found and a manual step alike - as one step that undo, redo and a saved file keep; a part it does not hold
 //! goes into the only setup with it, said before Enter, and is refused in words where several hold it.
 
@@ -10,11 +10,11 @@ use qymcad_tool::{Aim, Code, code};
 
 use crate::machining::setups_of_rows;
 
-/// The row of the setup standing `place`-th from 1 clicked.
+/// The button of the row of the setup standing `place`-th from 1 pressed, which makes it the active one.
 fn activate(driver: &mut Driver, place: u32) {
     let row = plan_row_words(driver, key!("cam-plan-setup-row"), place);
-    driver.press_words(&row).expect("the row of the setup clicked");
-    driver.settle().expect("the program comes to rest");
+    let button = RowButton { words: &row, glyph: egui_phosphor::regular::CIRCLE };
+    driver.press_row_button(button).expect("the button of the setup pressed");
 }
 
 fn top() -> Aim {
@@ -27,13 +27,13 @@ fn applied(driver: &mut Driver, aim: &Aim, command: Code) {
 }
 
 #[test]
-fn a_setup_clicked_in_the_plan_takes_every_new_row_and_undo_redo_and_a_file_keep_it() {
+fn a_setup_made_active_in_the_plan_takes_every_new_row_and_undo_redo_and_a_file_keep_it() {
     let mut driver = crate::start("machining-active");
     Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
     applied(&mut driver, &top(), code!("setup"));
     assert_eq!(active_setup_place(&driver), Some(1), "the setup just made is not the active one");
     activate(&mut driver, 1);
-    assert_eq!(active_setup_place(&driver), Some(0), "a click on its row does not make a setup active");
+    assert_eq!(active_setup_place(&driver), Some(0), "the button of its row does not make a setup active");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
     assert_eq!(active_setup_place(&driver), Some(1), "undo leaves the setup active");
@@ -141,11 +141,14 @@ fn the_bytes_of_the_machining_are_read_once_however_many_frames_panels_and_steps
 }
 
 #[test]
-fn a_double_click_opens_a_setup_and_leaves_it_the_active_one() {
+fn a_click_and_a_double_click_on_a_setup_leave_the_active_one_as_it_was() {
     let mut driver = crate::start("machining-active-opened");
     Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
     applied(&mut driver, &top(), code!("setup"));
     let row = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    driver.press_words(&row).expect("the row of the setup clicked");
+    driver.settle().expect("the program comes to rest");
+    let clicked = active_setup_place(&driver);
     driver.double_click_words(&row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
     let opened = driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned());
@@ -153,7 +156,8 @@ fn a_double_click_opens_a_setup_and_leaves_it_the_active_one() {
     let place = active_setup_place(&driver);
     driver.quit();
     assert_eq!(opened.as_deref(), Some("setup"), "the setup is not opened");
-    assert_eq!(place, Some(0), "the setup opened is not the active one");
+    assert_eq!(clicked, Some(1), "a click makes a setup active");
+    assert_eq!(place, Some(1), "a setup opened becomes the active one");
 }
 
 #[test]
@@ -177,7 +181,7 @@ fn a_tool_in_hand_is_put_down_by_its_button_whatever_it_lacks_by_then() {
     driver.run_named(qymcad::harness::MACHINING, code!("manual")).expect("the command pressed");
     driver.settle().expect("the program comes to rest");
     let row = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.press_row_button(RowButton { words: &row, glyph: egui_phosphor::regular::X }).expect("the setup removed");
+    crate::row_deleted(&mut driver, &row);
     driver.settle().expect("the program comes to rest");
     assert_eq!(active_setup_place(&driver), None, "GUARD: the setup is removed");
     let held = driver.tool_in_hand().is_some();

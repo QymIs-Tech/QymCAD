@@ -181,10 +181,7 @@ fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_update
     // the person's library stands on the shelf after the built-in one
     contour_with(&mut driver, "lib-1-0");
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
-    driver
-        .press_row_button(qymcad_harness::RowButton { words: &contour, glyph: egui_phosphor::regular::X })
-        .expect("the contour removed");
-    driver.settle().expect("the program comes to rest");
+    crate::row_deleted(&mut driver, &contour);
     let before = cam_section(&driver);
     let t1 = qymcad_harness::tool_row_words(&driver, &numbered(&before, 1));
     driver

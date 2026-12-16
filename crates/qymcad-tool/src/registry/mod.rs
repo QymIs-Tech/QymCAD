@@ -672,10 +672,10 @@ impl Registry {
     }
 
     /// What every workbench lays in the view where the person stands ([`crate::Workbench::laid`]), each its own: a
-    /// plate is laid under the shapes of the workbench that asks it.
+    /// plate is laid under the shapes of the workbench that asks it, and one may name its records with nothing drawn.
     #[must_use]
     pub fn laid(&self, view: &BenchView<'_>) -> Vec<crate::BenchLaid> {
-        self.benches.iter().map(|bench| bench.laid(view)).filter(|laid| !laid.shapes.is_empty()).collect()
+        self.benches.iter().map(|bench| bench.laid(view)).filter(|laid| *laid != crate::BenchLaid::default()).collect()
     }
 
     /// HOW MANY RECORDS THE SECTION `section` OF THE CODE `code` HOLDS, read by the add-on that keeps it
@@ -710,6 +710,29 @@ impl Registry {
     #[must_use]
     pub fn view_menu(&self, bench: &WorkbenchId, view: &BenchView<'_>) -> Option<crate::ViewMenu> {
         self.bench(bench).and_then(|b| b.view_menu(view))
+    }
+
+    /// The name of a record of the workbench `bench` ([`Workbench::laid_name`]).
+    #[must_use]
+    pub fn laid_name(&self, bench: &WorkbenchId, item: qymcad_doc::LaidRef, view: &BenchView<'_>) -> Option<Phrase> {
+        self.bench(bench)?.laid_name(item, view)
+    }
+
+    /// What a name typed over that of a record of the workbench `bench` asks ([`Workbench::laid_renamed`]).
+    #[must_use]
+    pub fn laid_renamed(
+        &self,
+        bench: &WorkbenchId,
+        named: &crate::LaidNamed,
+        view: &BenchView<'_>,
+    ) -> Option<BenchAsk> {
+        self.bench(bench)?.laid_renamed(named, view)
+    }
+
+    /// What the general delete asks of the records of the workbench `bench` selected ([`Workbench::laid_deleted`]).
+    #[must_use]
+    pub fn laid_deleted(&self, bench: &WorkbenchId, view: &BenchView<'_>) -> Vec<BenchAsk> {
+        self.bench(bench).map_or_else(Vec::new, |owned| owned.laid_deleted(view))
     }
 
     /// Whether a bare press of the left button on `hit`, nothing in hand, takes it to drag while `bench` is worked in

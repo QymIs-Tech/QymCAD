@@ -27,7 +27,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::laid::copy_item;
+use crate::laid::{copies_alone, copy_item};
 use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::{CamStep, told};
@@ -438,6 +438,7 @@ impl Tool for SetupTool {
         if let Some(kit) = last {
             self.kit_chosen(&mut state, &kit);
         }
+        copies_alone(&mut state, &self.parts, &self.section);
         let mut copies: Vec<SlotValue> = Vec::new();
         for value in state.values(&self.parts) {
             let whole = match *value {

@@ -74,6 +74,14 @@ fn laid(path: &PathOf) -> Vec<Overlay> {
         .collect()
 }
 
+/// `run` of a path as it stands aside: while another path is the one looked at.
+pub(crate) fn aside(mut run: Overlay) -> Overlay {
+    if let Overlay::Lines { role, .. } = &mut run {
+        *role = OverlayRole::PathAside;
+    }
+    run
+}
+
 /// The path of an operation, computed.
 #[derive(Debug)]
 pub(crate) struct PathFound {
@@ -83,29 +91,59 @@ pub(crate) struct PathFound {
     pub(crate) runs: Vec<Overlay>,
 }
 
-/// THE PATH OF THE OPERATION `op` AT REST, in its setup and laid in the world: asked of the seat of derived values
-/// under the digest of the operation, its setup as measured and its part ([`qymcad_ops::DerivedFacts::derived`]), so it
-/// is computed once by a job and every frame reads it - the view that draws it, the row of the plan that says why it is
-/// not there, the sample of a program.
+/// THE OPERATION `op` OF A SECTION READY TO BE ASKED FOR ITS PATH: its tool found, its setup measured, and the key its
+/// path and what is worked out of it are held under.
+pub(crate) struct PathAt<'a> {
+    asked: PathAsked<'a>,
+    held: &'a CamSection,
+    setup: SetupLaid,
+    key: u128,
+}
+
+impl<'a> PathAt<'a> {
+    /// The operation `op` of `held`.
+    ///
+    /// # Errors
+    ///
+    /// The table does not hold its tool; its setup is gone or does not measure.
+    pub(crate) fn of(op: &'a CamOperation, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal> {
+        let tool = held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
+        let setup = setup_measured(op.setup, held)?;
+        let asked = PathAsked { op, tool };
+        let mut hash = Fnv128::new();
+        hash.bytes(PATH_TAG.as_bytes());
+        operation_in(&mut hash, asked, held);
+        setup_in(&mut hash, setup);
+        Ok(PathAt { asked, held, setup, key: hash.value() })
+    }
+
+    /// What the path is held under: equal keys, equal paths.
+    pub(crate) fn key(&self) -> u128 {
+        self.key
+    }
+
+    /// THE PATH AT REST, in its setup and laid in the world: asked of the seat of derived values under its key
+    /// ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view that
+    /// draws it, the row of the plan that says why it is not there, the sample of a program.
+    pub(crate) fn seen(&self, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
+        // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
+        let make = || -> Arc<dyn Derive> {
+            let PathAsked { op, tool } = self.asked;
+            let parts = OperationParts::of(self.held, &op.kind);
+            let op =
+                OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
+            Arc::new(PathLaid { op, setup: self.setup, parts })
+        };
+        seen(facts, &DeriveAsk { key: self.key, make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
+    }
+}
+
+/// The path at rest of the operation `op` of `held` ([`PathAt::seen`]), or why there is none to ask for.
 pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
-    let Some(tool) = held.tool(op.tool) else {
-        return Seen::Refused(CamRefusal::NoSuchTool { tool: op.tool }.phrase());
-    };
-    let setup = match setup_measured(op.setup, held) {
-        Ok(setup) => setup,
-        Err(refusal) => return Seen::Refused(refusal.phrase()),
-    };
-    let mut hash = Fnv128::new();
-    hash.bytes(PATH_TAG.as_bytes());
-    operation_in(&mut hash, PathAsked { op, tool }, held);
-    setup_in(&mut hash, setup);
-    // the parts it cuts copied only when the path is not held yet: what the job reads the copy of each chain from
-    let make = || -> Arc<dyn Derive> {
-        let op = OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
-        let parts = OperationParts::of(held, &op.kind);
-        Arc::new(PathLaid { op, setup, parts })
-    };
-    seen(facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
+    match PathAt::of(op, held) {
+        Ok(at) => at.seen(facts),
+        Err(refusal) => Seen::Refused(refusal.phrase()),
+    }
 }
 
 /// An operation held and the tool of the table it names: what its path is keyed by.
@@ -117,11 +155,12 @@ pub(crate) struct PathAsked<'a> {
     pub(crate) tool: &'a qymcad_cam::CamTool,
 }
 
-/// What the path of an operation is computed from put into the key `hash`: the digest of the operation, of its tool and
-/// of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the
-/// table changes the key. Read every frame, so nothing is cloned for it.
+/// What the path of an operation is computed from put into the key `hash`: the digest of its kind with its values, of
+/// its tool and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool
+/// changed in the table changes the key, a name given to the operation does not. Read every frame, so nothing is
+/// cloned for it.
 pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
-    hash.bytes(&qymcad_doc::record_digest(asked.op).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(&asked.op.kind).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
     for part in asked.op.parts().into_iter().filter_map(|part| held.part(part)) {
         hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
