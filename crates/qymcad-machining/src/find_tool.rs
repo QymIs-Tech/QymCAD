@@ -139,7 +139,10 @@ impl FindTool {
         for (drilling, op) in found.drillings.iter().zip(found.operations()) {
             let count = match &drilling.kind {
                 OperationKind::Drill(record) => record.holes.holes.len(),
-                OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => 0,
+                OperationKind::Contour(_)
+                | OperationKind::Pocket(_)
+                | OperationKind::Face(_)
+                | OperationKind::Engrave(_) => 0,
             };
             derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));
             derived.says.extend(drilling.rates_said.iter().cloned());

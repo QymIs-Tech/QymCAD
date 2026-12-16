@@ -38,6 +38,12 @@ pub(crate) fn bounded_spec(quantity: Quantity, most: f64) -> ValueSpec {
     ValueSpec { quantity, range, number: NumberKind::Real, zero: ZeroRule::Refused }
 }
 
+/// The spec of a count from 1 up to `most`.
+pub(crate) fn count_spec(most: u32) -> ValueSpec {
+    let range = field_range(1.0..=f64::from(most));
+    ValueSpec { quantity: Quantity::Count, range, number: NumberKind::Whole, zero: ZeroRule::Refused }
+}
+
 /// What the request of a tool of the section is made of.
 pub(crate) struct DraftAsk<'a> {
     /// The tool's spec: its fields are read.

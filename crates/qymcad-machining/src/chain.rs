@@ -2,18 +2,18 @@
 //! its edges joined into runs, laid in their plane in the frame of the copy with their exact curves, read off the copy
 //! the view shows ([`qymcad_ops::DerivedFacts::drawn_shape`]). The one job owned here: the copies picks lie on, each as
 //! drawn, and the loops its faces and edges picked are - for a cut and a drilling alike; the record they become is
-//! [`crate::taken`]'s.
+//! [`crate::taken`]'s, the whole loop one edge or one wall of a window stands for is [`crate::rim`]'s.
 
 use std::sync::Arc;
 
 use qymcad_cam::{CamRefusal, CamSection, ImportedPart, PartCopyId, PartEntry, SetupSide};
 use qymcad_curve2::weld::chains;
-use qymcad_curve2::{Contour, TaggedEdge};
+use qymcad_curve2::{Closure, Contour, TaggedEdge};
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
 use qymcad_kernel_port::Drawn;
-use qymcad_math::{Angle, Box2, Frame3, Placement, Plane, Point3, Unit3, tol};
+use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
 use qymcad_ops::{
-    BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, RegionRuns, ShapeDrawn, face_outline, flat_edge_named,
+    BodyDrawn, DerivedFacts, FaceDrawn, FaceLaidOn, RegionRuns, ShapeDrawn, face_outline, flat_edge_named, line_named,
 };
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
@@ -21,7 +21,9 @@ use qymcad_tool::{SectionCtx, SlotValue, ToolRead};
 
 use crate::kept::OwnSection;
 use crate::laid::{copy_of, copy_side, up_in_copy};
+use crate::rim::{RimOn, flat_plane};
 use crate::section::told;
+use crate::taken::OpenRuns;
 
 /// Why picks on copies make no loops, beyond what the CAM's data says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,33 +122,92 @@ impl<'a> ChainRead<'a> {
 pub(crate) struct LaidLoops {
     /// The plane.
     pub(crate) plane: Frame3,
+    /// What they were laid from.
+    pub(crate) of: LoopsOf,
     /// The loops, and the runs of edges that do not close.
     pub(crate) loops: Vec<Contour<NameId>>,
+    /// How far the walls go down from loops taken by their edges or walls ([`RimOn::walls_down`]): as deep as the
+    /// window is. `None` for a face picked, cut down to itself.
+    pub(crate) walls_down: Option<Length>,
+}
+
+/// What loops of a copy were laid from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LoopsOf {
+    /// A flat face lying level.
+    Face,
+    /// Edges, picked or found round a window by its wall.
+    Edges,
+}
+
+/// What the loops of a copy are asked for.
+#[derive(Clone, Copy)]
+pub(crate) struct LoopsAsk {
+    /// What a face clicked gives.
+    pub(crate) region: RegionRuns,
+    /// Whether runs that do not close are taken as they are: where they are not, an edge alone stands for its loop.
+    pub(crate) open: OpenRuns,
+    /// The side the setup cuts from.
+    pub(crate) from: SetupSide,
 }
 
 /// THE LOOPS THE FACE OR THE EDGES PICKED ON ONE COPY ARE: one flat face - its outer loop, and with what is inside it
-/// asked the holes round which the part stands up - or its edges joined end to end into runs. The plane of edges is the
-/// level of the setup's table carried into the copy, through the first point of the first edge.
+/// asked the holes round which the part stands up - or its edges joined end to end into runs. Where closed loops are
+/// asked, edges that close round nothing and walls stand each for the whole loop of the level face they bound: one
+/// click on an edge or a wall of a window takes the window. The plane of edges is the level of the setup's table
+/// carried into the copy, through the first point of the first edge.
 ///
 /// # Errors
 ///
 /// Nothing picked on the copy but the copy, more than one face, a face not flat, edges standing off one level.
-pub(crate) fn copy_loops(copy: &PickedCopy<'_>, region: RegionRuns) -> Result<LaidLoops, Refusal> {
+pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoops, Refusal> {
     let PickedCopy { picked, imported, drawn } = copy;
     // a copy picked whole is no chain
     if picked.faces.is_empty() && picked.edges.is_empty() {
         return Err(told(&ChainSaid::NotOfCopy));
     }
     let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
-    // one face alone, or edges alone
-    if picked.faces.is_empty() {
-        return edge_loops(body, EdgesPicked { names: &picked.edges, placed: imported.placed });
+    let placed = imported.placed;
+    let on = RimOn { body, placed, from: ask.from, region: ask.region };
+    match (picked.faces.as_slice(), ask.open) {
+        ([], OpenRuns::Taken) => return edge_loops(body, EdgesPicked { names: &picked.edges, placed }),
+        ([], OpenRuns::Refused) => {
+            let laid = edge_loops(body, EdgesPicked { names: &picked.edges, placed });
+            return loops_whole(on, &picked.edges, laid);
+        }
+        ([face], open) if picked.edges.is_empty() && (open == OpenRuns::Taken || !on.is_wall(*face)) => {
+            return face_loops(body, FacePicked { face: *face, placed }, ask.region);
+        }
+        (_, OpenRuns::Taken) => return Err(told(&ChainSaid::OneFace)),
+        (faces, OpenRuns::Refused) if !faces.iter().all(|face| on.is_wall(*face)) => {
+            return Err(told(&ChainSaid::OneFace));
+        }
+        (_, OpenRuns::Refused) => {}
     }
-    let [face] = picked.faces.as_slice() else { return Err(told(&ChainSaid::OneFace)) };
-    if !picked.edges.is_empty() {
-        return Err(told(&ChainSaid::OneFace));
+    // walls, with edges beside them or alone
+    let mut edges = picked.edges.clone();
+    for wall in &picked.faces {
+        // a wall that rises from no level face has no loop to cut
+        let rim = on.rim_of_wall(*wall).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?;
+        edges.push(rim);
     }
-    face_loops(body, FacePicked { face: *face, placed: imported.placed }, region)
+    loops_whole(on, &edges, edge_loops(body, EdgesPicked { names: &edges, placed }))
+}
+
+/// THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops
+/// they lie on ([`RimOn::of_edges`]), with how far their walls go down. An edge picked alone stands for its loop though
+/// it closes of itself, round a round window. What bounds no level face stays as laid.
+fn loops_whole(on: RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal> {
+    let closes = |laid: &LaidLoops| laid.loops.iter().all(|run| run.closure() == Closure::Closed);
+    let laid = match laid {
+        Ok(laid) if closes(&laid) && edges.len() > 1 => laid,
+        laid => match on.of_edges(edges) {
+            Some(whole) => edge_loops(on.body, EdgesPicked { names: &whole, placed: on.placed })?,
+            None => return laid,
+        },
+    };
+    let walls_down = on.walls_down(&laid);
+    Ok(LaidLoops { walls_down, ..laid })
 }
 
 /// What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
@@ -242,7 +303,7 @@ pub(crate) fn copies_picked(picks: &[SlotValue], own: &OwnSection) -> Result<Vec
 }
 
 /// Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
-fn level(placed: Placement, normal: Unit3) -> bool {
+pub(crate) fn level(placed: Placement, normal: Unit3) -> bool {
     placed.rotation.apply_unit(normal).get().z.abs() >= 1.0 - tol::SAME_WAY
 }
 
@@ -253,11 +314,11 @@ struct FacePicked {
     placed: Placement,
 }
 
-/// The outer loop of the flat face picked of the copy, in the face's plane; with what is inside it asked, the holes round
-/// which the part stands up ([`stands_up`]) too, a hole going down into the part passed over.
+/// The outer loop of the flat face picked of the copy, in the face's plane; with what is inside it asked, the holes
+/// round which the part stands up ([`stands_up`]) too, a hole going down into the part passed over.
 fn face_loops(body: BodyDrawn<'_>, picked: FacePicked, region: RegionRuns) -> Result<LaidLoops, Refusal> {
     let FacePicked { face, placed } = picked;
-    let plane = body.built.face_plane(&face).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
+    let plane = flat_plane(body, face).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
     if !level(placed, plane.normal) {
         return Err(told(&CamRefusal::ChainNotLevel));
     }
@@ -269,26 +330,28 @@ fn face_loops(body: BodyDrawn<'_>, picked: FacePicked, region: RegionRuns) -> Re
     if region == RegionRuns::WithInside {
         loops.extend(outline.holes.into_iter().filter(|hole| stands_up(body, FaceHole { face, frame, hole })));
     }
-    Ok(LaidLoops { plane: frame, loops })
+    Ok(LaidLoops { plane: frame, of: LoopsOf::Face, loops, walls_down: None })
 }
 
 /// A hole of a flat face: the face, its plane and the loop of the hole.
 #[derive(Clone, Copy)]
-struct FaceHole<'a> {
-    face: NameId,
-    frame: Frame3,
-    hole: &'a Contour<NameId>,
+pub(crate) struct FaceHole<'a> {
+    /// The face.
+    pub(crate) face: NameId,
+    /// Its plane.
+    pub(crate) frame: Frame3,
+    /// The loop of the hole.
+    pub(crate) hole: &'a Contour<NameId>,
 }
 
 /// WHETHER THE PART STANDS UP INSIDE A HOLE OF A FACE - a boss, which a pocket on the face goes round - rather than
 /// only goes down into it - a drilled hole, a window, which it passes over: a face beyond an edge of the hole reaches
 /// above the plane of the face, or any corner of the part above it stands inside the hole - a boss within a groove,
 /// whose wall goes down from the edge.
-fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool {
+pub(crate) fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool {
     let is_above = |corner: Point3| at.frame.depth(corner) > tol::HELD.mm;
     let beyond = |edge: NameId| {
-        let line = body.lines.iter().find(|line| line.name == edge);
-        line.into_iter().flat_map(|line| line.faces.iter()).filter(|face| **face != at.face)
+        line_named(body.lines, edge).into_iter().flat_map(|line| line.faces.iter()).filter(|face| **face != at.face)
     };
     let walls_up = |edge: NameId| beyond(edge).any(|face| body.built.face_corners(face).any(is_above));
     if at.hole.edges().iter().any(|edge| walls_up(edge.tag)) {
@@ -313,7 +376,7 @@ struct EdgesPicked<'a> {
 /// The edges `names` of the copy joined into runs on the level of the table through the first point of the first.
 fn edge_loops(body: BodyDrawn<'_>, picked: EdgesPicked<'_>) -> Result<LaidLoops, Refusal> {
     let EdgesPicked { names, placed } = picked;
-    let line_of = |name: &NameId| body.lines.iter().find(|line| line.name == *name);
+    let line_of = |name: &NameId| line_named(body.lines, *name);
     let first = names.first().and_then(line_of).and_then(|line| line.points.first().copied());
     let origin = first.ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
     let frame = Frame3::from_normal(Plane { origin, normal: up_in_copy(placed, SetupSide::Top) }, Angle::ZERO);
@@ -331,5 +394,5 @@ fn edge_loops(body: BodyDrawn<'_>, picked: EdgesPicked<'_>) -> Result<LaidLoops,
     if !found.left.is_empty() {
         return Err(told(&CamRefusal::ChainNotClosed));
     }
-    Ok(LaidLoops { plane: frame, loops: found.contours })
+    Ok(LaidLoops { plane: frame, of: LoopsOf::Edges, loops: found.contours, walls_down: None })
 }

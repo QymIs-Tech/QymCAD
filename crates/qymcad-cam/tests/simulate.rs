@@ -11,7 +11,7 @@ use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
-    EngraveRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId,
+    EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId,
     OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk,
     SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
 };
@@ -65,6 +65,14 @@ impl Bench {
         let mut record = PocketRecord::of(chain(self.part, 4), &mill);
         record.heights.bottom = under_stock(-4.0);
         self.operation(2, mill, OperationKind::Pocket(record))
+    }
+
+    /// The whole top of the stock faced down to the top of the part.
+    fn faced(&self) -> SimOperation {
+        let mill = CamTool::fresh_end_mill();
+        let mut record = FaceRecord::of(chain(self.part, 4), &mill);
+        record.heights.bottom = under_stock(-1.0);
+        self.operation(4, mill, OperationKind::Face(record))
     }
 
     /// A hole of 6 mm through the middle.
@@ -197,6 +205,25 @@ fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
         assert!((left - wanted).abs() < 1e-3, "{what}: {left} of {wanted}");
     }
     assert!((run.total() - run.runs().iter().map(|one| one.clocked.total()).sum::<f64>()).abs() < 1e-9);
+}
+
+#[test]
+fn a_facing_takes_the_whole_top_of_the_stock_down_to_the_part_and_no_deeper() {
+    for side in [SetupSide::Top, SetupSide::Bottom] {
+        let bench = bench(side);
+        let run = bench.run(&[bench.faced()]);
+        assert!(run.left_out().is_empty(), "{:?}", run.left_out());
+        assert!(run.events().is_empty(), "{:?}", run.events());
+        let end = run.stock_at(run.total(), None);
+        // the cells of the grid alone: the tiles run on past the stock
+        let grid = end.left().grid();
+        let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
+        let heights = cells.map(|cell| end.left().height(cell).expect("a cell of the grid"));
+        let top = bench.setup.stock_top();
+        // 1 mm of stock over the part, gone from corner to corner
+        let off = heights.map(|height| (f64::from(height) - (top - 1.0)).abs()).fold(0.0, f64::max);
+        assert!(off < 1e-3, "{side:?}: the top left stands {off} mm off the part");
+    }
 }
 
 #[test]

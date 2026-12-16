@@ -351,6 +351,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/find_holes.svg` | **Find Holes:** Find every hole of a part and drill it, a drilling to each diameter: a magnifying glass over a plate with holes. |
 | `machining/program.svg` | **Write Programs:** Write the programs of the active setup into a folder: a page of a program, an arrow down out of it. |
 | `machining/pocket.svg` | **Pocket:** Clear the material inside a face of a part round its islands, ring by ring, level by level: a part with a recess in its top, rings of a path inside it, the cutter on them. |
+| `machining/face.svg` | **Face:** Take the top of the stock down to a face of a part, row by row: a stock with its top taken off, rows of a path over it, the cutter on them. |
 
 ---
 

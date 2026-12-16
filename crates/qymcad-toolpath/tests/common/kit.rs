@@ -181,6 +181,7 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         stock_to_leave: Length::mm(0.0),
         feeds: feeds(),
         leads,
+        tabs: None,
         entry: Entry::Ramp,
         direction,
         spindle: SpindleTurn::Clockwise,

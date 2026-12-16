@@ -193,15 +193,19 @@ fn the_stock_a_contour_and_a_pocket_are_offered_by_the_thickness_of_the_sheet() 
 /// FROM THE OTHER SIDE THE OFFERS FIT THE SHEET TOO: a sheet turned over lies with its sketch on the table - a contour
 /// goes down to the sketch, a pocket to the middle of the sheet, 1.5 mm short of it.
 #[test]
-fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_and_a_pocket_to_the_middle() {
+fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_and_a_facing_to_the_back() {
     let mut driver = drawn("machining-sheet-turned-over");
     brought(&mut driver);
     let top = Aim::Face(Point3 { x: 5.0, y: 35.0, z: 0.0 });
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::InHand })
         .expect("the setup");
+    // stock over the sheet for the facing to take off
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("top")), "1").expect("the top margin typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
     crate::machining_setup::turned_over(&mut driver);
     let back = Aim::Face(Point3 { x: 5.0, y: 35.0, z: -3.0 });
-    for (command, bottom) in [(code!("contour"), 0.0), (code!("pocket"), -1.5)] {
+    for (command, bottom) in [(code!("contour"), 0.0), (code!("pocket"), -1.5), (code!("face"), -3.0)] {
         let told = command.as_str().to_owned();
         qymcad_harness::run_on(&mut driver, RunOn { aim: &back, command, ends: RunEnds::Applied }).expect("the cut");
         let section = cam_section(&driver);
@@ -209,6 +213,7 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_and_a_pocket_to_the_middl
         let heights = match &op.kind {
             OperationKind::Contour(contour) => contour.heights,
             OperationKind::Pocket(pocket) => pocket.heights,
+            OperationKind::Face(face) => face.heights,
             other @ (OperationKind::Drill(_) | OperationKind::Engrave(_)) => panic!("{told} made {other:?}"),
         };
         // over the sketch by the way of the spindle: the world's -1.5 is 1.5 over it
@@ -217,6 +222,18 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_and_a_pocket_to_the_middl
         driver.undo().expect("undo");
         driver.settle().expect("settled");
     }
+    // the sheet made thicker: the facing down to its back still stops there
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &back, command: code!("face"), ends: RunEnds::Applied })
+        .expect("the facing");
+    bring_in(&mut driver);
+    let name = sketch_row(&driver);
+    driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
+    thickness_typed(&mut driver, "5");
+    driver.escape().expect("the window closed");
+    let section = cam_section(&driver);
+    let facing = section.operations().next().expect("the facing").op.kind.cut().expect("a cut");
+    let offset = facing.heights.bottom.offset.mm;
+    assert!((offset - 5.0).abs() < 1e-6, "the facing of a sheet made 5 mm thick stops {offset} mm over the sketch");
     driver.quit();
 }
 

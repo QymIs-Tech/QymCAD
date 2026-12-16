@@ -32,5 +32,12 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
     let depth = number(DEPTH)?.unwrap_or(qymcad_cam::FIRST_DEPTH);
     record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) };
     record.step_down = number(STEP)?.map_or(Length::mm(depth), Length::mm);
-    Ok(OperationAsked { setup, tool, kind: OperationKind::Engrave(record), part_at: None, rates_said: Vec::new() })
+    Ok(OperationAsked {
+        setup,
+        tool,
+        kind: OperationKind::Engrave(record),
+        part_at: None,
+        bottom: None,
+        rates_said: Vec::new(),
+    })
 }

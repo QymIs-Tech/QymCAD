@@ -512,27 +512,36 @@ impl CamSection {
         }
     }
 
-    /// THE CUTS THROUGH A SHEET KEPT THROUGH IT once it is as thick as `sheet.now`: a contour or a pocket cut from the
-    /// top along curves of a sketch on `part`, whose bottom stood at the far side of the sheet of `sheet.was`, goes
-    /// down to the far side of this one; a cut that stopped anywhere else stays where it was. From the bottom the far
-    /// side is the sketch itself and moves nowhere.
+    /// THE CUTS TO A SIDE OF A SHEET KEPT AT IT once it is as thick as `sheet.now`, along curves of a sketch on `part`:
+    /// from the top a contour or a pocket whose bottom stood at the far side of the sheet of `sheet.was`, from the
+    /// bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut that stopped anywhere
+    /// else stays where it was. The other side is the sketch itself and moves nowhere.
     pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses) {
-        let from_top: BTreeSet<SetupId> =
-            self.setups.iter().filter(|(_, setup)| setup.side == SetupSide::Top).map(|(id, _)| *id).collect();
+        let Thicknesses { was, now } = sheet;
+        let sides: BTreeMap<SetupId, SetupSide> = self.setups.iter().map(|(id, setup)| (*id, setup.side)).collect();
         for held in &mut self.operations {
             let PlanRow::Operation(op) = &mut held.row else { continue };
             let on_sheet = |curves: &CurvesTaken| curves.part == part && curves.sketch().is_some();
-            if !from_top.contains(&op.setup) || !op.kind.curves().iter().any(on_sheet) {
+            if !op.kind.curves().iter().any(on_sheet) {
                 continue;
             }
-            let bottom = match &mut op.kind {
-                OperationKind::Contour(contour) => &mut contour.heights.bottom,
-                OperationKind::Pocket(pocket) => &mut pocket.heights.bottom,
-                OperationKind::Engrave(_) | OperationKind::Drill(_) => continue,
+            let side = sides.get(&op.setup).copied().unwrap_or_default();
+            // over the sketch as the spindle sees it: the sheet lies under it from the top, over it from the bottom
+            let over = match side {
+                SetupSide::Top => -1.0,
+                SetupSide::Bottom => 1.0,
             };
-            let through = (bottom.offset.mm + sheet.was.mm).abs() <= tol::SAME_POINT.mm;
-            if bottom.from == HeightFrom::Chain && through {
-                bottom.offset = Length::mm(-sheet.now.mm);
+            let bottom = match (&mut op.kind, side) {
+                (OperationKind::Contour(contour), SetupSide::Top) => &mut contour.heights.bottom,
+                (OperationKind::Pocket(pocket), SetupSide::Top) => &mut pocket.heights.bottom,
+                (OperationKind::Face(face), SetupSide::Bottom) => &mut face.heights.bottom,
+                (OperationKind::Contour(_) | OperationKind::Pocket(_), SetupSide::Bottom)
+                | (OperationKind::Face(_), SetupSide::Top)
+                | (OperationKind::Engrave(_) | OperationKind::Drill(_), SetupSide::Top | SetupSide::Bottom) => continue,
+            };
+            let at_side = (bottom.offset.mm - over * was.mm).abs() <= tol::SAME_POINT.mm;
+            if bottom.from == HeightFrom::Chain && at_side {
+                bottom.offset = Length::mm(over * now.mm);
             }
         }
     }

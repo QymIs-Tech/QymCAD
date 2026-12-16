@@ -7,6 +7,7 @@ use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::entry::{Descent, Entry, plunge, ramp};
 use crate::piece::{Piece, turn_of};
+use crate::tabs::{Cut, over_tabs};
 use crate::{
     ArcTo, Direction, FeedRef, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn,
     StepDown, ToolpathWriter,
@@ -98,7 +99,7 @@ pub(crate) struct Pass<'a> {
     /// The pieces that bring it onto the course; none for a ramp.
     pub(crate) lead_in: &'a [Piece],
     /// The course cut.
-    pub(crate) course: &'a [Piece],
+    pub(crate) course: Cut<'a>,
     /// The pieces that take it off the course.
     pub(crate) lead_out: &'a [Piece],
     /// The layer it cuts.
@@ -112,7 +113,8 @@ pub(crate) struct Pass<'a> {
 /// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut
 /// level, the rise to the retract plane over its end. Straight down it goes to its level and is led onto the course
 /// there; by a ramp it comes down over the start of the course to the level above, where the pass before cut, and goes
-/// on down along the course, with no lead: beside the course the material stands whole.
+/// on down along the course, with no lead: beside the course the material stands whole. Over tabs it goes down along
+/// every stretch between two of them by itself.
 pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
     let Layer { above, z } = pass.layer;
     writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
@@ -123,10 +125,18 @@ pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), M
         }
         Entry::Ramp => {
             plunge(writer, Point3::at(pass.down, above))?;
-            ramp(writer, Descent { course: pass.course, above, z })?;
+            if let Cut::Free(course) = pass.course {
+                ramp(writer, Descent { course, above, z })?;
+            }
         }
     }
-    run(writer, Along { kind: MoveKind::Cut, pieces: pass.course, z })?;
+    match pass.course {
+        Cut::Free(pieces) => run(writer, Along { kind: MoveKind::Cut, pieces, z })?,
+        Cut::OverTabs(tabbed) => {
+            let stood = if pass.entry == Entry::Ramp { above } else { z };
+            over_tabs(writer, tabbed, pass.layer, stood)?;
+        }
+    }
     run(writer, Along { kind: MoveKind::LeadOut, pieces: pass.lead_out, z })?;
     writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)
 }

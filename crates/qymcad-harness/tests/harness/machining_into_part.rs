@@ -1,9 +1,9 @@
 //! A CUT GOING INTO THE PART IS SEEN BEFORE IT IS MADE: "Clear pocket" and "Cut contour", going deeper than the part
-//! stands under the cutter - the face picked, the floor of a pocket of the part under its rim, the shelf round a boss, a
-//! rail beside it, the rounding at its foot, a pin alone in the middle of a pocket - say how deep they go into it and the
-//! depth that stops at it, and with no stock over it what to cut instead; a cut to the face, one round the part and one
-//! down a hole drilled through say nothing. A part turned over is held from the side it is cut from. A simulation shows
-//! the edges of the part through the stock.
+//! stands under the cutter - the face picked, the floor of a pocket of the part under its rim, the shelf round a
+//! boss, a rail beside it, the rounding at its foot, a pin alone in the middle of a pocket - say how deep they go
+//! into it and the depth that stops at it, and with no stock over it what to cut instead; a cut to the face, one
+//! round the part and one down a hole drilled through say nothing. A part turned over is held from the side it is cut
+//! from. A simulation shows the edges of the part through the stock.
 
 use qymcad_harness::{Fixture, RunEnds, RunOn, words_of};
 use qymcad_math::{Point2, Point3};
@@ -39,7 +39,8 @@ enum Past {
 /// The stock over the part of the fixture, mm.
 const OVER: f64 = 1.0;
 
-/// What is wrong with the words said of the cuts `cases`, each taken in hand and typed on the setup the driver stands at.
+/// What is wrong with the words said of the cuts `cases`, each taken in hand and typed on the setup the driver stands
+/// at.
 fn wrongly_said(driver: &mut qymcad_harness::Driver, cases: Vec<Case>) -> Vec<String> {
     let mut faults = Vec::new();
     for case in cases {
@@ -107,6 +108,8 @@ fn a_cut_past_a_face_of_the_part_says_how_deep_it_goes_into_it() {
     let cases = vec![
         case("a pocket to the face", top(), code!("pocket"), off, OVER, None),
         case("a pocket 4 into the part", top(), code!("pocket"), off, OVER + 4.0, Some(Past::Face(OVER))),
+        case("a facing to the face", top(), code!("face"), off, OVER, None),
+        case("a facing into the part", top(), code!("face"), off, OVER + 1.0, Some(Past::Face(OVER))),
         case("a contour round the part", top(), code!("contour"), off, OVER + 4.0, None),
         case("a contour inside the face", top(), code!("contour"), on, OVER + 0.5, Some(Past::Face(OVER))),
         case("a pocket down the hole", rim(), code!("pocket"), off, OVER + 4.0, None),
@@ -235,8 +238,8 @@ fn a_cut_of_a_part_turned_over_is_held_against_it_from_below() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// A pin 1 by 1, 3 high, on the top of the block between the columns of places the preview asks (1.25 mm apart in a part
-/// 40 wide), the pocket inside the edges of that top down to its face.
+/// A pin 1 by 1, 3 high, on the top of the block between the columns of places the preview asks (1.25 mm apart in a
+/// part 40 wide), the pocket inside the edges of that top down to its face.
 #[test]
 fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
     const PIN: f64 = 3.0;
@@ -310,4 +313,36 @@ fn a_part_with_spline_corners_is_cut_round_by_the_cutter_offered() {
     driver.quit();
     assert!(drawn > before + 50, "the path is not drawn before Enter: {drawn} pixels, {before} before");
     assert_eq!(after, made + 1, "Enter added no contour");
+}
+
+/// A FACING IS HELD AGAINST EVERY PART OF ITS SETUP: the top of a tab 10 high picked between two uprights 40 high, set up
+/// together - the facing takes the whole stock off, so it goes 30 into the uprights, and says so though the part picked
+/// stands clear of it.
+#[test]
+fn a_facing_down_to_a_low_part_says_how_deep_it_goes_into_a_higher_one_beside_it() {
+    let mut driver = crate::start("machining-face-over-two");
+    Fixture::TwoWallsAndATab.build(&mut driver).expect("two uprights and a tab");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    let tab = || Aim::Face(Point3 { x: 30.0, y: 3.0, z: 10.0 });
+    let tops = [Aim::Face(Point3 { x: 5.0, y: 15.0, z: 40.0 }), Aim::Face(Point3 { x: 55.0, y: 15.0, z: 40.0 }), tab()];
+    for top in &tops {
+        qymcad_harness::bring_in_at(&mut driver, top).expect("a part brought in");
+    }
+    driver.clear_selection().expect("nothing selected");
+    driver.select(&tops).expect("every part selected");
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let facing = Case {
+        says: "a facing of the tab between the uprights",
+        aim: tab(),
+        tool: code!("face"),
+        inside: qymcad_tool::Lit::Off,
+        wide: "6",
+        depth: OVER + 30.0,
+        past: Some(Past::Face(OVER)),
+    };
+    let faults = wrongly_said(&mut driver, vec![facing]);
+    driver.quit();
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }

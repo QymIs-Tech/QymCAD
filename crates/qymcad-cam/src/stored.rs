@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::codec::StoredFault;
 use crate::{
     ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpHeights, OpLeads, OpRates,
-    PartCopyId, PocketRecord,
+    OpTabs, PartCopyId, PocketRecord,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -67,13 +67,15 @@ pub(crate) struct ContourStored {
     rates: OpRates,
     leads: OpLeads,
     direction: Direction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tabs: Option<OpTabs>,
 }
 
 impl TryFrom<ContourStored> for ContourRecord {
     type Error = StoredFault;
 
     fn try_from(stored: ContourStored) -> Result<ContourRecord, StoredFault> {
-        let ContourStored { curves, chains, chain, side, heights, step_down, rates, leads, direction } = stored;
+        let ContourStored { curves, chains, chain, side, heights, step_down, rates, leads, direction, tabs } = stored;
         let of_chain = |chain: ChainStored| chain.curves(Vec::new());
         let curves = match (curves, chains, chain) {
             (Some(curves), None, None) => curves,
@@ -83,13 +85,13 @@ impl TryFrom<ContourStored> for ContourRecord {
                 return Err(StoredFault::NoChains);
             }
         };
-        Ok(ContourRecord { curves, side, heights, step_down, rates, leads, direction })
+        Ok(ContourRecord { curves, side, heights, step_down, rates, leads, direction, tabs })
     }
 }
 
 impl From<ContourRecord> for ContourStored {
     fn from(record: ContourRecord) -> ContourStored {
-        let ContourRecord { curves, side, heights, step_down, rates, leads, direction } = record;
+        let ContourRecord { curves, side, heights, step_down, rates, leads, direction, tabs } = record;
         ContourStored {
             curves: Some(curves),
             chains: None,
@@ -100,6 +102,7 @@ impl From<ContourRecord> for ContourStored {
             rates,
             leads,
             direction,
+            tabs,
         }
     }
 }

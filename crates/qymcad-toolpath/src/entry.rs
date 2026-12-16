@@ -5,7 +5,7 @@
 use qymcad_math::{Point3, tol};
 
 use crate::cut::fed;
-use crate::piece::Piece;
+use crate::piece::{Piece, reversed};
 use crate::{FeedRef, Motion, Move, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// How the cutter goes down to the level of a pass.
@@ -55,6 +55,17 @@ pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<
         }
     }
     Ok(())
+}
+
+/// THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along
+/// it as many times as [`SLOPE`] asks, so it ends over the start again, at the level of the pass, with the whole
+/// stretch still to be cut level.
+pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal> {
+    let Descent { course, above, z } = descent;
+    // `None` never for a line or an arc
+    let Some(back) = reversed(course) else { return Ok(()) };
+    let there_and_back: Vec<Piece> = course.iter().copied().chain(back).collect();
+    ramp(writer, Descent { course: &there_and_back, above, z })
 }
 
 /// The straight move down to `to` at the feed into the material.

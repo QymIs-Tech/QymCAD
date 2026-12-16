@@ -14,12 +14,11 @@ use qymcad_tool::{
 };
 use qymcad_tooling::{described, made_of};
 use qymcad_toolpath::ToolNumber;
-use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::kept::OwnSection;
 use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed, used_by};
 use crate::section::CamStep;
-use crate::tool_parts::field_range;
+use crate::tool_parts::count_spec;
 use crate::tools::{cutter_of, tool_name};
 
 /// The beginning of the code of the card of a tool: the number of its id follows.
@@ -29,12 +28,6 @@ const CARD: &str = "tool-card-";
 const NUMBER_ROW: &str = "tool-number-";
 /// The field of the number of a request that gives a tool another.
 pub(crate) const NUMBER: &str = "number";
-
-/// What the number of a tool takes: a whole one from 1.
-fn number_spec() -> ValueSpec {
-    let range = field_range(1.0..=f64::from(ToolNumber::MOST));
-    ValueSpec { quantity: Quantity::Count, range, number: NumberKind::Whole, zero: ZeroRule::Refused }
-}
 
 /// What a number typed on the card of a tool asks: the tool numbered so, as one step; `None` for another row.
 pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<BenchAsk> {
@@ -92,7 +85,7 @@ fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) 
             id: RowCode::numbered(NUMBER_ROW, entry.id.raw())?,
             caption: MessageKey::Builtin(key!("cam-tool-card-number")),
             value: f64::from(entry.tool.number),
-            spec: number_spec(),
+            spec: count_spec(ToolNumber::MOST),
         }),
         readout(key!("cam-tool-card-cutter"), described(&entry.tool.record)),
         readout(key!("cam-tool-card-made-of"), made_of(entry.tool.record.made_of)),

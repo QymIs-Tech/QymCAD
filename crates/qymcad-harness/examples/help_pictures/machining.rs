@@ -115,8 +115,8 @@ pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
     driver.settle().map_err(said)
 }
 
-/// The block on its setup with a contour round its top, the window of the libraries open on its cutters: a cutter copied
-/// as the person's own, its card beside the table, the tool of the project it may be put in place of.
+/// The block on its setup with a contour round its top, the window of the libraries open on its cutters: a cutter
+/// copied as the person's own, its card beside the table, the tool of the project it may be put in place of.
 pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {
     contour_on_setup(driver, RunEnds::Applied)?;
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
@@ -136,9 +136,19 @@ fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
 /// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
 /// pocket drawn over the whole face, the hole passed over, the arrow of the depth down at the top with its field.
 pub(super) fn pocket_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_holed_top(driver, code!("pocket"))
+}
+
+/// The same block and click and "Face" taken: its rows drawn over the whole stock and past its edges.
+pub(super) fn face_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_holed_top(driver, code!("face"))
+}
+
+/// The block with a hole on its setup, the top of its copy clicked clear of the hole and `command` taken, in hand.
+fn on_the_holed_top(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
     Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;
     let top = qymcad_tool::Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::InHand }).map_err(said)
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends: RunEnds::InHand }).map_err(said)
 }
 
 /// The block with holes of two diameters on its setup, its top clicked and "Find holes" taken: the holes drilled from

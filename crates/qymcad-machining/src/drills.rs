@@ -6,7 +6,7 @@
 use qymcad_cam::{DeepHole, DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind, SetupId};
 use qymcad_doc::{ElementOf, ItemRef, NameId, Refusal, TopoKind};
 use qymcad_math::{Length, Unit3, tol};
-use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, RoundHole, holes_along};
+use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, RoundHole, holes_along, line_named};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{SectionRequest, SlotValue};
@@ -122,7 +122,7 @@ fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead
     if picked.faces.is_empty() && picked.edges.is_empty() {
         return Err(told(&HolesSaid::NotAHole));
     }
-    let rim_faces = |edge: &NameId| drawn.lines.iter().find(|line| line.name == *edge).map(|line| line.faces.clone());
+    let rim_faces = |edge: &NameId| line_named(&drawn.lines, *edge).map(|line| line.faces.clone());
     let mut faces: Vec<NameId> = picked.faces.clone();
     for edge in &picked.edges {
         faces.extend(rim_faces(edge).unwrap_or_default());
@@ -225,7 +225,14 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         CycleChoice::Peck => DrillCycleKind::Peck { step },
         CycleChoice::ChipBreak => DrillCycleKind::ChipBreak { step },
     };
-    Ok(OperationAsked { setup, tool, kind: OperationKind::Drill(record), part_at: None, rates_said: Vec::new() })
+    Ok(OperationAsked {
+        setup,
+        tool,
+        kind: OperationKind::Drill(record),
+        part_at: None,
+        bottom: None,
+        rates_said: Vec::new(),
+    })
 }
 
 /// The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.
@@ -261,7 +268,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
             let holes = HolesTaken { part: copy.picked.part, imports: copy.imported.imports, holes: holes.collect() };
             let tool = qymcad_cam::CamTool::fresh_drill_of(&holes)?;
             let kind = OperationKind::Drill(DrillRecord::of(holes)?);
-            let drilling = OperationAsked { setup, tool, kind, part_at: None, rates_said: Vec::new() };
+            let drilling = OperationAsked { setup, tool, kind, part_at: None, bottom: None, rates_said: Vec::new() };
             Some(crate::op_rates::rated(drilling, request, read))
         })
         .collect::<Result<_, Refusal>>()?;

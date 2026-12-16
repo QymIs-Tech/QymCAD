@@ -17,8 +17,8 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyHeld, CopyPick, CopyTaken, CurveRun,
-    CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
-    HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLeads, OperationInput, OperationKind,
+    CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt,
+    HeightFrom, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLeads, OperationInput, OperationKind,
     OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource, SketchSource,
     ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
@@ -663,12 +663,14 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         .flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z))
         .fold(f64::MAX, f64::min);
     assert!(lowest < setup.stock.min.z, "the cutter does not come from below: lowest {lowest} over {:?}", setup.stock);
-    // a pocket and an engraving of the top, from below: each cut in the turned axes, the cutter coming from under the
-    // stock and reaching the level of the top
+    // a pocket, a facing and an engraving of the top, from below: each cut in the turned axes, the cutter coming from
+    // under the stock and reaching the level of the top
     let pocket = PocketRecord::of(round_the_island(), &mill());
+    let facing = OperationKind::Face(FaceRecord::of(round_the_island(), &mill()));
     let engraving = OperationKind::Engrave(engraved());
     let cuts = [
         Cut { what: "pocket", kind: OperationKind::Pocket(pocket), tool: mill() },
+        Cut { what: "facing", kind: facing, tool: mill() },
         Cut { what: "engraving", kind: engraving, tool: CamTool::fresh_engraver() },
     ];
     for Cut { what, kind, tool } in cuts {

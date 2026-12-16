@@ -30,6 +30,7 @@ mod cutting;
 mod drawn;
 mod drill;
 mod entry;
+mod face;
 mod input;
 mod left;
 mod moves;
@@ -45,6 +46,7 @@ mod rings;
 mod said;
 mod spelt;
 mod sweep;
+mod tabs;
 mod tool;
 
 pub use clock::{Clocked, Moment, Spent, Stretch};
@@ -57,6 +59,7 @@ pub use cutting::{
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
 pub use entry::Entry;
+pub use face::{FaceJob, FaceRefusal, FaceRows};
 pub use input::{Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
 pub use moves::{
@@ -75,4 +78,5 @@ pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, 
 pub use said::class_word;
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
+pub use tabs::{Tabs, TabsSpec};
 pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};

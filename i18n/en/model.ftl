@@ -1554,11 +1554,16 @@ toolpath-class-cone = cone cutters
 toolpath-class-drill = drills
 toolpath-stepover-not-positive = A stepover of { $stepover } clears nothing. Enter a stepover above zero.
 toolpath-stepover-past-radius = A stepover of { $stepover } leaves ridges between the rings: it takes up to the cutter's radius ({ $radius }).
+toolpath-stepover-past-diameter = A stepover of { $stepover } leaves strips between the rows: it takes up to the cutter's diameter ({ $diameter }).
 toolpath-stock-past-tool = A stock of { $stock } takes the cutter's centre past the walls (radius { $radius }). Enter a stock above minus the radius.
 toolpath-pocket-tool-too-big = A cutter of { $diameter } fits nowhere in the pocket. Choose a smaller cutter or less stock.
 toolpath-pocket-no-regions = Nothing to clear. Select a closed contour.
 toolpath-pocket-too-many-rings = The pocket would take more than { $most } rings. Enter a larger stepover.
 toolpath-pocket-piece-not-laid = The path of the pocket was not laid. Report this fault.
+toolpath-face-too-many-rows = The facing would take more than { $most } rows. Enter a larger stepover.
+toolpath-tabs-of-nothing = Tabs need a count of 1 or more, a width and a height above 0.
+toolpath-tabs-past-depth = Tabs { $height } high leave nothing cut in a depth of { $depth }. Enter a smaller height.
+toolpath-profile-tabs-too-many = The tabs take more than half of the contour. Enter fewer or narrower tabs, or choose a thinner cutter.
 
 # The writing of G-code (qymcad-post): the names of what a controller file holds, why a file was not read and why
 # a program was not written.
@@ -1734,6 +1739,8 @@ cam-setup-material-gone = The material chosen is in no library any more. Choose 
 cam-step-contour = Add contour
 cam-step-pocket = Add pocket
 cam-step-pocket-change = Change pocket
+cam-step-face = Add facing
+cam-step-face-change = Change facing
 cam-holes-not-a-hole = What is selected is no hole drilled from the top of the setup: select the wall or the rim of a hole.
 cam-step-drill = Add drilling
 cam-step-drill-change = Change drilling
@@ -1771,7 +1778,7 @@ cam-cut-into-part = The cutter goes { $into } into the part. To stop at its face
 cam-cut-into-bare-part = The cutter goes { $into } into the part, and there is no stock over it to take away. To cut the part out, take «Cut contour» outside; to make a pocket, select its edges.
 cam-chain-pick-copy = Select a face or edges of a part on the table, or a contour of its sketch.
 cam-chain-two-copies = The faces and edges are of two parts: select them on one part.
-cam-chain-one-face = Select one face, or edges alone: a contour runs round one of them.
+cam-chain-one-face = Select one level face, or edges and walls: a contour runs along one of the two.
 cam-curves-open = The contour is open. Close it in the sketch, or engrave along it.
 cam-curves-mixed = Take either a sketch or the part itself for one operation.
 cam-copy-drawing = The part is still being drawn: wait a moment.

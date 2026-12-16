@@ -154,6 +154,7 @@ impl KindV4 {
                     rates,
                     leads,
                     direction,
+                    tabs: None,
                 };
                 Raised { kind: OperationKind::Contour(record), tool }
             }

@@ -1,0 +1,68 @@
+//! THE FACING as the document keeps it: the face whose level it goes down to, its heights, its passes and the way its
+//! rows run. What it takes off is the whole top of the stock of its setup, read when its path is computed. The one job
+//! owned here: the record of a facing.
+
+use qymcad_math::Length;
+use qymcad_toolpath::{FaceRows, InputRefusal, Stepover};
+use serde::{Deserialize, Serialize};
+
+use crate::operation::CutAsk;
+use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
+
+/// THE FACING as the document keeps it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceRecord {
+    /// The outline of the face it goes down to: the level its heights are measured from.
+    pub curves: CurvesTaken,
+    /// The four heights, each from its reference.
+    pub heights: OpHeights,
+    /// How deep each level cuts below the one before.
+    pub step_down: Length,
+    /// How far each row stands from the one before at most: up to the diameter of the cutter.
+    pub stepover: Length,
+    /// The feeds and the speed.
+    pub rates: OpRates,
+    /// Which way its rows run.
+    pub rows: FaceRows,
+}
+
+impl FaceRecord {
+    /// The share of the diameter a fresh facing steps over: 0.7, so the edge of the cutter runs inside the row before
+    /// and a spindle a little out of square leaves no ridge between two rows.
+    pub const STEPOVER_SHARE: f64 = 0.7;
+
+    /// A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of
+    /// their `DEFAULT`, a level half the diameter deep, a stepover of 0.7 of it, rows there and back.
+    #[must_use]
+    pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord {
+        FaceRecord {
+            curves,
+            heights: OpHeights::DEFAULT,
+            step_down: tool.radius(),
+            stepover: Length::mm(tool.diameter().mm * FaceRecord::STEPOVER_SHARE),
+            rates: OpRates::DEFAULT,
+            rows: FaceRows::BothWays,
+        }
+    }
+
+    /// The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::leaves_no_ridge`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the cutter, of [`Stepover::new`] or of [`Stepover::leaves_no_ridge`].
+    pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal> {
+        let stepover = Stepover::new(self.stepover)?;
+        stepover.leaves_no_ridge(tool.mill()?)?;
+        Ok(stepover)
+    }
+
+    /// The values every cut of the facing takes with `tool` ([`JobValues`]).
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the first maker that refuses.
+    pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
+        JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
+    }
+}

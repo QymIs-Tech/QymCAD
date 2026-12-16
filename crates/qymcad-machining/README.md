@@ -62,20 +62,23 @@ its three operations of the section (make, change, remove a setup) read from one
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
 ("G54"), the number of the offset ("Offset 1") where the controller does not read or has no such word.
-The tools "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
+The tools "Face", "Cut contour" and "Clear pocket" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
 curves through one door (`taken.rs`), selected before the tool or clicked: a flat face of a copy - its outer loop, for a
-pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), or a curve, a text,
+pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), one edge or
+one wall of a window, of a recess or of the part standing for the whole loop of the level face it bounds (`rim.rs`), or a curve, a text,
 a region or the whole of a sketch of a part brought in, read by `qymcad_ops::sketch_runs` and carried into the frame
 of the part. Each tool says what it asks (`CurvesAsk`): a contour the outline of a region and closed runs, a pocket the
-region round what stands in it, an engraving any run.
+region round what stands in it, a facing the outline of the face whose level it goes down to, an engraving any run.
 The sketches of the parts brought in stand on the copies while the CAD stands aside (`sketch_rows.rs`), carried with
 the copy, and each has its row under its part in the plan: its tick shows and hides it as the tree of the CAD does, a
 click selects it, a double click opens it.
 The depth of a contour and of a pocket stands at an arrow down at the curves, shown from the top of the stock as it stands now and kept against
-the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom where it was in the part; a cut
+the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom where it was in the part; taken by an edge or a wall it is offered
+down to the highest level face under it, or through the part, the shallowest of several windows; a facing is held
+against every part of its setup; a cut
 deeper than the part stands where the cutter goes - the face picked, the floor of a pocket of the part, the shelf or the
-rounding round a boss - is said to go into the part before Enter (`swept.rs`); the cutter's diameter, the step down and the stepover of a pocket in the box; "Inside" on the
-bar of a contour. The
+rounding round a boss - is said to go into the part before Enter (`swept.rs`); the cutter's diameter, the step down and the stepover of a pocket and of a facing in the box; "Inside" and "Tabs" on the
+bar of a contour, the number, the width and the height of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing. The
 path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
 said. Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At

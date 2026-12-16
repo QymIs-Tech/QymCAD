@@ -74,6 +74,15 @@ impl Said for InputRefusal {
             InputRefusal::StepoverPastRadius { stepover, radius } => Phrase::new(key!("toolpath-stepover-past-radius"))
                 .with("stepover", Arg::length(stepover.mm))
                 .with("radius", Arg::length(radius.mm)),
+            InputRefusal::StepoverPastDiameter { stepover, diameter } => {
+                Phrase::new(key!("toolpath-stepover-past-diameter"))
+                    .with("stepover", Arg::length(stepover.mm))
+                    .with("diameter", Arg::length(diameter.mm))
+            }
+            InputRefusal::TabsOfNothing => Phrase::new(key!("toolpath-tabs-of-nothing")),
+            InputRefusal::TabsPastDepth { height, depth } => Phrase::new(key!("toolpath-tabs-past-depth"))
+                .with("height", Arg::length(height.mm))
+                .with("depth", Arg::length(depth.mm)),
             InputRefusal::DeeperThanFlutes { depth, flute_length } => Phrase::new(key!("toolpath-deeper-than-flutes"))
                 .with("depth", Arg::length(depth.mm))
                 .with("length", Arg::length(flute_length.mm)),
@@ -139,7 +148,10 @@ impl Said for InputRefusal {
             | InputRefusal::TipPastDiameter { .. }
             | InputRefusal::StepoverNotPositive { .. }
             | InputRefusal::StepoverPastRadius { .. }
+            | InputRefusal::StepoverPastDiameter { .. }
             | InputRefusal::DeeperThanFlutes { .. }
+            | InputRefusal::TabsOfNothing
+            | InputRefusal::TabsPastDepth { .. }
             | InputRefusal::StockPastTool { .. }
             | InputRefusal::LeadOutOfRange { .. }
             | InputRefusal::DwellZero
@@ -240,6 +252,7 @@ impl Said for ProfileRefusal {
             ProfileRefusal::LeadHitsPart { chain } => {
                 Phrase::new(key!("toolpath-profile-lead-hits-part")).with("chain", Arg::place(chain))
             }
+            ProfileRefusal::TabsTooMany { .. } => Phrase::new(key!("toolpath-profile-tabs-too-many")),
             ProfileRefusal::PieceNotLaid { chain } => {
                 Phrase::new(key!("toolpath-profile-piece-not-laid")).with("chain", Arg::place(chain))
             }
@@ -255,7 +268,8 @@ impl Said for ProfileRefusal {
             | ProfileRefusal::ToolTooBig { .. }
             | ProfileRefusal::StockOnCentreline { .. }
             | ProfileRefusal::LeadOnCentreline
-            | ProfileRefusal::LeadHitsPart { .. } => Tone::Refusal,
+            | ProfileRefusal::LeadHitsPart { .. }
+            | ProfileRefusal::TabsTooMany { .. } => Tone::Refusal,
             ProfileRefusal::PieceNotLaid { .. } | ProfileRefusal::Offset { .. } => Tone::Error,
             ProfileRefusal::Input(cause) => cause.tone(),
             ProfileRefusal::Move(cause) => cause.tone(),
@@ -290,6 +304,28 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}
+
+impl Said for crate::FaceRefusal {
+    fn phrase(&self) -> Phrase {
+        use crate::FaceRefusal;
+        match *self {
+            FaceRefusal::TooManyRows { most } => {
+                Phrase::new(key!("toolpath-face-too-many-rows")).with("most", Arg::count(most))
+            }
+            FaceRefusal::Input(cause) => cause.phrase(),
+            FaceRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        use crate::FaceRefusal;
+        match self {
+            FaceRefusal::TooManyRows { .. } => Tone::Refusal,
+            FaceRefusal::Input(cause) => cause.tone(),
+            FaceRefusal::Move(cause) => cause.tone(),
         }
     }
 }

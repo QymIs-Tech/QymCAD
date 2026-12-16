@@ -9,7 +9,7 @@ use qymcad_cam::{
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{AnyId, DocView, ElementOf, ItemRef, Refusal, TopoKind, item_owner};
-use qymcad_math::{Frame3, Placement, Point2};
+use qymcad_math::{Frame3, Length, Placement, Point2};
 use qymcad_ops::{RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
 use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
@@ -20,7 +20,7 @@ use qymcad_tool::{
     Shown, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore, Watched,
 };
 
-use crate::chain::{ChainRead, PickedCopy, copies_picked, copy_loops, drawn_copy};
+use crate::chain::{ChainRead, LoopsAsk, LoopsOf, PickedCopy, copies_picked, copy_loops, drawn_copy};
 use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
@@ -60,7 +60,8 @@ impl CurvesAsk {
     /// What the operations of `sort` ask; `None` for a drilling, which takes holes.
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
         match sort {
-            OperationSort::Contour => Some(CurvesAsk::CONTOUR),
+            // a facing goes down to the level of a face: its outline says it
+            OperationSort::Contour | OperationSort::Face => Some(CurvesAsk::CONTOUR),
             OperationSort::Pocket => Some(CurvesAsk::POCKET),
             OperationSort::Engrave => Some(CurvesAsk::ENGRAVE),
             OperationSort::Drill => None,
@@ -148,6 +149,8 @@ pub(crate) struct TakenOn {
     /// The copy as drawn, for curves that are its own: what a cut that goes into it is told by. `None` for curves of a
     /// sketch, which are drawn to be cut.
     pub(crate) part: Option<PartUnder>,
+    /// How far the walls of the part go down from curves taken by their edges or walls; `None` for a face and a sketch.
+    pub(crate) walls_down: Option<Length>,
 }
 
 /// THE CURVES `request` ASKS: those its picks make ([`curves_taken`]), on the parts the operation it changes lies on
@@ -163,9 +166,17 @@ pub(crate) fn curves_asked(
 ) -> Result<Vec<TakenOn>, Refusal> {
     // an operation changed stays on the part it lies on, though another was brought in from the same component since
     let kept = operation_named(request, read.section).map(CamOperation::parts).unwrap_or_default();
-    let setup = crate::op_setup::asked(request, read.section)?.of_plan(read.section, None);
+    let picks = picks_in(request, CURVES);
+    let parts: Vec<PartCopyId> = copies_picked(&on_copies(&picks), read.own)?.iter().map(|copy| copy.part).collect();
+    // the copies picked say the setup the operation goes into, and so the side it cuts from; a sketch is laid on the
+    // part of the setup asked
+    let of_parts = if parts.is_empty() { None } else { crate::op_setup::of_parts(request, read.section, &parts).ok() };
+    let setup = match of_parts {
+        Some(setup) => Some(setup),
+        None => crate::op_setup::asked(request, read.section)?.of_plan(read.section, None),
+    };
     let on = TakeRead { chain: read, part: PartWanted { kept: &kept, setup } };
-    curves_taken(&picks_in(request, CURVES), on, ask)
+    curves_taken(&picks, on, ask)
 }
 
 /// THE OPERATION `id` WITH ITS CURVES TAKEN AGAIN: those its picks make ([`picks_of`]) as the part or the sketch stands
@@ -187,6 +198,17 @@ pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<Operat
     Ok(OperationChangeAsk { id, op })
 }
 
+/// The record of the document `value` picks; `None` for a pick on a copy.
+fn record(value: &SlotValue) -> Option<AnyId> {
+    let SlotValue::Item(Picked { item: ItemRef::Record(id), .. }) = value else { return None };
+    Some(*id)
+}
+
+/// The picks on copies among `picks`.
+fn on_copies(picks: &[SlotValue]) -> Vec<SlotValue> {
+    picks.iter().filter(|value| record(value).is_none()).copied().collect()
+}
+
 /// What picks are read against.
 #[derive(Clone, Copy)]
 struct TakeRead<'a> {
@@ -203,19 +225,16 @@ struct TakeRead<'a> {
 /// Nothing picked, or a thing that is of no copy and of no sketch; the refusal of [`on_copy`] and of [`of_sketch`].
 fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Result<Vec<TakenOn>, Refusal> {
     let TakeRead { chain, part } = read;
-    let record = |value: &SlotValue| {
-        let SlotValue::Item(Picked { item: ItemRef::Record(id), .. }) = value else { return None };
-        Some(*id)
-    };
-    let on_copies: Vec<SlotValue> = picks.iter().filter(|value| record(value).is_none()).copied().collect();
+    let from = part.setup.and_then(|id| chain.section.setup(id)).map(|setup| setup.side).unwrap_or_default();
     let mut taken = Vec::new();
-    for picked in copies_picked(&on_copies, chain.own)? {
-        taken.push(closed_as(on_copy(drawn_copy(picked, chain)?, ask)?, ask)?);
+    for picked in copies_picked(&on_copies(picks), chain.own)? {
+        let asked = LoopsAsk { region: ask.region, open: ask.open, from };
+        taken.push(closed_as(on_copy(drawn_copy(picked, chain)?, asked)?, ask)?);
     }
     let sketch = SketchRead { doc: chain.doc, facts: chain.facts, evaluation: chain.evaluation };
     let on = SketchOn { sketch, section: chain.section, part };
     for group in by_sketch(chain.doc, picks.iter().filter_map(record)) {
-        taken.push(closed_as(TakenOn { curves: of_sketch(&group, on, ask)?, part: None }, ask)?);
+        taken.push(closed_as(TakenOn { curves: of_sketch(&group, on, ask)?, part: None, walls_down: None }, ask)?);
     }
     if taken.is_empty() { Err(told(&crate::chain::ChainSaid::NotOfCopy)) } else { Ok(taken) }
 }
@@ -273,17 +292,21 @@ fn by_sketch(doc: DocView<'_>, picks: impl Iterator<Item = AnyId>) -> Vec<Vec<An
 /// # Errors
 ///
 /// The refusal of [`copy_loops`].
-fn on_copy(copy: PickedCopy<'_>, ask: CurvesAsk) -> Result<TakenOn, Refusal> {
-    let laid = copy_loops(&copy, ask.region)?;
+fn on_copy(copy: PickedCopy<'_>, ask: LoopsAsk) -> Result<TakenOn, Refusal> {
+    let laid = copy_loops(&copy, ask)?;
     let PickedCopy { picked, imported, drawn } = copy;
     let edges = || laid.loops.iter().flat_map(qymcad_curve2::Contour::edges).map(|edge| edge.tag).collect();
-    let of = picked.faces.first().map_or_else(|| CopyPick::Edges(edges()), |face| CopyPick::Face(*face));
+    // a face cut down to itself is kept by its name; walls and edges by the edges of the loops they stand for
+    let of = match picked.faces.as_slice() {
+        [face] if laid.of == LoopsOf::Face => CopyPick::Face(*face),
+        _ => CopyPick::Edges(edges()),
+    };
     let runs = laid.loops.iter();
     let runs = runs.map(|run| CurveRun { curves: run.edges().iter().map(|edge| edge.curve.clone()).collect() });
     let from = CurvesFrom::Copy(CopyTaken { imports: imported.imports, picked: of });
     let curves = CurvesTaken { part: picked.part, plane: laid.plane, runs: runs.collect(), from };
     let part = PartUnder { drawn, plane: laid.plane, placed: imported.placed };
-    Ok(TakenOn { curves, part: Some(part) })
+    Ok(TakenOn { curves, part: Some(part), walls_down: laid.walls_down })
 }
 
 /// Which of the parts brought in from one component a sketch is laid on.

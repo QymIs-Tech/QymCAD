@@ -16,12 +16,12 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
-    CurvesTaken, DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, KitBytes, KitPart, Made,
-    ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
-    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
-    Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk,
-    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SourceOf,
-    StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
+    CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, KitBytes,
+    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId,
+    OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
+    RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup,
+    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource,
+    SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -176,6 +176,8 @@ enum KindDraw {
     Contour,
     /// A pocket inside the chain round one island, closed or not.
     Pocket(Closure),
+    /// A facing down to the chain.
+    Face,
     /// A drilling of a hole at each corner of the chain; none where the chain is open.
     Drill,
     /// An engraving along the chain, its curves broken where the chain is open and its last side is put first.
@@ -217,6 +219,7 @@ fn kind_draw() -> impl Strategy<Value = KindDraw> {
     prop_oneof![
         Just(KindDraw::Contour),
         closure_draw().prop_map(KindDraw::Pocket),
+        Just(KindDraw::Face),
         Just(KindDraw::Drill),
         Just(KindDraw::Engrave),
     ]
@@ -341,6 +344,10 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             curves.runs.extend(island.runs);
             let record = PocketRecord { step_down, ..PocketRecord::of(curves, &mill) };
             draft(mill, OperationKind::Pocket(record))
+        }
+        KindDraw::Face => {
+            let record = FaceRecord { step_down, ..FaceRecord::of(square(draw.chain, part), &mill) };
+            draft(mill, OperationKind::Face(record))
         }
         KindDraw::Drill => {
             let corners = square(draw.chain, part).runs.remove(0).curves;

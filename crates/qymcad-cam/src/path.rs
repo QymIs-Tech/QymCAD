@@ -6,15 +6,16 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
-use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, Unit3, tol};
+use qymcad_math::{Angle, Box3, Frame3, Length, Placement, Plane, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, Heights, HeightsSpec, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Toolpath,
+    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InputRefusal, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn,
+    Toolpath,
 };
 
 use crate::curves::regions_bound;
 use crate::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, HeightAt, HeightFrom, ImportedPart,
-    OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
+    ImportedPart, OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -86,7 +87,7 @@ pub struct PathOf {
 /// What a path holds: the moves of a cut, or the cycles of a drilling.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PathWork {
-    /// The moves of a contour or a pocket.
+    /// The moves of a cut: a contour, a pocket, a facing, an engraving.
     Moves(Toolpath),
     /// The cycles of a drilling.
     Cycles(crate::DrillCycles),
@@ -133,6 +134,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         OperationKind::Pocket(pocket) => {
             pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.curves.part)? })
         }
+        OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
         OperationKind::Engrave(engrave) => {
             engrave_path(EngraveInput { engrave, tool, setup, part: one(engrave.curves.part)? })
         }
@@ -164,6 +166,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
         leads: contour.leads().map_err(value)?,
+        tabs: contour.tabs().map_err(value)?,
         entry: Entry::Ramp,
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
@@ -246,6 +249,42 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+}
+
+/// What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the
+/// part its face lies on.
+#[derive(Clone, Copy)]
+struct FaceInput<'a> {
+    /// The record.
+    face: &'a FaceRecord,
+    /// The tool.
+    tool: &'a CamTool,
+    /// The setup as it stands.
+    setup: SetupLaid,
+    /// The part the face lies on.
+    part: &'a ImportedPart,
+}
+
+/// THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level
+/// of its face in straight rows; its heights resolved as a contour's are.
+fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
+    let FaceInput { face, tool, setup, part } = input;
+    let laid = plane_laid(&face.curves, setup, part)?;
+    let value = |value| CamRefusal::Value { value };
+    let values = face.job_values(tool).map_err(value)?;
+    let Box3::Spanned(stock) = setup.stock_seen() else { return Err(value(InputRefusal::NotFinite)) };
+    let job = FaceJob {
+        area: Span2 { min: stock.min.flat(), max: stock.max.flat() },
+        tool: values.tool,
+        heights: heights_of(face.heights, laid.refs).map_err(value)?,
+        step_down: values.step_down,
+        stepover: face.stepover(tool).map_err(value)?,
+        feeds: values.feeds,
+        rows: face.rows,
+        spindle: SpindleTurn::Clockwise,
+    };
+    let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Facing { facing: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
@@ -368,7 +407,7 @@ impl CamSection {
 }
 
 /// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, qymcad_toolpath::InputRefusal> {
+fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
     Heights::new(HeightsSpec {
         clearance: refs.level(heights.clearance),
         retract: refs.level(heights.retract),
@@ -414,6 +453,7 @@ fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
         stock_to_leave: Length::mm(0.0),
         feeds: values.feeds,
         leads: qymcad_toolpath::Leads { lead_in: direct, lead_out: direct },
+        tabs: None,
         // an engraver and a cone cut at their point
         entry: Entry::Plunge,
         direction: qymcad_toolpath::Direction::Climb,

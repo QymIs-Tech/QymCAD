@@ -32,6 +32,8 @@ pub(crate) enum Swept<'a> {
     Within(&'a [Contour<u32>]),
     /// Along the chain, on this side of it: a contour.
     Beside(ContourSide),
+    /// Over the whole part: a facing of its stock.
+    Over,
 }
 
 /// A cut along a chain, held against the part.
@@ -80,10 +82,15 @@ impl PartUnder {
         if surfaces.is_empty() {
             return None;
         }
-        let mut places = cut.places(self.drawn.strays);
+        let corners = surfaces.iter().flat_map(|surface| surface.corners);
+        let mut places = match cut.swept {
+            // whatever of the part stands over the bottom is cut, wherever it stands
+            Swept::Over => return corners.map(|corner| height(&corner)).reduce(f64::max).map(Length::mm),
+            Swept::Within(_) => cut.within(self.drawn.strays),
+            Swept::Beside(side) => cut.beside(side, cut.wall(self.drawn.strays)),
+        };
         places.sort_by(|a, b| a.x.total_cmp(&b.x));
         let under = surfaces.iter().flat_map(|surface| self.heights(*surface, &places, up));
-        let corners = surfaces.iter().flat_map(|surface| surface.corners);
         let mut standing: Vec<Standing> = corners
             .map(|corner| Standing { height: height(&corner), at: self.plane.project(corner) })
             .filter(|one| one.height > over)
@@ -127,12 +134,10 @@ impl CutOver<'_> {
             && islands.iter().all(|island| !island.contains(at) && off(island))
     }
 
-    /// The places the cutter goes over, seen in the plane of the chain, none nearer a wall than [`CutOver::wall`].
-    fn places(&self, strays: Length) -> Vec<Point2> {
+    /// The places a pocket goes over, seen in the plane of the chain, none nearer a wall than
+    /// [`CutOver::wall`].
+    fn within(&self, strays: Length) -> Vec<Point2> {
         let wall = self.wall(strays);
-        if let Swept::Beside(side) = self.swept {
-            return self.beside(side, wall);
-        }
         let Box2::Spanned(span) = self.chain.bounds() else { return Vec::new() };
         let share = |k: u16| (f64::from(k) + 0.5) / f64::from(ACROSS);
         let size = span.max - span.min;

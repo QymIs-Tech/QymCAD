@@ -169,11 +169,12 @@ fn a_command_pressed_too_early_says_why_under_the_pointer_and_when_pressed() {
     qymcad_harness::machining_on(&mut driver).expect("the Machining switched on");
     driver.clear_selection().expect("nothing selected");
     press_machining(&mut driver).expect("the Machining worked in");
-    let no_part: Vec<Early> = ["setup", "manual", "contour", "pocket", "engrave", "drill", "find-holes", "simulate"]
-        .into_iter()
-        .chain(["write"])
-        .map(|command| early(Code::new(command).expect("a code"), key!("cam-lack-part")))
-        .collect();
+    let no_part: Vec<Early> =
+        ["setup", "manual", "face", "contour", "pocket", "engrave", "drill", "find-holes", "simulate"]
+            .into_iter()
+            .chain(["write"])
+            .map(|command| early(Code::new(command).expect("a code"), key!("cam-lack-part")))
+            .collect();
     let mut faults = say_why(&mut driver, &no_part);
     press_machining(&mut driver).expect("the CAD worked in");
     qymcad_harness::bring_in_at(&mut driver, &Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block brought in");
@@ -181,6 +182,7 @@ fn a_command_pressed_too_early_says_why_under_the_pointer_and_when_pressed() {
         early(code!("manual"), key!("cam-manual-no-setup")),
         early(code!("contour"), key!("cam-cut-no-setup")),
         early(code!("pocket"), key!("cam-cut-no-setup")),
+        early(code!("face"), key!("cam-cut-no-setup")),
         early(code!("engrave"), key!("cam-cut-no-setup")),
         early(code!("drill"), key!("cam-cut-no-setup")),
         early(code!("find-holes"), key!("cam-cut-no-setup")),
@@ -369,6 +371,10 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
 
     in_hand(&mut driver, &code!("pocket"), &top);
     boxed(&driver, &code!("pocket"), &[MILLED, CLEARED]);
+    driver.put_down().expect("nothing in hand");
+
+    in_hand(&mut driver, &code!("face"), &top);
+    boxed(&driver, &code!("face"), &[MILLED, CLEARED]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("drill"), &rim);

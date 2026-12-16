@@ -44,17 +44,18 @@ pub struct PocketJob<'a, T: Copy> {
 }
 
 impl<T: Copy> PocketJob<'_, T> {
-    /// THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more
-    /// until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring
-    /// out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the
-    /// direction asks. The cutter goes down a ramp along an innermost loop and crosses from ring to ring on the floor
-    /// ([`crate::rings::turns`]); it rises to the retract plane only to reach a loop it stands apart from. With the
-    /// stepover at most the radius, every place of the region the cutter can reach is cut.
+    /// THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region
+    /// shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level
+    /// from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its
+    /// inside, an island with the cutter outside it - the way round the direction asks. The cutter goes down a ramp
+    /// along an innermost loop and crosses from ring to ring on the floor ([`crate::rings::turns`]); it rises to the
+    /// retract plane only to reach a loop it stands apart from. With the stepover at most the radius, every place of
+    /// the region the cutter can reach is cut.
     ///
     /// # Errors
     ///
-    /// [`PocketRefusal::NoRegions`] for no region; [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`], [`InputRefusal::StepoverPastRadius`] or
-    /// [`InputRefusal::StockPastTool`] for values the pocket cannot take;
+    /// [`PocketRefusal::NoRegions`] for no region; [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`],
+    /// [`InputRefusal::StepoverPastRadius`] or [`InputRefusal::StockPastTool`] for values the pocket cannot take;
     /// [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
     /// [`PocketRefusal::TooManyRings`] for a stepover far too small; [`PocketRefusal::Input`] for too many passes;
     /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
@@ -76,9 +77,9 @@ impl<T: Copy> PocketJob<'_, T> {
         Ok(writer.finish())
     }
 
-    /// The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more. A
-    /// piece of the region the ring round it clears whole has no loop of its own: one so narrow that no place of it
-    /// stands further from that ring than the radius - a loop too small to go down a ramp along.
+    /// The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every
+    /// stepover more. A piece of the region the ring round it clears whole has no loop of its own: one so narrow that
+    /// no place of it stands further from that ring than the radius - a loop too small to go down a ramp along.
     fn rings(&self, region: &Region<T>, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal> {
         let mut by_ring: Vec<Vec<Vec<Piece>>> = Vec::new();
         let cleared = 2.0 * (self.tool.radius().mm - self.stepover.length().mm);

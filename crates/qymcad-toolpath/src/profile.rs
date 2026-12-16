@@ -23,6 +23,7 @@ use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::cut::{Layer, Pass, Stand, Way, layers, other, rapid, way_round};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
+use crate::tabs::{Held, TabCut, Tabs};
 use crate::{
     Entry, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn, StepDown,
     Toolpath, ToolpathWriter,
@@ -84,6 +85,8 @@ pub struct ProfileJob<'a, T: Copy> {
     pub leads: Leads,
     /// How every pass goes down into the material; along an open chain always straight down.
     pub entry: Entry,
+    /// The tabs left along every closed chain where the cut goes under their tops; `None` for none.
+    pub tabs: Option<Tabs>,
     /// Climb or conventional.
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
@@ -125,11 +128,27 @@ struct Course {
     air: Option<OffsetSide>,
 }
 
+impl Course {
+    /// How long it is.
+    fn length(&self) -> f64 {
+        self.pieces.iter().map(|piece| piece.length()).sum()
+    }
+}
+
 /// The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
 struct Passway {
     leads: LeadPieces,
     down: Point2,
     up: Point2,
+}
+
+/// A course ready to be cut.
+#[derive(Clone, Copy)]
+struct Laid<'a> {
+    course: &'a Course,
+    /// Its pieces with the tabs on them.
+    held: &'a Held<'a>,
+    passway: &'a Passway,
 }
 
 /// The pieces of the lead in and of the lead out of one course.
@@ -143,12 +162,13 @@ impl<T: Copy> ProfileJob<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for
-    /// a depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
+    /// [`ProfileRefusal::NoChains`] for no chain; [`ProfileRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`]
+    /// for a depth past the flutes; [`ProfileRefusal::StockOnCentreline`], [`ProfileRefusal::Input`] with
     /// [`InputRefusal::StockPastTool`] and [`ProfileRefusal::LeadOnCentreline`] for stock or leads the side cannot
     /// take; [`ProfileRefusal::SideOfOpenChain`] for outside or inside asked of an open chain;
-    /// [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left for the cutter; [`ProfileRefusal::LeadHitsPart`]
-    /// for a lead that cuts into a chain; [`ProfileRefusal::Input`] for a stock not finite or too many passes;
+    /// [`ProfileRefusal::ToolTooBig`] where nothing of a chain is left for the cutter;
+    /// [`ProfileRefusal::LeadHitsPart`] for a lead that cuts into a chain; [`ProfileRefusal::TabsTooMany`] for tabs the
+    /// longest course does not hold; [`ProfileRefusal::Input`] for a stock not finite or too many passes;
     /// [`ProfileRefusal::Move`], [`ProfileRefusal::Offset`] and [`ProfileRefusal::PieceNotLaid`] for a fault of the
     /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal> {
@@ -164,10 +184,14 @@ impl<T: Copy> ProfileJob<'_, T> {
         }
         let band = self.band(keep)?;
         let mut writer = ToolpathWriter::new(self.feeds);
+        let closed = courses.iter().filter(|course| course.closure == Closure::Closed);
+        let longest = closed.map(Course::length).fold(0.0, f64::max);
         for course in &courses {
             let passway =
                 self.passway(course, band.as_ref()).ok_or(ProfileRefusal::LeadHitsPart { chain: course.chain })?;
-            self.run(&mut writer, course, &passway, &levels).map_err(ProfileRefusal::Move)?;
+            let held = self.held(course, longest)?;
+            self.run(&mut writer, Laid { course, held: &held, passway: &passway }, &levels)
+                .map_err(ProfileRefusal::Move)?;
         }
         Ok(writer.finish())
     }
@@ -300,14 +324,23 @@ impl<T: Copy> ProfileJob<'_, T> {
         }
     }
 
+    /// A course with its tabs, where it is closed and tabs are asked: the longest, `longest` long, with every one of
+    /// them, a shorter one - a hole beside the outline - with as many as it holds.
+    fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal> {
+        let Some(tabs) = self.tabs.filter(|_| course.closure == Closure::Closed) else {
+            return Ok(Held::free(&course.pieces));
+        };
+        let top = tabs.top_in(self.heights).map_err(ProfileRefusal::Input)?;
+        let cut = TabCut { tool: self.tool, top };
+        if course.length() < longest - tol::SAME_POINT.mm {
+            return Ok(Held::fitted(tabs, &course.pieces, cut));
+        }
+        Held::whole(tabs, &course.pieces, cut).ok_or(ProfileRefusal::TabsTooMany { chain: course.chain })
+    }
+
     /// The moves of one course, every level.
-    fn run(
-        &self,
-        writer: &mut ToolpathWriter,
-        course: &Course,
-        passway: &Passway,
-        levels: &[Layer],
-    ) -> Result<(), MoveRefusal> {
+    fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, levels: &[Layer]) -> Result<(), MoveRefusal> {
+        let Laid { course, held, passway } = laid;
         let clearance = self.heights.clearance();
         let retract = self.heights.retract();
         writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, clearance))?)?;
@@ -317,7 +350,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 down: passway.down,
                 up: passway.up,
                 lead_in: &passway.leads.lead_in,
-                course: &course.pieces,
+                course: held.at(layer.z),
                 lead_out: &passway.leads.lead_out,
                 layer,
                 entry: self.entry_of(course),
@@ -366,6 +399,11 @@ pub enum ProfileRefusal {
     /// the lead not laid).
     LeadHitsPart {
         /// The place in the list of the chain whose course the lead belongs to.
+        chain: usize,
+    },
+    /// The tabs take more than half of a course: too many of them, or too wide for it.
+    TabsTooMany {
+        /// The place of the chain in the list.
         chain: usize,
     },
     /// A value of the job is refused as an input: the stock not finite, or heights and a step down not divided into

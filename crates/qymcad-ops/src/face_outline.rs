@@ -23,13 +23,19 @@ pub fn lines_on(lines: &[EdgeLine], face: NameId) -> impl Iterator<Item = &EdgeL
     lines.iter().filter(move |line| line.faces.contains(&face))
 }
 
+/// The line of the edge `name` among `lines`; `None` for a name none of them bears.
+#[must_use]
+pub fn line_named(lines: &[EdgeLine], name: NameId) -> Option<&EdgeLine> {
+    lines.iter().find(|line| line.name == name)
+}
+
 /// THE EDGE NAMED `name` OF THE BODY DRAWN LAID INTO THE PLANE `on` ([`crate::flat_edge`]), its line read where the
 /// kernel drew it: the one lookup of an edge by its name for a laying. `None` for a name the body draws no edge under,
 /// or an edge standing along the normal of the plane.
 #[must_use]
 pub fn flat_edge_named(body: BodyDrawn<'_>, name: NameId, on: FaceLaidOn) -> Option<qymcad_curve2::Curve> {
     let edge = body.built.edges().iter().find(|edge| edge.name == name)?;
-    let line = body.lines.iter().find(|line| line.name == name);
+    let line = line_named(body.lines, name);
     crate::flat_edge(edge, line, on.frame, on.carry)
 }
 

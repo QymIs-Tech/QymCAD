@@ -45,6 +45,13 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
     activate_the_first_of_two(driver, watch, &side);
+    let faced =
+        cut_the_floor(driver, &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None })
+            .and_then(|()| holds(driver, 3))
+            .and_then(|_| driver.undo())
+            .and_then(|()| driver.settle())
+            .and_then(|()| holds(driver, 2));
+    watch.step(driver, "the stock over the housing faced 10 deep, its rows one way, and undone", faced);
     let contoured =
         cut_the_floor(driver, &Cut { command: code!("contour"), switch: Some(key!("cam-contour-inside")), tool: None })
             .and_then(|()| holds(driver, 3));

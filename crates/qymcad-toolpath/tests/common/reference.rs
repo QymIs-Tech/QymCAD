@@ -72,6 +72,7 @@ fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
         stock_to_leave: Length::mm(0.0),
         feeds: mill_feeds(),
         leads: Leads { lead_in: arc, lead_out: arc },
+        tabs: None,
         entry: Entry::Plunge,
         direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,

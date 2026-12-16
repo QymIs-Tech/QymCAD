@@ -91,6 +91,7 @@ impl From<&OperationKind> for Rates {
         match kind {
             OperationKind::Contour(record) => Rates::from(record.rates),
             OperationKind::Pocket(record) => Rates::from(record.rates),
+            OperationKind::Face(record) => Rates::from(record.rates),
             OperationKind::Engrave(record) => Rates::from(record.rates),
             OperationKind::Drill(record) => Rates::from(record.rates),
         }
@@ -198,6 +199,7 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
     match kind {
         OperationKind::Contour(record) => Some(record.rates),
         OperationKind::Pocket(record) => Some(record.rates),
+        OperationKind::Face(record) => Some(record.rates),
         OperationKind::Engrave(record) => Some(record.rates),
         OperationKind::Drill(_) => None,
     }
@@ -207,7 +209,9 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
 fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
     match kind {
         OperationKind::Drill(record) => Some(record.rates),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => None,
+        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Engrave(_) => {
+            None
+        }
     }
 }
 
@@ -243,6 +247,10 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Pocket(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Pocket(record)
+        }
+        OperationKind::Face(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Face(record)
         }
         OperationKind::Engrave(mut record) => {
             record.rates = cut(record.rates)?;

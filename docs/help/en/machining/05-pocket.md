@@ -13,17 +13,22 @@ islands that stand up in it.
    and round the islands in it, or a region of a sketch, and press **Clear pocket** on the bar. With nothing selected,
    press **Clear pocket** and click what to clear.
 
+One click takes a window or a recess: click any edge of its rim or any of its walls, and the whole rim is taken, the
+depth going down to the highest place of the floor, or through the part where the window goes through. Where a boss
+stands in the recess, click its floor: the cutter then runs round the boss. Hold Shift and click an edge or a wall
+of the next window: one pocket clears them all, no deeper than the shallowest.
+
 The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
 with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its
 letters. When the sketch changes, the row of the pocket is marked: open its menu and press **Take the contour again**.
 
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
-arrow down at the floor: it counts from the top of the stock and starts down to the floor itself, on a sheet
-from a sketch halfway through it. Type another depth,
-or drag the arrow. Change the margins of the setup later, and the floor stays at its place in the part: the depth is
-counted anew. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
-the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.
+arrow down at the floor: it counts from the top of the stock and starts down to the floor itself, from an edge or a wall
+to the floor under it, on a sheet from a sketch halfway through it. Type another depth, or drag the arrow. Change the
+margins of the setup later, and the floor stays at its place in the part: the depth is counted anew. Type the **Cutter
+diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
+half the cutter, the stepover at 0.4 of it.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
@@ -55,7 +60,6 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a
   region of a sketch, or press Esc.
-- **"The face is not flat".** Select the flat floor, or the edges round it.
 - **"The contours cross each other".** Select them one at a time and make a pocket for each.
 - **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what is
   selected.

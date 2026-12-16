@@ -174,7 +174,32 @@ How a cutter gets down into solid material: straight down, or down a slope along
 - `const MOST_LAPS: f64` - The most laps a ramp goes down by: round a loop too short for [`SLOPE`] the ramp is as steep as these laps make it, rather than a thousand laps of a tenth of a millimetre.
 - `pub(crate) struct Descent` - A ramp: the loop it runs round, begun and ended at the start of its first piece, and the levels it goes between.
 - `pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as [`SLOPE`] lets it, level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
+- `pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along it as many times as [`SLOPE`] asks, so it ends over the start again, at the level of the pass, with the whole stretch still to be cut level.
 - `pub(crate) fn plunge(writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal>` - The straight move down to `to` at the feed into the material.
+
+## `qymcad_toolpath::face`
+
+The facing: the top of a rectangle of stock taken off level by level, in straight rows along its longer side, the
+
+- `const CLEAR: f64` - How far past the edge of the stock the side of the cutter stands where it comes down and turns round, mm: clear of a stock cut a millimetre larger than it is written.
+- `const PAST_EDGE: f64` - How far past the far edge of the stock the last row reaches, mm: a stock cut that much larger keeps no lip there.
+- `const MOST_ROWS: u32` - The most rows a level is taken off by: a stock two metres wide half a millimetre at a time is 4000; more is a stepover typed far too small.
+- `pub enum FaceRows` - Which way the rows of a facing run.
+- `pub struct FaceJob` - A facing asked.
+- `impl FaceJob`
+  - `pub fn toolpath(&self) -> Result<Toolpath, FaceRefusal>` - THE TOOLPATH OF THE FACING: at every level from the top down, rows along the longer side of the area, evenly spaced no farther apart than the stepover, the first taking one step off the near edge and the last reaching past the far one; a single row runs along the middle.
+  - `fn rows_laid(&self) -> Result<Vec<Segment2>, FaceRefusal>` - The rows of a level in the order cut, each from where the cutter comes onto it to where it leaves it.
+  - `fn first_way(&self, lie: Lie) -> Way` - The way the first row runs, the stock not cut yet standing past it across the area: to the left of a row along +X, to the right of one along +Y. A facing there and back climbs on its first row.
+  - `fn cut(&self, writer: &mut ToolpathWriter, rows: &[Segment2], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: every row of every level in its turn, from the clearance over the first to the clearance over the last.
+  - `fn across(&self, writer: &mut ToolpathWriter, from: Point2, to: Point3) -> Result<(), MoveRefusal>` - From the end of a row at `from` to the start of the next at `to`, clear of the stock: at its level there and back, over the stock one way.
+  - `fn down(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal>` - Over `to` at the retract plane and down to it, clear of the stock.
+  - `fn lift(&self, writer: &mut ToolpathWriter, at: Point2) -> Result<(), MoveRefusal>` - Up to the retract plane over `at`.
+- `enum Lie` - Which axis the rows run along.
+- `struct Sides` - A step seen from the rows: along them and across them.
+- `impl Lie`
+  - `fn sides(self, step: Vec2) -> Sides` - `step` seen from the rows.
+  - `fn lay(self, sides: Sides) -> Vec2` - The step seen from the rows as `sides`.
+- `pub enum FaceRefusal` - Why a facing was not laid.
 
 ## `qymcad_toolpath::input`
 
@@ -200,6 +225,7 @@ What an operation is asked with, each checked once where it is made: the four he
 - `impl Stepover`
   - `pub fn new(step: Length) -> Result<Stepover, InputRefusal>` - The stepover of `step`.
   - `pub fn fits(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER THE STEPOVER FITS `tool`: at most its radius, so the rings it lays leave no ridge between them.
+  - `pub fn leaves_no_ridge(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most its diameter, the next row taking up where the one before ended, as a facing lays them.
   - `pub fn length(self) -> Length` - The step.
 - `pub struct LeadSize` - The size of a lead: its length if straight, its radius if an arc; longer than [`tol::SAME_POINT`] (an arc of a shorter radius has no centre to turn about) and at most 1000 mm.
 - `impl LeadSize`
@@ -405,7 +431,10 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn of(self, side: Side) -> f64` - From a chain cut on `side`: nothing on the chain.
 - `struct Laying` - The chain as it is offset: closed chains asked by outside or inside turned counter-clockwise, so the outside is their right and the inside their left.
 - `struct Course` - What the cutter runs round one offset loop or along one offset run, in the order it runs.
+- `impl Course`
+  - `fn length(&self) -> f64` - How long it is.
 - `struct Passway` - The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
+- `struct Laid` - A course ready to be cut.
 - `struct LeadPieces` - The pieces of the lead in and of the lead out of one course.
 - `impl<T: Copy> ProfileJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom.
@@ -416,7 +445,8 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn course(&self, chain: usize, along: &Contour<T>, stand: Stand) -> Option<Course>` - The course of one loop or run `along` of the offset of the chain at `chain`, the cutter standing `stand`.
   - `fn passway(&self, course: &Course, band: Option<&Band<'_, T>>) -> Option<Passway>` - The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or the course has no way at an end.
   - `fn entry_of(&self, course: &Course) -> Entry` - How the cutter gets down to a level of `course`: a ramp asks a closed one.
-  - `fn run(&self, writer: &mut ToolpathWriter, course: &Course, passway: &Passway, levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves of one course, every level.
+  - `fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal>` - A course with its tabs, where it is closed and tabs are asked: the longest, `longest` long, with every one of them, a shorter one - a hole beside the outline - with as many as it holds.
+  - `fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves of one course, every level.
 - `pub enum ProfileRefusal` - Why a profile was not laid.
 
 ## `qymcad_toolpath::program`
@@ -533,6 +563,9 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 - `impl Said for crate::PocketRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `impl Said for crate::FaceRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 - `impl Said for CuttingRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -584,6 +617,38 @@ A cutter swept along a move, read over one point of the plane: the lowest its bo
   - `fn straight_pass(&self, at: Point2) -> Option<Pass>` - A straight move: the places of its line within the radius of `at` are one run about the foot of `at` on it.
   - `fn turned_lowest(&self, helix: Helix, at: Point2) -> Option<f64>` - A turn: the places of its circle within the radius of `at` are one run of angles about the direction of `at` from the centre - half a turn either way where the circle lies inside the cutter about `at`.
 - `fn met(run: Span, upto: f64) -> Option<Span>` - `run` met with the move from its start to the share `upto`; `None` where they share nothing.
+
+## `qymcad_toolpath::tabs`
+
+The tabs of a contour: places along it the cutter does not go down to the bottom, so the part stays held by the
+
+- `pub struct TabsSpec` - Tabs as asked.
+- `pub struct Tabs` - Tabs left along every closed loop of a contour.
+- `impl Tabs`
+  - `pub fn new(spec: TabsSpec) -> Result<Tabs, InputRefusal>` - The tabs of `spec`.
+  - `pub(crate) fn top_in(self, heights: Heights) -> Result<f64, InputRefusal>` - How high their tops stand in a cut of `heights`.
+  - `fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT ITS TABS, spaced evenly along it, the material each leaves as wide as asked: the cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the cutter runs over a tab longer.
+  - `fn shift_off_corners(self, pieces: &[Piece], spaced: Spaced) -> f64` - How far past the start of a course the first of the tabs `spaced` stands, as a share of the space between two: of [`SHIFTS`] the one that puts the most of them whole on straight pieces, off the corners.
+  - `fn fitted(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - As many of these tabs as the course `pieces` holds; `None` where it holds not one.
+- `const SHIFTS: [f64; 5]` - The shares of the space between two tabs the first of them is tried at, the best liked first.
+- `const LONGER: u8` - In how many steps a tab bent round a corner is made longer, up to half of the space: each a fortieth of it at most.
+- `struct Spaced` - Tabs along a course of a known length.
+- `struct TabAt` - One of the tabs along a course.
+- `fn half_of(pieces: &[Piece], at: TabAt) -> Option<f64>` - Half of the length the cutter crosses the tab `at` over: the least that leaves its ends as far apart, seen straight, as they stand along a straight course.
+- `fn place_at(pieces: &[Piece], far: f64) -> Option<Point2>` - The place `far` along the course `pieces`.
+- `fn parted_at(pieces: &[Piece], edges: &[f64]) -> Option<Vec<Part>>` - The course `pieces` parted at `edges`, how far along it each tab begins and ends in turn: it begins between two tabs.
+- `enum Lies` - Where a part of a course lies.
+- `struct Part` - A part of a course parted at its tabs.
+- `pub(crate) struct Tabbed` - A course parted at its tabs.
+- `pub(crate) struct Held` - A course with its tabs.
+- `pub(crate) enum Cut` - What a pass runs.
+- `impl<'a> Held<'a>`
+  - `pub(crate) fn free(pieces: &'a [Piece]) -> Held<'a>` - The course `pieces` with no tab along it.
+  - `pub(crate) fn whole(tabs: Tabs, pieces: &'a [Piece], cut: TabCut) -> Option<Held<'a>>` - The course `pieces` with every one of `tabs`; `None` where it does not hold them ([`Tabs::along`]).
+  - `pub(crate) fn fitted(tabs: Tabs, pieces: &'a [Piece], cut: TabCut) -> Held<'a>` - The course `pieces` with as many of `tabs` as it holds, none along one too short for a single tab.
+  - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
+- `pub(crate) struct TabCut` - What tabs are left by.
+- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: f64) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course at the level `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
 
 ## `qymcad_toolpath::tool`
 

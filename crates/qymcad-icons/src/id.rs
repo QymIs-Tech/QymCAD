@@ -273,6 +273,8 @@ icons! {
     MachiningContour = "machining/contour";
     /// Machining: a 2D pocket, a part with a recess in its top, rings of a path inside it, the cutter on them.
     MachiningPocket = "machining/pocket";
+    /// Machining: facing, the top of a stock taken down in rows side by side, the cutter on the last of them.
+    MachiningFace = "machining/face";
     /// Machining: drilling, a part with holes in its top, a drill over one of them on its way down.
     MachiningDrill = "machining/drill";
     /// Machining: engraving, a line of a sketch cut into the top of a part, the cutter on it.

@@ -23,7 +23,9 @@ fn pocket_on_the_top(driver: &mut Driver) {
 fn pockets(driver: &Driver) -> Vec<PocketRecord> {
     cam_operations(driver, |kind| match kind {
         OperationKind::Pocket(pocket) => Some(pocket.clone()),
-        OperationKind::Contour(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
+        OperationKind::Contour(_) | OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
+            None
+        }
     })
 }
 

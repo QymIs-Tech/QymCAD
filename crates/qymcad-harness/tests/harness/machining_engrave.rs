@@ -27,9 +27,11 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         OperationKind::Engrave(engrave) if engrave.heights.bottom.from == HeightFrom::Chain => {
             Some(-engrave.heights.bottom.offset.mm)
         }
-        OperationKind::Engrave(_) | OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Drill(_) => {
-            None
-        }
+        OperationKind::Engrave(_)
+        | OperationKind::Contour(_)
+        | OperationKind::Pocket(_)
+        | OperationKind::Face(_)
+        | OperationKind::Drill(_) => None,
     })
 }
 
@@ -203,7 +205,7 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
     driver.settle().expect("the program comes to rest");
     let kept = cam_operations(&driver, |kind| match kind {
         OperationKind::Engrave(engrave) => Some(engrave.curves.plane.lift(middle)),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Drill(_) => None,
+        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Drill(_) => None,
     });
     driver.quit();
     let wanted = Point3 { x: world.x - 25.0, ..world };

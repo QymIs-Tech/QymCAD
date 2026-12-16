@@ -67,6 +67,7 @@ fn rates(kind: &OperationKind) -> Rates {
     match kind {
         OperationKind::Contour(record) => of_cut(record.rates),
         OperationKind::Pocket(record) => of_cut(record.rates),
+        OperationKind::Face(record) => of_cut(record.rates),
         OperationKind::Engrave(record) => of_cut(record.rates),
         OperationKind::Drill(record) => {
             Rates { cut: record.rates.feed, plunge: record.rates.feed, spindle: record.rates.spindle }
@@ -80,6 +81,7 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
     match &mut kind {
         OperationKind::Contour(record) => record.rates.by = by,
         OperationKind::Pocket(record) => record.rates.by = by,
+        OperationKind::Face(record) => record.rates.by = by,
         OperationKind::Engrave(record) => record.rates.by = by,
         OperationKind::Drill(record) => record.rates.by = DrillRatesBy { feed: by.cut, spindle: by.spindle },
     }

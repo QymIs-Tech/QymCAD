@@ -166,6 +166,20 @@ impl Stepover {
         Ok(())
     }
 
+    /// WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most its diameter, the next row taking up
+    /// where the one before ended, as a facing lays them.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::StepoverPastDiameter`] for a step past the diameter of `tool`.
+    pub fn leaves_no_ridge(self, tool: FlatEndMill) -> Result<(), InputRefusal> {
+        let diameter = tool.diameter().length();
+        if self.step.mm > diameter.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::StepoverPastDiameter { stepover: self.step, diameter });
+        }
+        Ok(())
+    }
+
     /// The step.
     #[must_use]
     pub fn length(self) -> Length {
@@ -315,6 +329,13 @@ pub enum InputRefusal {
         /// The radius of the cutter.
         radius: Length,
     },
+    /// The rows of a facing stand farther apart than the cutter is wide: strips would be left between them.
+    StepoverPastDiameter {
+        /// The stepover asked.
+        stepover: Length,
+        /// The diameter of the cutter.
+        diameter: Length,
+    },
     /// The depth runs past the flutes: the shank would rub the wall.
     DeeperThanFlutes {
         /// The depth asked.
@@ -365,6 +386,15 @@ pub enum InputRefusal {
         depth: Length,
         /// The step down.
         step: Length,
+    },
+    /// Tabs of which there are none, or of no width or no height.
+    TabsOfNothing,
+    /// Tabs as high as the cut is deep or higher: nothing would be cut under them.
+    TabsPastDepth {
+        /// How high they are asked.
+        height: Length,
+        /// How deep the cut goes.
+        depth: Length,
     },
     /// A drilling cycle with no hole.
     NoHoles,

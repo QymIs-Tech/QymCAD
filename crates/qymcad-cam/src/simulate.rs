@@ -220,7 +220,7 @@ impl GoesIn {
             OperationKind::Drill(_) => {
                 asked.tool.twist_drill().map_or(GoesIn::Never, |drill| GoesIn::ByPoint(drill.tip_length()))
             }
-            OperationKind::Contour(_) | OperationKind::Pocket(_) => GoesIn::Never,
+            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) => GoesIn::Never,
         }
     }
 }

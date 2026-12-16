@@ -8,7 +8,7 @@ use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
     CutterUse, Direction, Feed, FeedTable, FlatEndMill, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed, StepDown,
-    Stepover, ToolDiameter, ToolNumber,
+    Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -78,9 +78,10 @@ impl OperationKind {
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => {
-                self.curves().iter().map(CurvesTaken::taken).collect()
-            }
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Face(_)
+            | OperationKind::Engrave(_) => self.curves().iter().map(CurvesTaken::taken).collect(),
             OperationKind::Drill(drill) => {
                 vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
             }
@@ -94,6 +95,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => &contour.curves,
             OperationKind::Pocket(pocket) => core::slice::from_ref(&pocket.curves),
+            OperationKind::Face(face) => core::slice::from_ref(&face.curves),
             OperationKind::Engrave(engrave) => core::slice::from_ref(&engrave.curves),
             OperationKind::Drill(_) => &[],
         }
@@ -104,17 +106,18 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => &mut contour.curves,
             OperationKind::Pocket(pocket) => core::slice::from_mut(&mut pocket.curves),
+            OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
             OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
             OperationKind::Drill(_) => &mut [],
         }
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour and a pocket walls, an engraving a line, a drilling holes.
+    /// contour, a pocket and a facing walls and floors, an engraving a line, a drilling holes.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) => CutterUse::Wall,
+            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) => CutterUse::Wall,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
         }
@@ -161,7 +164,8 @@ pub struct ToolValues {
 }
 
 impl OperationKind {
-    /// The cut of a flat end mill along a chain the operation is - a contour, a pocket - or `None` for a drilling.
+    /// The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level - or
+    /// `None` for a drilling and an engraving.
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
         match self {
@@ -169,6 +173,7 @@ impl OperationKind {
                 contour.curves.first().map(|curves| CutView { curves, heights: contour.heights })
             }
             OperationKind::Pocket(pocket) => Some(CutView { curves: &pocket.curves, heights: pocket.heights }),
+            OperationKind::Face(face) => Some(CutView { curves: &face.curves, heights: face.heights }),
             OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
         }
     }
@@ -183,6 +188,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => contour.job_values(tool).map(end_mill_values),
             OperationKind::Pocket(pocket) => pocket.job_values(tool).map(end_mill_values),
+            OperationKind::Face(face) => face.job_values(tool).map(end_mill_values),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
             OperationKind::Drill(drill) => drill.values(tool).map(|values| ToolValues {
                 number: values.number,
@@ -208,19 +214,24 @@ impl OperationKind {
                 Some(_) => contour.curves.iter().find_map(refused),
             },
             OperationKind::Pocket(pocket) => refused(&pocket.curves),
+            OperationKind::Face(face) => refused(&face.curves),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
         }
     }
 
     /// Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut
-    /// ([`JobValues`]) with the leads of a contour and the stepover of a pocket against its cutter, those of a
-    /// drilling. What needs the stock of the setup - the order of the heights - is judged where the path is computed.
+    /// ([`JobValues`]) with the leads of a contour and the stepover of a pocket and of a facing against its cutter,
+    /// those of a drilling. What needs the stock of the setup - the order of the heights - is judged where the path
+    /// is computed.
     #[must_use]
     pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal> {
         match self {
-            OperationKind::Contour(contour) => contour.job_values(tool).err().or_else(|| contour.leads().err()),
+            OperationKind::Contour(contour) => {
+                contour.job_values(tool).err().or_else(|| contour.leads().err()).or_else(|| contour.tabs().err())
+            }
             OperationKind::Pocket(pocket) => pocket.job_values(tool).err().or_else(|| pocket.stepover(tool).err()),
+            OperationKind::Face(face) => face.job_values(tool).err().or_else(|| face.stepover(tool).err()),
             OperationKind::Drill(drill) => drill.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
         }
@@ -230,9 +241,10 @@ impl OperationKind {
     #[must_use]
     pub fn stale(&self) -> crate::CamRefusal {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => {
-                crate::CamRefusal::ChainNotOfCopy
-            }
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Face(_)
+            | OperationKind::Engrave(_) => crate::CamRefusal::ChainNotOfCopy,
             OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
         }
     }
@@ -250,6 +262,8 @@ pub enum OperationKind {
     Contour(ContourRecord),
     /// The 2D pocket: the material inside a closed outline cleared ring by ring round its islands, level by level.
     Pocket(PocketRecord),
+    /// The facing: the whole top of the stock taken off down to the level of a face, in straight rows.
+    Face(crate::FaceRecord),
     /// Holes drilled, in cycles, by the shortest way between them.
     Drill(crate::DrillRecord),
     /// The curves of a sketch cut along by the centre of the cutter: lines, outlines, text.
@@ -275,6 +289,26 @@ pub struct ContourRecord {
     pub leads: OpLeads,
     /// Climb or conventional.
     pub direction: Direction,
+    /// The tabs left along its loops; `None` for none.
+    pub tabs: Option<OpTabs>,
+}
+
+/// The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpTabs {
+    /// How many along each loop.
+    pub count: u16,
+    /// How wide each is left.
+    pub width: Length,
+    /// How high each stands over the bottom of the cut.
+    pub height: Length,
+}
+
+impl OpTabs {
+    /// The tabs offered: four of 6 mm, 1.5 mm high - what holds a part of plywood or of plastic the size of a hand and
+    /// is cut away with a knife.
+    pub const DEFAULT: OpTabs = OpTabs { count: 4, width: Length::mm(6.0), height: Length::mm(1.5) };
 }
 
 /// Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is
@@ -392,6 +426,7 @@ impl ContourRecord {
             rates: OpRates::DEFAULT,
             leads: OpLeads::Arc { radius: half },
             direction: Direction::Climb,
+            tabs: None,
         }
     }
 
@@ -415,6 +450,16 @@ impl ContourRecord {
             OpLeads::Arc { radius } => Lead::Arc(LeadSize::new(radius)?),
         };
         Ok(Leads { lead_in: lead, lead_out: lead })
+    }
+
+    /// The tabs of the record as the toolpath takes them.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`Tabs::new`].
+    pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal> {
+        let of = |OpTabs { count, width, height }| Tabs::new(TabsSpec { count, width, height });
+        self.tabs.map(of).transpose()
     }
 }
 
