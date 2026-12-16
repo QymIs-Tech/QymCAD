@@ -4293,6 +4293,7 @@ dependencies = [
  "qymcad-shell",
  "qymcad-tool",
  "qymcad-tooling",
+ "qymcad-toolpath",
  "qymcad-ui",
  "qymcad-update",
  "qymcad-value",
@@ -4895,6 +4896,7 @@ version = "0.2.0"
 dependencies = [
  "include_dir",
  "qymcad-home",
+ "qymcad-math",
  "qymcad-phrase",
  "qymcad-toolpath",
  "qymcad-value",

@@ -138,6 +138,20 @@ proptest! {
     }
 }
 
+/// A turn whose ring leaves a hole narrower than a cell: the cell both its sides reach into is met once.
+#[test]
+fn a_cell_both_sides_of_a_turn_reach_is_met_once() {
+    let at = |y: f64| Point3 { x: 10.1, y, z: -2.0 };
+    let arc = ArcTo { to: at(16.1), centre: Point2 { x: 10.1, y: 13.1 }, turn: Winding::CounterClockwise };
+    let round = Helix::new(at(10.1), &arc).map(Course::Round).expect("half a turn");
+    for radius in [2.8, 2.9, 2.95, 2.99] {
+        let cutter = CutterSwept { radius: Length::mm(radius), bottom: Bottom::Flat };
+        let mut left = block(0.5);
+        let met = left.met(&Sweep3::new(round, cutter));
+        assert_eq!(met, left.cut(&Sweep3::new(round, cutter)), "a cutter of the radius {radius}");
+    }
+}
+
 /// A groove of a 6 mm cutter through the middle, 2 mm deep, 20 mm long: its area is 6 x 20 and the circle of its ends.
 #[test]
 fn a_groove_takes_off_the_area_the_cutter_covers() {

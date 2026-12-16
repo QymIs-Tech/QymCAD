@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::records::ChainAge;
 use crate::stored::{ContourStored, PocketStored};
-use crate::{CamTool, CamToolId, CurvesTaken, OperationId, PartCopyId, SetupId};
+use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OperationId, PartCopyId, SetupId};
 
 /// An operation of a setup.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -351,14 +351,17 @@ pub struct OpRates {
     pub plunge: f64,
     /// The speed of the spindle, turns per minute, clockwise.
     pub spindle: f64,
+    /// Who gave each: the ones the program offers follow the material of the setup ([`crate::offered_rates`]).
+    #[serde(default, skip_serializing_if = "CutRatesBy::typed")]
+    pub by: CutRatesBy,
 }
 
 impl OpRates {
-    /// The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm
-    /// cutter takes in wood.
-    pub const DEFAULT: OpRates = OpRates { cut: 1000.0, plunge: 300.0, spindle: 18_000.0 };
+    /// The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's
+    /// spindle and a feed a 6 mm cutter takes in wood.
+    pub const DEFAULT: OpRates = OpRates { cut: 1000.0, plunge: 300.0, spindle: 18_000.0, by: CutRatesBy::OFFERED };
     /// The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
-    pub const ENGRAVER: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0 };
+    pub const ENGRAVER: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0, by: CutRatesBy::OFFERED };
 }
 
 /// How every pass is entered and left: one choice for both ends. A pass entered down a ramp begins on its course, so

@@ -9,7 +9,7 @@ use common::{SetUp, set_up};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamSection, CamTool, ContourRecord, DeepHole, DrillCycleKind, LibraryCutter, OperationDraft, OperationKind,
+    CamOp, CamSection, CamTool, ContourRecord, DeepHole, DrillCycleKind, LibraryRecord, OperationDraft, OperationKind,
     RecordOp, apply,
 };
 use qymcad_math::Length;
@@ -79,7 +79,7 @@ proptest! {
 fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_under_its_own_number() {
     let SetUp { section, parts, setups } = set_up(1);
     let typed = CamTool::fresh_end_mill();
-    let from = LibraryCutter { library: qymcad_home::ResourceId::declared("router-start"), key: "mine".to_owned() };
+    let from = LibraryRecord { library: qymcad_home::ResourceId::declared("router-start"), key: "mine".to_owned() };
     let of_library = |number| CamTool::from_library(number, typed.record.clone(), from.clone());
     let cut = |section: &CamSection, tool: CamTool| {
         let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);

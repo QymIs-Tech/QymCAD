@@ -14,7 +14,7 @@ use qymcad_toolpath::{
     Engagement, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads,
     MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal, ProgramRefusal,
     ProgramWriter, RoundTipSize, Side, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover,
-    ToolChange, ToolDiameter, ToolNumber, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
+    ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -74,6 +74,7 @@ fn wood(spindle: SpindleIntent) -> Vec<MaterialCutting> {
         spindle,
         chip_load,
         plunge_share: 0.3,
+        source: "a chart".to_owned(),
     }]
 }
 
@@ -85,8 +86,7 @@ fn rates(spindle: SpindleIntent, depth: f64) -> Result<CuttingPlan, CuttingRefus
     let engagement = Engagement { step_down: Length::mm(depth), step_over: Length::mm(3.0) };
     let limits = MachineLimits::UNKNOWN;
     cutting_rates(CuttingAsk {
-        cutter: &cutter,
-        made_of: CutterMaterial::Carbide,
+        cutter: &ToolRecord::of(cutter, CutterMaterial::Carbide),
         material: &material,
         engagement,
         limits: &limits,
@@ -107,8 +107,7 @@ fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
     let engagement = Engagement { step_down: Length::mm(1.0), step_over: Length::mm(5.0) };
     let limits = MachineLimits::UNKNOWN;
     cutting_rates(CuttingAsk {
-        cutter: &cutter,
-        made_of: CutterMaterial::Carbide,
+        cutter: &ToolRecord::of(cutter, CutterMaterial::Carbide),
         material: &material,
         engagement,
         limits: &limits,

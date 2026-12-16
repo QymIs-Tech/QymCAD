@@ -18,8 +18,9 @@ use qymcad_phrase::{DisplayName, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    ButtonDoes, ButtonRow, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ListPicked, Lit, NameRow,
-    NumberRow, Numbered, PictureRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow, ValueRow, value_request,
+    ButtonDoes, ButtonRow, ChoiceLook, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ListPicked, Lit,
+    NameEmpty, NameRow, NumberRow, Numbered, PictureRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow,
+    ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
 use qymcad_words::Words;
@@ -253,7 +254,22 @@ pub fn declared_panel(
     look: &DeclaredLook<'_>,
     state: &mut DeclaredState,
 ) -> Vec<DeclaredEvent> {
-    rows(ui, &panel.rows, look, state)
+    values_first(rows(ui, &panel.rows, look, state))
+}
+
+/// `events` WITH WHAT WAS TYPED BEFORE WHAT WAS PRESSED: a click on a button ends the typing in a field, and the button
+/// drawn above the field is told of first in the frame both happen in.
+fn values_first(events: Vec<DeclaredEvent>) -> Vec<DeclaredEvent> {
+    let typed = |event: &DeclaredEvent| {
+        matches!(event, DeclaredEvent::Row(UiEvent::Numbered(_) | UiEvent::Renamed(_) | UiEvent::TextGiven(_)))
+    };
+    let mut first = Vec::new();
+    let mut rest = Vec::new();
+    for event in events {
+        if typed(&event) { first.push(event) } else { rest.push(event) }
+    }
+    first.append(&mut rest);
+    first
 }
 
 /// Draws a declared card: its title, then its rows.
@@ -265,7 +281,7 @@ pub fn declared_card(
 ) -> Vec<DeclaredEvent> {
     ui.label(RichText::new(look.words.say(&card.title)).strong());
     ui.separator();
-    rows(ui, &card.rows, look, state)
+    values_first(rows(ui, &card.rows, look, state))
 }
 
 /// The rows, top to bottom.
@@ -330,8 +346,14 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
                 .collect();
             let id = state.id.with(("choice", row.id.as_str()));
             ui.horizontal(|ui| {
-                ui.label(words.say(&Phrase::of_key(row.caption.clone())));
-                choice(ui, &ChoiceList { id, current: &row.chosen, items: &items, words })
+                let picked = match row.look {
+                    ChoiceLook::Tabs => tabs(ui, &row.chosen, &items, words),
+                    ChoiceLook::List => {
+                        ui.label(words.say(&Phrase::of_key(row.caption.clone())));
+                        choice(ui, &ChoiceList { id, current: &row.chosen, items: &items, words })
+                    }
+                };
+                picked
                     .map(|picked| {
                         DeclaredEvent::Row(UiEvent::ChoiceMade(ChoiceMade { row: row.id.clone(), choice: picked }))
                     })
@@ -438,8 +460,25 @@ pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words) {
     ui.label(RichText::new(words.say(phrase)).weak().small());
 }
 
+/// The choices of a row all on its line, the one standing lit; the one clicked when it is another.
+fn tabs(
+    ui: &mut Ui,
+    current: &qymcad_tool::ChoiceKey,
+    items: &[Labelled<qymcad_tool::ChoiceKey>],
+    words: &Words,
+) -> Option<qymcad_tool::ChoiceKey> {
+    let mut picked = None;
+    for item in items {
+        let here = item.value == *current;
+        if ui.selectable_label(here, RichText::new(words.name(&item.label)).strong()).clicked() && !here {
+            picked = Some(item.value.clone());
+        }
+    }
+    picked
+}
+
 /// A name row: its caption and the name typed in place, given at every key that changes it, as the released field of
-/// a name gave it (`name_edit` -> `changed()`), when it is not empty and not the name held.
+/// a name gave it (`name_edit` -> `changed()`), when it is not the name held and not empty where an empty one is none.
 fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
     let held = look.words.name(&row.name);
     let typed = state.names.entry(row.id.clone()).or_insert_with(|| held.clone());
@@ -449,7 +488,8 @@ fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut Dec
             ui.add(egui::TextEdit::singleline(typed).desired_width(f32::INFINITY))
         })
         .inner;
-    let given = TypedName { text: typed, shown: &held }.given();
+    let emptied = row.empty == NameEmpty::Given && typed.trim().is_empty() && !held.is_empty();
+    let given = TypedName { text: typed, shown: &held }.given().or_else(|| emptied.then(String::new));
     if !field.has_focus() {
         // the name held, while nobody types: a rename made elsewhere shows at once
         typed.clone_from(&held);

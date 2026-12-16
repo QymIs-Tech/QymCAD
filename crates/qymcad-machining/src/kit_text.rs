@@ -168,6 +168,8 @@ pub(crate) enum KitTextSaid {
     },
     /// The id is one the list of "Set up" does not take.
     IdNotListed,
+    /// A record changed in the window is taken nowhere before it is written.
+    WriteFirst,
 }
 
 impl Said for KitTextSaid {
@@ -178,6 +180,7 @@ impl Said for KitTextSaid {
                 Phrase::new(key!("cam-kit-id-changed")).with("id", qymcad_phrase::Arg::Text(id.as_str().to_owned()))
             }
             KitTextSaid::IdNotListed => Phrase::new(key!("cam-kit-id-not-listed")),
+            KitTextSaid::WriteFirst => Phrase::new(key!("cam-lib-write-first")),
         }
     }
 
@@ -185,6 +188,7 @@ impl Said for KitTextSaid {
         match self {
             KitTextSaid::NoFreeId | KitTextSaid::IdChanged { .. } => Tone::Refusal,
             KitTextSaid::IdNotListed => Tone::Warning,
+            KitTextSaid::WriteFirst => Tone::Info,
         }
     }
 }

@@ -205,7 +205,8 @@ fn every_controller_writes_every_reference_operation_as_its_golden_file_byte_for
 #[test]
 fn every_built_in_controller_reads_and_is_known_by_its_file_name() {
     let built_in = built_in_controllers();
-    assert_eq!(built_in.len(), 8, "GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik ISO and Sinumerik");
+    let known = "GRBL, grblHAL, LinuxCNC, PathPilot, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik ISO and Sinumerik";
+    assert_eq!(built_in.len(), 10, "{known}");
     for file in built_in {
         let controller = controller(file.name.as_str());
         assert_eq!(controller.id().as_str(), file.name.as_str());

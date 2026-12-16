@@ -1,8 +1,8 @@
-//! THE WINDOW "MACHINES AND CONTROLLERS": the files of the shelf in a list, the text of the one chosen - read only for
-//! a built-in, edited in place for the person's own - and beside it the program an operation of the plan would be
-//! written as with that text ([`crate::kit_sample`]). The one job owned here: what stands in the window and what a
-//! press of it asks. What was typed and not written yet is kept here by file, so another file chosen or the window
-//! closed loses nothing.
+//! THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of the shelf in a list, the text of
+//! the one chosen - read only for a built-in, edited in place for the person's own - and beside it the program an
+//! operation of the plan would be written as with that text ([`crate::kit_sample`]). The one job owned here: what
+//! stands in the window and what a press of it asks. What was typed and not written yet is kept here by file, so
+//! another file chosen or the window closed loses nothing.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU8;
@@ -12,12 +12,11 @@ use qymcad_cam::{CamSection, OperationId};
 use qymcad_doc::DocKey;
 use qymcad_home::ResourceBytes;
 use qymcad_notice::Notice;
-use qymcad_phrase::{Arg, Key, Phrase, key};
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    BenchAsk, BenchView, ButtonDoes, ButtonRow, ButtonsRow, CodeRow, Column, ColumnsRow, DialogKey, Fold, GroupRow,
-    ItemDelete, ItemExtras, ItemLit, ListCarry, ListItem, ListPicked, ListRow, PanelCode, RowCode, ShelfAsk, ShelfFile,
-    ShelfFrom, ShelfItem, ShelfRef, TextGiven, TextRow, UiEvent, UiRow, WorkbenchId, window_key,
+    BenchAsk, BenchView, CodeRow, Column, ColumnsRow, ListItem, ListPicked, RowCode, ShelfAsk, ShelfFile, ShelfFrom,
+    ShelfItem, ShelfRef, TextGiven, TextRow, UiEvent, UiRow,
 };
 
 use crate::derived::Seen;
@@ -25,9 +24,8 @@ use crate::kit::shelf_item;
 use crate::kit_sample::{SampleAsk, sample_seen};
 use crate::kit_text::{CopyFrom, KitFile, KitKind, KitTextSaid, TextFault, copy_of};
 use crate::named::operations_named;
+use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
 
-/// The code of the window among the panels of the Machining.
-const PANEL: &str = "kits";
 /// The shares of the width: the lists, the text, the sample.
 const SHARES: [NonZeroU8; 3] = [Column::share(3), Column::share(7), Column::share(5)];
 
@@ -83,10 +81,6 @@ const ITEM: &str = "kit-";
 /// The window of the machines and the controllers.
 #[derive(Debug)]
 pub(crate) struct KitWindow {
-    /// Its panel.
-    pub(crate) panel: PanelCode,
-    /// What opens it.
-    key: DialogKey,
     codes: Codes,
     desk: Mutex<Desk>,
 }
@@ -218,20 +212,13 @@ impl Desk {
 }
 
 impl KitWindow {
-    /// The window of the workbench `bench`.
+    /// An empty window.
     ///
     /// # Errors
     ///
     /// A code of the window that is no code.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<KitWindow, KitFault> {
-        let panel = PanelCode::new(PANEL)?;
-        let key = window_key(bench, &panel)?;
-        Ok(KitWindow { panel, key, codes: Codes::new()?, desk: Mutex::default() })
-    }
-
-    /// What opens the window.
-    pub(crate) fn opened(&self) -> BenchAsk {
-        BenchAsk::Dialog(self.key.clone())
+    pub(crate) fn new() -> Result<KitWindow, KitFault> {
+        Ok(KitWindow { codes: Codes::new()?, desk: Mutex::default() })
     }
 
     /// The desk; one a panic left is read as it stands.
@@ -265,27 +252,23 @@ impl KitWindow {
             let items = view.shelves.items(kind.resource()).iter().zip(0_u64..).filter_map(|(item, place)| {
                 let file = FileRef { kind, id: item.id.clone() };
                 let unsaved = desk.drafts.contains_key(&file).then(|| Phrase::new(key!("cam-kit-unsaved")));
-                Some(list_item(&Item {
-                    id: RowCode::numbered(ITEM, place)?,
-                    text: Phrase::new(key!("choice-named")).with("name", Arg::from(item.name.clone())),
-                    lit: lit_for(&file, Some(&listed.shown.file)),
-                    note: unsaved,
-                }))
+                let name = Phrase::new(key!("choice-named")).with("name", Arg::from(item.name.clone()));
+                let mut row = plain(RowCode::numbered(ITEM, place)?, name);
+                row.lit = lit_for(&file, Some(&listed.shown.file));
+                row.extras.note = unsaved;
+                Some(row)
             });
-            rows.push(group(self.codes.list(kind), title, items.collect()));
+            rows.push(group(title, list_of(self.codes.list(kind), items.collect())));
         }
         let operation = operation_of(desk, listed.section);
         let items = listed.section.operations().filter_map(|entry| {
-            Some(list_item(&Item {
-                id: RowCode::numbered(ITEM, entry.id.raw())?,
-                text: name_of(listed.section, entry.id)?,
-                lit: lit_for(&entry.id, operation.as_ref()),
-                note: None,
-            }))
+            let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, name_of(listed.section, entry.id)?);
+            row.lit = lit_for(&entry.id, operation.as_ref());
+            Some(row)
         });
         let items: Vec<ListItem> = items.collect();
         if !items.is_empty() {
-            rows.push(group(&self.codes.operations, key!("cam-kits-operations"), items));
+            rows.push(group(key!("cam-kits-operations"), list_of(&self.codes.operations, items)));
         }
         rows
     }
@@ -295,7 +278,7 @@ impl KitWindow {
         let codes = &self.codes;
         let mut rows =
             vec![UiRow::Heading(Phrase::new(key!("choice-named")).with("name", Arg::from(shown.item.name.clone())))];
-        let buttons = match shown.item.from {
+        let row = match shown.item.from {
             ShelfFrom::BuiltIn => {
                 vec![button(&codes.copy, &Face { word: key!("cam-kit-copy"), hint: key!("cam-kit-copy-hint") })]
             }
@@ -306,7 +289,7 @@ impl KitWindow {
                 button(&codes.delete, &Face { word: key!("cam-kit-delete"), hint: key!("cam-kit-delete-hint") }),
             ],
         };
-        rows.push(UiRow::Buttons(ButtonsRow { buttons }));
+        rows.push(buttons(row));
         rows.extend(stands(shown, read));
         rows.push(match shown.item.from {
             ShelfFrom::BuiltIn => {
@@ -510,57 +493,4 @@ fn copied(desk: &mut Desk, shown: &Shown<'_>, view: &BenchView<'_>) -> BenchAsk 
 /// The ask that writes `bytes` into the person's folder of `kind`.
 fn write(kind: KitKind, bytes: Vec<u8>) -> BenchAsk {
     BenchAsk::Shelf(ShelfAsk::Save(ShelfFile { kind: kind.resource(), bytes }))
-}
-
-/// Lit when `one` is the one chosen.
-fn lit_for<T: PartialEq>(one: &T, chosen: Option<&T>) -> ItemLit {
-    if chosen == Some(one) { ItemLit::Lit } else { ItemLit::Plain }
-}
-
-/// What an item of a list of the window says.
-struct Item {
-    id: RowCode,
-    text: Phrase,
-    lit: ItemLit,
-    note: Option<Phrase>,
-}
-
-/// An item of a list of the window: picked, with no icon and no button.
-fn list_item(item: &Item) -> ListItem {
-    ListItem {
-        id: item.id.clone(),
-        text: item.text.clone(),
-        icon: None,
-        about: None,
-        delete: ItemDelete::Kept,
-        lit: item.lit,
-        extras: ItemExtras { note: item.note.clone(), ..ItemExtras::default() },
-    }
-}
-
-/// A list under its title, folded by it.
-fn group(id: &RowCode, title: Key, items: Vec<ListItem>) -> UiRow {
-    let list = ListRow { id: id.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed, search: None };
-    UiRow::Group(GroupRow {
-        id: id.clone(),
-        title: Phrase::new(title),
-        fold: Fold::Open,
-        rows: vec![UiRow::List(list)],
-    })
-}
-
-/// What a button of the window says and tells under the pointer.
-struct Face {
-    word: Key,
-    hint: Key,
-}
-
-/// A button of the window.
-fn button(code: &RowCode, face: &Face) -> ButtonRow {
-    ButtonRow {
-        word: builtin(face.word),
-        icon: None,
-        does: ButtonDoes::Event(code.clone()),
-        hint: Some(builtin(face.hint)),
-    }
 }

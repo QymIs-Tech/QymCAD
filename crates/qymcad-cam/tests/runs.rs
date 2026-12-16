@@ -156,6 +156,7 @@ struct SetupDraw {
     zero: usize,
     copy: u8,
     from: SetupSide,
+    material: u8,
 }
 
 /// An operation drawn: the setup and the part by their places, its kind, the chain and the step (refused at 0).
@@ -203,8 +204,9 @@ fn body_draw() -> impl Strategy<Value = BodyDraw> {
 
 fn setup_draw() -> impl Strategy<Value = SetupDraw> {
     let from = prop_oneof![Just(SetupSide::Top), Just(SetupSide::Bottom)];
-    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3, from)
-        .prop_map(|(parts, side, top, zero, copy, from)| SetupDraw { parts, side, top, zero, copy, from })
+    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3, from, 0u8..3).prop_map(
+        |(parts, side, top, zero, copy, from, material)| SetupDraw { parts, side, top, zero, copy, from, material },
+    )
 }
 
 fn closure_draw() -> impl Strategy<Value = Closure> {
@@ -277,8 +279,21 @@ fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
         })),
         zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
         side: draw.from,
+        material: material_of(draw.material),
         ..Setup::of(parts)
     }
+}
+
+/// The material a draw asks: none at 0, else one of two copied from a library.
+fn material_of(draw: u8) -> Option<qymcad_cam::StockMaterial> {
+    let from = qymcad_cam::LibraryRecord { library: ResourceId::declared("my-materials"), key: format!("m-{draw}") };
+    let record = qymcad_toolpath::MaterialRecord {
+        name: qymcad_toolpath::RecordName::Typed(format!("Material {draw}")),
+        family: qymcad_toolpath::MaterialFamily::Softwood,
+        also: vec!["pine".to_owned()],
+        cutting: Vec::new(),
+    };
+    (draw > 0).then_some(qymcad_cam::StockMaterial { from, record })
 }
 
 /// The copy of a machine a draw asks: none at 0, else one of two texts of a machine and its controller.

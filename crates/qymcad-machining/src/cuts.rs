@@ -6,12 +6,12 @@
 //! preview of the tool make.
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, HeightAt, HeightFrom, OpLeads, OpRates,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, HeightAt, HeightFrom, OpLeads,
     OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, SetupId, SetupSide,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
-use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_phrase::{Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest};
 
 use crate::chain::ChainRead;
@@ -64,6 +64,8 @@ pub(crate) struct OperationAsked {
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
     pub(crate) part_at: Option<Length>,
+    /// What there is to say of the rates the program offers it ([`crate::op_rates::rated`]).
+    pub(crate) rates_said: Vec<Notice>,
 }
 
 impl OperationAsked {
@@ -119,12 +121,13 @@ pub(crate) fn operation_asked(
     read: ChainRead<'_>,
     sort: OperationSort,
 ) -> Result<OperationAsked, Refusal> {
-    match sort {
+    let asked = match sort {
         OperationSort::Contour => cut_asked(request, read, CutSort::Contour),
         OperationSort::Pocket => cut_asked(request, read, CutSort::Pocket),
         OperationSort::Drill => crate::drills::drill_asked(request, read),
         OperationSort::Engrave => crate::engraves::engrave_asked(request, read),
-    }
+    }?;
+    crate::op_rates::rated(asked, request, read)
 }
 
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
@@ -147,7 +150,6 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     };
     let typed = CutTyped { diameter, step: length_typed(request, STEP)?, bottom };
     let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(typed.diameter));
-    let rates = crate::op_rates::cut_rates(request, OpRates::DEFAULT)?;
     let side = side_asked(request);
     let band = Band {
         side,
@@ -162,7 +164,7 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let kind = match sort {
         CutSort::Contour => {
             let record = contour_typed(ContourRecord::of(curves.collect(), &tool), &tool, typed, side);
-            OperationKind::Contour(ContourRecord { rates, ..record })
+            OperationKind::Contour(record)
         }
         CutSort::Pocket => {
             let one = curves.next().ok_or_else(|| told(&CamRefusal::NoChain))?;
@@ -170,10 +172,10 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
             let across = tool.diameter().mm;
             let offered = Length::mm(across * PocketRecord::STEPOVER_SHARE);
             let stepover = length_typed(request, STEPOVER)?.unwrap_or(offered);
-            OperationKind::Pocket(PocketRecord { stepover, rates, ..record })
+            OperationKind::Pocket(PocketRecord { stepover, ..record })
         }
     };
-    Ok(OperationAsked { setup, tool, kind, part_at })
+    Ok(OperationAsked { setup, tool, kind, part_at, rates_said: Vec::new() })
 }
 
 /// The length typed in the field `field` of a cut; `None` for one not typed.

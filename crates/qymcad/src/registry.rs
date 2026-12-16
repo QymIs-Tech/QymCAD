@@ -43,7 +43,7 @@ pub(crate) fn built_in() -> Result<Vec<Arc<dyn Workbench>>, StartFailure> {
 #[derive(Clone, Copy)]
 pub(crate) struct Benches<'a> {
     /// The built-in ones, made once for a run of the program ([`built_in`]): what one keeps of its own - the texts of
-    /// the window "Machines and controllers" not written yet - outlives a registry built again.
+    /// the window "Libraries" not written yet - outlives a registry built again.
     pub(crate) own: &'a [Arc<dyn Workbench>],
     /// The plugins, when their engine started.
     pub(crate) plugins: Option<&'a PluginHost>,

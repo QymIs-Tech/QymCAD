@@ -73,8 +73,15 @@ pub struct DrillSize {
 /// The class of a cutter a material's cutting data is kept by: kinds of one class cut alike.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CutterClass {
-    /// Flat, ball, bull nose: the side and the end along a wall and a floor.
+    /// Flat and bull nose of two flutes or more: the side and the end along a wall and a floor.
     EndMill,
+    /// A flat end mill of one flute: the wide gullet of plastics and aluminium.
+    SingleFlute,
+    /// A flat end mill whose flutes push the chips up at its tip and down above it: clean on both faces of a sheet, the
+    /// chips packed in the cut.
+    Compression,
+    /// Ball: a tip that stands still at its centre.
+    Ball,
     /// V-bit, chamfer: a cone along a line or an edge.
     Cone,
     /// Drill: the point down an axis.
@@ -92,12 +99,27 @@ pub enum CutterUse {
     Hole,
 }
 
+impl CutterClass {
+    /// The class whose data stand in for those of this one where a material has none: one that asks no thinner a chip
+    /// of it. A compression cutter takes a thinner chip than any other, so nothing stands in for its own data.
+    #[must_use]
+    pub fn stands_in(self) -> Option<CutterClass> {
+        match self {
+            CutterClass::SingleFlute | CutterClass::Ball => Some(CutterClass::EndMill),
+            CutterClass::EndMill | CutterClass::Compression | CutterClass::Cone | CutterClass::Drill => None,
+        }
+    }
+}
+
 impl CutterShape {
-    /// The class its cutting data is kept by.
+    /// The class its cutting data is kept by, as its sizes tell it; which way its chips go tells the rest
+    /// ([`crate::ToolRecord::class`]).
     #[must_use]
     pub fn class(&self) -> CutterClass {
         match self {
-            CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) => CutterClass::EndMill,
+            CutterShape::FlatEnd(size) if size.flutes == 1 => CutterClass::SingleFlute,
+            CutterShape::FlatEnd(_) | CutterShape::BullNose(_) => CutterClass::EndMill,
+            CutterShape::BallEnd(_) => CutterClass::Ball,
             CutterShape::VBit(_) | CutterShape::Chamfer(_) => CutterClass::Cone,
             CutterShape::Drill(_) => CutterClass::Drill,
         }
@@ -110,13 +132,14 @@ impl CutterShape {
     pub fn serves(&self, job: CutterUse) -> bool {
         match job {
             CutterUse::Wall => matches!(self, CutterShape::FlatEnd(_)),
-            CutterUse::Engrave => matches!(self.class(), CutterClass::EndMill | CutterClass::Cone),
-            CutterUse::Hole => self.class() == CutterClass::Drill,
+            CutterUse::Engrave => !matches!(self, CutterShape::Drill(_)),
+            CutterUse::Hole => matches!(self, CutterShape::Drill(_)),
         }
     }
 
-    /// WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so does a
-    /// ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of theirs tells.
+    /// WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so
+    /// does a ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of
+    /// theirs tells.
     #[must_use]
     pub fn cuts_at_centre(&self) -> bool {
         match self {
@@ -153,6 +176,18 @@ impl CutterShape {
             CutterShape::Drill(size) => Bottom::Pointed { tip: Length::mm(0.0), rise: cone_rise(size.size.tip_angle) },
         };
         CutterSwept { radius, bottom }
+    }
+
+    /// How long its flutes run up from the tip; `None` of a cone, which cuts by its flanks.
+    #[must_use]
+    pub fn flute_length(&self) -> Option<Length> {
+        match self {
+            CutterShape::FlatEnd(size) => Some(size.flute_length),
+            CutterShape::BallEnd(size) => Some(size.flute_length),
+            CutterShape::BullNose(size) => Some(size.size.flute_length),
+            CutterShape::Drill(size) => Some(size.size.flute_length),
+            CutterShape::VBit(_) | CutterShape::Chamfer(_) => None,
+        }
     }
 
     /// How many flutes cut: the z of a feed per tooth.

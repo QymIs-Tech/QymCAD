@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A machining centre: the numbers are typical of the machines of its kind, not of one machine - check them against yours.
+Machine(
+    format: 1,
+    id: "typical-vmc",
+    name: Catalogue("cam-machine-typical-vmc"),
+    controller: "fanuc-0i",
+    travels: Known(x_mm: 762.0, y_mm: 406.0, z_mm: 508.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 100.0, max_rpm: 8000.0),
+    rapid: Known(xy_mm_min: 25000.0, z_mm_min: 25000.0),
+    feed_most: Known(xy_mm_min: 15000.0, z_mm_min: 15000.0),
+    frame: Rigid,
+    tool_change: Changer(pockets: 20),
+    source: "",
+)

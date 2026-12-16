@@ -2,12 +2,14 @@
 //! say to the program what the Machining contributes and when it is the workbench worked in. It is an add-on: off until
 //! the person ticks it on the page of the add-ons, and then its panel, the ticks of that panel on its page of the
 //! settings and its help come with it. It holds its head, its panels "Work plan" and
-//! "Tools", its window the parts are brought in from and its window of the machines and the controllers.
+//! "Tools", its window the parts are brought in from and its window of the libraries.
 
+mod card_fields;
 mod chain;
 mod command;
 mod cut_tool;
 mod cuts;
+mod cutter_card;
 mod derived;
 mod drill_tool;
 mod drills;
@@ -23,9 +25,12 @@ mod kit_text;
 mod kit_window;
 mod laid;
 mod lead;
+mod library_desk;
+mod library_window;
 mod manual_tool;
 mod manuals;
 mod marks;
+mod material_card;
 mod menu;
 mod named;
 mod op_bar;
@@ -41,6 +46,7 @@ mod section;
 mod setup_tool;
 mod setups;
 mod sheet;
+mod shelved;
 mod sim_view;
 mod simulate_tool;
 mod sketch_rows;
@@ -50,6 +56,7 @@ mod taken;
 mod tool_parts;
 mod tool_table;
 mod tools;
+mod window_rows;
 
 use std::sync::Arc;
 
@@ -78,9 +85,9 @@ const HELP_SECTION: &str = "machining";
 const PLAN_PANEL: &str = "plan";
 /// The code of the panel of the tools: the table of tools of the section.
 const TOOLS_PANEL: &str = "tools";
-/// The code of the command that opens the window of the machines and the controllers.
+/// The code of the command that opens the window of the libraries.
 const KITS: &str = "kits";
-/// The head of "Edit machines and controllers".
+/// The head of "Open libraries".
 const KITS_HEAD: command::CommandHead = command::CommandHead {
     code: KITS,
     word: key!("cam-kits"),
@@ -107,7 +114,7 @@ pub struct MachiningBench {
     plan: PanelCode,
     tools: PanelCode,
     import: import_window::ImportWindow,
-    kits: kit_window::KitWindow,
+    libraries: library_window::LibraryWindow,
     menu: PlanMenu,
     section: OwnSection,
 }
@@ -146,9 +153,9 @@ impl MachiningBench {
         let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = OwnSection::new()?;
         let import = import_window::ImportWindow::new(&id)?;
-        let kits = kit_window::KitWindow::new(&id)?;
+        let libraries = library_window::LibraryWindow::new(&id)?;
         let menu = PlanMenu::new(&id)?;
-        Ok(MachiningBench { id, help, plan, tools, import, kits, menu, section })
+        Ok(MachiningBench { id, help, plan, tools, import, libraries, menu, section })
     }
 
     /// What a command writes, read off the section by `make`: its files offered to a chooser, or
@@ -224,7 +231,7 @@ impl MachiningBench {
             title: builtin(key!("cam-tools-title")),
         });
         reg.panel(PanelSpec {
-            key: self.kits.panel.clone(),
+            key: self.libraries.panel.clone(),
             slot: PanelSlot::Window(WindowRoom::Wide),
             title: builtin(key!("cam-kits-title")),
         });
@@ -313,7 +320,7 @@ impl Workbench for MachiningBench {
         if view.add_on.is_some_and(|chosen| *chosen == self.id) { Claim::Active } else { Claim::Available }
     }
 
-    /// "Bring part in" brings in what is selected or opens its window, "Edit machines and controllers" opens its
+    /// "Bring part in" brings in what is selected or opens its window, "Open libraries" opens its
     /// window, "Write programs" writes the active setup, the commands on what is selected write and copy it; every
     /// other command of the Machining takes a tool.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome {
@@ -322,7 +329,7 @@ impl Workbench for MachiningBench {
                 Ok(section) => self.import.asked(view, &section),
                 Err(refusal) => Some(BenchAsk::Say(Notice::of(&refusal))),
             },
-            KITS => Some(self.kits.opened()),
+            KITS => Some(self.libraries.opened()),
             WRITE => Some(self.active_written(view)),
             menu::WRITE_PICKED => self.picked_written(view, OldCopy::Refused),
             menu::WRITE_COPIED => self.picked_written(view, OldCopy::Written),
@@ -388,10 +395,10 @@ impl Workbench for MachiningBench {
             DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
-        } else if *panel == self.kits.panel || *panel == self.import.panel {
+        } else if *panel == self.libraries.panel || *panel == self.import.panel {
             let rows = match self.section.held_in(view.doc) {
                 Ok(section) if *panel == self.import.panel => self.import.rows(view, &section),
-                Ok(section) => self.kits.rows(view, &section),
+                Ok(section) => self.libraries.rows(view, &section),
                 Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
             };
             DeclaredPanel { rows }
@@ -404,7 +411,7 @@ impl Workbench for MachiningBench {
     /// a row let go on another is carried there; the button of the row of a tool updates it from its library, its cross
     /// takes it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
-        if let Some(asks) = self.kits.event(event, view) {
+        if let Some(asks) = self.libraries.event(event, view, &self.id) {
             return ActOutcome { asks };
         }
         let held = || self.section.held_in(view.doc).ok();

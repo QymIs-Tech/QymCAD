@@ -65,6 +65,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
   - `pub fn fold(&self, group: &RowCode) -> Option<Fold>` - The fold of group `group`, as a person left it; `None` while it stands as declared.
   - `pub(crate) fn fold_as(&mut self, group: &RowCode, fold: Fold)` - The fold of `group` left by a person at `fold`.
 - `pub fn declared_panel(ui: &mut Ui, panel: &DeclaredPanel, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared panel into the container `ui` is bounded by; a list in it takes what height is left and scrolls.
+- `fn values_first(events: Vec<DeclaredEvent>) -> Vec<DeclaredEvent>` - `events` WITH WHAT WAS TYPED BEFORE WHAT WAS PRESSED: a click on a button ends the typing in a field, and the button drawn above the field is told of first in the frame both happen in.
 - `pub fn declared_card(ui: &mut Ui, card: &DeclaredCard, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared card: its title, then its rows.
 - `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
@@ -73,7 +74,8 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
 - `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
 - `pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words)` - Words weak and small: a row of a note, the note after an item's words.
-- `fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A name row: its caption and the name typed in place, given at every key that changes it, as the released field of a name gave it (`name_edit` -> `changed()`), when it is not empty and not the name held.
+- `fn tabs(ui: &mut Ui, current: &qymcad_tool::ChoiceKey, items: &[Labelled<qymcad_tool::ChoiceKey>], words: &Words) -> Option<qymcad_tool::ChoiceKey>` - The choices of a row all on its line, the one standing lit; the one clicked when it is another.
+- `fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A name row: its caption and the name typed in place, given at every key that changes it, as the released field of a name gave it (`name_edit` -> `changed()`), when it is not the name held and not empty where an empty one is none.
 - `fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A number row: its caption and the field of the number ([`number_field`]), given when it is another than it held.
 - `fn value_row(ui: &mut Ui, row: &ValueRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A value row: its caption and the field of the value.
 - `const FORMULA_MARK: &str` - The mark before the field of a number a formula may give: the same in every language, no word.
@@ -207,6 +209,8 @@ THE SEARCH OVER ROWS DRAWN AS A TREE: the field over the rows, and which rows wh
 - `const FIELD_LEAST: f32` - The narrowest the field is drawn, points: a field narrower cannot be aimed at.
 - `pub enum Kept` - Whether a row stands under what is typed.
 - `pub struct FoundRow` - A row as the search reads it.
+- `impl FoundRow<'_>`
+  - `fn found(&self, query: &Query, words: &Words) -> bool` - Whether the row says what `query` asks.
 - `pub enum FoundName` - The name a row shows: a phrase, found by its English words too, or a name as the program names a record.
 - `impl FoundName<'_>`
   - `fn found(self, query: &Query, words: &Words) -> bool` - Whether the name holds what `query` asks.
@@ -254,6 +258,11 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `fn press_button(ui: &mut Ui, view: &ToolView<'_>, press: &PressSpec, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A one-shot button: a glyph of the font of icons before its words when its spec names one, as the released presses wore `ph::*` there; an icon of a theme or of a plugin is not drawn on the bar of a tool, the bar holding no icons.
 - `struct PressDrawn` - A one-shot button as it is drawn: what it shows, its word and whether it is lit.
 - `fn press_face(ui: &mut Ui, press: &PressDrawn<'_>, words: &Words) -> egui::Response` - The button itself: a glyph before its word, or the glyph alone with its word under the pointer, said to a reader of the screen too, where the sign alone says nothing.
+- `const SEARCHED_PAST: usize` - How many choices a drop-down list shows with no search over it: what is read at a glance.
+- `struct ChoicesSearch` - A drop-down list of choices as its search names it.
+- `fn choices_searched(ui: &mut Ui, of: &ChoicesSearch, words: &Words) -> String` - The field of the search over a long drop-down list ([`SEARCHED_PAST`]), taking the keyboard as the list opens, and what is typed into it; nothing for a short one.
+- `struct SearchTyped` - What is typed into the search of a drop-down list, and the pass it was drawn in last.
+- `const SEARCH_WIDTH: f32` - The width of the field of the search of a drop-down list, in points: some thirty letters.
 - `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden.
 - `fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent>` - A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
 - `fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent>` - THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words, the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed its sections ("1:Sketch 2", "contour 2/3", the cross).

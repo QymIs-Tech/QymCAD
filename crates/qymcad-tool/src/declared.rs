@@ -272,6 +272,18 @@ pub struct NameRow {
     pub caption: MessageKey,
     /// The name as the document holds it: given, or made by the program.
     pub name: DisplayName,
+    /// Whether the text may be left empty.
+    pub empty: NameEmpty,
+}
+
+/// What a name row does with a text left empty.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NameEmpty {
+    /// It gives none: the name held stands.
+    #[default]
+    Refused,
+    /// It is given: a word that may be missing (a maker, a note), a name the program makes when none is typed.
+    Given,
 }
 
 /// Small words in the colour of a role of the scheme, with what they say under the pointer.
@@ -314,6 +326,18 @@ pub struct ChoiceRow {
     pub choices: Vec<ModeChoice>,
     /// The choice standing.
     pub chosen: ChoiceKey,
+    /// How the choices are laid.
+    pub look: ChoiceLook,
+}
+
+/// How the choices of a row are laid.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ChoiceLook {
+    /// In a drop-down list after the caption.
+    #[default]
+    List,
+    /// All on one line, the one standing lit: the parts of a window, one shown at a time.
+    Tabs,
 }
 
 /// An on/off row.

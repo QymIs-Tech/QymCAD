@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The numbers are those its maker states on the page the source names; what it does not state stays unknown, a
+// slowest speed of the spindle it does not state is written as 1.
+Machine(
+    format: 1,
+    id: "tormach-24r",
+    name: Typed("Tormach 24R"),
+    controller: "pathpilot",
+    travels: Known(x_mm: 625.0, y_mm: 1415.0, z_mm: 170.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 10000.0, max_rpm: 24000.0),
+    rapid: Unknown,
+    feed_most: Known(xy_mm_min: 5000.0, z_mm_min: 5000.0),
+    frame: Rigid,
+    tool_change: ByHand,
+    source: "https://tormach.com/machines/routers/24r-cnc-router.html",
+)

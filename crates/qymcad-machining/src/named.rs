@@ -403,6 +403,12 @@ pub(crate) fn operations_named(section: &CamSection, setup: SetupId) -> impl Ite
         .map(|(place, entry)| OperationNamed { entry, name: operation_name(place, entry.op) })
 }
 
+/// THE OPERATIONS THAT CUT WITH THE TOOL `tool`, each by the name of its row, setup by setup.
+pub(crate) fn used_by(section: &CamSection, tool: CamToolId) -> Vec<Arg> {
+    let each = section.setups().flat_map(|setup| operations_named(section, setup.id));
+    each.filter(|named| named.entry.op.tool == tool).map(|named| Arg::Phrase(Box::new(named.name))).collect()
+}
+
 /// Those of [`operations_named`] that are worked.
 pub(crate) fn worked_named(section: &CamSection, setup: SetupId) -> impl Iterator<Item = OperationNamed<'_>> {
     let worked: Vec<OperationId> = section.worked_in(setup).map(|entry| entry.id).collect();

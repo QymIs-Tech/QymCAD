@@ -14,9 +14,9 @@ use qymcad_tool::{
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::chain::{ChainRead, SectionHeld};
-use crate::cuts::OperationAsked;
+use crate::cuts::{OperationAsked, operation_asked};
 use crate::kept::OwnSection;
-use crate::named::{put_of, reopened};
+use crate::named::{OperationSort, put_of, reopened};
 
 /// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
 /// section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
@@ -64,9 +64,10 @@ pub(crate) struct Ops<'a> {
 }
 
 /// THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the
-/// document's names worked out here, as the section reads no names; a field not worked out yet left out, the reading
-/// takes its default), its choices and switches; reopened on an operation, it changes that operation, named in its
-/// slot, else it makes one. Waiting while nothing is picked.
+/// document's names worked out here, as the section reads no names; a field not worked out yet, and one the tool
+/// itself offers that nobody typed, left out: the reading takes what it offers now), its choices and switches;
+/// reopened on an operation, it changes that operation, named in its slot, else it makes one. Waiting while nothing
+/// is picked.
 pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft {
     let DraftAsk { spec, bench, slot, ops, choices, switches } = ask;
     let mut picks: Vec<SlotPut> =
@@ -77,6 +78,7 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
     let values = spec
         .fields
         .iter()
+        .filter(|field| !(field.default == qymcad_tool::FieldDefault::Derived && state.untouched(&field.key)))
         .filter_map(|field| {
             let number = usual::field_number(state, &field.key, read)?;
             Some(FieldSet { field: field.key.clone(), input: qymcad_doc::ValueInput::Literal(number) })
@@ -124,6 +126,20 @@ pub(crate) fn drafted<A>(
     let held = own.held_in(read.doc)?;
     let asked = asked(&request, ChainRead::of_tool(read, SectionHeld { section: &held, own }))?;
     Ok(Some(Drafted { asked, held }))
+}
+
+/// THE OPERATION OF `sort` A TOOL HOLDS NOW: its request `draft` read ([`drafted`]) by the one reading of an operation.
+///
+/// # Errors
+///
+/// Those of [`drafted`].
+pub(crate) fn operation_drafted(
+    draft: Draft,
+    read: &ToolRead<'_>,
+    own: &OwnSection,
+    sort: OperationSort,
+) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
+    drafted(draft, read, own, |request, chain| operation_asked(request, chain, sort))
 }
 
 /// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its

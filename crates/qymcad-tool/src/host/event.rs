@@ -84,6 +84,8 @@ pub enum ToolEvent {
     /// A handle clicked and not dragged: the number it drives asked to be typed, as the released gizmo opened one
     /// field for the arrow or the ring clicked; the edge an arrow of a first leg stands at flipped.
     HandleClicked(HandleClick),
+    /// The person's files of the shelf changed: what the tool offers of them is read again.
+    ShelfChanged,
     /// Enter.
     Enter,
     /// Esc.
@@ -153,6 +155,7 @@ impl ToolEvent {
             | ToolEvent::HandleMoved(_)
             | ToolEvent::HandleReleased(_)
             | ToolEvent::HandleClicked(_)
+            | ToolEvent::ShelfChanged
             | ToolEvent::Enter
             | ToolEvent::Esc
             | ToolEvent::Undo

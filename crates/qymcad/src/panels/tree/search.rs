@@ -34,7 +34,11 @@ impl Search {
 
     /// WHICH ROWS STAND: every row when nothing is searched; else the rows found and the rows above each of them.
     pub(super) fn kept(&self, rows: &[SeenRow], words: &Words) -> Vec<Kept> {
-        let rows = rows.iter().map(|row| FoundRow { depth: row.row.depth, name: FoundName::Record(&row.look.words) });
+        let rows = rows.iter().map(|row| FoundRow {
+            depth: row.row.depth,
+            name: FoundName::Record(&row.look.words),
+            also: None,
+        });
         kept_rows(rows, &self.typed, words)
     }
 }

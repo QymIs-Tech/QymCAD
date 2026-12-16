@@ -206,6 +206,8 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub struct RemoveAsk` - Take a part out of the CAM.
 - `pub enum CamOp` - An operation of the CAM section.
 - `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the record it made or changed.
+- `impl Applied`
+  - `pub fn rated(mut self, before: &CamSection, limits: &dyn Fn(SetupId) -> MachineLimits) -> Result<Applied, CamRefusal>` - THE OPERATION APPLIED WITH THE RATES THAT FOLLOW FROM IT: the rates the program offers worked out again for every operation of `before` whose material, machine or cutter it changed ([`crate::offered_rates`]), in the same step; `limits` gives what the machine of a setup holds the rates by.
 - `pub enum Made` - The records an operation made or changed.
 - `pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
 - `fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be taken out: none such, or a setup machines it - the setup would be left with a part no longer there, so the setup goes first.
@@ -256,7 +258,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub enum HeightFrom` - What a height is measured from.
 - `pub struct OpRates` - The rates of an operation.
 - `impl OpRates`
-  - `pub const DEFAULT: OpRates` - The rates of a fresh contour: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
+  - `pub const DEFAULT: OpRates` - The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
   - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
 - `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `impl ContourRecord`
@@ -323,6 +325,38 @@ The fingerprint of a body: the recipe key of the node that leaves it and the dig
 - `pub enum Drift` - How the source of a part stands against its copy.
 - `pub enum Seen` - What the program sees of the source now.
 - `pub fn drift(kept: Fingerprint, seen: Seen) -> Drift` - How `seen` stands against the fingerprint `kept` when the part was copied: THE one door of the check.
+
+## `qymcad_cam::rates`
+
+THE FEEDS AND THE SPEED OF AN OPERATION WORKED OUT FROM THE MATERIAL OF ITS SETUP: which of its rates the person
+
+- `pub enum RateBy` - Who gave a rate of an operation: what a change of the material, of the machine or of the cutter works out again.
+- `pub struct CutRatesBy` - Who gave each rate of a cut.
+- `pub struct DrillRatesBy` - Who gave each rate of a drilling.
+- `impl CutRatesBy`
+  - `pub const OFFERED: CutRatesBy` - Every rate offered by the program: those of a fresh operation.
+  - `pub(crate) fn typed(&self) -> bool` - Whether the person typed every rate: what a file leaves unwritten.
+- `impl DrillRatesBy`
+  - `pub const OFFERED: DrillRatesBy` - Every rate offered by the program: those of a fresh drilling.
+  - `pub(crate) fn typed(&self) -> bool` - Whether the person typed every rate: what a file leaves unwritten.
+- `pub struct StockMaterial` - THE MATERIAL OF THE STOCK OF A SETUP: a copy of a record of a library, so the rates stay as they are worked out when the library is gone, and which record it is.
+- `pub struct RatesAsk` - An operation whose offered rates are worked out.
+- `pub struct RatesOffered` - The rates worked out, and what there is to say about them.
+- `struct SpindleHeld` - The speed of the spindle of an operation and who gave it.
+- `fn whole(rate: f64) -> f64` - `rate` down to the whole unit a person reads and a controller takes, so a rate held by a machine stays within it; one under a unit as it is.
+- `impl OperationKind`
+  - `fn spindle(&self) -> SpindleHeld` - The speed of the spindle it holds.
+  - `pub fn offers_rates(&self) -> bool` - Whether the program offers one of its rates or more.
+  - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour and an engraving cut a slot of the whole diameter, a pocket steps over; a drilling goes down whole.
+  - `fn with_plan(&self, plan: &CuttingPlan) -> OperationKind` - The operation with the rates of `plan` in the place of those the program offers.
+- `pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered` - THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the material of its setup: those the person typed stay, and the feeds follow a speed typed.
+- `struct Basis` - What the rates of an operation are worked out over.
+- `impl<'a> Basis<'a>`
+  - `fn of(section: &'a CamSection, entry: OperationEntry<'_>) -> Option<Basis<'a>>` - That of the operation `entry` of `section`.
+  - `fn rates_as(&self, other: &Basis<'_>) -> bool` - Whether the rates worked out over `other` are those worked out over this one: the same material, kit, cutter.
+- `struct Rated` - An operation whose rates were worked out again.
+- `pub(crate) enum RatesStood` - Whether a working out again changed a rate.
+- `pub(crate) fn rates_again(before: &CamSection, after: &mut CamSection, limits: &dyn Fn(SetupId) -> MachineLimits) -> RatesStood` - THE RATES WORKED OUT AGAIN in `after` for every operation of `before` whose material, machine or cutter is another now - its setup changed, its tool changed, the row put into another setup: those the program offers, the typed ones kept.
 
 ## `qymcad_cam::records`
 
@@ -630,7 +664,7 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
 
 - `pub struct CamTool` - A TOOL OF THE TABLE OF A SECTION: the number the controller knows it by (T), the cutter, and where it came from.
 - `pub enum ToolOrigin` - Where a tool of a section came from.
-- `pub struct LibraryCutter` - A cutter of a library: the library and the key of the cutter in it.
+- `pub struct LibraryRecord` - A record of a library of the shelf, a cutter or a material: the library and the key of the record in it.
 - `const DRILL_FLUTES: u32` - The flutes of a drill a section keeps no number of: two, as on every twist drill of the jobber series.
 - `const FRESH_END_MILL: FlatEndMillSize` - The flat end mill a fresh cut is offered: 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
 - `const FRESH_ENGRAVER: FlatEndMillSize` - The engraver a fresh engraving is offered: 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
@@ -643,7 +677,7 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn fresh_drill_of(holes: &crate::HolesTaken) -> Option<CamTool>` - The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no hole.
   - `pub fn typed(&self, diameter: Option<Length>) -> CamTool` - THE TOOL WITH THE DIAMETER TYPED ON A BAR, if one is: the one door a typed diameter changes the tool offered by.
   - `pub fn fresh_drill(diameter: Length) -> CamTool` - The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, the flutes of a drill of its diameter ([`jobber_flutes`]), high speed steel - the common jobber drill.
-  - `pub fn from_library(number: u32, record: ToolRecord, from: LibraryCutter) -> CamTool` - THE COPY OF A CUTTER OF A LIBRARY put in the table: numbered `number`, the record as the library holds it, and where it came from - the library and the key of the cutter in it - for its update from the library.
+  - `pub fn from_library(number: u32, record: ToolRecord, from: LibraryRecord) -> CamTool` - THE COPY OF A CUTTER OF A LIBRARY put in the table: numbered `number`, the record as the library holds it, and where it came from - the library and the key of the cutter in it - for its update from the library.
   - `pub fn end_mill(number: u32, size: FlatEndMillSize, origin: ToolOrigin) -> CamTool` - A flat end mill of solid carbide, numbered `number`, of `size`, named by its kind and sizes.
   - `pub fn drill(number: u32, size: TwistDrillSize, origin: ToolOrigin) -> CamTool` - A twist drill of high speed steel with two flutes, numbered `number`, of `size`, named by its kind and sizes.
   - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by, and the cutters of an older file are folded by.

@@ -3,13 +3,13 @@
 //! the name shown, for the shelf, the bar and the panel alike.
 
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
-use qymcad_toolpath::{CutterMaterial, CutterShape, RecordName, ToolRecord};
+use qymcad_toolpath::{ChipFlow, CutterMaterial, CutterShape, MaterialRecord, RecordName, ToolRecord};
 
-use crate::{MaterialEntry, MaterialLibrary, ToolEntry, ToolLibrary};
+use crate::{Library, Shelvable};
 
 /// The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is
 /// not here is shown as written.
-const KNOWN_NAMES: [Key; 14] = [
+const KNOWN_NAMES: [Key; 27] = [
     key!("cam-lib-router-start"),
     key!("cam-lib-materials-start"),
     key!("cam-tool-compression"),
@@ -24,6 +24,19 @@ const KNOWN_NAMES: [Key; 14] = [
     key!("cam-material-pom"),
     key!("cam-material-foam"),
     key!("cam-material-aluminium"),
+    key!("cam-material-laminate"),
+    key!("cam-material-polycarbonate"),
+    key!("cam-material-abs"),
+    key!("cam-material-fr4"),
+    key!("cam-material-phenolic"),
+    key!("cam-material-brass"),
+    key!("cam-material-bronze"),
+    key!("cam-material-copper"),
+    key!("cam-material-steel-low"),
+    key!("cam-material-steel-medium"),
+    key!("cam-material-stainless"),
+    key!("cam-material-cast-iron"),
+    key!("cam-material-titanium"),
 ];
 
 /// The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).
@@ -31,11 +44,18 @@ fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayN
     name.shown(&KNOWN_NAMES, described)
 }
 
-/// A CUTTER DESCRIBED: its kind, its diameter and its flutes ("Flat end mill 6 mm, 2 flutes").
+/// A CUTTER DESCRIBED: its kind - of a flat end mill by the way its chips go too - its diameter and its flutes ("Flat
+/// end mill 6 mm, 2 flutes", "Compression end mill 6 mm, 2 flutes").
 #[must_use]
-pub fn described(shape: &CutterShape) -> Phrase {
+pub fn described(tool: &ToolRecord) -> Phrase {
+    let shape = &tool.shape;
     let kind = match shape {
-        CutterShape::FlatEnd(_) => key!("cam-cutter-flat-end"),
+        CutterShape::FlatEnd(_) => match tool.chips {
+            ChipFlow::Up => key!("cam-cutter-flat-end"),
+            ChipFlow::Down => key!("cam-cutter-down-cut"),
+            ChipFlow::Compression => key!("cam-cutter-compression"),
+            ChipFlow::Straight => key!("cam-cutter-straight"),
+        },
         CutterShape::BallEnd(_) => key!("cam-cutter-ball-end"),
         CutterShape::BullNose(_) => key!("cam-cutter-bull-nose"),
         CutterShape::VBit(_) => key!("cam-cutter-v-bit"),
@@ -61,34 +81,16 @@ pub fn made_of(material: CutterMaterial) -> Phrase {
 /// cutter, for a library, the table of a section and a program alike.
 #[must_use]
 pub fn shown_tool(tool: &ToolRecord) -> DisplayName {
-    shown(&tool.name, || DisplayName::Made(described(&tool.shape)))
+    shown(&tool.name, || DisplayName::Made(described(tool)))
 }
 
-impl ToolEntry {
-    /// The name of the cutter as shown ([`shown_tool`]).
-    #[must_use]
-    pub fn shown(&self) -> DisplayName {
-        shown_tool(&self.tool)
-    }
+/// THE NAME OF A MATERIAL AS SHOWN: its own, else its key `key` - for a library and a copy a setup keeps alike.
+#[must_use]
+pub fn shown_material(material: &MaterialRecord, key: &str) -> DisplayName {
+    shown(&material.name, || DisplayName::Given(key.to_owned()))
 }
 
-impl MaterialEntry {
-    /// The name of the material as shown: its own, else its key.
-    #[must_use]
-    pub fn shown(&self) -> DisplayName {
-        shown(&self.material.name, || DisplayName::Given(self.key.clone()))
-    }
-}
-
-impl ToolLibrary {
-    /// The name of the library as shown: its own, else its id.
-    #[must_use]
-    pub fn shown(&self) -> DisplayName {
-        shown(self.name(), || DisplayName::Given(self.id().as_str().to_owned()))
-    }
-}
-
-impl MaterialLibrary {
+impl<R: Shelvable> Library<R> {
     /// The name of the library as shown: its own, else its id.
     #[must_use]
     pub fn shown(&self) -> DisplayName {

@@ -23,6 +23,7 @@ use qymcad_tool::{
     Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool, ToolContract,
     ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
+use qymcad_tooling::shown_material;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
@@ -33,9 +34,10 @@ use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
 use crate::setups::{
-    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, TOP, ZERO, asked, machine_asked, picked_copy, side_code,
-    zero_code,
+    CONTROLLER, FROM, MACHINE, MATERIAL, NO_MACHINE, NO_MATERIAL, PARTS, SIDE, TOP, ZERO, asked, machine_asked,
+    picked_copy, side_code, zero_code,
 };
+use crate::shelved::{shelved, shelved_key};
 use crate::sketch_rows::KINDS;
 use crate::tool_parts::{FirstChoice, field_range};
 
@@ -70,6 +72,7 @@ pub(crate) struct SetupTool {
     controller: ModeKey,
     machine: ModeKey,
     from: ModeKey,
+    material: ModeKey,
     side_arrow: HandleKey,
     top_arrow: HandleKey,
     add: OpCode,
@@ -98,6 +101,7 @@ impl SetupTool {
         let controller = ModeKey::new(CONTROLLER)?;
         let machine = ModeKey::new(MACHINE)?;
         let from = ModeKey::new(FROM)?;
+        let material = ModeKey::new(MATERIAL)?;
         let side_arrow = HandleKey::new(SIDE_ARROW)?;
         let top_arrow = HandleKey::new(TOP_ARROW)?;
         let add = OpCode::new(CamStep::AddSetup.code())?;
@@ -122,6 +126,8 @@ impl SetupTool {
             flow: Flow::Command,
             modes: vec![
                 machine_group(&machine)?,
+                // the spec holds none, the take lists every material of the shelf after it
+                NO_MATERIAL_CHOICE.group(&material, key!("cam-setup-material"))?,
                 from_group(&from)?,
                 zero_group,
                 controller_group(KitKeys { machine: &machine, controller: &controller })?,
@@ -168,6 +174,7 @@ impl SetupTool {
             controller,
             machine,
             from,
+            material,
             side_arrow,
             top_arrow,
             add,
@@ -203,7 +210,7 @@ impl SetupTool {
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
         }
-        let choices = [&self.machine, &self.from, &self.zero, &self.controller]
+        let choices = [&self.machine, &self.material, &self.from, &self.zero, &self.controller]
             .into_iter()
             .filter_map(|group| state.chosen(group))
             .collect();
@@ -275,6 +282,9 @@ fn machine_group(machine: &ModeKey) -> Result<ModeGroup, KitFault> {
 
 /// No machine, first in the group "Machine".
 const NO_MACHINE_CHOICE: FirstChoice = FirstChoice { code: NO_MACHINE, word: key!("cam-setup-machine-none") };
+
+/// No material, first in the group "Material".
+const NO_MATERIAL_CHOICE: FirstChoice = FirstChoice { code: NO_MATERIAL, word: key!("cam-setup-material-none") };
 
 /// THE GROUP OF THE CONTROLLER on the bar, shown while no machine is chosen - a machine names its own controller: the
 /// spec holds the built-in controller a fresh setup is written for, the take lists every controller of the shelf
@@ -401,7 +411,39 @@ impl SetupTool {
         let machine = ShelfGroup { group: &self.machine, kind: qymcad_home::ResourceKind::Machine, first };
         let controller =
             ShelfGroup { group: &self.controller, kind: qymcad_home::ResourceKind::Controller, first: None };
-        vec![SetupTool::shelf_choices(machine, state, read), SetupTool::shelf_choices(controller, state, read)]
+        vec![
+            SetupTool::shelf_choices(machine, state, read),
+            self.materials(state, read),
+            SetupTool::shelf_choices(controller, state, read),
+        ]
+    }
+
+    /// THE MATERIALS OF THE SHELF after none; the one the setup reopened keeps listed by its name when no library holds
+    /// it any more.
+    fn materials(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices {
+        let listed = shelved::<qymcad_toolpath::MaterialRecord>(read.shelves)
+            .into_iter()
+            .filter_map(|material| material.choice());
+        let chosen = state.choice(&self.material).map(|key| {
+            let kept = self.was(state, read).material.filter(|kept| shelved_key(&kept.from).as_ref() == Some(key));
+            kept.map_or_else(
+                || LiveChoice::coded(key),
+                |kept| LiveChoice { key: key.clone(), name: shown_material(&kept.record, &kept.from.key) },
+            )
+        });
+        LiveChoices::keeping(
+            self.material.clone(),
+            NO_MATERIAL_CHOICE.live().into_iter().chain(listed).collect(),
+            chosen,
+        )
+    }
+
+    /// The material of `setup` chosen in `state`.
+    fn material_chosen(&self, state: &mut ToolState, setup: &Setup) {
+        let kept = setup.material.as_ref().and_then(|material| shelved_key(&material.from));
+        if let Some(chosen) = kept.or_else(|| ChoiceKey::new(NO_MATERIAL).ok()) {
+            state.modes.insert(self.material.clone(), chosen);
+        }
     }
 
     /// The machine and the controller of `kit` chosen in `state`: a setup of no machine by its controller.
@@ -469,15 +511,12 @@ impl Tool for SetupTool {
     /// set up one part.
     fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = usual::start_from_selection(&self.spec, start);
-        // a fresh setup is written for the machine and the controller of the active setup: over the choices the tool
-        // kept, which the spec's one built-in choice could not hold past the first anyway
-        let last = self
-            .section
-            .held_in(read.doc)
-            .ok()
-            .and_then(|held| held.active_setup().map(|entry| entry.setup.kit.clone()));
-        if let Some(kit) = last {
-            self.kit_chosen(&mut state, &kit);
+        // a fresh setup is written for the machine and the controller of the active setup and cut from its material:
+        // over the choices the tool kept, which the spec's one built-in choice could not hold past the first anyway
+        let last = self.section.held_in(read.doc).ok();
+        if let Some(last) = last.as_ref().and_then(|held| held.active_setup()) {
+            self.kit_chosen(&mut state, &last.setup.kit);
+            self.material_chosen(&mut state, last.setup);
         }
         copies_alone(&mut state, &self.parts, CopiesRead { doc: read.doc, own: &self.section });
         let mut copies: Vec<SlotValue> = Vec::new();
@@ -593,6 +632,7 @@ impl Tool for SetupTool {
             state.modes.insert(self.from.clone(), chosen);
         }
         self.kit_chosen(&mut state, &setup.kit);
+        self.material_chosen(&mut state, setup);
         Ok(state)
     }
 

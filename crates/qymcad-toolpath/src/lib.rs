@@ -51,8 +51,8 @@ pub use clock::{Clocked, Moment, Spent, Stretch};
 pub use course::{Course, Helix};
 pub use cutter::{BullNoseSize, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize};
 pub use cutting::{
-    ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits,
-    MaterialCutting, MaterialProblem, SpindleIntent, SpindleLimits, cutting_rates,
+    ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,
+    MachineLimits, MaterialCutting, MaterialProblem, SpindleIntent, SpindleLimits, cutting_rates,
 };
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
@@ -71,7 +71,8 @@ pub use program::{
     SpindleTurn, Step, ToolChange,
 };
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
-pub use records::{MaterialFamily, MaterialRecord, RecordName, ToolRecord};
+pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
+pub use said::class_word;
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};

@@ -5,13 +5,13 @@
 //!
 //! The spindle is asked by the material as a cutting speed at the edge (`n = 1000 vc / (pi D)`, metals), as a share of
 //! the machine's highest speed (a router in wood and plastics) or as turns typed; the feed is the chip per tooth of
-//! the material at the diameter, the middle of its range, times the turns and the flutes (`vf = n z fz`), raised by
+//! the material at the diameter, by how stiff the machine is, times the turns and the flutes (`vf = n z fz`), raised by
 //! the thinning of the chip of a narrow cut and lowered past a deep one; the machine holds both.
 
 use qymcad_math::Length;
 use serde::{Deserialize, Serialize};
 
-use crate::{CutterClass, CutterShape, InputRefusal};
+use crate::{CutterClass, InputRefusal, ToolRecord};
 
 /// What a cutter is made of: the numbers of a material differ for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -42,14 +42,15 @@ pub enum SpindleIntent {
     },
 }
 
-/// The chip per tooth of a material at one diameter: a row of its table, read straight between rows.
+/// The chip of a material at one diameter: a row of its table, read straight between rows. The chip is per tooth; of a
+/// drill it is per turn, as the tables of drills give it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ChipLoadPoint {
     /// The diameter of the cutter, mm.
     pub diameter: f64,
-    /// The thinnest chip that cuts and does not rub, mm per tooth.
+    /// The thinnest chip that cuts and does not rub, mm.
     pub low: f64,
-    /// The thickest the cutter holds, mm per tooth.
+    /// The chip its maker gives for a stiff machine, mm.
     pub high: f64,
 }
 
@@ -66,6 +67,8 @@ pub struct MaterialCutting {
     pub chip_load: Vec<ChipLoadPoint>,
     /// The plunge as a share of the feed along.
     pub plunge_share: f64,
+    /// Where the numbers come from: a table of a maker, or the rule they are worked out by.
+    pub source: String,
 }
 
 /// How far a machine lets its spindle turn. An undescribed machine is a variant of its own, never a number: a limit of
@@ -88,6 +91,17 @@ pub enum SpindleLimits {
     },
 }
 
+/// HOW STIFF A MACHINE IS: the chip of a table of a maker is that of an industrial machine, and a desktop router bends
+/// and chatters under it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MachineFrame {
+    /// A desktop router: belts or light screws, a trimmer for a spindle. A machine not described is taken for one.
+    #[default]
+    Desktop,
+    /// An industrial router or a mill.
+    Rigid,
+}
+
 /// The limits of a machine the rates are held by.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MachineLimits {
@@ -97,11 +111,14 @@ pub struct MachineLimits {
     pub feed_xy: Option<f64>,
     /// The highest feed along Z, mm/min; `None`: not described.
     pub feed_z: Option<f64>,
+    /// How stiff it is.
+    pub frame: MachineFrame,
 }
 
 impl MachineLimits {
-    /// A machine not described: nothing held.
-    pub const UNKNOWN: MachineLimits = MachineLimits { spindle: SpindleLimits::Unknown, feed_xy: None, feed_z: None };
+    /// A machine not described: nothing held, the chip of a desktop router.
+    pub const UNKNOWN: MachineLimits =
+        MachineLimits { spindle: SpindleLimits::Unknown, feed_xy: None, feed_z: None, frame: MachineFrame::Desktop };
 }
 
 /// How deep and how wide a cut engages the cutter.
@@ -117,9 +134,7 @@ pub struct Engagement {
 #[derive(Clone, Copy, Debug)]
 pub struct CuttingAsk<'a> {
     /// The cutter.
-    pub cutter: &'a CutterShape,
-    /// What the cutter is made of.
-    pub made_of: CutterMaterial,
+    pub cutter: &'a ToolRecord,
     /// The cutting data of the material of the stock, by class of cutter.
     pub material: &'a [MaterialCutting],
     /// How the cut engages it.
@@ -136,6 +151,20 @@ pub enum CuttingRemark {
         /// The turns asked.
         asked: f64,
         /// The turns held.
+        held: f64,
+    },
+    /// The slowest the spindle turns is faster than the material takes: the cutter burns, whatever the feed.
+    SpindleTooFast {
+        /// The turns asked.
+        asked: f64,
+        /// The slowest of the machine.
+        held: f64,
+    },
+    /// The speeds of the machine are not known: the turns were held by those of a common router.
+    SpindleAssumed {
+        /// The turns asked.
+        asked: f64,
+        /// The turns given.
         held: f64,
     },
     /// The feed was held by the machine.
@@ -163,7 +192,7 @@ pub struct CuttingPlan {
     pub feed: f64,
     /// The feed down, mm/min.
     pub plunge: f64,
-    /// The chip per tooth the rates give, mm.
+    /// The chip per tooth the rates give, mm; of a drill per turn.
     pub chip_load: f64,
     /// What was held and why.
     pub remarks: Vec<CuttingRemark>,
@@ -199,13 +228,23 @@ const DEEP_SHARE: f64 = 0.75;
 /// The chip per tooth kept past two diameters deep, x: the same charts ask half past two diameters.
 const DEEPER_SHARE: f64 = 0.5;
 
+/// Where between the thinnest chip that cuts and that of the maker a desktop router is asked, x: a quarter of the way.
+/// For 6.35 mm in wood, 0.025 and 0.127 mm, it gives 0.05 mm - 1800 mm/min at 18 000 turns of two flutes, where the
+/// maker of one such router gives 1524 of three for hard wood and the chart of the cutter 4570.
+const DESKTOP_SHARE: f64 = 0.25;
+
+/// The most turns offered where the machine does not say its own, turns per minute: the top of the spindles most
+/// routers carry. A millimetre cutter in aluminium asks 97 000, which none of them makes.
+const ASSUMED_MOST: f64 = 24_000.0;
+
 /// The share of the diameter from which a cut is as wide as the chip is thick: an edge leaving the cut at a width of
 /// half the diameter or more crosses the feed square to it, so the thickest chip is the feed per tooth itself.
 const FULL_CHIP_SHARE: f64 = 0.5;
 
 /// THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: the material's data for the class of the cutter made of
-/// what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the middle of the
-/// material's range, thickened for a narrow cut, thinned for a deep one - times the turns and the flutes, the feed held
+/// what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the maker's on a stiff
+/// machine, nearer the thinnest on a desktop one, thickened for a narrow cut, thinned for a deep one - times the turns
+/// and the flutes (a drill feeds by the turn, at any depth), the feed held
 /// by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the
 /// material's thinnest at that depth - a feed held - is said to rub.
 ///
@@ -215,16 +254,18 @@ const FULL_CHIP_SHARE: f64 = 0.5;
 /// not above zero or out of order.
 pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal> {
     let data = data_of(&ask)?;
-    let diameter = ask.cutter.diameter().mm;
-    let flutes = f64::from(ask.cutter.flutes());
-    let width = ask.engagement.step_over.mm / diameter;
-    let depth = depth_share(ask.engagement.step_down.mm / diameter);
+    let shape = &ask.cutter.shape;
+    let diameter = shape.diameter().mm;
+    let Teeth { flutes, thinned, depth, most } = teeth(&ask, data.class);
     let chip = chip_at(&data.chip_load, diameter)?;
+    let asked_chip = match ask.limits.frame {
+        MachineFrame::Desktop => chip.low + DESKTOP_SHARE * (chip.high - chip.low),
+        MachineFrame::Rigid => chip.high,
+    };
     let mut remarks = Vec::new();
     let spindle = spindle_of(data.spindle, diameter, &ask.limits.spindle, &mut remarks)?;
-    let thinned = thinning(width);
-    let asked_feed = spindle * flutes * f64::midpoint(chip.low, chip.high) * thinned * depth;
-    let feed = ask.limits.feed_xy.map_or(asked_feed, |most| asked_feed.min(most));
+    let asked_feed = spindle * flutes * asked_chip * thinned * depth;
+    let feed = most.map_or(asked_feed, |most| asked_feed.min(most));
     if feed < asked_feed {
         remarks.push(CuttingRemark::FeedHeld { asked: asked_feed, held: feed });
     }
@@ -239,17 +280,41 @@ pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>
     if rated { Ok(plan) } else { Err(CuttingRefusal::NotPositive) }
 }
 
+/// How the teeth of a cutter meet the material, and the fastest the machine feeds them.
+struct Teeth {
+    /// How many feeds of a tooth a turn makes: one of a drill, fed by the turn.
+    flutes: f64,
+    /// How much the chip is thickened for a narrow cut, x.
+    thinned: f64,
+    /// How much of the chip is kept at the depth, x.
+    depth: f64,
+    /// The fastest feed of the axes the cutter is fed along: down for a drill.
+    most: Option<f64>,
+}
+
+/// The teeth of a cutter of `class` in the cut `ask`.
+fn teeth(ask: &CuttingAsk<'_>, class: CutterClass) -> Teeth {
+    if class == CutterClass::Drill {
+        return Teeth { flutes: 1.0, thinned: 1.0, depth: 1.0, most: ask.limits.feed_z };
+    }
+    let shape = &ask.cutter.shape;
+    let diameter = shape.diameter().mm;
+    Teeth {
+        flutes: f64::from(shape.flutes()),
+        thinned: thinning(ask.engagement.step_over.mm / diameter),
+        depth: depth_share(ask.engagement.step_down.mm / diameter),
+        most: ask.limits.feed_xy,
+    }
+}
+
 /// The material's data for the cutter asked, the cutter and the engagement checked.
 fn data_of<'a>(ask: &CuttingAsk<'a>) -> Result<&'a MaterialCutting, CuttingRefusal> {
     if let Some(refusal) = ask.cutter.refused() {
         return Err(CuttingRefusal::Cutter(refusal));
     }
     let class = ask.cutter.class();
-    let data = ask
-        .material
-        .iter()
-        .find(|data| data.class == class && data.cutter == ask.made_of)
-        .ok_or(CuttingRefusal::NoCuttingData { class })?;
+    let of = |class| ask.material.iter().find(|data| data.class == class && data.cutter == ask.cutter.made_of);
+    let data = of(class).or_else(|| class.stands_in().and_then(of)).ok_or(CuttingRefusal::NoCuttingData { class })?;
     if let Some(problem) = data.problem() {
         return Err(CuttingRefusal::Material(problem));
     }
@@ -265,12 +330,23 @@ fn spindle_of(
     remarks: &mut Vec<CuttingRemark>,
 ) -> Result<f64, CuttingRefusal> {
     let asked = match intent {
-        SpindleIntent::Surface { metres_per_minute } => 1000.0 * metres_per_minute / (std::f64::consts::PI * diameter),
+        SpindleIntent::Surface { metres_per_minute } => {
+            let asked = 1000.0 * metres_per_minute / (std::f64::consts::PI * diameter);
+            if *limits == SpindleLimits::Unknown && asked > ASSUMED_MOST {
+                remarks.push(CuttingRemark::SpindleAssumed { asked, held: ASSUMED_MOST });
+                return Ok(ASSUMED_MOST);
+            }
+            asked
+        }
         SpindleIntent::ShareOfMax { share } => share * spindle_max(limits)?,
         SpindleIntent::Fixed { rpm } => rpm,
     };
     match held_spindle(asked, limits)? {
         Spindle::AsAsked => Ok(asked),
+        Spindle::Held { turns } if turns > asked => {
+            remarks.push(CuttingRemark::SpindleTooFast { asked, held: turns });
+            Ok(turns)
+        }
         Spindle::Held { turns } => {
             remarks.push(CuttingRemark::SpindleHeld { asked, held: turns });
             Ok(turns)
@@ -304,8 +380,9 @@ fn depth_share(depth: f64) -> f64 {
     }
 }
 
-/// The chip per tooth of a table at `diameter`: straight between the rows around it, the end row past the ends (the
-/// table is not stretched past what it holds).
+/// The chip per tooth of a table at `diameter`: straight between the rows around it; past the last row that row,
+/// the table not stretched past what it holds; before the first that row in proportion to the diameter, as a thinner
+/// cutter bends and breaks under the chip of a thicker one.
 ///
 /// # Errors
 ///
@@ -318,7 +395,8 @@ fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, Cutti
         return Err(CuttingRefusal::NotPositive);
     }
     if diameter <= first.diameter {
-        return Ok(*first);
+        let thinner = diameter / first.diameter;
+        return Ok(ChipLoadPoint { diameter, low: first.low * thinner, high: first.high * thinner });
     }
     if diameter >= last.diameter {
         return Ok(*last);
@@ -369,7 +447,10 @@ pub enum MaterialProblem {
         class: CutterClass,
     },
     /// No source of the numbers is named.
-    NoSource,
+    NoSource {
+        /// The class of cutter of the data.
+        class: CutterClass,
+    },
 }
 
 /// Whether `value` is a share: above 0 and at most 1.
@@ -392,7 +473,7 @@ impl SpindleIntent {
 impl MaterialCutting {
     /// WHY THE DATA DO NOT READ, or `None`: the one law of the data of a material, for the check of a library and the
     /// door of the rates alike - a sound table ([`table_sound`]), a spindle that turns ([`SpindleIntent::sound`]), a
-    /// plunge a share of the feed.
+    /// plunge a share of the feed, a source named.
     #[must_use]
     pub fn problem(&self) -> Option<MaterialProblem> {
         let class = self.class;
@@ -403,7 +484,7 @@ impl MaterialCutting {
         } else if !share(self.plunge_share) {
             Some(MaterialProblem::Plunge { class })
         } else {
-            None
+            self.source.trim().is_empty().then_some(MaterialProblem::NoSource { class })
         }
     }
 }

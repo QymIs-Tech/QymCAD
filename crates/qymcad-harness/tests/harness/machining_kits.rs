@@ -1,6 +1,7 @@
-//! THE WINDOW "MACHINES AND CONTROLLERS", from the click: a built-in controller copied as the person's own, edited with
-//! the program of an operation beside it, written, offered by "Set up" with no restart, deleted after one question;
-//! a text that does not read said and not written; what is not written kept while the window is closed.
+//! THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES, from the click: a built-in controller copied
+//! as the person's own, edited with the program of an operation beside it, written, offered by "Set up" with no
+//! restart, deleted after one question; a text that does not read said and not written; what is not written kept
+//! while the window is closed.
 
 use std::path::Path;
 
@@ -31,6 +32,8 @@ fn open(driver: &mut Driver) {
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
     driver.settle().expect("the program comes to rest");
     assert!(driver.harness().dialog_open("machining-kits"), "the window did not open");
+    driver.press(key!("cam-lib-kits")).expect("the tab of the machines and the controllers");
+    driver.settle().expect("the program comes to rest");
 }
 
 /// The text of the file being edited, a controller or a machine: its field and what it holds.
@@ -82,7 +85,7 @@ fn a_built_in_controller_is_copied_edited_written_and_offered_by_set_up_with_no_
     driver.press(key!("cam-kit-save")).expect("Write");
     driver.settle().expect("the program comes to rest");
     assert!(text_in(&driver, ResourceKind::Controller, "grbl-copy.ron").contains("G21.7"), "Write wrote nothing");
-    close(&mut driver);
+    crate::windows::close_libraries(&mut driver);
 
     let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&setup).expect("the row of the setup double-clicked");
@@ -99,12 +102,6 @@ fn a_built_in_controller_is_copied_edited_written_and_offered_by_set_up_with_no_
     let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("a name offered");
     driver.quit();
     assert_eq!(Path::new(&offered).extension().and_then(|end| end.to_str()), Some("own"), "offered as {offered}");
-}
-
-/// The window closed by its cross.
-fn close(driver: &mut Driver) {
-    let title = driver.say(key!("cam-kits-title"));
-    crate::windows::close_window(driver, &title);
 }
 
 #[test]
@@ -150,7 +147,7 @@ fn what_is_not_written_stays_while_another_file_is_looked_at_and_the_window_is_c
     let undo = driver.harness().document().map(|doc| doc.key);
     driver.press_words("Fanuc 0i").expect("another controller in the list");
     driver.settle().expect("the program comes to rest");
-    close(&mut driver);
+    crate::windows::close_libraries(&mut driver);
     open(&mut driver);
     driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");
     driver.settle().expect("the program comes to rest");
@@ -235,7 +232,7 @@ fn what_is_not_written_outlives_the_workbenches_built_again() {
     let text = copied(&mut driver);
     let typed = text.replace("extension: \"nc\"", "extension: \"own\"");
     put(&mut driver, &typed);
-    close(&mut driver);
+    crate::windows::close_libraries(&mut driver);
     let machining = driver.say(key!("wb-machining"));
     driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
     for _twice in 0..2 {
@@ -274,9 +271,14 @@ fn a_file_broken_outside_is_said_and_keeps_what_was_typed_into_it() {
     driver.press_words("Mach3").expect("a controller in the list");
     driver.press(key!("cam-kit-copy")).expect("Make my own copy");
     driver.settle().expect("the program comes to rest");
-    driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list again");
-    driver.settle().expect("the program comes to rest");
-    let held = edited(&driver).value;
+    // two copies of one name stand in the list: the one made while the other did not read
+    let rows = driver.widgets("GRBL 1.1 (copy)");
+    let mut held = None;
+    for row in rows.iter().filter_map(|row| row.bounds) {
+        driver.click(row.center()).expect("a copy in the list again");
+        driver.settle().expect("the program comes to rest");
+        held = edited(&driver).value.filter(|text| text.contains("id: \"grbl-copy\"")).or(held);
+    }
     driver.quit();
     assert!(files.contains(&"grbl-copy-2.ron".to_owned()), "the id of the broken file is taken: {files:?}");
     assert!(second.contains("id: \"grbl-copy-2\""), "two files hold one id");

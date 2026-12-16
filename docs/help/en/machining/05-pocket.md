@@ -29,6 +29,9 @@ Type the **Feed** along the cut, the **Plunge feed** down into the material, bot
 in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
 path, lap after lap, to each level.
 
+A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+cutter. Clear a number of your own, and the one offered comes back.
+
 The cutter, its feeds and its speed stand in the box under **Tool**, the steps under **Passes**: press a title to fold
 its section away or open it.
 

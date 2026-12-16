@@ -61,6 +61,7 @@ pub(super) fn step(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -
         ToolEvent::HandleMoved(moved) => handle::moved(host, &moved, view),
         ToolEvent::HandleClicked(click) => handle_clicked(host, &click, view),
         ToolEvent::HandleReleased(_) => handle_released(host, view),
+        ToolEvent::ShelfChanged => refresh::refresh(host, view),
         ToolEvent::Enter | ToolEvent::ApplyButton => enter(host, view),
         ToolEvent::Esc => esc(host, view),
         ToolEvent::Tab(way) => {
@@ -151,10 +152,13 @@ fn applying(host: &mut ToolHost, event: ToolEvent, view: &HostView<'_>) -> Vec<H
             }
             Vec::new()
         }
-        // The frame says an offer again on a later frame: nothing of it is lost by waiting.
-        ToolEvent::Previewed(_) | ToolEvent::Focused(_) | ToolEvent::LeftField(_) | ToolEvent::OfferSaid(_) => {
-            Vec::new()
-        }
+        // The frame says an offer again on a later frame, and the shelf is read again once the request lands: nothing
+        // is lost by waiting.
+        ToolEvent::Previewed(_)
+        | ToolEvent::Focused(_)
+        | ToolEvent::LeftField(_)
+        | ToolEvent::OfferSaid(_)
+        | ToolEvent::ShelfChanged => Vec::new(),
         // a fold is of the box alone: the request with the session does not change by it
         ToolEvent::Folded(fold) => {
             fold_section(held, fold);

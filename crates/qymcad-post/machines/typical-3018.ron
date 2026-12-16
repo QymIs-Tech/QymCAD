@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A small desktop router (3018): the numbers are typical of the machines of its kind, not of one machine - check them against yours.
+Machine(
+    format: 1,
+    id: "typical-3018",
+    name: Catalogue("cam-machine-typical-3018"),
+    controller: "grbl",
+    travels: Known(x_mm: 300.0, y_mm: 180.0, z_mm: 45.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 1000.0, max_rpm: 10000.0),
+    rapid: Known(xy_mm_min: 1500.0, z_mm_min: 600.0),
+    feed_most: Known(xy_mm_min: 1500.0, z_mm_min: 600.0),
+    frame: Desktop,
+    tool_change: ByHand,
+    source: "",
+)

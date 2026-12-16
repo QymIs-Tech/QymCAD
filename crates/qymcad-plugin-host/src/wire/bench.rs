@@ -236,6 +236,7 @@ impl Scope<'_> {
                 caption: self.key(&choice.caption)?,
                 choices: choice.choices.iter().map(|c| self.mode_choice(c)).collect::<Option<_>>()?,
                 chosen: ChoiceKey::new(&choice.chosen).ok()?,
+                look: qymcad_tool::ChoiceLook::List,
             }),
             wit_uit::UiRow::Toggle(toggle) => UiRow::Toggle(ToggleRow {
                 id: RowCode::new(&toggle.id).ok()?,

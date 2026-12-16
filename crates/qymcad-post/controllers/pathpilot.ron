@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// PathPilot of Tormach: built on LinuxCNC and described as it, under the name it is looked for by. The numbers in
+// brackets are the sources of linuxcnc.ron.
+Controller(
+    id: "pathpilot",
+    name: "PathPilot",
+    // axis 15
+    extension: "ngc",
+    program: (
+        // axis 1 [19]
+        tape: Percent,
+        number: NotWritten,
+        // axis 2
+        line_numbers: Off,
+        // axis 14 [19]
+        max_line: Some(256),
+        spacing: Spaced,
+        line_end: Lf,
+    ),
+    // axis 12 - four decimals in mm and inch alike [19], trailing zeros dropped
+    numbers: (
+        axis: (decimals: 4, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        feed: (decimals: 1, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        spindle: (decimals: 0, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+        dwell: (decimals: 3, zeros: Trim, point: WhenFraction, leading: Keep, sign: MinusOnly),
+    ),
+    // axis 4 [36]
+    units: Words(metric: "G21", inch: "G20"),
+    distance: Absolute,
+    motion: (rapid: "G0", linear: "G1", clockwise: "G2", counter: "G3"),
+    // axis 13 - modal motion: a block repeats the motion in force [36]
+    modal: (motion: WhenChanged, feed: WhenChanged, axes: WhenChanged),
+    // axis 5 [36]
+    arcs: (centre: Incremental, planes: [Xy, Xz, Yz], max_sweep_deg: 360.0, fallback: Refuse),
+    // axis 6 [36]
+    cycles: (
+        native: [
+            (kind: Drill, code: "G81"),
+            (kind: DrillDwell, code: "G82"),
+            (kind: Peck, code: "G83"),
+            (kind: ChipBreak, code: "G73"),
+        ],
+        otherwise: Expand,
+        back_to: (initial: "G98", retract: "G99"),
+        cancel: "G80",
+        points: WhenChanged,
+    ),
+    // axes 7 and 8 - T M6, then G43 H in the tool change block [36][4]
+    tool_change: (first_move: ZThenXy, length: ByBlocks),
+    // axis 9 [36]
+    spindle: (clockwise: "M3", counter: "M4", stop: "M5", order: SpeedFirst),
+    // axis 10 [36]
+    coolant: (flood: Some("M8"), mist: Some("M7"), off: "M9"),
+    // axis 9 - G4 P in seconds [36]
+    dwell: (code: "G4", letter: "P", unit: Seconds),
+    // axis 3 - parentheses cannot nest [19]
+    comments: (style: Parens, case: AsWritten, charset: Ascii, forbidden: "()", replacement: ' '),
+    // axis 11 [36]
+    offsets: (
+        standard: ["G54", "G55", "G56", "G57", "G58", "G59", "G59.1", "G59.2", "G59.3"],
+        extended: NoMore,
+    ),
+    // axes 1, 7, 16
+    blocks: (
+        start: [Comment("{program.name}")],
+        safe_start: [Code("{units} {distance} {plane} G40 G49 G80 G94"), Code("{offset}")],
+        tool_change: [Code("T{tool.number} M6"), Code("G43 H{tool.number}")],
+        end: [Code("M5"), Code("M9"), Code("M2")],
+    ),
+)

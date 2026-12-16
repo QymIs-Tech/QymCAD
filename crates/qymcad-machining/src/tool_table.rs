@@ -1,10 +1,10 @@
 //! The panel "Tools": the table of tools of the Machining's section, each tool a row "T1 Flat end mill 6 mm, 2
 //! flutes" with its cross that takes it out and, for a tool copied from a library, its button that copies the cutter
 //! again as the library holds it now; under the list the card of every tool - its number, typed in place, its cutter,
-//! what it is made of and where it came from. The one job owned here: the rows of the panel of the tools read off the
-//! section, and the requests its buttons make.
+//! what it is made of, where it came from and what cuts with it. The one job owned here: the rows of the panel of the
+//! tools read off the section, and the requests its buttons make.
 
-use qymcad_cam::{CamToolId, TableTool, ToolOrigin};
+use qymcad_cam::{CamSection, CamToolId, TableTool, ToolOrigin};
 use qymcad_doc::ValueInput;
 use qymcad_phrase::{Arg, MessageKey, Notice, Phrase, key};
 use qymcad_tool::{
@@ -17,10 +17,10 @@ use qymcad_toolpath::ToolNumber;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::kept::OwnSection;
-use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed};
+use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed, used_by};
 use crate::section::CamStep;
 use crate::tool_parts::field_range;
-use crate::tools::{library_of, tool_name};
+use crate::tools::{cutter_of, tool_name};
 
 /// The beginning of the code of the card of a tool: the number of its id follows.
 const CARD: &str = "tool-card-";
@@ -61,7 +61,7 @@ pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
     let Ok(id) = RowCode::new(CamToolId::ROWS) else { return Vec::new() };
     let items = tools.iter().filter_map(|entry| row_of(*entry)).collect();
     let mut rows = vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed, search: None })];
-    rows.extend(tools.iter().filter_map(|entry| card_of(view.shelves, *entry)));
+    rows.extend(tools.iter().filter_map(|entry| card_of(view.shelves, &section, *entry)));
     rows
 }
 
@@ -85,19 +85,24 @@ fn row_of(entry: TableTool<'_>) -> Option<ListItem> {
 }
 
 /// The card of one tool, folded: its number, its cutter, what it is made of, where it came from.
-fn card_of(shelves: &dyn ShelfDoor, entry: TableTool<'_>) -> Option<UiRow> {
+fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) -> Option<UiRow> {
     let readout = |caption, reads| UiRow::Readout(ReadoutRow { caption: MessageKey::Builtin(caption), reads });
-    let rows = vec![
+    let mut rows = vec![
         UiRow::Number(NumberRow {
             id: RowCode::numbered(NUMBER_ROW, entry.id.raw())?,
             caption: MessageKey::Builtin(key!("cam-tool-card-number")),
             value: f64::from(entry.tool.number),
             spec: number_spec(),
         }),
-        readout(key!("cam-tool-card-cutter"), described(&entry.tool.record.shape)),
+        readout(key!("cam-tool-card-cutter"), described(&entry.tool.record)),
         readout(key!("cam-tool-card-made-of"), made_of(entry.tool.record.made_of)),
         readout(key!("cam-tool-card-from"), origin_words(shelves, &entry.tool.origin)),
     ];
+    let used = used_by(section, entry.id);
+    if !used.is_empty() {
+        let names = Phrase::new(key!("choice-named")).with("name", Arg::List(used));
+        rows.push(readout(key!("cam-tool-card-used-by"), names));
+    }
     Some(UiRow::Group(GroupRow {
         id: RowCode::numbered(CARD, entry.id.raw())?,
         title: tool_name(entry.tool),
@@ -111,8 +116,8 @@ fn origin_words(shelves: &dyn ShelfDoor, origin: &ToolOrigin) -> Phrase {
     match origin {
         ToolOrigin::Typed => Phrase::new(key!("cam-tool-from-typed")),
         ToolOrigin::Older { .. } => Phrase::new(key!("cam-tool-from-older")),
-        ToolOrigin::Library(from) => match library_of(shelves, &from.library) {
-            Some(library) => Phrase::new(key!("cam-tool-from-library")).with("library", Arg::from(library.shown())),
+        ToolOrigin::Library(from) => match cutter_of(shelves, from) {
+            Some(cutter) => Phrase::new(key!("cam-tool-from-library")).with("library", Arg::from(cutter.library)),
             None => Phrase::new(key!("cam-tool-from-library-gone")),
         },
     }

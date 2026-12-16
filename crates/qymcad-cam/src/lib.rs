@@ -15,6 +15,7 @@
 //!   operations - in the one order of the plan.
 //! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
 //!   remove a setup; add, change and remove an operation; name, leave out, copy and carry the rows of the plan.
+//! - [`StockMaterial`], [`RateBy`], [`offered_rates`]: the material of a setup and the feeds and speeds it offers.
 //! - [`CamId`]: the id of a part, a setup or an operation, given once.
 //! - [`read_section`], [`write_section`]: the bytes of the section, with a version of their own, so a change of the
 //!   CAM's data never raises the schema of the document.
@@ -31,6 +32,7 @@ mod op;
 mod operation;
 mod path;
 mod print;
+mod rates;
 mod records;
 mod refusal;
 mod rows;
@@ -64,6 +66,7 @@ pub use path::{
     pocket_path,
 };
 pub use print::{Drift, Fingerprint, Seen, drift};
+pub use rates::{CutRatesBy, DrillRatesBy, RateBy, RatesAsk, RatesOffered, StockMaterial, offered_rates};
 pub use records::{ManualChangeAsk, OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
@@ -76,4 +79,4 @@ pub use simulate::{
     simulate,
 };
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};
-pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};
+pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};

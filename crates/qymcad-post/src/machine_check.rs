@@ -8,7 +8,7 @@ use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 use qymcad_toolpath::{Feed, FeedTable, Program, Spindle, SpindleSpeed, Step};
 
 use crate::emit::Axis;
-use crate::machine::{AxisRates, Machine, RpmRange, SpindleRange, ToolChange, Travels};
+use crate::machine::{AxisRates, Machine, RpmRange, ToolChange, Travels};
 
 /// What a program is held against the machine with.
 #[derive(Clone, Copy, Debug)]
@@ -139,12 +139,11 @@ impl Machine {
     /// Why `step` does not fit the machine, if it does not; `feeds` the feeds in force.
     fn step_refused(&self, step: &Step, feeds: Option<FeedTable>) -> Option<MachineRefusal> {
         match step {
-            Step::Spindle(Spindle::On { speed, .. }) => match self.spindle() {
-                SpindleRange::Range(range) if speed.rpm() < range.min().rpm() || speed.rpm() > range.max().rpm() => {
-                    Some(MachineRefusal::SpeedPastSpindle { speed: *speed, range })
-                }
-                SpindleRange::Range(_) | SpindleRange::Unknown => None,
-            },
+            Step::Spindle(Spindle::On { speed, .. }) => self
+                .spindle()
+                .ends()
+                .filter(|range| speed.rpm() < range.min().rpm() || speed.rpm() > range.max().rpm())
+                .map(|range| MachineRefusal::SpeedPastSpindle { speed: *speed, range }),
             Step::Feeds(table) => match self.feed_most() {
                 AxisRates::Known(most) => {
                     faster(MachineRefusal::FeedPastMachine { axis: Axis::X, feed: table.cut, most: most.xy }).or_else(

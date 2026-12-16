@@ -20,6 +20,17 @@ and your own controller files put in the folder of the controllers of your progr
 themselves - a file put there is read at the next start of the program, and one that does not read is said then. A new
 setup takes the machine and the controller of the active setup.
 
+## The material of the stock
+
+Choose the **Material** on the bar: pine, plywood, acrylic, aluminium, steel. The operations of this setup at once offer
+the feeds and the speed for it, for their cutter and for the machine of the setup. Change the material or the machine,
+and the numbers offered are worked out again, while those you typed stay. While no material is chosen, an operation
+offers the numbers of the last operation of its kind.
+
+A number offered is a place to start from, not a limit: make the first cut with care and listen to the cutter. The
+materials are edited in the window **Libraries**. A setup keeps its own copy of the material: to take a changed one,
+open the setup and press Enter.
+
 ## A part turned over on the table
 
 A part cut from both sides takes two setups. Make the second setup of the same parts and choose **Part** on the bar:
@@ -42,11 +53,11 @@ says which; when there are several, choose the **Setup** on the bar.
 ## The machine
 
 Choose the **Machine** first on the bar: **No machine** writes for the **Controller** you choose and checks nothing of
-a machine; a machine - **Router (any size)**, **Mill (any size)** or your own machine file put in the folder of the
-machines of your program folder - names its own controller, and the bar shows no controller then. When the setup is
-made, a copy of the machine and of its controller is kept in the project: its programs are written the same on
-another computer, or when your files are gone. Reopen the setup and press Enter to take your changed machine file into
-the project; while the file is gone or does not read, the setup keeps the copy it has.
+a machine; a machine - a model of a known maker, **Router (any size)**, **Mill (any size)** or your own machine file
+put in the folder of the machines of your program folder - names its own controller, and the bar shows no controller
+then. When the setup is made, a copy of the machine and of its controller is kept in the project: its programs are
+written the same on another computer, or when your files are gone. Reopen the setup and press Enter to take your
+changed machine file into the project; while the file is gone or does not read, the setup keeps the copy it has.
 
 Before a program is written, it is held against the machine as far as the machine file says: the path along each axis
 against how far the axis travels, the speed of the spindle against its range, the feeds against the fastest the

@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The numbers are those its maker states on the page the source names; what it does not state stays unknown, a
+// slowest speed of the spindle it does not state is written as 1.
+Machine(
+    format: 1,
+    id: "carbide3d-nomad-3",
+    name: Typed("Carbide 3D Nomad 3"),
+    controller: "grbl",
+    travels: Known(x_mm: 203.0, y_mm: 203.0, z_mm: 76.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 9000.0, max_rpm: 24000.0),
+    rapid: Unknown,
+    feed_most: Unknown,
+    frame: Desktop,
+    tool_change: ByHand,
+    source: "https://carbide3d.com/nomad/detail/",
+)

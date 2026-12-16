@@ -20,6 +20,9 @@ first) in the box beside the curves.
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
 
+A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+cutter. Clear a number of your own, and the one offered comes back.
+
 The cutter, its feeds and its speed stand in the box under **Tool**, the depth under **Heights**, the step under
 **Passes**: press a title to fold its section away or open it.
 

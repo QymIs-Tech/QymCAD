@@ -347,7 +347,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/engrave.svg` | **Engrave:** Cut along the curves of a sketch at a depth, the centre of the cutter on them: a line of a sketch cut into the top of a part, the cutter on it. |
 | `machining/manual_step.svg` | **Manual Step:** Put words for the machinist between the operations of a setup: a hand over the table of the machine. |
 | `machining/simulate.svg` | **Simulate:** Play the operations of a setup without a machine and watch the stock cut: a stock with a step cut in it, the cutter on it, a triangle of playing beside it. |
-| `machining/kits.svg` | **Edit machines and controllers:** Edit the files of the machines and the controllers: the panel of a controller, a page of words before it. |
+| `machining/kits.svg` | **Open Libraries:** The cutters, the materials, the machines and the controllers: the panel of a controller, a page of words before it. |
 | `machining/find_holes.svg` | **Find Holes:** Find every hole of a part and drill it, a drilling to each diameter: a magnifying glass over a plate with holes. |
 | `machining/program.svg` | **Write Programs:** Write the programs of the active setup into a folder: a page of a program, an arrow down out of it. |
 | `machining/pocket.svg` | **Pocket:** Clear the material inside a face of a part round its islands, ring by ring, level by level: a part with a recess in its top, rings of a path inside it, the cutter on them. |

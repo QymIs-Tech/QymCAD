@@ -2,10 +2,11 @@
 //! owned here: that field, drawn the same over the tree of the document and over a list of a panel of a workbench, and
 //! the rule of what it keeps.
 //!
-//! A row is found by the name it shows, through the one search rule of the words ([`Words::matches_name`]: case does
-//! not matter, a made name is found in English too), so what is shown is what is found. A row found keeps the rows
-//! above it, or it would stand alone with nothing saying where it is. Spaces alone search for nothing and hide nothing;
-//! a query nothing holds hides every row, which is more honest than showing something like it.
+//! A row is found by the name it shows and by the note after it, through the one search rule of the words
+//! ([`Words::matches_name`]: case does not matter, a made name is found in English too), so what is shown is what is
+//! found. A row found keeps the rows above it, or it would stand alone with nothing saying where it is. Spaces alone
+//! search for nothing and hide nothing; a query nothing holds hides every row, which is more honest than showing
+//! something like it.
 
 use egui_phosphor::regular as ph;
 use qymcad_phrase::{DisplayName, Key, Phrase, key};
@@ -30,6 +31,15 @@ pub struct FoundRow<'a> {
     pub depth: u16,
     /// The name it shows.
     pub name: FoundName<'a>,
+    /// What it says after its name, if it does: found as the name is.
+    pub also: Option<&'a Phrase>,
+}
+
+impl FoundRow<'_> {
+    /// Whether the row says what `query` asks.
+    fn found(&self, query: &Query, words: &Words) -> bool {
+        self.name.found(query, words) || self.also.is_some_and(|also| FoundName::Phrase(also).found(query, words))
+    }
 }
 
 /// The name a row shows: a phrase, found by its English words too, or a name as the program names a record.
@@ -61,7 +71,7 @@ pub fn kept_rows<'a>(rows: impl Iterator<Item = FoundRow<'a>>, typed: &str, word
     // how deep the row kept last stands: a shallower one before it stands over it
     let mut over = 0;
     for (row, slot) in rows.iter().zip(kept.iter_mut()).rev() {
-        if row.depth < over || row.name.found(&query, words) {
+        if row.depth < over || row.found(&query, words) {
             *slot = Kept::Shown;
             over = row.depth;
         }

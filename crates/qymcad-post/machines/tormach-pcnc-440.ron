@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The numbers are those its maker states on the page the source names; what it does not state stays unknown, a
+// slowest speed of the spindle it does not state is written as 1.
+Machine(
+    format: 1,
+    id: "tormach-pcnc-440",
+    name: Typed("Tormach PCNC 440"),
+    controller: "pathpilot",
+    travels: Known(x_mm: 254.0, y_mm: 159.0, z_mm: 254.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 1.0, max_rpm: 10000.0),
+    rapid: Known(xy_mm_min: 3430.0, z_mm_min: 2790.0),
+    feed_most: Known(xy_mm_min: 3430.0, z_mm_min: 2790.0),
+    frame: Desktop,
+    tool_change: ByHand,
+    source: "https://tormach.com/media/asset/4/4/440_spec-sheet_0519.pdf",
+)

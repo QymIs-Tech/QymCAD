@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A router of a workshop: the numbers are typical of the machines of its kind, not of one machine - check them against yours.
+Machine(
+    format: 1,
+    id: "typical-workshop",
+    name: Catalogue("cam-machine-typical-workshop"),
+    controller: "linuxcnc",
+    travels: Known(x_mm: 1250.0, y_mm: 1250.0, z_mm: 150.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 6000.0, max_rpm: 24000.0),
+    rapid: Known(xy_mm_min: 10000.0, z_mm_min: 5000.0),
+    feed_most: Known(xy_mm_min: 10000.0, z_mm_min: 5000.0),
+    frame: Rigid,
+    tool_change: ByHand,
+    source: "",
+)

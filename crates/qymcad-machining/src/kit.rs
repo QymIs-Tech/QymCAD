@@ -11,7 +11,7 @@ use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
 use qymcad_tool::{ShelfDoor, ShelfItem, ToolRead};
-use qymcad_toolpath::{AxisFeeds, Feed};
+use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits};
 
 use crate::kept::OwnSection;
 use crate::section::told;
@@ -95,6 +95,11 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
 /// whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
 pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
     machine_read(kit, at).ok()?
+}
+
+/// WHAT THE MACHINE OF A SETUP HOLDS ITS RATES BY; nothing known for no machine.
+pub(crate) fn limits_of(machine: Option<&Machine>) -> MachineLimits {
+    machine.map_or(MachineLimits::UNKNOWN, Machine::limits)
 }
 
 /// THE MACHINE OF A SETUP ASKED and not made yet: the one it is asked with, off the shelf; else the one whose copy the

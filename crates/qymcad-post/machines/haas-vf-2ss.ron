@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The numbers are those its maker states on the page the source names; what it does not state stays unknown, a
+// slowest speed of the spindle it does not state is written as 1.
+Machine(
+    format: 1,
+    id: "haas-vf-2ss",
+    name: Typed("Haas VF-2SS"),
+    controller: "haas-ngc",
+    travels: Known(x_mm: 762.0, y_mm: 406.0, z_mm: 508.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 1.0, max_rpm: 12000.0),
+    rapid: Known(xy_mm_min: 35600.0, z_mm_min: 35600.0),
+    feed_most: Unknown,
+    frame: Rigid,
+    tool_change: Changer(pockets: 30),
+    source: "https://HaasCNC.com/content/dam/haascnc/assets/seriesflyers/20.01_vfss_4-pager.pdf",
+)

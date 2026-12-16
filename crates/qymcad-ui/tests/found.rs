@@ -48,7 +48,7 @@ struct Names {
 /// The rows of `tree`, those `found` takes named as found, the rest otherwise.
 fn named<'a>(tree: &[u16], found: &[bool], names: &'a Names) -> Vec<FoundRow<'a>> {
     let name = |found: bool| FoundName::Record(if found { &names.found } else { &names.other });
-    tree.iter().zip(found).map(|(depth, found)| FoundRow { depth: *depth, name: name(*found) }).collect()
+    tree.iter().zip(found).map(|(depth, found)| FoundRow { depth: *depth, name: name(*found), also: None }).collect()
 }
 
 #[test]

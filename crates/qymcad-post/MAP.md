@@ -156,7 +156,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `const MAX_MACHINE_BYTES: u64` - The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
 - `const FORMAT: u32` - The format of the profile files this build reads.
 - `static BUILT_IN: Dir<'static>` - The built-in profiles, embedded at build time from `machines` beside this crate's manifest.
-- `const KNOWN_NAMES: [Key; 2]` - The keys of the catalogue the built-in profiles name themselves by.
+- `const KNOWN_NAMES: [Key; 7]` - The keys of the catalogue the built-in profiles name themselves by.
 - `pub fn built_in_machines() -> Vec<BuiltIn>` - The built-in profiles as the resource engine takes them.
 - `pub struct Machine` - A PROFILE OF A MACHINE TOOL, every part of it checked.
 - `pub enum Travels` - How far the axes travel.
@@ -172,6 +172,8 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn depth(self) -> Length` - Along Y.
   - `pub fn thickness(self) -> Length` - Down from its top.
 - `pub enum SpindleRange` - The speeds the spindle turns at.
+- `impl SpindleRange`
+  - `pub fn ends(&self) -> Option<RpmRange>` - The slowest and the fastest; `None` while not known.
 - `pub struct RpmRange` - The slowest and the fastest speed of the spindle, the slowest not above the fastest.
 - `impl RpmRange`
   - `pub fn min(self) -> SpindleSpeed` - The slowest.
@@ -193,7 +195,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem>` - `mm` as a length above zero.
 - `fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem>` - The travels of the file, each above zero.
 - `fn table_of(file: TableFile) -> Result<Table, MachineProblem>` - The table of the file, each size above zero.
-- `fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem>` - The speeds of the spindle of the file, each above zero, the slowest not above the fastest.
+- `fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem>` - The speeds of the spindle of the file, each above zero, the slowest not above the fastest, the steps of a dial rising.
 - `fn rates_of(file: RatesFile) -> Result<AxisRates, MachineProblem>` - The rates of the file, each above zero.
 - `impl Machine`
   - `pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem>` - THE ONE READER OF A PROFILE: the bytes of a file, checked whole.
@@ -203,7 +205,9 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn controller(&self) -> &ResourceId` - The id of the controller it is driven by.
   - `pub fn travels(&self) -> Travels` - How far its axes travel.
   - `pub fn table(&self) -> Table` - Its table.
-  - `pub fn spindle(&self) -> SpindleRange` - The speeds of its spindle.
+  - `pub fn spindle(&self) -> &SpindleRange` - The speeds of its spindle.
+  - `pub fn limits(&self) -> MachineLimits` - WHAT THE RATES ARE HELD BY ON IT ([`qymcad_toolpath::cutting_rates`]): its spindle, its fastest feeds, how stiff it is.
+  - `pub fn source(&self) -> &str` - Where its numbers come from: the page of its maker; empty where the file names none.
   - `pub fn rapid(&self) -> AxisRates` - Its rapids.
   - `pub fn feed_most(&self) -> AxisRates` - Its fastest feeds.
   - `pub fn tool_change(&self) -> ToolChange` - How a tool is changed on it.

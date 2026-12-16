@@ -79,12 +79,15 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
 - `pub struct DrillSize` - The sizes of a drill: what a drilling keeps of it, and its flutes.
 - `pub enum CutterClass` - The class of a cutter a material's cutting data is kept by: kinds of one class cut alike.
 - `pub enum CutterUse` - A job a cutter may do: what an operation asks of its cutter.
+- `impl CutterClass`
+  - `pub fn stands_in(self) -> Option<CutterClass>` - The class whose data stand in for those of this one where a material has none: one that asks no thinner a chip of it.
 - `impl CutterShape`
-  - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by.
+  - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by, as its sizes tell it; which way its chips go tells the rest ([`crate::ToolRecord::class`]).
   - `pub fn serves(&self, job: CutterUse) -> bool` - WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike.
   - `pub fn cuts_at_centre(&self) -> bool` - WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so does a ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of theirs tells.
   - `pub fn diameter(&self) -> Length` - The cutting diameter: the D of every rate.
   - `pub fn swept(&self) -> CutterSwept` - THE CUTTER AS THE STOCK SEES IT when it is swept: its radius and its bottom.
+  - `pub fn flute_length(&self) -> Option<Length>` - How long its flutes run up from the tip; `None` of a cone, which cuts by its flanks.
   - `pub fn flutes(&self) -> u32` - How many flutes cut: the z of a feed per tooth.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
   - `pub fn flat_end_mill(&self) -> Result<FlatEndMill, InputRefusal>` - THE FLAT END MILL a strategy of walls cuts with.
@@ -101,12 +104,13 @@ THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: a material's cuttin
 
 - `pub enum CutterMaterial` - What a cutter is made of: the numbers of a material differ for each.
 - `pub enum SpindleIntent` - How a material asks the spindle to turn.
-- `pub struct ChipLoadPoint` - The chip per tooth of a material at one diameter: a row of its table, read straight between rows.
+- `pub struct ChipLoadPoint` - The chip of a material at one diameter: a row of its table, read straight between rows.
 - `pub struct MaterialCutting` - A material's cutting data for one class of cutter made of one material.
 - `pub enum SpindleLimits` - How far a machine lets its spindle turn.
+- `pub enum MachineFrame` - HOW STIFF A MACHINE IS: the chip of a table of a maker is that of an industrial machine, and a desktop router bends and chatters under it.
 - `pub struct MachineLimits` - The limits of a machine the rates are held by.
 - `impl MachineLimits`
-  - `pub const UNKNOWN: MachineLimits` - A machine not described: nothing held.
+  - `pub const UNKNOWN: MachineLimits` - A machine not described: nothing held, the chip of a desktop router.
 - `pub struct Engagement` - How deep and how wide a cut engages the cutter.
 - `pub struct CuttingAsk` - What the door of the rates is asked.
 - `pub enum CuttingRemark` - A remark on the rates: what was held, and a chip that rubs.
@@ -115,21 +119,25 @@ THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: a material's cuttin
 - `const MAX_THINNING: f64` - The most the thinning of a narrow cut raises the chip per tooth, x: `1 / (2 sqrt(s (1 - s)))` at a share `s` of the diameter is 3.0 at s = 0.029 (0.17 mm of a 6 mm cutter); a narrower cut would ask a feed past what a router holds for a chip the edge no longer forms.
 - `const DEEP_SHARE: f64` - The chip per tooth kept past one diameter deep, x: the chip load charts of the makers of router bits give a chip load at a depth up to the diameter and ask 25 % less past it, as the longer edge in the cut bends the bit.
 - `const DEEPER_SHARE: f64` - The chip per tooth kept past two diameters deep, x: the same charts ask half past two diameters.
+- `const DESKTOP_SHARE: f64` - Where between the thinnest chip that cuts and that of the maker a desktop router is asked, x: a quarter of the way.
+- `const ASSUMED_MOST: f64` - The most turns offered where the machine does not say its own, turns per minute: the top of the spindles most routers carry.
 - `const FULL_CHIP_SHARE: f64` - The share of the diameter from which a cut is as wide as the chip is thick: an edge leaving the cut at a width of half the diameter or more crosses the feed square to it, so the thickest chip is the feed per tooth itself.
-- `pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>` - THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: the material's data for the class of the cutter made of what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the middle of the material's range, thickened for a narrow cut, thinned for a deep one - times the turns and the flutes, the feed held by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the material's thinnest at that depth - a feed held - is said to rub.
+- `pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>` - THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: the material's data for the class of the cutter made of what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the maker's on a stiff machine, nearer the thinnest on a desktop one, thickened for a narrow cut, thinned for a deep one - times the turns and the flutes (a drill feeds by the turn, at any depth), the feed held by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the material's thinnest at that depth - a feed held - is said to rub.
+- `struct Teeth` - How the teeth of a cutter meet the material, and the fastest the machine feeds them.
+- `fn teeth(ask: &CuttingAsk<'_>, class: CutterClass) -> Teeth` - The teeth of a cutter of `class` in the cut `ask`.
 - `fn data_of<'a>(ask: &CuttingAsk<'a>) -> Result<&'a MaterialCutting, CuttingRefusal>` - The material's data for the cutter asked, the cutter and the engagement checked.
 - `fn spindle_of(intent: SpindleIntent, diameter: f64, limits: &SpindleLimits, remarks: &mut Vec<CuttingRemark>) -> Result<f64, CuttingRefusal>` - The turns the material asks of a cutter of `diameter`, held by the machine, what was held said in `remarks`.
 - `fn positive(number: f64) -> bool` - Whether `number` is finite and above zero.
 - `fn thinning(share: f64) -> f64` - How much thicker the chip per tooth is asked of a cut `share` of the diameter wide, so the chip the edge leaves is as thick as at half the diameter: `1 / (2 sqrt(s (1 - s)))` under half, 1 from half on, at most [`MAX_THINNING`].
 - `fn depth_share(depth: f64) -> f64` - The share of the chip per tooth kept at a depth `depth` diameters deep.
-- `fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, CuttingRefusal>` - The chip per tooth of a table at `diameter`: straight between the rows around it, the end row past the ends (the table is not stretched past what it holds).
+- `fn chip_at(rows: &[ChipLoadPoint], diameter: f64) -> Result<ChipLoadPoint, CuttingRefusal>` - The chip per tooth of a table at `diameter`: straight between the rows around it; past the last row that row, the table not stretched past what it holds; before the first that row in proportion to the diameter, as a thinner cutter bends and breaks under the chip of a thicker one.
 - `pub(crate) fn table_sound(rows: &[ChipLoadPoint]) -> bool` - WHETHER A TABLE OF THE CHIP PER TOOTH READS: at least one row, every number above zero, no low past its high, the rows by rising diameter - the one rule of the table, for the door of the rates and the check of a material alike.
 - `pub enum MaterialProblem` - Why the cutting data of a material do not read.
 - `fn share(value: f64) -> bool` - Whether `value` is a share: above 0 and at most 1.
 - `impl SpindleIntent`
   - `pub fn sound(self) -> bool` - Whether the intent can turn a spindle: a speed or turns above zero, a share above 0 and at most 1.
 - `impl MaterialCutting`
-  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE DATA DO NOT READ, or `None`: the one law of the data of a material, for the check of a library and the door of the rates alike - a sound table ([`table_sound`]), a spindle that turns ([`SpindleIntent::sound`]), a plunge a share of the feed.
+  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE DATA DO NOT READ, or `None`: the one law of the data of a material, for the check of a library and the door of the rates alike - a sound table ([`table_sound`]), a spindle that turns ([`SpindleIntent::sound`]), a plunge a share of the feed, a source named.
 - `enum Spindle` - Whether the machine turned the spindle as asked.
 - `fn held_spindle(asked: f64, limits: &SpindleLimits) -> Result<Spindle, CuttingRefusal>` - The speed `asked` held by the machine: into its range, or down to the highest step not above it (the lowest step under them all).
 - `fn spindle_max(limits: &SpindleLimits) -> Result<f64, CuttingRefusal>` - The machine's highest speed.
@@ -476,13 +484,18 @@ THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with
 - `pub enum RecordName` - The name of a record of a library.
 - `impl RecordName`
   - `pub fn shown(&self, known: &[Key], described: impl FnOnce() -> DisplayName) -> DisplayName` - THE NAME AS SHOWN: typed as typed, a key among `known` by the catalogue (a key the program does not hold shown as written), `described` for a record with none - the one door from the name a resource file gives a record to the name a person reads.
-- `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of.
+- `pub enum ChipFlow` - Which way the flutes of an end mill push the chips.
+- `pub struct ToolBody` - The sizes of a tool past its cutting edge, each as far as it is known.
+- `pub struct Bought` - Where a tool is bought again, each as far as the person wrote it; empty where not.
+- `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of, and what else is known of it.
 - `impl ToolRecord`
-  - `pub fn refused(&self) -> Option<InputRefusal>` - Why the record is no cutter: the refusal of its sizes ([`CutterShape::refused`]), or `None`.
+  - `pub fn of(shape: CutterShape, made_of: CutterMaterial) -> ToolRecord` - A cutter of `shape` made of `made_of`, described by its sizes, nothing else known of it.
+  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body not above zero, or a whole length shorter than its flutes.
+  - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by: that of its sizes ([`CutterShape::class`]), a compression cutter of a class of its own.
 - `pub enum MaterialFamily` - A family of materials of the stock: what the cautions of a material follow (the dust of fibreboard, a plastic that melts, aluminium that sticks).
-- `pub struct MaterialRecord` - A MATERIAL AS A LIBRARY KEEPS IT: its name, its family, its cutting data by class of cutter, and where its numbers come from.
+- `pub struct MaterialRecord` - A MATERIAL AS A LIBRARY KEEPS IT: its name, its family, its cutting data by class of cutter.
 - `impl MaterialRecord`
-  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE RECORD DOES NOT READ, or `None`: no cutting data, data that do not read ([`MaterialCutting::problem`]), two for one class of cutter made of one material, no source named.
+  - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE RECORD DOES NOT READ, or `None`: no cutting data, data that do not read ([`MaterialCutting::problem`]), two for one class of cutter made of one material.
 
 ## `qymcad_toolpath::rings`
 
@@ -526,7 +539,10 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 - `impl Said for MaterialProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `fn class_word(class: CutterClass) -> Phrase` - The word of a class of cutters.
+- `impl Said for CuttingRemark`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub fn class_word(class: CutterClass) -> Phrase` - THE WORD OF A CLASS OF CUTTERS.
 
 ## `qymcad_toolpath::spelt`
 

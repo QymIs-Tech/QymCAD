@@ -201,7 +201,7 @@ fn every_machine_refusal_says_words_of_its_own() {
             .replacen("spindle: Unknown", "spindle: Range(min_rpm: 1000.0, max_rpm: 2000.0)", 1)
             .as_bytes(),
     )
-    .map(|machine| machine.spindle())
+    .map(|machine| machine.spindle().clone())
     .expect("a profile");
     let qymcad_post::SpindleRange::Range(range) = range else { panic!("a range") };
     let said = [

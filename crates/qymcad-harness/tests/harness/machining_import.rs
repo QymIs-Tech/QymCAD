@@ -99,11 +99,16 @@ fn bodies_brought(driver: &Driver) -> BTreeSet<BodyRef> {
         .collect()
 }
 
-/// `text` typed into the field of the search.
+/// `text` typed into the field of the search of the window.
 fn search(driver: &mut Driver, text: &str) {
     let hint = driver.say(key!("cam-import-search"));
-    let field = place(driver, &hint).expect("the field of the search").center();
-    driver.click(field).expect("the field clicked");
+    let field = place(driver, &hint);
+    search_at(driver, field, text);
+}
+
+/// `text` typed into the search shown at `field`.
+pub(crate) fn search_at(driver: &mut Driver, field: Option<egui::Rect>, text: &str) {
+    driver.click(field.expect("the field of the search").center()).expect("the field clicked");
     driver.type_text(text).expect("the text typed");
     driver.settle().expect("the program comes to rest");
 }

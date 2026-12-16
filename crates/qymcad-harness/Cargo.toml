@@ -37,6 +37,7 @@ qymcad-kernel-port.workspace = true
 qymcad-value.workspace = true
 qymcad-notice.workspace = true
 qymcad-tooling.workspace = true
+qymcad-toolpath.workspace = true
 egui.workspace = true
 egui-phosphor.workspace = true
 qymcad-scheme.workspace = true

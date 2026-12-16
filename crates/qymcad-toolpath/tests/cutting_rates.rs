@@ -1,20 +1,28 @@
 //! THE FEEDS AND SPEEDS OF A CUTTER, over materials, diameters, engagements and machines: the feed is the turns times
 //! the flutes times the chip per tooth, every rate within the machine and above zero; a cut half the diameter wide or
-//! wider asks the chip of the material's table, a narrower one a thicker chip, a deep one a thinner; what the machine
-//! holds is said; the cutters refused by their sizes, a class with no data and a share of no highest speed are refused
-//! by their causes. And every kind of cutter: its class, the jobs it serves, its sizes checked.
+//! wider asks the chip of the material's table by how stiff the machine is, a narrower one a thicker chip, a deep one
+//! a thinner; what the machine holds is said; the cutters refused by their sizes, a class with no data and a share of
+//! no highest speed are refused by their causes. And every kind of cutter: its class, the jobs it serves, its sizes
+//! checked.
 
 use proptest::prelude::*;
 use qymcad_math::{Angle, Length};
+use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
-    BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CutterUse, CuttingAsk,
-    CuttingRefusal, CuttingRemark, DrillSize, Engagement, FlatEndMillSize, InputRefusal, MachineLimits,
-    MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, TwistDrillSize, cutting_rates,
+    BullNoseSize, ChipFlow, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CutterUse, CuttingAsk,
+    CuttingPlan, CuttingRefusal, CuttingRemark, DrillSize, Engagement, FlatEndMillSize, InputRefusal, MachineFrame,
+    MachineLimits, MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, ToolBody, ToolRecord,
+    TwistDrillSize, cutting_rates,
 };
 
 /// A flat end mill of `diameter` with `flutes`.
 fn end_mill(diameter: f64, flutes: u32) -> CutterShape {
     CutterShape::FlatEnd(FlatEndMillSize { diameter: Length::mm(diameter), flutes, flute_length: Length::mm(20.0) })
+}
+
+/// A cutter of `shape` of carbide.
+fn carbide(shape: CutterShape) -> ToolRecord {
+    ToolRecord::of(shape, CutterMaterial::Carbide)
 }
 
 /// A table of the chip per tooth: 0.02-0.04 mm at 3 mm, 0.05-0.08 at 6, 0.08-0.12 at 12.
@@ -34,6 +42,7 @@ fn material(spindle: SpindleIntent) -> Vec<MaterialCutting> {
         spindle,
         chip_load: table(),
         plunge_share: 0.3,
+        source: "a chart".to_owned(),
     }]
 }
 
@@ -45,11 +54,13 @@ fn machines() -> Vec<MachineLimits> {
             spindle: SpindleLimits::Range { min: 8000.0, max: 24_000.0 },
             feed_xy: Some(5000.0),
             feed_z: Some(1000.0),
+            frame: MachineFrame::Rigid,
         },
         MachineLimits {
             spindle: SpindleLimits::Steps { rpm: vec![5000.0, 10_000.0, 15_000.0, 20_000.0] },
             feed_xy: Some(3000.0),
             feed_z: None,
+            frame: MachineFrame::Desktop,
         },
     ]
 }
@@ -79,7 +90,7 @@ fn cases() -> impl Strategy<Value = Case> {
 
 /// The rates of `case`, checked against their laws.
 fn holds(case: &Case) -> Result<(), TestCaseError> {
-    let cutter = end_mill(case.diameter, case.flutes);
+    let cutter = carbide(end_mill(case.diameter, case.flutes));
     let machines = machines();
     let limits = &machines[case.machine];
     let data = material(case.spindle);
@@ -87,7 +98,7 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
         step_down: Length::mm(case.depth * case.diameter),
         step_over: Length::mm(case.share * case.diameter),
     };
-    let ask = CuttingAsk { cutter: &cutter, made_of: CutterMaterial::Carbide, material: &data, engagement, limits };
+    let ask = CuttingAsk { cutter: &cutter, material: &data, engagement, limits };
     let plan = cutting_rates(ask).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let flutes = f64::from(case.flutes);
     prop_assert!((plan.feed - plan.spindle * flutes * plan.chip_load).abs() <= 1e-9 * plan.feed, "vf is not n z fz");
@@ -107,7 +118,7 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
     }
     let held = plan.remarks.iter().any(|remark| matches!(remark, CuttingRemark::FeedHeld { .. }));
     let rubs = plan.remarks.iter().any(|remark| matches!(remark, CuttingRemark::ChipTooThin { .. }));
-    // the middle of the range at the cut's own width and depth never rubs: only a feed held thins it
+    // the chip asked at the cut's own width and depth never rubs: only a feed held thins it
     prop_assert!(held || !rubs, "a chip not held rubs: {plan:?}");
     // a feed held by no machine is the chip of the row at a full-width cut no deeper than the diameter
     let row = table().into_iter().find(|row| (row.diameter - case.diameter).abs() < 1e-12);
@@ -116,8 +127,11 @@ fn holds(case: &Case) -> Result<(), TestCaseError> {
         && case.share >= 0.5
         && case.depth <= 1.0
     {
-        let middle = f64::midpoint(row.low, row.high);
-        prop_assert!((plan.chip_load - middle).abs() < 1e-9, "the chip at {} mm is {}", row.diameter, plan.chip_load);
+        let asked = match limits.frame {
+            MachineFrame::Desktop => row.low + (row.high - row.low) / 4.0,
+            MachineFrame::Rigid => row.high,
+        };
+        prop_assert!((plan.chip_load - asked).abs() < 1e-9, "the chip at {} mm is {}", row.diameter, plan.chip_load);
     }
     Ok(())
 }
@@ -133,22 +147,19 @@ proptest! {
 
 #[test]
 fn a_narrow_cut_asks_a_thicker_chip_a_deep_one_a_thinner_and_the_table_is_read_between_its_rows() {
-    let cutter = end_mill(6.0, 2);
+    let cutter = carbide(end_mill(6.0, 2));
     let data = material(SpindleIntent::Fixed { rpm: 10_000.0 });
     let rate = |step_over: f64, step_down: f64| {
         let engagement = Engagement { step_down: Length::mm(step_down), step_over: Length::mm(step_over) };
         let limits = MachineLimits::UNKNOWN;
-        let ask = CuttingAsk {
-            cutter: &cutter,
-            made_of: CutterMaterial::Carbide,
-            material: &data,
-            engagement,
-            limits: &limits,
-        };
+        let ask = CuttingAsk { cutter: &cutter, material: &data, engagement, limits: &limits };
         cutting_rates(ask).map(|plan| plan.chip_load).expect("rates")
     };
     let full = rate(3.0, 3.0);
-    assert!((full - 0.065).abs() < 1e-12, "half the diameter wide: the middle of 0.05-0.08, not {full}");
+    assert!(
+        (full - 0.0575).abs() < 1e-12,
+        "half the diameter wide: a quarter of the way from 0.05 to 0.08, not {full}"
+    );
     assert!((rate(6.0, 3.0) - full).abs() < 1e-12, "a slot cuts the chip of the table");
     let narrow = rate(0.6, 3.0);
     let factor = 1.0 / (2.0 * (0.1f64 * 0.9).sqrt());
@@ -158,42 +169,35 @@ fn a_narrow_cut_asks_a_thicker_chip_a_deep_one_a_thinner_and_the_table_is_read_b
     let deep = {
         let engagement = Engagement { step_down: Length::mm(13.0), step_over: Length::mm(3.0) };
         let limits = MachineLimits::UNKNOWN;
-        let ask = CuttingAsk {
-            cutter: &cutter,
-            made_of: CutterMaterial::Carbide,
-            material: &data,
-            engagement,
-            limits: &limits,
-        };
+        let ask = CuttingAsk { cutter: &cutter, material: &data, engagement, limits: &limits };
         cutting_rates(ask).expect("rates").remarks
     };
     assert!(deep.is_empty(), "a deep cut thinned by the rule is not said to rub: {deep:?}");
     assert!((rate(3.0, 13.0) - full * 0.5).abs() < 1e-12, "past two: 1/2");
-    let between = end_mill(9.0, 2);
+    let between = carbide(end_mill(9.0, 2));
     let engagement = Engagement { step_down: Length::mm(1.0), step_over: Length::mm(9.0) };
     let limits = MachineLimits::UNKNOWN;
-    let ask =
-        CuttingAsk { cutter: &between, made_of: CutterMaterial::Carbide, material: &data, engagement, limits: &limits };
+    let ask = CuttingAsk { cutter: &between, material: &data, engagement, limits: &limits };
     let chip = cutting_rates(ask).expect("rates").chip_load;
-    assert!((chip - 0.0825).abs() < 1e-12, "9 mm: halfway between 0.065 and 0.1, not {chip}");
+    assert!((chip - 0.07375).abs() < 1e-12, "9 mm: a quarter of the way from 0.065 to 0.1, not {chip}");
 }
 
 #[test]
 fn what_the_machine_holds_is_said_and_a_chip_held_thin_rubs() {
-    let cutter = end_mill(6.0, 2);
+    let cutter = carbide(end_mill(6.0, 2));
     let data = material(SpindleIntent::ShareOfMax { share: 0.75 });
     let engagement = Engagement { step_down: Length::mm(3.0), step_over: Length::mm(3.0) };
     let slow = MachineLimits {
         spindle: SpindleLimits::Range { min: 8000.0, max: 24_000.0 },
         feed_xy: Some(1000.0),
         feed_z: None,
+        frame: MachineFrame::Desktop,
     };
-    let ask =
-        CuttingAsk { cutter: &cutter, made_of: CutterMaterial::Carbide, material: &data, engagement, limits: &slow };
+    let ask = CuttingAsk { cutter: &cutter, material: &data, engagement, limits: &slow };
     let plan = cutting_rates(ask).expect("rates");
     assert!((plan.spindle - 18_000.0).abs() < 1e-9, "3/4 of 24 000, not {}", plan.spindle);
     assert!((plan.feed - 1000.0).abs() < 1e-9, "held at 1 000, not {}", plan.feed);
-    assert!(plan.remarks.contains(&CuttingRemark::FeedHeld { asked: 18_000.0 * 2.0 * 0.065, held: 1000.0 }));
+    assert!(plan.remarks.contains(&CuttingRemark::FeedHeld { asked: 18_000.0 * 2.0 * 0.0575, held: 1000.0 }));
     assert!(
         plan.remarks.iter().any(|remark| matches!(remark, CuttingRemark::ChipTooThin { .. })),
         "a chip of {} under 0.05 is not said to rub",
@@ -211,8 +215,9 @@ fn a_cutter_refused_by_its_sizes_a_class_with_no_data_and_a_share_of_no_highest_
     let data = material(SpindleIntent::ShareOfMax { share: 0.5 });
     let engagement = Engagement { step_down: Length::mm(1.0), step_over: Length::mm(1.0) };
     let limits = MachineLimits::UNKNOWN;
-    let refused = |cutter: &CutterShape, made_of: CutterMaterial| {
-        cutting_rates(CuttingAsk { cutter, made_of, material: &data, engagement, limits: &limits }).err()
+    let refused = |shape: &CutterShape, made_of: CutterMaterial| {
+        let cutter = ToolRecord::of(*shape, made_of);
+        cutting_rates(CuttingAsk { cutter: &cutter, material: &data, engagement, limits: &limits }).err()
     };
     assert_eq!(refused(&end_mill(6.0, 2), CutterMaterial::Carbide), Some(CuttingRefusal::NoSpindleMax));
     assert_eq!(
@@ -236,13 +241,7 @@ fn a_cutter_refused_by_its_sizes_a_class_with_no_data_and_a_share_of_no_highest_
         Some(CuttingRefusal::NoCuttingData { class: CutterClass::Drill })
     );
     let flat = Engagement { step_down: Length::mm(0.0), step_over: Length::mm(1.0) };
-    let ask = CuttingAsk {
-        cutter: &end_mill(6.0, 2),
-        made_of: CutterMaterial::Carbide,
-        material: &data,
-        engagement: flat,
-        limits: &limits,
-    };
+    let ask = CuttingAsk { cutter: &carbide(end_mill(6.0, 2)), material: &data, engagement: flat, limits: &limits };
     assert_eq!(cutting_rates(ask).err(), Some(CuttingRefusal::NotPositive));
     // a table out of order, and none, are no data to read
     for rows in [
@@ -258,14 +257,9 @@ fn a_cutter_refused_by_its_sizes_a_class_with_no_data_and_a_share_of_no_highest_
             spindle: SpindleIntent::Fixed { rpm: 10_000.0 },
             chip_load: rows,
             plunge_share: 0.3,
+            source: "a chart".to_owned(),
         }];
-        let ask = CuttingAsk {
-            cutter: &end_mill(6.0, 2),
-            made_of: CutterMaterial::Carbide,
-            material: &bad,
-            engagement,
-            limits: &limits,
-        };
+        let ask = CuttingAsk { cutter: &carbide(end_mill(6.0, 2)), material: &bad, engagement, limits: &limits };
         let refused = Some(CuttingRefusal::Material(MaterialProblem::Table { class: CutterClass::EndMill }));
         assert_eq!(cutting_rates(ask).err(), refused, "a table of no rising rows read");
     }
@@ -302,7 +296,7 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         },
         Kind {
             shape: CutterShape::BallEnd(round),
-            class: CutterClass::EndMill,
+            class: CutterClass::Ball,
             serves: vec![CutterUse::Engrave],
             broken: CutterShape::BallEnd(RoundTipSize { flutes: 0, ..round }),
             refused: InputRefusal::NoFlutes,
@@ -347,4 +341,93 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         let flat_or_drill = matches!(kind.shape, CutterShape::FlatEnd(_) | CutterShape::Drill(_));
         assert_eq!(strategy, flat_or_drill, "{:?}: a strategy cuts with a flat end mill or a drill", kind.shape);
     }
+}
+
+/// The plan of `tool` in `material` on `limits`, cutting its whole width half its diameter deep.
+fn planned(tool: &ToolRecord, material: &[MaterialCutting], limits: &MachineLimits) -> CuttingPlan {
+    let across = tool.shape.diameter();
+    let engagement = Engagement { step_down: Length::mm(across.mm / 2.0), step_over: across };
+    cutting_rates(CuttingAsk { cutter: tool, material, engagement, limits }).expect("rates")
+}
+
+#[test]
+fn a_spindle_too_fast_at_its_slowest_is_warned_of_and_one_too_slow_at_its_fastest_is_only_said() {
+    let tool = carbide(end_mill(6.0, 2));
+    let data = material(SpindleIntent::Fixed { rpm: 4000.0 });
+    let turning =
+        |min: f64, max: f64| MachineLimits { spindle: SpindleLimits::Range { min, max }, ..MachineLimits::UNKNOWN };
+    let fast = planned(&tool, &data, &turning(10_000.0, 24_000.0)).remarks;
+    assert_eq!(fast, vec![CuttingRemark::SpindleTooFast { asked: 4000.0, held: 10_000.0 }]);
+    assert_eq!(fast[0].tone(), Tone::Warning, "a cutter that burns is not warned of");
+    let slow = planned(&tool, &data, &turning(100.0, 3000.0)).remarks;
+    assert_eq!(slow, vec![CuttingRemark::SpindleHeld { asked: 4000.0, held: 3000.0 }]);
+    assert_eq!(slow[0].tone(), Tone::Info);
+}
+
+#[test]
+fn a_cutter_thinner_than_the_table_takes_a_chip_in_proportion_and_a_drill_is_fed_by_the_turn() {
+    let data = material(SpindleIntent::Fixed { rpm: 10_000.0 });
+    let chip = |diameter| planned(&carbide(end_mill(diameter, 2)), &data, &MachineLimits::UNKNOWN).chip_load;
+    assert!((chip(1.0) - chip(3.0) / 3.0).abs() < 1e-12, "1 mm takes {}, 3 mm {}", chip(1.0), chip(3.0));
+    let size =
+        TwistDrillSize { diameter: Length::mm(6.0), tip_angle: Angle::degrees(118.0), flute_length: Length::mm(40.0) };
+    let drill = carbide(CutterShape::Drill(DrillSize { size, flutes: 2 }));
+    let row = MaterialCutting { class: CutterClass::Drill, plunge_share: 1.0, ..data[0].clone() };
+    let plan = planned(&drill, &[row], &MachineLimits::UNKNOWN);
+    assert!((plan.feed - 10_000.0 * 0.0575).abs() < 1e-9, "fed by the tooth, not by the turn: {}", plan.feed);
+    assert!((plan.plunge - plan.feed).abs() < 1e-9, "a drill plunges at its feed");
+    // a drill goes down alone: the slow axis of the machine holds it, not the fast ones
+    let limits = MachineLimits { feed_xy: Some(1500.0), feed_z: Some(200.0), ..MachineLimits::UNKNOWN };
+    let row = MaterialCutting { class: CutterClass::Drill, plunge_share: 1.0, ..data[0].clone() };
+    let held = planned(&drill, &[row], &limits);
+    assert!((held.feed - 200.0).abs() < 1e-9, "a drill fed past the feed of Z: {}", held.feed);
+    assert!(held.remarks.iter().any(|remark| matches!(remark, CuttingRemark::FeedHeld { .. })), "{:?}", held.remarks);
+}
+
+#[test]
+fn a_thin_cutter_on_a_machine_of_no_known_speed_is_offered_the_top_of_a_router_and_that_is_said() {
+    let data = material(SpindleIntent::Surface { metres_per_minute: 300.0 });
+    let plan = |diameter| planned(&carbide(end_mill(diameter, 2)), &data, &MachineLimits::UNKNOWN);
+    let assumed =
+        |plan: &CuttingPlan| plan.remarks.iter().any(|remark| matches!(remark, CuttingRemark::SpindleAssumed { .. }));
+    let thin = plan(1.0);
+    assert!((thin.spindle - 24_000.0).abs() < 1e-9 && assumed(&thin), "{thin:?}");
+    let wide = plan(6.0);
+    assert!(wide.spindle < 24_000.0 && !assumed(&wide), "{wide:?}");
+}
+
+#[test]
+fn a_class_with_no_row_of_its_own_is_rated_by_the_one_that_asks_no_less_of_it_and_compression_by_none() {
+    let data = material(SpindleIntent::Fixed { rpm: 10_000.0 });
+    let limits = MachineLimits::UNKNOWN;
+    let mill = carbide(end_mill(6.0, 2));
+    let single = carbide(end_mill(6.0, 1));
+    assert_eq!(single.class(), CutterClass::SingleFlute);
+    let chip = |tool: &ToolRecord| planned(tool, &data, &limits).chip_load;
+    assert!((chip(&single) - chip(&mill)).abs() < 1e-12, "one flute with no row is not rated as an end mill");
+    let packs = ToolRecord { chips: ChipFlow::Compression, ..mill };
+    let engagement = Engagement { step_down: Length::mm(3.0), step_over: Length::mm(6.0) };
+    let refused = cutting_rates(CuttingAsk { cutter: &packs, material: &data, engagement, limits: &limits }).err();
+    assert_eq!(refused, Some(CuttingRefusal::NoCuttingData { class: CutterClass::Compression }));
+}
+
+#[test]
+fn the_body_of_a_tool_is_checked_with_its_sizes() {
+    let whole =
+        ToolBody { shank: Some(Length::mm(6.0)), length: Some(Length::mm(50.0)), stickout: Some(Length::mm(30.0)) };
+    let tool = |body| ToolRecord { body, ..carbide(end_mill(6.0, 2)) };
+    assert_eq!(tool(whole).refused(), None);
+    let none = Length::mm(0.0);
+    for body in [
+        ToolBody { shank: Some(none), ..whole },
+        ToolBody { length: Some(none), ..whole },
+        ToolBody { stickout: Some(none), ..whole },
+    ] {
+        assert_eq!(tool(body).refused(), Some(InputRefusal::BodyNotPositive { size: none }), "{body:?}");
+    }
+    let short = Length::mm(19.0);
+    assert_eq!(
+        tool(ToolBody { length: Some(short), ..whole }).refused(),
+        Some(InputRefusal::ShorterThanFlutes { length: short, flute_length: Length::mm(20.0) })
+    );
 }

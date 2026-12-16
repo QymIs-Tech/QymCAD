@@ -123,10 +123,12 @@ fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<St
     Ok(StepKind::Edit)
 }
 
-/// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the window "Machines and controllers" and the copy deleted after
-/// the question: the shelf holds it, then does not, the document untouched.
+/// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the
+/// libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.run_named(qymcad::harness::MACHINING, code!("kits"))?;
+    driver.settle()?;
+    driver.press(key!("cam-lib-kits"))?;
     driver.settle()?;
     driver.press_words("GRBL 1.1")?;
     driver.press(key!("cam-kit-copy"))?;

@@ -1,0 +1,265 @@
+//! THE WINDOW OF THE LIBRARIES AND THE MATERIAL OF A SETUP, from the click: a built-in cutter copied into the person's
+//! own library, its sizes typed and written, taken from the window for the operation in hand, put in place of a tool
+//! of the project; a material chosen in "Set up" offers the feeds and the speed of its operations, in one step, and
+//! keeps the ones typed; the search of a long list leaves what it finds.
+
+use qymcad_cam::{CamSection, OperationKind, ToolOrigin};
+use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
+use qymcad_home::{Folder, Home, Resource, ResourceBytes, ResourceKind};
+use qymcad_phrase::{Key, key};
+use qymcad_tool::{Aim, FieldKey, ModeKey, code};
+use qymcad_tooling::{MaterialLibrary, ToolLibrary};
+
+use crate::machining::cam_section;
+
+/// The block on its setup, "Cut contour" in hand on its top.
+fn contour_in_hand(name: &str) -> Driver {
+    let mut driver = crate::start(name);
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("Cut contour on the top");
+    driver
+}
+
+/// The contour in hand applied.
+fn applied(driver: &mut Driver) {
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+}
+
+/// The window opened on the part `tab`.
+fn open(driver: &mut Driver, tab: Key) {
+    driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
+    driver.settle().expect("the program comes to rest");
+    assert!(driver.harness().dialog_open("machining-kits"), "the window did not open");
+    pressed(driver, tab);
+}
+
+/// The button or the tab `word` pressed.
+fn pressed(driver: &mut Driver, word: Key) {
+    driver.press(word).unwrap_or_else(|why| panic!("{word:?}: {why:?}"));
+    driver.settle().expect("the program comes to rest");
+}
+
+/// `text` typed over the field of the card after `caption`, Enter.
+fn typed(driver: &mut Driver, caption: Key, text: &str) {
+    typed_in(driver, caption, text);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The bytes of the one library of `kind` in the person's folder.
+fn own_bytes(driver: &Driver, kind: ResourceKind) -> ResourceBytes {
+    let files = crate::resource_files(driver, kind);
+    assert_eq!(files.len(), 1, "the libraries of the person: {files:?}");
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
+    ResourceBytes::File(std::fs::read(folder.join(&files[0])).expect("the file read"))
+}
+
+/// The feed, the plunge and the speed of the contour `at`.
+fn rates(section: &CamSection, at: usize) -> [f64; 3] {
+    let entry = section.operations().nth(at).expect("the contour");
+    let OperationKind::Contour(record) = &entry.op.kind else { panic!("a contour") };
+    [record.rates.cut, record.rates.plunge, record.rates.spindle]
+}
+
+#[test]
+fn a_cutter_copied_into_my_library_is_edited_written_taken_for_the_operation_and_put_in_place_of_a_tool() {
+    let mut driver = contour_in_hand("machining-library-cutter");
+    applied(&mut driver);
+    let t1 = cam_section(&driver).tools().next().map(|entry| entry.id).expect("the fresh end mill");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("a second contour in hand");
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    typed(&mut driver, key!("cam-lib-field-diameter"), "7.5");
+    typed(&mut driver, key!("cam-lib-field-maker"), "Acme");
+    let before = ToolLibrary::read(own_bytes(&driver, ResourceKind::ToolLibrary)).expect("the library reads");
+    assert!((before.records()[0].record.shape.diameter().mm - 8.0).abs() < 1e-9, "written before Save");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let own = ToolLibrary::read(own_bytes(&driver, ResourceKind::ToolLibrary)).expect("the library reads");
+    let record = own.records()[0].record.clone();
+    assert!((record.shape.diameter().mm - 7.5).abs() < 1e-9, "the diameter typed is not in the file: {record:?}");
+    assert_eq!(record.bought.maker, "Acme", "the maker typed is not in the file");
+
+    pressed(&mut driver, key!("cam-lib-take"));
+    let in_hand = driver.harness().held(|tool| tool.spec.id.tool.as_str().to_owned());
+    assert_eq!(in_hand.as_deref(), Some("contour"), "the window put the tool down");
+    crate::windows::close_libraries(&mut driver);
+    applied(&mut driver);
+    let section = cam_section(&driver);
+    let second = section.operations().nth(1).and_then(|entry| section.tool(entry.op.tool)).expect("its tool");
+    assert_eq!(second.record, record, "the contour is not cut with the cutter taken");
+
+    open(&mut driver, key!("cam-lib-cutters"));
+    let first = qymcad_harness::tool_row_words(&driver, section.tool(t1).expect("T1"));
+    driver
+        .press_row_button(qymcad_harness::RowButton { words: &first, glyph: egui_phosphor::regular::SWAP })
+        .expect("the cutter put in place of T1");
+    driver.settle().expect("the program comes to rest");
+    let replaced = cam_section(&driver);
+    let tool = replaced.tool(t1).expect("T1").clone();
+    driver.undo().expect("Ctrl+Z");
+    driver.settle().expect("the program comes to rest");
+    let back = cam_section(&driver);
+    driver.quit();
+    assert_eq!(tool.number, 1, "the number of the tool is lost");
+    assert_eq!(tool.record, record, "T1 is not the cutter shown");
+    assert!(matches!(tool.origin, ToolOrigin::Library(_)), "where it came from is lost");
+    assert_eq!(back, section, "one step back does not bring the tool back");
+}
+
+#[test]
+fn a_number_that_makes_no_cutter_is_refused_in_words_and_undo_all_edits_brings_the_file_back() {
+    let mut driver = crate::start("machining-library-refused");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let told = driver.harness().told().len();
+    // a cutter shorter than its flutes
+    typed(&mut driver, key!("cam-lib-field-length"), "5");
+    assert!(driver.harness().told().len() > told, "a length shorter than the flutes is not said");
+    typed(&mut driver, key!("cam-lib-field-diameter"), "9");
+    assert!(driver.widgets("Flat end mill 9 mm, 2 flutes").len() > 1, "the card and the table do not follow");
+    pressed(&mut driver, key!("cam-kit-revert"));
+    assert!(driver.widgets("Flat end mill 9 mm, 2 flutes").is_empty(), "the edit stayed");
+    pressed(&mut driver, key!("cam-kit-delete"));
+    let shown = driver.harness().seen().nodes.len();
+    pressed(&mut driver, key!("cam-kit-save"));
+    let left = ToolLibrary::read(own_bytes(&driver, ResourceKind::ToolLibrary)).expect("the library reads");
+    driver.quit();
+    assert!(shown > 0 && left.records().is_empty(), "the record deleted is in the file: {left:?}");
+}
+
+#[test]
+fn a_material_is_found_by_its_grade_copied_and_its_numbers_written() {
+    let mut driver = crate::start("machining-library-material");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-materials"));
+    let pine = driver.say(key!("cam-material-softwood"));
+    let standing = driver.widgets(&pine).len();
+    let hint = driver.say(key!("cam-lib-search"));
+    let field = driver.widget(&hint).and_then(|node| node.bounds);
+    crate::machining_import::search_at(&mut driver, field, "6061");
+    let aluminium = driver.say(key!("cam-material-aluminium"));
+    assert!(driver.widgets(&pine).len() < standing, "the pine stands in the table under 6061");
+    driver.press_words(&aluminium).expect("the aluminium in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    typed(&mut driver, key!("cam-lib-field-name"), "My alloy");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let own = MaterialLibrary::read(own_bytes(&driver, ResourceKind::MaterialLibrary)).expect("the library reads");
+    driver.quit();
+    let names: Vec<_> = own.records().iter().map(|entry| entry.record.name.clone()).collect();
+    assert_eq!(names, vec![qymcad_toolpath::RecordName::Typed("My alloy".to_owned())]);
+}
+
+#[test]
+fn a_material_chosen_in_set_up_offers_the_rates_of_its_operations_and_keeps_those_typed() {
+    let mut driver = contour_in_hand("machining-library-rates");
+    applied(&mut driver);
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("a second contour in hand");
+    driver.type_number(&FieldKey::of(code!("feed")), 777.0).expect("the feed typed");
+    applied(&mut driver);
+    let before = cam_section(&driver);
+
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let softwood = driver.say(key!("cam-material-softwood"));
+    let mode = driver.mode_named(&ModeKey::of(code!("material")), &softwood).expect("the pine in the list");
+    driver.set_mode(&mode).expect("the pine chosen");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let chosen = cam_section(&driver);
+    driver.undo().expect("Ctrl+Z");
+    driver.settle().expect("the program comes to rest");
+    let back = cam_section(&driver);
+    driver.quit();
+    assert!(chosen.setups().next().is_some_and(|entry| entry.setup.material.is_some()), "the setup keeps no material");
+    assert_ne!(rates(&chosen, 0), rates(&before, 0), "the rates offered do not follow the material");
+    assert!((rates(&chosen, 1)[0] - 777.0).abs() < 1e-9, "the feed typed changed: {:?}", rates(&chosen, 1));
+    assert!((rates(&chosen, 1)[1] - rates(&before, 1)[1]).abs() > 1e-9, "the plunge offered stands");
+    assert_eq!(back, before, "the material and the rates are not one step");
+}
+
+#[test]
+fn a_feed_typed_and_taken_out_of_its_field_is_the_one_offered_again() {
+    let mut driver = contour_in_hand("machining-library-cleared");
+    applied(&mut driver);
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("a second contour in hand");
+    let feed = FieldKey::of(code!("feed"));
+    driver.type_number(&feed, 777.0).expect("the feed typed");
+    driver.type_field(&feed, "").expect("the field emptied");
+    applied(&mut driver);
+    let section = cam_section(&driver);
+    driver.quit();
+    assert!((rates(&section, 1)[0] - rates(&section, 0)[0]).abs() < 1e-9, "{:?}", rates(&section, 1));
+    let second = section.operations().nth(1).expect("the second contour");
+    assert!(second.op.kind.offers_rates(), "the rate emptied is kept as typed");
+}
+
+/// `text` typed over the field of the card after `caption`, the keyboard left in it.
+fn typed_in(driver: &mut Driver, caption: Key, text: &str) {
+    let words = driver.say(caption);
+    let field = driver.field_at_geometry(&words).or_else(|| driver.field_in_panels(&words));
+    let field = field.and_then(|node| node.bounds).unwrap_or_else(|| panic!("no field after {words}"));
+    driver.click(field.center()).expect("the field clicked");
+    driver.replace_text(text).expect("the text typed");
+}
+
+#[test]
+fn a_number_typed_and_left_by_a_click_on_write_or_on_a_tab_is_kept_and_a_copy_made_then_is_not_lost() {
+    let mut driver = crate::start("machining-library-left");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let sizes = |driver: &Driver| -> Vec<f64> {
+        let own = ToolLibrary::read(own_bytes(driver, ResourceKind::ToolLibrary)).expect("the library reads");
+        own.records().iter().map(|entry| entry.record.shape.diameter().mm).collect()
+    };
+    typed_in(&mut driver, key!("cam-lib-field-diameter"), "7.5");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let written = sizes(&driver);
+    typed_in(&mut driver, key!("cam-lib-field-diameter"), "7");
+    pressed(&mut driver, key!("cam-lib-materials"));
+    pressed(&mut driver, key!("cam-lib-cutters"));
+    // a copy of what stands on the desk, then everything written: the edit and the copy are both in the file
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let copied = sizes(&driver);
+    pressed(&mut driver, key!("cam-kit-save"));
+    let all = sizes(&driver);
+    driver.quit();
+    assert_eq!(written, vec![7.5], "Write took the number from before the click");
+    assert_eq!(copied, vec![7.5, 7.0], "a copy wrote an edit nobody wrote, or not itself");
+    assert_eq!(all, vec![7.0, 7.0], "the number left by a click on a tab, or the copy, is lost");
+}
+
+#[test]
+fn a_feed_typed_before_and_taken_out_of_a_reopened_operation_is_the_one_offered() {
+    let mut driver = contour_in_hand("machining-library-reopened");
+    let feed = FieldKey::of(code!("feed"));
+    driver.type_number(&feed, 777.0).expect("the feed typed");
+    applied(&mut driver);
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    driver.double_click_words(&row).expect("the row of the contour double-clicked");
+    driver.settle().expect("the program comes to rest");
+    driver.type_field(&feed, "").expect("the field emptied");
+    applied(&mut driver);
+    let section = cam_section(&driver);
+    driver.quit();
+    assert!((rates(&section, 0)[0] - 777.0).abs() > 1.0, "the number taken out came back as offered");
+}

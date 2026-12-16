@@ -10,11 +10,11 @@ use crate::cuts::operation_asked;
 use crate::drills::found_asked;
 use crate::import_rows::{source_picked, sources_now};
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, kept_bytes};
+use crate::kit::{KitAt, kept_bytes, limits_of, machine_asked_of, machine_of};
 use crate::named::{OperationSort, every_named, named, named_in};
-use crate::setups::{asked, machine_asked};
+use crate::setups::{MaterialPicked, asked, machine_asked, material_asked};
 use crate::sheet::{SheetSaid, SheetSeen};
-use crate::tools::{renumbered, updated};
+use crate::tools::{renumbered, replaced, updated};
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft,
     OperationId, OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
@@ -27,6 +27,7 @@ use qymcad_ops::{PlateAsk, ShapeOf, ShownBody, SketchRead};
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
+use qymcad_toolpath::MachineLimits;
 
 /// What an operation of the section does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,13 +78,16 @@ pub(crate) enum CamStep {
     RemoveTool,
     /// Copy the cutter of the library the tool of the table named came from again, as the library holds it now.
     UpdateTool,
+    /// Put the cutter of a library chosen in place of the tool of the table named, in every operation that cuts with
+    /// it.
+    ReplaceTool,
     /// Give the tool of the table named another number.
     NumberTool,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 30] = [
+    pub(crate) const ALL: [CamStep; 31] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -113,6 +117,7 @@ impl CamStep {
         CamStep::FindHoles,
         CamStep::RemoveTool,
         CamStep::UpdateTool,
+        CamStep::ReplaceTool,
         CamStep::NumberTool,
     ];
 
@@ -148,6 +153,7 @@ impl CamStep {
             CamStep::FindHoles => key!("cam-step-find-holes"),
             CamStep::RemoveTool => key!("cam-step-tool-remove"),
             CamStep::UpdateTool => key!("cam-step-tool-update"),
+            CamStep::ReplaceTool => key!("cam-step-tool-replace"),
             CamStep::NumberTool => key!("cam-step-tool-number"),
         }
     }
@@ -184,6 +190,7 @@ impl CamStep {
             CamStep::FindHoles => "find-holes",
             CamStep::RemoveTool => "tool-remove",
             CamStep::UpdateTool => "tool-update",
+            CamStep::ReplaceTool => "tool-replace",
             CamStep::NumberTool => "tool-number",
         }
     }
@@ -354,10 +361,19 @@ struct PickedPart {
     now: Option<ShapeSource>,
 }
 
+/// A setup of the section held, whose machine is read.
+#[derive(Clone, Copy)]
+struct KitOf<'a> {
+    setup: SetupId,
+    held: &'a CamSection,
+}
+
 impl CamSectionOp {
     /// The setup `request` asks, changing `was`, with the copy of the machine chosen taken off the shelf.
     fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<SetupAsk, Refusal> {
         let setup = asked(request, &self.section, was)?;
+        let material = material_asked(MaterialPicked { request, was }, ctx.shelves)?;
+        let setup = Setup { material, ..setup };
         crate::kit::asked_with(setup, machine_asked(request, was).as_ref(), ctx.shelves)
     }
 
@@ -372,6 +388,19 @@ impl CamSectionOp {
         let id: SetupId = named(request)?;
         let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
         Ok(SetupChangeAsk { id, ask: self.setup_asked(request, &was, ctx)? })
+    }
+
+    /// What the machine of the setup `of` holds its rates by once `op` is applied: the machine asked of the setup `op`
+    /// changes, else the one it keeps.
+    fn limits_in(&self, op: &CamOp, of: KitOf<'_>, ctx: &SectionCtx<'_>) -> MachineLimits {
+        let at = KitAt { setup: of.setup, sides: ctx.doc.section(self.section.code()), shelves: ctx.shelves };
+        let machine = match op {
+            CamOp::Record(RecordOp::ChangeSetup(ask)) if ask.id == of.setup => machine_asked_of(&ask.ask, Some(at)),
+            CamOp::Import(_) | CamOp::Reimport(_) | CamOp::Remove(_) | CamOp::Record(_) => {
+                of.held.setup(of.setup).and_then(|setup| machine_of(&setup.kit, at))
+            }
+        };
+        limits_of(machine.as_ref())
     }
 
     /// The operation of the CAM `request` asks of the section `held`.
@@ -435,6 +464,7 @@ impl CamSectionOp {
             CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
             CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
+            CamStep::ReplaceTool => Ok(CamOp::Record(RecordOp::ChangeTool(replaced(named(request)?, request, read)?))),
             CamStep::NumberTool => Ok(CamOp::Record(RecordOp::ChangeTool(renumbered(named(request)?, request, held)?))),
         }
     }
@@ -521,6 +551,7 @@ impl SectionOp for CamSectionOp {
             | CamStep::FindHoles
             | CamStep::RemoveTool
             | CamStep::UpdateTool
+            | CamStep::ReplaceTool
             | CamStep::NumberTool => Vec::new(),
         }
     }
@@ -544,6 +575,9 @@ impl SectionOp for CamSectionOp {
     ) -> Result<SectionChange, Refusal> {
         let held = self.section.held(section)?;
         let op = self.cam_op(request, &held, ctx)?;
-        qymcad_cam::apply(&held, &op).map(|applied| self.section.changed(applied)).map_err(|refusal| told(&refusal))
+        // the rates a material offers follow the machine, the material and the cutter the step changed
+        let limits = |setup: SetupId| self.limits_in(&op, KitOf { setup, held: &held }, ctx);
+        let applied = qymcad_cam::apply(&held, &op).and_then(|applied| applied.rated(&held, &limits));
+        applied.map(|applied| self.section.changed(applied)).map_err(|refusal| told(&refusal))
     }
 }

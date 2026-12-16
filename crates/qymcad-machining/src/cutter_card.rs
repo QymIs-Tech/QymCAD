@@ -1,0 +1,327 @@
+//! THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind and the sizes of it, what it is made
+//! of, which way its chips go, its shank and lengths, where it is bought - read off its record and put back into it.
+
+use qymcad_math::{Angle, Length};
+use qymcad_phrase::{Arg, Key, Phrase, key};
+use qymcad_tool::NameEmpty;
+use qymcad_toolpath::{
+    Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, RecordName,
+    RoundTipSize, ToolBody, ToolRecord, TwistDrillSize,
+};
+use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
+
+use crate::card_fields::{
+    CardField, CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded,
+};
+use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range};
+use crate::tools::{GROUP, job_of};
+
+/// The most flutes a cutter is given.
+const MOST_FLUTES: u32 = 24;
+/// The flutes a cutter that tells no length of them is given in another kind, in its diameters.
+const FLUTES_OF_DIAMETER: f64 = 3.0;
+
+/// The kinds of cutters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    FlatEnd,
+    BallEnd,
+    BullNose,
+    VBit,
+    Chamfer,
+    Drill,
+}
+
+/// A choice of the code `code` read as `word`.
+const fn choice(code: &'static str, word: Key) -> Choosable {
+    Choosable { code, word }
+}
+
+const KINDS: [Offered<Kind>; 6] = [
+    Offered::new(Kind::FlatEnd, choice("flat-end", key!("cam-cutter-flat-end"))),
+    Offered::new(Kind::BallEnd, choice("ball-end", key!("cam-cutter-ball-end"))),
+    Offered::new(Kind::BullNose, choice("bull-nose", key!("cam-cutter-bull-nose"))),
+    Offered::new(Kind::VBit, choice("v-bit", key!("cam-cutter-v-bit"))),
+    Offered::new(Kind::Chamfer, choice("chamfer", key!("cam-cutter-chamfer"))),
+    Offered::new(Kind::Drill, choice("drill", key!("cam-cutter-drill"))),
+];
+
+const MADE_OF: [Offered<CutterMaterial>; 2] = [
+    Offered::new(CutterMaterial::Carbide, choice("carbide", key!("cam-cutter-made-carbide"))),
+    Offered::new(CutterMaterial::Hss, choice("hss", key!("cam-cutter-made-hss"))),
+];
+
+const CHIPS: [Offered<ChipFlow>; 4] = [
+    Offered::new(ChipFlow::Up, choice("up", key!("cam-lib-chips-up"))),
+    Offered::new(ChipFlow::Down, choice("down", key!("cam-lib-chips-down"))),
+    Offered::new(ChipFlow::Compression, choice("compression", key!("cam-lib-chips-compression"))),
+    Offered::new(ChipFlow::Straight, choice("straight", key!("cam-lib-chips-straight"))),
+];
+
+/// Every size of every kind, a size a kind has not at the value it is given when the cutter is made one that has it.
+#[derive(Clone, Copy, Debug)]
+struct Sizes {
+    diameter: f64,
+    flutes: u32,
+    flute_length: f64,
+    corner: f64,
+    included: f64,
+    tip: f64,
+    point: f64,
+}
+
+/// A size of a cutter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Size {
+    Diameter,
+    Flutes,
+    FluteLength,
+    Corner,
+    Included,
+    Tip,
+    Point,
+}
+
+impl Size {
+    const ALL: [Size; 7] =
+        [Size::Diameter, Size::Flutes, Size::FluteLength, Size::Corner, Size::Included, Size::Tip, Size::Point];
+
+    /// Whether a cutter of `kind` has it.
+    fn of(self, kind: Kind) -> bool {
+        let cone = matches!(kind, Kind::VBit | Kind::Chamfer);
+        match self {
+            Size::Diameter | Size::Flutes => true,
+            Size::FluteLength => !cone,
+            Size::Corner => kind == Kind::BullNose,
+            Size::Included | Size::Tip => cone,
+            Size::Point => kind == Kind::Drill,
+        }
+    }
+
+    fn code(self) -> &'static str {
+        match self {
+            Size::Diameter => "diameter",
+            Size::Flutes => "flutes",
+            Size::FluteLength => "flute-length",
+            Size::Corner => "corner",
+            Size::Included => "included",
+            Size::Tip => "tip",
+            Size::Point => "point",
+        }
+    }
+
+    fn caption(self) -> Key {
+        match self {
+            Size::Diameter => key!("cam-lib-field-diameter"),
+            Size::Flutes => key!("cam-lib-field-flutes"),
+            Size::FluteLength => key!("cam-lib-field-flute-length"),
+            Size::Corner => key!("cam-lib-field-corner"),
+            Size::Included => key!("cam-lib-field-included"),
+            Size::Tip => key!("cam-lib-field-tip"),
+            Size::Point => key!("cam-lib-field-point"),
+        }
+    }
+
+    fn spec(self) -> ValueSpec {
+        match self {
+            Size::Diameter | Size::FluteLength | Size::Corner => bounded_spec(Quantity::Length, MOST_LENGTH),
+            Size::Flutes => ValueSpec {
+                quantity: Quantity::Count,
+                range: field_range(1.0..=f64::from(MOST_FLUTES)),
+                number: NumberKind::Whole,
+                zero: ZeroRule::Refused,
+            },
+            Size::Included | Size::Point => ValueSpec {
+                quantity: Quantity::Angle,
+                range: field_range(1.0..=179.0),
+                number: NumberKind::Real,
+                zero: ZeroRule::Refused,
+            },
+            Size::Tip => ValueSpec { zero: ZeroRule::Takes, range: field_range(0.0..=MOST_LENGTH), ..body_spec() },
+        }
+    }
+}
+
+/// What a size of the body takes: a length, or zero for one not known.
+fn body_spec() -> ValueSpec {
+    ValueSpec { zero: ZeroRule::Point, ..bounded_spec(Quantity::Length, MOST_LENGTH) }
+}
+
+impl Sizes {
+    /// The sizes of `shape`.
+    fn of(shape: &CutterShape) -> Sizes {
+        let diameter = shape.diameter().mm;
+        let flute_length = shape.flute_length().map_or(diameter * FLUTES_OF_DIAMETER, |length| length.mm);
+        let sizes = Sizes {
+            diameter,
+            flutes: shape.flutes(),
+            flute_length,
+            corner: diameter / 10.0,
+            included: 90.0,
+            tip: 0.0,
+            point: 118.0,
+        };
+        match shape {
+            CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) => sizes,
+            CutterShape::BullNose(size) => Sizes { corner: size.corner.mm, ..sizes },
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
+                Sizes { included: size.included.to_degrees(), tip: size.tip.mm, ..sizes }
+            }
+            CutterShape::Drill(size) => Sizes { point: size.size.tip_angle.to_degrees(), ..sizes },
+        }
+    }
+
+    fn read(&self, size: Size) -> f64 {
+        match size {
+            Size::Diameter => self.diameter,
+            Size::Flutes => f64::from(self.flutes),
+            Size::FluteLength => self.flute_length,
+            Size::Corner => self.corner,
+            Size::Included => self.included,
+            Size::Tip => self.tip,
+            Size::Point => self.point,
+        }
+    }
+
+    /// The sizes with `value` for `size`.
+    fn put(self, size: Size, value: f64) -> Option<Sizes> {
+        Some(match size {
+            Size::Diameter => Sizes { diameter: value, ..self },
+            Size::Flutes => Sizes { flutes: count_of(value, CountRange { min: 1, max: MOST_FLUTES })?, ..self },
+            Size::FluteLength => Sizes { flute_length: value, ..self },
+            Size::Corner => Sizes { corner: value, ..self },
+            Size::Included => Sizes { included: value, ..self },
+            Size::Tip => Sizes { tip: value, ..self },
+            Size::Point => Sizes { point: value, ..self },
+        })
+    }
+
+    /// The cutter of `kind` of these sizes.
+    fn shape(self, kind: Kind) -> CutterShape {
+        let Sizes { flutes, .. } = self;
+        let diameter = Length::mm(self.diameter);
+        let flute_length = Length::mm(self.flute_length);
+        let round = RoundTipSize { diameter, flutes, flute_length };
+        let cone = ConeSize { diameter, included: Angle::degrees(self.included), tip: Length::mm(self.tip), flutes };
+        match kind {
+            Kind::FlatEnd => CutterShape::FlatEnd(FlatEndMillSize { diameter, flutes, flute_length }),
+            Kind::BallEnd => CutterShape::BallEnd(round),
+            Kind::BullNose => CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(self.corner) }),
+            Kind::VBit => CutterShape::VBit(cone),
+            Kind::Chamfer => CutterShape::Chamfer(cone),
+            Kind::Drill => {
+                let size = TwistDrillSize { diameter, tip_angle: Angle::degrees(self.point), flute_length };
+                CutterShape::Drill(DrillSize { size, flutes })
+            }
+        }
+    }
+}
+
+/// The kind of `shape`.
+fn kind_of(shape: &CutterShape) -> Kind {
+    match shape {
+        CutterShape::FlatEnd(_) => Kind::FlatEnd,
+        CutterShape::BallEnd(_) => Kind::BallEnd,
+        CutterShape::BullNose(_) => Kind::BullNose,
+        CutterShape::VBit(_) => Kind::VBit,
+        CutterShape::Chamfer(_) => Kind::Chamfer,
+        CutterShape::Drill(_) => Kind::Drill,
+    }
+}
+
+/// A field of the card that holds `holds`.
+fn field(code: &str, caption: Key, holds: Holds) -> CardPart {
+    CardPart::Field(CardField { code: code.to_owned(), caption, holds })
+}
+
+/// A size of the body: zero while it is not known.
+fn body(size: Option<Length>) -> Holds {
+    Holds::Number(Numeric { value: size.map_or(0.0, |size| size.mm), spec: body_spec() })
+}
+
+/// A word of where it is bought.
+fn word(text: &str) -> Holds {
+    Holds::Text(Worded { text: text.to_owned(), empty: NameEmpty::Given })
+}
+
+impl CardRecord for ToolRecord {
+    const FIRST: FirstLibrary = FirstLibrary { id: "my-cutters", name: key!("cam-lib-my-cutters") };
+
+    fn parts(&self) -> Vec<CardPart> {
+        let kind = kind_of(&self.shape);
+        let sizes = Sizes::of(&self.shape);
+        let mut parts = vec![field("kind", key!("cam-lib-field-kind"), Offered::field(&KINDS, kind))];
+        parts.extend(Size::ALL.into_iter().filter(|size| size.of(kind)).map(|size| {
+            field(size.code(), size.caption(), Holds::Number(Numeric { value: sizes.read(size), spec: size.spec() }))
+        }));
+        parts.push(field("made-of", key!("cam-tool-card-made-of"), Offered::field(&MADE_OF, self.made_of)));
+        if kind == Kind::FlatEnd {
+            parts.push(field("chips", key!("cam-lib-field-chips"), Offered::field(&CHIPS, self.chips)));
+        }
+        let ToolBody { shank, length, stickout } = self.body;
+        let Bought { maker, article, link, note } = &self.bought;
+        parts.extend([
+            CardPart::Title(Phrase::new(key!("cam-lib-body"))),
+            field("shank", key!("cam-lib-field-shank"), body(shank)),
+            field("length", key!("cam-lib-field-length"), body(length)),
+            field("stickout", key!("cam-lib-field-stickout"), body(stickout)),
+            CardPart::Title(Phrase::new(key!("cam-lib-bought"))),
+            field("maker", key!("cam-lib-field-maker"), word(maker)),
+            field("article", key!("cam-lib-field-article"), word(article)),
+            field("link", key!("cam-lib-field-link"), word(link)),
+            field("note", key!("cam-lib-field-note"), word(note)),
+        ]);
+        parts
+    }
+
+    fn changed(&self, field: &str, given: &Given) -> Option<ToolRecord> {
+        let sizes = Sizes::of(&self.shape);
+        let kind = kind_of(&self.shape);
+        if let Some(size) = Size::ALL.into_iter().find(|size| size.code() == field) {
+            let shape = sizes.put(size, given.number()?)?.shape(kind);
+            return Some(ToolRecord { shape, ..self.clone() });
+        }
+        let known = || given.number().map(|value| (value > 0.0).then_some(Length::mm(value)));
+        let text = || given.text().map(str::to_owned);
+        let mut record = self.clone();
+        match field {
+            "kind" => record.shape = sizes.shape(Offered::given(&KINDS, given)?),
+            "made-of" => record.made_of = Offered::given(&MADE_OF, given)?,
+            "chips" => record.chips = Offered::given(&CHIPS, given)?,
+            "shank" => record.body.shank = known()?,
+            "length" => record.body.length = known()?,
+            "stickout" => record.body.stickout = known()?,
+            "maker" => record.bought.maker = text()?,
+            "article" => record.bought.article = text()?,
+            "link" => record.bought.link = text()?,
+            "note" => record.bought.note = text()?,
+            _ => return None,
+        }
+        Some(record)
+    }
+
+    fn name(&self) -> &RecordName {
+        &self.name
+    }
+
+    fn named(&self, name: RecordName) -> ToolRecord {
+        ToolRecord { name, ..self.clone() }
+    }
+
+    fn cells(&self) -> Vec<Phrase> {
+        let reads = |arg| Phrase::new(key!("choice-named")).with("name", arg);
+        let flutes = Phrase::new(key!("cam-lib-cell-flutes")).with("flutes", Arg::count(self.shape.flutes()));
+        vec![reads(Arg::length(self.shape.diameter().mm)), flutes]
+    }
+
+    fn also(&self) -> Option<Phrase> {
+        let Bought { maker, article, note, .. } = &self.bought;
+        let said: Vec<Arg> =
+            [maker, article, note].into_iter().filter(|one| !one.is_empty()).cloned().map(Arg::Text).collect();
+        (!said.is_empty()).then(|| Phrase::new(key!("choice-named")).with("name", Arg::List(said)))
+    }
+
+    fn taken_by(&self, tool: &str) -> Option<&'static str> {
+        job_of(tool).filter(|job| self.shape.serves(*job)).map(|_| GROUP)
+    }
+}

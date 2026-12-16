@@ -251,6 +251,18 @@ pub enum InputRefusal {
         /// The flute length asked.
         flute_length: Length,
     },
+    /// The shank, the length or the stickout of a tool is not above zero.
+    BodyNotPositive {
+        /// The size given.
+        size: Length,
+    },
+    /// A tool is shorter than its flutes.
+    ShorterThanFlutes {
+        /// Its whole length.
+        length: Length,
+        /// How long its flutes are.
+        flute_length: Length,
+    },
     /// A tool number of zero.
     ToolNumberZero,
     /// A tool number higher than a tool takes.

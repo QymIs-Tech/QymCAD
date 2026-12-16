@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A bench-top mill: the numbers are typical of the machines of its kind, not of one machine - check them against yours.
+Machine(
+    format: 1,
+    id: "typical-bench-mill",
+    name: Catalogue("cam-machine-typical-bench-mill"),
+    controller: "linuxcnc",
+    travels: Known(x_mm: 250.0, y_mm: 150.0, z_mm: 250.0),
+    table: AroundParts,
+    spindle: Range(min_rpm: 100.0, max_rpm: 10000.0),
+    rapid: Known(xy_mm_min: 3000.0, z_mm_min: 2500.0),
+    feed_most: Known(xy_mm_min: 3000.0, z_mm_min: 2500.0),
+    frame: Desktop,
+    tool_change: ByHand,
+    source: "",
+)

@@ -1,7 +1,7 @@
 //! An engraving of the Machining's section as a request names it: the curves picked of a sketch or on a copy
-//! ([`crate::taken`]), the depth below them, the cutter's diameter and the step in their fields. The one job owned here:
-//! a request read into the engraving it asks - the one reading of the operation of the section and of the preview of
-//! the tool.
+//! ([`crate::taken`]), the depth below them, the cutter's diameter and the step in their fields. The one job owned
+//! here: a request read into the engraving it asks - the one reading of the operation of the section and of the
+//! preview of the tool.
 
 use qymcad_cam::{EngraveRecord, HeightAt, HeightFrom, OperationKind};
 use qymcad_doc::Refusal;
@@ -32,6 +32,5 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
     let depth = number(DEPTH)?.unwrap_or(qymcad_cam::FIRST_DEPTH);
     record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) };
     record.step_down = number(STEP)?.map_or(Length::mm(depth), Length::mm);
-    record.rates = crate::op_rates::cut_rates(request, record.rates)?;
-    Ok(OperationAsked { setup, tool, kind: OperationKind::Engrave(record), part_at: None })
+    Ok(OperationAsked { setup, tool, kind: OperationKind::Engrave(record), part_at: None, rates_said: Vec::new() })
 }

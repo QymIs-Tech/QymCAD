@@ -25,7 +25,6 @@ use qymcad_value::Quantity;
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
-use crate::engraves::engrave_asked;
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
@@ -36,7 +35,7 @@ use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, operation_drafted, section_draft,
 };
 
 /// The code of the tool and of its command.
@@ -81,6 +80,8 @@ impl EngraveTool {
             let depth = -record.heights.bottom.offset.mm;
             derived.defaults = vec![FieldSet { field: self.step.clone(), input: ValueInput::Literal(depth) }];
         }
+        derived.defaults.extend(Rates::from(&op.kind).offered());
+        derived.says.extend(drafted.asked.rates_said);
         match path_in_world(&op, &drafted.held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
@@ -173,7 +174,7 @@ impl EngraveTool {
     /// THE ENGRAVING THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request
     /// waits for a pick; the refusal of a request that names no engraving.
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
-        drafted(self.drafted_request(state, read), read, &self.section, engrave_asked)
+        operation_drafted(self.drafted_request(state, read), read, &self.section, OperationSort::Engrave)
     }
 }
 

@@ -83,7 +83,10 @@ rest the path of every operation stands in the view beside the setups, drawn as 
 by a job of the session under the digest of the operation, its part and its setup (`path_seen`), never every frame; the operation
 the tool reopened is shown by its preview alone.
 The feed along the cut, the feed down into the material and the speed of the spindle stand in the box of every operation
-(`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back. The box
+(`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back. A rate is offered by the material of the setup, the cutter and the machine
+(`qymcad_cam::offered_rates`) until the person types it, and again when its field is cleared; what the offer had to give up is said beside it. The
+material is chosen on the bar of "Set up" from the libraries of the shelf (`shelved.rs`, the one list of records for the
+bars). The box
 stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`).
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
 `qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (by depth, drill, dwell,
@@ -138,7 +141,14 @@ as the library of the shelf holds it now (the operation of the section "tool-upd
 operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
 from, and takes its number, its place in the changer (the operation of the section "tool-number").
 
-The window "Machines and controllers" (`kit_window.rs`) lists the controllers and the machines of the shelf; a built-in
+The window "Libraries" (`library_window.rs`) has three tabs: the cutters, the materials, the machines and controllers.
+The first two are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: the libraries on the left,
+their records under a search in the middle, the card of the record shown on the right, its fields named by the kind of
+the record (`CardRecord`: `cutter_card.rs`, `material_card.rs`). A built-in record is read; a copy of it goes into a library of the
+person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
+operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
+cuts with it, as one step (the operation of the section "tool-replace").
+Its tab of the machines (`kit_window.rs`) lists the controllers and the machines of the shelf; a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
 refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.

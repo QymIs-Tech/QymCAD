@@ -32,9 +32,7 @@ use qymcad_value::Quantity;
 
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::cuts::{
-    CutIn, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, bottom_offered, operation_asked,
-};
+use crate::cuts::{CutIn, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, bottom_offered};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
@@ -45,7 +43,7 @@ use crate::path_view::path_in_world;
 use crate::section::{CamStep, told};
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, operation_drafted, section_draft,
 };
 
 /// The code of the tool of a contour and of its command.
@@ -224,6 +222,8 @@ impl CutTool {
                 item: HandleItem::Whole,
             }];
         }
+        derived.defaults.extend(Rates::from(&op.kind).offered());
+        derived.says.extend(asked.rates_said);
         match path_in_world(&op, &held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
@@ -345,9 +345,7 @@ impl CutTool {
     /// THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request waits
     /// for a pick; the refusal of a request that names no cut.
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
-        drafted(self.drafted_request(state, read), read, &self.section, |request, chain| {
-            operation_asked(request, chain, self.sort.operation())
-        })
+        operation_drafted(self.drafted_request(state, read), read, &self.section, self.sort.operation())
     }
 }
 

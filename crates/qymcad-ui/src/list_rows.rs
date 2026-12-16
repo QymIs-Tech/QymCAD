@@ -126,10 +126,11 @@ fn searched<'a>(ui: &mut Ui, of: &Searched<'a>, words: &Words, state: &mut Decla
 fn standing<'a>(list: &'a ListRow, words: &Words, state: &DeclaredState) -> Vec<&'a ListItem> {
     let typed = state.searches.get(&list.id).filter(|typed| !typed.trim().is_empty());
     let Some(typed) = typed else { return unfolded(list, state) };
-    let rows = list
-        .items
-        .iter()
-        .map(|item| FoundRow { depth: u16::from(item.extras.place.depth), name: FoundName::Phrase(&item.text) });
+    let rows = list.items.iter().map(|item| FoundRow {
+        depth: u16::from(item.extras.place.depth),
+        name: FoundName::Phrase(&item.text),
+        also: item.extras.note.as_ref(),
+    });
     let kept = kept_rows(rows, typed, words);
     list.items.iter().zip(kept).filter(|(_, kept)| *kept == Kept::Shown).map(|(item, _)| item).collect()
 }

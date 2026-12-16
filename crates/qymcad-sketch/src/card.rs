@@ -26,8 +26,8 @@ use qymcad_pick::{ShowConstraints, SketchKind, WantKind};
 use qymcad_scheme::Role;
 use qymcad_tool::{
     ActOutcome, BenchAsk, BenchView, ButtonDoes, ButtonRow, DeclaredPanel, DialogKey, IconRef, ItemButton, ItemDelete,
-    ItemExtras, ItemGlyph, ItemLit, ListItem, ListPicked, ListRow, Lit, NameRow, PanelCode, PanelSlot, PanelSpec,
-    RowCode, SwitchSet, TintedRow, ToggleRow, UiEvent, UiRow,
+    ItemExtras, ItemGlyph, ItemLit, ListItem, ListPicked, ListRow, Lit, NameEmpty, NameRow, PanelCode, PanelSlot,
+    PanelSpec, RowCode, SwitchSet, TintedRow, ToggleRow, UiEvent, UiRow,
 };
 
 use crate::badge::BadgeTone;
@@ -164,8 +164,12 @@ pub(crate) fn content(view: &BenchView<'_>, codes: &CardCodes, known: impl Fn(&S
 /// and the file it was read from with its size (`sk-source`).
 pub(crate) fn head(view: &BenchView<'_>, sketch: &SketchRec, name: &RowCode, lineage: &[UiRow]) -> Vec<UiRow> {
     let shown = display_name(&view.doc, AnyId::Sketch(sketch.id));
-    let mut rows =
-        vec![UiRow::Name(NameRow { id: name.clone(), caption: MessageKey::Builtin(key!("pp-name")), name: shown })];
+    let mut rows = vec![UiRow::Name(NameRow {
+        id: name.clone(),
+        caption: MessageKey::Builtin(key!("pp-name")),
+        name: shown,
+        empty: NameEmpty::Refused,
+    })];
     rows.extend(lineage.iter().cloned());
     rows.push(UiRow::Line);
     rows.push(UiRow::Note(Phrase::new(key!("sk-on")).with("what", plane_words(view, sketch))));

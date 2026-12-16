@@ -8,60 +8,72 @@ THE LIBRARIES OF CUTTERS AND OF MATERIALS A MACHINING READS: a library of cutter
 
 - `static BUILT_IN_TOOLS: Dir<'static>` - The built-in libraries of cutters, embedded at build time.
 - `static BUILT_IN_MATERIALS: Dir<'static>` - The built-in libraries of materials, embedded at build time.
-- `const FORMAT: u32` - The format of a library file this build reads: a newer one is refused in words.
-- `const MAX_LIBRARY_BYTES: u64` - The largest library file read, bytes: the 17 cutters of the built-in library are 4.2 KB, so a library of a thousand cutters some 245 KB; 4 MB leaves room for comments and long names.
+- `pub type ToolLibrary` - A library of cutters.
+- `pub type MaterialLibrary` - A library of materials.
 - `pub fn built_in_tool_libraries() -> Vec<BuiltIn>` - The built-in libraries of cutters as the resource engine takes them.
 - `pub fn built_in_material_libraries() -> Vec<BuiltIn>` - The built-in libraries of materials as the resource engine takes them.
 - `pub enum LibraryProblem` - Why a file is no library.
 - `impl Said for LibraryProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub struct ToolEntry` - A cutter of a library, by its key.
-- `pub struct MaterialEntry` - A material of a library, by its key.
+
+## `qymcad_tooling::library`
+
+A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a key of its own. The one job owned
+
+- `const FORMAT: u32` - The format of a library file this build reads and writes: a newer one is refused in words.
+- `const MAX_LIBRARY_BYTES: u64` - The largest library file read, bytes: the 36 cutters of the built-in library are 7 KB, so a library of a thousand cutters some 200 KB; 4 MB leaves room for comments and long names.
+- `pub trait Shelvable` - A record a library keeps: what a file of its kind is, and the law the record is held to.
+- `pub struct LibraryEntry` - A record of a library, by its key.
+- `impl<R: Shelvable> LibraryEntry<R>`
+  - `pub fn shown(&self) -> DisplayName` - The name of the record as shown.
+- `pub struct LibraryFile` - A library as its file holds it, not checked.
+- `pub struct Library` - A LIBRARY OF RECORDS OF ONE KIND: its id, its name, its records each with a key of its own, every record checked.
+- `impl<R: Shelvable> Library<R>`
+  - `pub fn new(id: ResourceId, name: RecordName) -> Library<R>` - An empty library of the id `id`, named `name`.
+  - `pub fn parse(bytes: &[u8]) -> Result<Library<R>, LibraryProblem>` - THE LIBRARY OF `bytes`, read and checked.
+  - `fn checked(self) -> Result<Library<R>, LibraryProblem>` - The library, its keys and then its records checked.
+  - `pub fn written(&self) -> Result<String, LibraryProblem>` - THE TEXT OF ITS FILE, which [`Library::parse`] reads back as it is; the comments of a file it was read from are not in it.
+  - `pub fn with(&self, entry: LibraryEntry<R>) -> Result<Library<R>, LibraryProblem>` - THE LIBRARY WITH `entry` IN IT: in the place of the record of its key, or after the last one.
+  - `pub fn without(&self, key: &str) -> Library<R>` - The library without the record of the key `key`.
+  - `pub fn named(&self, name: RecordName) -> Library<R>` - The library named `name`.
+  - `pub fn id(&self) -> &ResourceId` - Its id.
+  - `pub fn name(&self) -> &RecordName` - Its name.
+  - `pub fn records(&self) -> &[LibraryEntry<R>]` - Its records, in the order of the file.
+  - `pub fn record(&self, key: &str) -> Option<&LibraryEntry<R>>` - The record of the key `key`.
+- `impl<R: Shelvable> Resource for Library<R>`
+  - `const KIND: ResourceKind`
+  - `const LIMITS: Limits`
+  - `fn read(bytes: ResourceBytes) -> Result<Library<R>, Refusal>`
+  - `fn id(&self) -> ResourceId`
+- `struct ToolRow` - A cutter of a library as its file writes it.
 - `struct ToolFile` - A library of cutters as its file writes it.
+- `struct MaterialRow` - A material of a library as its file writes it.
 - `struct MaterialFile` - A library of materials as its file writes it.
-- `pub struct ToolLibrary` - A LIBRARY OF CUTTERS: its id, its name, its cutters each with a key of its own, every cutter checked.
-- `impl ToolLibrary`
-  - `pub fn parse(bytes: &[u8]) -> Result<ToolLibrary, LibraryProblem>` - THE LIBRARY OF `bytes`, read and checked.
-  - `pub fn id(&self) -> &ResourceId` - Its id.
-  - `pub fn name(&self) -> &RecordName` - Its name.
-  - `pub fn tools(&self) -> &[ToolEntry]` - Its cutters, in the order of the file.
-- `pub struct MaterialLibrary` - A LIBRARY OF MATERIALS: its id, its name, its materials each with a key of its own, every material checked.
-- `impl MaterialLibrary`
-  - `pub fn parse(bytes: &[u8]) -> Result<MaterialLibrary, LibraryProblem>` - THE LIBRARY OF `bytes`, read and checked.
-  - `pub fn id(&self) -> &ResourceId` - Its id.
-  - `pub fn name(&self) -> &RecordName` - Its name.
-  - `pub fn materials(&self) -> &[MaterialEntry]` - Its materials, in the order of the file.
-- `fn ron_of<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, LibraryProblem>` - The file of `bytes` read as RON, within the size of a library.
-- `fn checked_head(format: u32, id: &str) -> Result<ResourceId, LibraryProblem>` - The format and the id of a library, checked: a format this build reads, an id that is one.
-- `fn keys_checked<'a>(keys: impl Iterator<Item = &'a str>) -> Result<(), LibraryProblem>` - The keys of the records of a library, checked: each a code, each once.
-- `fn refused(problem: &LibraryProblem) -> Refusal` - The refusal of the resource engine of a problem of a library.
-- `fn file_bytes(bytes: &ResourceBytes) -> Result<&[u8], LibraryProblem>` - The bytes of a library file, refused as a folder.
-- `impl Resource for ToolLibrary`
+- `impl Shelvable for ToolRecord`
   - `const KIND: ResourceKind`
-  - `const LIMITS: Limits`
-  - `fn read(bytes: ResourceBytes) -> Result<ToolLibrary, Refusal>`
-  - `fn id(&self) -> ResourceId`
-- `impl Resource for MaterialLibrary`
+  - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
+  - `fn shown(&self, _key: &str) -> DisplayName`
+  - `fn read(text: &str) -> Result<LibraryFile<ToolRecord>, LibraryProblem>`
+  - `fn write(file: LibraryFile<ToolRecord>) -> Result<String, LibraryProblem>`
+- `impl Shelvable for MaterialRecord`
   - `const KIND: ResourceKind`
-  - `const LIMITS: Limits`
-  - `fn read(bytes: ResourceBytes) -> Result<MaterialLibrary, Refusal>`
-  - `fn id(&self) -> ResourceId`
+  - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
+  - `fn shown(&self, key: &str) -> DisplayName`
+  - `fn read(text: &str) -> Result<LibraryFile<MaterialRecord>, LibraryProblem>`
+  - `fn write(file: LibraryFile<MaterialRecord>) -> Result<String, LibraryProblem>`
+- `fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem>` - The file `text` read as RON.
+- `fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - The text of `file` in RON, every record on lines of its own.
 
 ## `qymcad_tooling::names`
 
 THE NAMES OF THE RECORDS OF A LIBRARY as a person reads them: a name typed as typed, a built-in name by its key of
 
-- `const KNOWN_NAMES: [Key; 14]` - The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is not here is shown as written.
+- `const KNOWN_NAMES: [Key; 27]` - The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is not here is shown as written.
 - `fn shown(name: &RecordName, described: impl FnOnce() -> DisplayName) -> DisplayName` - The name of `name`, or of `described` for a record with none ([`RecordName::shown`] over the built-in names).
-- `pub fn described(shape: &CutterShape) -> Phrase` - A CUTTER DESCRIBED: its kind, its diameter and its flutes ("Flat end mill 6 mm, 2 flutes").
+- `pub fn described(tool: &ToolRecord) -> Phrase` - A CUTTER DESCRIBED: its kind - of a flat end mill by the way its chips go too - its diameter and its flutes ("Flat end mill 6 mm, 2 flutes", "Compression end mill 6 mm, 2 flutes").
 - `pub fn made_of(material: CutterMaterial) -> Phrase` - WHAT A CUTTER IS MADE OF, in words ("Solid carbide").
 - `pub fn shown_tool(tool: &ToolRecord) -> DisplayName` - THE NAME OF A CUTTER AS SHOWN: its own, else described by its kind and sizes ([`described`]) - the one name of a cutter, for a library, the table of a section and a program alike.
-- `impl ToolEntry`
-  - `pub fn shown(&self) -> DisplayName` - The name of the cutter as shown ([`shown_tool`]).
-- `impl MaterialEntry`
-  - `pub fn shown(&self) -> DisplayName` - The name of the material as shown: its own, else its key.
-- `impl ToolLibrary`
-  - `pub fn shown(&self) -> DisplayName` - The name of the library as shown: its own, else its id.
-- `impl MaterialLibrary`
+- `pub fn shown_material(material: &MaterialRecord, key: &str) -> DisplayName` - THE NAME OF A MATERIAL AS SHOWN: its own, else its key `key` - for a library and a copy a setup keeps alike.
+- `impl<R: Shelvable> Library<R>`
   - `pub fn shown(&self) -> DisplayName` - The name of the library as shown: its own, else its id.

@@ -15,7 +15,9 @@ dialect and in its own language) are the same files baked in. The work offsets p
 (`G54.1 P1`, `G59 P7` - the number of the first one given) or coded each by a word of its own (`G505`). A `Machine` is
 the profile of a machine tool, a resource too: the controller it is driven by, how far its axes travel, its table,
 the range of its spindle, its rapids, its fastest feeds and how a tool is changed, each "not known" said as such;
-the built-in ones are the `generic-*` profiles, of which nothing is known. `emit`
+the built-in
+ones are the `generic-*` profiles, of which nothing is known, and machines of makers, each number with the page it was
+read from. `emit`
 writes the program of one operation (the steps of `qymcad-toolpath`) for one controller as the text of one file, or refuses it
 whole. A comment reads at the machine: a Cyrillic letter is written in Latin letters where the controller reads ASCII
 alone, and a comment on a line of its own longer than the line takes is broken between words. The written form of a number in a word (`NumberFormat`) is the crate's.
@@ -28,8 +30,8 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   it left as it stands, the comments with it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
-  `Machine::spindle`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
-  `PlateSize`, `SpindleRange`, `RpmRange`, `AxisRates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
+  `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
+  `PlateSize`, `SpindleRange`, `SpindleRange::ends`, `RpmRange`, `AxisRates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
 - `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its
   machine before it is written: the path along each axis, the speeds of the spindle, the feeds, the tool numbers

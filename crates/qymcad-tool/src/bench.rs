@@ -404,8 +404,8 @@ pub struct BenchLaid {
     pub carried: Vec<qymcad_scene::Carried>,
 }
 
-/// WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, as a
-/// plate on the far side of parts turned over lies under them only in a view turned over with them.
+/// WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value,
+/// as a plate on the far side of parts turned over lies under them only in a view turned over with them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stand {
     /// The frame the view is seated in, in the world: its Z stands up on the screen and its floor is the floor of the
@@ -596,6 +596,9 @@ pub enum ToolRequest {
     PutDown,
     /// Press this one-shot button of the tool in hand, as its button on the bar does ([`crate::ToolEvent::Pressed`]).
     Press(PressKey),
+    /// Choose this choice of a group of the bar of the tool in hand, as a click on it does
+    /// ([`crate::ToolEvent::Chose`]): a window that lists what the group offers.
+    Choose(crate::ModeIs),
 }
 
 /// The section of the document a workbench keeps.

@@ -18,6 +18,7 @@ use qymcad_tool::{GroupPlace, SwitchLook};
 use qymcad_words::Words;
 
 use super::{EndsLook, PressTips, ToolIcons, draw_ends};
+use crate::found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 use crate::icon::{ButtonIcon, ButtonState, ButtonTip, IconButton, Shape, icon_button, icon_widget, worded_button};
 use crate::list_rows::glyph_of;
 use crate::look::role_colour;
@@ -518,6 +519,51 @@ fn press_face(ui: &mut Ui, press: &PressDrawn<'_>, words: &Words) -> egui::Respo
     }
 }
 
+/// How many choices a drop-down list shows with no search over it: what is read at a glance.
+const SEARCHED_PAST: usize = 12;
+
+/// A drop-down list of choices as its search names it.
+struct ChoicesSearch {
+    id: egui::Id,
+    count: usize,
+}
+
+/// The field of the search over a long drop-down list ([`SEARCHED_PAST`]), taking the keyboard as the list opens, and
+/// what is typed into it; nothing for a short one. What was typed goes with the list as it closes.
+fn choices_searched(ui: &mut Ui, of: &ChoicesSearch, words: &Words) -> String {
+    if of.count <= SEARCHED_PAST {
+        return String::new();
+    }
+    let kept = of.id.with("search");
+    let frame = ui.ctx().cumulative_pass_nr();
+    let last: Option<SearchTyped> = ui.data(|data| data.get_temp(kept));
+    // a list not drawn in the pass before was closed since
+    let open = last.filter(|last| last.pass.saturating_add(2) >= frame);
+    let field = kept.with("field");
+    if open.is_none() {
+        ui.memory_mut(|memory| memory.request_focus(field));
+    }
+    let mut typed = open.map(|open| open.typed).unwrap_or_default();
+    let width = FieldWidth::Points(SEARCH_WIDTH);
+    SearchField { id: field, hint: key!("opt-choices-search"), words, width }.draw(ui, &mut typed);
+    // the pass that only measures the list lays its widgets disabled, and a disabled field lets the keyboard go: the
+    // list is open from the pass after it
+    if !ui.is_sizing_pass() {
+        ui.data_mut(|data| data.insert_temp(kept, SearchTyped { pass: frame, typed: typed.clone() }));
+    }
+    typed
+}
+
+/// What is typed into the search of a drop-down list, and the pass it was drawn in last.
+#[derive(Clone)]
+struct SearchTyped {
+    pass: u64,
+    typed: String,
+}
+
+/// The width of the field of the search of a drop-down list, in points: some thirty letters.
+const SEARCH_WIDTH: f32 = 220.0;
+
 /// A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row
 /// of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden. The choice in force chosen
 /// again is told too: a drawing begun in it starts anew.
@@ -549,16 +595,26 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         // result of an extrusion, three choices under the same key, had been opened.
         let tall = ui.ctx().content_rect().height();
         let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
-        let _list =
-            ComboBox::from_id_salt(id.with(choices.len())).selected_text(shown).height(tall).show_ui(ui, |ui| {
-                for choice in &choices {
-                    let shown = view.derived.choice_words(&group.key, choice);
+        let list = ComboBox::from_id_salt(id.with(choices.len())).selected_text(shown).height(tall);
+        // a click into the field of the search leaves the list open; a choice closes it
+        let _list = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+            let shown: Vec<_> = choices.iter().map(|choice| view.derived.choice_words(&group.key, choice)).collect();
+            let typed = choices_searched(ui, &ChoicesSearch { id, count: choices.len() }, words);
+            let names =
+                shown.iter().map(|shown| FoundRow { depth: 0, name: FoundName::Phrase(&shown.word), also: None });
+            let kept = kept_rows(names, &typed, words);
+            let standing = choices.iter().zip(&shown).zip(kept).filter(|(_, kept)| *kept == Kept::Shown);
+            // the rows scroll under the search, which stays
+            egui::ScrollArea::vertical().id_salt(id.with("rows")).show(ui, |ui| {
+                for ((choice, shown), _) in standing {
                     let button = Button::selectable(choice.key == *current, words.say(&shown.word));
                     if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
                         chose(&choice.key);
+                        ui.close();
                     }
                 }
             });
+        });
     } else {
         for choice in &choices {
             let shown = view.derived.choice_words(&group.key, choice);

@@ -156,9 +156,13 @@ impl BlockGrid {
         let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
         for row in rows.from..rows.past {
             let y = self.middle_of(CellAt { column: 0, row }).y;
+            // the two sides of a narrow ring may reach into one cell: it is tried once
+            let mut free = 0;
             for reach in swept.reaches_at(y) {
                 let reach = Reach { from: reach.from - self.corner.x, to: reach.to - self.corner.x };
                 let columns = self.run(reach, self.columns);
+                let columns = CellRun { from: columns.from.max(free), past: columns.past };
+                free = free.max(columns.past);
                 let tried = columns.past.saturating_sub(columns.from);
                 work::did(work::WorkKind::CellSwept, tried);
                 count = count.saturating_add(count32(tried));

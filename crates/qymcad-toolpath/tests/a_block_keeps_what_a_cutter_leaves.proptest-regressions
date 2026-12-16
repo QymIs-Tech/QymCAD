@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c7d4d8b9dc1330f4aae41331770b4448c728273ec5f116e212767ee6e25b44b8 # shrinks to first = Sweep3 { course: Straight { from: Point3 { x: 0.0, y: 0.0, z: 0.0 }, to: Point3 { x: 0.0, y: 0.0, z: 0.0 } }, cutter: CutterSwept { radius: Length { mm: 0.5 }, bottom: Flat }, upto: 0.2 }, one = Sweep3 { course: Round(Helix { from: Point3 { x: -5.061908995201824, y: 0.0, z: 0.0 }, to: Point3 { x: -7.9103747496075405, y: 16.982912857515934, z: -4.465379828835223 }, round: Arc2 { centre: Point2 { x: -6.486141872404682, y: 8.491456428757967 }, radius: 8.610068035155155, start: Angle { radians: -1.404617713253044 }, sweep: Part(Angle { radians: 3.141592653589793 }) } }), cutter: CutterSwept { radius: Length { mm: 5.279432670278178 }, bottom: Flat }, upto: 0.2 }

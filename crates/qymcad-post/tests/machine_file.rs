@@ -32,7 +32,7 @@ fn router_with(row: &Row) -> String {
 fn every_built_in_machine_reads_and_names_a_built_in_controller() {
     let controllers: Vec<BuiltIn> = built_in_controllers();
     let machines = built_in_machines();
-    assert_eq!(machines.len(), 2, "the router and the mill of any size are built in");
+    assert_eq!(machines.len(), 17, "two of any size, five typical, ten of makers");
     for file in machines {
         let machine = Machine::read(file.bytes).expect("a built-in profile reads");
         assert_eq!(machine.id().as_str(), file.name.as_str(), "known by its file name");
@@ -41,10 +41,22 @@ fn every_built_in_machine_reads_and_names_a_built_in_controller() {
             controllers.iter().any(|built_in| built_in.name.as_str() == named),
             "{named} is no built-in controller"
         );
-        assert_eq!(machine.travels(), Travels::Unknown, "nothing of a machine of any size is known");
-        assert_eq!(machine.table(), Table::AroundParts);
-        assert_eq!(machine.spindle(), SpindleRange::Unknown);
-        assert_eq!(machine.tool_change(), ToolChange::ByHand);
+        if machine.id().as_str().starts_with("generic-") {
+            assert_eq!(machine.travels(), Travels::Unknown, "nothing of a machine of any size is known");
+            assert_eq!(machine.table(), Table::AroundParts);
+            assert_eq!(machine.spindle(), &SpindleRange::Unknown);
+            assert_eq!(machine.tool_change(), ToolChange::ByHand);
+        } else {
+            assert_ne!(machine.travels(), Travels::Unknown, "{} says no travels", file.name.as_str());
+            assert_ne!(machine.spindle(), &SpindleRange::Unknown, "{} says no speeds", file.name.as_str());
+            let typical = machine.id().as_str().starts_with("typical-");
+            assert_eq!(
+                machine.source().is_empty(),
+                typical,
+                "{}: its maker's page is named, or it is typical",
+                file.name.as_str()
+            );
+        }
     }
 }
 
@@ -244,7 +256,7 @@ fn read_or_refused(known: &Known) -> Result<(), TestCaseError> {
             (None, Ok(machine)) => {
                 let Travels::Known(travels) = machine.travels() else { return Err(TestCaseError::fail("travels")) };
                 let Table::Plate(table) = machine.table() else { return Err(TestCaseError::fail("table")) };
-                let SpindleRange::Range(range) = machine.spindle() else { return Err(TestCaseError::fail("spindle")) };
+                let SpindleRange::Range(range) = *machine.spindle() else { return Err(TestCaseError::fail("spindle")) };
                 let (AxisRates::Known(rapid), AxisRates::Known(feed)) = (machine.rapid(), machine.feed_most()) else {
                     return Err(TestCaseError::fail("rates"));
                 };

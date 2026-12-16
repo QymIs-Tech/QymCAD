@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
 use qymcad_math::{Bits128, Placement, Span3};
+use qymcad_toolpath::MachineLimits;
 
+use crate::rates::RatesStood;
 use crate::section::Thicknesses;
 use crate::{
     CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, OperationId, PartCopyId, PartExtent, PartSource, Seen,
@@ -107,6 +109,29 @@ pub struct Applied {
     pub change: SectionChange,
     /// The record made or changed, so a tool selects it.
     pub made: Made,
+}
+
+impl Applied {
+    /// THE OPERATION APPLIED WITH THE RATES THAT FOLLOW FROM IT: the rates the program offers worked out again for
+    /// every operation of `before` whose material, machine or cutter it changed ([`crate::offered_rates`]), in the same
+    /// step; `limits` gives what the machine of a setup holds the rates by.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::Unwritable`].
+    pub fn rated(
+        mut self,
+        before: &CamSection,
+        limits: &dyn Fn(SetupId) -> MachineLimits,
+    ) -> Result<Applied, CamRefusal> {
+        match crate::rates::rates_again(before, &mut self.section, limits) {
+            RatesStood::AsTheyWere => Ok(self),
+            RatesStood::Again => {
+                self.change.main = Arc::from(write_section(&self.section)?);
+                Ok(self)
+            }
+        }
+    }
 }
 
 /// The records an operation made or changed.

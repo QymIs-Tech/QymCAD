@@ -2,15 +2,15 @@
 
 A controller describes how your machine reads G-code: its words, the format of its numbers, the beginning and the end of
 a program. A machine is the travel of its axes, its table, the speeds of its spindle and the controller that drives it.
-Both are text files. In the window **Machines and controllers** you read them, make your own copy and edit it, and see
-at once what the program becomes.
+Both are text files. In the window **Libraries**, on the tab **Machines and controllers**, you read them, make your
+own copy and edit it, and see at once what the program becomes.
 
 ## How to make your own controller
 
-![The window "Machines and controllers": the lists on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
+![The tab "Machines and controllers" of the window "Libraries": the lists on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
 
 1. Add at least one operation to the **Work plan**: it shows what every edit changes.
-2. Press **Edit machines and controllers** on the bar of the Machining.
+2. Press **Open libraries** on the bar of the Machining and choose the tab **Machines and controllers**.
 3. Choose on the left the controller most like yours.
 4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not change.
 5. Edit the text. The program of the operation with that text stands on the right at once. Choose another operation on

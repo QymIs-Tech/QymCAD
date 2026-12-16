@@ -5,8 +5,8 @@
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
-    CutterMaterial, CutterShape, DrillSize, FlatEndMill, FlatEndMillSize, InputRefusal, RecordName, ToolNumber,
-    ToolRecord, TwistDrill, TwistDrillSize,
+    CutterMaterial, CutterShape, DrillSize, FlatEndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord,
+    TwistDrill, TwistDrillSize,
 };
 use serde::{Deserialize, Serialize};
 
@@ -38,15 +38,15 @@ pub enum ToolOrigin {
         version: u32,
     },
     /// Copied from a library: the library and the key of the cutter in it.
-    Library(LibraryCutter),
+    Library(LibraryRecord),
 }
 
-/// A cutter of a library: the library and the key of the cutter in it.
+/// A record of a library of the shelf, a cutter or a material: the library and the key of the record in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LibraryCutter {
+pub struct LibraryRecord {
     /// The library.
     pub library: ResourceId,
-    /// The key of the cutter in it.
+    /// The key of the record in it.
     pub key: String,
 }
 
@@ -157,18 +157,14 @@ impl CamTool {
     /// THE COPY OF A CUTTER OF A LIBRARY put in the table: numbered `number`, the record as the library holds it, and
     /// where it came from - the library and the key of the cutter in it - for its update from the library.
     #[must_use]
-    pub fn from_library(number: u32, record: ToolRecord, from: LibraryCutter) -> CamTool {
+    pub fn from_library(number: u32, record: ToolRecord, from: LibraryRecord) -> CamTool {
         CamTool { number, record, origin: ToolOrigin::Library(from) }
     }
 
     /// A flat end mill of solid carbide, numbered `number`, of `size`, named by its kind and sizes.
     #[must_use]
     pub fn end_mill(number: u32, size: FlatEndMillSize, origin: ToolOrigin) -> CamTool {
-        let record = ToolRecord {
-            name: RecordName::Described,
-            shape: CutterShape::FlatEnd(size),
-            made_of: CutterMaterial::Carbide,
-        };
+        let record = ToolRecord::of(CutterShape::FlatEnd(size), CutterMaterial::Carbide);
         CamTool { number, record, origin }
     }
 
@@ -176,7 +172,7 @@ impl CamTool {
     #[must_use]
     pub fn drill(number: u32, size: TwistDrillSize, origin: ToolOrigin) -> CamTool {
         let shape = CutterShape::Drill(DrillSize { size, flutes: DRILL_FLUTES });
-        let record = ToolRecord { name: RecordName::Described, shape, made_of: CutterMaterial::Hss };
+        let record = ToolRecord::of(shape, CutterMaterial::Hss);
         CamTool { number, record, origin }
     }
 
@@ -214,7 +210,8 @@ impl CamTool {
             | CutterShape::VBit(_)
             | CutterShape::Chamfer(_)) => other,
         };
-        CamTool { record: ToolRecord { shape, ..self.record.clone() }, origin: ToolOrigin::Typed, ..self.clone() }
+        let record = ToolRecord { chips: self.record.chips, ..ToolRecord::of(shape, self.record.made_of) };
+        CamTool { record, origin: ToolOrigin::Typed, ..self.clone() }
     }
 
     /// The cutting diameter.

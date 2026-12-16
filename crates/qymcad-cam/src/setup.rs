@@ -10,7 +10,7 @@ use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::name_refused;
-use crate::{CamRefusal, CamSection, PartCopyId, PartExtent, SetupId};
+use crate::{CamRefusal, CamSection, PartCopyId, PartExtent, SetupId, StockMaterial};
 
 /// How far the stock reaches past the parts: one margin on the four sides, one over the top. The bottom stands where
 /// the lowest part stands: the parts rest on the table and the stock with them.
@@ -153,6 +153,8 @@ pub struct Setup {
     pub kit: SetupKit,
     /// The side of the parts the spindle comes from: their top, or their bottom - the parts turned over.
     pub side: SetupSide,
+    /// What its stock is made of: the feeds and the speeds of its operations are offered by it. `None`: not chosen.
+    pub material: Option<StockMaterial>,
 }
 
 /// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, or their bottom - the parts turned over
@@ -247,6 +249,8 @@ struct SetupStored {
     controller: Option<ResourceId>,
     #[serde(default)]
     side: SetupSide,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    material: Option<StockMaterial>,
 }
 
 impl From<Setup> for SetupStored {
@@ -260,6 +264,7 @@ impl From<Setup> for SetupStored {
             kit: Some(setup.kit),
             controller: None,
             side: setup.side,
+            material: setup.material,
         }
     }
 }
@@ -282,6 +287,7 @@ impl TryFrom<SetupStored> for Setup {
             offset: stored.offset,
             kit,
             side: stored.side,
+            material: stored.material,
         })
     }
 }
@@ -298,6 +304,7 @@ impl Setup {
             offset: WorkOffset::FIRST,
             kit: SetupKit::Unbound { controller: Setup::first_controller() },
             side: SetupSide::Top,
+            material: None,
         }
     }
 

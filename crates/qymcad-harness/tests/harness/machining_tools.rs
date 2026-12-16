@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use qymcad_cam::{CamSection, CamTool, LibraryCutter, ToolOrigin};
+use qymcad_cam::{CamSection, CamTool, LibraryRecord, ToolOrigin};
 use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn, number_tool};
 use qymcad_home::{Folder, Home, ResourceKind};
 use qymcad_phrase::key;
@@ -14,13 +14,21 @@ use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::machining::cam_section;
 
-/// "Cut contour" run on the top of the copy of the block, the tool `choice` chosen on its bar, Enter.
+/// The choice of the tool in hand of the cutter whose words hold `words`, or of the key `words` is.
+fn tool_named(driver: &Driver, words: &str) -> ModeIs {
+    let group = ModeKey::of(code!("tool"));
+    let keyed = qymcad_value::Code::new(words).ok();
+    let keyed = keyed.map(|key| ModeIs { group: group.clone(), choice: ChoiceKey::of(key) });
+    keyed.or_else(|| driver.mode_named(&group, words)).unwrap_or_else(|| panic!("no cutter {words} in the list"))
+}
+
+/// "Cut contour" run on the top of the copy of the block, the tool `choice` chosen on its bar - by its key, or by the
+/// words of its name - Enter.
 fn contour_with(driver: &mut Driver, choice: &str) {
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
         .expect("Cut contour on the top");
-    let chosen = qymcad_value::Code::new(choice).expect("a key of a choice");
-    let mode = ModeIs { group: ModeKey::of(code!("tool")), choice: ChoiceKey::of(chosen) };
+    let mode = tool_named(driver, choice);
     driver.set_mode(&mode).unwrap_or_else(|why| panic!("the tool {choice} chosen on the bar: {why:?}"));
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -41,8 +49,7 @@ fn a_cutter_of_a_library_chosen_on_the_bar_is_copied_into_the_table_and_a_tool_o
         .expect("a contour with the fresh end mill");
     let first = cam_section(&driver);
     let t1 = first.tools().next().map(|entry| entry.id).expect("the fresh end mill in the table");
-    // the fifth cutter of "Router, starting set": the end mill of 6 mm with three flutes
-    contour_with(&mut driver, "lib-0-4");
+    contour_with(&mut driver, "Flat end mill 6 mm, 3 flutes");
     let second = cam_section(&driver);
     contour_with(&mut driver, &format!("tool-{}", t1.raw()));
     let third = cam_section(&driver);
@@ -50,7 +57,7 @@ fn a_cutter_of_a_library_chosen_on_the_bar_is_copied_into_the_table_and_a_tool_o
     assert_eq!(numbers(&second), vec![1, 2], "the cutter of the library is not T2");
     let copied = second.operations().nth(1).and_then(|entry| second.tool(entry.op.tool)).expect("the copy");
     let from =
-        LibraryCutter { library: qymcad_home::ResourceId::declared("router-start"), key: "flat-6-3f".to_owned() };
+        LibraryRecord { library: qymcad_home::ResourceId::declared("router-start"), key: "flat-6-3f".to_owned() };
     assert_eq!(copied.origin, ToolOrigin::Library(from), "where the copy came from is lost");
     assert_eq!(copied.record.shape.flutes(), 3, "not the cutter of three flutes");
     assert_eq!(numbers(&third), vec![1, 2, 1], "the third contour does not cut with T1");
@@ -64,8 +71,7 @@ fn an_operation_reopened_from_its_row_stands_on_its_own_tool_and_a_drill_of_a_li
     let rim = Aim::Edge(qymcad_math::Point3 { x: 30.0, y: 15.0, z: qymcad_tool::kit::BLOCK.height });
     qymcad_harness::run_on(&mut driver, RunOn { aim: &rim, command: code!("drill"), ends: RunEnds::InHand })
         .expect("Drill holes on the rim");
-    // the last cutter of "Router, starting set": the drill of 8 mm
-    let drill = ModeIs { group: ModeKey::of(code!("tool")), choice: ChoiceKey::of(code!("lib-0-16")) };
+    let drill = tool_named(&driver, "Drill 8 mm");
     driver.set_mode(&drill).expect("the drill of the library chosen on the bar");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -179,7 +185,7 @@ fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_update
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
         .expect("a contour with the fresh end mill");
     // the person's library stands on the shelf after the built-in one
-    contour_with(&mut driver, "lib-1-0");
+    contour_with(&mut driver, "(My cutters)");
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     crate::row_deleted(&mut driver, &contour);
     let before = cam_section(&driver);
@@ -220,7 +226,7 @@ fn the_number_typed_on_the_card_of_a_tool_is_its_own_and_one_held_by_another_is_
     let mut driver = crate::start("machining-tool-number");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
-    contour_with(&mut driver, "lib-0-4");
+    contour_with(&mut driver, "Flat end mill 6 mm, 3 flutes");
     let before = cam_section(&driver);
     assert_eq!(numbers(&before), vec![1, 2], "GUARD: two contours by two tools");
     let steps = driver.undo_steps().expect("the steps");
@@ -248,7 +254,7 @@ fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_an
     let mut driver = crate::start("machining-tool-twice");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
-    contour_with(&mut driver, "lib-0-4");
+    contour_with(&mut driver, "Flat end mill 6 mm, 3 flutes");
     let file = driver.home().file("twice.qcad");
     driver.save_as(&file).expect("saved");
     let limits = qymcad_io::ReadLimits::STANDARD;

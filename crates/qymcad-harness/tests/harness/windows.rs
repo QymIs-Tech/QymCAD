@@ -5,6 +5,12 @@
 use qymcad_harness::{Button, DragPath, Driver, Fixture};
 use qymcad_phrase::key;
 
+/// The window of the libraries of the Machining closed by its cross.
+pub(crate) fn close_libraries(driver: &mut Driver) {
+    let title = driver.say(key!("cam-kits-title"));
+    close_window(driver, &title);
+}
+
 /// The window titled `title` closed by the cross of its title: the button standing rightmost on its top line.
 pub(crate) fn close_window(driver: &mut Driver, title: &str) {
     let shown = driver.window(title).unwrap_or_else(|| panic!("the window {title:?} is open"));
@@ -212,9 +218,9 @@ struct NumberShown {
     shows: String,
 }
 
-/// EVERY NUMBER OF THE SETTINGS READS AS THE RELEASED PROGRAM'S, on a fresh home: a dragged value with its unit after it
-/// (seconds, millimetres, degrees), a word where the number means a word (zero cores: all but one), on the page the
-/// map of the settings puts it on; and the layout of the mouse says what it does on a line under its list.
+/// EVERY NUMBER OF THE SETTINGS READS AS THE RELEASED PROGRAM'S, on a fresh home: a dragged value with its unit after
+/// it (seconds, millimetres, degrees), a word where the number means a word (zero cores: all but one), on the page
+/// the map of the settings puts it on; and the layout of the mouse says what it does on a line under its list.
 #[test]
 fn every_number_of_the_settings_reads_as_the_released_one() {
     // the settings as they come: the cores of the kernel at their factory word
@@ -291,7 +297,7 @@ struct OnLine {
 }
 
 /// THE SIZE OF THE LABELS OF DIMENSIONS IS STEPPED AS THE RELEASED WINDOW STEPS IT: on the Sketch's page a minus, the
-/// number, a plus after its name; the plus raises it by one. Red before: the row was a dragged number, no button on its line.
+/// number, a plus after its name; the plus raises it by one.
 #[test]
 fn the_size_of_the_labels_of_dimensions_is_a_minus_the_number_and_a_plus() {
     let mut driver = crate::start("settings-dim-font");

@@ -1,0 +1,460 @@
+//! THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library and which record are shown, and the
+//! libraries changed and not written yet. The one job owned here: a change of a record or of a library made on the
+//! desk, what of it is written into the person's folder, and the rows the three parts of the window show.
+
+use std::collections::BTreeMap;
+
+use qymcad_cam::LibraryRecord;
+use qymcad_home::ResourceId;
+use qymcad_notice::Notice;
+use qymcad_phrase::{Arg, DisplayName, Phrase, key};
+use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::{
+    BenchAsk, BenchView, Column, ColumnsRow, ItemCell, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty, NameRow,
+    RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef, ToolRequest, UiEvent, UiRow, copied_id, copied_name,
+};
+use qymcad_tooling::{Library, LibraryEntry};
+use qymcad_toolpath::RecordName;
+
+use crate::card_fields::{CardLook, CardRecord, FieldGiven, card_rows};
+use crate::kit_text::KitTextSaid;
+use crate::shelved::{record_number, shelved_key};
+use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
+
+/// The shares of the width: the libraries, the records, the card.
+const SHARES: [std::num::NonZeroU8; 3] = [Column::share(3), Column::share(5), Column::share(6)];
+
+/// The beginning of the code of an item of a list of the window: its place, or the number of its record, follows.
+const ITEM: &str = "lib-";
+
+/// The rows of a kind of records, as their events name them.
+#[derive(Clone, Debug)]
+pub(crate) struct DeskCodes {
+    columns: RowCode,
+    libraries: RowCode,
+    records: RowCode,
+    library_name: RowCode,
+    begin: RowCode,
+    delete_library: RowCode,
+    save: RowCode,
+    revert: RowCode,
+    copy: RowCode,
+    delete: RowCode,
+    take: RowCode,
+}
+
+impl DeskCodes {
+    /// The rows of the kind `kind`.
+    ///
+    /// # Errors
+    ///
+    /// A code of them is no code.
+    pub(crate) fn new(kind: &str) -> Result<DeskCodes, KitFault> {
+        let code = |row: &str| RowCode::new(&format!("{kind}-{row}"));
+        Ok(DeskCodes {
+            columns: code("columns")?,
+            libraries: code("libraries")?,
+            records: code("records")?,
+            library_name: code("library-name")?,
+            begin: code("begin")?,
+            delete_library: code("delete-library")?,
+            save: code("save")?,
+            revert: code("revert")?,
+            copy: code("copy")?,
+            delete: code("delete")?,
+            take: code("take")?,
+        })
+    }
+}
+
+/// What the person has on the desk of one kind of records.
+#[derive(Debug)]
+pub(crate) struct RecordDesk<R> {
+    codes: DeskCodes,
+    /// The library whose records are listed; those of every library before one is chosen.
+    library: Option<ResourceId>,
+    /// The record whose card is shown; the first listed before one is chosen.
+    chosen: Option<LibraryRecord>,
+    /// The person's libraries changed and not written yet.
+    drafts: BTreeMap<ResourceId, Library<R>>,
+    /// The library asked to be deleted: what was changed in it goes with it, once the shelf holds it no more.
+    deleting: Option<ResourceId>,
+}
+
+/// A library as the window shows it: what was changed in it over what its file holds.
+struct Held<R> {
+    library: Library<R>,
+    /// It as its file holds it.
+    saved: Library<R>,
+    from: ShelfFrom,
+    changed: Changed,
+}
+
+/// Whether a library holds what its file does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Changed {
+    /// It does.
+    No,
+    /// It was changed and is not written.
+    NotWritten,
+}
+
+/// A record shown: its library and itself.
+pub(crate) struct ShownRecord<R> {
+    /// Which it is.
+    pub(crate) from: LibraryRecord,
+    /// The record.
+    pub(crate) entry: LibraryEntry<R>,
+    /// Whose its library is.
+    whose: ShelfFrom,
+    pub(crate) changed: Changed,
+}
+
+impl<R: CardRecord> RecordDesk<R> {
+    /// An empty desk of the rows `codes`.
+    pub(crate) fn new(codes: DeskCodes) -> RecordDesk<R> {
+        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), deleting: None }
+    }
+
+    /// The libraries of the shelf, the person's own first, each as changed on the desk.
+    fn held(&mut self, shelves: &dyn ShelfDoor) -> Vec<Held<R>> {
+        let items = shelves.items(R::KIND);
+        if let Some(gone) = self.deleting.take_if(|id| items.iter().all(|item| item.id != *id)) {
+            self.drafts.remove(&gone);
+        }
+        let mut all = Vec::new();
+        for item in items {
+            let Ok(saved) = <Library<R> as qymcad_home::Resource>::read(item.bytes.clone()) else { continue };
+            // a library changed back to what its file holds, or written, is changed no more
+            if self.drafts.get(&item.id).is_some_and(|draft| *draft == saved) {
+                self.drafts.remove(&item.id);
+            }
+            all.push(match self.drafts.get(&item.id) {
+                Some(draft) => Held { library: draft.clone(), saved, from: item.from, changed: Changed::NotWritten },
+                None => Held { library: saved.clone(), saved, from: item.from, changed: Changed::No },
+            });
+        }
+        // the person's own first: a copy just made stands in sight, not under the long built-in ones
+        all.sort_by_key(|one| one.from != ShelfFrom::Own);
+        all
+    }
+
+    /// The records of `held` the list shows: of the library chosen, or of every one.
+    fn listed(&self, held: &[Held<R>]) -> Vec<ShownRecord<R>> {
+        let chosen = self.library.as_ref().filter(|id| held.iter().any(|one| one.library.id() == *id));
+        let of = held.iter().filter(|one| chosen.is_none_or(|id| one.library.id() == id));
+        of.flat_map(|one| one.library.records().iter().map(move |entry| one.record(entry))).collect()
+    }
+
+    /// The record whose card is shown among `listed`.
+    fn shown<'a>(&self, listed: &'a [ShownRecord<R>]) -> Option<&'a ShownRecord<R>> {
+        let chosen = self.chosen.as_ref().and_then(|from| listed.iter().find(|one| one.from == *from));
+        chosen.or_else(|| listed.first())
+    }
+
+    /// Whether the record whose card is shown is changed and not written.
+    pub(crate) fn shown_changed(&mut self, view: &BenchView<'_>) -> Changed {
+        let held = self.held(view.shelves);
+        self.shown(&self.listed(&held)).map_or(Changed::No, |shown| shown.changed)
+    }
+
+    /// THE ROWS OF THE DESK: what is not written, then the libraries, the records and the card beside each other;
+    /// `under` makes the rows under the card.
+    pub(crate) fn rows(
+        &mut self,
+        view: &BenchView<'_>,
+        under: impl FnOnce(&ShownRecord<R>) -> Vec<UiRow>,
+    ) -> Vec<UiRow> {
+        let held = self.held(view.shelves);
+        let listed = self.listed(&held);
+        let shown = self.shown(&listed);
+        let mut card = shown.map(|shown| self.card(shown, view)).unwrap_or_default();
+        card.extend(shown.map(under).unwrap_or_default());
+        let parts = [self.libraries(&held, view), self.records(&listed, shown), card];
+        let columns = SHARES.into_iter().zip(parts).map(|(share, rows)| Column { share, rows }).collect();
+        vec![UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
+    }
+
+    /// The list of the libraries, what may be done with the one chosen, and the buttons that write.
+    fn libraries(&self, held: &[Held<R>], view: &BenchView<'_>) -> Vec<UiRow> {
+        let codes = &self.codes;
+        let chosen = self.library.as_ref();
+        let all = RowCode::numbered(ITEM, 0).map(|id| {
+            let standing = !held.iter().any(|one| Some(one.library.id()) == chosen);
+            let mut item = plain(id, Phrase::new(key!("cam-lib-all")));
+            item.lit = lit_for(&standing, Some(&true));
+            item
+        });
+        let each = held.iter().zip(1_u64..).filter_map(|(one, place)| {
+            let named = Phrase::new(key!("choice-named")).with("name", Arg::from(one.library.shown()));
+            let mut item = plain(RowCode::numbered(ITEM, place)?, named);
+            item.lit = lit_for(one.library.id(), chosen);
+            item.extras.note = match (one.changed, one.from) {
+                (Changed::NotWritten, _) => Some(Phrase::new(key!("cam-kit-unsaved"))),
+                (Changed::No, ShelfFrom::BuiltIn) => Some(Phrase::new(key!("cam-lib-built-in"))),
+                (Changed::No, ShelfFrom::Own) => None,
+            };
+            Some(item)
+        });
+        let list = list_of(&codes.libraries, all.into_iter().chain(each).collect());
+        let begin = Face { word: key!("cam-lib-new"), hint: key!("cam-lib-new-hint") };
+        let mut rows = vec![group(key!("cam-lib-libraries"), list), buttons(vec![button(&codes.begin, &begin)])];
+        if let Some(own) = held.iter().find(|one| Some(one.library.id()) == chosen && one.from == ShelfFrom::Own) {
+            let name = DisplayName::Given(view.words.name(&own.library.shown()));
+            rows.push(UiRow::Name(NameRow {
+                id: codes.library_name.clone(),
+                caption: builtin(key!("cam-lib-field-library-name")),
+                name,
+                empty: NameEmpty::Refused,
+            }));
+            let face = Face { word: key!("cam-lib-delete-library"), hint: key!("cam-lib-delete-library-hint") };
+            rows.push(buttons(vec![button(&codes.delete_library, &face)]));
+        }
+        rows.push(UiRow::Line);
+        let changed = held.iter().any(|one| one.changed == Changed::NotWritten);
+        let stands = if changed { key!("cam-lib-changed") } else { key!("cam-lib-written") };
+        rows.push(UiRow::Note(Phrase::new(stands)));
+        rows.push(buttons(vec![
+            button(&codes.save, &Face { word: key!("cam-kit-save"), hint: key!("cam-lib-save-hint") }),
+            button(&codes.revert, &Face { word: key!("cam-kit-revert"), hint: key!("cam-lib-revert-hint") }),
+        ]));
+        rows
+    }
+
+    /// The table of the records, searched.
+    fn records(&self, listed: &[ShownRecord<R>], shown: Option<&ShownRecord<R>>) -> Vec<UiRow> {
+        let items = listed.iter().filter_map(|one| {
+            let name = Phrase::new(key!("choice-named")).with("name", Arg::from(one.entry.shown()));
+            let mut item = plain(RowCode::numbered(ITEM, record_number(&one.from))?, name);
+            item.lit = lit_for(&one.from, shown.map(|shown| &shown.from));
+            item.extras.note = one.entry.record.also();
+            let cells = one.entry.record.cells().into_iter();
+            item.extras.cells = cells.map(|words| ItemCell { words, hint: None }).collect();
+            Some(item)
+        });
+        let list = list_of(&self.codes.records, items.collect());
+        if listed.is_empty() {
+            return vec![UiRow::Note(Phrase::new(key!("cam-lib-empty")))];
+        }
+        vec![UiRow::List(ListRow { search: Some(key!("cam-lib-search")), ..list })]
+    }
+
+    /// The card of the record shown: its name, what may be done with it and its fields.
+    fn card(&self, shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow> {
+        let codes = &self.codes;
+        let name = shown.entry.shown();
+        let mut row = Vec::new();
+        let taken = view.in_hand.and_then(|tool| shown.entry.record.taken_by(tool.tool.as_str()));
+        if taken.is_some() && shown.changed == Changed::No {
+            row.push(button(&codes.take, &Face { word: key!("cam-lib-take"), hint: key!("cam-lib-take-hint") }));
+        }
+        row.push(button(&codes.copy, &Face { word: key!("cam-kit-copy"), hint: key!("cam-lib-copy-hint") }));
+        if shown.whose == ShelfFrom::Own {
+            row.push(button(&codes.delete, &Face { word: key!("cam-kit-delete"), hint: key!("cam-lib-delete-hint") }));
+        }
+        let mut rows =
+            vec![UiRow::Heading(Phrase::new(key!("choice-named")).with("name", Arg::from(name.clone()))), buttons(row)];
+        if shown.whose == ShelfFrom::BuiltIn {
+            rows.push(UiRow::Note(Phrase::new(key!("cam-lib-record-built-in"))));
+        }
+        let look = CardLook {
+            record: record_number(&shown.from),
+            name: &name,
+            from: shown.whose,
+            words: view.words,
+            numbers: view.numbers,
+        };
+        if shown.changed == Changed::NotWritten {
+            rows.push(UiRow::Say(Notice::of(&KitTextSaid::WriteFirst)));
+        }
+        rows.extend(card_rows(&shown.entry.record, look));
+        rows
+    }
+
+    /// WHAT AN EVENT OF THE DESK ASKS; `None` for an event of another part of the window.
+    pub(crate) fn event(&mut self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
+        match event {
+            UiEvent::ListPicked(picked) | UiEvent::ListOpened(picked) => {
+                self.picked(picked, view)?;
+                Some(Vec::new())
+            }
+            UiEvent::Renamed(renamed) if renamed.row == self.codes.library_name => {
+                let held = self.held(view.shelves);
+                let own = held.iter().find(|one| Some(one.library.id()) == self.library.as_ref());
+                if let Some(own) = own.filter(|one| one.from == ShelfFrom::Own) {
+                    self.put(own.library.named(RecordName::Typed(renamed.text.clone())));
+                }
+                Some(Vec::new())
+            }
+            UiEvent::Button(code) => self.pressed(code, view),
+            UiEvent::Renamed(_)
+            | UiEvent::TextGiven(_)
+            | UiEvent::ChoiceMade(_)
+            | UiEvent::Toggled(_)
+            | UiEvent::ListDeleted(_)
+            | UiEvent::ListPressed(_)
+            | UiEvent::ListChosen(_)
+            | UiEvent::ListCarried(_)
+            | UiEvent::ListCarriedOut(_)
+            | UiEvent::ListTicked(_)
+            | UiEvent::Numbered(_) => None,
+        }
+    }
+
+    /// The library `library` as it stands on the desk, not written yet.
+    fn put(&mut self, library: Library<R>) {
+        self.drafts.insert(library.id().clone(), library);
+    }
+
+    /// A field of the card of a record of the person's given: the library with the record so, or why it is not; nothing
+    /// for a record of another desk.
+    pub(crate) fn given(&mut self, given: &FieldGiven, view: &BenchView<'_>) -> Option<BenchAsk> {
+        let held = self.held(view.shelves);
+        let own = held.iter().filter(|one| one.from == ShelfFrom::Own);
+        let mut records = own.flat_map(|one| one.library.records().iter().map(move |entry| one.record(entry)));
+        let found = records.find(|one| record_number(&one.from) == given.record)?;
+        let library = held.iter().find(|one| *one.library.id() == found.from.library)?;
+        let record = given.put_in(&found.entry.record)?;
+        match library.library.with(LibraryEntry { key: found.entry.key, record }) {
+            Ok(changed) => {
+                self.put(changed);
+                None
+            }
+            Err(problem) => Some(BenchAsk::Say(Notice::of(&problem))),
+        }
+    }
+
+    /// An item of a list picked: a library to list, or a record to show; `None` for a list of another part.
+    fn picked(&mut self, picked: &ListPicked, view: &BenchView<'_>) -> Option<()> {
+        let number = picked.item.number(ITEM)?;
+        let held = self.held(view.shelves);
+        if picked.row == self.codes.libraries {
+            let place = usize::try_from(number).ok()?.checked_sub(1);
+            self.library = place.and_then(|place| held.get(place)).map(|one| one.library.id().clone());
+            return Some(());
+        }
+        if picked.row != self.codes.records {
+            return None;
+        }
+        self.deleting = None;
+        let listed = self.listed(&held);
+        self.chosen = listed.into_iter().map(|one| one.from).find(|from| record_number(from) == number);
+        Some(())
+    }
+
+    /// A button of the desk pressed; `None` for a button of another part.
+    fn pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
+        let codes = self.codes.clone();
+        if *code == codes.save {
+            return Some(self.drafts.values().map(write).collect());
+        }
+        if *code == codes.revert {
+            self.drafts.clear();
+            return Some(Vec::new());
+        }
+        if *code == codes.begin {
+            return Some(vec![begun::<R>(view).map_or_else(BenchAsk::Say, |library| {
+                self.library = Some(library.id().clone());
+                write(&library)
+            })]);
+        }
+        if *code == codes.delete_library {
+            let id = self.library.clone()?;
+            self.deleting = Some(id.clone());
+            // the program asks before it deletes
+            return Some(vec![BenchAsk::Shelf(ShelfAsk::Remove(ShelfRef { kind: R::KIND, id }))]);
+        }
+        let on_record = [&codes.copy, &codes.delete, &codes.take].contains(&code);
+        on_record.then(|| self.record_pressed(code, view).into_iter().collect())
+    }
+
+    /// A button of the card pressed: the record shown copied, deleted or taken for the operation in hand.
+    fn record_pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<BenchAsk> {
+        let held = self.held(view.shelves);
+        let listed = self.listed(&held);
+        let shown = self.shown(&listed)?;
+        if *code == self.codes.copy {
+            return Some(self.copied(&held, shown, view).unwrap_or_else(BenchAsk::Say));
+        }
+        if *code == self.codes.delete {
+            let library = held.iter().find(|one| *one.library.id() == shown.from.library)?;
+            if library.from == ShelfFrom::Own {
+                self.put(library.library.without(&shown.entry.key));
+            }
+            return None;
+        }
+        if shown.changed == Changed::NotWritten {
+            return Some(BenchAsk::Say(Notice::of(&KitTextSaid::WriteFirst)));
+        }
+        let group = view.in_hand.and_then(|tool| shown.entry.record.taken_by(tool.tool.as_str()))?;
+        let choice = ModeIs { group: ModeKey::new(group).ok()?, choice: shelved_key(&shown.from)? };
+        Some(BenchAsk::Tool(ToolRequest::Choose(choice)))
+    }
+
+    /// THE RECORD `shown` COPIED into a library of the person's - the one shown when it is theirs, else their first,
+    /// else a new one - and written; its name is typed where the catalogue gave it, so it may be changed.
+    fn copied(&mut self, held: &[Held<R>], shown: &ShownRecord<R>, view: &BenchView<'_>) -> Result<BenchAsk, Notice> {
+        let own = || held.iter().filter(|one| one.from == ShelfFrom::Own);
+        let same = own().find(|one| *one.library.id() == shown.from.library);
+        let chosen = own().find(|one| Some(one.library.id()) == self.library.as_ref());
+        let held = same.or(chosen).or_else(|| own().next());
+        let into = held.map_or_else(|| begun(view), |one| Ok(one.library.clone()))?;
+        let saved = held.map_or(&into, |one| &one.saved);
+        let free = |key: &str| into.record(key).is_none() && saved.record(key).is_none();
+        let key = if free(&shown.entry.key) {
+            shown.entry.key.clone()
+        } else {
+            let key = copied_id(&shown.entry.key, &|key| !free(key));
+            key.map(|key| key.as_str().to_owned()).ok_or_else(|| Notice::of(&KitTextSaid::NoFreeId))?
+        };
+        let name = match shown.entry.record.name() {
+            RecordName::Described => RecordName::Described,
+            RecordName::Catalogue(_) | RecordName::Typed(_) => {
+                let names: Vec<String> = into.records().iter().map(|one| view.words.name(&one.shown())).collect();
+                let name = view.words.name(&shown.entry.shown());
+                let apart = names.contains(&name);
+                RecordName::Typed(if apart { copied_name(&name, &names, view.words) } else { name })
+            }
+        };
+        let entry = LibraryEntry { key: key.clone(), record: shown.entry.record.named(name) };
+        let with = |library: &Library<R>| library.with(entry.clone()).map_err(|problem| Notice::of(&problem));
+        // the file takes the copy alone: what is changed on the desk is written when the person writes it
+        let library = with(saved)?;
+        if held.is_some_and(|one| one.changed == Changed::NotWritten) {
+            self.put(with(&into)?);
+        }
+        self.chosen = Some(LibraryRecord { library: library.id().clone(), key });
+        if self.library.is_some() {
+            self.library = Some(library.id().clone());
+        }
+        Ok(write(&library))
+    }
+}
+
+impl<R: CardRecord> Held<R> {
+    /// The record `entry` of it, as it is shown.
+    fn record(&self, entry: &LibraryEntry<R>) -> ShownRecord<R> {
+        let from = LibraryRecord { library: self.library.id().clone(), key: entry.key.clone() };
+        ShownRecord { from, entry: entry.clone(), whose: self.from, changed: self.changed }
+    }
+}
+
+/// The ask that writes `library` into the person's folder, or why it is not written.
+fn write<R: CardRecord>(library: &Library<R>) -> BenchAsk {
+    match library.written() {
+        Ok(text) => BenchAsk::Shelf(ShelfAsk::Save(ShelfFile { kind: R::KIND, bytes: text.into_bytes() })),
+        Err(problem) => BenchAsk::Say(Notice::of(&problem)),
+    }
+}
+
+/// An empty library of the person's under an id no library of the shelf has.
+fn begun<R: CardRecord>(view: &BenchView<'_>) -> Result<Library<R>, Notice> {
+    let first = R::FIRST;
+    let items = view.shelves.items(R::KIND);
+    let taken = |id: &str| items.iter().any(|item| item.id.as_str() == id);
+    let id = if taken(first.id) { copied_id(first.id, &taken) } else { ResourceId::new(first.id) };
+    let names: Vec<String> = items.iter().map(|item| view.words.name(&item.name)).collect();
+    let name = view.words.say(&Phrase::new(first.name));
+    let name = if names.contains(&name) { copied_name(&name, &names, view.words) } else { name };
+    id.map(|id| Library::new(id, RecordName::Typed(name))).ok_or_else(|| Notice::of(&KitTextSaid::NoFreeId))
+}

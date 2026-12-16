@@ -99,6 +99,7 @@ fn card() -> DeclaredCard {
                     ModeChoice { key: choice("helical"), word: builtin(key!("gear-helical")), icon: None, hint: None },
                 ],
                 chosen: choice("spur"),
+                look: qymcad_tool::ChoiceLook::List,
             }),
             UiRow::Button(ButtonRow {
                 word: builtin(key!("gear-make")),

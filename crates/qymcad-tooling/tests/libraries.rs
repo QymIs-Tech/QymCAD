@@ -1,16 +1,18 @@
-//! THE LIBRARIES OF CUTTERS AND MATERIALS, from their bytes: the built-in ones read (seventeen cutters, nine
-//! materials), every end mill of them rated in every material on a router, every name of the catalogue they name said
-//! in English; and every way a file is no library refused by its own cause, said in its own words.
+//! THE LIBRARIES OF CUTTERS AND MATERIALS, from their bytes: the built-in ones read (thirty-six cutters, twenty-two
+//! materials), every cutter rated in every material on every kind of machine or refused for no data, every name of
+//! the catalogue they name said in English; and every way a file is no library refused by its own cause, said in its
+//! own words.
 
 use qymcad_home::{Resource, ResourceBytes};
+use qymcad_math::Length;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_tooling::{
-    LibraryProblem, MaterialLibrary, ToolEntry, ToolLibrary, built_in_material_libraries, built_in_tool_libraries,
+    LibraryEntry, LibraryProblem, MaterialLibrary, ToolLibrary, built_in_material_libraries, built_in_tool_libraries,
 };
 use qymcad_toolpath::{
-    ChipLoadPoint, CutterClass, CutterMaterial, CuttingAsk, Engagement, InputRefusal, MachineLimits, MaterialCutting,
-    MaterialFamily, MaterialProblem, MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
-    cutting_rates,
+    ChipLoadPoint, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingRefusal, Engagement, InputRefusal,
+    MachineFrame, MachineLimits, MaterialCutting, MaterialFamily, MaterialProblem, MaterialRecord, RecordName,
+    SpindleIntent, SpindleLimits, ToolRecord, cutting_rates,
 };
 
 /// The built-in library of cutters, read.
@@ -27,36 +29,68 @@ fn materials() -> MaterialLibrary {
     MaterialLibrary::read(built_in[0].bytes.clone()).expect("the built-in materials read")
 }
 
+/// The machines a first work is cut on: none described, a small router slow at its fastest, a trimmer fast at its
+/// slowest, a stiff router, a mill.
+fn machines() -> Vec<MachineLimits> {
+    let of = |min, max, feed, frame| MachineLimits {
+        spindle: SpindleLimits::Range { min, max },
+        feed_xy: Some(feed),
+        feed_z: Some(feed / 2.0),
+        frame,
+    };
+    vec![
+        MachineLimits::UNKNOWN,
+        of(1000.0, 10_000.0, 1500.0, MachineFrame::Desktop),
+        of(10_000.0, 30_000.0, 4000.0, MachineFrame::Desktop),
+        of(6000.0, 24_000.0, 10_000.0, MachineFrame::Rigid),
+        of(100.0, 8000.0, 15_000.0, MachineFrame::Rigid),
+    ]
+}
+
+/// A FIRST WORK HAS ITS RATES: every built-in cutter in every built-in material on every kind of machine is planned, or
+/// refused because the material holds no data for the class of it - and every cutter is planned in a material at least.
 #[test]
-fn the_built_in_libraries_read_and_every_end_mill_is_rated_in_every_material_on_a_router() {
+fn every_built_in_cutter_is_rated_in_every_material_on_every_machine_or_refused_for_no_data() {
     let tools = tools();
     let materials = materials();
-    assert_eq!(tools.tools().len(), 17, "the starting set of cutters");
-    assert_eq!(materials.materials().len(), 9, "the starting set of materials");
-    let router = MachineLimits {
-        spindle: SpindleLimits::Range { min: 8000.0, max: 24_000.0 },
-        feed_xy: Some(10_000.0),
-        feed_z: Some(3000.0),
-    };
-    let mills = tools.tools().iter().filter(|entry| entry.tool.shape.class() == CutterClass::EndMill);
-    let mut rated = 0;
-    for mill in mills {
-        for material in materials.materials() {
-            let diameter = mill.tool.shape.diameter();
-            let engagement = Engagement { step_down: diameter, step_over: diameter };
-            let ask = CuttingAsk {
-                cutter: &mill.tool.shape,
-                made_of: mill.tool.made_of,
-                material: &material.material.cutting,
-                engagement,
-                limits: &router,
-            };
-            let plan = cutting_rates(ask).unwrap_or_else(|why| panic!("{} in {}: {why:?}", mill.key, material.key));
-            assert!(plan.feed > 0.0 && plan.spindle <= 24_000.0, "{} in {}: {plan:?}", mill.key, material.key);
-            rated += 1;
+    assert_eq!(tools.records().len(), 36, "the starting set of cutters");
+    assert_eq!(materials.records().len(), 22, "the starting set of materials");
+    for entry in tools.records() {
+        let mut planned = 0;
+        for material in materials.records() {
+            for limits in &machines() {
+                let diameter = entry.record.shape.diameter();
+                let engagement = Engagement { step_down: Length::mm(diameter.mm / 2.0), step_over: diameter };
+                let ask = CuttingAsk { cutter: &entry.record, material: &material.record.cutting, engagement, limits };
+                let what = format!("{} in {} on {limits:?}", entry.key, material.key);
+                match cutting_rates(ask) {
+                    Ok(plan) => {
+                        planned += 1;
+                        let most = limits.feed_xy.unwrap_or(20_000.0);
+                        assert!(plan.feed > 10.0 && plan.feed <= most, "{what}: {plan:?}");
+                        assert!(plan.plunge > 0.0 && plan.plunge <= plan.feed, "{what}: {plan:?}");
+                        let thick = diameter.mm * 0.1;
+                        assert!(plan.chip_load <= thick, "{what}: a chip of a tenth of the cutter: {plan:?}");
+                    }
+                    Err(why) => {
+                        assert_eq!(why, CuttingRefusal::NoCuttingData { class: entry.record.class() }, "{what}");
+                    }
+                }
+            }
+        }
+        assert!(planned > 0, "{} is rated in no material", entry.key);
+    }
+    // the common work of a router never stands without a number: wood, board and plastic by an end mill of any flow
+    for tool in tools.records().iter().filter(|entry| matches!(entry.record.shape, CutterShape::FlatEnd(_))) {
+        for material in ["softwood", "hardwood", "plywood", "mdf", "laminate", "soft-plastic", "acrylic", "pom", "foam"]
+        {
+            let held = materials.records().iter().find(|entry| entry.key == material).expect("a material");
+            let engagement = Engagement { step_down: Length::mm(1.0), step_over: tool.record.shape.diameter() };
+            let limits = MachineLimits::UNKNOWN;
+            let ask = CuttingAsk { cutter: &tool.record, material: &held.record.cutting, engagement, limits: &limits };
+            assert!(cutting_rates(ask).is_ok(), "{} in {material} has no rates", tool.key);
         }
     }
-    assert_eq!(rated, 9 * 9, "nine end mills in nine materials");
 }
 
 #[test]
@@ -66,26 +100,26 @@ fn every_name_the_built_in_libraries_give_is_said_by_the_catalogue_and_one_it_do
     let mut by_catalogue = 0;
     let names = [tools.name(), materials.name()]
         .into_iter()
-        .chain(tools.tools().iter().map(|entry| &entry.tool.name))
-        .chain(materials.materials().iter().map(|entry| &entry.material.name));
+        .chain(tools.records().iter().map(|entry| &entry.record.name))
+        .chain(materials.records().iter().map(|entry| &entry.record.name));
     for name in names {
         if matches!(name, RecordName::Catalogue(_)) {
             by_catalogue += 1;
         }
     }
-    assert!(by_catalogue >= 13, "the libraries, three cutters and nine materials by the catalogue: {by_catalogue}");
+    assert!(by_catalogue >= 25, "the libraries, a cutter and the materials by the catalogue: {by_catalogue}");
     // every one shown by its phrase of the catalogue, none by its key as text
     let shown = [tools.shown(), materials.shown()]
         .into_iter()
-        .chain(tools.tools().iter().map(ToolEntry::shown))
-        .chain(materials.materials().iter().map(qymcad_tooling::MaterialEntry::shown));
+        .chain(tools.records().iter().map(LibraryEntry::shown))
+        .chain(materials.records().iter().map(LibraryEntry::shown));
     for name in shown {
         assert!(matches!(name, DisplayName::Made(_)), "{name:?} is shown as text");
     }
     // a key of the catalogue the program does not hold is shown as written, a typed name as typed
-    let entry = |name: RecordName| ToolEntry {
+    let entry = |name: RecordName| LibraryEntry {
         key: "k".to_owned(),
-        tool: ToolRecord { name, ..tools.tools()[0].tool.clone() },
+        record: ToolRecord { name, ..tools.records()[0].record.clone() },
     };
     assert_eq!(
         entry(RecordName::Catalogue("no-such-key".to_owned())).shown(),
@@ -96,17 +130,16 @@ fn every_name_the_built_in_libraries_give_is_said_by_the_catalogue_and_one_it_do
 
 #[test]
 fn every_cutter_of_the_built_in_library_is_written_and_read_back_as_it_was() {
-    for entry in tools().tools() {
-        let text = ron::to_string(&entry.tool).expect("written");
+    for entry in tools().records() {
+        let text = ron::to_string(&entry.record).expect("written");
         let back: ToolRecord = ron::from_str(&text).expect("read back");
-        assert_eq!(back, entry.tool, "{}", entry.key);
+        assert_eq!(back, entry.record, "{}", entry.key);
     }
 }
 
 /// One way the data of a material do not read.
 struct Unread {
     cutting: Vec<MaterialCutting>,
-    sources: Vec<String>,
     problem: MaterialProblem,
     key: &'static str,
 }
@@ -122,67 +155,54 @@ fn every_way_the_data_of_a_material_do_not_read_is_refused_by_its_cause() {
             ChipLoadPoint { diameter: 6.0, low: 0.28, high: 0.33 },
         ],
         plunge_share: 0.3,
+        source: "a chart".to_owned(),
     };
     let with = |change: &dyn Fn(&mut MaterialCutting)| {
         let mut data = good.clone();
         change(&mut data);
         vec![data]
     };
-    let source = vec!["a chart".to_owned()];
     let end_mill = CutterClass::EndMill;
     let cases = [
-        Unread {
-            cutting: vec![],
-            sources: source.clone(),
-            problem: MaterialProblem::NoCutting,
-            key: "toolpath-material-no-cutting",
-        },
+        Unread { cutting: vec![], problem: MaterialProblem::NoCutting, key: "toolpath-material-no-cutting" },
         Unread {
             cutting: with(&|data| data.chip_load.reverse()),
-            sources: source.clone(),
             problem: MaterialProblem::Table { class: end_mill },
             key: "toolpath-material-table",
         },
         Unread {
             cutting: with(&|data| data.chip_load[0].high = 0.01),
-            sources: source.clone(),
             problem: MaterialProblem::Table { class: end_mill },
             key: "toolpath-material-table",
         },
         Unread {
             cutting: with(&|data| data.chip_load.clear()),
-            sources: source.clone(),
             problem: MaterialProblem::Table { class: end_mill },
             key: "toolpath-material-table",
         },
         Unread {
             cutting: with(&|data| data.spindle = SpindleIntent::ShareOfMax { share: 1.5 }),
-            sources: source.clone(),
             problem: MaterialProblem::Spindle { class: end_mill },
             key: "toolpath-material-spindle",
         },
         Unread {
             cutting: with(&|data| data.spindle = SpindleIntent::Surface { metres_per_minute: 0.0 }),
-            sources: source.clone(),
             problem: MaterialProblem::Spindle { class: end_mill },
             key: "toolpath-material-spindle",
         },
         Unread {
             cutting: with(&|data| data.plunge_share = 1.5),
-            sources: source.clone(),
             problem: MaterialProblem::Plunge { class: end_mill },
             key: "toolpath-material-plunge",
         },
         Unread {
             cutting: vec![good.clone(), good.clone()],
-            sources: source.clone(),
             problem: MaterialProblem::Twice { class: end_mill },
             key: "toolpath-material-twice",
         },
         Unread {
-            cutting: vec![good.clone()],
-            sources: vec![],
-            problem: MaterialProblem::NoSource,
+            cutting: with(&|data| data.source = " ".to_owned()),
+            problem: MaterialProblem::NoSource { class: end_mill },
             key: "toolpath-material-no-source",
         },
     ];
@@ -191,7 +211,7 @@ fn every_way_the_data_of_a_material_do_not_read_is_refused_by_its_cause() {
             name: RecordName::Described,
             family: MaterialFamily::Softwood,
             cutting: case.cutting,
-            sources: case.sources,
+            also: Vec::new(),
         };
         assert_eq!(record.problem(), Some(case.problem), "{:?}", case.problem);
         assert_eq!(case.problem.phrase().key.text(), case.key, "the words of {:?}", case.problem);
@@ -200,7 +220,7 @@ fn every_way_the_data_of_a_material_do_not_read_is_refused_by_its_cause() {
         name: RecordName::Described,
         family: MaterialFamily::Softwood,
         cutting: vec![good],
-        sources: source,
+        also: Vec::new(),
     };
     assert_eq!(sound.problem(), None, "sound data refused");
 }
@@ -278,7 +298,7 @@ fn every_way_a_file_is_no_library_is_refused_by_its_cause_in_its_own_words() {
         Bad {
             bytes: ResourceBytes::File(
                 b"MaterialLibrary(format: 1, id: \"m\", name: Described, materials: [(key: \"w\", material: (name: \
-                  Described, family: Softwood, cutting: [], sources: [\"s\"]))])"
+                  Described, family: Softwood, cutting: []))])"
                     .to_vec(),
             ),
             problem: LibraryProblem::Material { key: "w".to_owned(), problem: MaterialProblem::NoCutting },
@@ -301,4 +321,42 @@ fn every_way_a_file_is_no_library_is_refused_by_its_cause_in_its_own_words() {
     let too_big = ToolLibrary::parse(&big).err();
     assert!(matches!(too_big, Some(LibraryProblem::TooBig { .. })), "a file past the limit is read: {too_big:?}");
     assert_eq!(too_big.map(|problem| problem.phrase().key.text().to_owned()).as_deref(), Some("tooling-too-big"));
+}
+
+/// What a library is changed by and written as is read back whole: the built-in ones, then one of the person's begun
+/// empty, a record put, put again, named, taken out - the text read back equal after every step.
+#[test]
+fn a_library_changed_record_by_record_is_written_and_read_back_as_it_stands() {
+    let back = |library: &ToolLibrary| {
+        ToolLibrary::parse(library.written().expect("written").as_bytes()).expect("its own text reads")
+    };
+    let built_in = tools();
+    assert_eq!(back(&built_in), built_in, "the built-in cutters");
+    let materials = materials();
+    let text = materials.written().expect("written");
+    assert_eq!(MaterialLibrary::parse(text.as_bytes()).expect("its own text reads"), materials, "the materials");
+
+    let id = qymcad_home::ResourceId::new("my-cutters").expect("an id");
+    let mut own = ToolLibrary::new(id, RecordName::Typed("My \"cutters\"".to_owned()));
+    assert_eq!(back(&own), own, "an empty one");
+    for entry in built_in.records() {
+        own = own.with(entry.clone()).expect("a cutter that reads");
+        assert_eq!(back(&own), own, "{} put", entry.key);
+    }
+    assert_eq!(own.records(), built_in.records(), "in the order they were put");
+    let first = &built_in.records()[0];
+    let other = ToolRecord { made_of: CutterMaterial::Hss, ..first.record.clone() };
+    let put = own.with(LibraryEntry { key: first.key.clone(), record: other.clone() }).expect("put again");
+    assert_eq!(put.records().len(), own.records().len(), "a record put again is not another");
+    assert_eq!(put.record(&first.key).map(|entry| &entry.record), Some(&other), "the record put again");
+    let left = put.without(&first.key).named(RecordName::Typed("Left".to_owned()));
+    assert_eq!(left.record(&first.key), None, "the record taken out");
+    assert_eq!(back(&left), left, "named, a record less");
+    // a change that makes a record none is refused, and the library it was asked of stands
+    let mut none = first.record.clone();
+    none.body.shank = Some(Length::mm(-1.0));
+    let refused = own.with(LibraryEntry { key: first.key.clone(), record: none });
+    assert!(matches!(refused, Err(LibraryProblem::Cutter { .. })), "{refused:?}");
+    let bad_key = own.with(LibraryEntry { key: "Bad key".to_owned(), record: other });
+    assert!(matches!(bad_key, Err(LibraryProblem::BadKey { .. })), "{bad_key:?}");
 }

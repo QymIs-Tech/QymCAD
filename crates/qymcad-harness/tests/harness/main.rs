@@ -40,6 +40,7 @@ mod machining_engrave;
 mod machining_import;
 mod machining_into_part;
 mod machining_kits;
+mod machining_library;
 mod machining_manual;
 mod machining_margins;
 mod machining_menu;

@@ -3,7 +3,7 @@
 //! the box (the sign "R" / "\u{d8}" of a round size) pressed until it shows the choice, a row of buttons of the box
 //! pressed at the choice. The one job owned here: setting a mode group through the screen.
 
-use qymcad_phrase::Phrase;
+use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, SwitchIs};
 
 use qymcad::harness::SeenNode;
@@ -122,6 +122,18 @@ impl Driver {
         }
     }
 
+    /// THE CHOICE OF THE GROUP `group` of the tool in hand whose words hold `words`, the first of them, as a person
+    /// reads the list; `None` with no tool in hand or no such words in it.
+    #[must_use]
+    pub fn mode_named(&self, group: &ModeKey, words: &str) -> Option<ModeIs> {
+        let listed = self.harness().held(|tool| {
+            let spec = tool.spec.modes.iter().find(|one| one.key == *group)?;
+            let mut keys = tool.derived.choices_of(spec).into_iter().map(|one| one.key);
+            keys.find(|key| tool.choice_word(spec, key).is_some_and(|word| self.harness().say(&word).contains(words)))
+        });
+        Some(ModeIs { group: group.clone(), choice: listed.flatten()? })
+    }
+
     /// What the group of `mode` shows now in the tool in hand: `None` with no tool in hand or no such group or choice.
     fn group_now(&self, mode: &ModeIs) -> Option<GroupNow> {
         self.harness()
@@ -142,10 +154,11 @@ impl Driver {
     }
 
     /// CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened and `asked.choice` pressed among
-    /// what its popup adds (a command of the ribbon of the same words aside) - the one the list shows too, as a person
-    /// chooses it again. The list is never left open: with no such choice it is closed again before the error, and a
-    /// choice it does not take (dimmed) leaves it open, so it is closed by the list again - an open list takes the next
-    /// click in the window to close itself, and the click meant for the view or a button of the next step is lost.
+    /// what its popup adds, found by the search of a long list (a command of the ribbon of the same words aside) -
+    /// the one the list shows too, as a person chooses it again. The list is never left open: with no such choice it
+    /// is closed again before the error, and a choice it does not take (dimmed) leaves it open, so it is closed by
+    /// the list again - an open list takes the next click in the window to close itself, and the click meant for the
+    /// view or a button of the next step is lost.
     ///
     /// # Errors
     /// [`DriverError::NoSuchWords`] when no list shows the one or its popup holds no other.
@@ -153,7 +166,14 @@ impl Driver {
         let list = self
             .list_showing(asked.showing)
             .ok_or_else(|| DriverError::NoSuchWords { words: asked.showing.to_owned() })?;
-        let popup = self.popup_opened(list.center())?;
+        let beside: Vec<_> = self.widgets(asked.choice).into_iter().map(|node| node.bounds).collect();
+        let mut popup = self.popup_opened(list.center())?;
+        let search = self.harness().say(&Phrase::new(key!("opt-choices-search")));
+        if popup.iter().any(|node| node.label.as_deref() == Some(search.as_str())) {
+            // a long list holds the keyboard in its search: a choice past its lower edge is brought up by its words
+            self.type_text(asked.choice)?;
+            popup.extend(self.widgets(asked.choice).into_iter().filter(|node| !beside.contains(&node.bounds)));
+        }
         let item =
             self.widgets(asked.choice).into_iter().filter(|node| popup.contains(node)).find_map(|node| node.bounds);
         let Some(item) = item else {

@@ -68,6 +68,7 @@ impl Program {
                 self.carry_out(effects);
             }
             ToolRequest::Press(press) => self.tool_event(ToolEvent::Pressed(press)),
+            ToolRequest::Choose(choice) => self.tool_event(ToolEvent::Chose(choice)),
         }
     }
 
@@ -337,6 +338,7 @@ impl Program {
         for notice in said {
             self.world.session.say(notice, Source::Program);
         }
+        self.tool_event(ToolEvent::ShelfChanged);
     }
 
     /// A CHANGE AND WHAT FOLLOWS WHAT IT MADE: the records the step made become the selection, or the component it

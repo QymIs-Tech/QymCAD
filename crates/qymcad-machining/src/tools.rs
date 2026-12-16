@@ -3,22 +3,22 @@
 //! tool a request names read back. The one job owned here: the choices of the tool of an operation and the tool a
 //! choice is, for the preview of the tool and the operation of the section alike.
 
-use qymcad_cam::{CamSection, CamTool, CamToolId, LibraryCutter, ToolChangeAsk, ToolOrigin};
+use qymcad_cam::{CamSection, CamTool, CamToolId, LibraryRecord, ToolChangeAsk, ToolOrigin};
 use qymcad_doc::Refusal;
-use qymcad_home::{Resource as _, ResourceId, ResourceKind};
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
     ChoiceKey, Condition, FieldKey, LiveChoice, LiveChoices, ModeGroup, ModeIs, ModeKey, SectionRequest, ShelfDoor,
     Shown, ToolSpec,
 };
-use qymcad_tooling::{ToolLibrary, shown_tool};
-use qymcad_toolpath::{CutterUse, ToolNumber};
+use qymcad_tooling::shown_tool;
+use qymcad_toolpath::{CutterUse, ToolNumber, ToolRecord};
 use qymcad_value::CountRange;
 
 use crate::chain::ChainRead;
 use crate::cuts::CutSaid;
 use crate::section::told;
+use crate::shelved::{Shelved, chosen_of, shelved};
 use crate::tool_parts::FirstChoice;
 
 /// The mode group of the tool of an operation.
@@ -27,8 +27,6 @@ pub(crate) const GROUP: &str = "tool";
 pub(crate) const TYPED: &str = "typed";
 /// The beginning of the key of a tool of the table: the raw of its id follows.
 const TABLE: &str = "tool-";
-/// The beginning of the key of a cutter of a library: the place of the library on the shelf and of the cutter in it.
-const LIBRARY: &str = "lib-";
 
 /// Why the tool a request names is none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,18 +89,9 @@ pub(crate) fn live(group: &ModeKey, offered: ToolsOffered<'_>, chosen: Option<&C
         let Some(key) = table_key(entry.id) else { continue };
         choices.push(LiveChoice { key, name: DisplayName::Made(tool_name(entry.tool)) });
     }
-    for (place, library) in libraries(offered.shelves).iter().enumerate() {
-        for (at, entry) in library.tools().iter().enumerate() {
-            if !entry.tool.shape.serves(offered.job) {
-                continue;
-            }
-            let Ok(key) = ChoiceKey::new(&format!("{LIBRARY}{place}-{at}")) else { continue };
-            let name = Phrase::new(key!("cam-tool-of-library"))
-                .with("name", Arg::from(shown_tool(&entry.tool)))
-                .with("library", Arg::from(library.shown()));
-            choices.push(LiveChoice { key, name: DisplayName::Made(name) });
-        }
-    }
+    let served =
+        shelved::<ToolRecord>(offered.shelves).into_iter().filter(|cutter| cutter.record.shape.serves(offered.job));
+    choices.extend(served.filter_map(|cutter| cutter.choice()));
     LiveChoices::keeping(group.clone(), choices, chosen.map(LiveChoice::coded))
 }
 
@@ -119,9 +108,9 @@ pub(crate) fn table_key(id: CamToolId) -> Option<ChoiceKey> {
     ChoiceKey::new(&format!("{TABLE}{}", id.raw())).ok()
 }
 
-/// The library of cutters of the shelf of the id `id`, if it is on the shelf and reads.
-pub(crate) fn library_of(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<ToolLibrary> {
-    ToolLibrary::read(crate::kit::shelf_item(shelves, ResourceKind::ToolLibrary, id)?.bytes.clone()).ok()
+/// The cutter `from` as its library of the shelf holds it now; `None` for a library or a cutter no longer there.
+pub(crate) fn cutter_of(shelves: &dyn ShelfDoor, from: &LibraryRecord) -> Option<Shelved<ToolRecord>> {
+    shelved(shelves).into_iter().find(|cutter| cutter.from == *from)
 }
 
 /// THE TOOL `id` OF THE TABLE UPDATED FROM ITS LIBRARY: its cutter copied again as the library of the shelf holds it
@@ -134,10 +123,33 @@ pub(crate) fn library_of(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<Too
 pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal> {
     let tool = read.section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;
     let ToolOrigin::Library(from) = &tool.origin else { return Err(told(&ToolSaid::NotOfLibrary)) };
-    let library = library_of(read.shelves, &from.library).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
-    let entry =
-        library.tools().iter().find(|entry| entry.key == from.key).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
-    Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, entry.tool.clone(), from.clone()) })
+    let held = cutter_of(read.shelves, from).ok_or_else(|| told(&ToolSaid::LibraryGone))?;
+    Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, held.record, held.from) })
+}
+
+/// THE TOOL `id` OF THE TABLE WITH THE CUTTER OF A LIBRARY `request` CHOOSES in its place, its number kept: every
+/// operation that cuts with it cuts with the new one.
+///
+/// # Errors
+///
+/// A tool of no table, a cutter of no library of the shelf; one that does not serve an operation, or is as the tool
+/// already, is the refusal of the section's.
+pub(crate) fn replaced(id: CamToolId, request: &SectionRequest, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal> {
+    let tool = read.section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;
+    let choice = request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP);
+    let cutter = choice.and_then(|chosen| chosen_of(shelved::<ToolRecord>(read.shelves), &chosen.choice));
+    let cutter = cutter.ok_or_else(|| told(&ToolSaid::Gone))?;
+    Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, cutter.record, cutter.from) })
+}
+
+/// The job the tool of the code `tool` asks of the cutter chosen on its bar; `None` for a tool of no operation.
+pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
+    match tool {
+        crate::cut_tool::CONTOUR | crate::cut_tool::POCKET => Some(CutterUse::Wall),
+        crate::engrave_tool::TOOL => Some(CutterUse::Engrave),
+        crate::drill_tool::TOOL => Some(CutterUse::Hole),
+        _ => None,
+    }
 }
 
 /// THE TOOL `id` OF THE TABLE GIVEN THE NUMBER `request` TYPES, its cutter and where it came from kept.
@@ -157,15 +169,6 @@ pub(crate) fn renumbered(
         .and_then(|number| qymcad_value::count_of(number, CountRange { min: 1, max: ToolNumber::MOST }))
         .ok_or_else(|| told(&CutSaid::NotNumber))?;
     Ok(ToolChangeAsk { id, tool: CamTool { number, ..tool.clone() } })
-}
-
-/// The libraries of cutters of the shelf that read, in the order of the shelf.
-fn libraries(shelves: &dyn ShelfDoor) -> Vec<ToolLibrary> {
-    shelves
-        .items(ResourceKind::ToolLibrary)
-        .iter()
-        .filter_map(|item| ToolLibrary::read(item.bytes.clone()).ok())
-        .collect()
 }
 
 /// THE TOOL `request` CHOSE for an operation: `None` for the fresh tool of the diameter typed (or no choice); a key of
@@ -188,24 +191,12 @@ pub(crate) fn chosen(request: &SectionRequest, read: ChainRead<'_>) -> Result<Op
         let tool = id.and_then(|id| read.section.tool(id)).ok_or_else(|| told(&ToolSaid::Gone))?;
         return Ok(Some(tool.clone()));
     }
-    let places = text.strip_prefix(LIBRARY).ok_or_else(|| told(&ToolSaid::Gone))?;
-    let mut parts = places.split('-').map(str::parse::<usize>);
-    let place = parts.next().and_then(Result::ok).ok_or_else(|| told(&ToolSaid::Gone))?;
-    let at = parts.next().and_then(Result::ok).ok_or_else(|| told(&ToolSaid::Gone))?;
-    if parts.next().is_some() {
-        return Err(told(&ToolSaid::Gone));
-    }
-    let libraries = libraries(read.shelves);
-    let library = libraries.get(place).ok_or_else(|| told(&ToolSaid::Gone))?;
-    let entry = library.tools().get(at).ok_or_else(|| told(&ToolSaid::Gone))?;
-    let from = LibraryCutter { library: library.id().clone(), key: entry.key.clone() };
-    let copied = read
-        .section
-        .tools()
-        .find(|held| held.tool.origin == ToolOrigin::Library(from.clone()) && held.tool.record == entry.tool);
+    let cutter = chosen_of(shelved::<ToolRecord>(read.shelves), &choice.choice).ok_or_else(|| told(&ToolSaid::Gone))?;
+    let origin = ToolOrigin::Library(cutter.from.clone());
+    let copied = read.section.tools().find(|held| held.tool.origin == origin && held.tool.record == cutter.record);
     Ok(Some(match copied {
         Some(held) => held.tool.clone(),
-        None => CamTool::from_library(read.section.next_tool_number(), entry.tool.clone(), from),
+        None => CamTool::from_library(read.section.next_tool_number(), cutter.record, cutter.from),
     }))
 }
 

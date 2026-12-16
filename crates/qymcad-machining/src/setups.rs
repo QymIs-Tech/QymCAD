@@ -3,16 +3,19 @@
 //! it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the section and the preview of the tool "Set
 //! up" make; the setup a request changes or removes is named by [`crate::named`].
 
-use qymcad_cam::{CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, SetupSide, Stock, TopCorner, ZeroAt};
+use qymcad_cam::{
+    CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, SetupSide, Stock, StockMaterial, TopCorner, ZeroAt,
+};
 use qymcad_doc::{ItemRef, Refusal};
 use qymcad_math::Length;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
-use qymcad_tool::{SectionRequest, SlotValue};
+use qymcad_tool::{SectionRequest, ShelfDoor, SlotValue};
 
 use crate::kept::OwnSection;
 use crate::laid::copy_of;
 use crate::section::{told, typed};
+use crate::shelved::{Shelved, chosen_of, shelved, shelved_key};
 
 /// The slot the copies of the parts of a setup are put in.
 pub(crate) const PARTS: &str = "parts";
@@ -29,6 +32,10 @@ pub(crate) const CONTROLLER: &str = "controller";
 pub(crate) const MACHINE: &str = "machine";
 /// The choice of no machine: the setup is written for the controller chosen, no machine checked.
 pub(crate) const NO_MACHINE: &str = "none";
+/// The mode group of the material of the stock: its choices are the materials of the libraries of the shelf, and none.
+pub(crate) const MATERIAL: &str = "material";
+/// The choice of no material: the rates are offered as the last operation had them.
+pub(crate) const NO_MATERIAL: &str = "none";
 /// The mode group of the side of the parts the setup cuts from.
 pub(crate) const FROM: &str = "from";
 
@@ -47,6 +54,8 @@ pub(crate) enum SetupSaid {
     PickNoCopy,
     /// A margin is typed as a formula over names: the tool works it out before it asks.
     MarginNotNumber,
+    /// The material chosen stands in no library of the shelf, and the setup keeps no copy of it.
+    MaterialGone,
 }
 
 impl Said for SetupSaid {
@@ -54,12 +63,13 @@ impl Said for SetupSaid {
         match self {
             SetupSaid::PickNoCopy => Phrase::new(key!("cam-pick-not-a-copy")),
             SetupSaid::MarginNotNumber => Phrase::new(key!("cam-setup-margin-not-number")),
+            SetupSaid::MaterialGone => Phrase::new(key!("cam-setup-material-gone")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            SetupSaid::PickNoCopy | SetupSaid::MarginNotNumber => Tone::Refusal,
+            SetupSaid::PickNoCopy | SetupSaid::MarginNotNumber | SetupSaid::MaterialGone => Tone::Refusal,
         }
     }
 }
@@ -131,6 +141,40 @@ pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qym
         Some(chosen) => qymcad_home::ResourceId::new(chosen.choice.as_str()),
         None => was.kit.machine().cloned(),
     }
+}
+
+/// A request on the material of a setup, and the setup it changes.
+#[derive(Clone, Copy)]
+pub(crate) struct MaterialPicked<'a> {
+    /// The request.
+    pub(crate) request: &'a SectionRequest,
+    /// The setup it changes: a fresh one for a setup being made.
+    pub(crate) was: &'a Setup,
+}
+
+/// THE MATERIAL A SETUP IS ASKED WITH: the one chosen, copied off its library as it stands now; the copy the setup
+/// keeps when no library holds it any more; `None` for none chosen; as the setup has it when the request says
+/// nothing.
+///
+/// # Errors
+///
+/// The material chosen is in no library and the setup keeps no copy of it.
+pub(crate) fn material_asked(
+    picked: MaterialPicked<'_>,
+    shelves: &dyn ShelfDoor,
+) -> Result<Option<StockMaterial>, Refusal> {
+    let MaterialPicked { request, was } = picked;
+    let Some(chosen) = request.choices.iter().find(|chosen| chosen.group.as_str() == MATERIAL) else {
+        return Ok(was.material.clone());
+    };
+    if chosen.choice.as_str() == NO_MATERIAL {
+        return Ok(None);
+    }
+    if let Some(Shelved { from, record, .. }) = chosen_of(shelved(shelves), &chosen.choice) {
+        return Ok(Some(StockMaterial { from, record }));
+    }
+    let kept = was.material.clone().filter(|kept| shelved_key(&kept.from).as_ref() == Some(&chosen.choice));
+    kept.map(Some).ok_or_else(|| told(&SetupSaid::MaterialGone))
 }
 
 /// The part whose copy `value` picks, when it picks a copy of the section `own`.

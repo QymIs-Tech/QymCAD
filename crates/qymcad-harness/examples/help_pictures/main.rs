@@ -33,7 +33,7 @@ mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
-    contour_in_hand, contour_made, controller_edited, engrave_in_hand, holes_found, manual_step_in_hand,
+    contour_in_hand, contour_made, controller_edited, cutter_copied, engrave_in_hand, holes_found, manual_step_in_hand,
     parts_chosen_to_bring_in, plan_with_its_menu, pocket_in_hand, setup_in_hand, setup_simulated,
 };
 use part::{
@@ -115,6 +115,9 @@ struct Shot {
 
 /// The window of the machines and the controllers over a contour, a copy of GRBL open in it.
 const CONTROLLER_EDITED: Dialog = Dialog { reach: controller_edited, title: qymcad_phrase::key!("cam-kits-title") };
+
+/// The window of the libraries on its cutters, a cutter copied.
+const CUTTER_COPIED: Dialog = Dialog { reach: cutter_copied, title: qymcad_phrase::key!("cam-kits-title") };
 
 /// How far in from the lower left corner of the view the pointer is left, points: off the model of every scene, which
 /// the fit centres.
@@ -203,6 +206,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-manual-step", take: Take::Window(manual_step_in_hand) },
     Shot { picture: "machining-simulate", take: Take::Window(setup_simulated) },
     Shot { picture: "machining-kits", take: Take::Dialog(CONTROLLER_EDITED) },
+    Shot { picture: "machining-libraries", take: Take::Dialog(CUTTER_COPIED) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
     Shot { picture: "machining-drill", take: Take::Window(holes_found) },
     Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },

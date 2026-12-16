@@ -10,7 +10,7 @@ use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
-use qymcad_toolpath::{AxisFeeds, Feed, RecordName, SpindleSpeed};
+use qymcad_toolpath::{AxisFeeds, Feed, MachineFrame, MachineLimits, RecordName, SpindleLimits, SpindleSpeed};
 use serde::Deserialize;
 
 use crate::copy::{CopyAs, Put, quoted, with_values};
@@ -25,7 +25,15 @@ const FORMAT: u32 = 1;
 static BUILT_IN: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/machines");
 
 /// The keys of the catalogue the built-in profiles name themselves by.
-const KNOWN_NAMES: [Key; 2] = [key!("cam-machine-generic-router"), key!("cam-machine-generic-mill")];
+const KNOWN_NAMES: [Key; 7] = [
+    key!("cam-machine-generic-router"),
+    key!("cam-machine-generic-mill"),
+    key!("cam-machine-typical-3018"),
+    key!("cam-machine-typical-hobby"),
+    key!("cam-machine-typical-workshop"),
+    key!("cam-machine-typical-bench-mill"),
+    key!("cam-machine-typical-vmc"),
+];
 
 /// The built-in profiles as the resource engine takes them.
 #[must_use]
@@ -44,7 +52,9 @@ pub struct Machine {
     spindle: SpindleRange,
     rapid: AxisRates,
     feed_most: AxisRates,
+    frame: MachineFrame,
     tool_change: ToolChange,
+    source: String,
 }
 
 /// How far the axes travel.
@@ -122,12 +132,26 @@ impl PlateSize {
 }
 
 /// The speeds the spindle turns at.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum SpindleRange {
     /// Not known.
     Unknown,
     /// From the slowest to the fastest.
     Range(RpmRange),
+    /// The steps of a dial turned by hand, rising: what a trimmer held for a spindle turns at.
+    Steps(Vec<SpindleSpeed>),
+}
+
+impl SpindleRange {
+    /// The slowest and the fastest; `None` while not known.
+    #[must_use]
+    pub fn ends(&self) -> Option<RpmRange> {
+        match self {
+            SpindleRange::Unknown => None,
+            SpindleRange::Range(range) => Some(*range),
+            SpindleRange::Steps(steps) => Some(RpmRange { min: *steps.first()?, max: *steps.last()? }),
+        }
+    }
 }
 
 /// The slowest and the fastest speed of the spindle, the slowest not above the fastest.
@@ -280,7 +304,11 @@ struct MachineFile {
     spindle: SpindleFile,
     rapid: RatesFile,
     feed_most: RatesFile,
+    #[serde(default)]
+    frame: MachineFrame,
     tool_change: ToolChangeFile,
+    #[serde(default)]
+    source: String,
 }
 
 /// The tool change as the file writes it.
@@ -305,10 +333,11 @@ enum TableFile {
 }
 
 /// The spindle as the file writes it.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Deserialize)]
 enum SpindleFile {
     Unknown,
     Range { min_rpm: f64, max_rpm: f64 },
+    Steps { rpm: Vec<f64> },
 }
 
 /// Rates as the file writes them.
@@ -349,7 +378,8 @@ fn table_of(file: TableFile) -> Result<Table, MachineProblem> {
     }
 }
 
-/// The speeds of the spindle of the file, each above zero, the slowest not above the fastest.
+/// The speeds of the spindle of the file, each above zero, the slowest not above the fastest, the steps of a dial
+/// rising.
 fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem> {
     match file {
         SpindleFile::Unknown => Ok(SpindleRange::Unknown),
@@ -360,6 +390,14 @@ fn spindle_of(file: SpindleFile) -> Result<SpindleRange, MachineProblem> {
                 Err(MachineProblem::SpindleRangeBad)
             } else {
                 Ok(SpindleRange::Range(range))
+            }
+        }
+        SpindleFile::Steps { rpm } => {
+            let rising = rpm.windows(2).all(|pair| pair.first() < pair.last());
+            let steps: Result<Vec<SpindleSpeed>, _> = rpm.into_iter().map(SpindleSpeed::new).collect();
+            match steps {
+                Ok(steps) if rising && !steps.is_empty() => Ok(SpindleRange::Steps(steps)),
+                Ok(_) | Err(_) => Err(MachineProblem::SpindleRangeBad),
             }
         }
     }
@@ -396,6 +434,8 @@ impl Machine {
             spindle: spindle_of(file.spindle)?,
             rapid: rates_of(file.rapid)?,
             feed_most: rates_of(file.feed_most)?,
+            frame: file.frame,
+            source: file.source,
             tool_change: match file.tool_change {
                 ToolChangeFile::ByHand => ToolChange::ByHand,
                 ToolChangeFile::Changer { pockets } => {
@@ -452,8 +492,35 @@ impl Machine {
 
     /// The speeds of its spindle.
     #[must_use]
-    pub fn spindle(&self) -> SpindleRange {
-        self.spindle
+    pub fn spindle(&self) -> &SpindleRange {
+        &self.spindle
+    }
+
+    /// WHAT THE RATES ARE HELD BY ON IT ([`qymcad_toolpath::cutting_rates`]): its spindle, its fastest feeds, how stiff
+    /// it is.
+    #[must_use]
+    pub fn limits(&self) -> MachineLimits {
+        let spindle = match &self.spindle {
+            SpindleRange::Unknown => SpindleLimits::Unknown,
+            SpindleRange::Range(range) => SpindleLimits::Range { min: range.min.rpm(), max: range.max.rpm() },
+            SpindleRange::Steps(steps) => SpindleLimits::Steps { rpm: steps.iter().map(|step| step.rpm()).collect() },
+        };
+        let feeds = match self.feed_most {
+            AxisRates::Unknown => None,
+            AxisRates::Known(feeds) => Some(feeds),
+        };
+        MachineLimits {
+            spindle,
+            feed_xy: feeds.map(|feeds| feeds.xy.mm_per_min()),
+            feed_z: feeds.map(|feeds| feeds.z.mm_per_min()),
+            frame: self.frame,
+        }
+    }
+
+    /// Where its numbers come from: the page of its maker; empty where the file names none.
+    #[must_use]
+    pub fn source(&self) -> &str {
+        &self.source
     }
 
     /// Its rapids.

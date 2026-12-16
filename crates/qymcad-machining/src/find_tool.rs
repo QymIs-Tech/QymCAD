@@ -5,6 +5,7 @@
 //! here: the tool, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::drills::found_asked`].
 
+use qymcad_cam::OperationKind;
 use qymcad_doc::Refusal;
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
@@ -136,9 +137,12 @@ impl FindTool {
             .unwrap_or_default();
         let mut lines = OverlayList::default();
         for (drilling, op) in found.drillings.iter().zip(found.operations()) {
-            let said =
-                FoundSaid::Group { diameter: drilling.tool.diameter(), count: drilling.record.holes.holes.len() };
-            derived.says.push(Notice::of(&said));
+            let count = match &drilling.kind {
+                OperationKind::Drill(record) => record.holes.holes.len(),
+                OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Engrave(_) => 0,
+            };
+            derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));
+            derived.says.extend(drilling.rates_said.iter().cloned());
             match path_in_world(&op, &held) {
                 Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
                 Err(refusal) => derived.says.push(Notice::of(&refusal)),

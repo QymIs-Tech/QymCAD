@@ -12,7 +12,7 @@ use qymcad_toolpath::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{CamRefusal, ImportedPart, PartCopyId, SetupLaid};
+use crate::{CamRefusal, DrillRatesBy, ImportedPart, PartCopyId, SetupLaid};
 
 /// THE DRILLING as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -159,12 +159,15 @@ pub struct DrillRates {
     pub feed: f64,
     /// The speed of the spindle, turns per minute, clockwise.
     pub spindle: f64,
+    /// Who gave each: the ones the program offers follow the material of the setup ([`crate::offered_rates`]).
+    #[serde(default, skip_serializing_if = "DrillRatesBy::typed")]
+    pub by: DrillRatesBy,
 }
 
 impl DrillRates {
     /// The rates of a fresh drilling: 300 mm/min down at 6000 rpm, a twist drill in wood and plastics on a router
     /// spindle turned down to its lowest speed.
-    pub const DEFAULT: DrillRates = DrillRates { feed: 300.0, spindle: 6000.0 };
+    pub const DEFAULT: DrillRates = DrillRates { feed: 300.0, spindle: 6000.0, by: DrillRatesBy::OFFERED };
 }
 
 /// Where the drill returns between holes, as the document keeps it.

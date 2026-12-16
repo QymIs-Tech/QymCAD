@@ -56,8 +56,8 @@ the card to number the tool as its place in the changer of your machine: every o
 - The cross of a row takes the tool out. A tool an operation cuts with stays: choose another tool for that operation
   first.
 - A tool copied from a library bears a button on its row: press it to copy its cutter again as the library holds it
-  now, for every operation that cuts with it. Your own libraries of cutters are read from the folder **cam/tools** of
-  your program folder when the program starts.
+  now, for every operation that cuts with it. Your own cutters are made in the window **Libraries** (**Open libraries**
+  on the bar).
 
 ## When it did not work
 

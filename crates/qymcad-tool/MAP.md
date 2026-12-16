@@ -332,10 +332,12 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub enum UiRow` - One row of a declared panel or card.
 - `pub struct NumberRow` - A number of a workbench edited in place.
 - `pub struct NameRow` - A name edited in place.
+- `pub enum NameEmpty` - What a name row does with a text left empty.
 - `pub struct TintedRow` - Small words in the colour of a role of the scheme, with what they say under the pointer.
 - `pub struct ReadoutRow` - A caption and what it reads.
 - `pub struct ValueRow` - A value of the document shown and edited in place.
 - `pub struct ChoiceRow` - A choice among words.
+- `pub enum ChoiceLook` - How the choices of a row are laid.
 - `pub struct ToggleRow` - An on/off row.
 - `pub struct ButtonRow` - A button.
 - `pub enum ButtonDoes` - What a button does.

@@ -29,7 +29,7 @@ use qymcad_value::Quantity;
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::OperationAsked;
-use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, drill_asked, same_diameter};
+use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, same_diameter};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::laid::copy_item;
@@ -40,7 +40,7 @@ use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, operation_drafted, section_draft,
 };
 
 /// The code of the tool and of its command.
@@ -90,6 +90,8 @@ impl DrillTool {
                 FieldSet { field: self.dwell.clone(), input: ValueInput::Literal(crate::drills::FRESH_DWELL) },
             ];
         }
+        derived.defaults.extend(Rates::from(&op.kind).offered());
+        derived.says.extend(asked.rates_said);
         match path_in_world(&op, &held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
@@ -222,7 +224,7 @@ impl DrillTool {
     /// THE DRILLING THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request
     /// waits for a pick; the refusal of a request that names no drilling.
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
-        drafted(self.drafted_request(state, read), read, &self.section, drill_asked)
+        operation_drafted(self.drafted_request(state, read), read, &self.section, OperationSort::Drill)
     }
 }
 

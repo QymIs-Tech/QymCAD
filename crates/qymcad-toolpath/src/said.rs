@@ -7,8 +7,8 @@
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
-    BlockRefusal, CutterClass, CuttingRefusal, InputRefusal, MaterialProblem, MotionShape, MoveKind, MoveRefusal,
-    ProfileRefusal, ProgramRefusal,
+    BlockRefusal, CutterClass, CuttingRefusal, CuttingRemark, InputRefusal, MaterialProblem, MotionShape, MoveKind,
+    MoveRefusal, ProfileRefusal, ProgramRefusal,
 };
 
 impl Said for BlockRefusal {
@@ -39,6 +39,14 @@ impl Said for InputRefusal {
                 Phrase::new(key!("toolpath-diameter-not-positive")).with("diameter", Arg::length(diameter.mm))
             }
             InputRefusal::NoFlutes => Phrase::new(key!("toolpath-no-flutes")),
+            InputRefusal::BodyNotPositive { size } => {
+                Phrase::new(key!("toolpath-body-not-positive")).with("size", Arg::length(size.mm))
+            }
+            InputRefusal::ShorterThanFlutes { length, flute_length } => {
+                Phrase::new(key!("toolpath-shorter-than-flutes"))
+                    .with("length", Arg::length(length.mm))
+                    .with("flutes", Arg::length(flute_length.mm))
+            }
             InputRefusal::FluteLengthNotPositive { flute_length } => {
                 Phrase::new(key!("toolpath-flute-length-not-positive")).with("length", Arg::length(flute_length.mm))
             }
@@ -117,6 +125,8 @@ impl Said for InputRefusal {
             | InputRefusal::SpeedNotPositive { .. }
             | InputRefusal::DiameterNotPositive { .. }
             | InputRefusal::NoFlutes
+            | InputRefusal::BodyNotPositive { .. }
+            | InputRefusal::ShorterThanFlutes { .. }
             | InputRefusal::FluteLengthNotPositive { .. }
             | InputRefusal::ToolNumberZero
             | InputRefusal::ToolNumberPastMost { .. }
@@ -317,7 +327,7 @@ impl Said for MaterialProblem {
             MaterialProblem::Spindle { class } => of(key!("toolpath-material-spindle"), class),
             MaterialProblem::Plunge { class } => of(key!("toolpath-material-plunge"), class),
             MaterialProblem::Twice { class } => of(key!("toolpath-material-twice"), class),
-            MaterialProblem::NoSource => Phrase::new(key!("toolpath-material-no-source")),
+            MaterialProblem::NoSource { class } => of(key!("toolpath-material-no-source"), class),
         }
     }
 
@@ -328,15 +338,48 @@ impl Said for MaterialProblem {
             | MaterialProblem::Spindle { .. }
             | MaterialProblem::Plunge { .. }
             | MaterialProblem::Twice { .. }
-            | MaterialProblem::NoSource => Tone::Refusal,
+            | MaterialProblem::NoSource { .. } => Tone::Refusal,
         }
     }
 }
 
-/// The word of a class of cutters.
-fn class_word(class: CutterClass) -> Phrase {
+impl Said for CuttingRemark {
+    fn phrase(&self) -> Phrase {
+        let turns = |key, asked: f64, held: f64| {
+            let whole = |value| Arg::Number(Measure { value, precision: Precision::Whole });
+            Phrase::new(key).with("asked", whole(asked)).with("held", whole(held))
+        };
+        match *self {
+            CuttingRemark::SpindleHeld { asked, held } => turns(key!("toolpath-remark-spindle-held"), asked, held),
+            CuttingRemark::SpindleTooFast { asked, held } => turns(key!("toolpath-remark-too-fast"), asked, held),
+            CuttingRemark::SpindleAssumed { asked, held } => {
+                turns(key!("toolpath-remark-spindle-assumed"), asked, held)
+            }
+            CuttingRemark::FeedHeld { asked, held } => turns(key!("toolpath-remark-feed-held"), asked, held),
+            CuttingRemark::ChipTooThin { chip, low } => Phrase::new(key!("toolpath-remark-chip-thin"))
+                .with("chip", Arg::length(chip))
+                .with("low", Arg::length(low)),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            CuttingRemark::SpindleHeld { .. } | CuttingRemark::FeedHeld { .. } => Tone::Info,
+            CuttingRemark::SpindleTooFast { .. }
+            | CuttingRemark::SpindleAssumed { .. }
+            | CuttingRemark::ChipTooThin { .. } => Tone::Warning,
+        }
+    }
+}
+
+/// THE WORD OF A CLASS OF CUTTERS.
+#[must_use]
+pub fn class_word(class: CutterClass) -> Phrase {
     match class {
         CutterClass::EndMill => Phrase::new(key!("toolpath-class-end-mill")),
+        CutterClass::SingleFlute => Phrase::new(key!("toolpath-class-single-flute")),
+        CutterClass::Compression => Phrase::new(key!("toolpath-class-compression")),
+        CutterClass::Ball => Phrase::new(key!("toolpath-class-ball")),
         CutterClass::Cone => Phrase::new(key!("toolpath-class-cone")),
         CutterClass::Drill => Phrase::new(key!("toolpath-class-drill")),
     }
