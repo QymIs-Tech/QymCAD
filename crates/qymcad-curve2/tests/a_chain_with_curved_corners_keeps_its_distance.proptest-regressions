@@ -1,0 +1,15 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9592925b23366c68b0f491acdfa1b8aec31e04fe696f6a6fe47ab35148d9836e # shrinks to case = Case { corners: [Sharp, Oval { along: 0.5, up: 0.5 }, Sharp, Sharp], outwards: 4.924724115503752, joints: Rounded }
+cc 62377fefa00ed4880528789483ac9f8a5d4be6e53eec475aa8856eb02a1a5190 # shrinks to case = Case { corners: [Sharp, Sharp, Spline { along: 4.636893030142379, up: 3.82752111420707, out: 0.7466910654004913, share: 0.3 }, Sharp], outwards: -1.7982959877191649, joints: Rounded }
+cc 901b5eac31fa6e245f3b08f2ed385359346e43d237d10432963641d8ab33cf37 # shrinks to case = Case { corners: [Sharp, Oval { along: 1.5696505046871607, up: 3.425603132789465 }, Sharp, Sharp], outwards: -0.7766454047771645, joints: Rounded }
+cc 2147870d5ef668b3b09296664532a8de50d240ad248e49c59fb2554051b341c8 # shrinks to case = Case { corners: [Sharp, Sharp, Oval { along: 1.7472958290445737, up: 3.0926321001717425 }, Sharp], outwards: -1.010980306357145, joints: Rounded }
+cc 6535b70c3d7e8709956b755af7364c42915558ce3554f2924de018e82cf95797 # shrinks to case = Case { corners: [Spline { along: 0.9044441681529977, up: 0.6984132840883818, out: 0.5139120659444711, share: 0.3 }, Sharp, Sharp, Sharp], outwards: 0.9984005026350976, joints: Rounded }
+cc 3525a02ad0a3f8d2564df0a3ae5729910a879e9a84e0715a148aa24aa9394e57 # shrinks to case = Case { corners: [Sharp, Oval { along: 3.959356650602891, up: 1.6152635642533504 }, Sharp, Sharp], outwards: -0.7169191752380012, joints: Rounded }
+cc f2eaf954443be72284a9cd7279908dce62bd0a066b3f6662804c1b89850f1ca3 # shrinks to case = Case { corners: [Sharp, Sharp, Sharp, Spline { along: 2.1686265314158195, up: 1.2310456194017863, out: 0.48261295462215564, share: 0.495338849878718 }], outwards: 3.9445894032058697, joints: Rounded }
+cc 5a8f5ffaf68f45cafa31aafbe3e526678106ba1589c096b2419093e9b750bbf7 # shrinks to of = Bulb { neck: 1.0, wide: 10.0, tall: 18.161825521684932 }, past = 0.9201930559827023
+cc b232ec62a2c5a18daa0701d1c83499e95a065e8991afe9044bb6786d05f3272b # shrinks to waist = 2.3677072444149285, past = 1.1352918039403805

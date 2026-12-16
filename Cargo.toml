@@ -166,6 +166,12 @@ split-debuginfo = "unpacked"
 [profile.dev.package."*"]
 opt-level = 2
 
+# The offset of a chain asks this library for places told apart at 1e-7 mm (crates/qymcad-curve2/src/offset/chain.rs);
+# its own debug checks hold two places one at 1e-5 and stop a sound answer.
+[profile.dev.package.cavalier_contours]
+opt-level = 2
+debug-assertions = false
+
 # The hot code of a frame (the processor's raster, the scene and its blocks, the meshes, the pick) is optimised in dev
 # as well: package."*" covers the dependencies only, not the crates of this workspace, and an unoptimised raster draws
 # a frame of the 3D view many times slower than the release build does.

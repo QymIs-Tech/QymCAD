@@ -12,8 +12,12 @@ use cavalier_contours::polyline::{BooleanOp, PlineSource, PlineSourceMut, PlineV
 
 use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
 
-use crate::bulge::arcs_joined;
-use crate::{Arc2, Closure, Contour, Curve, Ends2, Segment2, Span, Sweep, TaggedEdge, Winding};
+use crate::{Arc2, Closure, Contour, Curve, Ends2, Segment2, Sweep, TaggedEdge, Winding};
+
+mod along;
+mod joint;
+use along::{Cover, Exact, laid_along};
+use joint::{Answer, Joint, Settled};
 
 /// The boolean of two sets of regions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -364,8 +368,10 @@ impl<T: Copy> Sources<T> {
 
     /// The contour of a polyline of the answer, every span traced back to its input edge: a line or arc span kept as
     /// it is, a run of spans on an ellipse or a spline replaced by the piece of `target(edge curve)` between the run's
-    /// ends (the curve itself for a boolean, its exact offset for an offset), a joint of an offset tagged as the edge
-    /// before it. `None` where the spans make no contour.
+    /// ends (the curve itself for a boolean, its exact offset for an offset), a joint of an offset laid between the
+    /// exact offsets beside it ([`Sources::settled`]) and tagged as the edge before it. Where the pieces put in do not
+    /// meet, the spans stay as they were laid, within [`tol::PROFILE_WELD`] of the curves. `None` where the spans
+    /// make no contour either.
     pub(crate) fn rebuild_onto(
         &self,
         pline: &Polyline<f64>,
@@ -373,35 +379,64 @@ impl<T: Copy> Sources<T> {
         target: &dyn Fn(&Curve) -> Vec<Curve>,
     ) -> Option<Contour<T>> {
         let closure = if pline.is_closed() { Closure::Closed } else { Closure::Open };
+        let joined = |target: &dyn Fn(&Curve) -> Vec<Curve>| {
+            let contour = Contour::joined(self.edges_onto(pline, trace, target), tol::PROFILE_WELD).ok()?;
+            let whole = closure == Closure::Open || contour.closure() == Closure::Closed;
+            whole.then(|| contour.kept(closure))
+        };
+        joined(target).or_else(|| joined(&|_| Vec::new()))
+    }
+
+    /// The edges of [`Sources::rebuild_onto`], in order, their ends brought together.
+    fn edges_onto(
+        &self,
+        pline: &Polyline<f64>,
+        trace: Trace,
+        target: &dyn Fn(&Curve) -> Vec<Curve>,
+    ) -> Vec<TaggedEdge<T>> {
+        let closure = if pline.is_closed() { Closure::Closed } else { Closure::Open };
         let spans = answer_spans(pline);
         let origins = self.resolved(&spans, trace, closure);
         let bent = |e: usize| self.edges.get(e).is_some_and(|x| !matches!(x.curve, Curve::Line(_)));
         let runs = runs_of(&origins, Seam { closure, joins: &bent });
-        let cover = if closure == Closure::Closed && runs.len() == 1 { Cover::AllRound } else { Cover::Part };
+        let all_round = closure == Closure::Closed && runs.len() == 1;
+        let targets: Vec<Vec<Curve>> = runs.iter().map(|run| self.exact_of(run, target)).collect();
+        let Settled { ends, joints } =
+            self.settled(&Answer { spans: &spans, runs: &runs, targets: &targets, closure }, trace);
         let mut edges: Vec<TaggedEdge<T>> = Vec::new();
-        for run in &runs {
+        for (((run, candidates), own), joint) in runs.iter().zip(&targets).zip(&ends).zip(&joints) {
             let curves: Vec<&Curve> = run.spans.iter().filter_map(|k| spans.get(*k)).collect();
             match run.origin {
                 Origin::Edge(e) => {
                     let Some(source) = self.edges.get(e) else { continue };
-                    let exact = matches!(source.curve, Curve::Line(_) | Curve::Round(_));
-                    let piece = if exact { None } else { piece_along(&curves, &target(&source.curve), cover) };
-                    if let Some(curve) = piece {
-                        edges.push(TaggedEdge { curve, tag: source.tag });
-                    } else {
-                        let laid: Vec<Curve> = curves.iter().map(|c| (*c).clone()).collect();
-                        let laid = if matches!(source.curve, Curve::Round(_)) { arcs_joined(laid) } else { laid };
-                        edges.extend(laid.into_iter().map(|curve| TaggedEdge { curve, tag: source.tag }));
-                    }
+                    let cover = if all_round { Cover::AllRound } else { Cover::Part(*own) };
+                    let laid = laid_along(source, &curves, &Exact { candidates, cover });
+                    edges.extend(laid.into_iter().map(|curve| TaggedEdge { curve, tag: source.tag }));
                 }
                 Origin::Joint => {
                     let Some(tag) = self.joint_tag(&origins, run, closure) else { continue };
-                    edges.extend(curves.iter().map(|c| TaggedEdge { curve: (*c).clone(), tag }));
+                    match joint {
+                        Joint::AsLaid => {
+                            edges.extend(curves.iter().map(|c| TaggedEdge { curve: (*c).clone(), tag }));
+                        }
+                        Joint::Between(arc) => edges.push(TaggedEdge { curve: Curve::Round(*arc), tag }),
+                        Joint::Met => {}
+                    }
                 }
             }
         }
         close_joints(&mut edges, closure);
-        Contour::joined(edges, tol::PROFILE_WELD).ok().map(|c| c.kept(closure))
+        edges
+    }
+
+    /// The exact curves a run of spans stands for: `target` of the ellipse or the spline it is traced to; none for a
+    /// line, an arc and a joint, kept as they were laid.
+    fn exact_of(&self, run: &Run, target: &dyn Fn(&Curve) -> Vec<Curve>) -> Vec<Curve> {
+        let Origin::Edge(edge) = run.origin else { return Vec::new() };
+        match self.edges.get(edge).map(|x| &x.curve) {
+            Some(curve @ (Curve::Oval(_) | Curve::Spline(_))) => target(curve),
+            Some(Curve::Line(_) | Curve::Round(_)) | None => Vec::new(),
+        }
     }
 
     /// The contour of a polyline of a boolean's answer: every piece on the input curve itself.
@@ -409,25 +444,40 @@ impl<T: Copy> Sources<T> {
         self.rebuild_onto(pline, trace, &|c| vec![c.clone()])
     }
 
-    /// The origin of every span, a joint between two spans of one laid ellipse or spline taken into it.
+    /// The origin of every span, a joint between two spans of one laid ellipse or spline taken into it: an arc about
+    /// a corner of its own laying, or any joint with the curve on either side. The arc about a corner alone tells it
+    /// where a neighbour cuts the copy at that very arc: the offset of a side met a spline so, and the piece of the
+    /// spline's exact offset stood 5e-3 off the arc left beside it.
     fn resolved(&self, spans: &[Curve], trace: Trace, closure: Closure) -> Vec<Origin> {
         let mut origins: Vec<Origin> = spans.iter().map(|c| self.origin(c, trace)).collect();
-        let count = origins.len();
-        for k in 0..count {
+        for (k, span) in spans.iter().enumerate() {
             if origins.get(k) != Some(&Origin::Joint) {
                 continue;
             }
             let before = neighbour(&origins, Look { from: k, step: Step::Back }, closure);
             let after = neighbour(&origins, Look { from: k, step: Step::On }, closure);
-            if let (Some(Origin::Edge(b)), Some(Origin::Edge(a))) = (before, after)
-                && a == b
-                && self.edges.get(a).is_some_and(|e| !matches!(e.curve, Curve::Line(_) | Curve::Round(_)))
+            let between = match (before, after) {
+                (Some(Origin::Edge(b)), Some(Origin::Edge(a))) if a == b => Some(a),
+                _ => None,
+            };
+            let laid =
+                |e: &usize| self.edges.get(*e).is_some_and(|x| matches!(x.curve, Curve::Oval(_) | Curve::Spline(_)));
+            if let Some(edge) = between.filter(laid).or_else(|| self.laid_corner(span).filter(laid))
                 && let Some(slot) = origins.get_mut(k)
             {
-                *slot = Origin::Edge(a);
+                *slot = Origin::Edge(edge);
             }
         }
         origins
+    }
+
+    /// The edge two of whose laid spans meet at the centre of `span`, an arc of the answer.
+    fn laid_corner(&self, span: &Curve) -> Option<usize> {
+        let Curve::Round(arc) = span else { return None };
+        self.spans.windows(2).find_map(|pair| match pair {
+            [one, next] if one.edge == next.edge && one.span.to.distance(arc.centre) <= TRACE.mm => Some(one.edge),
+            _ => None,
+        })
     }
 
     /// The tag of a joint: the edge before it, or after it where it starts an open answer.
@@ -466,13 +516,6 @@ enum Step {
 struct Look {
     from: usize,
     step: Step,
-}
-
-/// Whether a run of an answer goes all the way round it.
-#[derive(Clone, Copy)]
-enum Cover {
-    AllRound,
-    Part,
 }
 
 /// The origin of the span before or after a span, round the seam of a closed answer.
@@ -540,27 +583,6 @@ fn runs_of(origins: &[Origin], seam: Seam<'_>) -> Vec<Run> {
         head.spans = spans;
     }
     runs
-}
-
-/// The piece of the candidate curve nearest a run of spans, between the run's ends and in its way; the whole
-/// candidate where the run goes all the way round a closed answer. `None` where no candidate fits.
-fn piece_along(run: &[&Curve], candidates: &[Curve], cover: Cover) -> Option<Curve> {
-    let first = run.first()?;
-    let last = run.last()?;
-    let middle = run.get(run.len() / 2)?.at(0.5);
-    let start = first.at(0.0);
-    let end = last.at(1.0);
-    let target = candidates
-        .iter()
-        .min_by(|a, b| a.nearest(middle).point.distance(middle).total_cmp(&b.nearest(middle).point.distance(middle)))?;
-    let from = target.nearest(start).t;
-    let to = target.nearest(end).t;
-    let way = first.tangent(0.0)?.get();
-    let forward = target.tangent(from).is_some_and(|u| u.get().dot(way) >= 0.0);
-    if matches!(cover, Cover::AllRound) && target.is_closed() {
-        return Some(if forward { target.clone() } else { target.reversed() });
-    }
-    Some(if forward { target.piece(Span { from, to }) } else { target.piece(Span { from: to, to: from }).reversed() })
 }
 
 /// The ends of neighbouring edges brought together where one of them is a line, which can move an end freely, or an

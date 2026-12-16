@@ -1,7 +1,7 @@
 //! The offset of a chain of curves: every edge offset, neighbours trimmed or run on to meet, the joint of two lines a
 //! sharp corner.
 
-use cavalier_contours::polyline::{PlineSource, PlineSourceMut, PlineVertex, Polyline};
+use cavalier_contours::polyline::{PlineOffsetOptions, PlineSource, PlineSourceMut, PlineVertex, Polyline};
 
 use qymcad_math::{Point2, Vec2, tol};
 
@@ -12,6 +12,14 @@ use crate::{Contour, Curve, TaggedEdge};
 /// A share of `1 + distance` within which the centre of a joint arc of the offset stands on a corner of the input:
 /// the library places it to the rounding of the coordinates, about 1e-9 of them; 1e-6 accepts it at every size.
 const CORNER_SHARE: f64 = 1e-6;
+
+/// How near two places of the laid offset are one. At the library's own 1e-5 the ends of the tiny fold a bend just
+/// under the distance leaves are taken for one place: a quarter of an ellipse 1.57 x 3.43 in the corner of a block
+/// 24 x 36, offset inwards by 0.777 past its tightest bend of 0.718, came back with nothing, and one of 1.75 x 3.09 by
+/// 1.011 came back an open chain. From 3e-6 down both loops are there. Told apart so finely, the places by a fold may
+/// close into a piece of their own (1e-5 mm long, by the bend of a spline offset by 2.32): a piece no longer than
+/// [`tol::WELD`] is one place to everything that reads it and is left out.
+const FINE_PLACES: f64 = 1e-7;
 
 impl<T: Copy> Contour<T> {
     /// The chain laid `by.distance` to `by.side` of itself, looking along it: every edge offset, neighbours trimmed
@@ -58,14 +66,16 @@ impl<T: Copy> Contour<T> {
         let pline = sources.lay(self).ok_or(OffsetRefusal::CollapsesToNothing)?;
         let corners = sources.line_corners();
         let target = |curve: &Curve| curve.offset(by).unwrap_or_default();
+        let fine = PlineOffsetOptions { pos_equal_eps: FINE_PLACES, ..PlineOffsetOptions::new() };
         let out: Vec<Contour<T>> = pline
-            .parallel_offset(signed)
+            .parallel_offset_opt(signed, &fine)
             .iter()
             .map(|laid| match joints {
                 LineJoints::Sharp => sharpened(laid, &corners, signed),
                 LineJoints::Rounded => laid.clone(),
             })
             .filter_map(|laid| sources.rebuild_onto(&laid, Trace { distance: signed }, &target))
+            .filter(|one| one.length() > tol::WELD.mm)
             .collect();
         if out.is_empty() { Err(OffsetRefusal::CollapsesToNothing) } else { Ok(out) }
     }
