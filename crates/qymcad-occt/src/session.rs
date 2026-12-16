@@ -266,7 +266,10 @@ impl KernelSession for OcctSession {
         let built = land::named(&display).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
         let rows = bridge::faces(&cx, &read).map_err(|refused| self.refusal(OpKind::Tessellate, &refused))?;
         let faces = FaceKinds::of(&ask::face_infos(rows));
-        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into(), faces })
+        // the triangles of a flat face lie on it
+        let flat = faces.surfaces().values().all(|kind| *kind == qymcad_kernel_port::SurfaceKind::Plane);
+        let strays = if flat { qymcad_math::Length::mm(0.0) } else { step.deflection };
+        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into(), faces, strays })
     }
 
     fn drop_body(&mut self, body: BodyKey) {

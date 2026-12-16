@@ -10,16 +10,18 @@ use common::{brought, chain, span};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, CurveRun, CurvesTaken, DrillRecord, EngraveRecord,
-    HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId, OperationKind,
-    OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation,
-    SimStep, Simulation, SketchSource, StockAt, simulate,
+    CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, CurveRun, CurvesTaken, DrillCycleKind, DrillRecord,
+    EngraveRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId,
+    OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk,
+    SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
 use qymcad_math::work::{WorkDone, WorkKind, counted};
 use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
+use qymcad_mesh::{HeightField, Mesh, Triangle3};
 use qymcad_toolpath::{AxisFeeds, BlockLeft, BlockRefusal, CellAt, Feed, Spent, Sweep3};
+use qymcad_value::CellSide;
 
 /// The part brought in and its setup.
 struct Bench {
@@ -103,7 +105,29 @@ impl Bench {
     }
 
     fn run(&self, operations: &[SimOperation]) -> Simulation {
-        simulate(SimAsk { setup: self.setup, operations, rates: rates() }).expect("a run")
+        simulate(SimAsk { setup: self.setup, operations, rates: rates(), parts: None }).expect("a run")
+    }
+
+    /// A run of `operations` held against the part `shape`.
+    fn run_on(&self, shape: &SimParts, operations: &[SimOperation]) -> Simulation {
+        simulate(SimAsk { setup: self.setup, operations, rates: rates(), parts: Some(shape) }).expect("a run")
+    }
+
+    /// The part 20 x 20 in squares of 5, `tops` their heights row by row, as its triangles stand in the setup.
+    fn shape(&self, tops: [f32; 16]) -> SimParts {
+        let field = HeightField {
+            heights: &tops,
+            stride: 4,
+            columns: 4,
+            rows: 4,
+            cell: CellSide::new(5.0).expect("a side"),
+            corner: Point2 { x: 0.0, y: 0.0 },
+            far: Point2 { x: 20.0, y: 20.0 },
+            bottom: 0.0,
+        };
+        let mesh = Mesh::of_heights(&field).expect("a mesh");
+        let stands = |one: Triangle3| Triangle3 { corners: one.corners.map(|corner| self.setup.in_setup(corner)) };
+        SimParts { triangles: mesh.placed_triangles().map(stands).collect(), strays: Length::mm(0.0) }
     }
 
     /// The height left over the place `at` of the part seen from above in the world, under the top of the stock.
@@ -206,6 +230,160 @@ fn a_flight_through_material_and_a_mill_fed_straight_down_are_named_once_with_th
     assert_eq!((at.operation, at.spent), (OperationId::of_raw(4), Spent::Feed));
 }
 
+/// What goes wrong in `run`, kind by kind.
+fn kinds(run: &Simulation) -> Vec<SimEventKind> {
+    run.events().iter().map(|one| one.kind).collect()
+}
+
+/// The area of the cells of the stock cut into the part at the end of `run`, mm^2.
+fn gouged(run: &Simulation) -> f64 {
+    let end = run.stock_at(run.total(), None);
+    let grid = end.left().grid();
+    let cells = (0..grid.rows()).flat_map(|row| (0..grid.columns()).map(move |column| CellAt { column, row }));
+    cells.filter(|at| run.gouged(end.left(), *at)).map(|_| grid.cell().size().powi(2)).sum()
+}
+
+/// A wall round a part drawn smaller than it is cut to is cut through to the bottom of the stock, from either side: the
+/// whole ring of it is told. How far the triangles may stray is taken off it, and a ring within that says nothing.
+#[test]
+fn a_wall_cut_into_the_part_through_to_the_bottom_is_told_past_what_its_triangles_stray() {
+    for side in SetupSide::ALL {
+        let bench = bench(side);
+        // the part reaches 1 mm further than the chain the mill runs round
+        let mut shape = bench.shape([10.0; 16]);
+        let (middle, grown) = (bench.setup.in_setup(Point3 { x: 10.0, y: 10.0, z: 0.0 }), 1.1);
+        for corner in shape.triangles.iter_mut().flat_map(|one| &mut one.corners) {
+            corner.x = middle.x + grown * (corner.x - middle.x);
+            corner.y = middle.y + grown * (corner.y - middle.y);
+        }
+        let told = bench.run_on(&shape, &[bench.wall()]);
+        assert!(kinds(&told).contains(&SimEventKind::Gouge), "{side:?}: {:?}", told.events());
+        // a ring 1 mm wide round 20 x 20, its corners and a cell a side aside
+        let area = gouged(&told);
+        assert!((70.0..84.0).contains(&area), "{side:?}: {area} mm^2 of a ring of 84");
+        shape.strays = Length::mm(1.0);
+        let strays = bench.run_on(&shape, &[bench.wall()]);
+        assert_eq!((kinds(&strays), gouged(&strays)), (Vec::new(), 0.0), "{side:?}");
+    }
+}
+
+/// What one operation is meant to cut into the part, the next one finds cut; what it spoils stays spoilt.
+#[test]
+fn an_engraving_under_a_later_cut_is_no_gouge_and_a_gouge_engraved_over_stays_one() {
+    let bench = bench(SetupSide::Top);
+    let whole = bench.shape([10.0; 16]);
+    let groove = || bench.grooves(&[across(10.0)], 3.0);
+    let twice = bench.run_on(&whole, &[groove(), groove()]);
+    assert!(gouged(&twice) < 1e-9);
+    let spoilt = gouged(&bench.run_on(&whole, &[bench.pocket()]));
+    let after = gouged(&bench.run_on(&whole, &[bench.pocket(), groove()]));
+    assert!(spoilt > 300.0 && (spoilt - after).abs() < 1e-9, "{spoilt} mm^2 spoilt, {after} after the engraving");
+    // an engraving deeper than what was spoilt before it takes none of it back
+    let mut deeper = groove();
+    if let OperationKind::Engrave(record) = &mut deeper.asked.kind {
+        record.heights.bottom = under_stock(-6.0);
+    }
+    let after = gouged(&bench.run_on(&whole, &[bench.pocket(), deeper]));
+    assert!((spoilt - after).abs() < 1e-9, "{spoilt} mm^2 spoilt, {after} after a deeper engraving");
+    // two drillings of one hole, each past the one before it by less than the point of the drill
+    let drilled = |cone: f64| {
+        let mut hole = bench.hole();
+        if let OperationKind::Drill(record) = &mut hole.asked.kind {
+            for hole in &mut record.holes.holes {
+                hole.depth = Length::mm(1.0);
+                hole.end = HoleEndKept::Tip { length: Length::mm(cone) };
+            }
+        }
+        hole
+    };
+    let mut tops = [10.0_f32; 16];
+    for place in [5, 6, 9, 10] {
+        tops[place] = 9.0;
+    }
+    let shallow = bench.shape(tops);
+    assert_eq!(kinds(&bench.run_on(&shallow, &[drilled(1.5)])), []);
+    let further = bench.run_on(&shallow, &[drilled(1.5), drilled(3.0)]);
+    assert!(kinds(&further).contains(&SimEventKind::Gouge), "{:?}", further.events());
+}
+
+/// A cut that leaves the part as it is drawn says nothing, seen from either side; one past its floor by 0.1 mm does,
+/// and the cells it spoilt are told from the rest.
+#[test]
+fn a_cut_into_the_part_is_named_and_one_down_to_its_faces_is_not() {
+    let whole = [10.0; 16];
+    for side in SetupSide::ALL {
+        let bench = bench(side);
+        let shape = bench.shape(whole);
+        let fair = bench.run_on(&shape, &[bench.wall()]);
+        assert_eq!((kinds(&fair), gouged(&fair)), (Vec::new(), 0.0), "the wall of the part from {side:?}");
+    }
+    let bench = bench(SetupSide::Top);
+    let deep = |under: f64| {
+        let mut pocket = bench.pocket();
+        if let OperationKind::Pocket(record) = &mut pocket.asked.kind {
+            record.heights.bottom = under_stock(under);
+        }
+        pocket
+    };
+    let shape = bench.shape(whole);
+    let face = bench.run_on(&shape, &[deep(-1.0)]);
+    assert_eq!((kinds(&face), gouged(&face)), (Vec::new(), 0.0), "the top of the part faced");
+    let spoilt = bench.run_on(&shape, &[deep(-1.1)]);
+    assert!(kinds(&spoilt).contains(&SimEventKind::Gouge), "{:?}", spoilt.events());
+    let area = gouged(&spoilt);
+    assert!(
+        (360.0..400.0).contains(&area),
+        "{area} mm^2 of 400 spoilt, less the rounds of the corners and a cell a side"
+    );
+    // the pocket modelled in the part is cut as deep as it is drawn
+    let pocketed = bench.run_on(&bench.shape([6.0; 16]), &[deep(-5.0)]);
+    assert_eq!(kinds(&pocketed), []);
+    let unread = bench.run(&[deep(-5.0)]);
+    assert_eq!((kinds(&unread), gouged(&unread)), (Vec::new(), 0.0), "a part with no shape to read");
+}
+
+#[test]
+fn an_engraving_and_the_point_of_a_drill_go_into_the_part_and_a_deeper_hole_is_named() {
+    let bench = bench(SetupSide::Top);
+    let whole = bench.shape([10.0; 16]);
+    let engraved = bench.run_on(&whole, &[bench.grooves(&[across(10.0)], 3.0)]);
+    assert_eq!((kinds(&engraved), gouged(&engraved)), (vec![SimEventKind::PlungeInStock], 0.0));
+    // a blind hole of 10 x 10 with its floor 5 mm down, drilled past that floor by less than the point of a drill of 6
+    // (1.8 mm) and by more, in one stroke and in pecks shorter than that point
+    let mut tops = [10.0_f32; 16];
+    for place in [5, 6, 9, 10] {
+        tops[place] = 5.0;
+    }
+    let blind = bench.shape(tops);
+    let drilled = |cycle: DrillCycleKind, cone: f64| {
+        let mut hole = bench.hole();
+        if let OperationKind::Drill(record) = &mut hole.asked.kind {
+            record.cycle = cycle;
+            for hole in &mut record.holes.holes {
+                hole.depth = Length::mm(5.0);
+                hole.end = HoleEndKept::Tip { length: Length::mm(cone) };
+            }
+        }
+        bench.run_on(&blind, &[hole])
+    };
+    let step = |mm: f64| Length::mm(mm);
+    let cycles = [
+        DrillCycleKind::Drill,
+        DrillCycleKind::Dwell { seconds: 0.5 },
+        DrillCycleKind::Peck { step: step(1.0) },
+        DrillCycleKind::Peck { step: step(4.0) },
+        DrillCycleKind::ChipBreak { step: step(0.5) },
+    ];
+    for cycle in cycles {
+        let fair = drilled(cycle, 1.5);
+        assert!(fair.left_out().is_empty(), "{:?}", fair.left_out());
+        assert_eq!((kinds(&fair), gouged(&fair)), (Vec::new(), 0.0), "{cycle:?}");
+        let deep = drilled(cycle, 3.0);
+        assert!(kinds(&deep).contains(&SimEventKind::Gouge), "{cycle:?}: {:?}", deep.events());
+        assert!(gouged(&deep) > 20.0, "{cycle:?}: {} mm^2 of a hole of 28", gouged(&deep));
+    }
+}
+
 #[test]
 fn an_operation_whose_path_is_refused_is_left_out_with_its_reason_and_the_others_run() {
     let bench = bench(SetupSide::Top);
@@ -297,7 +475,8 @@ fn a_stock_of_another_run_is_not_cut_on() {
 fn a_setup_whose_stock_has_no_height_is_refused() {
     let mut bench = bench(SetupSide::Top);
     bench.setup.stock.max.z = bench.setup.stock.min.z;
-    let refused = simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates() }).map(|run| run.total());
+    let refused =
+        simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates(), parts: None }).map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));
 }
 

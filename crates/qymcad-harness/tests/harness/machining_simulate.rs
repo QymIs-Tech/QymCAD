@@ -209,6 +209,75 @@ fn a_time_typed_while_it_plays_stands_the_run_and_a_formula_is_worked_out() {
     driver.quit();
 }
 
+/// The volume laid over the places cut into a part, mm^3.
+fn gouged(driver: &mut Driver) -> f64 {
+    laid_volume(driver, "machining-gouge").expect("what is laid measured")
+}
+
+/// A pocket `depth` deep cut in the top of the block, and "Simulate" in hand at its start.
+fn pocket_simulated(driver: &mut Driver, depth: &str) {
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("pocket"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(driver, run).expect("Cut pocket on the top");
+    driver.type_field(&FieldKey::of(code!("depth")), depth).expect("the depth into the part typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// A POCKET DEEPER THAN THE PART IS CUT INTO IT: the run stops there and says so, and what it spoilt is laid apart from
+/// the stock at every time after; the contour before it, down the wall of the part, says nothing.
+#[test]
+fn a_pocket_cut_into_the_part_stops_the_run_and_is_marked_on_the_stock() {
+    let mut driver = simulated("machining-simulate-gouge");
+    let wrong = driver.say(key!("cam-sim-gouge"));
+    chosen(&mut driver, ModeKey::of(code!("speed")), "x1000");
+    played(&mut driver);
+    assert!(driver.widget(&wrong).is_none(), "the wall of the part is said to be spoilt");
+    assert!(gouged(&mut driver).abs() < 1e-9, "the wall of the part is marked");
+    driver.escape().expect("Esc");
+
+    pocket_simulated(&mut driver, "3");
+    chosen(&mut driver, ModeKey::of(code!("speed")), "x1000");
+    assert!(gouged(&mut driver).abs() < 1e-9, "the whole stock is marked");
+    let stops = played(&mut driver);
+    assert!(driver.widget(&wrong).is_some(), "stopped at {stops} s with nothing said");
+    pressed(&mut driver, key!("cam-sim-move-on"));
+    assert!(gouged(&mut driver) > 0.0, "what the move cut into the part is not marked");
+    pressed(&mut driver, key!("cam-sim-to-end"));
+    assert!(gouged(&mut driver) > 100.0, "what is cut into the part is not marked");
+    pressed(&mut driver, key!("cam-sim-to-start"));
+    assert!(gouged(&mut driver).abs() < 1e-9, "the mark stays on a stock whole again");
+
+    // a pocket through the part leaves nothing of it to stand red: its place is red all the same
+    driver.escape().expect("Esc");
+    pocket_simulated(&mut driver, &format!("{}", qymcad_tool::kit::BLOCK.height + 1.0));
+    pressed(&mut driver, key!("cam-sim-to-end"));
+    assert!(gouged(&mut driver) > 1.0, "what is cut through the part is not marked");
+    driver.quit();
+}
+
+/// A HOLE DRILLED BY A DRILL OF ITS DIAMETER is not cut into the part, though the part is drawn by flats that stand
+/// inside its round wall.
+#[test]
+fn a_round_hole_drilled_to_its_size_marks_nothing() {
+    let mut driver = crate::start("machining-simulate-hole");
+    Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
+    crate::machining_drill::drill_on_the_rim(&mut driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.clear_selection().expect("the selection let go");
+    driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+    driver.settle().expect("the program comes to rest");
+    let whole = stock(&mut driver);
+    pressed(&mut driver, key!("cam-sim-to-end"));
+    assert!(stock(&mut driver) < whole - 1000.0, "the hole is not drilled");
+    assert!(gouged(&mut driver).abs() < 1e-9, "the wall of the hole is marked");
+    driver.quit();
+}
+
 /// THE TABLE STANDS UNDER THE WHOLE STOCK even where an edge of it is cut away to the table, and what was selected
 /// before the tool is selected after it.
 #[test]

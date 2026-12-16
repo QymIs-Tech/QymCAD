@@ -17,6 +17,8 @@ qymcad-phrase.workspace = true
 qymcad-toolpath.workspace = true
 # the chain of a contour is kept as exact plane curves
 qymcad-curve2.workspace = true
+# a run is checked against the triangles of the parts it cuts
+qymcad-mesh.workspace = true
 # a setup names its controller by the id of its resource
 qymcad-home.workspace = true
 serde.workspace = true
@@ -25,6 +27,8 @@ ron.workspace = true
 [dev-dependencies]
 # seeded runs of operations over the whole range of a section (tests/runs.rs)
 proptest.workspace = true
+# the part a run is held against is laid from heights (tests/simulate.rs)
+qymcad-value.workspace = true
 
 [lints]
 workspace = true

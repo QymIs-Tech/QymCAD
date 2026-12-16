@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use qymcad_math::{Point3, Relative};
+use qymcad_math::{Length, Point3, Relative};
 use qymcad_mesh::Built;
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
@@ -48,6 +48,9 @@ pub struct Drawn {
     pub lines: Arc<[EdgeLine]>,
     /// The kind of surface and the axis of every face, read with the faces; none for a shape of a bare mesh.
     pub faces: crate::FaceKinds,
+    /// How far the mesh may stray from the faces of the shape; nothing for a shape of flat faces
+    /// alone or of a bare mesh.
+    pub strays: Length,
 }
 
 /// An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic

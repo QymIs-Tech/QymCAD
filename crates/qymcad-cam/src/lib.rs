@@ -67,6 +67,7 @@ pub use setup::{
     KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
 };
 pub use simulate::{
-    CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimRun, SimStep, Simulation, StockAt, simulate,
+    CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep, Simulation, StockAt,
+    simulate,
 };
 pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

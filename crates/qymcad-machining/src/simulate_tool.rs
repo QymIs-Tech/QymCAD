@@ -35,7 +35,7 @@ use crate::named::operations_named;
 use crate::op_setup::SetupChoice;
 use crate::row_said::said_in_setup;
 use crate::section::{held_in, told};
-use crate::sim_view::{RunAsked, RunShown, run_seen};
+use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
 use crate::tool_parts::field_range;
 
 /// The code of the tool and of its command.
@@ -147,11 +147,12 @@ impl Said for SimulateSaid {
     }
 }
 
-/// What goes wrong, in words: a flight through material breaks the cutter, a plunge of one that does not cut at its
-/// centre may.
+/// What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, a plunge of a cutter
+/// that does not cut at its centre may break it.
 fn event_said(kind: SimEventKind) -> Notice {
     let (tone, phrase) = match kind {
         SimEventKind::RapidInStock => (Tone::Error, key!("cam-sim-rapid-in-stock")),
+        SimEventKind::Gouge => (Tone::Error, key!("cam-sim-gouge")),
         SimEventKind::PlungeInStock => (Tone::Warning, key!("cam-sim-plunge-in-stock")),
     };
     Notice { tone, phrase: Phrase::new(phrase) }
@@ -336,7 +337,8 @@ impl SimulateTool {
         };
         let table = made.filter(|made| made.side == SetupSide::Top).map(|_| table_under(machine.as_ref()));
         let facts: &dyn DerivedFacts = read.facts;
-        let run = run_seen(RunAsked { setup, held: &section, rates }, facts).map_err(|refusal| told(&refusal))?;
+        let run =
+            run_seen(RunAsked { setup, held: &section, sides, rates }, facts).map_err(|refusal| told(&refusal))?;
         Ok(Showing { section, setup, table, rapids, run })
     }
 
@@ -406,6 +408,9 @@ impl SimulateTool {
             let phrase = Phrase::new(key!("cam-sim-rapids-unknown"))
                 .with("rate", Arg::Number(Measure { value: RAPID_UNKNOWN, precision: Precision::Whole }));
             says.push(Notice { tone: Tone::Info, phrase });
+        }
+        if shown.parts() == PartsSeen::Unread {
+            says.push(Notice { tone: Tone::Warning, phrase: Phrase::new(key!("cam-sim-parts-unread")) });
         }
         says.extend(laid.refused.map(|refusal| Notice::of(&refusal)));
         let plate = showing.table.map(|table| LaidPlate { under: PlateUnder::Box(shown.stock()), ..table });

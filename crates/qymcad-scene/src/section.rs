@@ -127,8 +127,7 @@ pub fn section_caps(scene: &Scene, plane: &SectionPlane) -> Vec<CapMesh> {
         if cut.triangles.is_empty() {
             continue;
         }
-        let triangles =
-            cut.triangles.iter().map(|t| Triangle3 { corners: t.corners.map(|p| world.point(p)) }).collect();
+        let triangles = cut.triangles.iter().map(|t| t.moved(world)).collect();
         caps.push(CapMesh { item: item.item(), triangles, open_chains: cut.open_chains, refused: cut.refused.len() });
     }
     let size = caps

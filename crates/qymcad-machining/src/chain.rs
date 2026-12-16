@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, ImportedPart, IslandTaken, PartCopyId, copy_name};
+use qymcad_cam::{CamRefusal, CamSection, ChainEdge, ChainTaken, ImportedPart, IslandTaken, PartCopyId, PartEntry};
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Contour, TaggedEdge};
 use qymcad_doc::{DocView, ItemRef, NameId, Refusal, TopoKind};
@@ -17,7 +17,7 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{SectionCode, SectionCtx, SlotValue, ToolRead};
 
-use crate::laid::copy_of;
+use crate::laid::{copy_of, copy_side};
 use crate::section::told;
 
 /// Why the picks of a contour make no chain, beyond what the CAM's data says.
@@ -202,8 +202,8 @@ pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Resul
 /// The copy of `picked` as the view draws it.
 fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal> {
     let imported = read.section.part(picked.part).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let name = copy_name(picked.part, imported.imports).ok_or_else(|| told(&ChainSaid::NotOfCopy))?;
-    let side = read.doc.section(read.code.code()).and_then(|held| held.side(&name));
+    let entry = PartEntry { id: picked.part, part: imported };
+    let side = read.doc.section(read.code.code()).and_then(|held| copy_side(held, entry));
     let drawn = match side.map(|side| read.facts.drawn_shape(side)) {
         Some(ShapeDrawn::Drawn(drawn)) => drawn,
         Some(ShapeDrawn::Waiting) => return Err(told(&ChainSaid::CopyDrawing)),

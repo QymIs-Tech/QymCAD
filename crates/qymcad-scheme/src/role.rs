@@ -262,6 +262,8 @@ roles! {
     MachineStock = "machine_stock", "scheme-color-machine-stock", Body, (196, 178, 140);
     /// The cutter of the simulation of a setup: a bright steel, apart from the stock it cuts and from the table.
     MachineCutter = "machine_cutter", "scheme-color-machine-cutter", Body, (206, 212, 222);
+    /// Where the stock of a simulation is cut into a part: a red no material has.
+    MachineGouge = "machine_gouge", "scheme-color-machine-gouge", Body, (226, 60, 52);
     /// The cuts of a toolpath, along the wall and the floor: a clear blue, the colour pro-CAM draws its cuts in.
     ToolpathCut = "toolpath_cut", "scheme-color-toolpath-cut", Body, (80, 150, 255);
     /// The rapids of a toolpath, through the air: a yellow, drawn dashed.

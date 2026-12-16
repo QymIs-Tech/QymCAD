@@ -331,3 +331,34 @@ fn a_triangle_holds_the_points_on_it_and_no_other() {
     let flat = Triangle3 { corners: [at(0.0, 0.0, 0.0), at(1.0, 0.0, 0.0), at(2.0, 0.0, 0.0)] };
     assert!(!flat.holds(at(1.0, 0.0, 0.0), 1e-6), "a triangle of no area holds nothing");
 }
+
+/// A LINE MEETS A TRIANGLE where it crosses it, from either side and behind its start, in lengths of its direction; the
+/// square of two triangles has no crack along the side they share.
+#[test]
+fn a_line_meets_a_triangle_where_it_crosses_it_and_no_crack_between_two() {
+    let at = |x: f64, y: f64, z: f64| Point3 { x, y, z };
+    let dir = |x: f64, y: f64, z: f64| Vec3 { x, y, z };
+    let slope = Triangle3 { corners: [at(0.0, 0.0, 1.0), at(10.0, 0.0, 6.0), at(0.0, 10.0, 1.0)] };
+    let rows = [
+        ("up from under", at(2.0, 3.0, 0.0), dir(0.0, 0.0, 1.0), Some(2.0)),
+        ("up in longer steps", at(2.0, 3.0, 0.0), dir(0.0, 0.0, 2.0), Some(1.0)),
+        ("up from over it", at(2.0, 3.0, 5.0), dir(0.0, 0.0, 1.0), Some(-3.0)),
+        ("beside it", at(6.0, 6.0, 0.0), dir(0.0, 0.0, 1.0), None),
+        ("along it", at(0.0, 3.0, 1.0), dir(2.0, 0.0, 1.0), None),
+    ];
+    for (what, origin, along, wanted) in rows {
+        let met = slope.meets(origin, along);
+        let off = met.zip(wanted).map_or(0.0, |(met, wanted)| (met - wanted).abs());
+        assert!(met.is_some() == wanted.is_some() && off < 1e-12, "{what}: {met:?} of {wanted:?}");
+    }
+    for size in 1..200_u32 {
+        let (wide, deep) = (0.37 * f64::from(size), 0.11 + 0.23 * f64::from(size));
+        let (a, b, c, d) = (at(0.1, 0.1, 3.3), at(wide, 0.1, 3.3), at(wide, deep, 3.3), at(0.1, deep, 3.3));
+        let halves = [Triangle3 { corners: [a, b, c] }, Triangle3 { corners: [c, d, a] }];
+        for step in 1..100_u32 {
+            let on = a.lerp(c, f64::from(step) / 100.0);
+            let met = halves.iter().filter_map(|half| half.meets(at(on.x, on.y, 0.0), dir(0.0, 0.0, 1.0))).count();
+            assert!(met > 0, "a crack at {on:?}");
+        }
+    }
+}

@@ -1,0 +1,128 @@
+//! A body that stands on the grid of a block: the height of its top over every cell, read off the triangles of its
+//! surface. The one job owned here: the triangles raised into cells, and the body drawn in from its walls, so what a
+//! cutter meets of it is told apart from the rounding of the walls to cells and to triangles.
+
+use std::sync::Arc;
+
+use qymcad_curve2::Segment2;
+use qymcad_math::{Length, Point3, Vec3, single, tol, work};
+use qymcad_mesh::Triangle3;
+use qymcad_value::{CountRange, Stride, steps_of};
+
+use super::{BlockLeft, CellAt, HeightTile, Kept, MOST_CELLS, TILE};
+use crate::sweep::Reach;
+
+/// Straight up: a line along it from the plane of zero height meets a triangle at its height.
+const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
+
+impl BlockLeft {
+    /// THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to the
+    /// bottom of the block; at the bottom where none is.
+    #[must_use]
+    pub fn standing(&self, triangles: &[Triangle3]) -> BlockLeft {
+        let mut body = self.laid(|_| self.bottom);
+        for triangle in triangles {
+            body.raise(*triangle);
+        }
+        body
+    }
+
+    /// THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far
+    /// along X and Y, the bottom where the grid ends. A wall then stands inside the true one wherever its triangles
+    /// stray from it by no more than `by`, and a slope lies under it.
+    #[must_use]
+    pub fn drawn_in(&self, by: Length) -> BlockLeft {
+        let side = self.grid.cell.size();
+        let reach = steps_of(Stride { span: by.mm + side, step: side }, CountRange { min: 1, max: MOST_CELLS });
+        let Some(reach) = reach.and_then(|reach| usize::try_from(reach).ok()) else {
+            return self.laid(|_| self.bottom);
+        };
+        let along_x = self.laid(|at| self.lowest(at.column, |column| CellAt { column, row: at.row }, reach));
+        along_x.laid(|at| along_x.lowest(at.row, |row| CellAt { column: at.column, row }, reach))
+    }
+
+    /// This block with the cells `takes` names as `other` of its grid has them.
+    #[must_use]
+    pub fn with_cells_of(&self, other: &BlockLeft, takes: impl Fn(CellAt) -> bool) -> BlockLeft {
+        self.laid(|at| {
+            let from = if takes(at) { other } else { self };
+            from.height(at).unwrap_or(self.bottom)
+        })
+    }
+
+    /// The lowest cell of those `cell` names from `middle - reach` to `middle + reach`; the bottom where one is off the
+    /// grid.
+    fn lowest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32 {
+        let Some(first) = middle.checked_sub(reach) else { return self.bottom };
+        (first..=middle + reach)
+            .map(|place| self.height(cell(place)).unwrap_or(self.bottom))
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    /// A block of this grid and bottom, `height` over every cell.
+    fn laid(&self, height: impl Fn(CellAt) -> f32) -> BlockLeft {
+        let across = self.grid.tiles_across();
+        let tile = |number: usize| {
+            let first = CellAt { column: number % across * TILE, row: number / across * TILE };
+            let places = (0..TILE * TILE).map(|place| {
+                let at = CellAt { column: first.column + place % TILE, row: first.row + place / TILE };
+                if self.grid.kept(at).is_some() { height(at) } else { self.bottom }
+            });
+            Arc::new(HeightTile { heights: places.collect() })
+        };
+        BlockLeft { grid: self.grid, bottom: self.bottom, tiles: (0..self.tiles.len()).map(tile).collect() }
+    }
+
+    /// The cells under `triangle` raised to it, only those of every row it is over tried: the top of a plate with many
+    /// holes is cut into long slivers whose boxes hold the whole plate. The tries are counted as
+    /// [`work::WorkKind::CellSwept`].
+    fn raise(&mut self, triangle: Triangle3) {
+        // a wall is over no cell
+        if triangle.area_vector().unit().is_none_or(|normal| normal.get().z.abs() <= tol::DIRECTION) {
+            return;
+        }
+        let grid = self.grid;
+        let reach = |of: fn(Point3) -> f64, corner: f64| {
+            let [a, b, c] = triangle.corners.map(of);
+            Reach { from: a.min(b).min(c) - corner, to: a.max(b).max(c) - corner }
+        };
+        let rows = grid.run(reach(|p| p.y, grid.corner.y), grid.rows);
+        for row in rows.from..rows.past {
+            let Some(across) = across(triangle, grid.middle_of(CellAt { column: 0, row }).y) else { continue };
+            let columns =
+                grid.run(Reach { from: across.from - grid.corner.x, to: across.to - grid.corner.x }, grid.columns);
+            work::did(work::WorkKind::CellSwept, columns.past.saturating_sub(columns.from));
+            for column in columns.from..columns.past {
+                let at = CellAt { column, row };
+                let middle = grid.middle_of(at);
+                let under = Point3 { x: middle.x, y: middle.y, z: 0.0 };
+                let Some(height) = triangle.meets(under, UP).map(single) else { continue };
+                let Some(Kept { tile, place }) = grid.kept(at) else { continue };
+                let Some(held) = self.tiles.get_mut(tile) else { continue };
+                if let Some(was) = Arc::make_mut(held).heights.get_mut(place) {
+                    *was = was.max(height);
+                }
+            }
+        }
+    }
+}
+
+/// Where `triangle`, seen from above, crosses the line along X at `y`.
+fn across(triangle: Triangle3, y: f64) -> Option<Reach> {
+    let [a, b, c] = triangle.corners.map(Point3::flat);
+    let mut crossed: Option<Reach> = None;
+    for side in [Segment2 { from: a, to: b }, Segment2 { from: b, to: c }, Segment2 { from: c, to: a }] {
+        let Segment2 { from, to } = side;
+        if from.y.min(to.y) > y || from.y.max(to.y) < y {
+            continue;
+        }
+        // a side along the line lies on it whole
+        let share = (y - from.y) / (to.y - from.y);
+        let shares = if share.is_finite() { [share; 2] } else { [0.0, 1.0] };
+        for x in shares.map(|share| from.x + share * (to.x - from.x)) {
+            let held = crossed.get_or_insert(Reach { from: x, to: x });
+            *held = Reach { from: held.from.min(x), to: held.to.max(x) };
+        }
+    }
+    crossed
+}

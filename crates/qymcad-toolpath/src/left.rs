@@ -10,6 +10,8 @@ use qymcad_value::{CellSide, CountRange, Stride, count32, grid_cell, real, steps
 
 use crate::sweep::{Reach, Sweep3};
 
+mod raised;
+
 /// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
 /// tiles for every 6.4 mm of its way, and only those are drawn again.
 pub const TILE: usize = 64;
@@ -146,6 +148,31 @@ impl BlockGrid {
         })
     }
 
+    /// Every cell whose middle the cutter `swept` covers given to `each` with the lowest its bottom passes there; how
+    /// many were tried.
+    fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, f32)) -> u32 {
+        let mut count = 0_u32;
+        let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return count };
+        let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
+        for row in rows.from..rows.past {
+            let y = self.middle_of(CellAt { column: 0, row }).y;
+            for reach in swept.reaches_at(y) {
+                let reach = Reach { from: reach.from - self.corner.x, to: reach.to - self.corner.x };
+                let columns = self.run(reach, self.columns);
+                let tried = columns.past.saturating_sub(columns.from);
+                work::did(work::WorkKind::CellSwept, tried);
+                count = count.saturating_add(count32(tried));
+                for column in columns.from..columns.past {
+                    let at = CellAt { column, row };
+                    if let Some(lowest) = swept.lowest_over(self.middle_of(at)) {
+                        each(at, single(lowest));
+                    }
+                }
+            }
+        }
+        count
+    }
+
     /// The cells of a side of `count` cells that the run from `from` to `to`, mm from the corner, stands on.
     fn run(&self, reach: Reach, count: usize) -> CellRun {
         let last = i64::try_from(count).unwrap_or(i64::MAX);
@@ -229,24 +256,19 @@ impl BlockLeft {
     /// there, never under the bottom of the block. The tries are counted as [`work::WorkKind::CellSwept`].
     pub fn cut(&mut self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
-        let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return done };
         let grid = self.grid;
-        let rows = grid.run(Reach { from: min.y - grid.corner.y, to: max.y - grid.corner.y }, grid.rows);
-        for row in rows.from..rows.past {
-            let y = grid.middle_of(CellAt { column: 0, row }).y;
-            for reach in swept.reaches_at(y) {
-                let reach = Reach { from: reach.from - grid.corner.x, to: reach.to - grid.corner.x };
-                let columns = grid.run(reach, grid.columns);
-                let tried = columns.past.saturating_sub(columns.from);
-                work::did(work::WorkKind::CellSwept, tried);
-                done.tried = done.tried.saturating_add(count32(tried));
-                for column in columns.from..columns.past {
-                    let at = CellAt { column, row };
-                    let Some(lowest) = swept.lowest_over(grid.middle_of(at)) else { continue };
-                    done.lower(self.lower(at, single(lowest)));
-                }
-            }
-        }
+        done.tried = grid.covered(swept, |at, level| done.lower(self.lower(at, level)));
+        done
+    }
+
+    /// WHAT [`BlockLeft::cut`] WOULD TAKE OFF, nothing taken: how deep a cutter swept goes into a body that stays.
+    #[must_use]
+    pub fn met(&self, swept: &Sweep3) -> CutDone {
+        let mut done = CutDone::default();
+        done.tried = self.grid.covered(swept, |at, level| {
+            let over = self.height(at).map_or(0.0, |height| f64::from(height) - f64::from(level.max(self.bottom)));
+            done.lower(over);
+        });
         done
     }
 

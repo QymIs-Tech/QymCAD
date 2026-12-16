@@ -3,8 +3,8 @@
 //! job owned here: the copies read off the section, each by its side file, and the plate asked under them, so the view
 //! shows what goes on the machine and not the bodies of the CAD.
 
-use qymcad_cam::{PartCopyId, copy_name};
-use qymcad_doc::LaidRef;
+use qymcad_cam::{PartCopyId, PartEntry, copy_name};
+use qymcad_doc::{LaidRef, Section, SideFile};
 use qymcad_math::{Length, Relative};
 use qymcad_post::{Machine, Table};
 use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateUnder};
@@ -33,6 +33,12 @@ pub(crate) fn copy_of(laid: LaidRef, code: &SectionCode) -> Option<PartCopyId> {
     (laid == copy_item(code, part)).then_some(part)
 }
 
+/// THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the
+/// section lost it.
+pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile> {
+    sides.side(&copy_name(entry.id, entry.part.imports)?)
+}
+
 /// THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `code`; nothing while the section
 /// holds no part or its bytes do not read.
 pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
@@ -41,7 +47,7 @@ pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid {
     let shapes: Vec<LaidShape> = section
         .parts()
         .filter_map(|entry| {
-            let shape = sides.side(&copy_name(entry.id, entry.part.imports)?)?.clone();
+            let shape = copy_side(sides, entry)?.clone();
             Some(LaidShape {
                 item: copy_item(code, entry.id),
                 shape,

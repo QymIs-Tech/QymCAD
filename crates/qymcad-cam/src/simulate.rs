@@ -1,20 +1,22 @@
 //! THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the plan, each cutting what the ones
 //! before it left of the stock. The one job owned here: where the cutter stands at a time, what is left of the stock
 //! then, how long the work takes and what goes wrong on the way. The moves are those the program is written from
-//! ([`operation_path`]). Every operation is a program of its own, and where the machine stands between two of them
-//! nobody here knows: a change of tool and the way to the first place of a path are neither timed nor checked.
+//! ([`operation_path`]). A cut is held against the parts of the setup, so a cutter that goes into one is named. Every
+//! operation is a program of its own, and where the machine stands between two of them nobody here knows: a change of
+//! tool and the way to the first place of a path are neither timed nor checked.
 
 use std::sync::Arc;
 
 use qymcad_math::{Box3, Length, Point3, tol};
+use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
-    AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Spent,
-    Stretch, Sweep3,
+    AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle,
+    Spent, Stretch, Sweep3,
 };
 
 use crate::{
-    CamRefusal, OperationDraft, OperationId, OperationInput, OperationParts, PathOf, PathWork, SetupLaid,
-    operation_path,
+    CamRefusal, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PathOf, PathWork,
+    SetupLaid, operation_path,
 };
 
 /// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
@@ -28,6 +30,9 @@ const CELLS_BETWEEN: u64 = 1_000_000;
 /// met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a
 /// cutter flies a hair narrower than it cuts.
 const TOUCHED: f64 = 1e-3;
+/// How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is
+/// left under it is rounding; a hundredth is what a mill is set to.
+const GOUGED: f64 = 0.01;
 
 /// An operation to run: the row it is, what it asks and the parts it cuts.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +45,15 @@ pub struct SimOperation {
     pub parts: OperationParts,
 }
 
+/// THE PARTS OF A SETUP as a cut must leave them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SimParts {
+    /// The triangles of their surfaces, in the axes of the setup.
+    pub triangles: Vec<Triangle3>,
+    /// How far a triangle may stray from the true surface.
+    pub strays: Length,
+}
+
 /// What a simulation is run from.
 #[derive(Clone, Copy, Debug)]
 pub struct SimAsk<'a> {
@@ -49,6 +63,8 @@ pub struct SimAsk<'a> {
     pub operations: &'a [SimOperation],
     /// How fast the machine goes through the air.
     pub rates: AxisFeeds,
+    /// The parts its cuts are held against; `None` for parts with no shape to read, whose gouges are not told.
+    pub parts: Option<&'a SimParts>,
 }
 
 /// An operation run: when it starts and its path against the clock.
@@ -80,6 +96,8 @@ pub enum SimEventKind {
     RapidInStock,
     /// A cutter that does not cut at its centre is fed straight down into material.
     PlungeInStock,
+    /// The cutter is fed into a part.
+    Gouge,
 }
 
 /// One thing gone wrong: what, in which operation, and the moves in a row it goes wrong on.
@@ -131,11 +149,14 @@ pub struct Simulation {
     events: Vec<SimEvent>,
     left_out: Vec<SimLeftOut>,
     total: f64,
+    parts: Option<BlockLeft>,
 }
 
-/// A run being made: the stock as it is cut on and the cells tried since it was last kept.
+/// A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells
+/// tried since the stock was last kept.
 struct Running {
     now: StockAt,
+    parts: Option<PartsHeld>,
     tried: u64,
     kept: Vec<StockAt>,
     events: Vec<SimEvent>,
@@ -149,7 +170,11 @@ struct Running {
 /// [`CamRefusal::Block`] for a stock that lays no grid.
 pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let whole = whole_stock(ask.setup)?;
-    let mut running = Running { now: whole.clone(), tried: 0, kept: Vec::new(), events: Vec::new() };
+    let parts = ask.parts.map(|parts| {
+        let engraved = whole.left.standing(&parts.triangles).drawn_in(parts.strays);
+        PartsHeld { allowed: engraved.clone(), engraved }
+    });
+    let mut running = Running { now: whole.clone(), parts, tried: 0, kept: Vec::new(), events: Vec::new() };
     let mut runs: Vec<SimRun> = Vec::new();
     let mut left_out = Vec::new();
     let mut total = 0.0;
@@ -164,11 +189,36 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
         };
         let clocked = path.clocked(ask.rates).starting(total);
         let run = SimRun { operation: one.id, cutter: tool.record.shape, start: total, clocked };
-        running.run(&run);
+        running.run(&run, GoesIn::of(&one.asked));
         total += run.clocked.total();
         runs.push(run);
     }
-    Ok(Simulation { runs, whole, kept: running.kept, events: running.events, left_out, total })
+    let Running { parts, kept, events, .. } = running;
+    Ok(Simulation { runs, whole, kept, events, left_out, total, parts: parts.map(|parts| parts.allowed) })
+}
+
+/// How an operation goes into the parts.
+#[derive(Clone, Copy, Debug)]
+enum GoesIn {
+    /// By what it is for: an engraving is cut into a part as deep as it is asked.
+    Meant,
+    /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like.
+    ByPoint(Length),
+    /// Not at all.
+    Never,
+}
+
+impl GoesIn {
+    /// Of the operation `asked`.
+    fn of(asked: &OperationDraft) -> GoesIn {
+        match asked.kind {
+            OperationKind::Engrave(_) => GoesIn::Meant,
+            OperationKind::Drill(_) => {
+                asked.tool.twist_drill().map_or(GoesIn::Never, |drill| GoesIn::ByPoint(drill.tip_length()))
+            }
+            OperationKind::Contour(_) | OperationKind::Pocket(_) => GoesIn::Never,
+        }
+    }
 }
 
 impl PathOf {
@@ -229,11 +279,22 @@ impl StockAt {
 
 impl Running {
     /// One operation cut, its events noted: one for moves in a row that go wrong alike.
-    fn run(&mut self, run: &SimRun) {
+    fn run(&mut self, run: &SimRun, into: GoesIn) {
         let mut last: Option<SimEventKind> = None;
+        let before = self.parts.clone();
+        let stock = self.now.left.clone();
         for stretch in run.clocked.stretches() {
-            let done = self.now.left.cut(&run.swept(stretch));
-            let wrong = wrong_with(stretch, run.cutter, done);
+            let swept = run.swept(stretch);
+            let done = self.now.left.cut(&swept);
+            let wrong = match stretch.spent {
+                Spent::Feed
+                    if done.deepest > TOUCHED
+                        && self.parts.as_mut().is_some_and(|parts| parts.gouged(&swept, into)) =>
+                {
+                    Some(SimEventKind::Gouge)
+                }
+                Spent::Feed | Spent::Air | Spent::Pause => wrong_with(stretch, run.cutter, done),
+            };
             let until = stretch.start + stretch.takes;
             match (wrong, self.events.last_mut()) {
                 (Some(kind), Some(event)) if last == Some(kind) => event.until = until,
@@ -250,7 +311,54 @@ impl Running {
                 self.tried = 0;
             }
         }
+        if let (GoesIn::Meant | GoesIn::ByPoint(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
+            parts.after(before, &stock);
+        }
     }
+}
+
+/// THE PARTS A RUN IS HELD AGAINST, drawn in from their walls.
+#[derive(Clone)]
+struct PartsHeld {
+    /// With what was engraved into them: what a cut is weighed against.
+    engraved: BlockLeft,
+    /// With the cones the points of the drills left too: what is under them is spoilt.
+    allowed: BlockLeft,
+}
+
+impl PartsHeld {
+    /// Whether the cut `swept` of an operation that goes in as `into` goes into the parts further. The cone of a drill
+    /// is weighed against the parts without those of the strokes before it, so steps down are weighed together. What
+    /// is meant to go in leaves the parts as it cuts them.
+    fn gouged(&mut self, swept: &Sweep3, into: GoesIn) -> bool {
+        let most = match into {
+            GoesIn::Meant => {
+                self.engraved.cut(swept);
+                self.allowed.cut(swept);
+                return false;
+            }
+            GoesIn::ByPoint(point) => point.mm + GOUGED,
+            GoesIn::Never => GOUGED,
+        };
+        let deepest = self.engraved.met(swept).deepest;
+        if matches!(into, GoesIn::ByPoint(_)) && deepest > 0.0 && deepest <= most {
+            self.allowed.cut(swept);
+        }
+        deepest > most
+    }
+
+    /// The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then
+    /// stays spoilt, however deep the operation was meant to go there.
+    fn after(&mut self, before: &PartsHeld, stock: &BlockLeft) {
+        let spoilt = |at: CellAt| stands_in(&before.allowed, at, stock);
+        self.allowed = self.allowed.with_cells_of(&before.allowed, spoilt);
+    }
+}
+
+/// Whether the cell `at` of the stock `left` stands under the parts `parts`.
+fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool {
+    let gone = parts.height(at).zip(left.height(at)).map(|(part, left)| f64::from(part) - f64::from(left));
+    gone.is_some_and(|gone| gone > GOUGED)
 }
 
 /// What goes wrong on `stretch`, which took `done` off the stock.
@@ -284,6 +392,12 @@ impl Simulation {
     #[must_use]
     pub fn events(&self) -> &[SimEvent] {
         &self.events
+    }
+
+    /// WHETHER THE CELL `at` OF THE STOCK `left` of this run stands in a part: cut deeper than any operation is meant to.
+    #[must_use]
+    pub fn gouged(&self, left: &BlockLeft, at: CellAt) -> bool {
+        self.parts.as_ref().is_some_and(|parts| stands_in(parts, at, left))
     }
 
     /// The operations left out, their paths refused.

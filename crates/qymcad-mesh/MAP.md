@@ -130,12 +130,15 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
 - `impl From<[u32; 3]> for Triangle`
   - `fn from(corners: [u32; 3]) -> Triangle` - The triangle of the three vertex places, in winding order: the form mesh files and the kernel write.
 - `pub struct Triangle3` - A triangle placed in space: the positions of its corners, in winding order (see [`Triangle`] for the array).
+- `const ON_A_SIDE: f64` - How far past a side a line still meets a triangle, as a share of the triangle: the rounding of the two shares at a side, 1e-15 of them, must not open a crack between two triangles that share it.
 - `pub struct Facet` - What one triangle is as a piece of surface.
 - `impl Triangle3`
   - `pub fn area_vector(self) -> Vec3` - The cross product of the two sides from the first corner: square to the triangle, along its normal, twice its area long.
   - `pub fn centroid(self) -> Point3` - The mean of the corners.
   - `pub fn area(self) -> f64` - The area.
   - `pub fn holds(self, p: Point3, within: f64) -> bool` - Whether `p` lies on the triangle: no farther than `within` from its plane, and inside its three sides once laid on that plane (on a side counts as inside).
+  - `pub fn moved(self, by: Placement) -> Triangle3` - The triangle carried by `by`.
+  - `pub fn meets(self, origin: Point3, dir: Vec3) -> Option<f64>` - WHERE THE LINE through `origin` along `dir` meets the triangle, in lengths of `dir` from `origin`, behind it included; `None` when it misses or runs along it.
   - `pub fn facet(self) -> Facet` - The normal, area and centroid.
 - `pub enum MeshRefusal` - Why a mesh, a face of it or a move of it was not made.
 - `impl MeshRefusal`

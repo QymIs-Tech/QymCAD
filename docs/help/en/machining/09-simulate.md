@@ -24,11 +24,15 @@ A coloured mark stands where something goes wrong. Click it: the cutter stands a
 the view say what happened and what to do. While **Stop at problems** is on, playing stops at every mark by itself.
 
 - **A rapid move through the material**: the cutter flies through what is not cut yet.
+- **A cut into the part**: the cutter takes off what should stay. The place turns red on the stock.
 - **A plunge straight down**: a cutter that does not cut at its centre goes down into the material.
 
 ## What the simulation does not know
 
 - The clamps, the holder and the machine itself: collisions with them are not checked.
+- Very thin walls and very narrow cuts into the part: the stock and the part are counted in cells. On a part of 100 mm
+  with round faces a cut narrower than about half a millimetre and a wall thinner than a millimetre are not checked, on
+  a part of 500 mm a cut of two millimetres and a wall of four. An engraving is always taken as meant.
 - What happens between operations: every operation is a program of its own, so a change of cutter and the way to the first
   point are neither timed nor checked.
 - The speed of rapid moves, if no machine is chosen or its description does not say it. 5000 mm/min is taken then, and
@@ -40,5 +44,6 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
 - **"The setup has no operations yet."** Add an operation, or choose another setup in the box.
 - **An operation says why it is not played.** Its path cannot be built: open it by a double click in the **Work plan** and
   mend it. The other operations are played.
+- **"The shape of a part does not read..."** Bring the part in again: cuts into it are marked then.
 - **The walls of the stock are stepped.** The stock is counted in cells, up to a thousand along its longer side. This does
   not change the program for the machine.

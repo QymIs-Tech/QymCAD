@@ -178,6 +178,8 @@ pub enum LaidLook {
     Stock,
     /// The cutter over it: [`Role::MachineCutter`].
     Cutter,
+    /// The stock where it is cut into a part: [`Role::MachineGouge`].
+    Gouge,
 }
 
 impl LaidLook {
@@ -187,7 +189,7 @@ impl LaidLook {
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter => false,
+            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge => false,
         }
     }
 }
@@ -224,6 +226,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         LaidLook::Table => input.palette.colour(Role::MachineTable),
         LaidLook::Stock => input.palette.colour(Role::MachineStock),
         LaidLook::Cutter => input.palette.colour(Role::MachineCutter),
+        LaidLook::Gouge => input.palette.colour(Role::MachineGouge),
     };
     let wanted = asked(input.tool_looks, &|asked| asked == item);
     Some(SceneItem {

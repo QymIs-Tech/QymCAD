@@ -13,7 +13,7 @@ use std::sync::Arc;
 use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, ElementOf, Id, ItemRef, NameId, SketchRec, world_by};
 use qymcad_kernel_port::SurfaceKind;
 use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
-use qymcad_mesh::{Built, Triangle3};
+use qymcad_mesh::Built;
 use qymcad_rebuild::{DatumPlace, Sheetness};
 use qymcad_scheme::Role;
 
@@ -166,10 +166,7 @@ impl SceneItem {
 
     /// Its triangles in the world, as the section leaves them: what is drawn and what is picked.
     pub fn triangles(&self) -> impl Iterator<Item = BlockTriangle> + '_ {
-        self.block.triangles.iter().map(|t| BlockTriangle {
-            corners: Triangle3 { corners: t.corners.corners.map(|p| self.world.point(p)) },
-            ..*t
-        })
+        self.block.triangles.iter().map(|t| BlockTriangle { corners: t.corners.moved(self.world), ..*t })
     }
 
     /// Its triangles in the frame of its body, as the section leaves them: what is drawn, carried by

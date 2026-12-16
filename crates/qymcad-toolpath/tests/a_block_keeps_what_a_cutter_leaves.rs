@@ -4,6 +4,7 @@
 use proptest::prelude::*;
 use qymcad_curve2::Winding;
 use qymcad_math::{Length, Point2, Point3, Span3, work};
+use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Course, CutterSwept, Helix, Sweep3};
 
 /// A block 40 x 30 x 10 with its top at 0, in cells of `cell`.
@@ -79,6 +80,61 @@ proptest! {
         for (tile, kept) in left.tiles().iter().zip(whole.tiles()) {
             prop_assert_eq!(std::sync::Arc::ptr_eq(tile, kept), tile == kept, "a tile is copied with nothing lowered in it");
         }
+    }
+}
+
+/// A roof over the block: its ridge along Y in the middle at `ridge`, its eaves at the bottom.
+fn roof(ridge: f64) -> Vec<Triangle3> {
+    let at = |x: f64, y: f64, z: f64| Point3 { x, y, z };
+    let slope = |eaves: f64| {
+        let (low, far) = (at(eaves, 2.0, -10.0), at(eaves, 32.0, -10.0));
+        let (top, end) = (at(15.0, 2.0, ridge), at(15.0, 32.0, ridge));
+        [Triangle3 { corners: [low, top, end] }, Triangle3 { corners: [low, end, far] }]
+    };
+    [slope(-5.0), slope(35.0)].concat()
+}
+
+/// A body is read off its triangles over every cell, with no crack along the sides they share, the order and the way
+/// round of their corners aside; drawn in, it stands nowhere over itself and lower by what it falls along the way.
+#[test]
+fn a_body_stands_on_the_grid_as_its_triangles_do_and_drawn_in_it_stands_inside() {
+    let left = block(0.5);
+    let triangles = roof(-2.0);
+    let body = left.standing(&triangles);
+    let turned: Vec<Triangle3> = triangles
+        .iter()
+        .rev()
+        .map(|one| Triangle3 { corners: [one.corners[1], one.corners[0], one.corners[2]] })
+        .collect();
+    assert_eq!(heights(&body), heights(&left.standing(&turned)));
+    let over = |x: f64, ridge: f64| ridge - 8.0 * (x - 15.0).abs() / 20.0;
+    for at in cells(&body) {
+        let wanted = over(body.grid().middle_of(at).x, -2.0);
+        let held = f64::from(body.height(at).expect("a cell"));
+        assert!((held - wanted).abs() < 1e-5, "{at:?}: {held} of {wanted}");
+    }
+    // by 0.6 mm and a cell more: three cells of 0.5
+    let inside = body.drawn_in(Length::mm(0.6));
+    for at in cells(&inside) {
+        let middle = inside.grid().middle_of(at);
+        let off = [at.column, at.row, 79 - at.column, 59 - at.row].into_iter().min().expect("four sides");
+        let wanted = if off < 3 { -10.0 } else { over(middle.x, -2.0) - 1.5 * 0.4 };
+        let held = f64::from(inside.height(at).expect("a cell"));
+        assert!((held - wanted).abs() < 1e-5, "{at:?}: {held} of {wanted}");
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+
+    #[test]
+    fn what_a_cutter_meets_is_what_it_would_take_off(first in cut(), one in cut()) {
+        let mut left = block(0.5);
+        left.cut(&first);
+        let before = heights(&left);
+        let met = left.met(&one);
+        prop_assert_eq!(&heights(&left), &before, "a look took material off");
+        prop_assert_eq!(met, left.cut(&one));
     }
 }
 

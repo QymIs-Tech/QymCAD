@@ -7,7 +7,7 @@
 //! [`Visited`] counts so a check measures the walk and not the clock.
 
 use qymcad_doc::{ElementOf, ItemRef, NameId};
-use qymcad_math::{AxisLine, Length, Point3, Relative, Span3, Unit3, tol};
+use qymcad_math::{AxisLine, Length, Point3, Relative, Span3, Unit3};
 use qymcad_mesh::{Triangle3, TriangleIndex};
 
 use crate::bvh::Line;
@@ -130,34 +130,6 @@ pub struct EdgesNear {
     pub visited: Visited,
 }
 
-/// Where a line meets a triangle, as `t` along it; `None` when it misses or runs along it.
-///
-/// The test of Moller and Trumbore: a triangle seen edge-on (the line in its plane, the determinant under
-/// [`tol::DIRECTION`] of the product of its sides) is no surface to meet.
-pub(crate) fn meet_triangle(line: &Line, triangle: &Triangle3) -> Option<f64> {
-    let [first, second, third] = triangle.corners;
-    let side = second - first;
-    let other = third - first;
-    let across = line.dir.cross(other);
-    let det = side.dot(across);
-    if det.abs() <= tol::DIRECTION * side.length() * other.length() {
-        return None;
-    }
-    let inv = 1.0 / det;
-    let from_first = line.origin - first;
-    let along_side = from_first.dot(across) * inv;
-    if !(0.0..=1.0).contains(&along_side) {
-        return None;
-    }
-    let turned = from_first.cross(side);
-    let along_other = line.dir.dot(turned) * inv;
-    if along_other < 0.0 || along_side + along_other > 1.0 {
-        return None;
-    }
-    let t = other.dot(turned) * inv;
-    (t >= line.from).then_some(t)
-}
-
 /// Whether a box can hold a point within `reach` of `line`: its centre's distance from the line, less half its
 /// diagonal, within the reach at the depth of its far side. Conservative: it never drops a box that holds one.
 fn box_near(span: &Span3, line: &Line, reach: ConeReach) -> bool {
@@ -241,11 +213,11 @@ fn cast_item(
     block.tree.walk_ray(&local, visited, &mut |slot, inner, visited| {
         visited.tests = visited.tests.saturating_add(1);
         let triangle = block.triangles.get(usize::try_from(slot).ok()?)?;
-        let t = meet_triangle(&local, &triangle.corners)?;
+        let t = triangle.corners.meets(local.origin, local.dir).filter(|t| *t >= local.from)?;
         if t > inner.min(limit) {
             return None;
         }
-        let corners = Triangle3 { corners: triangle.corners.corners.map(|p| world.point(p)) };
+        let corners = triangle.corners.moved(world);
         let [a, b, c] = corners.corners;
         let found = SurfaceHit {
             item: item.item(),

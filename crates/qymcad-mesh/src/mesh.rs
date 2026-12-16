@@ -7,7 +7,7 @@
 
 use core::fmt;
 
-use qymcad_math::{Box3, PackedDirection, Point3, Unit3, Vec3, tol};
+use qymcad_math::{Box3, PackedDirection, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
@@ -98,6 +98,10 @@ pub struct Triangle3 {
     pub corners: [Point3; 3],
 }
 
+/// How far past a side a line still meets a triangle, as a share of the triangle: the rounding of the two shares at a
+/// side, 1e-15 of them, must not open a crack between two triangles that share it.
+const ON_A_SIDE: f64 = 1e-12;
+
 /// What one triangle is as a piece of surface.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Facet {
@@ -144,6 +148,42 @@ impl Triangle3 {
         let inside =
             |from: Point3, to: Point3| (to - from).cross(p - from).dot(normal.get()) >= -within * (to - from).length();
         inside(a, b) && inside(b, c) && inside(c, a)
+    }
+
+    /// The triangle carried by `by`.
+    #[must_use]
+    pub fn moved(self, by: Placement) -> Triangle3 {
+        Triangle3 { corners: self.corners.map(|corner| by.point(corner)) }
+    }
+
+    /// WHERE THE LINE through `origin` along `dir` meets the triangle, in lengths of `dir` from `origin`, behind it
+    /// included; `None` when it misses or runs along it. A line through a side two triangles share meets one of them at
+    /// least.
+    ///
+    /// The test of Moller and Trumbore: a triangle seen edge-on (the line in its plane, the determinant under
+    /// [`tol::DIRECTION`] of the product of its sides and `dir`) is no surface to meet.
+    #[must_use]
+    pub fn meets(self, origin: Point3, dir: Vec3) -> Option<f64> {
+        let [first, second, third] = self.corners;
+        let side = second - first;
+        let other = third - first;
+        let across = dir.cross(other);
+        let det = side.dot(across);
+        if det.abs() <= tol::DIRECTION * side.length() * other.length() * dir.length() {
+            return None;
+        }
+        let inv = 1.0 / det;
+        let from_first = origin - first;
+        let along_side = from_first.dot(across) * inv;
+        if !(-ON_A_SIDE..=1.0 + ON_A_SIDE).contains(&along_side) {
+            return None;
+        }
+        let turned = from_first.cross(side);
+        let along_other = dir.dot(turned) * inv;
+        if along_other < -ON_A_SIDE || along_side + along_other > 1.0 + ON_A_SIDE {
+            return None;
+        }
+        Some(other.dot(turned) * inv)
     }
 
     /// The normal, area and centroid.

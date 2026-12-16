@@ -461,7 +461,9 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `const FINEST_CELL: f64` - The finest cell, mm: under it the steps of the walls are finer than the sag the path is drawn with.
 - `const CELLS_BETWEEN: u64` - How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at most, and one move - 0.11 s in a release build.
 - `const TOUCHED: f64` - How much material a flight may touch and say nothing, mm, under the cutter and at its side: a surface cut before is met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a cutter flies a hair narrower than it cuts.
+- `const GOUGED: f64` - How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is left under it is rounding; a hundredth is what a mill is set to.
 - `pub struct SimOperation` - An operation to run: the row it is, what it asks and the parts it cuts.
+- `pub struct SimParts` - THE PARTS OF A SETUP as a cut must leave them.
 - `pub struct SimAsk` - What a simulation is run from.
 - `pub struct SimRun` - An operation run: when it starts and its path against the clock.
 - `pub struct SimLeftOut` - An operation left out of the run, its path refused.
@@ -471,8 +473,11 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `struct RunMark` - What tells a run from any other: every one has a mark of its own.
 - `pub struct CutterAt` - Where the cutter stands at a time.
 - `pub struct Simulation` - A SETUP RUN: its operations against the clock, the stock kept whole at places of the run close enough for a jump to any time to cut little again, and what goes wrong.
-- `struct Running` - A run being made: the stock as it is cut on and the cells tried since it was last kept.
+- `struct Running` - A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells tried since the stock was last kept.
 - `pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal>` - THE SETUP `ask` RUN from its first operation to its last.
+- `enum GoesIn` - How an operation goes into the parts.
+- `impl GoesIn`
+  - `fn of(asked: &OperationDraft) -> GoesIn` - Of the operation `asked`.
 - `impl PathOf`
   - `pub fn clocked(&self, rates: AxisFeeds) -> Clocked` - THE PATH AGAINST THE CLOCK of a machine that flies at `rates`: its moves, or its cycles with their pauses.
 - `fn whole_stock(setup: SetupLaid) -> Result<StockAt, CamRefusal>` - The stock of `setup` untouched.
@@ -483,12 +488,18 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
   - `pub fn time(&self) -> f64` - Seconds from the start of the setup.
   - `pub fn left(&self) -> &BlockLeft` - What is left, in the axes of the setup.
 - `impl Running`
-  - `fn run(&mut self, run: &SimRun)` - One operation cut, its events noted: one for moves in a row that go wrong alike.
+  - `fn run(&mut self, run: &SimRun, into: GoesIn)` - One operation cut, its events noted: one for moves in a row that go wrong alike.
+- `struct PartsHeld` - THE PARTS A RUN IS HELD AGAINST, drawn in from their walls.
+- `impl PartsHeld`
+  - `fn gouged(&mut self, swept: &Sweep3, into: GoesIn) -> bool` - Whether the cut `swept` of an operation that goes in as `into` goes into the parts further.
+  - `fn after(&mut self, before: &PartsHeld, stock: &BlockLeft)` - The parts after an operation, `before` as they stood before it with `stock` over them: what was spoilt then stays spoilt, however deep the operation was meant to go there.
+- `fn stands_in(parts: &BlockLeft, at: CellAt, left: &BlockLeft) -> bool` - Whether the cell `at` of the stock `left` stands under the parts `parts`.
 - `fn wrong_with(stretch: &Stretch, cutter: CutterShape, done: CutDone) -> Option<SimEventKind>` - What goes wrong on `stretch`, which took `done` off the stock.
 - `impl Simulation`
   - `pub fn total(&self) -> f64` - How long the work takes, seconds.
   - `pub fn runs(&self) -> &[SimRun]` - The operations run, in order.
   - `pub fn events(&self) -> &[SimEvent]` - What goes wrong, in the order of time.
+  - `pub fn gouged(&self, left: &BlockLeft, at: CellAt) -> bool` - WHETHER THE CELL `at` OF THE STOCK `left` of this run stands in a part: cut deeper than any operation is meant to.
   - `pub fn left_out(&self) -> &[SimLeftOut]` - The operations left out, their paths refused.
   - `fn standing(&self, time: f64) -> Option<Standing<'_>>` - The run and the stretch the work stands in `time` seconds from its start, held between its two ends.
   - `pub fn cutter_at(&self, time: f64) -> Option<CutterAt>` - WHERE THE CUTTER STANDS `time` seconds from the start, held between the two ends of the work; `None` for a setup of no move.

@@ -11,7 +11,7 @@ Triangle meshes: what the kernel hands back for a body, what a mesh file brings 
 - `Mesh::of_heights`, `HeightField` - a field of heights over a bottom as a closed mesh, level places merged: what is left of a block cut from above
 - `Mesh::turned` - a body turned about Z from its outline as a closed mesh: a cutter
 - `Mesh::vertices`, `Mesh::triangles`, `Mesh::normals`, `Mesh::is_empty`, `Mesh::triangle_indices` - what a mesh holds
-- `Mesh::placed`, `Mesh::placed_triangles`, `Triangle3::area`, `Triangle3::centroid`, `Triangle3::area_vector`, `Triangle3::facet`, `Triangle3::holds`, `Facet` - triangles placed in space, what each is as a piece of surface, and whether a point lies on one
+- `Mesh::placed`, `Mesh::placed_triangles`, `Triangle3::area`, `Triangle3::centroid`, `Triangle3::area_vector`, `Triangle3::facet`, `Triangle3::holds`, `Triangle3::meets`, `Triangle3::moved`, `Facet` - triangles placed in space, what each is as a piece of surface, whether a point lies on one, where a line meets one, and one carried by a placement
 - `Mesh::volume`, `Mesh::bounds` - the enclosed volume and the box of a mesh
 - `Triangle`, `Triangle::reversed`, `VertexIndex`, `TriangleIndex` - a triangle of a mesh by its vertex places, and the typed places
 - `Mesh::transformed`, `Built::transformed`, `MeshEdge::transformed` - the one move of a mesh, a body or an edge by an `Affine3`; a mirror turns the winding over

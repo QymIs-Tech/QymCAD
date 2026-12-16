@@ -4138,8 +4138,10 @@ dependencies = [
  "qymcad-doc",
  "qymcad-home",
  "qymcad-math",
+ "qymcad-mesh",
  "qymcad-phrase",
  "qymcad-toolpath",
+ "qymcad-value",
  "ron",
  "serde",
 ]
@@ -4906,6 +4908,7 @@ dependencies = [
  "proptest",
  "qymcad-curve2",
  "qymcad-math",
+ "qymcad-mesh",
  "qymcad-phrase",
  "qymcad-value",
  "serde",

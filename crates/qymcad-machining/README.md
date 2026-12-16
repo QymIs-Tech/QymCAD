@@ -96,7 +96,8 @@ The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without
 the stock, cut as far as the time it stands at, and the cutter in place of the copies (`sim_view.rs`), the table under
 the whole stock. The time is its one field and the line of its bar; the buttons of the bar play, pause and go by moves
 and operations; the setup, the speed and "Stop at problems" stand in its box, and what goes wrong on a move is said in
-the corner of the view. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
+the corner of the view. Its cuts are held against the copies of the parts as the seat of drawings has them: what is cut
+into a part is laid red, and a part that does not draw is said to be unchecked. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
 it is made from, and only the tiles of the stock a step changed are meshed again; the run asked before another one is
 let go. `derived.rs` is the one reading of a value computed so - ready, waited for or refused - for the paths and for
 the run.

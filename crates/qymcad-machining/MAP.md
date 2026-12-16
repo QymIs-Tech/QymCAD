@@ -336,6 +336,7 @@ What the Machining lays in the view: the copy of every part brought in, where it
 - `const TABLE_DEPTH: f64` - How deep the table is: 20 mm, a plate of a router's table read at a glance under a part of tens of millimetres.
 - `pub(crate) fn copy_item(code: &SectionCode, part: PartCopyId) -> LaidRef` - THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 - `pub(crate) fn copy_of(laid: LaidRef, code: &SectionCode) -> Option<PartCopyId>` - THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `code` ([`copy_item`]); `None` for the table, the item of another section or of none.
+- `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
 - `pub(crate) fn laid(view: &BenchView<'_>, code: &SectionCode) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `code`; nothing while the section holds no part or its bytes do not read.
 - `pub(crate) fn table_under(machine: Option<&Machine>) -> LaidPlate` - THE TABLE UNDER WHAT IS LAID: that of `machine` when its profile says its size, else a plate around the bodies.
 
@@ -784,26 +785,42 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 
 - `const RUN_TAG: &str` - What tells the run of a setup apart from another value the Machining derives under its digest.
 - `const STOCK: &str` - The tag the tiles of a stock being cut are laid under, each by its number.
+- `const GOUGE: &str` - The tag the places of a tile cut into a part are laid under, by the number of the tile.
 - `const CUTTER: &str` - The tag the cutter is laid under.
 - `const CUTTER_OVER: f64` - How far the cutter drawn stands over the top of the stock at its deepest, in its diameters.
 - `const CUTTER_SIDES: u32` - How many flats the cutter drawn has round it: one of 20 mm is 0.005 mm off round between.
 - `pub(crate) struct RunAsked` - What a run is asked of.
 - `pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RunShown>>, CamRefusal>` - THE RUN OF A SETUP `asked`, computed once for what it is run from and read by every frame after.
+- `struct PartDrawn` - A part of a setup as the view draws its copy.
+- `enum PartsRead` - The parts of a setup as the seat of drawings has them.
+- `pub(crate) enum PartsSeen` - Whether the cuts of a run are held against its parts.
+- `fn parts_read(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> PartsRead` - The parts of the setup `asked`, drawn.
+- `impl PartDrawn`
+  - `fn key_in(&self, hash: &mut Fnv128)` - What the run depends on of the part put into its key: its shape, how finely it is drawn and where it stands.
+- `fn parts_of(drawn: &[PartDrawn], frame: Placement) -> SimParts` - The triangles of the parts `drawn`, carried to the axes `frame` of their setup.
 - `struct RunMade` - The run of a setup, computed off the window's thread.
 - `impl Derive for RunMade`
   - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `pub(crate) struct RunShown` - A RUN AND WHAT IS DRAWN OF IT: the meshes of the time shown last are kept, as a run is shown at one time at once.
 - `struct Kept` - What was drawn last.
-- `struct TileDrawn` - A tile of the stock drawn: its heights and its mesh, none for one cut through whole.
+- `struct TileDrawn` - A tile of the stock drawn: its heights and its meshes, none for what has no cell.
+- `type TileMesh` - A mesh of a tile; none for one with nothing to show.
 - `struct CutterDrawn` - A cutter drawn, its lowest point at the origin.
 - `pub(crate) struct RunLaid` - What stands in the view at a time of a run.
+- `impl RunLaid`
+  - `fn put(&mut self, body: Result<Option<LaidBody>, &MeshRefusal>)` - One body more, none where there is nothing to show, or why no mesh holds it.
 - `impl RunShown`
   - `pub(crate) fn run(&self) -> &Simulation` - The run.
+  - `pub(crate) fn parts(&self) -> PartsSeen` - Whether its cuts are held against its parts.
   - `pub(crate) fn stock(&self) -> Span3` - The box of the whole stock, in the world: what its table stands under.
   - `pub(crate) fn laid(&self, time: f64) -> RunLaid` - THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world.
+  - `fn cutter_laid<'a>(&self, at: CutterAt, held: &'a mut Option<CutterDrawn>) -> Result<LaidBody, &'a MeshRefusal>` - The cutter where it stands `at`, drawn again into `held` when it is another one.
   - `fn tall(&self, shape: CutterShape) -> Length` - How tall the cutter `shape` is drawn: over the top of the stock even at its bottom.
-- `fn retile(left: &BlockLeft, tiles: &mut Vec<TileDrawn>)` - The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
-- `fn tile_drawn(left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number` of `left`, its heights `heights`, drawn.
+- `enum TilePart` - The cells of a tile that are drawn together.
+- `impl RunShown`
+  - `fn retile(&self, left: &BlockLeft, tiles: &mut Vec<TileDrawn>)` - The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
+  - `fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
+- `fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh` - The tile of `left` that begins at the cell `first`, `heights` its heights, as a mesh.
 - `fn cutter_drawn(shape: CutterShape, tall: Length) -> Result<qymcad_kernel_port::Drawn, MeshRefusal>` - The cutter `shape`, `tall` mm high, its lowest point at the origin.
 - `fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal>` - `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces; `None` for a tile cut through whole, which has nothing to show.
 
@@ -825,7 +842,7 @@ The tool "Simulate": a setup played without a machine. While it is in hand the s
 - `impl Said for SimulateSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `fn event_said(kind: SimEventKind) -> Notice` - What goes wrong, in words: a flight through material breaks the cutter, a plunge of one that does not cut at its centre may.
+- `fn event_said(kind: SimEventKind) -> Notice` - What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, a plunge of a cutter that does not cut at its centre may break it.
 - `fn clock(seconds: f64) -> Arg` - The time `seconds` as the words say it.
 - `pub(crate) struct SimulateTool` - The tool.
 - `struct Showing` - What the tool shows as it stands.

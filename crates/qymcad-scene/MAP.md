@@ -72,7 +72,6 @@ The questions the pick asks of a scene: the nearest surface a ray meets, and the
 - `pub struct EdgeProbe` - A question for the edges near a ray.
 - `pub struct EdgeNear` - One segment of an edge within reach.
 - `pub struct EdgesNear` - The answer of [`Scene::edges_near`]: every segment within reach (a superset; the pick measures each on screen).
-- `pub(crate) fn meet_triangle(line: &Line, triangle: &Triangle3) -> Option<f64>` - Where a line meets a triangle, as `t` along it; `None` when it misses or runs along it.
 - `fn box_near(span: &Span3, line: &Line, reach: ConeReach) -> bool` - Whether a box can hold a point within `reach` of `line`: its centre's distance from the line, less half its diagonal, within the reach at the depth of its far side.
 - `impl Scene`
   - `pub fn cast(&self, ray: SceneRay, keep: &dyn Fn(&SurfaceHit) -> bool) -> Cast` - THE NEAREST SURFACE `ray` meets that `keep` takes: one walk of the items' hierarchy, then of the hierarchy of each block whose box the ray enters before the nearest hit found.

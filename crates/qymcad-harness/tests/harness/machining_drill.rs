@@ -18,7 +18,7 @@ fn drill_pixels(driver: &mut Driver) -> usize {
 }
 
 /// The rim of the hole of the block clicked, and "Drill holes" run, left in hand.
-fn drill_on_the_rim(driver: &mut Driver) {
+pub(crate) fn drill_on_the_rim(driver: &mut Driver) {
     let rim = Aim::Edge(Point3 { x: 20.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
     let run = qymcad_harness::RunOn { aim: &rim, command: code!("drill"), ends: qymcad_harness::RunEnds::InHand };
     qymcad_harness::run_on(driver, run).expect("the command run on the rim of the hole");
