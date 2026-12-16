@@ -1,15 +1,16 @@
-//! The exact shapes of bodies as the kernel saves them. The one job owned here: the shapes of the exact bodies asked,
-//! saved by the kernel for those it holds - without waiting on it - and taken over from the bundle the document was
-//! opened from for those not loaded since; a mesh, or a body with no shape, has none. The save of a file writes them
-//! into its cache; an add-on keeps the copy of a body it works on (the part a machining works on).
+//! The exact shapes of bodies, and of plates cut by sketches, as the kernel saves them. The one job owned here: the
+//! shapes of the exact bodies asked, saved by the kernel for those it holds - without waiting on it - and taken over
+//! from the bundle the document was opened from for those not loaded since; a mesh, or a body with no shape, has none.
+//! The save of a file writes them into its cache; an add-on keeps the copy of a body it works on (the part a machining
+//! works on), or of a plate built for it of a sketch.
 
 use std::sync::Arc;
 
-use qymcad_doc::BodyRef;
-use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey};
-use qymcad_ops::BodyCopy;
+use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalCode, RefusalPlace};
+use qymcad_kernel_port::{BodyBlobs, BodyKey as KernelKey, KernelRefusal, NeverStop};
+use qymcad_ops::{PlateAsk, ShapeCopy, ShapeOf};
 use qymcad_phrase::{Phrase, Said, Tone, key};
-use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness};
+use qymcad_rebuild::{BodyKey, Derived, KernelHost, SaveTry, ShapeHeld, Sheetness, plate_operation};
 
 use crate::view::SessionView;
 
@@ -69,8 +70,8 @@ pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item 
     shapes
 }
 
-/// Why the copies of bodies were not taken.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why the copies of bodies and plates were not taken.
+#[derive(Clone, Debug, PartialEq)]
 pub enum CopyRefused {
     /// A body has no exact shape: it is not built, it is a mesh, or its shape was lost.
     NoShape {
@@ -81,6 +82,8 @@ pub enum CopyRefused {
     Busy,
     /// The kernel did not save the shapes.
     KernelRefused,
+    /// The sketch gives no plate, with why.
+    NoPlate(Box<Refusal>),
 }
 
 impl Said for CopyRefused {
@@ -89,6 +92,7 @@ impl Said for CopyRefused {
             CopyRefused::NoShape { .. } => Phrase::new(key!("session-copy-no-shape")),
             CopyRefused::Busy => Phrase::new(key!("session-copy-busy")),
             CopyRefused::KernelRefused => Phrase::new(key!("session-copy-kernel-refused")),
+            CopyRefused::NoPlate(refusal) => refusal.phrase(),
         }
     }
 
@@ -96,39 +100,56 @@ impl Said for CopyRefused {
         match self {
             CopyRefused::NoShape { .. } | CopyRefused::KernelRefused => Tone::Refusal,
             CopyRefused::Busy => Tone::Warning,
+            CopyRefused::NoPlate(refusal) => refusal.tone(),
         }
     }
 }
 
 impl SessionView<'_> {
-    /// THE COPIES OF `bodies` as the kernel saves them, in their order ([`exact_shapes`]), of the latest derived data
-    /// installed: the bodies a person sees and picks.
+    /// THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed,
+    /// what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a plate built by
+    /// a kernel session of its own, which holds no body and takes no lock of the document.
     ///
     /// # Errors
     ///
     /// [`CopyRefused::Busy`] when the kernel is held; [`CopyRefused::KernelRefused`] when it did not save;
-    /// [`CopyRefused::NoShape`] for the first body with no exact shape (not built, a mesh, its shape lost).
-    pub fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, CopyRefused> {
+    /// [`CopyRefused::NoShape`] for the first body with no exact shape (not built, a mesh, its shape lost);
+    /// [`CopyRefused::NoPlate`] for a plate the sketch does not give.
+    pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused> {
         let host = &self.session().host;
         let from = ShapesFrom { derived: self.derived(), kernel: &host.kernel, opened: &host.blobs };
-        let shapes = exact_shapes(&from, bodies.iter().map(|body| BodyKey::from(*body)));
+        let bodies = asked.iter().filter_map(|of| match of {
+            ShapeOf::Body(body) => Some(BodyKey::from(*body)),
+            ShapeOf::Plate(_) => None,
+        });
+        let shapes = exact_shapes(&from, bodies);
         match shapes.kernel {
             KernelSaved::Saved => {}
             KernelSaved::Busy => return Err(CopyRefused::Busy),
             KernelSaved::Refused => return Err(CopyRefused::KernelRefused),
         }
-        bodies
-            .iter()
-            .map(|body| {
+        let bytes = |of: &ShapeOf| match of {
+            ShapeOf::Body(body) => {
                 let kernel = BodyKey::from(*body).kernel().ok();
-                shapes
-                    .blobs
-                    .blobs
-                    .iter()
-                    .find(|blob| Some(blob.body) == kernel)
-                    .map(|blob| BodyCopy { body: *body, bytes: Arc::from(blob.shape.bytes()) })
-                    .ok_or(CopyRefused::NoShape { body: *body })
-            })
-            .collect()
+                let blob = shapes.blobs.blobs.iter().find(|blob| Some(blob.body) == kernel);
+                blob.map(|blob| Arc::from(blob.shape.bytes())).ok_or(CopyRefused::NoShape { body: *body })
+            }
+            ShapeOf::Plate(plate) => self.plate_bytes(*plate),
+        };
+        asked.iter().map(|of| Ok(ShapeCopy { of: *of, bytes: bytes(of)? })).collect()
+    }
+
+    /// The bytes of the plate `asked` ([`plate_operation`]).
+    fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused> {
+        let refused = |refusal: Refusal| CopyRefused::NoPlate(Box::new(refusal));
+        let of_kernel = |refusal: KernelRefusal| {
+            let at = RefusalPlace::Record(AnyId::Sketch(asked.sketch));
+            refused(Refusal { cause: RefusalCode::Kernel(refusal), at })
+        };
+        let op = plate_operation(self.state(), self.derived(), asked).map_err(refused)?;
+        let mut kernel = self.session().side_kernel().session();
+        let _landed = kernel.apply(&op, &NeverStop).map_err(of_kernel)?;
+        let saved = kernel.save_bodies(&[op.body]).map_err(of_kernel)?;
+        saved.blobs.first().map(|blob| Arc::from(blob.shape.bytes())).ok_or(CopyRefused::KernelRefused)
     }
 }

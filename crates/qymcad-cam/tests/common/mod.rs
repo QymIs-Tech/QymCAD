@@ -6,7 +6,7 @@ use std::sync::Arc;
 use qymcad_cam::{
     Bring, CamOp, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken,
     ImportAsk, Made, OperationDraft, OperationId, OperationKind, PartCopyId, PartSource, RecordOp, SECTION_VERSION,
-    Setup, SetupAsk, SetupId, apply,
+    Setup, SetupAsk, SetupId, ShapeSource, apply,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -56,7 +56,10 @@ pub(crate) fn brought(extents: &[Span3]) -> Brought {
         .iter()
         .map(|extent| {
             bring_of(
-                PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } },
+                PartSource {
+                    component,
+                    shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }),
+                },
                 *extent,
             )
         })

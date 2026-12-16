@@ -595,7 +595,7 @@ impl Registry {
     /// WHAT STANDS AFTER A REBUILD for every workbench that is on ([`crate::Workbench::after_rebuild`]), each under its
     /// workbench, in the program's order.
     #[must_use]
-    pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::BodyShapes) -> Vec<Owned<crate::Watched>> {
+    pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::ShapeDoor) -> Vec<Owned<crate::Watched>> {
         self.benches
             .iter()
             .flat_map(|bench| {

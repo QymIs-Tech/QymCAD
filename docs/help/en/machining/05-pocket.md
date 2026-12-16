@@ -19,7 +19,8 @@ letters. When the sketch changes, the row of the pocket is marked: open its menu
 
 The path of the cutter is drawn at once: rings inside the walls and round the islands, from the middle out, at every
 level; the cuts in blue, the moves through the air in dashed yellow, the plunges in red. The **Depth** stands at the
-arrow down at the floor: it counts from the top of the stock and starts down to the floor itself. Type another depth,
+arrow down at the floor: it counts from the top of the stock and starts down to the floor itself, on a sheet
+from a sketch halfway through it. Type another depth,
 or drag the arrow. Change the margins of the setup later, and the floor stays at its place in the part: the depth is
 counted anew. Type the **Cutter diameter**, the **Step down** of a level and the **Stepover** between the rings in
 the box beside it; the step starts at half the cutter, the stepover at 0.4 of it.

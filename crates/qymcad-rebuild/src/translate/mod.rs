@@ -18,7 +18,7 @@ use qymcad_kernel_port::{
     BodyKey as KernelKey, BodyOperation, Combine, Intent, LandingNote, NameBook, NameLookup, RoleRecipe, RoleSources,
     Work,
 };
-use qymcad_ops::{ChangeFeature, FeatureOp, OpIntent, Operation};
+use qymcad_ops::{ChangeFeature, FeatureOp, OpIntent, Operation, PlateAsk};
 
 use crate::chain::Chain;
 use crate::ctx::{Ctx, ImportOf, WitnessDesk};
@@ -241,6 +241,38 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
     }))
 }
 
+/// What a translation outside a rebuild holds for its context: the chain of the document, the names, no solid of an
+/// import read.
+struct Outside {
+    chain: Chain,
+    names: Arc<NameTable>,
+    imports: BTreeMap<ImportOf, qymcad_kernel_port::ShapeBytes>,
+}
+
+impl Outside {
+    /// For the revision `state` with the derived data `derived`.
+    fn of(state: &DocState, derived: &Derived) -> Outside {
+        Outside { chain: Chain::of(state.view()), names: derived.names_shared(), imports: BTreeMap::new() }
+    }
+
+    /// The context of it, its witnesses read and none written, no value marked read and no lost piece standing.
+    fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a> {
+        Ctx {
+            view: state.view(),
+            evaluation: &state.evaluation,
+            chain: &self.chain,
+            bodies: derived.bodies(),
+            datums: derived.datums(),
+            sketches: derived.sketches(),
+            names: &self.names,
+            imports: &self.imports,
+            witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
+            read: None,
+            standing: &[],
+        }
+    }
+}
+
 /// THE BUILD REQUEST of node `node` of the revision `state`, read against the derived data `derived` (bodies, datum
 /// places, sketch planes, names): what the rebuild hands the kernel, and what a tool's trial asks the kernel to try.
 /// `None` for a node that builds no body through the kernel.
@@ -255,24 +287,32 @@ pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) 
 pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<Option<BodyOperation>, Refusal> {
     let view = state.view();
     let record = view.node(node).ok_or_else(|| crate::ctx::gone(AnyId::Node(node)))?;
-    let chain = Chain::of(view);
-    let names: Arc<NameTable> = derived.names_shared();
-    let imports = BTreeMap::new();
-    let ctx = Ctx {
-        view,
-        evaluation: &state.evaluation,
-        chain: &chain,
-        bodies: derived.bodies(),
-        datums: derived.datums(),
-        sketches: derived.sketches(),
-        names: &names,
-        imports: &imports,
-        witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
-        read: None,
-        standing: derived.standing(node),
-    };
+    let outside = Outside::of(state, derived);
+    let ctx = Ctx { standing: derived.standing(node), ..outside.ctx(state, derived) };
     let seat = crate::sketch::foreign_seat(view, record, derived.assembly());
     Ok(translate(&ctx, record, seat.as_ref())?.map(|t| t.op))
+}
+
+/// THE BUILD REQUEST OF THE PLATE `asked` of the revision `state`, read against `derived`: the contours of the plate
+/// ([`qymcad_ops::plate_contours`]) pushed down from the plane of their sketch, in the frame of its part - for a kernel
+/// session that holds no body of the document. Its faces are named after the node of the sketch, so the same sketch
+/// gives the same bytes whatever else of the document changed.
+///
+/// # Errors
+///
+/// The sketch is gone, not placed, or bounds no plate; the refusal of its profile.
+pub fn plate_operation(state: &DocState, derived: &Derived, asked: PlateAsk) -> Result<BodyOperation, Refusal> {
+    let of = AnyId::Sketch(asked.sketch);
+    let node = qymcad_doc::node_holding(state.view(), of).ok_or_else(|| crate::ctx::gone(of))?.id;
+    let outside = Outside::of(state, derived);
+    let asked = profile::plate(&outside.ctx(state, derived), asked)?;
+    Ok(BodyOperation {
+        body: BodyKey::own(node).kernel().map_err(|refused| refused.at(RefusalPlace::Record(of)))?,
+        source: None,
+        work: asked.work,
+        roles: RoleRecipe { node: node.key(), book: NameBook::new(outside.names.clone()), sources: asked.sources },
+        intent: Intent::AddsVolume,
+    })
 }
 
 /// THE VALUES A NODE READS, for a check that the numbers a node holds are the numbers its build reads: the node `node`
@@ -285,23 +325,9 @@ pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Re
 pub fn values_read(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<BTreeSet<ValueKey>, Refusal> {
     let view = state.view();
     let record = view.node(node).ok_or_else(|| crate::ctx::gone(AnyId::Node(node)))?;
-    let chain = Chain::of(view);
-    let names: Arc<NameTable> = derived.names_shared();
-    let imports = BTreeMap::new();
+    let outside = Outside::of(state, derived);
     let read = std::cell::RefCell::new(BTreeSet::new());
-    let ctx = Ctx {
-        view,
-        evaluation: &state.evaluation,
-        chain: &chain,
-        bodies: derived.bodies(),
-        datums: derived.datums(),
-        sketches: derived.sketches(),
-        names: &names,
-        imports: &imports,
-        witnesses: WitnessDesk { before: derived.witnesses(), seen: None },
-        read: Some(&read),
-        standing: derived.standing(node),
-    };
+    let ctx = Ctx { read: Some(&read), standing: derived.standing(node), ..outside.ctx(state, derived) };
     let seat = crate::sketch::foreign_seat(view, record, derived.assembly());
     let _translated = translate(&ctx, record, seat.as_ref())?;
     Ok(read.into_inner())

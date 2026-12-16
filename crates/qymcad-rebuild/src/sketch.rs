@@ -27,7 +27,7 @@ use crate::{BodyKey, Found, NodeNote, RebuildRefusal};
 
 mod profile;
 
-pub(crate) use profile::profile;
+pub(crate) use profile::{LettersInside, profile};
 
 /// A frame placed, with the names carried onto others on the way.
 pub(crate) struct Placed {
@@ -395,7 +395,7 @@ pub(crate) fn carried_profile(
     seat: Option<&ForeignSeat>,
     contours: &[Id<ContourRec>],
 ) -> Result<ProfileOf, Refusal> {
-    let mut read = profile(ctx, contours)?;
+    let mut read = profile(ctx, contours, LettersInside::Holes)?;
     let carry = sketch_carry(ctx, node, seat, sketch_of_contours(ctx, contours)?)?;
     read.plane = read.plane.moved(carry);
     Ok(read)

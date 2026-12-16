@@ -19,8 +19,8 @@ use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyHeld, CopyPick, CopyTaken, CurveRun,
     CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, HeightAt, HeightFrom,
     HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLeads, OperationInput, OperationKind,
-    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, SketchSource, ToolOrigin,
-    apply, contour_path, drill_cycles, operation_path, pocket_path,
+    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource, SketchSource,
+    ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -38,7 +38,8 @@ const RADIUS: f64 = 3.0;
 fn section_placed(placed: Placement) -> CamSection {
     let mut ids = IdAlloc::past(1, None);
     let component = ids.fresh();
-    let source = PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } };
+    let source =
+        PartSource { component, shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }) };
     let bring = Bring {
         source,
         name: Name::Given(String::from("Part")),
@@ -701,7 +702,10 @@ fn two_parts(second: Placement) -> CamSection {
     let mut bring = |placed: Placement| {
         let component = ids.fresh();
         Bring {
-            source: PartSource { component, body: BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } } },
+            source: PartSource {
+                component,
+                shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }),
+            },
             name: Name::Given(String::from("Part")),
             recipe: Bits128::of(1),
             copy: CopyHeld::Taken(Arc::from(vec![1u8])),

@@ -6,20 +6,20 @@
 
 use qymcad_cam::{
     CamOperation, CamSection, CamTool, Drift, Fingerprint, ImportedPart, OperationEntry, OperationId, PartCopyId,
-    PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, drift,
+    PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, ShapeSource, drift,
 };
-use qymcad_doc::{AnyId, BodyRef, ItemRef, SideFile, display_name, shown_name};
+use qymcad_doc::{AnyId, SideFile, display_name, shown_name};
 use qymcad_math::Bits128;
+use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, UnitWritten, key};
 use qymcad_pick::WantKind;
-use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchAsk, BenchView, BodyShapes, Fold, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace,
-    ItemState, ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, SlotKey, SlotPut, SlotValue, UiRow,
-    Watched, WorkState, WorkbenchId,
+    BenchAsk, BenchView, Fold, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemState,
+    ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, ShapeDoor, SlotKey, SlotPut, UiRow, Watched,
+    WorkState, WorkbenchId,
 };
 
-use crate::import_rows::bodies_now;
+use crate::import_rows::{source_put, sources_now};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, machine_of, rapid_rates};
 use crate::laid::copy_item;
@@ -29,7 +29,7 @@ use crate::named::{
     setup_name,
 };
 use crate::row_state::{RowsRead, SeenNamed, SetupTime, time_of, worst_of};
-use crate::section::CamStep;
+use crate::section::{CamStep, shape_of};
 use crate::simulate_tool::clock;
 use crate::stage::Stage;
 use crate::tools::tool_name;
@@ -48,33 +48,40 @@ const PART_SLOT: &str = "part";
 /// WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words
 /// that say so. A recipe that moved is told a change only by the shape: the body is copied as the kernel saves it and
 /// its digest compared with the copy kept, as the recipe moves with the quality of the meshes too.
-pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn BodyShapes) -> Vec<Watched> {
+pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn ShapeDoor) -> Vec<Watched> {
     let Ok(section) = own.held_in(view.doc) else { return Vec::new() };
-    let now = bodies_now(view.facts, &view.facts.shown_bodies(), &section);
+    let now = sources_now(view.doc, view.facts, &section);
     let part = |entry: PartEntry<'_>| watched_part(view, shapes, entry, now.get(&entry.id).copied());
     let mut watched: Vec<Watched> = section.parts().filter_map(part).collect();
     watched.extend(crate::taken::watched(view, &section));
     watched
 }
 
-/// What stands of one part, whose body stands as `now` in the CAD: its words when its source changed in the CAD or is
+/// What stands of one part, whose source stands as `now` in the CAD: its words when its source changed in the CAD or is
 /// gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape
 /// stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in
 /// again.
 fn watched_part(
     view: &BenchView<'_>,
-    shapes: &dyn BodyShapes,
+    shapes: &dyn ShapeDoor,
     entry: PartEntry<'_>,
-    now: Option<BodyRef>,
+    now: Option<ShapeSource>,
 ) -> Option<Watched> {
     let part = entry.part;
     let about = part_row(entry.id)?;
     let before = view.standing.iter().map(|owned| &owned.item).find(|watched| watched.about == about);
-    let component = part.source.component;
-    let Some(body) = view.doc.component(component).and(now) else {
-        return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
-    };
-    let Some(recipe) = view.facts.body_recipe(body) else {
+    let source = view.doc.component(part.source.component).and(now);
+    // a sketch the rebuild has not placed yet tells nothing of its sheet
+    if let Some(ShapeSource::Sheet(sheet)) = source
+        && view.facts.sketch_plane(sheet.sketch()).is_none()
+    {
+        return before.cloned();
+    }
+    let recipe = source.and_then(|source| Some(Recipe { source, key: recipe_of(view, source)? }));
+    if let (Some(ShapeSource::Sheet(_)), None) = (source, &recipe) {
+        return Some(said(view, part, about, key!("cam-sheet-open-notice"), None));
+    }
+    let Some(Recipe { source, key: recipe }) = recipe else {
         return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
     };
     if recipe == part.print.recipe {
@@ -85,7 +92,7 @@ fn watched_part(
         return Some(before.clone());
     }
     // the kernel busy: what stood of the part stands on, rather than its mark going and its words said again later
-    let Some(copy) = shapes.copy_bodies(&[body]).ok().and_then(|copies| copies.into_iter().next()) else {
+    let Some(copy) = shapes.copy_shapes(&[shape_of(source)]).ok().and_then(|copies| copies.into_iter().next()) else {
         return before.cloned();
     };
     let shape = Bits128::of(SideFile::new(copy.bytes).digest());
@@ -97,22 +104,55 @@ fn watched_part(
     }
 }
 
+/// What stands for a part and the recipe that left it.
+struct Recipe {
+    source: ShapeSource,
+    key: Bits128,
+}
+
+/// The recipe of `source` as the CAD stands: of a body the one that left it, of a sheet its print; `None` for a body
+/// not built and a sketch that cuts no sheet any more.
+fn recipe_of(view: &BenchView<'_>, source: ShapeSource) -> Option<Bits128> {
+    match source {
+        ShapeSource::Body(body) => view.facts.body_recipe(body),
+        ShapeSource::Sheet(sheet) => {
+            let read = SketchRead { doc: view.doc, facts: view.facts, evaluation: view.evaluation };
+            crate::sheet::seen(read, sheet).ok().map(|seen| seen.print)
+        }
+    }
+}
+
 /// The words `key` of `part` standing, with the recipe it was compared at.
 fn said(view: &BenchView<'_>, part: &ImportedPart, about: RowCode, key: Key, kept: Option<Bits128>) -> Watched {
     let phrase = Phrase::new(key).with("name", name_of(view, part));
     Watched { about, notice: Some(Notice { tone: Tone::Warning, phrase }), kept }
 }
 
-/// The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is
-/// gone.
+/// The record of the CAD a part is named after: its component, or the sketch that cuts its sheet.
+fn named_after(part: &ImportedPart) -> AnyId {
+    part.source.shape.sheet().map_or(AnyId::Component(part.source.component), |sheet| AnyId::Sketch(sheet.sketch()))
+}
+
+/// The name a row of a part shows: the one of its part or its sketch as the CAD names it now, the name kept when it
+/// came in once that is gone.
 fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg {
-    let component = part.source.component;
-    let name: DisplayName = if view.doc.component(component).is_some() {
-        display_name(&view.doc, AnyId::Component(component))
-    } else {
-        shown_name(&part.name)
+    let record = named_after(part);
+    let held = match part.source.shape {
+        ShapeSource::Body(_) => view.doc.component(part.source.component).is_some(),
+        ShapeSource::Sheet(sheet) => view.doc.sketch(sheet.sketch()).is_some(),
     };
+    let name: DisplayName = if held { display_name(&view.doc, record) } else { shown_name(&part.name) };
     Arg::from(name)
+}
+
+/// The words of the row of a part: its name, and of a sheet how thick it is.
+fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase {
+    match part.source.shape {
+        ShapeSource::Body(_) => Phrase::new(key!("cam-plan-part-row")).with("name", name_of(view, part)),
+        ShapeSource::Sheet(sheet) => Phrase::new(key!("cam-plan-sheet-row"))
+            .with("name", name_of(view, part))
+            .with("thickness", Arg::length(sheet.thickness().mm)),
+    }
 }
 
 /// The row of one part.
@@ -120,9 +160,9 @@ fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Op
     let id = part_row(entry.id)?;
     Some(ListItem {
         id: id.clone(),
-        text: Phrase::new(key!("cam-plan-part-row")).with("name", name_of(view, entry.part)),
+        text: row_words(view, entry.part),
         icon: None,
-        about: Some(AnyId::Component(entry.part.source.component)),
+        about: Some(named_after(entry.part)),
         delete: ItemDelete::Kept,
         lit: ItemLit::Plain,
         extras: ItemExtras {
@@ -280,15 +320,15 @@ pub(crate) fn setup_activated(section: &CamSection, bench: &WorkbenchId, picked:
     if active == setup { None } else { record_request::<SetupId>(bench, picked, CamStep::ActivateSetup) }
 }
 
-/// THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the body
-/// it was copied from - one part to a body; `None` for a part the section does not hold.
+/// THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the
+/// source it was copied from - one part to each; `None` for a part the section does not hold.
 pub(crate) fn part_request(
     section: &CamSection,
     bench: &WorkbenchId,
     step: CamStep,
     part: PartCopyId,
 ) -> Option<BenchAsk> {
-    let value = SlotValue::Item(Picked::whole(ItemRef::Body(section.part(part)?.source.body)));
+    let value = source_put(section.part(part)?.source.shape.of());
     let put = SlotPut { slot: SlotKey::new(PART_SLOT).ok()?, value };
     request_on(bench, step, vec![put]).map(BenchAsk::Section)
 }

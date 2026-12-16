@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use qymcad_kernel_port::{KernelFactory, KernelSession, KernelSettings};
 
+use crate::Session;
+
 /// The kernels a side job opens its own session of, and what that session is opened with.
 #[derive(Clone)]
 pub(crate) struct SideKernel {
@@ -20,5 +22,12 @@ impl SideKernel {
     /// A session of its own, holding no body.
     pub(crate) fn session(&self) -> Box<dyn KernelSession> {
         self.factory.session(self.settings.clone())
+    }
+}
+
+impl Session {
+    /// The kernels of the program and the settings of the session, for a side job.
+    pub(crate) fn side_kernel(&self) -> SideKernel {
+        SideKernel { factory: Arc::clone(&self.kernels), settings: self.env().kernel_settings() }
     }
 }

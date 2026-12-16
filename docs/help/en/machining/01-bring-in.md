@@ -19,6 +19,22 @@ stays open for the next part; Esc or the cross closes it.
 
 Parts selected in the view or in the tree of the CAD before you press **Bring part in** come in at once, with no window.
 
+## A sheet from a sketch, with no body
+
+A flat part - of plywood, plastic or sheet metal - need not be built as a body: a sketch with a closed contour is
+enough. While a part has no body, its sketches that hold a closed contour stand under it in the window.
+
+1. Tick the sketch, or press its row. **Sheet thickness** appears under the list of what is ticked: 3 mm at first.
+2. Type the thickness of your material and press **Bring in**.
+
+A sheet lies on the table: the outer contour is its edge, the contours inside are openings. The top of the sheet lies in
+the plane of the sketch. A text does not cut through the sheet: engrave it (**Engrave**). The stock of a setup is taken
+as thick as the sheet, a contour goes through the whole thickness at first, and a pocket halfway.
+
+To change the thickness, open the window, press the row of the sketch and type another: the sheet is brought in again.
+A cut that went through it still does; the other depths stay as they were.
+Sketches selected before you press **Bring part in** open the window ticked already, so that you give the thickness.
+
 ## Finding a part by its name
 
 Type a share of the name in the **Find a part** field: the parts whose name holds it stay, under the assemblies they
@@ -27,7 +43,8 @@ show it.
 
 ## Telling parts apart
 
-Press a row to see the part on the right: its size and its picture from the CAD, which a hidden part has too. A part of several bodies has a row for each body under it, and the bodies come in one by one.
+Press a row to see the part on the right: its size and its picture from the CAD, which a hidden part has too. A part of
+several bodies has a row for each body under it, and the bodies come in one by one.
 
 The words after the name say how a part stands:
 
@@ -45,6 +62,8 @@ with them on another computer.
 
 - **"Nothing found — try another word".** No part has a name holding what you typed: check the spelling or type fewer
   letters.
+- **A sketch is not in the window.** No contour of it is closed, or its part has a body already: close the contour, or
+  bring the body in.
 - **"Tick a part to bring in".** Nothing is ticked, and the row shown on the right brings nothing in: tick a part.
 - **The name of a part and how it stands, such as "Part 2: already brought in".** The double click or the drag brought
   nothing in for that reason: what to do is said above, under "Telling parts apart".

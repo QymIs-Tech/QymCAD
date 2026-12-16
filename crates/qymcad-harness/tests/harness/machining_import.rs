@@ -28,7 +28,7 @@ fn window_over(name: &str, fixture: Fixture) -> Driver {
 }
 
 /// Whether the window stands.
-fn stands(driver: &Driver) -> bool {
+pub(crate) fn stands(driver: &Driver) -> bool {
     driver.harness().dialog_open("machining-import")
 }
 
@@ -47,26 +47,26 @@ fn window(driver: &Driver) -> egui::Rect {
 }
 
 /// Where the window shows `words`, the first place from the left; `None` where it does not.
-fn place(driver: &Driver, words: &str) -> Option<egui::Rect> {
+pub(crate) fn place(driver: &Driver, words: &str) -> Option<egui::Rect> {
     let window = window(driver);
     let shown = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
     shown.filter(|rect| window.contains(rect.center())).min_by(|a, b| a.left().total_cmp(&b.left()))
 }
 
 /// Whether the window says the words of `key`.
-fn says(driver: &Driver, key: qymcad_phrase::Key) -> bool {
+pub(crate) fn says(driver: &Driver, key: qymcad_phrase::Key) -> bool {
     place(driver, &driver.say(key)).is_some()
 }
 
 /// The box of the tick on the row of `name`; `None` for a row with none.
-fn tick(driver: &Driver, name: &str) -> Option<qymcad::harness::SeenNode> {
+pub(crate) fn tick(driver: &Driver, name: &str) -> Option<qymcad::harness::SeenNode> {
     let row = place(driver, name).expect("the row stands in the window");
     let window = window(driver);
     crate::tick_left_of(driver, row).filter(|node| node.bounds.is_some_and(|rect| window.contains(rect.center())))
 }
 
 /// The tick on the row of `name` pressed.
-fn press_tick(driver: &mut Driver, name: &str) {
+pub(crate) fn press_tick(driver: &mut Driver, name: &str) {
     let at = tick(driver, name).and_then(|node| node.bounds).expect("the row has its tick").center();
     driver.click(at).expect("the tick pressed");
 }
@@ -90,7 +90,13 @@ fn beside_the_window(driver: &mut Driver) -> egui::Pos2 {
 
 /// The bodies brought in, each once.
 fn bodies_brought(driver: &Driver) -> BTreeSet<BodyRef> {
-    crate::machining::cam_section(driver).parts().map(|entry| entry.part.source.body).collect()
+    crate::machining::cam_section(driver)
+        .parts()
+        .filter_map(|entry| match entry.part.source.shape {
+            qymcad_cam::ShapeSource::Body(body) => Some(body),
+            qymcad_cam::ShapeSource::Sheet(_) => None,
+        })
+        .collect()
 }
 
 /// `text` typed into the field of the search.

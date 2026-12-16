@@ -11,14 +11,14 @@ A setup says how the parts lie on the machine: the stock they are cut from and t
    the parts.
 
 The stock stands around the parts at once, see-through: the box of the parts grown by the **Side margin** on the four
-sides and by the **Top margin** over the top. Type a margin in its field beside its arrow, or drag the arrow. Choose
-where the **Zero** stands on the bar: a corner of the top of the stock or the middle of it; its three axes are drawn
-there, and once the setup is made the work offset that holds it, by the word of its controller: **G54**. Choose the
-**Controller** the programs of the setup are written for: the built-in ones (**GRBL 1.1**, **LinuxCNC**, **Fanuc 0i**,
-**Mach3**, **Mach4 Mill**, **Haas NGC**, **Sinumerik (ISO)**, **Sinumerik**), and your own controller files put in the
-folder of the controllers of your program folder, by the names they give themselves - a file put there is read at the
-next start of the program, and one that does not read is said then. A new setup takes the machine and the controller
-of the active setup.
+sides and by the **Top margin** over the top, which is offered as none over a sheet from a sketch. Type a margin in its
+field beside its arrow, or drag the arrow. Choose where the **Zero** stands on the bar: a corner of the top of the stock
+or the middle of it; its three axes are drawn there, and once the setup is made the work offset that holds it, by the
+word of its controller: **G54**. Choose the **Controller** the programs of the setup are written for: the built-in ones
+(**GRBL 1.1**, **LinuxCNC**, **Fanuc 0i**, **Mach3**, **Mach4 Mill**, **Haas NGC**, **Sinumerik (ISO)**, **Sinumerik**),
+and your own controller files put in the folder of the controllers of your program folder, by the names they give
+themselves - a file put there is read at the next start of the program, and one that does not read is said then. A new
+setup takes the machine and the controller of the active setup.
 
 ## Cutting from the bottom
 
@@ -54,12 +54,13 @@ setup, once Enter has made it.
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
 zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.
 
-The margins you typed come back the next time you make a setup.
+The side margin you typed comes back the next time you make a setup; the top margin is that of the last setup of this
+project with a body in it, and none over a sheet.
 
 ## Changing or removing a setup
 
-Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on
-it, with its parts, margins and zero; change them and press Enter - the setup changes as one step. To remove a setup with
+Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on it,
+with its parts, margins and zero; change them and press Enter - the setup changes as one step. To remove a setup with
 its operations and manual steps, select its row and press Delete, or choose **Delete** in the menu of the right button;
 its parts stay brought in. **Undo** takes either back.
 

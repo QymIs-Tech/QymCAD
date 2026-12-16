@@ -5,16 +5,19 @@
 //! that plane stands in the world. The one job owned here: picks of a sketch read
 //! as runs of exact curves, for a reader that keeps them away from the sketch.
 
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
+use qymcad_curve2::arrange::{Region, regions};
 use qymcad_curve2::{Contour, Curve};
 use qymcad_doc::{
-    AnyId, ContourAsked, ContourRec, ContourUse, DocView, EntityRec, EntityUse, Evaluation, Id, LaidCurves, SketchRec,
-    TextRec,
+    AnyId, ContourAsked, ContourClosure, ContourRec, ContourUse, DocView, EntityRec, EntityUse, Evaluation, GlyphOf,
+    Id, LaidCurves, SketchRec, TextRec,
 };
-use qymcad_math::Frame3;
+use qymcad_math::{Frame3, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
+use super::glyphs::{GlyphLoopAt, loops_of, text_place};
 use crate::DerivedFacts;
 
 /// What a sketch is read against.
@@ -103,9 +106,9 @@ impl Said for RunsRefused {
 }
 
 /// THE RUNS THE PICKS OF `ask` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop or the
-/// loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run
-/// of its curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which
-/// are weighed together, where the first of them was - every curve as laid.
+/// loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run of its
+/// curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which are
+/// weighed together, where the first of them was - every curve as laid.
 ///
 /// # Errors
 ///
@@ -116,11 +119,12 @@ pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns,
     let sketch = read.doc.sketch(sketch_id).ok_or(RunsRefused::NothingOfSketch)?;
     let plane = read.facts.sketch_plane(sketch_id).ok_or(RunsRefused::Unseated)?;
     let relaid = super::relaid::relaid(sketch, read.facts);
-    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation };
+    let regions = OnceCell::new();
+    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation, regions: &regions };
     let mut taken = Taken { runs: Vec::new(), seen: BTreeSet::new() };
     for pick in picks {
         if region == RegionRuns::WithInside && matches!(pick, AnyId::Contour(_)) {
-            for contour in edges_of_regions(sketch, picks) {
+            for contour in edges_of_regions(on, picks) {
                 contour_once(on, contour, &mut taken)?;
             }
         } else {
@@ -130,9 +134,12 @@ pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns,
     Ok(SketchRuns { sketch: sketch_id, plane, runs: taken.runs })
 }
 
-/// The contours that bound what the regions picked cover together: of each its own and those directly inside it, one met
-/// twice - between two regions picked - left out; in the order picked.
-fn edges_of_regions(sketch: &SketchRec, picks: &[AnyId]) -> Vec<Id<ContourRec>> {
+/// The contours that bound what the regions picked cover together: of each its own and those directly inside it still
+/// usable - the letters of a text among them, not of one that is a construction aid - one met twice, between two
+/// regions picked, left out; in the order picked. A letter laid across the edge of a region is no hole of it, as it is
+/// none of a profile.
+fn edges_of_regions(on: PickRead<'_>, picks: &[AnyId]) -> Vec<Id<ContourRec>> {
+    let sketch = on.sketch;
     let mut seen: BTreeSet<Id<ContourRec>> = BTreeSet::new();
     let mut edges: Vec<Id<ContourRec>> = Vec::new();
     for pick in picks {
@@ -140,7 +147,13 @@ fn edges_of_regions(sketch: &SketchRec, picks: &[AnyId]) -> Vec<Id<ContourRec>> 
         if !seen.insert(region) {
             continue;
         }
-        let inside = sketch.contours.iter().filter(|inner| inner.parent == Some(region)).map(|inner| inner.id);
+        let inside = sketch.usable_contours(ContourAsked::Region).filter(|inner| inner.parent == Some(region));
+        let outer = sketch.contours.get(region).and_then(|record| curve_loop(on, record));
+        let held = |inner: &&ContourRec| match (&outer, inner.glyph) {
+            (Some(outer), Some(glyph)) => letter_loop(on, glyph).is_some_and(|letter| outer.holds_whole(&letter)),
+            (_, _) => true,
+        };
+        let inside: Vec<Id<ContourRec>> = inside.filter(held).map(|inner| inner.id).collect();
         for loop_of in core::iter::once(region).chain(inside) {
             match edges.iter().position(|held| *held == loop_of) {
                 Some(met) => drop(edges.remove(met)),
@@ -179,6 +192,16 @@ struct PickRead<'a> {
     laid: LaidCurves<'a>,
     /// The values: the height of a text.
     evaluation: &'a Evaluation,
+    /// The regions its curves bound, arranged once at the first closed contour read: arranged for every contour, the
+    /// outline of a panel with 200 holes is laid out 201 times over.
+    regions: &'a OnceCell<Vec<Region<Id<EntityRec>>>>,
+}
+
+impl PickRead<'_> {
+    /// The regions its curves bound.
+    fn regions(&self) -> &[Region<Id<EntityRec>>] {
+        self.regions.get_or_init(|| regions(&self.sketch.geometry_curves(self.laid), tol::SKETCH_WELD).list)
+    }
 }
 
 /// The runs taken so far and the contours they are, so a contour picked twice runs once.
@@ -232,11 +255,14 @@ fn runs_of_pick(on: PickRead<'_>, pick: AnyId, taken: &mut Taken) -> Result<(), 
     }
 }
 
-/// Every loop of the letters of `text` added to `taken`.
+/// Every loop of the letters of `text` added to `taken`, but one run already by its contour.
 fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused> {
-    let written = super::glyphs::text_place(on.sketch, text, on.evaluation).ok_or(RunsRefused::Broken)?;
-    let letters = super::glyphs::loops_of(text, written);
-    taken.runs.extend(letters.into_iter().map(|letter| run_of(&letter.contour)));
+    for letter in written(on, text)? {
+        let contour = on.sketch.contours.iter().find(|contour| contour.glyph == Some(letter.of));
+        if contour.is_none_or(|contour| taken.seen.insert(contour.id)) {
+            taken.runs.push(run_of(&letter.contour));
+        }
+    }
     Ok(())
 }
 
@@ -256,7 +282,7 @@ fn whole_sketch(on: PickRead<'_>, taken: &mut Taken) -> Result<(), RunsRefused> 
 /// The outline of `contour` added to `taken`, unless it runs already.
 fn contour_once(on: PickRead<'_>, contour: Id<ContourRec>, taken: &mut Taken) -> Result<(), RunsRefused> {
     if taken.seen.insert(contour) {
-        taken.runs.push(outline_of(on.sketch, contour, on.laid)?);
+        taken.runs.push(outline_of(on, contour)?);
     }
     Ok(())
 }
@@ -274,11 +300,36 @@ pub fn run_of_curve(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Id<Conto
         .map(|contour| contour.id)
 }
 
-/// The outline of a contour of curves, as laid.
-fn outline_of(sketch: &SketchRec, contour: Id<ContourRec>, laid: LaidCurves<'_>) -> Result<SketchRun, RunsRefused> {
-    let record = sketch.contours.get(contour).ok_or(RunsRefused::Broken)?;
-    let outline = sketch.contour_outline(record, laid).ok_or(RunsRefused::Broken)?;
-    Ok(run_of(&outline))
+/// The outline of a contour: of curves as laid, of a letter the loop of its text where the text is written.
+fn outline_of(on: PickRead<'_>, contour: Id<ContourRec>) -> Result<SketchRun, RunsRefused> {
+    let record = on.sketch.contours.get(contour).ok_or(RunsRefused::Broken)?;
+    let run = match record.glyph {
+        None => curve_loop(on, record).map(|outline| run_of(&outline)),
+        Some(glyph) => letter_loop(on, glyph).map(|letter| run_of(&letter)),
+    };
+    run.ok_or(RunsRefused::Broken)
+}
+
+/// The outline of a contour of curves, as laid ([`SketchRec::contour_outline`]), a closed one found among the regions
+/// arranged once; `None` for the contour of a letter and for curves that make it no longer.
+fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>> {
+    match record.closure {
+        ContourClosure::Closed => record.region_in(on.regions()).map(|region| region.outer.clone()),
+        ContourClosure::Open => on.sketch.contour_outline(record, on.laid),
+    }
+}
+
+/// The loop of a letter where its text is written.
+fn letter_loop(on: PickRead<'_>, glyph: GlyphOf) -> Option<Contour<GlyphOf>> {
+    let text = on.sketch.texts.get(glyph.text)?;
+    let letters = written(on, text).ok()?;
+    letters.into_iter().find(|letter| letter.of == glyph).map(|letter| letter.contour)
+}
+
+/// The loops of the letters of `text` where it is written.
+fn written(on: PickRead<'_>, text: &TextRec) -> Result<Vec<GlyphLoopAt>, RunsRefused> {
+    let place = text_place(on.sketch, text, on.evaluation).ok_or(RunsRefused::Broken)?;
+    Ok(loops_of(text, place))
 }
 
 /// The curves of a contour, in running order.

@@ -241,12 +241,30 @@ pub struct ShownBody {
     pub part: Id<ComponentRec>,
 }
 
-/// The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
-/// What an add-on keeps of a body it works on ([`crate::SectionWrite`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BodyCopy {
-    /// The body copied.
-    pub body: BodyRef,
+/// What an exact shape is copied of, for an add-on that keeps its own copy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ShapeOf {
+    /// A body of the document.
+    Body(BodyRef),
+    /// The plate a sketch bounds, which is no body of the document: the kernel builds it for the copy alone.
+    Plate(PlateAsk),
+}
+
+/// A plate asked of a sketch: its closed contours ([`crate::plate_contours`]) pushed down from the plane of the sketch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlateAsk {
+    /// The sketch; its plane is the top of the plate.
+    pub sketch: Id<SketchRec>,
+    /// How far down from that plane it goes, above zero.
+    pub thickness: Length,
+}
+
+/// The copy of a shape as the kernel saved it: what it is of and the bytes, which only the kernel reads. What an add-on
+/// keeps of a body or a plate it works on ([`crate::SectionWrite`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShapeCopy {
+    /// What was copied.
+    pub of: ShapeOf,
     /// The bytes of its shape.
     pub bytes: std::sync::Arc<[u8]>,
 }

@@ -6,8 +6,8 @@
 //! preview of the tool make.
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, HeightAt, OpLeads, OpRates, OperationDraft,
-    OperationKind, PartCopyId, PocketRecord, SetupId, SetupSide,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, HeightAt, HeightFrom, OpLeads, OpRates,
+    OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, SetupId, SetupSide,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
@@ -73,12 +73,12 @@ impl OperationAsked {
     }
 }
 
-/// The values every cut takes as typed; `None` where the field is not typed.
+/// The values every cut takes: as typed, `None` where the field is not typed, and its bottom.
 #[derive(Clone, Copy, Debug)]
 struct CutTyped {
     diameter: Option<Length>,
     step: Option<Length>,
-    bottom: Option<HeightAt>,
+    bottom: HeightAt,
 }
 
 /// A fresh contour `record` cut with `tool`, with the values `typed` and its side: the step down and the arc leads
@@ -88,7 +88,7 @@ fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: C
     let half = tool.radius();
     record.step_down = typed.step.unwrap_or(half);
     record.leads = OpLeads::Arc { radius: half };
-    record.heights.bottom = typed.bottom.unwrap_or(record.heights.bottom);
+    record.heights.bottom = typed.bottom;
     record.side = side;
     record
 }
@@ -97,7 +97,7 @@ fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: C
 fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord {
     let mut record = record;
     record.step_down = typed.step.unwrap_or(tool.radius());
-    record.heights.bottom = typed.bottom.unwrap_or(record.heights.bottom);
+    record.heights.bottom = typed.bottom;
     record
 }
 
@@ -105,7 +105,8 @@ fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> Pocket
 /// curves its picks make ([`curves_asked`]), cut in the setup chosen
 /// ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it
 /// unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in
-/// the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the chain where none is. A contour
+/// the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is
+/// ([`bottom_offered`]). A contour
 /// runs outside the chain, or inside where its switch is on, with arc leads of half the cutter; a pocket clears inside
 /// the chain round its islands, stepping over 0.4 of the cutter unless a stepover is typed. The rest of the record is
 /// the defaults of a fresh one.
@@ -140,7 +141,10 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     // the diameter is typed for the fresh tool alone: its field stands hidden while another tool is chosen
     let diameter = if chosen.is_none() { length_typed(request, DIAMETER)? } else { None };
     let depth = length_typed(request, DEPTH)?;
-    let bottom = depth.map(|depth| bottom_at(&taken, read.section, DepthIn { setup, depth })).transpose()?;
+    let bottom = match depth {
+        Some(depth) => bottom_at(&taken, read.section, DepthIn { setup, depth })?,
+        None => bottom_offered(read.section, CutIn { setup, sort }, taken.iter().map(|one| &one.curves)),
+    };
     let typed = CutTyped { diameter, step: length_typed(request, STEP)?, bottom };
     let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(typed.diameter));
     let rates = crate::op_rates::cut_rates(request, OpRates::DEFAULT)?;
@@ -149,8 +153,8 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         side,
         from: read.section.setup(setup).map(|setup| setup.side).unwrap_or_default(),
         wide: tool.diameter(),
-        // the bottom typed is kept against the chain; none typed, it stands at the chain
-        bottom: typed.bottom.map_or(Length::mm(0.0), |bottom| bottom.offset),
+        // the bottom is kept against the chain, typed or offered
+        bottom: typed.bottom.offset,
     };
     let standing = taken.iter().filter_map(|one| part_at(one, sort, band));
     let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
@@ -196,6 +200,56 @@ fn bottom_at(taken: &[TakenOn], section: &CamSection, at: DepthIn) -> Result<Hei
     let first = taken.first().ok_or_else(|| told(&CamRefusal::NoChain))?;
     let refs = section.height_refs(at.setup, &first.curves).map_err(|refusal| told(&refusal))?;
     Ok(refs.at_depth(at.depth))
+}
+
+/// A cut of a sort in a setup.
+#[derive(Clone, Copy)]
+pub(crate) struct CutIn {
+    /// The setup.
+    pub(crate) setup: SetupId,
+    /// The sort.
+    pub(crate) sort: CutSort,
+}
+
+/// THE BOTTOM OFFERED TO A CUT along `curves`: the curves themselves, as they lie on the part at the depth they were
+/// drawn for; on a sheet, whose curves lie on a face of it, a contour goes through it to its far side and a pocket to
+/// the middle of it - by the deepest of several sheets.
+pub(crate) fn bottom_offered<'c>(
+    section: &CamSection,
+    cut: CutIn,
+    curves: impl Iterator<Item = &'c CurvesTaken>,
+) -> HeightAt {
+    let bottoms = curves.filter_map(|curves| {
+        let Sides { near, far } = sheet_sides(section, cut.setup, curves)?;
+        Some(match cut.sort {
+            CutSort::Contour => far,
+            CutSort::Pocket => f64::midpoint(near, far),
+        })
+    });
+    let offset = bottoms.reduce(f64::min).unwrap_or(0.0);
+    HeightAt { from: HeightFrom::Chain, offset: Length::mm(offset) }
+}
+
+/// How high the two sides of a sheet stand over curves in a setup, below zero under them.
+struct Sides {
+    /// The side the spindle meets first.
+    near: f64,
+    /// The side on the table.
+    far: f64,
+}
+
+/// The sides of the sheet `curves` lie on, over them in `setup`; `None` for a part that is no sheet, and one not
+/// measured.
+fn sheet_sides(section: &CamSection, setup: SetupId, curves: &CurvesTaken) -> Option<Sides> {
+    let part = section.part(curves.part).filter(|part| part.source.shape.sheet().is_some())?;
+    let PartExtent::Measured(span) = part.extent else { return None };
+    let refs = section.height_refs(setup, curves).ok()?;
+    let laid = section.measured(section.setup(setup)?).ok()?;
+    let chain = refs.level(HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) });
+    let levels = span.corners().map(|corner| laid.in_setup(corner).z - chain);
+    let near = levels.into_iter().fold(f64::NEG_INFINITY, f64::max);
+    let far = levels.into_iter().fold(f64::INFINITY, f64::min);
+    Some(Sides { near, far })
 }
 
 /// HOW HIGH THE PART STANDS OVER THE CURVES `taken` where a cut of `sort` and `band` goes into it

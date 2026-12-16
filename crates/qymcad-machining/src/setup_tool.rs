@@ -5,7 +5,7 @@
 //! one job owned here: the tool, its spec, its command and its contract; what it makes is a request on the Machining's
 //! section, read by [`crate::setups`].
 
-use qymcad_cam::{Margins, Setup, SetupId, SetupLaid, SetupSide, Stock, ZeroAt};
+use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid, SetupSide, Stock, ZeroAt};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Box3, Length, Point3, Unit3};
 use qymcad_phrase::key;
@@ -27,13 +27,14 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::laid::{copies_alone, copy_item};
+use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
 use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
-use crate::section::{CamStep, told};
+use crate::section::CamStep;
 use crate::setups::{
-    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, SetupSaid, TOP, ZERO, asked, picked_copy, side_code, zero_code,
+    CONTROLLER, FROM, MACHINE, NO_MACHINE, PARTS, SIDE, TOP, ZERO, asked, picked_copy, side_code, zero_code,
 };
+use crate::sketch_rows::KINDS;
 use crate::tool_parts::{FirstChoice, field_range};
 
 /// The code of the tool and of its command.
@@ -103,12 +104,11 @@ impl SetupTool {
             .into_iter()
             .map(|at| Ok(ZeroChoice { at, key: ChoiceKey::new(zero_code(at))? }))
             .collect::<Result<Vec<ZeroChoice>, KitFault>>()?;
-        let margin = |key: &FieldKey, caption, first: Length, handle: &HandleKey| FieldSpec {
+        let margin = |key: &FieldKey, caption, default: FieldDefault, handle: &HandleKey| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
             value: FieldValue::Own(margin_spec()),
-            // the margins of the last setup come back on the next
-            default: FieldDefault::Kept { first: first.mm },
+            default,
             anchor: FieldAnchor::AtHandle(handle.clone()),
             naming: Naming::Plain,
             shown: Shown::When(Condition::Filled(parts.clone())),
@@ -128,8 +128,15 @@ impl SetupTool {
             presses: Vec::new(),
             slots: vec![parts_slot(&parts)],
             fields: vec![
-                margin(&side, key!("cam-setup-side"), Margins::DEFAULT.side(), &side_arrow),
-                margin(&top, key!("cam-setup-top"), Margins::DEFAULT.top(), &top_arrow),
+                // the margin of the last setup comes back on the next
+                margin(
+                    &side,
+                    key!("cam-setup-side"),
+                    FieldDefault::Kept { first: Margins::DEFAULT.side().mm },
+                    &side_arrow,
+                ),
+                // offered by what is picked ([`SetupTool::top_offered`])
+                margin(&top, key!("cam-setup-top"), FieldDefault::Derived, &top_arrow),
             ],
             handles: vec![
                 HandleSpec::of_command(&side_arrow, HandleKind::Arrow, Drives::Field(side.clone())),
@@ -188,7 +195,8 @@ impl SetupTool {
         }
         let mut values = Vec::new();
         for field in [&self.side, &self.top] {
-            let Some(number) = usual::field_number(state, field, read) else {
+            let offered = || (*field == self.top && state.untouched(field)).then(|| self.top_offered(state, read).mm);
+            let Some(number) = usual::field_number(state, field, read).or_else(offered) else {
                 return Draft::Waiting(Wanted::Field(field.clone()));
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
@@ -215,6 +223,23 @@ impl SetupTool {
             words: Vec::new(),
             picks,
         }))
+    }
+
+    /// THE MARGIN OVER THE TOP OFFERED: none over sheets alone, whose stock is the sheet bought, as thick as the part;
+    /// over anything else the one of the last setup of the section that holds a body, or the first margin.
+    fn top_offered(&self, state: &ToolState, read: &ToolRead<'_>) -> Length {
+        let Ok(section) = self.section.held_in(read.doc) else { return Margins::DEFAULT.top() };
+        let is_sheet = |part: &PartCopyId| section.part(*part).is_some_and(|part| part.source.shape.sheet().is_some());
+        let picked = state.values(&self.parts).iter().filter_map(|value| picked_copy(value, &self.section));
+        let picked: Vec<PartCopyId> = picked.collect();
+        if !picked.is_empty() && picked.iter().all(is_sheet) {
+            return Length::mm(0.0);
+        }
+        let with_body = section.setups().filter(|entry| !entry.setup.parts.iter().all(is_sheet));
+        with_body.last().map_or(Margins::DEFAULT.top(), |entry| {
+            let Stock::AroundParts(margins) = entry.setup.stock;
+            margins.top()
+        })
     }
 
     /// THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
@@ -329,7 +354,7 @@ fn parts_slot(parts: &SlotKey) -> SlotSpec {
         ask: builtin(key!("cam-setup-ask")),
         readout: builtin(key!("opt-selected-n")),
         wants: Wants { kinds: vec![WantKind::Body, WantKind::Laid], scope: PickScope::AnyVisible },
-        rows: Vec::new(),
+        rows: KINDS.to_vec(),
         takes: Takes::Many { max: None },
         need: Need::Required,
         before: TakesBefore::FromSelection,
@@ -438,7 +463,7 @@ impl Tool for SetupTool {
         if let Some(kit) = last {
             self.kit_chosen(&mut state, &kit);
         }
-        copies_alone(&mut state, &self.parts, &self.section);
+        copies_alone(&mut state, &self.parts, CopiesRead { doc: read.doc, own: &self.section });
         let mut copies: Vec<SlotValue> = Vec::new();
         for value in state.values(&self.parts) {
             let whole = match *value {
@@ -461,20 +486,11 @@ impl Tool for SetupTool {
         Ok(state)
     }
 
-    /// A copy of a part brought in goes into the slot; anything else laid there (the table) is refused at the click.
-    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        match usual::fill_by_wants(&self.spec, state, pick) {
-            HitAnswer::Fill(put) if picked_copy(&put.value, &self.section).is_none() => {
-                HitAnswer::Refuse(told(&SetupSaid::PickNoCopy))
-            }
-            answer @ (HitAnswer::Fill(_)
-            | HitAnswer::Toggle(_)
-            | HitAnswer::Replace(_)
-            | HitAnswer::Finish(_)
-            | HitAnswer::Refuse(_)
-            | HitAnswer::HandOver(_)
-            | HitAnswer::Pass) => answer,
-        }
+    /// A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the
+    /// table) is refused at the click.
+    fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
+        let answer = usual::fill_by_wants(&self.spec, state, pick);
+        hit_meant(answer, CopiesRead { doc: read.doc, own: &self.section })
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -489,7 +505,9 @@ impl Tool for SetupTool {
     /// arrows whose fields are the margins, on the right face and on the top of the stock.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let choices = self.live(state, read);
-        let Some(laid) = self.drafted(state, read) else { return Derived { choices, ..Derived::default() } };
+        let offered = ValueInput::Literal(self.top_offered(state, read).mm);
+        let defaults = vec![FieldSet { field: self.top.clone(), input: offered }];
+        let Some(laid) = self.drafted(state, read) else { return Derived { choices, defaults, ..Derived::default() } };
         let stock = laid.stock;
         let longest = (stock.max.x - stock.min.x).max(stock.max.y - stock.min.y).max(stock.max.z - stock.min.z);
         let inputs = stock_veil(stock)
@@ -515,7 +533,7 @@ impl Tool for SetupTool {
                 item: HandleItem::Whole,
             },
         ];
-        Derived { inputs, handles, choices, ..Derived::default() }
+        Derived { inputs, handles, choices, defaults, ..Derived::default() }
     }
 
     /// The setup held, made as one request on the section; the section's own check judges it.

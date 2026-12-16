@@ -1,0 +1,138 @@
+//! THE SHEET A SKETCH CUTS, as the CAD gives it now: a plate by the closed contours of a sketch of a part, for a part
+//! worked with no body built of it. The one job owned here: what such a sheet is - its print, where it lies and how far
+//! it reaches - read off the sketch with no kernel. The plate itself is built by the program as its copy is taken
+//! ([`qymcad_ops::ShapeOf::Plate`]).
+
+use qymcad_cam::{CurveRun, SheetSource};
+use qymcad_curve2::Map2;
+use qymcad_doc::{AnyId, ComponentRec, Id, Refusal, SketchRec};
+use qymcad_math::{Angle, Bits128, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2};
+use qymcad_ops::{RegionRuns, RunsAsk, SketchRead, plate_contours};
+use qymcad_phrase::{Phrase, Said, Tone, key};
+
+use crate::section::told;
+use crate::taken::run_in_part;
+
+#[cfg(test)]
+mod tests;
+
+/// A sheet as the sketch gives it now.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SheetSeen {
+    /// The component the sketch is drawn in.
+    pub(crate) component: Id<ComponentRec>,
+    /// Its print ([`SheetSource::print`]).
+    pub(crate) print: Bits128,
+    /// Where its component stands in the world.
+    pub(crate) placed: Placement,
+    /// The box of it there.
+    pub(crate) extent: Span3,
+    /// The box of it in the plane of the sketch, its depth under zero.
+    pub(crate) laid: Span3,
+}
+
+/// Why a sketch cuts no sheet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SheetSaid {
+    /// No contour of it closes.
+    NoOutline,
+    /// The sketch is gone, or stands in no part.
+    Gone,
+}
+
+impl Said for SheetSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            SheetSaid::NoOutline => Phrase::new(key!("cam-sheet-no-outline")),
+            SheetSaid::Gone => Phrase::new(key!("cam-sheet-gone")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            SheetSaid::NoOutline | SheetSaid::Gone => Tone::Refusal,
+        }
+    }
+}
+
+/// WHETHER `sketch` CUTS A SHEET: a contour of it closes.
+pub(crate) fn cuts_sheet(sketch: &SketchRec) -> bool {
+    !plate_contours(sketch).outlines.is_empty()
+}
+
+/// THE SHEET `sheet` AS ITS SKETCH GIVES IT NOW: the runs of its contours ([`plate_contours`]) in the frame of its
+/// component for the print, as the curves of an operation are; its box in the world by how far those curves reach.
+///
+/// # Errors
+///
+/// The sketch is gone or closes no contour; the refusal of its reading - not placed yet by the rebuild.
+pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen, Refusal> {
+    let sketch = read.doc.sketch(sheet.sketch()).ok_or_else(|| told(&SheetSaid::Gone))?;
+    let picks: Vec<AnyId> = plate_contours(sketch).all().map(AnyId::Contour).collect();
+    if picks.is_empty() {
+        return Err(told(&SheetSaid::NoOutline));
+    }
+    let run = run_in_part(read, RunsAsk { picks: &picks, region: RegionRuns::Outline })?;
+    let reach = |frame: Frame3, axis: Unit3| {
+        Reached { frame, runs: &run.runs, thickness: sheet.thickness() }
+            .along(axis)
+            .ok_or_else(|| told(&SheetSaid::NoOutline))
+    };
+    Ok(SheetSeen {
+        component: run.drawn.component,
+        print: sheet.print(run.plane, &run.runs),
+        placed: run.placed,
+        extent: boxed(|axis| reach(run.world, axis))?,
+        laid: boxed(|axis| reach(Frame3::WORLD, axis))?,
+    })
+}
+
+/// The box that reaches along each axis as far as `reach` says.
+fn boxed(reach: impl Fn(Unit3) -> Result<Reach, Refusal>) -> Result<Span3, Refusal> {
+    let along = Along { x: reach(Unit3::X)?, y: reach(Unit3::Y)?, z: reach(Unit3::Z)? };
+    let Along { x, y, z } = along;
+    Ok(Span3 { min: Point3 { x: x.low, y: y.low, z: z.low }, max: Point3 { x: x.high, y: y.high, z: z.high } })
+}
+
+/// How far something reaches along the three axes.
+struct Along {
+    x: Reach,
+    y: Reach,
+    z: Reach,
+}
+
+/// How far something reaches along an axis.
+#[derive(Clone, Copy)]
+struct Reach {
+    low: f64,
+    high: f64,
+}
+
+/// A plate on a plane: its curves there and how thick it is against the normal.
+struct Reached<'a> {
+    frame: Frame3,
+    runs: &'a [CurveRun],
+    thickness: Length,
+}
+
+impl Reached<'_> {
+    /// HOW FAR THE PLATE REACHES ALONG `axis`, exact for a plane turned any way: the axis seen in the plane is one
+    /// direction there, along which the curves reach as far as the box of them turned to it; the far side is the same
+    /// curves carried against the normal. The box of the plane's own box carried is 41 % wider for a disc on a part
+    /// turned by 45 deg. `None` for no curve.
+    fn along(&self, axis: Unit3) -> Option<Reach> {
+        let Reached { frame, runs, thickness } = self;
+        let seen = Vec2 { x: frame.x.get().dot(axis.get()), y: frame.y.get().dot(axis.get()) };
+        let turned = Map2::turn(Point2::ORIGIN, Angle::radians(-seen.heading().to_radians()));
+        let boxes = runs.iter().flat_map(|run| &run.curves).filter_map(|curve| match curve.mapped(turned).bounds() {
+            Box2::Spanned(span) => Some([span.min, span.max]),
+            Box2::Empty => None,
+        });
+        let Box2::Spanned(flat) = Box2::of_points(boxes.flatten()) else { return None };
+        let base = frame.origin.to_vec().dot(axis.get());
+        let far = -thickness.mm * frame.normal().get().dot(axis.get());
+        let low = flat.min.x * seen.length() + far.min(0.0);
+        let high = flat.max.x * seen.length() + far.max(0.0);
+        Some(Reach { low: base + low, high: base + high })
+    }
+}

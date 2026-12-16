@@ -7,12 +7,10 @@
 
 use std::sync::Arc;
 
-use qymcad_doc::{
-    AnyId, BodyRef, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec, Visibility,
-};
+use qymcad_doc::{AnyId, DocKey, DocView, Evaluation, Id, Refusal, Section, SectionChange, SketchRec, Visibility};
 use qymcad_help::SectionId;
 use qymcad_notice::Notice;
-use qymcad_ops::{BodyCopy, ContextPath, DerivedFacts, OpRequest, SketchFreedom, TrialProbe};
+use qymcad_ops::{ContextPath, DerivedFacts, OpRequest, ShapeCopy, ShapeOf, SketchFreedom, TrialProbe};
 use qymcad_phrase::MessageKey;
 use qymcad_pick::{Hit, HitLayout, Hover};
 use qymcad_raster::DrawLayout;
@@ -50,8 +48,8 @@ pub trait Workbench: Send + Sync {
     /// takes is taken from there.
     fn act(&self, action: &ActionCode, view: &BenchView<'_>, origin: &crate::Origin) -> ActOutcome;
 
-    /// THE NAME OF THE RECORD `item` OF ITS OWN as its row shows it ([`BenchLaid::records`]), to be typed over in the row;
-    /// `None` by default and for a record the person does not name.
+    /// THE NAME OF THE RECORD `item` OF ITS OWN as its row shows it ([`BenchLaid::records`]), to be typed over in the
+    /// row; `None` by default and for a record the person does not name.
     fn laid_name(&self, _item: qymcad_doc::LaidRef, _view: &BenchView<'_>) -> Option<qymcad_phrase::Phrase> {
         None
     }
@@ -61,8 +59,8 @@ pub trait Workbench: Send + Sync {
         None
     }
 
-    /// WHAT THE GENERAL DELETE ASKS of the records of its own selected, asked while it is the add-on worked in: nothing of
-    /// the CAD is deleted then.
+    /// WHAT THE GENERAL DELETE ASKS of the records of its own selected, asked while it is the add-on worked in: nothing
+    /// of the CAD is deleted then.
     fn laid_deleted(&self, _view: &BenchView<'_>) -> Vec<BenchAsk> {
         Vec::new()
     }
@@ -102,10 +100,10 @@ pub trait Workbench: Send + Sync {
     }
 
     /// WHAT STANDS AFTER A REBUILD LANDED that the person is to be told: a part an add-on copied changed in the CAD.
-    /// Asked once for every revision of the derived data; the program says each one when it first stands and hands
-    /// them back to the workbench in [`BenchView::standing`]. `shapes` copies a body as the kernel saves it, for a
-    /// comparison the recipe alone cannot settle. None by default.
-    fn after_rebuild(&self, _view: &BenchView<'_>, _shapes: &dyn crate::BodyShapes) -> Vec<Watched> {
+    /// Asked once for every revision of the derived data; the program says each one when it first stands and hands them
+    /// back to the workbench in [`BenchView::standing`]. `shapes` copies a body, or a plate cut by a sketch, as the
+    /// kernel saves it, for a comparison the recipe alone cannot settle. None by default.
+    fn after_rebuild(&self, _view: &BenchView<'_>, _shapes: &dyn crate::ShapeDoor) -> Vec<Watched> {
         Vec::new()
     }
 
@@ -599,7 +597,7 @@ pub enum SectionUse {
     Own(SectionCode),
 }
 
-/// What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it
+/// What a section operation is run against: the document, what its rebuild found, and the copies of the shapes it
 /// asked for ([`SectionOp::copies_of`]) - none while a tool's draft is only checked.
 #[derive(Clone, Copy)]
 pub struct SectionCtx<'a> {
@@ -609,8 +607,8 @@ pub struct SectionCtx<'a> {
     pub facts: &'a dyn DerivedFacts,
     /// The number of every value of the document: the height of a text of a sketch an operation reads.
     pub evaluation: &'a Evaluation,
-    /// The copies of the bodies the request picks, when the operation needs them and it is applied.
-    pub copies: &'a [BodyCopy],
+    /// The copies of the shapes the request picks, when the operation needs them and it is applied.
+    pub copies: &'a [ShapeCopy],
     /// The person's shelf of resources: a cutter of a library an operation copies into its section.
     pub shelves: &'a dyn crate::ShelfDoor,
 }
@@ -621,9 +619,9 @@ pub trait SectionOp: Send + Sync {
     /// Its code and the name of its undo step.
     fn head(&self) -> SectionOpHead;
 
-    /// The bodies whose copies `request` needs when it is applied, as the kernel saves them: none for an operation
-    /// that keeps no copy of a body.
-    fn copies_of(&self, _request: &SectionRequest, _ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
+    /// The shapes whose copies `request` needs when it is applied, as the kernel saves them: none for an operation
+    /// that keeps no copy of a shape.
+    fn copies_of(&self, _request: &SectionRequest, _ctx: &SectionCtx<'_>) -> Vec<ShapeOf> {
         Vec::new()
     }
 

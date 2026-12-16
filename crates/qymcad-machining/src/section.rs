@@ -1,26 +1,29 @@
-//! The Machining's section of the document: the parts brought in as copies of bodies of the CAD. The one job owned
-//! here: turn a request on the section - the bodies or the parts a tool or a row of the plan names - into the operation
-//! of the data of the CAM ([`qymcad_cam::CamOp`]) against the document and the facts of its rebuild, and its answer
-//! into the change of the section. The data, its invariants and its bytes are `qymcad-cam`'s.
+//! The Machining's section of the document: the parts brought in as copies of shapes of the CAD. The one job owned
+//! here: turn a request on the section - the bodies, the sketches or the parts a tool or a row of the plan names - into
+//! the operation of the data of the CAM ([`qymcad_cam::CamOp`]) against the document and the facts of its rebuild, and
+//! its answer into the change of the section. The data, its invariants and its bytes are `qymcad-cam`'s.
 
 use std::sync::Arc;
 
 use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::operation_asked;
 use crate::drills::found_asked;
+use crate::import_rows::{source_picked, sources_now};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, kept_bytes};
 use crate::named::{OperationSort, every_named, named, named_in};
 use crate::setups::{asked, machine_asked};
+use crate::sheet::{SheetSaid, SheetSeen};
 use crate::tools::{renumbered, updated};
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft, OperationId,
-    OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, RowUse,
-    RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
+    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, ManualChangeAsk, OperationChangeAsk, OperationDraft,
+    OperationId, OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
+    Renamed, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource,
+    SheetSource, SourceOf,
 };
-use qymcad_doc::{AnyId, BodyRef, Refusal, RefusalPlace, Section, SectionChange, part_of_body};
-use qymcad_math::Box3;
-use qymcad_ops::ShownBody;
+use qymcad_doc::{AnyId, BodyRef, Id, Refusal, RefusalPlace, Section, SectionChange, SketchRec, part_of_body};
+use qymcad_math::{Box3, Length};
+use qymcad_ops::{PlateAsk, ShapeOf, ShownBody, SketchRead};
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
@@ -28,7 +31,7 @@ use qymcad_tool::{OpCode, SectionCtx, SectionOp, SectionOpHead, SectionRequest};
 /// What an operation of the section does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CamStep {
-    /// Bring the bodies picked in, as one step.
+    /// Bring the bodies and the sheets of the sketches picked in, as one step.
     Import,
     /// Bring the part picked in again, as its part stands now.
     Reimport,
@@ -243,20 +246,78 @@ pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> R
     set.input.plain_number().map(Some).ok_or_else(|| told(said))
 }
 
-/// The bodies the picks of `request` name, each once, in the order picked.
-fn brought(request: &SectionRequest) -> Vec<BodyRef> {
-    let mut bodies: Vec<BodyRef> = Vec::new();
-    for body in request.picks.iter().filter_map(|put| put.value.body()) {
-        if !bodies.contains(&body) {
-            bodies.push(body);
+/// The sources the picks of `request` name, each once, in the order picked.
+fn picked_sources(request: &SectionRequest) -> Vec<SourceOf> {
+    let mut sources: Vec<SourceOf> = Vec::new();
+    for of in request.picks.iter().filter_map(|put| source_picked(&put.value)) {
+        if !sources.contains(&of) {
+            sources.push(of);
         }
     }
-    bodies
+    sources
 }
 
-/// The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy
-/// when the program took it.
-fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal> {
+/// THE SHAPES `request` BRINGS IN: the bodies picked, and the sketches picked as sheets of the thickness typed, or of
+/// the first one offered.
+fn brought(request: &SectionRequest) -> Result<Vec<ShapeSource>, Refusal> {
+    let of_thickness = |sketch| sheet_of(sketch, sheet_thickness(request)?.unwrap_or(SheetSource::FIRST));
+    let shape = |of| match of {
+        SourceOf::Body(body) => Ok(ShapeSource::Body(body)),
+        SourceOf::Sketch(sketch) => of_thickness(sketch).map(ShapeSource::Sheet),
+    };
+    picked_sources(request).into_iter().map(shape).collect()
+}
+
+/// The thickness of the sheets `request` types, if it does.
+fn sheet_thickness(request: &SectionRequest) -> Result<Option<Length>, Refusal> {
+    Ok(typed(request, THICKNESS, &CamRefusal::ThicknessOutOfRange)?.map(Length::mm))
+}
+
+/// The sheet of `sketch`, `thickness` thick, refused in words past the range of one.
+fn sheet_of(sketch: Id<SketchRec>, thickness: Length) -> Result<SheetSource, Refusal> {
+    SheetSource::new(sketch, thickness).ok_or_else(|| told(&CamRefusal::ThicknessOutOfRange))
+}
+
+/// The shape as the program copies it.
+pub(crate) fn shape_of(source: ShapeSource) -> ShapeOf {
+    match source {
+        ShapeSource::Body(body) => ShapeOf::Body(body),
+        ShapeSource::Sheet(sheet) => ShapeOf::Plate(PlateAsk { sketch: sheet.sketch(), thickness: sheet.thickness() }),
+    }
+}
+
+/// The shape `source` of the CAD to bring in: its part and the name of it now, the recipe or the print that stands for
+/// it, where it lies, and its copy when the program took it.
+fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], source: ShapeSource) -> Result<Bring, Refusal> {
+    let mut bring = match source {
+        ShapeSource::Body(body) => bring_body(ctx, shown, body)?,
+        ShapeSource::Sheet(sheet) => bring_sheet(ctx, sheet)?,
+    };
+    let of = shape_of(source);
+    if let Some(copy) = ctx.copies.iter().find(|copy| copy.of == of) {
+        bring.copy = CopyHeld::Taken(Arc::clone(&copy.bytes));
+    }
+    Ok(bring)
+}
+
+/// The sheet `sheet` to bring in, its copy not taken: named after its sketch.
+fn bring_sheet(ctx: &SectionCtx<'_>, sheet: SheetSource) -> Result<Bring, Refusal> {
+    let read = SketchRead { doc: ctx.doc, facts: ctx.facts, evaluation: ctx.evaluation };
+    let SheetSeen { component, print, placed, extent, .. } = crate::sheet::seen(read, sheet)?;
+    let name = ctx.doc.sketch(sheet.sketch()).map(|sketch| sketch.name.clone());
+    Ok(Bring {
+        source: PartSource { component, shape: ShapeSource::Sheet(sheet) },
+        name: name.ok_or_else(|| told(&SheetSaid::Gone))?,
+        recipe: print,
+        copy: CopyHeld::Pending,
+        placed,
+        extent,
+    })
+}
+
+/// The body `body` of the CAD to bring in, its copy not taken: its part, the name of the part now, the recipe that left
+/// it.
+fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal> {
     // the component the body stands in, placed as the view places it: a body of a copy of a pattern of components
     // stands in that copy, not in the part of the pattern's node
     let standing = shown.iter().find(|one| one.body == body).map(|one| one.part);
@@ -264,11 +325,6 @@ fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bri
     let name =
         ctx.doc.component(component).map(|part| part.name.clone()).ok_or_else(|| told(&MachiningSaid::PickNoBody))?;
     let recipe = ctx.facts.body_recipe(body).ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
-    let copy = ctx
-        .copies
-        .iter()
-        .find(|copy| copy.body == body)
-        .map_or(CopyHeld::Pending, |copy| CopyHeld::Taken(Arc::clone(&copy.bytes)));
     let placed = qymcad_ops::seen_world(ctx.doc, ctx.facts, AnyId::Component(component))?;
     // the box of the body's mesh where it stands in the world: where its copy is laid, so the stock of a setup grows
     // from it
@@ -276,22 +332,26 @@ fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bri
         Some(Box3::Spanned(span)) => span,
         Some(Box3::Empty) | None => return Err(told(&MachiningSaid::BodyUnbuilt)),
     };
-    Ok(Bring { source: PartSource { component, body }, name, recipe, copy, placed, extent })
+    let source = PartSource { component, shape: ShapeSource::Body(body) };
+    Ok(Bring { source, name, recipe, copy: CopyHeld::Pending, placed, extent })
 }
 
-/// The part of the section the first body picked was copied from, and the body that stands for its part in the CAD
-/// now: a row of the plan names its part by that body, one part to a body.
+/// The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as
+/// thick as the request types, or as it is: a row of the plan names its part by its source, one part to each.
 fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal> {
-    let body = brought(request).into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
-    let part = held.part_of(body).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
-    let now = crate::import_rows::bodies_now(ctx.facts, &ctx.facts.shown_bodies(), held);
-    Ok(PickedPart { part, now: now.get(&part).copied() })
+    let of = picked_sources(request).into_iter().next().ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let part = held.part_of(of).ok_or_else(|| told(&MachiningSaid::PartAbsent))?;
+    let now = match (sources_now(ctx.doc, ctx.facts, held).get(&part).copied(), sheet_thickness(request)?) {
+        (Some(ShapeSource::Sheet(sheet)), Some(typed)) => Some(ShapeSource::Sheet(sheet_of(sheet.sketch(), typed)?)),
+        (now, _) => now,
+    };
+    Ok(PickedPart { part, now })
 }
 
-/// A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
+/// A part of the section picked, and what stands for it in the CAD now (none when it is gone).
 struct PickedPart {
     part: PartCopyId,
-    now: Option<BodyRef>,
+    now: Option<ShapeSource>,
 }
 
 impl CamSectionOp {
@@ -321,12 +381,14 @@ impl CamSectionOp {
             CamStep::Import => {
                 let shown = ctx.facts.shown_bodies();
                 let bodies =
-                    brought(request).into_iter().map(|body| bring(ctx, &shown, body)).collect::<Result<_, _>>()?;
+                    brought(request)?.into_iter().map(|one| bring(ctx, &shown, one)).collect::<Result<_, _>>()?;
                 Ok(CamOp::Import(ImportAsk { bodies }))
             }
             CamStep::Reimport => {
                 let picked = picked_part(request, held, ctx)?;
-                let now = picked.now.ok_or_else(|| told(&MachiningSaid::BodyUnbuilt))?;
+                let sheet = held.part(picked.part).is_some_and(|part| part.source.shape.sheet().is_some());
+                let gone = || if sheet { told(&SheetSaid::Gone) } else { told(&MachiningSaid::BodyUnbuilt) };
+                let now = picked.now.ok_or_else(gone)?;
                 Ok(CamOp::Reimport(ReimportAsk {
                     part: picked.part,
                     body: bring(ctx, &ctx.facts.shown_bodies(), now)?,
@@ -397,6 +459,9 @@ fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualCha
     Ok(ManualChangeAsk { id, step })
 }
 
+/// The field of the thickness of the sheets a request brings in.
+pub(crate) const THICKNESS: &str = "thickness";
+
 /// The field of the name of a request that gives a record another.
 pub(crate) const NAME: &str = "name";
 
@@ -421,16 +486,18 @@ impl SectionOp for CamSectionOp {
         SectionOpHead { op: self.code.clone(), name: builtin(self.step.name()) }
     }
 
-    /// The bodies brought in, or the body that stands for the part brought in again now.
-    fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef> {
+    /// The shapes brought in, or the one that stands for the part brought in again now; a request the check refuses
+    /// asks none.
+    fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<ShapeOf> {
         match self.step {
-            CamStep::Import => brought(request),
+            CamStep::Import => brought(request).unwrap_or_default().into_iter().map(shape_of).collect(),
             CamStep::Reimport => self
                 .section
                 .held_in(ctx.doc)
                 .ok()
                 .and_then(|held| picked_part(request, &held, ctx).ok())
                 .and_then(|picked| picked.now)
+                .map(shape_of)
                 .into_iter()
                 .collect(),
             CamStep::Remove

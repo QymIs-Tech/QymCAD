@@ -51,6 +51,7 @@ mod machining_program;
 mod machining_rates;
 mod machining_rows;
 mod machining_setup;
+mod machining_sheet;
 mod machining_shelf;
 mod machining_simulate;
 mod machining_sketch;

@@ -1,13 +1,13 @@
 //! THE CURVES OF A SKETCH READ IN RUNS ([`qymcad_ops::sketch_runs`]) on sketches drawn from the click: every kind of
 //! curve picked runs as its one curve on the plane its sketch stands on; a side of a rectangle, its contour, the sketch
-//! whole and all of them run once as its four sides; a text runs as the loops of its letters; picks of nothing of a sketch, of two sketches
-//! and of a construction aid are refused by their causes.
+//! whole and all of them run once as its four sides; a text runs as the loops of its letters, a region round the
+//! letters in it; picks of nothing of a sketch, of two sketches and of a construction aid are refused by their causes.
 
 use qymcad_doc::{AnyId, Id, SketchRec};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point2;
 use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRuns, sketch_runs};
-use qymcad_tool::{Aim, CurveKind, FieldKey, code};
+use qymcad_tool::{Aim, CurveKind};
 
 /// The runs `picks` make, read against the document, the facts and the values as they stand.
 fn runs_of(driver: &Driver, picks: &[AnyId]) -> Result<SketchRuns, RunsRefused> {
@@ -83,15 +83,7 @@ fn a_side_of_a_rectangle_its_contour_and_both_run_once_as_its_four_sides() {
 #[test]
 fn a_text_runs_as_the_loops_of_its_letters() {
     let mut driver = crate::sketch::kit::empty_sketch("sketch-runs-text");
-    let tool = driver.tool("sketch", code!("text")).expect("the text tool");
-    driver.take(&tool).expect("taken");
-    driver.type_field(&FieldKey::of(code!("height")), "20").expect("the height typed");
-    driver.type_field(&FieldKey::of(code!("words")), "OI").expect("the words typed");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 10.0, y: 20.0 })).expect("the words placed");
-    driver.settle().expect("settled");
-    if driver.tool_in_hand().is_some() {
-        driver.put_down().expect("put down");
-    }
+    crate::sketch::lay_letters(&mut driver, Point2 { x: 10.0, y: 20.0 });
     let sketch = crate::sketch::open_sketch(&mut driver);
     let text = driver
         .harness()
@@ -177,4 +169,34 @@ fn a_region_picked_runs_as_the_loops_of_what_is_covered() {
     for ((picks, region, wanted), read) in rows.iter().zip(read) {
         assert_eq!(&read, wanted, "{picks:?} {region:?}");
     }
+}
+
+/// A REGION WITH A TEXT IN IT RUNS ROUND THE LETTERS: the outline of the region, the outside of the "O" and the "I" -
+/// the loops directly inside it, as an extrusion of it leaves the letters out; the outline alone where that is asked;
+/// the region of the "O" as its outside and its hole.
+#[test]
+fn a_region_with_a_text_in_it_runs_round_its_letters() {
+    let mut driver = crate::sketch::kit::empty_sketch("sketch-runs-letters");
+    let corners = qymcad_harness::Corners { from: Point2::ORIGIN, to: Point2 { x: 60.0, y: 40.0 } };
+    qymcad_harness::rectangle(&mut driver, corners).expect("the rectangle");
+    crate::sketch::lay_letters(&mut driver, Point2 { x: 20.0, y: 15.0 });
+    let sketch = crate::sketch::open_sketch(&mut driver);
+    let contours = |of: fn(&qymcad_doc::ContourRec) -> bool| -> Vec<AnyId> {
+        let held = driver.harness().read(|read| {
+            let held = read.doc().sketch(sketch)?;
+            Some(held.contours.iter().filter(|one| of(one)).map(|one| AnyId::Contour(one.id)).collect())
+        });
+        held.flatten().expect("the contours")
+    };
+    let region = contours(|one| one.glyph.is_none());
+    assert_eq!(region.len(), 1, "setup: one region of curves");
+    let letters = contours(|one| one.glyph.is_some_and(|glyph| glyph.outline == 0));
+    let loops = |picks: &[AnyId], region| asked_of(&driver, RunsAsk { picks, region }).map(|runs| runs.runs.len());
+    let read = [
+        loops(&region, RegionRuns::WithInside),
+        loops(&region, RegionRuns::Outline),
+        loops(&letters, RegionRuns::WithInside),
+    ];
+    driver.quit();
+    assert_eq!(read, [Ok(3), Ok(1), Ok(2)], "the region, its outline alone, the region of the \"O\"");
 }

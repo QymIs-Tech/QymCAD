@@ -38,6 +38,7 @@ qymcad-tooling.workspace = true
 qymcad-home.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 # the real catalogue the registry checks words against (tests/registry)
 qymcad-words.workspace = true
 qymcad-settings.workspace = true

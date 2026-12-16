@@ -4,10 +4,10 @@
 //! where its normal faces the other way. A sketch off that plane, or of another part, is refused in words. The one job
 //! owned here: the wires a profile hands the kernel, with the sources of the side faces they make.
 
-use qymcad_curve2::arrange::regions;
+use qymcad_curve2::arrange::{Region, regions};
 use qymcad_curve2::wire::{EdgeRole, encode};
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
-use qymcad_doc::{AnyId, ContourAsked, ContourRec, Id, RefusalPlace, SketchRec, node_holding};
+use qymcad_doc::{AnyId, ContourAsked, ContourRec, EntityRec, Id, RefusalPlace, SketchRec, node_holding};
 use qymcad_kernel_port::{EntityKey, ProfileFrom, SideSource};
 use qymcad_math::{Frame3, tol};
 
@@ -37,10 +37,23 @@ struct LaidRegion {
     from: ProfileFrom,
 }
 
+/// What the letters lying directly inside a contour picked do to its region.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LettersInside {
+    /// They are holes in it.
+    Holes,
+    /// They leave it whole: the plate a text is cut into.
+    Whole,
+}
+
 /// THE PROFILE OF `contours`, of one sketch or of several in one plane: each the region whose boundary is cut from the
 /// contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly
-/// inside it; all laid on the frame of the first contour's sketch.
-pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, super::Refusal> {
+/// inside it, or whole under them, as `letters` says; all laid on the frame of the first contour's sketch.
+pub(crate) fn profile(
+    ctx: &Ctx<'_>,
+    contours: &[Id<ContourRec>],
+    letters: LettersInside,
+) -> Result<ProfileOf, super::Refusal> {
     let first = sketch_of_contours(ctx, contours)?;
     let plane = ctx.sketch_frame(first)?;
     let mut sketches: Vec<Id<SketchRec>> = Vec::new();
@@ -60,7 +73,7 @@ pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<Prof
             .filter(|(_, contour)| ctx.view.sketch_of(AnyId::Contour(**contour)) == Some(sketch))
             .map(|(at, contour)| Picked { at, contour: *contour })
             .collect();
-        lay_sketch(ctx, Source { sketch, first, plane }, &picked, &mut slots)?;
+        lay_sketch(ctx, Source { sketch, first, plane, letters }, &picked, &mut slots)?;
     }
     let laid: Vec<LaidRegion> = slots.into_iter().flatten().collect();
     let sides: Vec<SideSource> = laid.iter().flat_map(|region| region.sides.iter().copied()).collect();
@@ -82,6 +95,7 @@ struct Source {
     sketch: Id<SketchRec>,
     first: Id<SketchRec>,
     plane: Frame3,
+    letters: LettersInside,
 }
 
 /// The regions of the contours `picked` of one sketch, drawn and laid on the profile's frame, into their `slots`.
@@ -102,30 +116,8 @@ fn lay_sketch(
     for (place, one) in picked.iter().enumerate() {
         let contour_id = one.contour;
         let contour = sketch.contours.get(contour_id).ok_or_else(|| gone(AnyId::Contour(contour_id)))?;
-        let not_region = || RebuildRefusal::ContourNotRegion { contour: contour_id }.at(contour_place(contour_id));
-        let mut loops = if let Some(glyph) = contour.glyph {
-            RegionLoops {
-                outer: retagged(&letter_loop(ctx, sketch, contour_id, glyph)?, EdgeFrom::Letter)
-                    .ok_or_else(not_region)?,
-                holes: Vec::new(),
-            }
-        } else {
-            let region = regions_of.get(place).and_then(Option::as_deref).ok_or_else(not_region)?;
-            let holes = region.holes.iter().map(|h| retagged(h, EdgeFrom::Curve)).collect::<Option<Vec<_>>>();
-            RegionLoops {
-                outer: retagged(&region.outer, EdgeFrom::Curve).ok_or_else(not_region)?,
-                holes: holes.ok_or_else(not_region)?,
-            }
-        };
-        for child in letters_inside(sketch, contour_id) {
-            let inner = letter_loop(ctx, sketch, child.contour, child.glyph)?;
-            // a letter loop kept as lying inside this one but crossing it is a stroke over it, not a hole: a document
-            // whose text was nested by one point of each loop keeps such a parent. Its own region fills it.
-            if !loops.outer.holds_whole(&inner) {
-                continue;
-            }
-            loops.holes.push(retagged(&inner, EdgeFrom::Letter).ok_or_else(not_region)?);
-        }
+        let region = regions_of.get(place).and_then(Option::as_deref);
+        let loops = loops_of(ctx, sketch, LoopsAsk { contour, region, letters: source.letters })?;
         let sides = region_sides(&loops, &pieces);
         let drawn = |c: &Contour<EdgeFrom>| {
             let as_seen = as_drawn(c, &curves);
@@ -141,6 +133,48 @@ fn lay_sketch(
         }
     }
     Ok(())
+}
+
+/// What the loops of one contour are read of.
+#[derive(Clone, Copy)]
+struct LoopsAsk<'a> {
+    /// The contour.
+    contour: &'a ContourRec,
+    /// The region its curves bound; none for the contour of a letter, and for curves that bound none any more.
+    region: Option<&'a Region<Id<EntityRec>>>,
+    /// What the letters lying in it do.
+    letters: LettersInside,
+}
+
+/// The loops of one contour: of a letter its own, of curves those of their region; either less the letters lying in it
+/// as asked.
+fn loops_of(ctx: &Ctx<'_>, sketch: &SketchRec, ask: LoopsAsk<'_>) -> Result<RegionLoops, super::Refusal> {
+    let LoopsAsk { contour, region, letters } = ask;
+    let not_region = || RebuildRefusal::ContourNotRegion { contour: contour.id }.at(contour_place(contour.id));
+    let mut loops = if let Some(glyph) = contour.glyph {
+        let letter = letter_loop(ctx, sketch, contour.id, glyph)?;
+        RegionLoops { outer: retagged(&letter, EdgeFrom::Letter).ok_or_else(not_region)?, holes: Vec::new() }
+    } else {
+        let region = region.ok_or_else(not_region)?;
+        let holes = region.holes.iter().map(|hole| retagged(hole, EdgeFrom::Curve)).collect::<Option<Vec<_>>>();
+        RegionLoops {
+            outer: retagged(&region.outer, EdgeFrom::Curve).ok_or_else(not_region)?,
+            holes: holes.ok_or_else(not_region)?,
+        }
+    };
+    let inside = match letters {
+        LettersInside::Holes => letters_inside(sketch, contour.id),
+        LettersInside::Whole => Vec::new(),
+    };
+    for child in inside {
+        let inner = letter_loop(ctx, sketch, child.contour, child.glyph)?;
+        // a letter loop kept as lying inside this one but crossing it is a stroke over it, not a hole: a document
+        // whose text was nested by one point of each loop keeps such a parent. Its own region fills it.
+        if loops.outer.holds_whole(&inner) {
+            loops.holes.push(retagged(&inner, EdgeFrom::Letter).ok_or_else(not_region)?);
+        }
+    }
+    Ok(loops)
 }
 
 /// The map that lays the regions of `source`'s sketch on the frame of the profile: `None` for the first sketch, whose

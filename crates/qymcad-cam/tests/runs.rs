@@ -2,10 +2,10 @@
 //! changing, naming, copying and removing setups, adding, changing, naming, copying, leaving out, carrying and removing
 //! operations and manual steps, in any order, on any bodies, keep after every step: one part per body of the CAD, ids
 //! never given twice, the side files of the add-on's section exactly the copies of the parts, its main bytes the
-//! section read back, every setup of parts the section holds with its stock around every one of them, every row of the plan of a setup it holds, an operation on a
-//! part of that setup; a refused operation changes nothing and is refused exactly when its check says so. The bytes of
-//! a section read back as written, older versions read through their steps, and bytes of a later version or no section
-//! are refused in words.
+//! section read back, every setup of parts the section holds with its stock around every one of them, every row of the
+//! plan of a setup it holds, an operation on a part of that setup; a refused operation changes nothing and is refused
+//! exactly when its check says so. The bytes of a section read back as written, older versions read through their
+//! steps, and bytes of a later version or no section are refused in words.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -20,15 +20,15 @@ use qymcad_cam::{
     ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
     OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
     Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk,
-    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, SketchSource, StepWords, ZeroAt, apply, check,
-    copy_name, kit_name, read_section, write_section,
+    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SourceOf,
+    StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
 use qymcad_home::ResourceId;
 use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
 
-/// The bodies of the CAD the runs bring in: four bodies of two parts.
+/// The sources in the CAD the runs bring in: two bodies and the sheets of two sketches, of two parts.
 struct World {
     bodies: Vec<PartSource>,
 }
@@ -37,15 +37,12 @@ impl World {
     fn new() -> World {
         let mut ids = IdAlloc::past(1, None);
         let parts: Vec<Id<ComponentRec>> = (0..2).map(|_| ids.fresh()).collect();
-        let nodes: Vec<Id<Node>> = (0..4).map(|_| ids.fresh()).collect();
-        let bodies = nodes
-            .iter()
-            .enumerate()
-            .map(|(place, node)| PartSource {
-                component: parts[place % 2],
-                body: BodyRef { node: *node, slot: BodySlot { index: 0 } },
-            })
-            .collect();
+        let body = |node: Id<Node>| ShapeSource::Body(BodyRef { node, slot: BodySlot { index: 0 } });
+        let sheet =
+            |sketch, mm| ShapeSource::Sheet(SheetSource::new(sketch, Length::mm(mm)).expect("a thickness of a sheet"));
+        let shapes = [body(ids.fresh()), sheet(ids.fresh(), 3.0), body(ids.fresh()), sheet(ids.fresh(), 0.5)];
+        let owners = parts.iter().flat_map(|part| [*part, *part]);
+        let bodies = owners.zip(shapes).map(|(component, shape)| PartSource { component, shape }).collect();
         World { bodies }
     }
 
@@ -500,8 +497,8 @@ proptest! {
                 Err(refusal) => prop_assert_eq!(Some(refusal), checked, "refused for another reason than its check"),
             }
             // the invariants after every step
-            let bodies: Vec<BodyRef> = section.parts().map(|entry| entry.part.source.body).collect();
-            let distinct: BTreeSet<BodyRef> = bodies.iter().copied().collect();
+            let bodies: Vec<SourceOf> = section.parts().map(|entry| entry.part.source.shape.of()).collect();
+            let distinct: BTreeSet<SourceOf> = bodies.iter().copied().collect();
             prop_assert_eq!(bodies.len(), distinct.len(), "two parts of one body");
             prop_assert!(section.whole(), "the section does not hold its invariants");
             let mut wanted: BTreeSet<String> = section
@@ -580,7 +577,7 @@ fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_a_later_version()
     let world = World::new();
     let two = vec![
         world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 }),
-        world.bring(BodyDraw { which: 1, shape: 1, recipe: 0 }),
+        world.bring(BodyDraw { which: 2, shape: 1, recipe: 0 }),
     ];
     let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: two })).expect("two parts");
     let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
@@ -641,7 +638,7 @@ proptest! {
             // a shape of one byte at least: a copy of no bytes is no shape, refused as such, and the step is read over
             // parts that came in
             let bring = world.bring(BodyDraw { shape: draw.shape * 3 + 1, ..draw });
-            if !bodies.iter().any(|held| held.source.body == bring.source.body) {
+            if !bodies.iter().any(|held| held.source.shape.of() == bring.source.shape.of()) {
                 bodies.push(bring);
             }
         }

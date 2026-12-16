@@ -31,10 +31,11 @@ and press **Take the contour again**.
 
 The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads out of
 a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
-counts from the top of the stock and starts down to the contour itself. Type another depth, or drag the arrow. Change the
-margins of the setup later, and the bottom of the cut stays at its place in the part: the depth is counted anew. Type the
-**Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick
-**Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
+counts from the top of the stock and starts down to the contour itself, on a sheet from a sketch down to its far side.
+Type another depth, or drag the arrow. Change the margins of the setup later, and the bottom of the cut stays at its
+place in the part: the depth is counted anew. Type the **Cutter diameter** and the **Step down** of a pass in the box
+beside it; the step starts at half the cutter. Tick **Inside** on the bar to cut inside the contour - a hole, the wall
+of a pocket.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the

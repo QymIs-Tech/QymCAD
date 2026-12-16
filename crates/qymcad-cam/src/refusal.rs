@@ -88,6 +88,8 @@ pub enum CamRefusal {
     },
     /// A margin below zero, past a metre or not a number.
     MarginOutOfRange,
+    /// A sheet of a thickness no sheet has ([`crate::SheetSource::THICKNESS`]).
+    ThicknessOutOfRange,
     /// A work offset of 0.
     NoSuchOffset,
     /// No row of the plan of this id, or one of another kind: an operation asked as a manual step.
@@ -236,6 +238,7 @@ impl Said for CamRefusal {
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
             CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
             CamRefusal::MarginOutOfRange => Phrase::new(key!("cam-setup-margin-out-of-range")),
+            CamRefusal::ThicknessOutOfRange => Phrase::new(key!("cam-sheet-thickness-out-of-range")),
             CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
@@ -300,6 +303,7 @@ impl Said for CamRefusal {
             | CamRefusal::PartInSetup { .. }
             | CamRefusal::PartCut { .. }
             | CamRefusal::MarginOutOfRange
+            | CamRefusal::ThicknessOutOfRange
             | CamRefusal::NoSuchOffset
             | CamRefusal::NoSuchOperation { .. }
             | CamRefusal::PartNotInSetup { .. }

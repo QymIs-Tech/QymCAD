@@ -47,6 +47,7 @@ mod offset;
 mod offset_hold;
 mod outward;
 mod pairs;
+mod plate;
 mod prep;
 mod project;
 mod rect;
@@ -88,6 +89,7 @@ pub use limit::{CornerLimit, corner_limit};
 pub use merge::stitched_points;
 pub use names::deleted_said;
 pub use pairs::{CornerPair, CornerPairs, corner_pairs};
+pub use plate::{PlateContours, plate_contours};
 pub use runs::{
     RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, run_of_curve, sketch_picked, sketch_runs,
 };

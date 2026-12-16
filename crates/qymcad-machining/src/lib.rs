@@ -40,6 +40,7 @@ mod row_state;
 mod section;
 mod setup_tool;
 mod setups;
+mod sheet;
 mod sim_view;
 mod simulate_tool;
 mod sketch_rows;
@@ -467,7 +468,7 @@ impl Workbench for MachiningBench {
     }
 
     /// A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
-    fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched> {
+    fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::ShapeDoor) -> Vec<qymcad_tool::Watched> {
         plan::watched(view, &self.section, shapes)
     }
 

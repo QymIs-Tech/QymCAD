@@ -8,6 +8,7 @@ use std::sync::Arc;
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
 use qymcad_math::{Bits128, Placement, Span3};
 
+use crate::section::Thicknesses;
 use crate::{
     CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, OperationId, PartCopyId, PartExtent, PartSource, Seen,
     SetupId, copy_name, drift, write_section,
@@ -155,10 +156,11 @@ fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal> {
         if bring.empty() {
             return Some(CamRefusal::NoShape);
         }
-        if let Some(part) = section.part_of(bring.source.body) {
+        if let Some(part) = section.part_of(bring.source.shape.of()) {
             return Some(CamRefusal::AlreadyImported { part });
         }
-        ask.bodies.iter().take(place).any(|before| before.source.body == bring.source.body).then_some(CamRefusal::Twice)
+        let same = |before: &Bring| before.source.shape.of() == bring.source.shape.of();
+        ask.bodies.iter().take(place).any(same).then_some(CamRefusal::Twice)
     })
 }
 
@@ -170,7 +172,7 @@ fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusa
         return Some(CamRefusal::NoShape);
     }
     // the source as it stands now may be another body of the CAD, but never one another part holds
-    if let Some(other) = section.part_of(ask.body.source.body).filter(|other| *other != ask.part) {
+    if let Some(other) = section.part_of(ask.body.source.shape.of()).filter(|other| *other != ask.part) {
         return Some(CamRefusal::AlreadyImported { part: other });
     }
     // with the copy not taken yet, the change is told when it is; the one door of the check: a source rebuilt only, or
@@ -243,7 +245,8 @@ fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
     Ok(())
 }
 
-/// The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports.
+/// The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports; of a
+/// sheet as thick otherwise, the cuts that went through it go through it still ([`CamSection::cut_through`]).
 fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
     let mut held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
     step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
@@ -251,6 +254,9 @@ fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
     let file = ask.body.file().ok_or(CamRefusal::NoShape)?;
     held.print = ask.body.print(&file);
     held.name = ask.body.name.clone();
+    if let (Some(was), Some(now)) = (held.source.shape.sheet(), ask.body.source.shape.sheet()) {
+        step.after.cut_through(ask.part, Thicknesses { was: was.thickness(), now: now.thickness() });
+    }
     held.source = ask.body.source;
     held.placed = ask.body.placed;
     held.extent = PartExtent::Measured(ask.body.extent);

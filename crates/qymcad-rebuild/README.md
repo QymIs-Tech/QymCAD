@@ -17,7 +17,8 @@ plane is not found stands where it stood last (on the plane XY of its part, neve
 the bar, switched off or refused - stands where it stood last, marked (`NodeNote::SeatAside`), not lost. The `Rebuilder` follows the head revision by itself and runs the pass
 as a job on the document's `KernelHost`, the per-document lock on the kernel session that tool trials and kernel
 questions go through without waiting. The crate also owns the translators from records to the kernel's build request
-(`body_operation`) and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
+(`body_operation`), of a plate a sketch bounds to the same request with no body of the document (`plate_operation`),
+and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
 topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face, an axis along an
 edge of another part and a sketch of another component a node builds from carried into their own part through its
 external reference (none held: refused red), the projection of body edges into a
@@ -74,6 +75,7 @@ before its first rebuild lands.
   derived data until the first rebuild replaces them
 - `drawn_mesh` - a bare mesh drawn as a body is, no document holding it: faces by angle named under a key, its feature edges and their lines (the table under the parts of a machining)
 - `body_operation` - THE translator: a node of a revision -> the kernel's `BodyOperation`
+- `plate_operation` - the plate a sketch bounds -> a `BodyOperation` for a kernel session that holds no body of the document
 - `values_read` - the keys of the values a node asks while it is translated: what a check holds against the numbers the node stores
 - `asm_problem` - THE translator: the records of an assembly -> the solver's assembly problem
 - `pull_poses`, `PullOf`, `PullOn` - the assembly solved with a grabbed point led toward the pointer

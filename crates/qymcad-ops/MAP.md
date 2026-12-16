@@ -571,7 +571,9 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 
 - `pub trait DerivedFacts` - The facts of the derived data an operation may read.
 - `pub struct ShownBody` - A body a part shows ([`DerivedFacts::shown_bodies`]).
-- `pub struct BodyCopy` - The copy of a body as the kernel saved it: the body and the bytes of its exact shape, which only the kernel reads.
+- `pub enum ShapeOf` - What an exact shape is copied of, for an add-on that keeps its own copy.
+- `pub struct PlateAsk` - A plate asked of a sketch: its closed contours ([`crate::plate_contours`]) pushed down from the plane of the sketch.
+- `pub struct ShapeCopy` - The copy of a shape as the kernel saved it: what it is of and the bytes, which only the kernel reads.
 - `pub struct BodyFacts` - What a body is as it was last built ([`DerivedFacts::body_facts`]).
 - `pub struct EdgeFacts` - An edge of a body as it was last built, in world space ([`DerivedFacts::edge_facts`]).
 - `pub struct Clash` - Two bodies of different parts of an assembly that go into each other, or that the kernel could not measure.
@@ -2778,6 +2780,16 @@ The corners a set of picked curves makes ([`corner_pairs`]): the pairing a corne
   - `pub fn passed_over(&self) -> Option<Phrase>` - What is said of the joints passed over, when there are any: how many were left sharp because their two curves run on along one straight.
 - `pub fn corner_pairs(sketch: &SketchRec, picked: &[Id<EntityRec>]) -> CornerPairs` - The corners the curves `picked` of `sketch` make, paired in the order they were picked (see the module documentation).
 
+## `qymcad_ops::sketch::plate`
+
+THE PLATE A SKETCH BOUNDS: which of its closed contours are the outlines of the material and which are openings in
+
+- `pub struct PlateContours` - The contours of a plate, each in the order the sketch holds them.
+- `impl PlateContours`
+  - `pub fn all(&self) -> impl Iterator<Item = Id<ContourRec>> + '_` - Every contour of the plate, the outlines first.
+- `pub fn plate_contours(sketch: &SketchRec) -> PlateContours` - THE CONTOURS OF THE PLATE `sketch` BOUNDS: of its contours of curves still usable as regions, one in none or in an even count of the others is an outline, one in an odd count an opening.
+- `fn depth(sketch: &SketchRec, contour: &ContourRec) -> usize` - How many contours `contour` stands in; counted no farther than the contours the sketch holds.
+
 ## `qymcad_ops::sketch::prep`
 
 What a constraint asked does to the sketch besides being laid, the check that judges it and the write that lays it
@@ -2923,17 +2935,22 @@ THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns, RunsRefused>` - THE RUNS THE PICKS OF `ask` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop or the loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which are weighed together, where the first of them was - every curve as laid.
-- `fn edges_of_regions(sketch: &SketchRec, picks: &[AnyId]) -> Vec<Id<ContourRec>>` - The contours that bound what the regions picked cover together: of each its own and those directly inside it, one met twice - between two regions picked - left out; in the order picked.
+- `fn edges_of_regions(on: PickRead<'_>, picks: &[AnyId]) -> Vec<Id<ContourRec>>` - The contours that bound what the regions picked cover together: of each its own and those directly inside it still usable - the letters of a text among them, not of one that is a construction aid - one met twice, between two regions picked, left out; in the order picked.
 - `pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>>` - THE SKETCH A PICK IS OF: the sketch itself, or the one its curve, text or contour lies in; `None` for anything else.
 - `fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
 - `struct PickRead` - What one pick of a sketch is read against.
+- `impl PickRead<'_>`
+  - `fn regions(&self) -> &[Region<Id<EntityRec>>]` - The regions its curves bound.
 - `struct Taken` - The runs taken so far and the contours they are, so a contour picked twice runs once.
 - `fn runs_of_pick(on: PickRead<'_>, pick: AnyId, taken: &mut Taken) -> Result<(), RunsRefused>` - The runs of one pick added to `taken`.
-- `fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused>` - Every loop of the letters of `text` added to `taken`.
+- `fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused>` - Every loop of the letters of `text` added to `taken`, but one run already by its contour.
 - `fn whole_sketch(on: PickRead<'_>, taken: &mut Taken) -> Result<(), RunsRefused>` - Every run of the curves the sketch draws - a curve in no run passed over - and every text of it not a construction aid, added to `taken`: a sketch picked whole by its row.
 - `fn contour_once(on: PickRead<'_>, contour: Id<ContourRec>, taken: &mut Taken) -> Result<(), RunsRefused>` - The outline of `contour` added to `taken`, unless it runs already.
 - `pub fn run_of_curve(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Id<ContourRec>>` - THE RUN A CURVE OF A SKETCH LIES IN: the contour of the sketch whose boundary holds it and that is still a run ([`SketchRec::contour_use`] as [`ContourAsked::Run`]) - the one rule of a curve clicked standing for its run, for a path of a sweep and the curves of an engraving alike.
-- `fn outline_of(sketch: &SketchRec, contour: Id<ContourRec>, laid: LaidCurves<'_>) -> Result<SketchRun, RunsRefused>` - The outline of a contour of curves, as laid.
+- `fn outline_of(on: PickRead<'_>, contour: Id<ContourRec>) -> Result<SketchRun, RunsRefused>` - The outline of a contour: of curves as laid, of a letter the loop of its text where the text is written.
+- `fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>>` - The outline of a contour of curves, as laid ([`SketchRec::contour_outline`]), a closed one found among the regions arranged once; `None` for the contour of a letter and for curves that make it no longer.
+- `fn letter_loop(on: PickRead<'_>, glyph: GlyphOf) -> Option<Contour<GlyphOf>>` - The loop of a letter where its text is written.
+- `fn written(on: PickRead<'_>, text: &TextRec) -> Result<Vec<GlyphLoopAt>, RunsRefused>` - The loops of the letters of `text` where it is written.
 - `fn run_of<T: Copy>(contour: &Contour<T>) -> SketchRun` - The curves of a contour, in running order.
 
 ## `qymcad_ops::sketch::seat`

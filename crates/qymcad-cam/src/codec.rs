@@ -136,6 +136,8 @@ pub(crate) enum StoredFault {
     NoChains,
     /// Curves taken from neither a copy nor a sketch, or from both.
     NoSource,
+    /// A part of neither a body nor a sheet, of both, or a sheet of a thickness no sheet has.
+    NoShape,
     /// A row of the plan of neither an operation nor a manual step, or both.
     NoRow,
     /// The words of a manual step are none a person could give it.
@@ -150,6 +152,7 @@ impl std::fmt::Display for StoredFault {
                 f.write_str("a contour or a pocket names none of its curves, or two kinds of them")
             }
             StoredFault::NoSource => f.write_str("curves name neither a copy nor a sketch, or both"),
+            StoredFault::NoShape => f.write_str("a part names neither a body nor a sheet, both, or no thickness"),
             StoredFault::NoRow => f.write_str("a row of the plan is neither an operation nor a manual step, or both"),
             StoredFault::BadWords => f.write_str("the words of a manual step are blank or too long"),
         }

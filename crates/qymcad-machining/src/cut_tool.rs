@@ -10,7 +10,8 @@
 //! [`crate::cuts`].
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind, PartEntry,
+    CamOperation, CamRefusal, CamSection, ContourSide, HeightAt, HeightFrom, OpRates, OperationId, OperationKind,
+    PartEntry, SetupId,
 };
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, Point3, Unit3, tol};
@@ -31,7 +32,9 @@ use qymcad_value::Quantity;
 
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, operation_asked};
+use crate::cuts::{
+    CutIn, CutSort, DEPTH, DIAMETER, INSIDE, OperationAsked, STEP, STEPOVER, bottom_offered, operation_asked,
+};
 use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
@@ -103,9 +106,6 @@ pub(crate) struct CutTool {
     bar: OpBar,
 }
 
-/// The bottom at the chain itself: the depth a cut is offered.
-const AT_CHAIN: HeightAt = HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
-
 /// A cut that goes into the part.
 struct PastPart {
     /// How far it goes into it.
@@ -145,8 +145,9 @@ impl CutTool {
         state: &ToolState,
         read: &ToolRead<'_>,
     ) -> Result<Option<Length>, Refusal> {
-        let Some(cut) = op.kind.cut().filter(|cut| cut.heights.bottom != AT_CHAIN) else { return Ok(None) };
         let section = self.section.held_in(read.doc)?;
+        let typed = |cut: &qymcad_cam::CutView<'_>| cut.heights.bottom != self.offered(&section, op.setup, &op.kind);
+        let Some(cut) = op.kind.cut().filter(typed) else { return Ok(None) };
         let refs = match (section.height_refs(op.setup, cut.curves), section.part(cut.curves.part)) {
             (Err(CamRefusal::ChainNotOfCopy), Some(part)) => {
                 let held = SectionHeld { section: &section, own: &self.section };
@@ -163,6 +164,11 @@ impl CutTool {
             (refs, _) => refs.ok(),
         };
         Ok(refs.map(|refs| refs.depth(cut.heights.bottom)))
+    }
+
+    /// The bottom offered to the cut `kind` in `setup` ([`bottom_offered`]).
+    fn offered(&self, section: &CamSection, setup: SetupId, kind: &OperationKind) -> HeightAt {
+        bottom_offered(section, CutIn { setup, sort: self.sort }, kind.curves().iter())
     }
 
     /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
@@ -191,7 +197,10 @@ impl CutTool {
             let centre = middle.map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
             let diameter = op.tool.diameter().mm;
             derived.defaults = vec![
-                FieldSet { field: self.depth.clone(), input: ValueInput::Literal(refs.depth(AT_CHAIN).mm) },
+                FieldSet {
+                    field: self.depth.clone(),
+                    input: ValueInput::Literal(refs.depth(self.offered(&held, asked.setup, &op.kind)).mm),
+                },
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
             if self.sort == CutSort::Pocket {

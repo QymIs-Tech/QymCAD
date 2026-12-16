@@ -76,18 +76,19 @@ THE CLIPBOARD: what a copy or a cut takes, kept by the session so it survives th
 
 ## `qymcad_session::copies`
 
-The exact shapes of bodies as the kernel saves them. The one job owned here: the shapes of the exact bodies asked,
+The exact shapes of bodies, and of plates cut by sketches, as the kernel saves them. The one job owned here: the
 
 - `pub(crate) struct ShapesFrom` - Where the exact shapes are read from: the derived data that says where each shape is, the document's kernel, and the shapes the bundle the document was opened from saved.
 - `pub(crate) enum KernelSaved` - What the kernel did with the shapes it was asked to save.
 - `pub(crate) struct Shapes` - The shapes found, and what the kernel did.
 - `pub(crate) fn exact_shapes(from: &ShapesFrom<'_>, asked: impl IntoIterator<Item = BodyKey>) -> Shapes` - THE EXACT SHAPES of the bodies `asked`: a mesh and a body with no shape left out.
-- `pub enum CopyRefused` - Why the copies of bodies were not taken.
+- `pub enum CopyRefused` - Why the copies of bodies and plates were not taken.
 - `impl Said for CopyRefused`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `impl SessionView<'_>`
-  - `pub fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, CopyRefused>` - THE COPIES OF `bodies` as the kernel saves them, in their order ([`exact_shapes`]), of the latest derived data installed: the bodies a person sees and picks.
+  - `pub fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, CopyRefused>` - THE COPIES OF THE SHAPES `asked` as the kernel saves them, in their order, of the latest derived data installed, what a person sees and picks: a body as the kernel of the document holds it ([`exact_shapes`]), a plate built by a kernel session of its own, which holds no body and takes no lock of the document.
+  - `fn plate_bytes(self, asked: PlateAsk) -> Result<Arc<[u8]>, CopyRefused>` - The bytes of the plate `asked` ([`plate_operation`]).
 
 ## `qymcad_session::derived`
 
@@ -805,6 +806,8 @@ The kernel a side job of the session asks: a job that holds no lock of the docum
 - `pub(crate) struct SideKernel` - The kernels a side job opens its own session of, and what that session is opened with.
 - `impl SideKernel`
   - `pub(crate) fn session(&self) -> Box<dyn KernelSession>` - A session of its own, holding no body.
+- `impl Session`
+  - `pub(crate) fn side_kernel(&self) -> SideKernel` - The kernels of the program and the settings of the session, for a side job.
 
 ## `qymcad_session::stood`
 

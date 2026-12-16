@@ -5,11 +5,11 @@
 
 use qymcad_cam::{
     CamOperation, CamRefusal, CamSection, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OperationChangeAsk,
-    OperationId, PartCopyId, PartEntry, SetupId, SketchPick, SketchSource,
+    OperationId, PartCopyId, PartEntry, SetupId, SketchPick, SketchSource, SourceOf,
 };
 use qymcad_curve2::Closure;
-use qymcad_doc::{AnyId, ComponentRec, DocView, ElementOf, Id, ItemRef, Refusal, TopoKind};
-use qymcad_math::Point2;
+use qymcad_doc::{AnyId, DocView, ElementOf, ItemRef, Refusal, TopoKind, item_owner};
+use qymcad_math::{Frame3, Placement, Point2};
 use qymcad_ops::{RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
 use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
@@ -25,6 +25,7 @@ use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
 use crate::section::told;
+use crate::sketch_rows::DrawnIn;
 use crate::swept::PartUnder;
 
 /// The slot the curves of an operation are put in.
@@ -219,8 +220,8 @@ fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Resu
     if taken.is_empty() { Err(told(&crate::chain::ChainSaid::NotOfCopy)) } else { Ok(taken) }
 }
 
-/// `taken`, its runs closed where `ask` cuts round or inside them: the one check of that, said of a sketch - which can be
-/// drawn on - or of the edges of a copy picked.
+/// `taken`, its runs closed where `ask` cuts round or inside them: the one check of that, said of a sketch - which can
+/// be drawn on - or of the edges of a copy picked.
 ///
 /// # Errors
 ///
@@ -294,20 +295,31 @@ pub(crate) struct PartWanted<'a> {
     pub(crate) setup: Option<SetupId>,
 }
 
-/// THE PART A SKETCH DRAWN IN `component` IS LAID ON, of those brought in from that component: one the operation lies on
-/// already, else the one the setup holds, else the one in the most setups - the one rule of a sketch of a part, for the
-/// curves taken and for where the sketch is seen. `None` for a component no part was brought in from.
+/// THE PART A SKETCH IS LAID ON, of those brought in from the component it is drawn in: one the operation lies on
+/// already; else, of those the setup holds, the sheet cut by the sketch or a body; else that sheet wherever it stands,
+/// never the sheet of another sketch; else one the setup holds; else the one in the most setups - the one rule of a
+/// sketch of a part, for the curves taken and for where the sketch is seen. `None` for a component no part was brought
+/// in from.
 pub(crate) fn part_drawn_in<'s>(
     section: &'s CamSection,
-    component: Id<ComponentRec>,
+    drawn: DrawnIn,
     wanted: PartWanted<'_>,
 ) -> Option<PartEntry<'s>> {
-    let parts = || section.parts().filter(move |entry| entry.part.source.component == component);
+    let parts = || section.parts().filter(move |entry| entry.part.source.component == drawn.component);
     let machined = wanted.setup.and_then(|id| section.setup(id));
+    let held = |entry: &PartEntry<'_>| machined.is_some_and(|setup| setup.parts.contains(&entry.id));
     parts()
         .find(|entry| wanted.kept.contains(&entry.id))
-        .or_else(|| parts().find(|entry| machined.is_some_and(|setup| setup.parts.contains(&entry.id))))
+        .or_else(|| parts().find(|entry| held(entry) && cut_by(entry, drawn)))
+        .or_else(|| parts().find(|entry| held(entry) && entry.part.source.shape.sheet().is_none()))
+        .or_else(|| parts().find(|entry| cut_by(entry, drawn)))
+        .or_else(|| parts().find(held))
         .or_else(|| parts().max_by_key(|entry| section.setups_of(entry.id).count()))
+}
+
+/// Whether the part is the sheet cut by the sketch.
+pub(crate) fn cut_by(entry: &PartEntry<'_>, drawn: DrawnIn) -> bool {
+    entry.part.source.shape.of() == SourceOf::Sketch(drawn.sketch)
 }
 
 /// What picks of a sketch are laid on a part by.
@@ -321,28 +333,55 @@ struct SketchOn<'a> {
     part: PartWanted<'a>,
 }
 
-/// THE CURVES `picks` OF ONE SKETCH MAKE: the runs of the sketch ([`sketch_runs`]) on the part brought in from the
-/// component the sketch is drawn in ([`part_drawn_in`]), the plane carried from the world into that part's frame by
-/// where its component stands in the CAD now, with their print.
+/// THE CURVES `picks` OF ONE SKETCH MAKE ([`run_in_part`]) on the part brought in from the component the sketch is
+/// drawn in ([`part_drawn_in`]), with their print.
 ///
 /// # Errors
 ///
 /// The refusal of the reading of the sketch; a sketch of no part brought in.
 fn of_sketch(picks: &[AnyId], on: SketchOn<'_>, ask: CurvesAsk) -> Result<CurvesTaken, Refusal> {
     let SketchOn { sketch: read, section, part: wanted } = on;
-    let runs = sketch_runs(read, RunsAsk { picks, region: ask.region }).map_err(|refused| told(&refused))?;
-    let owner = qymcad_doc::item_owner(read.doc, ItemRef::Record(AnyId::Sketch(runs.sketch))).ok();
-    let part = owner
-        .and_then(|component| part_drawn_in(section, component, wanted))
-        .ok_or_else(|| told(&CurvesSaid::NotOfPart))?;
-    let component = AnyId::Component(part.part.source.component);
-    let world = qymcad_ops::seen_world(read.doc, read.facts, component)?;
-    let plane = runs.plane.moved(world.inverse());
-    let curves: Vec<CurveRun> = runs.runs.into_iter().map(|run| CurveRun { curves: run.curves }).collect();
-    let print = qymcad_cam::runs_print(plane, &curves);
+    let InPart { drawn, plane, runs, .. } = run_in_part(read, RunsAsk { picks, region: ask.region })?;
+    let part = part_drawn_in(section, drawn, wanted).ok_or_else(|| told(&CurvesSaid::NotOfPart))?;
+    let print = qymcad_cam::runs_print(plane, &runs);
     let picks = picks.iter().filter_map(|id| SketchPick::of(*id)).collect();
-    let from = CurvesFrom::Sketch(SketchSource { sketch: runs.sketch, picks, print });
-    Ok(CurvesTaken { part: part.id, plane, runs: curves, from })
+    let from = CurvesFrom::Sketch(SketchSource { sketch: drawn.sketch, picks, print });
+    Ok(CurvesTaken { part: part.id, plane, runs, from })
+}
+
+/// Runs of a sketch and where they lie.
+pub(crate) struct InPart {
+    /// The sketch and the component it is drawn in.
+    pub(crate) drawn: DrawnIn,
+    /// Where that component stands in the CAD now.
+    pub(crate) placed: Placement,
+    /// The plane of the sketch in the world.
+    pub(crate) world: Frame3,
+    /// The plane in the frame of the component.
+    pub(crate) plane: Frame3,
+    /// The runs, in the plane.
+    pub(crate) runs: Vec<CurveRun>,
+}
+
+/// THE RUNS OF A SKETCH IN THE FRAME OF ITS PART: those the picks of `ask` make ([`sketch_runs`]), the plane carried
+/// from the world by where the component of the sketch stands in the CAD now - so a part moved in an assembly prints
+/// its curves as before.
+///
+/// # Errors
+///
+/// The refusal of the reading of the sketch; a sketch of no component.
+pub(crate) fn run_in_part(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<InPart, Refusal> {
+    let runs = sketch_runs(read, ask).map_err(|refused| told(&refused))?;
+    let component = item_owner(read.doc, ItemRef::Record(AnyId::Sketch(runs.sketch)));
+    let component = component.map_err(|_| told(&CurvesSaid::NotOfPart))?;
+    let placed = qymcad_ops::seen_world(read.doc, read.facts, AnyId::Component(component))?;
+    Ok(InPart {
+        drawn: DrawnIn { sketch: runs.sketch, component },
+        placed,
+        world: runs.plane,
+        plane: runs.plane.moved(placed.inverse()),
+        runs: runs.runs.into_iter().map(|run| CurveRun { curves: run.curves }).collect(),
+    })
 }
 
 /// THE PICKS `curves` WERE MADE OF: the face or the edges of the copy, or what was picked of the sketch - picked again,
@@ -376,10 +415,10 @@ enum Freshness {
     Gone,
 }
 
-/// WHAT STANDS OF THE OPERATIONS ON SKETCHES after a rebuild: an operation whose curves, read again from what was picked
-/// as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no longer
-/// read - the sketch or a curve of it gone - with the words that say so on its row. The path keeps the curves as taken
-/// until they are taken again.
+/// WHAT STANDS OF THE OPERATIONS ON SKETCHES after a rebuild: an operation whose curves, read again from what was
+/// picked as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no
+/// longer read - the sketch or a curve of it gone - with the words that say so on its row. The path keeps the curves as
+/// taken until they are taken again.
 pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched> {
     let sketch = SketchRead { doc: view.doc, facts: view.facts, evaluation: view.evaluation };
     let fresh = |curves: &CurvesTaken, ask: CurvesAsk| {

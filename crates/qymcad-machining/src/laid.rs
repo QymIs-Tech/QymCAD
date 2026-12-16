@@ -4,16 +4,21 @@
 //! view shows what goes on the machine and not the bodies of the CAD.
 
 use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupSide, copy_name};
-use qymcad_doc::{ItemRef, LaidRef, Section, SideFile};
+use qymcad_doc::{DocView, ItemRef, LaidRef, Section, SideFile};
 use qymcad_math::{Length, Placement, Relative, Unit3};
 use qymcad_post::{Machine, Table};
 use qymcad_scene::{LaidLook, LaidPlate, PlateReach, PlateUnder};
 use qymcad_select::Picked;
-use qymcad_tool::{BenchLaid, BenchView, LaidShape, SlotFill, SlotKey, SlotValue, ToolState};
+use qymcad_tool::{
+    BenchLaid, BenchView, HitAnswer, LaidShape, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, ToolState,
+};
 
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, machine_of};
 use crate::named::{Named, RowSort, SetupSort, item_of};
+use crate::section::told;
+use crate::setups::SetupSaid;
+use crate::sketch_rows::{KINDS, part_meant};
 
 /// The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
 const TABLE: &str = "machining-table";
@@ -88,17 +93,60 @@ fn records(section: &CamSection) -> Vec<LaidRef> {
     setups.chain(rows).collect()
 }
 
-/// THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE: what a tool that works on copies takes of the selection.
-/// A setup or an operation selected is an item as a copy is, and is no part.
-pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, own: &OwnSection) {
-    let copy = |value: &SlotValue| {
-        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return true };
-        copy_of(*laid, own).is_some()
-    };
+/// THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes
+/// of the selection ([`copy_meant`]). A setup or an operation selected is an item as a copy is, and is no part.
+pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>) {
     let Some(fill) = state.slots.remove(slot) else { return };
-    let copies: Vec<SlotValue> = fill.values().iter().copied().filter(copy).collect();
+    let mut copies: Vec<SlotValue> = Vec::new();
+    for value in fill.values().iter().filter_map(|value| copy_meant(value, read)) {
+        if !copies.contains(&value) {
+            copies.push(value);
+        }
+    }
     if !copies.is_empty() {
         state.slots.insert(slot.clone(), SlotFill::of(copies));
+    }
+}
+
+/// What copies are read of.
+#[derive(Clone, Copy)]
+pub(crate) struct CopiesRead<'a> {
+    /// The document.
+    pub(crate) doc: DocView<'a>,
+    /// The section of the parts.
+    pub(crate) own: &'a OwnSection,
+}
+
+/// WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in
+/// it the copy of its part ([`part_meant`]). `None` for another thing the Machining lays and for a sketch of no part.
+pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue> {
+    let CopiesRead { doc, own } = read;
+    match *value {
+        SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) => copy_of(laid, own).map(|_| *value),
+        SlotValue::Item(Picked { item: ItemRef::Record(id), .. }) if KINDS.contains(&RowKind::of(id)) => {
+            let section = own.held_in(doc).ok()?;
+            let part = part_meant(&section, doc, id)?;
+            Some(SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(own, part)))))
+        }
+        SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => {
+            Some(*value)
+        }
+    }
+}
+
+/// `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means
+/// ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
+pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer {
+    let meant = |put: SlotPut| copy_meant(&put.value, read).map(|value| SlotPut { value, ..put });
+    let refused = || HitAnswer::Refuse(told(&SetupSaid::PickNoCopy));
+    match answer {
+        HitAnswer::Fill(put) => meant(put).map_or_else(refused, HitAnswer::Fill),
+        HitAnswer::Toggle(put) => meant(put).map_or_else(refused, HitAnswer::Toggle),
+        HitAnswer::Replace(_)
+        | HitAnswer::Finish(_)
+        | HitAnswer::Refuse(_)
+        | HitAnswer::HandOver(_)
+        | HitAnswer::Pass => answer,
     }
 }
 

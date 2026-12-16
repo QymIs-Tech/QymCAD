@@ -37,6 +37,7 @@ mod rows;
 mod section;
 mod setup;
 mod simulate;
+mod source;
 mod stored;
 mod tool;
 mod v1;
@@ -66,7 +67,7 @@ pub use print::{Drift, Fingerprint, Seen, drift};
 pub use records::{ManualChangeAsk, OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
-pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, PartSource, SetupFor, copy_name};
+pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, SetupFor, copy_name};
 pub use setup::{
     KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
 };
@@ -74,4 +75,5 @@ pub use simulate::{
     CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep, Simulation, StockAt,
     simulate,
 };
+pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};
 pub use tool::{CamTool, LibraryCutter, TableTool, ToolOrigin};

@@ -1130,9 +1130,12 @@ THE PROFILE OF PICKED CONTOURS, OF ONE SKETCH OR OF SEVERAL LYING IN ONE PLANE: 
 
 - `struct Picked` - A picked contour of one sketch and its place among all the contours picked.
 - `struct LaidRegion` - The loops of one picked contour as drawn, laid on the frame of the profile, the sources of the sides they make and what the region is drawn from.
-- `pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>]) -> Result<ProfileOf, super::Refusal>` - THE PROFILE OF `contours`, of one sketch or of several in one plane: each the region whose boundary is cut from the contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly inside it; all laid on the frame of the first contour's sketch.
+- `pub(crate) enum LettersInside` - What the letters lying directly inside a contour picked do to its region.
+- `pub(crate) fn profile(ctx: &Ctx<'_>, contours: &[Id<ContourRec>], letters: LettersInside) -> Result<ProfileOf, super::Refusal>` - THE PROFILE OF `contours`, of one sketch or of several in one plane: each the region whose boundary is cut from the contour's curves, or, for the contour of a letter, the loop of the letter; either less the letters lying directly inside it, or whole under them, as `letters` says; all laid on the frame of the first contour's sketch.
 - `struct Source` - A sketch whose contours a profile takes, the first sketch of the profile and its frame.
 - `fn lay_sketch(ctx: &Ctx<'_>, source: Source, picked: &[Picked], slots: &mut [Option<LaidRegion>]) -> Result<(), super::Refusal>` - The regions of the contours `picked` of one sketch, drawn and laid on the profile's frame, into their `slots`.
+- `struct LoopsAsk` - What the loops of one contour are read of.
+- `fn loops_of(ctx: &Ctx<'_>, sketch: &SketchRec, ask: LoopsAsk<'_>) -> Result<RegionLoops, super::Refusal>` - The loops of one contour: of a letter its own, of curves those of their region; either less the letters lying in it as asked.
 - `fn onto_profile(ctx: &Ctx<'_>, source: Source) -> Result<Option<Map2>, super::Refusal>` - The map that lays the regions of `source`'s sketch on the frame of the profile: `None` for the first sketch, whose frame it is.
 
 ## `qymcad_rebuild::sketch`
@@ -1307,7 +1310,12 @@ THE TRANSLATOR from a node of the timeline to the one build request of the kerne
 - `fn intent_of(node: &Node) -> Intent` - The intent a node's own operation declares; a node that builds a body without declaring one is judged by its faces only.
 - `fn isolation(ctx: &Ctx<'_>, node: &Node) -> Result<(), Refusal>` - Refuses a node that reads a body of another part, except a piece made a part, which reads the part it came from, and the axis along an edge of another part ([`crate::sketch::foreign_read`]), which its external reference holds.
 - `pub(crate) fn translate(ctx: &Ctx<'_>, node: &Node, seat: Option<&ForeignSeat>) -> Result<Option<Translated>, Refusal>` - THE TRANSLATION of a node, or `None` for a node that builds no body through the kernel.
+- `struct Outside` - What a translation outside a rebuild holds for its context: the chain of the document, the names, no solid of an import read.
+- `impl Outside`
+  - `fn of(state: &DocState, derived: &Derived) -> Outside` - For the revision `state` with the derived data `derived`.
+  - `fn ctx<'a>(&'a self, state: &'a DocState, derived: &'a Derived) -> Ctx<'a>` - The context of it, its witnesses read and none written, no value marked read and no lost piece standing.
 - `pub fn body_operation(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<Option<BodyOperation>, Refusal>` - THE BUILD REQUEST of node `node` of the revision `state`, read against the derived data `derived` (bodies, datum places, sketch planes, names): what the rebuild hands the kernel, and what a tool's trial asks the kernel to try.
+- `pub fn plate_operation(state: &DocState, derived: &Derived, asked: PlateAsk) -> Result<BodyOperation, Refusal>` - THE BUILD REQUEST OF THE PLATE `asked` of the revision `state`, read against `derived`: the contours of the plate ([`qymcad_ops::plate_contours`]) pushed down from the plane of their sketch, in the frame of its part - for a kernel session that holds no body of the document.
 - `pub fn values_read(state: &DocState, derived: &Derived, node: Id<Node>) -> Result<BTreeSet<ValueKey>, Refusal>` - THE VALUES A NODE READS, for a check that the numbers a node holds are the numbers its build reads: the node `node` of `state` translated as [`body_operation`] translates it, every key of a value it asks written down.
 - `pub(crate) fn import_shape(ctx: &Ctx<'_>, of: ImportOf) -> Result<qymcad_kernel_port::ShapeBytes, Refusal>` - The solid an import reads, as the kernel read it in this run.
 
@@ -1318,6 +1326,7 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `fn way_of(sides: Sides) -> Way` - The way a one-sided extent grows from the plane.
 - `fn up_to_way(side: Option<Sides>) -> UpToWay` - The way a tool up to a face or a plane runs: toward it while no side is set, else the side set.
 - `pub(super) fn prism(ctx: &Ctx<'_>, record: &Node, f: &PrismFeature, seat: Option<&ForeignSeat>) -> Result<Asked, Refusal>` - A prism: the regions pushed along the normal of their plane.
+- `pub(super) fn plate(ctx: &Ctx<'_>, asked: PlateAsk) -> Result<Asked, Refusal>` - The plate `asked`: the contours of it, whole under the letters of a text, pushed against the normal of their plane.
 - `struct PrismOn` - Where a prism reads its extent: the context, its node, and the face of another part it is seated on.
 - `struct UpToFace` - The face a prism runs up to, as its extent names it.
 - `fn reach(on: &PrismOn<'_, '_>, extent: &Extent, ends: ToolEnds, found: &mut Vec<Found>) -> Result<PrismReach, Refusal>` - How far a prism reaches by its extent, the names read on the way added to `found`.
@@ -1336,7 +1345,7 @@ The translators of the nodes that make a solid from a profile or from numbers: p
 - `fn loft_section(on: &LoftOn<'_, '_>, place: usize, section: LoftSection) -> Result<SectionRead, Refusal>` - THE SECTION `section` OF A LOFT, the `place`-th: a contour of a solid read as an extrusion reads its region, holes too ([`carried_profile`]); a contour of a surface by its chain, the first named after its curves ([`named_section`]); a face by its outline ([`profile_with_faces`]).
 - `fn polygon(radius: f64, sides: u32) -> Vec<Curve>` - The corners of a regular polygon of `sides` sides about the origin, a corner on +X ([`RegularRing::corner`]).
 - `pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> Result<Asked, Refusal>` - A primitive placed in the part, combined with the body of the part.
-- `fn outward_when_added(reach: PrismReach, combine: qymcad_kernel_port::Combine) -> PrismReach` - THE LAYER ALONG A FACE ADDED STANDS OVER THE FACE BY A POSITIVE DEPTH: the kernel lays a positive depth into the material the face bounds, which is what a cut, an intersection and a new body take; an addition into material already there adds nothing, so its depth is turned to stand outside.
+- `fn outward_when_added(reach: PrismReach, combine: Combine) -> PrismReach` - THE LAYER ALONG A FACE ADDED STANDS OVER THE FACE BY A POSITIVE DEPTH: the kernel lays a positive depth into the material the face bounds, which is what a cut, an intersection and a new body take; an addition into material already there adds nothing, so its depth is turned to stand outside.
 
 ## `qymcad_rebuild::translate::surface`
 

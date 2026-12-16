@@ -24,7 +24,8 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 ## Doors
 - `OpRequest`, `OpRequest::unnamed`, `OpRequest::solve_of`, `OpRequest::follows_last_frame`, `SolveOf`, `OpRequest::rows_during`, `RowsDuring` - the one request type: a panel, a tool, a menu or a hotkey changes the document only by handing one to the session
 - `DocOp`, `MetaChange`, `SectionWrite` - the document's own properties, and the change of an add-on's section (its main bytes, the side files put and dropped)
-- `BodyCopy` - the copy of a body as the kernel saved it, for an add-on that keeps its own copy
+- `ShapeOf`, `PlateAsk`, `ShapeCopy` - the copy of a shape as the kernel saved it, for an add-on that keeps its own copy: of a body, or of the plate a sketch bounds
+- `PlateContours`, `plate_contours` - which closed contours of a sketch are the outlines of a plate and which its openings
 - `ValueOp`, `NewParam`, `SetValue`, `GiveName`, `ParamDraft` - parameters, typed values and their names; the new row of the parameters table
 - `TimelineOp`, `Reorder`, `NodeStateChange`, `RenameRec`, `RenameBody`, `DeleteNode`, `Cascade`, `SetFill`, `Rebind` - the timeline as a list: order, on/off, names, deletes, regions a profile takes, a reference accepted; a node deleted alone hands the body it read on to its reader and to the sketches seated on its faces
 - `SketchOp`, `NewSketch`, `SketchSeat`, `ReplaceSeat`, `DrawShape`, `Shape`, `AddConstraint`, `AddDimension`, `DragPoints`, `PlacePoints`, `PointPlace`, `SketchItems`, `DeleteItems`, `TrimAt`, `BreakAt`, `ExtendCurve`, `CornerCut`, `CornerSet`, `CornerCrossing`, `OffsetItems`, `MirrorItems`, `TransformItems`, `SketchPattern`, `ProjectInto`, `Stitch` - the requests of the Sketch workbench

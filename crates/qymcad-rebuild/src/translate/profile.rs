@@ -10,19 +10,20 @@ use qymcad_doc::{
     RevolveAxis, RevolveFeature, Sides, SweepFeature, SweepPath as DocSweepPath, Way as DocWay,
 };
 use qymcad_kernel_port::{
-    BlockSize, Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk, PrimitiveShape,
-    PrismAsk, PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk, SweepPath, ToolEnds,
-    ToolSpan, UpToWay, Way, Work,
+    BlockSize, Combine, Crossing, FaceOn, FacesOn, LoftAsk, LoftResult, LoftWalls, PlacedWire, PrimitiveAsk,
+    PrimitiveShape, PrismAsk, PrismReach, Profiles, RevolveAsk, RevolveTurn, RoleSources, SideSource, SweepAsk,
+    SweepPath, ToolEnds, ToolSpan, UpToWay, Way, Work,
 };
 use qymcad_math::{Angle, AxisLine, Frame3, Length, Placement, Point2, Vec3};
+use qymcad_ops::{PlateAsk, plate_contours};
 use qymcad_phrase::key;
 
 use super::{Asked, meets};
 use crate::axis::node_axis;
 use crate::ctx::{Ctx, carried, what};
 use crate::sketch::{
-    ForeignSeat, ProfileFound, carried_profile, chain, named_section, profile_with_faces, sketch_carry,
-    sketch_of_contours,
+    ForeignSeat, LettersInside, ProfileFound, carried_profile, chain, named_section, profile, profile_with_faces,
+    sketch_carry, sketch_of_contours,
 };
 use crate::{BodyKey, Found, RebuildRefusal};
 
@@ -54,7 +55,7 @@ pub(super) fn prism(
     let node = record.id;
     let ProfileFound { profile, mut found, notes } = profile_with_faces(ctx, record, &f.profiles, &f.faces, seat)?;
     let meets = meets(ctx, node, f.combine)?;
-    let one_sided_cut = meets.combine == qymcad_kernel_port::Combine::Cut && matches!(f.extent, Extent::Length { .. });
+    let one_sided_cut = meets.combine == Combine::Cut && matches!(f.extent, Extent::Length { .. });
     let ends = if one_sided_cut { ToolEnds::OneSidedCut } else { ToolEnds::Kept };
     let reach = outward_when_added(reach(&PrismOn { ctx, record, seat }, &f.extent, ends, &mut found)?, meets.combine);
     let work = Work::Prism(PrismAsk {
@@ -67,6 +68,20 @@ pub(super) fn prism(
         .found(found)
         .noted(notes)
         .parting_by(&meets))
+}
+
+/// The plate `asked`: the contours of it, whole under the letters of a text, pushed against the normal of their plane.
+pub(super) fn plate(ctx: &Ctx<'_>, asked: PlateAsk) -> Result<Asked, Refusal> {
+    let PlateAsk { sketch, thickness } = asked;
+    let contours = plate_contours(ctx.sketch(sketch)?).outlines;
+    let read = profile(ctx, &contours, LettersInside::Whole)?;
+    let span = ToolSpan { start: Length::mm(-thickness.mm), length: thickness, ends: ToolEnds::Kept };
+    let work = Work::Prism(PrismAsk {
+        profiles: Profiles { plane: read.plane, regions: read.wires },
+        reach: PrismReach::Span(span),
+        combine: Combine::NewBody,
+    });
+    Ok(Asked::on(None, work).named(RoleSources::Profile { sides: read.sides, regions: read.regions }))
 }
 
 /// Where a prism reads its extent: the context, its node, and the face of another part it is seated on.
@@ -459,9 +474,9 @@ pub(super) fn primitive(ctx: &Ctx<'_>, node: Id<Node>, f: &PrimitiveFeature) -> 
 /// material the face bounds, which is what a cut, an intersection and a new body take; an addition into material
 /// already there adds nothing, so its depth is turned to stand outside. A positive number then adds and cuts alike, a
 /// negative one goes the other side. Reported behaviour: along a face, adding material asked -10 and a cut 10.
-fn outward_when_added(reach: PrismReach, combine: qymcad_kernel_port::Combine) -> PrismReach {
+fn outward_when_added(reach: PrismReach, combine: Combine) -> PrismReach {
     if let PrismReach::AlongFace { face, carry, depth } = &reach
-        && combine == qymcad_kernel_port::Combine::Add
+        && combine == Combine::Add
     {
         return PrismReach::AlongFace { face: *face, carry: *carry, depth: Length::mm(-depth.mm) };
     }

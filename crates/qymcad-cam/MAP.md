@@ -214,7 +214,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal>` - The section after `op`, and the change of the add-on's section that writes it.
 - `struct Step` - What an operation makes as it is applied: the section after it, the side files it puts and drops, the parts it made.
 - `fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal>` - Every body of `ask` brought in as a part of its own, its copy its first side file.
-- `fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal>` - The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports.
+- `fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal>` - The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports; of a sheet as thick otherwise, the cuts that went through it go through it still ([`CamSection::cut_through`]).
 
 ## `qymcad_cam::operation`
 
@@ -401,10 +401,9 @@ THE OPERATIONS ON THE RECORDS OF THE PLAN AS THEY STAND, whatever is in them: a 
 
 ## `qymcad_cam::section`
 
-The CAM section as the program holds it: the parts brought in, each a copy of a body of the CAD with where it came
+The CAM section as the program holds it: the parts brought in, each a copy of a shape of the CAD with where it came
 
 - `enum Passed` - Which side of an operation the rows read so far stand on.
-- `pub struct PartSource` - Where a part came from: the component of the CAD and the body of it that was copied.
 - `pub struct ImportedPart` - A part brought into the CAM.
 - `pub enum PartExtent` - How far a part reaches in the world where its copy is laid.
 - `impl PartExtent`
@@ -420,7 +419,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn of_parts(raw: PartsRaw) -> CamSection` - A section of the parts of an older file, with no setup and no operation: checked by [`CamSection::whole`] where it is read.
   - `pub fn parts(&self) -> impl Iterator<Item = PartEntry<'_>>` - The parts brought in, by id.
   - `pub fn part(&self, id: PartCopyId) -> Option<&ImportedPart>` - One part.
-  - `pub fn part_of(&self, body: BodyRef) -> Option<PartCopyId>` - The part copied from the body `body`, if one is.
+  - `pub fn part_of(&self, of: SourceOf) -> Option<PartCopyId>` - The part copied from the source `of`, if one is.
   - `pub fn next(&self) -> PartCopyId` - The id the next part brought in takes: past every id the section ever gave.
   - `pub(crate) fn fresh(&mut self) -> Option<PartCopyId>` - A fresh id, the next one moved past it; `None` when every id was given.
   - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups, by id.
@@ -440,7 +439,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn worked_in(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>>` - The operations of the setup `setup` that are worked ([`CamSection::worked`]).
   - `pub fn steps_around(&self, id: OperationId) -> StepsAround` - THE MANUAL STEPS AROUND THE OPERATION `id` in the order of its setup: those since the operation before it, and - for the last operation of the setup - those after it.
   - `pub fn lies_on_old_copy(&self, op: &CamOperation) -> bool` - Whether `op` was taken from an earlier copy of a part than the one held now: its path is refused until it is taken again.
-  - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per body of the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of one before (an operation stale since its part came in again).
+  - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per source in the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of one before (an operation stale since its part came in again).
   - `fn rows_whole(&self) -> bool` - Whether every row of the plan is whole: its id given by its counter and given once, an operation as adding it checks, a manual step of a setup held.
   - `fn tools_whole(&self) -> bool` - Whether every tool of the table is whole: its id given by its counter, the tool itself ([`CamTool::refused`]).
   - `pub fn draft(&self, op: &CamOperation) -> Option<crate::OperationDraft>` - The operation `op` of the section with its tool whole, as it would be asked; `None` when the table does not hold its tool.
@@ -464,7 +463,9 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk)` - The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on; nothing where it has none.
   - `pub(crate) fn carry_last(&mut self, id: OperationId, setup: SetupId)` - The row of `id` put last in the plan, in the setup `setup`.
   - `pub(crate) fn use_rows(&mut self, ids: &[OperationId], used: RowUse)` - The rows of `ids` used as `used`.
+  - `pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses)` - THE CUTS THROUGH A SHEET KEPT THROUGH IT once it is as thick as `sheet.now`: a contour or a pocket cut from the top along curves of a sketch on `part`, whose bottom stood at the far side of the sheet of `sheet.was`, goes down to the far side of this one; a cut that stopped anywhere else stays where it was.
   - `pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow>` - Takes the row of `id` out of the plan.
+- `pub(crate) struct Thicknesses` - How thick a sheet was and is.
 
 ## `qymcad_cam::setup`
 
@@ -573,6 +574,33 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
   - `pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt` - WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place kept.
 - `pub enum SimStep` - A step along a run ([`Simulation::stepped`]).
 - `struct Standing` - The run and the stretch the work stands in, and how far along the stretch.
+
+## `qymcad_cam::source`
+
+WHERE A PART CAME FROM: a body of the CAD, or a sheet cut by a sketch of a part that has no body. The one job owned
+
+- `pub struct PartSource` - Where a part came from: the component of the CAD and the shape of it that was copied.
+- `pub enum ShapeSource` - The shape a part is a copy of.
+- `pub struct SheetSource` - A sheet cut by a sketch: its top lies in the plane of the sketch.
+- `pub enum SourceOf` - WHAT MAKES TWO SOURCES ONE: the body, or the sketch whatever the thickness of its sheet - the section holds one part of each.
+- `impl SheetSource`
+  - `pub const THICKNESS: RangeInclusive<f64>` - The thickness a sheet may have, mm: from a foil of a hundredth to a block of a metre, past which it is a typing slip.
+  - `pub const FIRST: Length` - The thickness offered first: the plywood and the plastic a router cuts most.
+  - `pub fn new(sketch: Id<SketchRec>, thickness: Length) -> Option<SheetSource>` - The sheet of `sketch`, `thickness` thick; `None` for a thickness outside [`SheetSource::THICKNESS`].
+  - `pub fn sketch(self) -> Id<SketchRec>` - The sketch.
+  - `pub fn thickness(self) -> Length` - How thick it is.
+  - `pub fn print(self, plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF THE SHEET over the contours `runs` in the frame `plane` of its part: the recipe of its shape, told with no kernel - a contour, the plane or the thickness changed prints otherwise.
+- `struct Printed` - What the print of a sheet is taken over.
+- `impl ShapeSource`
+  - `pub fn of(self) -> SourceOf` - What makes it one with another.
+  - `pub fn sheet(self) -> Option<SheetSource>` - The sheet, for a part that is one.
+- `struct SourceStored` - The source as a file keeps it: the component with the body, or with the sketch and the thickness.
+- `struct SheetStored` - A sheet as a file keeps it.
+- `impl TryFrom<SourceStored> for PartSource`
+  - `type Error`
+  - `fn try_from(stored: SourceStored) -> Result<PartSource, StoredFault>`
+- `impl From<PartSource> for SourceStored`
+  - `fn from(source: PartSource) -> SourceStored`
 
 ## `qymcad_cam::stored`
 

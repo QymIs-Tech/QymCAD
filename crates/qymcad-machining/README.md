@@ -12,8 +12,10 @@ into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in c
 saves them. "Bring part in" brings in what is selected at once - bodies, or every body under a part or an assembly - or opens the
 window "Bring parts in" (`import_window.rs`): the project as a tree under a search, each body with its picture, its
 size and how it stands to the machining, ticked and brought in as one step, or one by a double click or let go over the
-view. What is ticked is of the document open: another one opened begins with none. What may come in, and which body of
-the CAD now stands for one brought in (`bodies_now`: one of several bodies of a part is followed
+view. A part with no body has its sketches that close a contour on rows there: each comes in as a sheet (`sheet.rs`) of
+the thickness typed, a real plate the program builds for the copy alone; on it the stock is offered as thick as the
+sheet, a contour through it and a pocket halfway (`cuts.rs`). What is ticked is of the document open: another one opened begins with none. What may come in, and what of
+the CAD now stands for a part brought in (`sources_now`: a sheet is its sketch's alone, one of several bodies of a part is followed
 itself, and one no longer standing is taken for the only body of its part not brought in, when there is one), is read in
 one place (`import_rows.rs`), for the window, the selection, a part brought in again and the watch of the plan alike.
 The commands of its bar stand in the groups of the work (`CamGroup`, `command.rs`): prepare, mill, holes, check, output,
@@ -51,9 +53,11 @@ row over an old copy writes the program by the copy as it is.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
 side, 3 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
-The tool "Setup" takes the copies selected before it at once, or waits for a click on one: their stock stands around
+The tool "Setup" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
+lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
 them as a veil - the box of the copies grown by a side and a top margin, each a field at its arrow on a face of the
-box - with the work zero at a corner or the middle of its top, chosen on its bar; Enter makes the setup as one step,
+box, the top one offered as none over sheets alone and else as the last setup of the document that holds a body has it -
+with the work zero at a corner or the middle of its top, chosen on its bar; Enter makes the setup as one step,
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by

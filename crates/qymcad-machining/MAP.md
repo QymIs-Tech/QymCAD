@@ -60,12 +60,12 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `fn words_of(sort: CutSort) -> CutWords` - The words of the tool of `sort`.
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
-- `const AT_CHAIN: HeightAt` - The bottom at the chain itself: the depth a cut is offered.
 - `struct PastPart` - A cut that goes into the part.
 - `impl PastPart`
   - `fn notice(&self) -> Notice` - WHAT IS SAID OF IT: how far it goes into the part and the depth that stops at it; where the part stands at the top of the stock, with nothing over it to take away, what to cut instead.
 - `impl CutTool`
   - `fn depth_again(&self, op: &CamOperation, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Length>, Refusal>` - THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom.
+  - `fn offered(&self, section: &CamSection, setup: SetupId, kind: &OperationKind) -> HeightAt` - The bottom offered to the cut `kind` in `setup` ([`bottom_offered`]).
   - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
   - `pub(crate) const SORTS: [CutSort; 2]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
@@ -112,15 +112,19 @@ A cut of the Machining's section - a 2D contour, a 2D pocket - as a request name
 - `pub(crate) struct OperationAsked` - An operation as a request asks it: the setup it is cut in, and what it does.
 - `impl OperationAsked`
   - `pub(crate) fn operation(&self) -> OperationDraft` - The operation asked, before it is made: unnamed, in its setup, its tool whole.
-- `struct CutTyped` - The values every cut takes as typed; `None` where the field is not typed.
+- `struct CutTyped` - The values every cut takes: as typed, `None` where the field is not typed, and its bottom.
 - `fn contour_typed(record: ContourRecord, tool: &CamTool, typed: CutTyped, side: ContourSide) -> ContourRecord` - A fresh contour `record` cut with `tool`, with the values `typed` and its side: the step down and the arc leads half the cutter.
 - `fn pocket_typed(record: PocketRecord, tool: &CamTool, typed: CutTyped) -> PocketRecord` - A fresh pocket `record` cut with `tool`, with the values `typed`: the step down half the cutter.
-- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the chain where none is.
+- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]).
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `fn length_typed(request: &SectionRequest, field: &str) -> Result<Option<Length>, Refusal>` - The length typed in the field `field` of a cut; `None` for one not typed.
 - `fn side_asked(request: &SectionRequest) -> ContourSide` - The side a contour runs on, by its switch.
 - `struct DepthIn` - A depth typed in a setup.
 - `fn bottom_at(taken: &[TakenOn], section: &CamSection, at: DepthIn) -> Result<HeightAt, Refusal>` - The bottom `at` under the top of the stock of its setup, kept against the curves: the first of a contour, all its curves at one level.
+- `pub(crate) struct CutIn` - A cut of a sort in a setup.
+- `pub(crate) fn bottom_offered<'c>(section: &CamSection, cut: CutIn, curves: impl Iterator<Item = &'c CurvesTaken>) -> HeightAt` - THE BOTTOM OFFERED TO A CUT along `curves`: the curves themselves, as they lie on the part at the depth they were drawn for; on a sheet, whose curves lie on a face of it, a contour goes through it to its far side and a pocket to the middle of it - by the deepest of several sheets.
+- `struct Sides` - How high the two sides of a sheet stand over curves in a setup, below zero under them.
+- `fn sheet_sides(section: &CamSection, setup: SetupId, curves: &CurvesTaken) -> Option<Sides>` - The sides of the sheet `curves` lie on, over them in `setup`; `None` for a part that is no sheet, and one not measured.
 - `fn part_at(taken: &TakenOn, sort: CutSort, band: Band) -> Option<Length>` - HOW HIGH THE PART STANDS OVER THE CURVES `taken` where a cut of `sort` and `band` goes into it ([`crate::swept::PartUnder::highest`]), the highest over its regions: a pocket inside them and off their holes, a contour beside their outlines and, on the other side, beside their holes.
 - `struct Band` - How a cut is run along its chains: the side of a contour, the side of the parts its setup cuts from, the diameter of the cutter, and how high the bottom stands over the chain.
 - `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
@@ -264,8 +268,8 @@ The tool "Find holes": every hole of a copy of a part that is drilled from the t
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<FoundAsked>>, Refusal>` - The drillings found, read off the section; `Ok(None)` while the tool waits for a copy.
 - `impl Tool for FindTool`
   - `fn spec(&self) -> &ToolSpec`
-  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copy of it.
-  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copy of it.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path of every drilling found; each group said with its diameter and count, the holes left out counted.
@@ -285,22 +289,30 @@ WHAT OF THE PROJECT MAY BE BROUGHT INTO THE MACHINING: every assembly, part and 
 
 - `const COMPONENT_ROW: &str` - The beginning of the code of the row of a component: the number of its id follows.
 - `const BODY_ROW: &str` - The beginning of the code of the row of a body of a part of several: its place among the bodies of its node and the number of that node follow.
-- `pub(crate) enum ImportState` - How a body stands to the machining.
-- `pub(crate) struct ImportBody` - A body of a row and how it stands.
+- `const SHEET_ROW: &str` - The beginning of the code of the row of a sketch that cuts a sheet: the number of its id follows.
+- `pub(crate) enum ImportState` - How a body or a sheet stands to the machining.
+- `pub(crate) struct ImportShape` - What a row brings in and how it stands.
 - `pub(crate) enum ImportSort` - What a row stands for.
 - `pub(crate) struct ImportRow` - A row of the project.
 - `impl ImportRow`
-  - `pub(crate) fn fresh(&self) -> Option<BodyRef>` - The body of the row that may be brought in.
-- `pub(crate) fn bodies_now(facts: &dyn DerivedFacts, shown: &[ShownBody], section: &CamSection) -> BTreeMap<PartCopyId, BodyRef>` - THE BODIES THAT STAND NOW for the parts of `section`, each in the part it was copied from: that very body, or what the steps after it made of it ([`DerivedFacts::standing_body`]) - one of several bodies is followed itself, never taken for its neighbour.
-- `struct Standing` - How the bodies of the project stand to the machining.
+  - `pub(crate) fn fresh(&self) -> Option<SourceOf>` - What the row brings in, when it may.
+  - `pub(crate) fn shape(&self) -> Option<ImportShape>` - The body or the sheet of the row.
+- `struct OfBody` - A part brought in as a copy of a body: what it was copied from.
+- `pub(crate) fn sources_now(doc: DocView<'_>, facts: &dyn DerivedFacts, section: &CamSection) -> BTreeMap<PartCopyId, ShapeSource>` - WHAT STANDS NOW for the parts of `section`: the body of each copied from one ([`bodies_now`]), the sheet of each cut by a sketch the document still holds - by that sketch alone, never by another or by a body.
+- `fn bodies_now(facts: &dyn DerivedFacts, shown: &[ShownBody], section: &CamSection) -> BTreeMap<PartCopyId, BodyRef>` - THE BODIES THAT STAND NOW for the parts of `section` copied from bodies, each in the part it was copied from: that very body, or what the steps after it made of it ([`DerivedFacts::standing_body`]): one of several bodies is followed itself, never taken for its neighbour.
+- `struct Standing` - How the bodies and the sketches of the project stand to the machining.
 - `impl<'a> Standing<'a>`
-  - `fn of(facts: &'a dyn DerivedFacts, shown: &[ShownBody], section: &CamSection) -> Standing<'a>` - The standing to the parts of `section` of the bodies `shown`.
-  - `fn body(&self, body: BodyRef) -> ImportBody` - How `body` stands.
-- `pub(crate) fn import_rows(view: &BenchView<'_>, section: &CamSection, root: Id<ComponentRec>) -> Vec<ImportRow>` - THE ROWS OF THE PROJECT under `root` and it, as the tree lists them: an assembly over what stands in it, a part over its bodies where it shows several.
+  - `fn of(view: &BenchView<'a>, section: &CamSection) -> Standing<'a>` - The standing to the parts of `section` of what the project of `view` holds.
+  - `fn body(&self, body: BodyRef) -> ImportShape` - How `body` stands.
+  - `fn sheet_held(&self, sketch: Id<SketchRec>) -> Option<ImportShape>` - How the sheet of `sketch` stands, if the machining holds it.
+- `fn sheets_of(view: &BenchView<'_>, standing: &Standing<'_>, of_part: &BTreeMap<Id<ComponentRec>, Vec<BodyRef>>) -> BTreeMap<Id<ComponentRec>, Vec<ImportShape>>` - The sheets of every part, in the order of the timeline: each one held, and, of a part with no body that may come in or has come in, each a sketch placed by the rebuild cuts.
+- `pub(crate) fn import_rows(view: &BenchView<'_>, section: &CamSection, root: Id<ComponentRec>) -> Vec<ImportRow>` - THE ROWS OF THE PROJECT under `root` and it, as the tree lists them: an assembly over what stands in it, a part over its bodies where it shows several, one with no body to machine over the sketches of it that cut a sheet.
 - `fn named(name: Arg) -> Phrase` - The words of a row named `name`.
 - `pub(crate) fn under(rows: &[ImportRow], at: usize) -> &[ImportRow]` - The rows under the one at `at` of `rows`: those after it and deeper, up to the next as high.
-- `pub(crate) fn fresh_of(rows: &[ImportRow], at: usize) -> impl Iterator<Item = BodyRef>` - The bodies the row at `at` brings in: its own, or every fresh one under it.
-- `pub(crate) fn fresh_selected(view: &BenchView<'_>, section: &CamSection, selected: &[Picked]) -> Vec<BodyRef>` - THE BODIES `selected` BRINGS IN, each once, in the order selected: a component selected brings every body under it that may come in, anything else the body it stands on; one brought in already, or with no exact shape, is left out.
+- `pub(crate) fn fresh_of(rows: &[ImportRow], at: usize) -> impl Iterator<Item = SourceOf>` - What the row at `at` brings in: its own body or sheet, or every fresh one under it.
+- `pub(crate) fn fresh_selected(view: &BenchView<'_>, section: &CamSection, selected: &[Picked]) -> Vec<SourceOf>` - WHAT `selected` BRINGS IN, each once, in the order selected: a component selected brings everything under it that may come in, a sketch its sheet, anything else the body it stands on; one brought in already, or with no exact shape, is left out.
+- `pub(crate) fn source_picked(value: &SlotValue) -> Option<SourceOf>` - THE SOURCE `value` NAMES: the sketch picked whole, or the body it stands on.
+- `pub(crate) fn source_put(of: SourceOf) -> SlotValue` - The source `of` as the value of a slot: what [`source_picked`] reads back.
 
 ## `qymcad_machining::import_window`
 
@@ -309,34 +321,44 @@ THE WINDOW "BRING PARTS IN" and its command: the project as a tree under a searc
 - `pub(crate) const BRING_IN: &str` - The code of the command that brings parts in.
 - `pub(crate) const HEAD: CommandHead` - The head of "Bring part in".
 - `const PANEL: &str` - The code of the window among the panels of the Machining.
-- `const BODIES: &str` - The slot of the bodies brought in, in the request on the section.
+- `const BODIES: &str` - The slot of what is brought in, in the request on the section.
 - `const SHARES: [NonZeroU8; 2]` - The shares of the width: the tree, the part shown.
 - `struct Codes` - The rows of the window, as their events name them.
 - `pub(crate) struct ImportWindow` - The window the parts are chosen in.
 - `struct Desk` - What the person has on the desk of the window, of one document.
+- `impl Desk`
+  - `fn thickness(&self) -> Length` - The thickness of the sheets to bring in.
 - `struct Project` - The project as the window reads it for a frame.
 - `impl ImportWindow`
   - `pub(crate) fn new(bench: &WorkbenchId) -> Result<ImportWindow, KitFault>` - The window of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command on the bar of the Machining.
   - `fn desk(&self, view: &BenchView<'_>) -> MutexGuard<'_, Desk>` - The desk of the document of `view`; one a panic left is read as it stands.
-  - `pub(crate) fn asked(&self, view: &BenchView<'_>, section: &CamSection) -> Option<BenchAsk>` - WHAT THE COMMAND ASKS: what is selected brought in at once, or the window opened with nothing of it to bring in.
-  - `fn brought(&self, bodies: Vec<BodyRef>) -> Option<BenchAsk>` - The bodies `bodies` brought in, as one step.
+  - `pub(crate) fn asked(&self, view: &BenchView<'_>, section: &CamSection) -> Option<BenchAsk>` - WHAT THE COMMAND ASKS: the bodies selected brought in at once; the window opened with nothing selected to bring in, or with what is selected ticked when a sheet is among it - its thickness is to be given first.
+  - `fn brought(&self, bringing: Bringing) -> Option<BenchAsk>` - The shapes `bringing` brought in, as one step.
+  - `fn thick(&self, mut request: SectionRequest, thickness: Option<Length>) -> SectionRequest` - `request` with the thickness of its sheets typed as `thickness`.
   - `pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow>` - THE ROWS OF THE WINDOW: the tree of the project, and what is shown of it beside.
   - `fn beside(&self, desk: &Desk, project: &Project<'_>) -> Vec<UiRow>` - What stands beside the tree: the row shown - its picture, its name, its size, how it stands - and the button that brings in.
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, section: &CamSection) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
-  - `fn row_taken(&self, project: &Project<'_>, at: Option<usize>) -> Option<BenchAsk>` - What the row at `at` brings in, brought in; or the words why it brings in nothing: how its body stands, or that nothing is chosen.
-  - `fn again(&self, section: &CamSection, row: Option<&ImportRow>) -> Option<BenchAsk>` - The part the body of `row` was brought in as, brought in again.
-- `struct Pressed` - What an event of the window is answered from.
-- `fn ticked(desk: &mut Desk, bodies: &[BodyRef])` - The bodies `bodies` ticked, or with every one of them ticked already, none.
+  - `fn row_taken(&self, on: Pressed<'_>, at: Option<usize>) -> Option<BenchAsk>` - What the row at `at` brings in, brought in; or the words why it brings in nothing: how its body stands, or that nothing is chosen.
+  - `fn again(&self, section: &CamSection, row: Option<&ImportRow>) -> Option<BenchAsk>` - The part the body or the sheet of `row` was brought in as, brought in again.
+  - `fn thickened(&self, section: &CamSection, row: Option<&ImportRow>, thickness: Length) -> Option<BenchAsk>` - The sheet of `row` brought in again, `thickness` thick.
+- `struct Bringing` - What is brought in and how thick the sheets among it are.
+- `struct Pressed` - What a press of a row is answered from.
+- `fn ticked(desk: &mut Desk, sources: &[SourceOf])` - The sources `sources` ticked, or with every one of them ticked already, none.
+- `fn is_sheet(of: SourceOf) -> bool` - Whether `of` is a sheet cut by a sketch.
+- `fn body_of(of: SourceOf) -> Option<BodyRef>` - The body `of` is, if it is one.
+- `fn thickness_row(id: &RowCode, thickness: Length) -> UiRow` - The row `id` a thickness of a sheet is typed in.
 - `impl<'a> Project<'a>`
-  - `fn of(view: &'a BenchView<'a>, section: &CamSection) -> Project<'a>` - The project of `view` as it stands to the parts of `section`.
+  - `fn of(view: &'a BenchView<'a>, section: &'a CamSection) -> Project<'a>` - The project of `view` as it stands to the parts of `section`.
   - `fn place(&self, id: &RowCode) -> Option<usize>` - The place of the row `id`.
   - `fn row(&self, id: &RowCode) -> Option<&ImportRow>` - The row `id`.
-  - `fn fresh(&self, at: Option<usize>) -> impl Iterator<Item = BodyRef>` - The bodies the row at `at` brings in; none for no row.
+  - `fn fresh(&self, at: Option<usize>) -> impl Iterator<Item = SourceOf>` - What the row at `at` brings in; nothing for no row.
   - `fn item(&self, desk: &Desk, at: usize) -> Option<ListItem>` - The item of the row at `at`.
-  - `fn changed(&self, one: ImportBody) -> Option<PartCopyId>` - The part of the section the body of `one` was brought in as, when the rebuild saw that it changed since.
+  - `fn held_sheet(&self, one: ImportShape) -> Option<SheetSource>` - The sheet `one` was brought in as.
+  - `fn changed(&self, one: ImportShape) -> Option<PartCopyId>` - The part of the section `one` was brought in as, when the rebuild saw that it changed since.
   - `fn stands(&self, row: &ImportRow) -> Option<Notice>` - How the row stands to the machining, in words; `None` for one that may be brought in.
-  - `fn size(&self, body: BodyRef) -> Option<Phrase>` - The sides of the box of `body` as it stands in the CAD.
+  - `fn span(&self, one: ImportShape, desk: &Desk) -> Option<Span3>` - The box of `one`: of a body as it stands in the CAD, of a sheet along its sketch - as thick as it was brought in, or as `desk` brings it.
+  - `fn size(&self, one: ImportShape, desk: &Desk) -> Option<Phrase>` - The sides of the box of `one`.
 
 ## `qymcad_machining::kept`
 
@@ -485,7 +507,10 @@ What the Machining lays in the view: the copy of every part brought in, where it
 - `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
 - `pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`; nothing while the section holds no part or its bytes do not read.
 - `fn records(section: &CamSection) -> Vec<LaidRef>` - The setups and the rows of the plan of `section` as the items their rows select.
-- `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, own: &OwnSection)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE: what a tool that works on copies takes of the selection.
+- `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
+- `pub(crate) struct CopiesRead` - What copies are read of.
+- `pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue>` - WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in it the copy of its part ([`part_meant`]).
+- `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
 - `pub(crate) fn table_under(side: SetupSide, machine: Option<&Machine>) -> Option<LaidPlate>` - THE TABLE UNDER WHAT IS LAID for a setup that cuts from `side`: that of `machine` when its profile says its size, else a plate around the bodies.
 - `fn table_of(machine: Option<&Machine>) -> LaidPlate` - The table of `machine`, or the plate around the bodies in its place.
 
@@ -542,7 +567,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, standing on their copies while the CAD stands aside, so their curves are seen and picked by any operation; each hidden by its tick, as one an operation of the CAD is made of is.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is worked in.
   - `fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>>` - The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
-  - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::BodyShapes) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
+  - `fn after_rebuild(&self, view: &BenchView<'_>, shapes: &dyn qymcad_tool::ShapeDoor) -> Vec<qymcad_tool::Watched>` - A part brought in whose source changed in the CAD, or is gone from it; an engraving whose sketch changed.
   - `fn section(&self) -> SectionUse` - The parts brought in, kept in the Machining's own section of the document.
   - `fn section_records(&self, section: &qymcad_doc::Section) -> u32` - The parts brought in, the setups, the operations and the manual steps the section holds; none for bytes that do not read.
 
@@ -877,10 +902,14 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `pub(crate) fn part_row(id: PartCopyId) -> Option<RowCode>` - The code of the row of the part `id`.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
-- `pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn BodyShapes) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
-- `fn watched_part(view: &BenchView<'_>, shapes: &dyn BodyShapes, entry: PartEntry<'_>, now: Option<BodyRef>) -> Option<Watched>` - What stands of one part, whose body stands as `now` in the CAD: its words when its source changed in the CAD or is gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in again.
+- `pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn ShapeDoor) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
+- `fn watched_part(view: &BenchView<'_>, shapes: &dyn ShapeDoor, entry: PartEntry<'_>, now: Option<ShapeSource>) -> Option<Watched>` - What stands of one part, whose source stands as `now` in the CAD: its words when its source changed in the CAD or is gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in again.
+- `struct Recipe` - What stands for a part and the recipe that left it.
+- `fn recipe_of(view: &BenchView<'_>, source: ShapeSource) -> Option<Bits128>` - The recipe of `source` as the CAD stands: of a body the one that left it, of a sheet its print; `None` for a body not built and a sketch that cuts no sheet any more.
 - `fn said(view: &BenchView<'_>, part: &ImportedPart, about: RowCode, key: Key, kept: Option<Bits128>) -> Watched` - The words `key` of `part` standing, with the recipe it was compared at.
-- `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: its part's as the CAD names it now, the name kept when it came in once the part is gone.
+- `fn named_after(part: &ImportedPart) -> AnyId` - The record of the CAD a part is named after: its component, or the sketch that cuts its sheet.
+- `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: the one of its part or its sketch as the CAD names it now, the name kept when it came in once that is gone.
+- `fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase` - The words of the row of a part: its name, and of a sheet how thick it is.
 - `fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `struct PlanRows` - What the rows of the setups and of their operations are read off.
 - `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: one tree of the parts brought in and the setups, each over its operations and manual steps, or a word of what to do while there is no part.
@@ -894,7 +923,7 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `fn time_cell(time: Option<SetupTime>) -> ItemCell` - The cell of the time `time`.
 - `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
 - `pub(crate) fn setup_activated(section: &CamSection, bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - WHAT THE BUTTON OF THE ROW OF A SETUP ASKS: it made the active one, as one step; `None` for the active one and for any other row.
-- `pub(crate) fn part_request(section: &CamSection, bench: &WorkbenchId, step: CamStep, part: PartCopyId) -> Option<BenchAsk>` - THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the body it was copied from - one part to a body; `None` for a part the section does not hold.
+- `pub(crate) fn part_request(section: &CamSection, bench: &WorkbenchId, step: CamStep, part: PartCopyId) -> Option<BenchAsk>` - THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the source it was copied from - one part to each; `None` for a part the section does not hold.
 
 ## `qymcad_machining::row_state`
 
@@ -927,7 +956,7 @@ WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether
 
 ## `qymcad_machining::section`
 
-The Machining's section of the document: the parts brought in as copies of bodies of the CAD. The one job owned
+The Machining's section of the document: the parts brought in as copies of shapes of the CAD. The one job owned
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
@@ -943,22 +972,29 @@ The Machining's section of the document: the parts brought in as copies of bodie
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn told(said: &dyn Said) -> Refusal` - A refusal of the request as a whole.
 - `pub(crate) fn typed(request: &SectionRequest, field: &str, said: &dyn Said) -> Result<Option<f64>, Refusal>` - THE NUMBER TYPED INTO THE FIELD `field`, if the request sets it: a number, or a formula of no name; a formula over names is refused with `said` - the tool works it out before it asks, as the section reads no names.
-- `fn brought(request: &SectionRequest) -> Vec<BodyRef>` - The bodies the picks of `request` name, each once, in the order picked.
-- `fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal>` - The body `body` of the CAD to bring in: its part, the name of the part now, the recipe that left it, and its copy when the program took it.
-- `fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal>` - The part of the section the first body picked was copied from, and the body that stands for its part in the CAD now: a row of the plan names its part by that body, one part to a body.
-- `struct PickedPart` - A part of the section picked, and the body that stands for its part in the CAD now (none when it is gone).
+- `fn picked_sources(request: &SectionRequest) -> Vec<SourceOf>` - The sources the picks of `request` name, each once, in the order picked.
+- `fn brought(request: &SectionRequest) -> Result<Vec<ShapeSource>, Refusal>` - THE SHAPES `request` BRINGS IN: the bodies picked, and the sketches picked as sheets of the thickness typed, or of the first one offered.
+- `fn sheet_thickness(request: &SectionRequest) -> Result<Option<Length>, Refusal>` - The thickness of the sheets `request` types, if it does.
+- `fn sheet_of(sketch: Id<SketchRec>, thickness: Length) -> Result<SheetSource, Refusal>` - The sheet of `sketch`, `thickness` thick, refused in words past the range of one.
+- `pub(crate) fn shape_of(source: ShapeSource) -> ShapeOf` - The shape as the program copies it.
+- `fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], source: ShapeSource) -> Result<Bring, Refusal>` - The shape `source` of the CAD to bring in: its part and the name of it now, the recipe or the print that stands for it, where it lies, and its copy when the program took it.
+- `fn bring_sheet(ctx: &SectionCtx<'_>, sheet: SheetSource) -> Result<Bring, Refusal>` - The sheet `sheet` to bring in, its copy not taken: named after its sketch.
+- `fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal>` - The body `body` of the CAD to bring in, its copy not taken: its part, the name of the part now, the recipe that left it.
+- `fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal>` - The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as thick as the request types, or as it is: a row of the plan names its part by its source, one part to each.
+- `struct PickedPart` - A part of the section picked, and what stands for it in the CAD now (none when it is gone).
 - `impl CamSectionOp`
   - `fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<SetupAsk, Refusal>` - The setup `request` asks, changing `was`, with the copy of the machine chosen taken off the shelf.
   - `fn setup_changed(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<SetupChangeAsk, Refusal>` - The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset, its machine.
   - `fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal>` - The operation of the CAM `request` asks of the section `held`.
 - `fn operation_changed(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationChangeAsk, Refusal>` - The operation of `sort` `request` names made as it asks; the name it was given stays.
 - `fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualChangeAsk, Refusal>` - The manual step `request` names made as it asks.
+- `pub(crate) const THICKNESS: &str` - The field of the thickness of the sheets a request brings in.
 - `pub(crate) const NAME: &str` - The field of the name of a request that gives a record another.
 - `fn renamed(request: &SectionRequest) -> Result<RenameAsk, Refusal>` - The setup or the operation `request` names, named by its text.
 - `fn row_carried(request: &SectionRequest) -> Result<OperationMoveAsk, Refusal>` - The row of the plan `request` names carried before or after the one it was let go on.
 - `impl SectionOp for CamSectionOp`
   - `fn head(&self) -> SectionOpHead`
-  - `fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<BodyRef>` - The bodies brought in, or the body that stands for the part brought in again now.
+  - `fn copies_of(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Vec<ShapeOf>` - The shapes brought in, or the one that stands for the part brought in again now; a request the check refuses asks none.
   - `fn check(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Option<Refusal>`
   - `fn apply(&self, request: &SectionRequest, section: &Section, ctx: &SectionCtx<'_>) -> Result<SectionChange, Refusal>`
 
@@ -979,6 +1015,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<SetupTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the zero chosen.
+  - `fn top_offered(&self, state: &ToolState, read: &ToolRead<'_>) -> Length` - THE MARGIN OVER THE TOP OFFERED: none over sheets alone, whose stock is the sheet bought, as thick as the part; over anything else the one of the last setup of the section that holds a body, or the first margin.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SetupLaid>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
 - `fn machine_group(machine: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE MACHINE on the bar, first: the spec holds no machine, the take lists every machine of the shelf after it ([`SetupTool::shelf_choices`]).
 - `const NO_MACHINE_CHOICE: FirstChoice` - No machine, first in the group "Machine".
@@ -1001,7 +1038,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it; the controller of the active setup chosen.
-  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot; anything else laid there (the table) is refused at the click.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the table) is refused at the click.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the stock a veil over the copies with its edges, the three axes of the zero; and the two arrows whose fields are the margins, on the right face and on the top of the stock.
@@ -1040,6 +1077,24 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qymcad_home::ResourceId>` - THE MACHINE `request` ASKS the setup be written for, changing `was`: the one chosen, by its id; `None` for no machine; the machine of `was` when no choice is made.
 - `pub(crate) fn picked_copy(value: &SlotValue, own: &OwnSection) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `own`.
 - `fn picked_parts(request: &SectionRequest, own: &OwnSection) -> Result<Vec<PartCopyId>, Refusal>` - The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
+
+## `qymcad_machining::sheet`
+
+THE SHEET A SKETCH CUTS, as the CAD gives it now: a plate by the closed contours of a sketch of a part, for a part
+
+- `pub(crate) struct SheetSeen` - A sheet as the sketch gives it now.
+- `pub(crate) enum SheetSaid` - Why a sketch cuts no sheet.
+- `impl Said for SheetSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn cuts_sheet(sketch: &SketchRec) -> bool` - WHETHER `sketch` CUTS A SHEET: a contour of it closes.
+- `pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen, Refusal>` - THE SHEET `sheet` AS ITS SKETCH GIVES IT NOW: the runs of its contours ([`plate_contours`]) in the frame of its component for the print, as the curves of an operation are; its box in the world by how far those curves reach.
+- `fn boxed(reach: impl Fn(Unit3) -> Result<Reach, Refusal>) -> Result<Span3, Refusal>` - The box that reaches along each axis as far as `reach` says.
+- `struct Along` - How far something reaches along the three axes.
+- `struct Reach` - How far something reaches along an axis.
+- `struct Reached` - A plate on a plane: its curves there and how thick it is against the normal.
+- `impl Reached<'_>`
+  - `fn along(&self, axis: Unit3) -> Option<Reach>` - HOW FAR THE PLATE REACHES ALONG `axis`, exact for a plane turned any way: the axis seen in the plane is one direction there, along which the curves reach as far as the box of them turned to it; the far side is the same curves carried against the normal.
 
 ## `qymcad_machining::sim_view`
 
@@ -1155,8 +1210,11 @@ THE SKETCHES OF THE PARTS BROUGHT IN, as the Machining shows them: each standing
 - `pub(crate) struct DrawnIn` - A sketch of the document and the component it is drawn in.
 - `impl DrawnIn`
   - `fn item(self) -> ItemRef` - The sketch as an item of the view.
+- `pub(crate) fn drawn(doc: DocView<'_>) -> impl Iterator<Item = DrawnIn>` - Every sketch of the document with the component it is drawn in, in the order of the timeline.
 - `pub(crate) fn sketches(view: &BenchView<'_>, section: &CamSection) -> Vec<DrawnIn>` - THE SKETCHES OF THE PARTS BROUGHT IN, in the order of the timeline: those of the components the parts of `section` came from, read in one walk of the timeline.
 - `pub(crate) fn stands_on(section: &CamSection, drawn: DrawnIn) -> Option<PartCopyId>` - THE PART A SKETCH STANDS ON, in the view and in the plan: of two brought in from its component, the one the active setup holds, as its curves are taken ([`part_drawn_in`]).
+- `pub(crate) const KINDS: [RowKind; 4]` - THE KINDS OF A SKETCH AND OF WHAT IS DRAWN IN IT that a tool working on parts takes of the selection, each for its part ([`part_meant`]): a sketch lies on the sheet it cuts, so a click on that sheet selects a contour of it.
+- `pub(crate) fn part_meant(section: &CamSection, doc: DocView<'_>, pick: AnyId) -> Option<PartCopyId>` - THE PART MEANT BY `pick`, a sketch or something drawn in it: the sheet cut by the sketch, else the part it stands on ([`stands_on`]).
 - `pub(crate) fn looks(view: &BenchView<'_>, section: &CamSection) -> Vec<ItemLook>` - THE LOOKS THAT STAND THE SKETCHES ON THE COPIES ([`LookAsk::Beside`]); none while the tool in hand lays its own bodies in their place.
 - `pub(crate) fn carried(view: &BenchView<'_>, section: &CamSection) -> Vec<Carried>` - WHERE THE SKETCHES ARE CARRIED: from where each stands in the CAD now onto the copy of its part, which stays where the part stood as it came in.
 - `pub(crate) fn row(view: &BenchView<'_>, drawn: DrawnIn) -> Option<ListItem>` - THE ROW OF A SKETCH under its part: lit while the sketch is selected, ticked as in the tree of the CAD.
@@ -1228,9 +1286,12 @@ THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or 
 - `fn by_sketch(doc: DocView<'_>, picks: impl Iterator<Item = AnyId>) -> Vec<Vec<AnyId>>` - The records `picks` by the sketch they are of, in the order the sketches were first picked; one of no sketch stands in a group of its own, refused where it is read.
 - `fn on_copy(copy: PickedCopy<'_>, ask: CurvesAsk) -> Result<TakenOn, Refusal>` - The curves the faces and the edges picked on one copy make ([`copy_loops`]), as the record keeps them.
 - `pub(crate) struct PartWanted` - Which of the parts brought in from one component a sketch is laid on.
-- `pub(crate) fn part_drawn_in<'s>(section: &'s CamSection, component: Id<ComponentRec>, wanted: PartWanted<'_>) -> Option<PartEntry<'s>>` - THE PART A SKETCH DRAWN IN `component` IS LAID ON, of those brought in from that component: one the operation lies on already, else the one the setup holds, else the one in the most setups - the one rule of a sketch of a part, for the curves taken and for where the sketch is seen.
+- `pub(crate) fn part_drawn_in<'s>(section: &'s CamSection, drawn: DrawnIn, wanted: PartWanted<'_>) -> Option<PartEntry<'s>>` - THE PART A SKETCH IS LAID ON, of those brought in from the component it is drawn in: one the operation lies on already; else, of those the setup holds, the sheet cut by the sketch or a body; else that sheet wherever it stands, never the sheet of another sketch; else one the setup holds; else the one in the most setups - the one rule of a sketch of a part, for the curves taken and for where the sketch is seen.
+- `pub(crate) fn cut_by(entry: &PartEntry<'_>, drawn: DrawnIn) -> bool` - Whether the part is the sheet cut by the sketch.
 - `struct SketchOn` - What picks of a sketch are laid on a part by.
-- `fn of_sketch(picks: &[AnyId], on: SketchOn<'_>, ask: CurvesAsk) -> Result<CurvesTaken, Refusal>` - THE CURVES `picks` OF ONE SKETCH MAKE: the runs of the sketch ([`sketch_runs`]) on the part brought in from the component the sketch is drawn in ([`part_drawn_in`]), the plane carried from the world into that part's frame by where its component stands in the CAD now, with their print.
+- `fn of_sketch(picks: &[AnyId], on: SketchOn<'_>, ask: CurvesAsk) -> Result<CurvesTaken, Refusal>` - THE CURVES `picks` OF ONE SKETCH MAKE ([`run_in_part`]) on the part brought in from the component the sketch is drawn in ([`part_drawn_in`]), with their print.
+- `pub(crate) struct InPart` - Runs of a sketch and where they lie.
+- `pub(crate) fn run_in_part(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<InPart, Refusal>` - THE RUNS OF A SKETCH IN THE FRAME OF ITS PART: those the picks of `ask` make ([`sketch_runs`]), the plane carried from the world by where the component of the sketch stands in the CAD now - so a part moved in an assembly prints its curves as before.
 - `pub(crate) fn picks_of(own: &OwnSection, curves: &CurvesTaken) -> Vec<SlotValue>` - THE PICKS `curves` WERE MADE OF: the face or the edges of the copy, or what was picked of the sketch - picked again, they make the same curves as the part or the sketch stands now.
 - `enum Freshness` - How the sketch curves were taken from stands against them.
 - `pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched>` - WHAT STANDS OF THE OPERATIONS ON SKETCHES after a rebuild: an operation whose curves, read again from what was picked as the sketch stands now, print otherwise than when they were taken - the sketch changed in the CAD - or no longer read - the sketch or a curve of it gone - with the words that say so on its row.

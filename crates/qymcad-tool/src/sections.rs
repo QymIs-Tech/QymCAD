@@ -3,15 +3,15 @@
 //! reaches the document only through the session's one door ([`qymcad_ops::DocOp::SetSection`] inside
 //! [`OpRequest`]), so it is one undo step and the section is kept byte for byte by the document.
 
-use qymcad_doc::{BodyRef, DocView, Refusal, Section};
-use qymcad_ops::{BodyCopy, DerivedFacts, DocOp, OpRequest, SectionWrite};
+use qymcad_doc::{DocView, Refusal, Section};
+use qymcad_ops::{DerivedFacts, DocOp, OpRequest, SectionWrite, ShapeCopy, ShapeOf};
 use qymcad_phrase::Phrase;
 
 use crate::said::{self, HostSaid};
 use crate::{Registry, SectionCtx, SectionDoor, SectionRequest};
 
 /// The section door of the program over its registry, the document as it stands and what its rebuild found: what the
-/// host asks of a draft on a section, the add-on operation's own check, with no copy of a body.
+/// host asks of a draft on a section, the add-on operation's own check, with no copy of a shape.
 #[derive(Clone, Copy)]
 pub struct Sections<'a> {
     /// The registry: the sections and the operations of every add-on that is on.
@@ -84,19 +84,19 @@ pub fn section_request(
     Ok(OpRequest::Doc(DocOp::SetSection(SectionWrite { code: code.code().clone(), change, step })))
 }
 
-/// The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies
+/// The door the program gives to copy exact shapes as the kernel saves them, for an operation that needs the copies
 /// ([`crate::SectionOp::copies_of`]).
-pub trait BodyShapes {
-    /// The copies of `bodies`, in their order.
+pub trait ShapeDoor {
+    /// The copies of the shapes `asked`, in their order.
     ///
     /// # Errors
     ///
     /// Why they were not taken.
-    fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal>;
+    fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal>;
 }
 
 /// THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of
-/// the bodies its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
+/// the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
 ///
 /// # Errors
 ///
@@ -104,7 +104,7 @@ pub trait BodyShapes {
 pub fn section_applied(
     sections: &Sections<'_>,
     request: &SectionRequest,
-    shapes: &dyn BodyShapes,
+    shapes: &dyn ShapeDoor,
 ) -> Result<OpRequest, Refusal> {
     let bare = SectionCtx {
         doc: sections.doc,
@@ -113,12 +113,12 @@ pub fn section_applied(
         copies: &[],
         shelves: sections.shelves,
     };
-    let bodies = sections
+    let asked = sections
         .registry
         .section_op(&request.bench, &request.op)
         .map(|op| op.copies_of(request, &bare))
         .unwrap_or_default();
-    let copies = if bodies.is_empty() { Vec::new() } else { shapes.copy_bodies(&bodies)? };
+    let copies = if asked.is_empty() { Vec::new() } else { shapes.copy_shapes(&asked)? };
     let ctx = SectionCtx { copies: &copies, ..bare };
     section_request(sections.registry, request, &ctx)
 }

@@ -1,13 +1,13 @@
-//! The CAM section as the program holds it: the parts brought in, each a copy of a body of the CAD with where it came
+//! The CAM section as the program holds it: the parts brought in, each a copy of a shape of the CAD with where it came
 //! from and its fingerprint at the moment it came, the setups that machine them and the operations of the setups, in
 //! the order they are cut. The one job owned here: the shape of the section's data and its invariants - one copy per
-//! source body, ids never reused, one side file per copy named by [`copy_name`], every setup of parts it holds, every
+//! source, ids never reused, one side file per copy named by [`copy_name`], every setup of parts it holds, every
 //! operation of a setup it holds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{BodyRef, ComponentRec, Id, Name, SideName};
-use qymcad_math::{Placement, Span3};
+use qymcad_doc::{Name, SideName};
+use qymcad_math::{Length, Placement, Span3, tol};
 use qymcad_toolpath::ToolNumber;
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +15,9 @@ use crate::id::IdCounter;
 use crate::id::ToolKind;
 use crate::manual::HeldRow;
 use crate::{
-    CamOperation, CamTool, CamToolId, Fingerprint, OperationEntry, OperationId, OperationRecord, PartCopyId,
-    PartRecord, PlanRow, RowEntry, RowUse, Setup, SetupEntry, SetupId, SetupRecord, StepsAround, TableTool,
+    CamOperation, CamTool, CamToolId, CurvesTaken, Fingerprint, HeightFrom, OperationEntry, OperationId, OperationKind,
+    OperationRecord, PartCopyId, PartRecord, PartSource, PlanRow, RowEntry, RowUse, Setup, SetupEntry, SetupId,
+    SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -26,15 +27,6 @@ enum Passed {
     Before,
     /// After it.
     After,
-}
-
-/// Where a part came from: the component of the CAD and the body of it that was copied.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PartSource {
-    /// The part of the CAD.
-    pub component: Id<ComponentRec>,
-    /// The body of it copied.
-    pub body: BodyRef,
 }
 
 /// A part brought into the CAM.
@@ -106,7 +98,7 @@ pub enum SetupFor {
     Several,
 }
 
-/// The CAM section. The fields are private: one copy per source body, ids never reused, setups of parts it holds and
+/// The CAM section. The fields are private: one copy per source, ids never reused, setups of parts it holds and
 /// operations of setups it holds are held by [`crate::apply`], the one door that changes a section.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CamSection {
@@ -172,10 +164,10 @@ impl CamSection {
         self.parts.get(&id)
     }
 
-    /// The part copied from the body `body`, if one is.
+    /// The part copied from the source `of`, if one is.
     #[must_use]
-    pub fn part_of(&self, body: BodyRef) -> Option<PartCopyId> {
-        self.parts().find(|entry| entry.part.source.body == body).map(|entry| entry.id)
+    pub fn part_of(&self, of: SourceOf) -> Option<PartCopyId> {
+        self.parts().find(|entry| entry.part.source.shape.of() == of).map(|entry| entry.id)
     }
 
     /// The id the next part brought in takes: past every id the section ever gave.
@@ -318,18 +310,18 @@ impl CamSection {
         op.taken().into_iter().any(old)
     }
 
-    /// Whether the section holds its invariants: every id given by its counter and given once, one part per body of
-    /// the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
+    /// Whether the section holds its invariants: every id given by its counter and given once, one part per source
+    /// in the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
     /// with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of
     /// one before (an operation stale since its part came in again). What a file read must hold before it is trusted.
     #[must_use]
     pub fn whole(&self) -> bool {
-        let mut bodies = std::collections::BTreeSet::new();
+        let mut sources = BTreeSet::new();
         let parts = self.parts().all(|entry| {
             self.next.gave(entry.id)
                 && entry.part.imports >= 1
                 && entry.part.extent.whole()
-                && bodies.insert(entry.part.source.body)
+                && sources.insert(entry.part.source.shape.of())
         });
         let setups = self.setups().all(|entry| {
             self.next_setup.gave(entry.id)
@@ -342,7 +334,7 @@ impl CamSection {
     /// Whether every row of the plan is whole: its id given by its counter and given once, an operation as adding it
     /// checks, a manual step of a setup held.
     fn rows_whole(&self) -> bool {
-        let mut ids = std::collections::BTreeSet::new();
+        let mut ids = BTreeSet::new();
         self.rows().all(|entry| {
             let refused = self.row_refused(entry.row, entry.row.setup());
             self.next_operation.gave(entry.id) && ids.insert(entry.id) && refused.is_none()
@@ -520,9 +512,43 @@ impl CamSection {
         }
     }
 
+    /// THE CUTS THROUGH A SHEET KEPT THROUGH IT once it is as thick as `sheet.now`: a contour or a pocket cut from the
+    /// top along curves of a sketch on `part`, whose bottom stood at the far side of the sheet of `sheet.was`, goes
+    /// down to the far side of this one; a cut that stopped anywhere else stays where it was. From the bottom the far
+    /// side is the sketch itself and moves nowhere.
+    pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses) {
+        let from_top: BTreeSet<SetupId> =
+            self.setups.iter().filter(|(_, setup)| setup.side == SetupSide::Top).map(|(id, _)| *id).collect();
+        for held in &mut self.operations {
+            let PlanRow::Operation(op) = &mut held.row else { continue };
+            let on_sheet = |curves: &CurvesTaken| curves.part == part && curves.sketch().is_some();
+            if !from_top.contains(&op.setup) || !op.kind.curves().iter().any(on_sheet) {
+                continue;
+            }
+            let bottom = match &mut op.kind {
+                OperationKind::Contour(contour) => &mut contour.heights.bottom,
+                OperationKind::Pocket(pocket) => &mut pocket.heights.bottom,
+                OperationKind::Engrave(_) | OperationKind::Drill(_) => continue,
+            };
+            let through = (bottom.offset.mm + sheet.was.mm).abs() <= tol::SAME_POINT.mm;
+            if bottom.from == HeightFrom::Chain && through {
+                bottom.offset = Length::mm(-sheet.now.mm);
+            }
+        }
+    }
+
     /// Takes the row of `id` out of the plan.
     pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow> {
         let at = self.operations.iter().position(|held| held.id == id)?;
         Some(self.operations.remove(at).row)
     }
+}
+
+/// How thick a sheet was and is.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Thicknesses {
+    /// As it was brought in before.
+    pub(crate) was: Length,
+    /// As it is brought in now.
+    pub(crate) now: Length,
 }

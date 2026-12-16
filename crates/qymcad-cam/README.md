@@ -4,10 +4,10 @@ Layer: 4 modules
 
 ## Owns
 The data of the Machining: what the CAM keeps of a document and the pure check and write of every change of it. A
-`CamSection` holds the parts brought in, each a copy of a body of the CAD (`ImportedPart`): where it came from
-(`PartSource`: the component and the body), the name of its part when it came, its `Fingerprint` (the recipe key of the
+`CamSection` holds the parts brought in, each a copy of a shape of the CAD (`ImportedPart`): where it came from
+(`PartSource`: the component and the body, or the sheet a sketch cuts with its thickness, `SheetSource`), the name of its part when it came, its `Fingerprint` (the recipe key of the
 node that left the body and the digest of its exact shape), how many times it was brought in and where its part stood in
-the world of the CAD when it last came (its copy is laid there). Its invariants - one part per body of the CAD, ids
+the world of the CAD when it last came (its copy is laid there). Its invariants - one part per source in the CAD (`SourceOf`: a body, a sketch), ids
 never given twice, one side file per copy named by `copy_name` - are held by `apply`, the one door that changes a
 section. An operation (`CamOp`: bring bodies in as one step, bring one in again, take one out) is checked and applied
 purely and gives the change of the add-on's section of the document (its main bytes and the side files it puts and
@@ -60,7 +60,8 @@ operations, each a program of its own, is neither timed nor checked.
 
 ## Doors
 - `CamId`, `CamId::raw`, `CamId::of_raw`, `PartRecord`, `SetupRecord`, `OperationRecord` - the id of a part, a setup or an operation, given once by the section
-- `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartSource`, `copy_name` - the section's data and the name of the side file of a copy
+- `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartSource`, `ShapeSource`, `SourceOf`, `copy_name` - the section's data and the name of the side file of a copy
+- `SheetSource`, `SheetSource::new`, `SheetSource::print`, `SheetSource::THICKNESS`, `SheetSource::FIRST` - a sheet cut by a sketch: its thickness in range, its print told with no kernel
 - `PartExtent` - how far a part's copy reaches where it is laid
 - `Setup`, `Setup::of`, `Setup::first_controller`, `SetupKit`, `SetupSide`, `SetupSide::turn`, `SetupLaid::in_setup`, `SetupLaid::stock_top`, `SetupKit::controller`, `SetupKit::machine`, `KitCopy`, `SetupAsk`, `SetupAsk::plain`, `KitBytes`, `ResourceText`, `KitPart`, `kit_name`, `SetupCopyAsk` (`RecordOp::DuplicateSetup`: a setup copied with its rows, its machine kept in side files of its own), `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
 - `CamSection::active_setup`, `CamSection::setup_for`, `SetupFor`, `RecordOp::ActivateSetup` - the setup new work goes into: the one made active, else the last made; for the parts of an operation the active one when it machines them, else their only one, else none or several; a setup made active as one step, a setup just made the active one

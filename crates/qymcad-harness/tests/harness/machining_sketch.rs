@@ -19,24 +19,16 @@ fn on_top(at: Point2) -> Point3 {
     qymcad_tool::kit::BLOCK.on_top(at)
 }
 
-/// THE BLOCK WITH A DRAWN TOP ON ITS SETUP: a sketch on the top of the block holding a rectangle from (3, 5) to
-/// (19, 25) with a circle of radius 4 about (11, 15) in it, and the text "OI" at (24, 8); the part brought in and set up
-/// by its top, the Machining worked in with nothing selected.
+/// THE BLOCK WITH A DRAWN TOP ON ITS SETUP: a sketch on the top of the block holding a rectangle from (3, 5) to (19,
+/// 25) with a circle of radius 4 about (11, 15) in it, and the text "OI" at (24, 8); the part brought in and set up by
+/// its top, the Machining worked in with nothing selected.
 fn drawn_block(driver: &mut Driver) {
     Fixture::Block.build(driver).expect("the block");
     qymcad_harness::sketch_on(driver, Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a sketch on its top");
     let corners = qymcad_harness::Corners { from: Point2 { x: 3.0, y: 5.0 }, to: Point2 { x: 19.0, y: 25.0 } };
     qymcad_harness::rectangle(driver, corners).expect("the rectangle");
     qymcad_harness::circle(driver, Point2 { x: 11.0, y: 15.0 }, 4.0).expect("the circle");
-    let text = driver.tool("sketch", code!("text")).expect("the text tool");
-    driver.take(&text).expect("taken");
-    driver.type_field(&FieldKey::of(code!("height")), "10").expect("the height typed");
-    driver.type_field(&FieldKey::of(code!("words")), "OI").expect("the words typed");
-    driver.click_aim(&Aim::Sheet(Point2 { x: 24.0, y: 8.0 })).expect("the words placed");
-    driver.settle().expect("settled");
-    if driver.tool_in_hand().is_some() {
-        driver.put_down().expect("put down");
-    }
+    crate::sketch::lay_letters(driver, Point2 { x: 24.0, y: 8.0 });
     driver.finish_open().expect("the sketch finished");
     qymcad_harness::machining_on(driver).expect("the Machining on");
     let clear = Aim::Face(on_top(Point2 { x: 37.0, y: 27.0 }));
@@ -51,7 +43,7 @@ fn drawn_block(driver: &mut Driver) {
 }
 
 /// The words of the row of the last sketch of the document: the one drawn on the top, after that of the block.
-fn sketch_row(driver: &Driver) -> String {
+pub(crate) fn sketch_row(driver: &Driver) -> String {
     let sketch = AnyId::Sketch(last_sketch(driver));
     let name = driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), sketch)).expect("the program runs");
     let row = qymcad_phrase::Phrase::new(key!("cam-plan-sketch-row")).with("name", qymcad_phrase::Arg::from(name));
@@ -60,7 +52,7 @@ fn sketch_row(driver: &Driver) -> String {
 
 /// The row of the part brought in opened by the arrow before it: the rows of its sketches shown. The path bar over the
 /// plan names the part too, an arrow before it.
-fn part_row_opened(driver: &mut Driver) {
+pub(crate) fn part_row_opened(driver: &mut Driver) {
     let arrows = driver.widgets(egui_phosphor::regular::CARET_RIGHT).into_iter().filter_map(|node| node.bounds);
     let arrow = arrows.max_by(|a, b| a.top().total_cmp(&b.top())).expect("the arrow of the row of the part");
     driver.click(arrow.center()).expect("the arrow pressed");

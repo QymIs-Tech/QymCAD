@@ -94,4 +94,4 @@ pub use rebuilder::{BodyAsk, Moved, RebuildLanding, Rebuilder, Rebuilt, RunHolds
 pub use refusal::RebuildRefusal;
 pub use report::{NodeFailure, Rebound, RebuildEnd, RebuildReport};
 pub use saved::{BodyChange, Otherwise, SavedBodies};
-pub use translate::{body_operation, values_read};
+pub use translate::{body_operation, plate_operation, values_read};

@@ -4403,6 +4403,7 @@ dependencies = [
 name = "qymcad-machining"
 version = "0.2.0"
 dependencies = [
+ "proptest",
  "qymcad-cam",
  "qymcad-curve2",
  "qymcad-doc",

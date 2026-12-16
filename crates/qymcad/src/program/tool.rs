@@ -7,18 +7,18 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use qymcad_doc::{AnyId, BodyRef, ItemRef, Refusal, RefusalPlace};
+use qymcad_doc::{AnyId, ItemRef, Refusal, RefusalPlace};
 use qymcad_notice::{Notice, Source};
-use qymcad_ops::{BodyCopy, OpDoor, OpRequest, Preview};
+use qymcad_ops::{OpDoor, OpRequest, Preview, ShapeCopy, ShapeOf};
 use qymcad_phrase::{Phrase, Tone};
 use qymcad_pick::{EmptyPlace, Hit};
 use qymcad_scene::SectionPlane;
 use qymcad_select::{Modifiers, Picked};
 use qymcad_session::{GestureStep, OpOutcome, SketchScopeChange, ViewLoan};
 use qymcad_tool::{
-    AfterMade, ApplyAnswer, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, BodyShapes, CommandId, FrameTick, Gesture,
-    GestureJob, GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick,
-    PointerPlace, PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, TakeRequest, ToolEvent, ToolHint,
+    AfterMade, ApplyAnswer, ApplyOutcome, ApplyRequest, BenchAsk, BenchView, CommandId, FrameTick, Gesture, GestureJob,
+    GestureShow, GestureStage, GrabReach, HostEffect, HostView, Lit, Made, MakeAsk, Origin, Pick, PointerPlace,
+    PreviewAnswer, RunOutcome, RunView, SectionRequest, Sections, ShapeDoor, TakeRequest, ToolEvent, ToolHint,
     ToolHost, ToolRequest, ViewLeft, ViewRequest, WorkbenchId, section_applied,
 };
 use qymcad_view::{CameraChange, TURN_TIME};
@@ -553,7 +553,7 @@ fn zoom_of(view: &qymcad_view::View) -> GrabReach {
 }
 
 /// THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies
-/// of bodies taken from the session.
+/// of shapes taken from the session.
 fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal> {
     let read = world.session.read();
     let facts = read.facts();
@@ -568,14 +568,14 @@ fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Ref
     section_applied(&sections, section, &Copier { read })
 }
 
-/// The copies of bodies the session takes, as the tool crate asks them.
+/// The copies of shapes the session takes, as the tool crate asks them.
 struct Copier<'s> {
     read: qymcad_session::SessionView<'s>,
 }
 
-impl BodyShapes for Copier<'_> {
-    fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal> {
-        self.read.copy_bodies(bodies).map_err(|refused| Refusal::told(&refused, RefusalPlace::Whole))
+impl ShapeDoor for Copier<'_> {
+    fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal> {
+        self.read.copy_shapes(asked).map_err(|refused| Refusal::told(&refused, RefusalPlace::Whole))
     }
 }
 

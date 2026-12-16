@@ -259,10 +259,7 @@ impl Session {
         if !kinds.wants_any() || !self.host.jobs.rebuilds.is_empty() {
             return;
         }
-        let kernel = crate::side_kernel::SideKernel {
-            factory: Arc::clone(&self.kernels),
-            settings: self.env().kernel_settings(),
-        };
+        let kernel = self.side_kernel();
         let jobs = &mut self.jobs;
         kinds.start_wanted(&kernel, &mut |job| jobs.spawn(count_spec(), job));
     }
@@ -275,16 +272,13 @@ impl Session {
         if !drawings.wants_any() || !self.host.jobs.rebuilds.is_empty() {
             return;
         }
-        let kernel = crate::side_kernel::SideKernel {
-            factory: Arc::clone(&self.kernels),
-            settings: self.env().kernel_settings(),
-        };
+        let kernel = self.side_kernel();
         let jobs = &mut self.jobs;
         drawings.start_wanted(&kernel, &mut |job| jobs.spawn(crate::drawings::draw_spec(), job));
     }
 
-    /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and wait
-    /// for nothing.
+    /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and
+    /// wait for nothing.
     fn derived_tick(&mut self) {
         let seat = Arc::clone(&self.host.add_on_values);
         let mut derived = seat.lock().unwrap_or_else(PoisonError::into_inner);
@@ -295,8 +289,8 @@ impl Session {
         derived.start_wanted(&mut |job| jobs.spawn(crate::derived::derive_spec(), job));
     }
 
-    /// Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit,
-    /// which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
+    /// Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a
+    /// permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
     fn autosave_tick(&mut self, now: Instant) {
         let host = &mut self.host;
         if !host.jobs.saves.is_empty() || !host.jobs.autosaves.is_empty() || !host.jobs.rebuilds.is_empty() {

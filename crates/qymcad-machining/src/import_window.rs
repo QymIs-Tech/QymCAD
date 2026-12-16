@@ -1,31 +1,37 @@
 //! THE WINDOW "BRING PARTS IN" and its command: the project as a tree under a search, each part with its picture, its
-//! size and how it stands to the machining, ticked one by one or an assembly at a time and brought in as one step. The
-//! one job owned here: what stands in the window and what a press of it asks. With parts selected before the command
-//! they come in at once and the window stays closed. What may come in is read by [`crate::import_rows`].
+//! size and how it stands to the machining, ticked one by one or an assembly at a time and brought in as one step; a
+//! sketch that cuts a sheet with the thickness of it. The one job owned here: what stands in the window and what a
+//! press of it asks. With parts selected before the command they come in at once and the window stays closed; with a
+//! sketch among them it opens with all of them ticked, as the thickness is to be given. What may come in is read by
+//! [`crate::import_rows`].
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU8;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use qymcad_cam::{CamSection, PartCopyId};
-use qymcad_doc::{BodyRef, ItemRef, Refusal, RefusalPlace};
-use qymcad_math::Box3;
+use qymcad_cam::{CamSection, PartCopyId, SheetSource, SourceOf};
+use qymcad_doc::{BodyRef, Refusal, RefusalPlace, ValueInput};
+use qymcad_math::{Box3, Length, Span3};
 use qymcad_notice::Notice;
+use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, LengthArg, Phrase, Tone, UnitWritten, key};
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnsRow, CommandRow, DialogKey, IconId, IconRef, ItemButton,
-    ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid, ItemTick, ListCarry, ListItem,
-    ListPicked, ListRow, PanelCode, PictureRow, RowCode, SlotKey, SlotPut, SlotValue, TickCount, UiEvent, UiRow,
-    WorkbenchId, window_key,
+    BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnsRow, CommandRow, DialogKey, FieldKey, FieldSet, IconId,
+    IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid, ItemTick,
+    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode, SectionRequest,
+    SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
 };
+use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, action_row};
-use crate::import_rows::{ImportBody, ImportRow, ImportSort, ImportState, fresh_of, fresh_selected, import_rows};
+use crate::import_rows::{
+    ImportRow, ImportShape, ImportSort, ImportState, fresh_of, fresh_selected, import_rows, source_put,
+};
 use crate::named::request_on;
 use crate::plan::{part_request, part_row};
-use crate::section::CamStep;
+use crate::section::{CamStep, THICKNESS};
+use crate::tool_parts::field_range;
 
 /// The code of the command that brings parts in.
 pub(crate) const BRING_IN: &str = "bring-in";
@@ -38,7 +44,7 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 };
 /// The code of the window among the panels of the Machining.
 const PANEL: &str = "import";
-/// The slot of the bodies brought in, in the request on the section.
+/// The slot of what is brought in, in the request on the section.
 const BODIES: &str = "bodies";
 /// The shares of the width: the tree, the part shown.
 const SHARES: [NonZeroU8; 2] = [Column::share(7), Column::share(4)];
@@ -50,6 +56,10 @@ struct Codes {
     columns: RowCode,
     take: RowCode,
     again: RowCode,
+    /// The thickness of the sheets to bring in.
+    thickness: RowCode,
+    /// The thickness of the sheet shown, brought in already.
+    held_thickness: RowCode,
 }
 
 /// The window the parts are chosen in.
@@ -62,6 +72,7 @@ pub(crate) struct ImportWindow {
     bench: WorkbenchId,
     codes: Codes,
     bodies: SlotKey,
+    thickness: FieldKey,
     desk: Mutex<Desk>,
 }
 
@@ -70,15 +81,25 @@ pub(crate) struct ImportWindow {
 struct Desk {
     /// The document it is of ([`BenchView::document`]): another one opened begins with nothing ticked.
     document: u64,
-    /// The bodies ticked.
-    ticked: BTreeSet<BodyRef>,
+    /// The bodies and the sketches ticked.
+    ticked: BTreeSet<SourceOf>,
     /// The row shown on the right.
     shown: Option<RowCode>,
+    /// The thickness typed for sheets; none while the first one offered stands.
+    thickness: Option<Length>,
+}
+
+impl Desk {
+    /// The thickness of the sheets to bring in.
+    fn thickness(&self) -> Length {
+        self.thickness.unwrap_or(SheetSource::FIRST)
+    }
 }
 
 /// The project as the window reads it for a frame.
 struct Project<'a> {
     view: &'a BenchView<'a>,
+    section: &'a CamSection,
     rows: Vec<ImportRow>,
     /// The rows of the plan of the parts the last rebuild said something of.
     said: BTreeSet<&'a RowCode>,
@@ -97,10 +118,13 @@ impl ImportWindow {
             columns: RowCode::new("import-columns")?,
             take: RowCode::new("import-take")?,
             again: RowCode::new("import-again")?,
+            thickness: RowCode::new("import-thickness")?,
+            held_thickness: RowCode::new("import-held-thickness")?,
         };
         let key = window_key(bench, &panel)?;
         let bodies = SlotKey::new(BODIES)?;
-        Ok(ImportWindow { panel, key, bench: bench.clone(), codes, bodies, desk: Mutex::default() })
+        let thickness = FieldKey::new(THICKNESS)?;
+        Ok(ImportWindow { panel, key, bench: bench.clone(), codes, bodies, thickness, desk: Mutex::default() })
     }
 
     /// The command on the bar of the Machining.
@@ -121,26 +145,46 @@ impl ImportWindow {
         desk
     }
 
-    /// WHAT THE COMMAND ASKS: what is selected brought in at once, or the window opened with nothing of it to bring in.
+    /// WHAT THE COMMAND ASKS: the bodies selected brought in at once; the window opened with nothing selected to bring
+    /// in, or with what is selected ticked when a sheet is among it - its thickness is to be given first.
     pub(crate) fn asked(&self, view: &BenchView<'_>, section: &CamSection) -> Option<BenchAsk> {
-        let bodies = fresh_selected(view, section, view.selection.items());
-        if bodies.is_empty() { Some(BenchAsk::Dialog(self.key.clone())) } else { self.brought(bodies) }
+        let sources = fresh_selected(view, section, view.selection.items());
+        let sheet = sources.iter().find(|of| is_sheet(**of)).copied();
+        if sheet.is_none() && !sources.is_empty() {
+            return self.brought(Bringing { sources, thickness: None });
+        }
+        if let Some(sheet) = sheet {
+            let project = Project::of(view, section);
+            let row = project.rows.iter().find(|row| row.fresh() == Some(sheet));
+            let mut desk = self.desk(view);
+            desk.shown = row.map(|row| row.id.clone());
+            desk.ticked = sources.into_iter().collect();
+        }
+        Some(BenchAsk::Dialog(self.key.clone()))
     }
 
-    /// The bodies `bodies` brought in, as one step.
-    fn brought(&self, bodies: Vec<BodyRef>) -> Option<BenchAsk> {
-        let value = |body| SlotValue::Item(Picked::whole(ItemRef::Body(body)));
-        let picks = bodies.into_iter().map(|body| SlotPut { slot: self.bodies.clone(), value: value(body) });
-        request_on(&self.bench, CamStep::Import, picks.collect()).map(BenchAsk::Section)
+    /// The shapes `bringing` brought in, as one step.
+    fn brought(&self, bringing: Bringing) -> Option<BenchAsk> {
+        let Bringing { sources, thickness } = bringing;
+        let picks = sources.into_iter().map(|of| SlotPut { slot: self.bodies.clone(), value: source_put(of) });
+        let request = request_on(&self.bench, CamStep::Import, picks.collect())?;
+        Some(BenchAsk::Section(self.thick(request, thickness)))
+    }
+
+    /// `request` with the thickness of its sheets typed as `thickness`.
+    fn thick(&self, mut request: SectionRequest, thickness: Option<Length>) -> SectionRequest {
+        let set = |length: Length| FieldSet { field: self.thickness.clone(), input: ValueInput::Literal(length.mm) };
+        request.values.extend(thickness.map(set));
+        request
     }
 
     /// THE ROWS OF THE WINDOW: the tree of the project, and what is shown of it beside.
     pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow> {
         let mut desk = self.desk(view);
         let project = Project::of(view, section);
-        // a body deleted, or brought in, is ticked no more
-        let fresh: BTreeSet<BodyRef> = project.rows.iter().filter_map(ImportRow::fresh).collect();
-        desk.ticked.retain(|body| fresh.contains(body));
+        // a body or a sketch deleted, or brought in, is ticked no more
+        let fresh: BTreeSet<SourceOf> = project.rows.iter().filter_map(ImportRow::fresh).collect();
+        desk.ticked.retain(|of| fresh.contains(of));
         let items = (0..project.rows.len()).filter_map(|at| project.item(&desk, at)).collect();
         let search = Some(key!("cam-import-search"));
         let id = self.codes.tree.clone();
@@ -154,12 +198,14 @@ impl ImportWindow {
     /// that brings in.
     fn beside(&self, desk: &Desk, project: &Project<'_>) -> Vec<UiRow> {
         let shown = desk.shown.as_ref().and_then(|id| project.row(id));
-        let body = shown.and_then(|row| if let ImportSort::Body(one) = row.sort { Some(one) } else { None });
-        let mut rows = vec![UiRow::Picture(PictureRow { body: body.map(|one| one.body) })];
+        let shape = shown.and_then(ImportRow::shape);
+        let mut rows = vec![UiRow::Picture(PictureRow { body: shape.and_then(|one| body_of(one.of)) })];
         rows.extend(shown.map(|row| UiRow::Heading(row.name.clone())));
-        rows.extend(body.and_then(|one| project.size(one.body)).map(UiRow::Note));
+        rows.extend(shape.and_then(|one| project.size(one, desk)).map(UiRow::Note));
         rows.extend(shown.and_then(|row| project.stands(row)).map(UiRow::Say));
-        if body.is_some_and(|one| project.changed(one).is_some()) {
+        let held = shape.and_then(|one| project.held_sheet(one));
+        rows.extend(held.map(|sheet| thickness_row(&self.codes.held_thickness, sheet.thickness())));
+        if shape.is_some_and(|one| project.changed(one).is_some()) {
             rows.push(UiRow::Button(ButtonRow {
                 word: builtin(key!("cam-import-again")),
                 icon: None,
@@ -173,6 +219,11 @@ impl ImportWindow {
         } else {
             Phrase::new(key!("cam-import-ticked")).with("number", Arg::count(desk.ticked.len()))
         }));
+        let sheets =
+            desk.ticked.iter().any(|of| is_sheet(*of)) || shown.and_then(ImportRow::fresh).is_some_and(is_sheet);
+        if sheets {
+            rows.push(thickness_row(&self.codes.thickness, desk.thickness()));
+        }
         rows.push(UiRow::Button(ButtonRow {
             word: builtin(key!("cam-import-take")),
             icon: Some(IconRef::Builtin(IconId::MachiningBringIn)),
@@ -185,39 +236,53 @@ impl ImportWindow {
     /// WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, section: &CamSection) -> Option<Vec<BenchAsk>> {
         let of_tree = |picked: &ListPicked| picked.row == self.codes.tree;
-        let on_desk = || Pressed { desk: self.desk(view), project: Project::of(view, section) };
         let ask = match event {
             UiEvent::ListPicked(picked) if of_tree(picked) => {
                 self.desk(view).shown = Some(picked.item.clone());
                 None
             }
             UiEvent::ListTicked(picked) if of_tree(picked) => {
-                let Pressed { mut desk, project } = on_desk();
-                let bodies: Vec<BodyRef> = project.fresh(project.place(&picked.item)).collect();
-                ticked(&mut desk, &bodies);
+                let mut desk = self.desk(view);
+                let project = Project::of(view, section);
+                let sources: Vec<SourceOf> = project.fresh(project.place(&picked.item)).collect();
+                ticked(&mut desk, &sources);
                 None
             }
             UiEvent::ListOpened(picked) | UiEvent::ListCarriedOut(picked) if of_tree(picked) => {
-                let Pressed { mut desk, project } = on_desk();
+                let mut desk = self.desk(view);
+                let project = Project::of(view, section);
                 desk.shown = Some(picked.item.clone());
-                self.row_taken(&project, project.place(&picked.item))
+                self.row_taken(Pressed { desk: &desk, project: &project }, project.place(&picked.item))
             }
             UiEvent::ListPressed(picked) if of_tree(picked) => {
                 self.again(section, Project::of(view, section).row(&picked.item))
             }
             UiEvent::Button(code) if *code == self.codes.again => {
-                let Pressed { desk, project } = on_desk();
+                let desk = self.desk(view);
+                let project = Project::of(view, section);
                 self.again(section, desk.shown.as_ref().and_then(|id| project.row(id)))
             }
             UiEvent::Button(code) if *code == self.codes.take => {
-                let Pressed { desk, project } = on_desk();
+                let desk = self.desk(view);
+                let project = Project::of(view, section);
                 if desk.ticked.is_empty() {
-                    self.row_taken(&project, desk.shown.as_ref().and_then(|id| project.place(id)))
+                    let at = desk.shown.as_ref().and_then(|id| project.place(id));
+                    self.row_taken(Pressed { desk: &desk, project: &project }, at)
                 } else {
                     // in the order of the tree, not of the ticks
                     let fresh = project.rows.iter().filter_map(ImportRow::fresh);
-                    self.brought(fresh.filter(|body| desk.ticked.contains(body)).collect())
+                    let sources = fresh.filter(|of| desk.ticked.contains(of)).collect();
+                    self.brought(Bringing { sources, thickness: Some(desk.thickness()) })
                 }
+            }
+            UiEvent::Numbered(Numbered { row, value }) if *row == self.codes.thickness => {
+                self.desk(view).thickness = Some(Length::mm(*value));
+                None
+            }
+            UiEvent::Numbered(Numbered { row, value }) if *row == self.codes.held_thickness => {
+                let project = Project::of(view, section);
+                let shown = self.desk(view).shown.clone();
+                self.thickened(section, shown.and_then(|id| project.row(&id)), Length::mm(*value))
             }
             UiEvent::ListPicked(_)
             | UiEvent::ListTicked(_)
@@ -239,10 +304,11 @@ impl ImportWindow {
 
     /// What the row at `at` brings in, brought in; or the words why it brings in nothing: how its body stands, or that
     /// nothing is chosen.
-    fn row_taken(&self, project: &Project<'_>, at: Option<usize>) -> Option<BenchAsk> {
-        let bodies: Vec<BodyRef> = project.fresh(at).collect();
-        if !bodies.is_empty() {
-            return self.brought(bodies);
+    fn row_taken(&self, on: Pressed<'_>, at: Option<usize>) -> Option<BenchAsk> {
+        let Pressed { desk, project } = on;
+        let sources: Vec<SourceOf> = project.fresh(at).collect();
+        if !sources.is_empty() {
+            return self.brought(Bringing { sources, thickness: Some(desk.thickness()) });
         }
         let row = at.and_then(|at| project.rows.get(at));
         let why = row.and_then(|row| {
@@ -254,37 +320,74 @@ impl ImportWindow {
         Some(BenchAsk::Say(Notice::of(&Refusal::said(said, RefusalPlace::Whole))))
     }
 
-    /// The part the body of `row` was brought in as, brought in again.
+    /// The part the body or the sheet of `row` was brought in as, brought in again.
     fn again(&self, section: &CamSection, row: Option<&ImportRow>) -> Option<BenchAsk> {
-        let ImportSort::Body(ImportBody { state: ImportState::BroughtIn(part), .. }) = row?.sort else { return None };
+        let ImportState::BroughtIn(part) = row?.shape()?.state else { return None };
         part_request(section, &self.bench, CamStep::Reimport, part)
+    }
+
+    /// The sheet of `row` brought in again, `thickness` thick.
+    fn thickened(&self, section: &CamSection, row: Option<&ImportRow>, thickness: Length) -> Option<BenchAsk> {
+        let BenchAsk::Section(request) = self.again(section, row)? else { return None };
+        Some(BenchAsk::Section(self.thick(request, Some(thickness))))
     }
 }
 
-/// What an event of the window is answered from.
-struct Pressed<'d, 'p> {
-    desk: MutexGuard<'d, Desk>,
-    project: Project<'p>,
+/// What is brought in and how thick the sheets among it are.
+struct Bringing {
+    sources: Vec<SourceOf>,
+    thickness: Option<Length>,
 }
 
-/// The bodies `bodies` ticked, or with every one of them ticked already, none.
-fn ticked(desk: &mut Desk, bodies: &[BodyRef]) {
-    let all = bodies.iter().all(|body| desk.ticked.contains(body));
-    for body in bodies {
+/// What a press of a row is answered from.
+#[derive(Clone, Copy)]
+struct Pressed<'a> {
+    desk: &'a Desk,
+    project: &'a Project<'a>,
+}
+
+/// The sources `sources` ticked, or with every one of them ticked already, none.
+fn ticked(desk: &mut Desk, sources: &[SourceOf]) {
+    let all = sources.iter().all(|of| desk.ticked.contains(of));
+    for of in sources {
         if all {
-            let _was = desk.ticked.remove(body);
+            let _was = desk.ticked.remove(of);
         } else {
-            let _new = desk.ticked.insert(*body);
+            let _new = desk.ticked.insert(*of);
         }
     }
 }
 
+/// Whether `of` is a sheet cut by a sketch.
+fn is_sheet(of: SourceOf) -> bool {
+    body_of(of).is_none()
+}
+
+/// The body `of` is, if it is one.
+fn body_of(of: SourceOf) -> Option<BodyRef> {
+    match of {
+        SourceOf::Body(body) => Some(body),
+        SourceOf::Sketch(_) => None,
+    }
+}
+
+/// The row `id` a thickness of a sheet is typed in.
+fn thickness_row(id: &RowCode, thickness: Length) -> UiRow {
+    let range = field_range(SheetSource::THICKNESS);
+    UiRow::Number(NumberRow {
+        id: id.clone(),
+        caption: builtin(key!("cam-sheet-thickness")),
+        value: thickness.mm,
+        spec: ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Refused },
+    })
+}
+
 impl<'a> Project<'a> {
     /// The project of `view` as it stands to the parts of `section`.
-    fn of(view: &'a BenchView<'a>, section: &CamSection) -> Project<'a> {
+    fn of(view: &'a BenchView<'a>, section: &'a CamSection) -> Project<'a> {
         let said = view.standing.iter().map(|owned| &owned.item).filter(|seen| seen.notice.is_some());
         let said = said.map(|seen| &seen.about).collect();
-        Project { view, rows: import_rows(view, section, view.doc.root()), said }
+        Project { view, section, rows: import_rows(view, section, view.doc.root()), said }
     }
 
     /// The place of the row `id`.
@@ -297,8 +400,8 @@ impl<'a> Project<'a> {
         self.rows.iter().find(|row| row.id == *id)
     }
 
-    /// The bodies the row at `at` brings in; none for no row.
-    fn fresh(&self, at: Option<usize>) -> impl Iterator<Item = BodyRef> {
+    /// What the row at `at` brings in; nothing for no row.
+    fn fresh(&self, at: Option<usize>) -> impl Iterator<Item = SourceOf> {
         at.into_iter().flat_map(|at| fresh_of(&self.rows, at))
     }
 
@@ -306,36 +409,45 @@ impl<'a> Project<'a> {
     fn item(&self, desk: &Desk, at: usize) -> Option<ListItem> {
         let row = self.rows.get(at)?;
         let fresh = fresh_of(&self.rows, at).count();
-        let ticked = fresh_of(&self.rows, at).filter(|body| desk.ticked.contains(body)).count();
-        let body = if let ImportSort::Body(one) = row.sort { Some(one) } else { None };
-        let over = matches!(row.sort, ImportSort::Assembly | ImportSort::Bodies);
-        let size = body.and_then(|one| self.size(one.body)).map(|words| ItemCell { words, hint: None });
+        let ticked = fresh_of(&self.rows, at).filter(|of| desk.ticked.contains(of)).count();
+        let shape = row.shape();
+        let over = matches!(row.sort, ImportSort::Assembly | ImportSort::Several);
+        let size = shape.and_then(|one| self.size(one, desk)).map(|words| ItemCell { words, hint: None });
         let again =
             || ItemButton { glyph: ItemGlyph::Turn, hint: Phrase::new(key!("cam-reimport-hint")), menu: Vec::new() };
         Some(ListItem {
             id: row.id.clone(),
             text: row.name.clone(),
-            icon: Some(IconRef::Glyph(match row.sort {
-                ImportSort::Assembly => ItemGlyph::Stack,
-                ImportSort::Unbuilt | ImportSort::Bodies | ImportSort::Body(_) => ItemGlyph::Cube,
-            })),
+            icon: Some(match row.sort {
+                ImportSort::Assembly => IconRef::Glyph(ItemGlyph::Stack),
+                ImportSort::Shape(ImportShape { of: SourceOf::Sketch(_), .. }) => {
+                    IconRef::Builtin(IconId::SketchPolygon)
+                }
+                ImportSort::Unbuilt | ImportSort::Several | ImportSort::Shape(_) => IconRef::Glyph(ItemGlyph::Cube),
+            }),
             about: None,
             delete: ItemDelete::Kept,
             lit: if desk.shown.as_ref() == Some(&row.id) { ItemLit::Lit } else { ItemLit::Plain },
             extras: ItemExtras {
                 place: if over { ItemPlace::over(row.depth) } else { ItemPlace::at(row.depth) },
                 tick: if fresh == 0 { ItemTick::Absent } else { TickCount { ticked, of: fresh }.tick() },
-                picture: body.map(|one| one.body),
+                picture: shape.and_then(|one| body_of(one.of)),
                 said: self.stands(row).map(|notice| ItemSaid { notice, hint: None }).into_iter().collect(),
-                button: body.and_then(|one| self.changed(one)).map(|_| again()),
+                button: shape.and_then(|one| self.changed(one)).map(|_| again()),
                 cells: size.into_iter().collect(),
                 ..ItemExtras::default()
             },
         })
     }
 
-    /// The part of the section the body of `one` was brought in as, when the rebuild saw that it changed since.
-    fn changed(&self, one: ImportBody) -> Option<PartCopyId> {
+    /// The sheet `one` was brought in as.
+    fn held_sheet(&self, one: ImportShape) -> Option<SheetSource> {
+        let ImportState::BroughtIn(part) = one.state else { return None };
+        self.section.part(part)?.source.shape.sheet()
+    }
+
+    /// The part of the section `one` was brought in as, when the rebuild saw that it changed since.
+    fn changed(&self, one: ImportShape) -> Option<PartCopyId> {
         let ImportState::BroughtIn(part) = one.state else { return None };
         self.said.contains(&part_row(part)?).then_some(part)
     }
@@ -344,9 +456,9 @@ impl<'a> Project<'a> {
     fn stands(&self, row: &ImportRow) -> Option<Notice> {
         let told = |tone, key| Some(Notice { tone, phrase: Phrase::new(key) });
         match row.sort {
-            ImportSort::Assembly | ImportSort::Bodies => None,
+            ImportSort::Assembly | ImportSort::Several => None,
             ImportSort::Unbuilt => told(Tone::Info, key!("cam-import-unbuilt")),
-            ImportSort::Body(one) => match one.state {
+            ImportSort::Shape(one) => match one.state {
                 ImportState::Fresh => None,
                 ImportState::Mesh => told(Tone::Info, key!("cam-import-mesh")),
                 ImportState::Sheet => told(Tone::Info, key!("cam-import-sheet")),
@@ -358,9 +470,25 @@ impl<'a> Project<'a> {
         }
     }
 
-    /// The sides of the box of `body` as it stands in the CAD.
-    fn size(&self, body: BodyRef) -> Option<Phrase> {
-        let Box3::Spanned(span) = self.view.facts.body_facts(body)?.bounds else { return None };
+    /// The box of `one`: of a body as it stands in the CAD, of a sheet along its sketch - as thick as it was brought
+    /// in, or as `desk` brings it.
+    fn span(&self, one: ImportShape, desk: &Desk) -> Option<Span3> {
+        match one.of {
+            SourceOf::Body(body) => match self.view.facts.body_facts(body)?.bounds {
+                Box3::Spanned(span) => Some(span),
+                Box3::Empty => None,
+            },
+            SourceOf::Sketch(sketch) => {
+                let sheet = self.held_sheet(one).or_else(|| SheetSource::new(sketch, desk.thickness()))?;
+                let BenchView { doc, facts, evaluation, .. } = *self.view;
+                crate::sheet::seen(SketchRead { doc, facts, evaluation }, sheet).ok().map(|seen| seen.laid)
+            }
+        }
+    }
+
+    /// The sides of the box of `one`.
+    fn size(&self, one: ImportShape, desk: &Desk) -> Option<Phrase> {
+        let span = self.span(one, desk)?;
         let long = |mm: f64, unit| Arg::Length(LengthArg { mm, unit });
         let sides = Phrase::new(key!("cam-import-size"))
             .with("x", long(span.max.x - span.min.x, UnitWritten::Left))

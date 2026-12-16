@@ -37,7 +37,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct FileAsk` - A file asked for.
 - `pub enum ToolRequest` - A request about the tool in hand, from anywhere outside the frame (the tree, the properties, a glyph, a menu).
 - `pub enum SectionUse` - The section of the document a workbench keeps.
-- `pub struct SectionCtx` - What a section operation is run against: the document, what its rebuild found, and the copies of the bodies it asked for ([`SectionOp::copies_of`]) - none while a tool's draft is only checked.
+- `pub struct SectionCtx` - What a section operation is run against: the document, what its rebuild found, and the copies of the shapes it asked for ([`SectionOp::copies_of`]) - none while a tool's draft is only checked.
 - `pub trait SectionOp` - An operation an add-on defines on its own section: the check and the write, pure, as an operation of the document is.
 - `pub struct SectionOpHead` - The code of a section operation and the name of its undo step.
 
@@ -1163,7 +1163,7 @@ The registry: what every workbench that is on contributes, gathered once and che
   - `pub fn contracts(&self) -> &[ToolContract]` - The contracts of the tools.
   - `pub fn section_of(&self, bench: &WorkbenchId) -> Option<&SectionCode>` - The code of the section the add-on `bench` keeps, when it is on and keeps one.
   - `pub fn section_op(&self, bench: &WorkbenchId, op: &OpCode) -> Option<&dyn SectionOp>` - An operation of an add-on on its section.
-  - `pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::BodyShapes) -> Vec<Owned<crate::Watched>>` - WHAT STANDS AFTER A REBUILD for every workbench that is on ([`crate::Workbench::after_rebuild`]), each under its workbench, in the program's order.
+  - `pub fn standing(&self, view: &BenchView<'_>, shapes: &dyn crate::ShapeDoor) -> Vec<Owned<crate::Watched>>` - WHAT STANDS AFTER A REBUILD for every workbench that is on ([`crate::Workbench::after_rebuild`]), each under its workbench, in the program's order.
   - `pub fn card(&self, bench: &WorkbenchId, card: &CardKey, view: &BenchView<'_>) -> Option<DeclaredCard>` - The content of a card.
   - `pub fn record_card(&self, record: qymcad_doc::AnyId, view: &BenchView<'_>) -> Option<Owned<DeclaredCard>>` - The card a workbench shows for a record of its own picked outside its work ([`Workbench::record_card`]), with the workbench its events go back to; the first workbench that has one.
   - `pub fn panel(&self, bench: &WorkbenchId, panel: &PanelCode, view: &BenchView<'_>) -> Option<DeclaredPanel>` - The content of a panel.
@@ -1217,15 +1217,15 @@ What the host of tools and the command registry say themselves, as typed causes 
 
 The door of a request on an add-on's own section: the section the document holds, judged and changed by the
 
-- `pub struct Sections` - The section door of the program over its registry, the document as it stands and what its rebuild found: what the host asks of a draft on a section, the add-on operation's own check, with no copy of a body.
+- `pub struct Sections` - The section door of the program over its registry, the document as it stands and what its rebuild found: what the host asks of a draft on a section, the add-on operation's own check, with no copy of a shape.
 - `impl SectionDoor for Sections<'_>`
   - `fn check(&self, request: &SectionRequest) -> Option<Refusal>` - The add-on operation's own check alone: a draft is judged before the copies it needs are taken, so it is never applied here.
 - `struct Found` - The section and the operation a request names.
 - `fn found<'r>(registry: &'r Registry, request: &SectionRequest) -> Result<Found<'r>, Refusal>` - The section of the add-on `request.bench` and its operation `request.op`.
 - `fn checked(found: &Found<'_>, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<(), Refusal>` - The add-on operation's check of `request` on the section the document holds (an empty one for a document that holds none yet): the one check of a draft and of an Apply.
 - `pub fn section_request(registry: &Registry, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<OpRequest, Refusal>` - The request of the document that writes what `request` makes of the add-on's section: the section the document holds (an empty one for a document that holds none yet), the add-on's check, its change.
-- `pub trait BodyShapes` - The door the program gives to copy bodies as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]).
-- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn BodyShapes) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the bodies its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
+- `pub trait ShapeDoor` - The door the program gives to copy exact shapes as the kernel saves them, for an operation that needs the copies ([`crate::SectionOp::copies_of`]).
+- `pub fn section_applied(sections: &Sections<'_>, request: &SectionRequest, shapes: &dyn ShapeDoor) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT an applied request on an add-on's section makes ([`section_request`]): the copies of the shapes its operation names ([`crate::SectionOp::copies_of`]) taken through `shapes` first.
 
 ## `qymcad_tool::spec::options`
 

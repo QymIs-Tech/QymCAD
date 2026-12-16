@@ -10,7 +10,7 @@ use qymcad_tool::kit::BlockSize;
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
 /// The lowest point of the path of the one operation of the section, in the world.
-fn lowest(driver: &Driver) -> f64 {
+pub(crate) fn lowest(driver: &Driver) -> f64 {
     let section = crate::machining::cam_section(driver);
     let one = section.operations().next().expect("the operation");
     let setup = section.measured(section.setup(one.op.setup).expect("its setup")).expect("the setup measured");
@@ -163,8 +163,8 @@ fn made_higher(driver: &mut Driver) {
 /// How high the block is made, mm.
 const GROWN: f64 = 15.0;
 
-/// A CUT TAKEN AGAIN ON A PART GROWN SINCE STANDS AS IT STOOD AGAINST ITS FACE: cleared down to the top, down to the new
-/// top; 2 mm under the top, 2 mm under the new one.
+/// A CUT TAKEN AGAIN ON A PART GROWN SINCE STANDS AS IT STOOD AGAINST ITS FACE: cleared down to the top, down to the
+/// new top; 2 mm under the top, 2 mm under the new one.
 #[test]
 fn a_cut_taken_again_on_a_part_grown_since_keeps_its_place_against_its_face() {
     let cuts = [
@@ -201,8 +201,8 @@ struct AgainCut {
 }
 
 /// THE DEPTH TYPED OUTLIVES THE EDGES IT WAS TYPED ON: a corner of the part rounded in the CAD, the edges of the pocket
-/// close no chain any more; reopened, it shows the depth it was made with, and made on the face picked anew it ends where
-/// it did.
+/// close no chain any more; reopened, it shows the depth it was made with, and made on the face picked anew it ends
+/// where it did.
 #[test]
 fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     let mut driver = crate::start("machining-margins-edges-gone");
@@ -246,8 +246,8 @@ fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     assert!((now - made).abs() <= tol::WELD.mm, "made anew on the face it ends at {now}, not at {made}");
 }
 
-/// A CUT OPEN IN HAND OUTLIVES ITS PART BROUGHT IN AGAIN: while the copy is drawn anew the cut cannot be reopened, which
-/// is no word that it is gone - the tool stays in hand with what was typed in it.
+/// A CUT OPEN IN HAND OUTLIVES ITS PART BROUGHT IN AGAIN: while the copy is drawn anew the cut cannot be reopened,
+/// which is no word that it is gone - the tool stays in hand with what was typed in it.
 #[test]
 fn a_cut_open_while_its_part_is_brought_in_again_stays_in_hand_with_what_was_typed() {
     let mut driver = crate::start("machining-margins-in-hand");

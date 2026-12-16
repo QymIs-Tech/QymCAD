@@ -1832,10 +1832,10 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
 - `pub(crate) struct Holding` - What the tool in hand holds of the document, as the workbenches read it: the records in its slots, and the record it reopened for editing.
 - `pub(crate) fn held_records(tools: &ToolHost) -> Holding` - What the tool in hand holds of the document; nothing with nothing in hand.
 - `fn zoom_of(view: &qymcad_view::View) -> GrabReach` - The reach of a pick at the zoom `view` stands at, as the viewport gives a pick its reach.
-- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of bodies taken from the session.
-- `struct Copier` - The copies of bodies the session takes, as the tool crate asks them.
-- `impl BodyShapes for Copier<'_>`
-  - `fn copy_bodies(&self, bodies: &[BodyRef]) -> Result<Vec<BodyCopy>, Refusal>`
+- `fn section_run(world: &World, section: &SectionRequest) -> Result<OpRequest, Refusal>` - THE REQUEST OF THE DOCUMENT a request on an add-on's section makes, through the tool crate's one door, the copies of shapes taken from the session.
+- `struct Copier` - The copies of shapes the session takes, as the tool crate asks them.
+- `impl ShapeDoor for Copier<'_>`
+  - `fn copy_shapes(&self, asked: &[ShapeOf]) -> Result<Vec<ShapeCopy>, Refusal>`
 - `pub(crate) fn watch_rebuilds(world: &mut World)` - WHAT STANDS AFTER A REBUILD, asked of the workbenches once for every revision of the derived data of a document, and each thing said once, when it first stands: a part copied into an add-on that changed in the CAD is told at the rebuild that changed it, not at every frame after.
 
 ## `qymcad::program::tree`

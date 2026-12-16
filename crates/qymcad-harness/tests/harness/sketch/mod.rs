@@ -66,6 +66,20 @@ use qymcad_math::Point2;
 pub(crate) fn lay_text(driver: &mut Driver, words: &str, at: Point2) {
     let tool = driver.tool("sketch", qymcad_tool::code!("text")).expect("the text tool");
     driver.take(&tool).expect("taken");
+    place_words(driver, words, at);
+}
+
+/// The text "OI" 10 mm high laid at `at` by the text tool, the tool put down: three loops, the outside and the hole of
+/// the "O" and the "I".
+pub(crate) fn lay_letters(driver: &mut Driver, at: Point2) {
+    let tool = driver.tool("sketch", qymcad_tool::code!("text")).expect("the text tool");
+    driver.take(&tool).expect("taken");
+    driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("height")), "10").expect("the height typed");
+    place_words(driver, "OI", at);
+}
+
+/// `words` typed in the text tool in hand and placed at `at`, the tool put down.
+fn place_words(driver: &mut Driver, words: &str, at: Point2) {
     driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("words")), words).expect("the words typed");
     driver.click_aim(&qymcad_tool::Aim::Sheet(at)).expect("the words placed");
     driver.settle().expect("settled");

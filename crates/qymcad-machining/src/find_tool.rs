@@ -23,10 +23,11 @@ use qymcad_tool::{
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::kept::OwnSection;
-use crate::laid::copies_alone;
+use crate::laid::{CopiesRead, copies_alone, hit_meant};
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
+use crate::sketch_rows::KINDS;
 use crate::tool_parts::{Drafted, drafted};
 
 /// The code of the tool and of its command.
@@ -74,7 +75,7 @@ impl FindTool {
                     kinds: vec![WantKind::Laid, WantKind::Face, WantKind::Edge],
                     scope: PickScope::AnyVisible,
                 },
-                rows: Vec::new(),
+                rows: KINDS.to_vec(),
                 takes: Takes::Many { max: None },
                 need: Need::Required,
                 before: TakesBefore::FromSelection,
@@ -160,14 +161,15 @@ impl Tool for FindTool {
     }
 
     /// What was selected before the command is taken at once: the copy of it.
-    fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
+    fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let mut state = usual::start_from_selection(&self.spec, start);
-        copies_alone(&mut state, &self.copy, &self.section);
+        copies_alone(&mut state, &self.copy, CopiesRead { doc: read.doc, own: &self.section });
         Ok(state)
     }
 
-    fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        usual::fill_by_wants(&self.spec, state, pick)
+    fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
+        let answer = usual::fill_by_wants(&self.spec, state, pick);
+        hit_meant(answer, CopiesRead { doc: read.doc, own: &self.section })
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
