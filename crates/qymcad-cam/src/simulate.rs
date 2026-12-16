@@ -82,15 +82,17 @@ pub enum SimEventKind {
     PlungeInStock,
 }
 
-/// One thing gone wrong: what, in which operation and when.
+/// One thing gone wrong: what, in which operation, and the moves in a row it goes wrong on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SimEvent {
     /// What.
     pub kind: SimEventKind,
     /// The row of the operation.
     pub operation: OperationId,
-    /// When the move starts, seconds from the start of the setup: the cutter asked for then is on it.
+    /// When the first of its moves starts, seconds from the start of the setup: the cutter asked for then is on it.
     pub time: f64,
+    /// When the last of its moves ends.
+    pub until: f64,
 }
 
 /// THE STOCK AS IT IS LEFT AT A TIME of one run ([`Simulation::stock_at`]).
@@ -232,8 +234,13 @@ impl Running {
         for stretch in run.clocked.stretches() {
             let done = self.now.left.cut(&run.swept(stretch));
             let wrong = wrong_with(stretch, run.cutter, done);
-            if let Some(kind) = wrong.filter(|kind| last != Some(*kind)) {
-                self.events.push(SimEvent { kind, operation: run.operation, time: stretch.start });
+            let until = stretch.start + stretch.takes;
+            match (wrong, self.events.last_mut()) {
+                (Some(kind), Some(event)) if last == Some(kind) => event.until = until,
+                (Some(kind), _) => {
+                    self.events.push(SimEvent { kind, operation: run.operation, time: stretch.start, until });
+                }
+                (None, _) => {}
             }
             last = wrong;
             self.now.time = stretch.start + stretch.takes;
@@ -312,6 +319,29 @@ impl Simulation {
         })
     }
 
+    /// What goes wrong on the move the work stands in at `time`.
+    #[must_use]
+    pub fn event_at(&self, time: f64) -> Option<SimEvent> {
+        let on = self.standing(time)?;
+        self.events.iter().find(|event| (event.time..event.until).contains(&on.stretch.start)).copied()
+    }
+
+    /// THE TIME A STEP `step` FROM `time` COMES TO: the start of the move or of the operation next to it, the end of
+    /// the work past the last, its start before the first. A move that takes no time is passed over.
+    #[must_use]
+    pub fn stepped(&self, time: f64, step: SimStep) -> f64 {
+        let moves = || self.runs.iter().flat_map(|run| run.clocked.stretches()).map(|stretch| stretch.start);
+        let starts = || self.runs.iter().map(|run| run.start);
+        let after = |next: &f64| *next > time;
+        let before = |last: &f64| *last < time;
+        match step {
+            SimStep::MoveOn => moves().find(after).unwrap_or(self.total),
+            SimStep::MoveBack => moves().rfind(before).unwrap_or(0.0),
+            SimStep::OperationOn => starts().find(after).unwrap_or(self.total),
+            SimStep::OperationBack => starts().rfind(before).unwrap_or(0.0),
+        }
+    }
+
     /// WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from
     /// `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place
     /// kept. A move cut to a share and then whole leaves what the whole leaves.
@@ -332,6 +362,19 @@ impl Simulation {
         now.time = time;
         now
     }
+}
+
+/// A step along a run ([`Simulation::stepped`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SimStep {
+    /// To the next move.
+    MoveOn,
+    /// To the start of the move, or of the one before it from its start.
+    MoveBack,
+    /// To the next operation.
+    OperationOn,
+    /// To the start of the operation, or of the one before it from its start.
+    OperationBack,
 }
 
 /// The run and the stretch the work stands in, and how far along the stretch.

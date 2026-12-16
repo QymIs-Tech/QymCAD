@@ -13,7 +13,7 @@ use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ChainTaken, ContourRecord, CurveRun, CurvesTaken, DrillRecord, EngraveRecord,
     HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId, OperationKind,
     OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation,
-    Simulation, SketchSource, StockAt, simulate,
+    SimStep, Simulation, SketchSource, StockAt, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
@@ -299,4 +299,55 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
     bench.setup.stock.max.z = bench.setup.stock.min.z;
     let refused = simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates() }).map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));
+}
+
+/// A STEP GOES TO THE MOVE OR THE OPERATION NEXT TO IT: walked on from the start, every start of a move and of an
+/// operation is met once, in order, and the last step ends at the end of the work; walked back from the end, the same
+/// ones are met in the other order.
+#[test]
+fn steps_on_and_back_meet_every_move_and_every_operation_once() {
+    let bench = bench(SetupSide::Top);
+    let run = bench.run(&[bench.wall(), bench.pocket(), bench.hole()]);
+    let mut moves: Vec<f64> =
+        run.runs().iter().flat_map(|one| one.clocked.stretches()).map(|stretch| stretch.start).collect();
+    moves.dedup();
+    let operations: Vec<f64> = run.runs().iter().map(|one| one.start).collect();
+    let rows =
+        [(moves, SimStep::MoveOn, SimStep::MoveBack), (operations, SimStep::OperationOn, SimStep::OperationBack)];
+    for (starts, on, back) in rows {
+        assert!(starts.len() > 1, "{on:?} has nothing to step over");
+        let mut met = vec![0.0];
+        while let Some(at) = met.last().copied().filter(|at| *at < run.total()) {
+            met.push(run.stepped(at, on));
+        }
+        let mut wanted = starts.clone();
+        wanted.push(run.total());
+        assert_eq!(met, wanted, "{on:?} from the start");
+        let mut met = vec![run.total()];
+        while let Some(at) = met.last().copied().filter(|at| *at > 0.0) {
+            met.push(run.stepped(at, back));
+        }
+        met.reverse();
+        assert_eq!(met, wanted, "{back:?} from the end");
+    }
+}
+
+/// WHAT GOES WRONG IS TOLD ON EVERY MOVE IT GOES WRONG ON: halfway along each move of the run the event told is the one
+/// whose moves hold it, and none between them; a flight through material of several moves is told on them all.
+#[test]
+fn an_event_is_told_on_its_move_and_nowhere_before() {
+    let bench = bench(SetupSide::Top);
+    let run = bench.run(&[bench.wall(), bench.grooves(&[across(5.0), across(15.0)], -1.0)]);
+    let mut longest = 0;
+    for event in run.events() {
+        assert!(event.until > event.time, "{event:?} takes no time");
+    }
+    for stretch in run.runs().iter().flat_map(|one| one.clocked.stretches()).filter(|one| one.takes > 0.0) {
+        let middle = stretch.start + stretch.takes / 2.0;
+        let wanted = run.events().iter().find(|event| event.time < middle && middle < event.until).copied();
+        assert_eq!(run.event_at(middle), wanted, "at {middle} s");
+        let later = wanted.is_some_and(|event| stretch.start > event.time);
+        longest += usize::from(later);
+    }
+    assert!(longest > 0, "no event of several moves is tried: {:?}", run.events());
 }

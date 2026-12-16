@@ -466,7 +466,7 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `pub struct SimRun` - An operation run: when it starts and its path against the clock.
 - `pub struct SimLeftOut` - An operation left out of the run, its path refused.
 - `pub enum SimEventKind` - What goes wrong in a run.
-- `pub struct SimEvent` - One thing gone wrong: what, in which operation and when.
+- `pub struct SimEvent` - One thing gone wrong: what, in which operation, and the moves in a row it goes wrong on.
 - `pub struct StockAt` - THE STOCK AS IT IS LEFT AT A TIME of one run ([`Simulation::stock_at`]).
 - `struct RunMark` - What tells a run from any other: every one has a mark of its own.
 - `pub struct CutterAt` - Where the cutter stands at a time.
@@ -492,7 +492,10 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
   - `pub fn left_out(&self) -> &[SimLeftOut]` - The operations left out, their paths refused.
   - `fn standing(&self, time: f64) -> Option<Standing<'_>>` - The run and the stretch the work stands in `time` seconds from its start, held between its two ends.
   - `pub fn cutter_at(&self, time: f64) -> Option<CutterAt>` - WHERE THE CUTTER STANDS `time` seconds from the start, held between the two ends of the work; `None` for a setup of no move.
+  - `pub fn event_at(&self, time: f64) -> Option<SimEvent>` - What goes wrong on the move the work stands in at `time`.
+  - `pub fn stepped(&self, time: f64, step: SimStep) -> f64` - THE TIME A STEP `step` FROM `time` COMES TO: the start of the move or of the operation next to it, the end of the work past the last, its start before the first.
   - `pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt` - WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place kept.
+- `pub enum SimStep` - A step along a run ([`Simulation::stepped`]).
 - `struct Standing` - The run and the stretch the work stands in, and how far along the stretch.
 
 ## `qymcad_cam::tool`
