@@ -24,9 +24,9 @@ shown, it can be moved in the window like any other.
 
 ![The Work plan: a setup with two contours and a manual step, the cutter, the time and the state in the rows; the menu of a row is open.](img/machining-plan.png)
 
-The row of an operation shows its cutter, its time and its state: the path is ready, is being computed, could not be made,
-or the operation is suppressed. Rest the pointer on the mark to read more. Words for the machinist stand among the
-operations as **Manual steps**.
+The row of an operation shows its cutter, its time and its state: the path is ready, ready with a warning, is being
+computed, could not be made, or the operation is suppressed. Rest the pointer on the mark to read more. Words for the
+machinist stand among the operations as **Manual steps**.
 
 - **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup or
   on the row of the setup itself.

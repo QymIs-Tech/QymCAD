@@ -127,13 +127,12 @@ pub struct OperationInput<'a> {
 /// The refusal of the strategy of its kind.
 pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
     let OperationInput { kind, tool, setup, parts } = input;
-    // an operation of one part reads its part by the id its record names; a contour reads the part of each chain
+    // an operation of one part reads its part by the id its record names; a contour and a pocket read the part of
+    // each taking
     let one = |part: PartCopyId| parts.part(part).ok_or(CamRefusal::NoSuchPart { part });
     match kind {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
-        OperationKind::Pocket(pocket) => {
-            pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.curves.part)? })
-        }
+        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts }),
         OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
         OperationKind::Slot(slot) => {
             let line = LineCut {
@@ -209,34 +208,92 @@ fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal {
 }
 
 /// The chains of a contour laid in its setup, each on its side, in the order cut.
-struct ContourLaid {
-    chains: Vec<SidedChain<u32>>,
+pub(crate) struct ContourLaid {
+    pub(crate) chains: Vec<SidedChain<u32>>,
     /// What the heights are measured from.
     refs: HeightRefs,
 }
 
-/// THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking
-/// the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline -
-/// whatever is cut still stands in its stock. Loops of two takings are not weighed against each other: two faces taken
-/// one inside the other are each cut on the side asked. Runs of a sketch that do not close are run beside, before the
-/// loops drawn with them.
-fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal> {
+/// Curves of one taking laid in their setup.
+struct TakingLaid<'a> {
+    /// The curves as taken.
+    curves: &'a CurvesTaken,
+    /// The map they are laid by.
+    map: Map2,
+    /// Their runs, in the XY plane of the setup.
+    runs: Vec<Contour<u32>>,
+}
+
+/// The takings of an operation laid in its setup, in the order taken.
+struct LaidTakings<'a> {
+    takings: Vec<TakingLaid<'a>>,
+    /// What the heights are measured from: the level of them all.
+    refs: HeightRefs,
+}
+
+/// THE TAKINGS OF AN OPERATION LAID IN ITS SETUP, each from its own part, all at the level of the first.
+fn takings_laid<'a>(
+    curves: &'a [CurvesTaken],
+    setup: SetupLaid,
+    parts: &OperationParts,
+) -> Result<LaidTakings<'a>, CamRefusal> {
     let mut first: Option<HeightRefs> = None;
-    let mut chains: Vec<SidedChain<u32>> = Vec::new();
-    for curves in &contour.curves {
+    let mut takings = Vec::new();
+    for curves in curves {
         let part = parts.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
         let laid = plane_laid(curves, setup, part)?;
-        let runs = runs_laid(curves, laid)?;
         if first.is_some_and(|first| (first.chain - laid.refs.chain).abs() > tol::SAME_POINT.mm) {
             return Err(CamRefusal::ChainsAtLevels);
         }
         first.get_or_insert(laid.refs);
-        let RunsSorted { beside, round } = curves.sorted(runs);
-        let side = side_along(contour.side, laid.map);
-        chains.extend(beside.into_iter().map(|chain| SidedChain { chain, side }));
-        chains.extend(round_regions(&round, contour.side)?);
+        takings.push(TakingLaid { curves, map: laid.map, runs: runs_laid(curves, laid)? });
     }
-    Ok(ContourLaid { chains, refs: first.ok_or(CamRefusal::NoChain)? })
+    Ok(LaidTakings { takings, refs: first.ok_or(CamRefusal::NoChain)? })
+}
+
+/// THE CURVES OF A CONTOUR LAID IN ITS SETUP ([`takings_laid`]): within one taking the pieces standing in holes first,
+/// then every region its holes, on the other side of their walls, and its outline - whatever is cut still stands in its
+/// stock - and a taking standing inside another before it ([`inside_first`]). Loops of two takings are not weighed
+/// against each other for their sides: two faces taken one inside the other are each cut on the side asked. Runs of a
+/// sketch that do not close are run beside, before the loops drawn with them.
+pub(crate) fn contour_laid(
+    contour: &ContourRecord,
+    setup: SetupLaid,
+    parts: &OperationParts,
+) -> Result<ContourLaid, CamRefusal> {
+    let LaidTakings { takings, refs } = takings_laid(&contour.curves, setup, parts)?;
+    let mut sided: Vec<Vec<SidedChain<u32>>> = Vec::new();
+    for TakingLaid { curves, map, runs } in takings {
+        let RunsSorted { beside, round } = curves.sorted(runs);
+        let side = side_along(contour.side, map);
+        let mut chains: Vec<SidedChain<u32>> = beside.into_iter().map(|chain| SidedChain { chain, side }).collect();
+        chains.extend(round_regions(&round, contour.side)?);
+        sided.push(chains);
+    }
+    Ok(ContourLaid { chains: inside_first(sided), refs })
+}
+
+/// The chains of one taking and how many other takings they stand inside.
+struct Nested {
+    inside: usize,
+    chains: Vec<SidedChain<u32>>,
+}
+
+/// THE CHAINS OF SEVERAL TAKINGS IN THE ORDER CUT: one standing whole inside a loop of another before it - a part laid
+/// in the window of another goes with the piece it stands in once that is cut out - and the rest as taken.
+fn inside_first(takings: Vec<Vec<SidedChain<u32>>>) -> Vec<SidedChain<u32>> {
+    let holds = |outer: &[SidedChain<u32>], inner: &[SidedChain<u32>]| {
+        outer.iter().any(|cut| inner.iter().all(|chain| cut.chain.holds_whole(&chain.chain)))
+    };
+    let inside = |at: usize| {
+        let others = takings.iter().enumerate().filter(|(other, _)| *other != at);
+        others.filter(|(_, outer)| takings.get(at).is_some_and(|inner| holds(outer, inner))).count()
+    };
+    let inside: Vec<usize> = (0..takings.len()).map(inside).collect();
+    let mut nested: Vec<Nested> =
+        inside.into_iter().zip(takings).map(|(inside, chains)| Nested { inside, chains }).collect();
+    nested.sort_by_key(|taking| std::cmp::Reverse(taking.inside));
+    nested.into_iter().flat_map(|taking| taking.chains).collect()
 }
 
 /// The loops `round` of one taking cut on `side`: of every region its holes first, on the other side of their walls,
@@ -264,8 +321,8 @@ fn side_along(side: ContourSide, map: Map2) -> Side {
     }
 }
 
-/// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its curves lie
-/// on.
+/// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the parts its curves
+/// lie on.
 #[derive(Clone, Copy, Debug)]
 pub struct PocketInput<'a> {
     /// The record of the pocket.
@@ -274,27 +331,33 @@ pub struct PocketInput<'a> {
     pub tool: &'a CamTool,
     /// The setup as it stands: its stock and its zero.
     pub setup: SetupLaid,
-    /// The part the curves lie on.
-    pub part: &'a ImportedPart,
+    /// The parts the curves lie on.
+    pub parts: &'a OperationParts,
 }
 
-/// THE PATH OF A POCKET: its curves laid in the XY plane of its setup, the regions they bound cleared by the 2D pocket,
-/// its heights resolved as a contour's are.
+/// THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level
+/// of the first, the regions they bound cleared by the 2D pocket in the order taken, its heights resolved as a
+/// contour's are.
 ///
 /// # Errors
 ///
 /// [`CamRefusal::ChainNotOfCopy`], [`CamRefusal::ChainNotLevel`], [`CamRefusal::ChainNotClosed`] or
-/// [`CamRefusal::LoopsCross`] for the curves, [`CamRefusal::Value`] for a value or the order of the heights refused,
+/// [`CamRefusal::LoopsCross`] for the curves, [`CamRefusal::ChainsAtLevels`] for takings at two levels,
+/// [`CamRefusal::Value`] for a value or the order of the heights refused,
 /// [`CamRefusal::Pocket`] for the refusal of the strategy.
 pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PocketInput { pocket, tool, setup, part } = input;
-    let laid = regions_laid(&pocket.curves, setup, part)?;
+    let PocketInput { pocket, tool, setup, parts } = input;
+    let LaidTakings { takings, refs } = takings_laid(&pocket.curves, setup, parts)?;
+    let mut regions: Vec<Region<u32>> = Vec::new();
+    for taking in takings {
+        regions.extend(regions_bound(&taking.runs)?);
+    }
     let value = |value| CamRefusal::Value { value };
     let values = pocket.job_values(tool).map_err(value)?;
     let job = PocketJob {
-        regions: &laid.regions,
+        regions: &regions,
         tool: values.tool,
-        heights: heights_of(pocket.heights, laid.refs).map_err(value)?,
+        heights: heights_of(pocket.heights, refs).map_err(value)?,
         step_down: values.step_down,
         stepover: pocket.stepover(tool).map_err(value)?,
         stock_to_leave: pocket.stock_to_leave,
@@ -358,7 +421,7 @@ struct LayAsk<'a> {
 
 /// A plane of a copy laid in the XY plane of its setup.
 #[derive(Clone, Copy)]
-struct LaidPlane {
+pub(crate) struct LaidPlane {
     /// The map from the plane, in the copy, to the XY plane of the setup at the level of the plane.
     map: Map2,
     /// What the heights are measured from.
@@ -384,29 +447,16 @@ fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
 }
 
 /// The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
-fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal> {
+pub(crate) fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal> {
     if curves.taken().of_other_copy(part) {
         return Err(CamRefusal::ChainNotOfCopy);
     }
     laid_in_setup(LayAsk { plane: curves.plane, setup, part })
 }
 
-/// The regions curves bound, in the XY plane of their setup.
-struct RegionsLaid {
-    regions: Vec<Region<u32>>,
-    /// What the heights are measured from.
-    refs: HeightRefs,
-}
-
 /// The runs of `curves` laid in their setup.
-fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal> {
+pub(crate) fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal> {
     Ok(curves.contours()?.into_iter().map(|run| run.transformed(laid.map)).collect())
-}
-
-/// The regions `curves` bound laid in their setup ([`plane_laid`]).
-fn regions_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<RegionsLaid, CamRefusal> {
-    let laid = plane_laid(curves, setup, part)?;
-    Ok(RegionsLaid { regions: regions_bound(&runs_laid(curves, laid)?)?, refs: laid.refs })
 }
 
 /// WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a

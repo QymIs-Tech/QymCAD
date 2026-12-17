@@ -32,7 +32,7 @@ use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, RAPID_UNKNOWN, machine_of, rapid_rates};
 use crate::laid::{copy_of, stand_in};
-use crate::named::operations_named;
+use crate::named::name_of_operation;
 use crate::op_setup::SetupChoice;
 use crate::picked::{OnePicked, PlanPicked};
 use crate::row_state::said_in_setup;
@@ -201,7 +201,6 @@ fn waits_for(state: &ToolState) -> Option<OperationId> {
 /// What the tool shows as it stands.
 struct Showing {
     section: Arc<CamSection>,
-    setup: SetupId,
     /// How its parts stand on the table of its machine.
     stand: Option<Stand>,
     /// Whether the rapids of its machine are known.
@@ -355,7 +354,7 @@ impl SimulateTool {
         let facts: &dyn DerivedFacts = read.facts;
         let run = run_seen(RunAsked { setup, held: &section, sides: at.sides, rates: rapids.rates }, facts)
             .map_err(|refusal| told(&refusal))?;
-        Ok(Showing { section, setup, stand, rapids: rapids.told, run })
+        Ok(Showing { section, stand, rapids: rapids.told, run })
     }
 
     /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
@@ -431,9 +430,7 @@ impl SimulateTool {
         let run = shown.run();
         let time = self.time(state, At { run, read });
         let laid = shown.laid(time);
-        let named = |id: OperationId| {
-            operations_named(&showing.section, showing.setup).find(|one| one.entry.id == id).map(|one| one.name)
-        };
+        let named = |id: OperationId| name_of_operation(&showing.section, id);
         let mut bar_says =
             vec![Phrase::new(key!("cam-sim-time-of")).with("now", clock(time)).with("total", clock(run.total()))];
         bar_says.extend(run.cutter_at(time).and_then(|at| named(at.operation)));

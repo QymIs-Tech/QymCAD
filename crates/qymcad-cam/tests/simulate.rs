@@ -62,7 +62,7 @@ impl Bench {
     /// The whole top of the part cleared 4 mm under the top of the stock.
     fn pocket(&self) -> SimOperation {
         let mill = CamTool::fresh_end_mill();
-        let mut record = PocketRecord::of(chain(self.part, 4), &mill);
+        let mut record = PocketRecord::of(vec![chain(self.part, 4)], &mill);
         record.heights.bottom = under_stock(-4.0);
         self.operation(2, mill, OperationKind::Pocket(record))
     }

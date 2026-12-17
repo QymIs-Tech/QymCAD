@@ -154,7 +154,7 @@ fn walls_of_no_sense_are_refused_as_the_operation_is_added() {
         OperationKind::Slot(SlotRecord { overcut: mm(-0.1), ..SlotRecord::of(line(&held), &mill) }),
         OperationKind::Pocket(PocketRecord {
             stock_to_leave: mm(-RADIUS),
-            ..PocketRecord::of(chain(held.parts[0], 4), &mill)
+            ..PocketRecord::of(vec![chain(held.parts[0], 4)], &mill)
         }),
     ];
     for kind in kinds {
@@ -176,7 +176,7 @@ fn edges_that_do_not_close_and_a_pocket_on_a_line_are_refused() {
     let edges = chain(held.parts[0], 3);
     let contour = OperationKind::Contour(ContourRecord::of(vec![edges.clone()], &mill));
     assert_eq!(refused(contour), Err(CamRefusal::ChainNotClosed));
-    let pocket = OperationKind::Pocket(PocketRecord::of(line(&held), &mill));
+    let pocket = OperationKind::Pocket(PocketRecord::of(vec![line(&held)], &mill));
     assert_eq!(refused(pocket), Err(CamRefusal::ChainNotClosed));
     let beside = OperationKind::Contour(ContourRecord::of(vec![line(&held)], &mill));
     assert_eq!(refused(beside), Ok(()));

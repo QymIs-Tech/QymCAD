@@ -48,7 +48,8 @@ once, and marked on its row. An operation whose curves, read again from its pick
 sketch changed in the CAD - or no longer read is told the same way on its row; "Take the contour again" in its menu takes them as
 they stand.
 The rows of the plan say the state of what they stand for (`row_state.rs`): the path ready, being computed, refused, over
-an old copy of a part changed in the CAD, or left out; a setup says the worst of its operations, with why. The menu of a
+an old copy of a part changed in the CAD, cut in a piece an earlier operation let go of (`let_go.rs`, said before Enter
+too), or left out; a setup says the worst of its operations, with why. The menu of a
 row over an old copy writes the program by the copy as it is.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
@@ -121,8 +122,8 @@ operations and the manual steps.
 
 The rows selected are carried in the tree of the plan before or after another row, or onto a setup: the order the work is
 done in, as one step.
-A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket clears the
-regions of one part.
+A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket
+clears the regions of every part, one taking to a part.
 A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";
 the group of the controller shown only with no machine, as a machine names its own controller): Enter asks the copy of
 the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine

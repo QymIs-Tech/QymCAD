@@ -310,9 +310,7 @@ pub(crate) fn name_shown(section: &CamSection, item: LaidRef) -> Option<Phrase> 
     }
     let row = record_of::<OperationId>(item)?;
     match section.row(row.id)? {
-        PlanRow::Operation(op) => {
-            crate::named::operations_named(section, op.setup).find(|named| named.entry.id == row.id).map(|one| one.name)
-        }
+        PlanRow::Operation(_) => crate::named::name_of_operation(section, row.id),
         PlanRow::Manual(step) => {
             Some(Phrase::new(key!("cam-plan-manual-row")).with("words", Arg::Text(step.words.as_str().to_owned())))
         }

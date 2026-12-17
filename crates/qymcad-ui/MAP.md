@@ -601,7 +601,7 @@ The look of the program in the toolkit's terms: the one conversion of a scheme c
 
 - `pub struct Look` - How a tone looks: the colour its words and mark are drawn in, and the icon of its mark.
 - `pub fn look_of(tone: Tone, palette: &Palette) -> Look` - The look of `tone` in `palette`: the only place a tone picks its colour and its icon.
-- `pub fn work_look(state: WorkState, palette: &Palette) -> Look` - The look of the state of a piece of work: one refused and one outdated look as a notice of an error and of a warning do, one done, being computed or left out wears a mark of its own in the colour of the place.
+- `pub fn work_look(state: WorkState, palette: &Palette) -> Look` - The look of the state of a piece of work: one refused looks as a notice of an error, one outdated or warned of as one of a warning, one done, being computed or left out wears a mark of its own in the colour of the place.
 - `pub fn left_out(words: egui::RichText) -> egui::RichText` - The words of a thing left out or not built: grey and slanted, in a tree of the document and in a list alike.
 - `pub fn tone_colour_in(tone: Tone, palette: &Palette, ui: &egui::Ui) -> Color32` - The colour of a tone where a colour must be drawn (a frame round a field, a mark alone): the tone's own, or the plain text colour of `ui` for a tone said as plain text.
 - `pub const INTERFACE_ROLES: [Role; 14]` - Every role [`visuals_of`] lays over the toolkit's look when a scheme paints the interface.

@@ -201,6 +201,9 @@ pub(crate) struct PocketStored {
         serialize_with = "crate::codec::write_bare"
     )]
     curves: Option<CurvesTaken>,
+    /// The takings after the first; written only where there are any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    also: Vec<CurvesTaken>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "crate::codec::bare")]
     outline: Option<ChainStored>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -225,6 +228,7 @@ impl TryFrom<PocketStored> for PocketRecord {
     fn try_from(stored: PocketStored) -> Result<PocketRecord, StoredFault> {
         let PocketStored {
             curves,
+            also,
             outline,
             islands,
             heights,
@@ -237,11 +241,12 @@ impl TryFrom<PocketStored> for PocketRecord {
             entry,
             corners,
         } = stored;
-        let curves = match (curves, outline) {
+        let first = match (curves, outline) {
             (Some(curves), None) if islands.is_empty() => curves,
-            (None, Some(outline)) => outline.curves(islands),
-            (Some(_), _) | (None, None) => return Err(StoredFault::NoChains),
+            (None, Some(outline)) if also.is_empty() => outline.curves(islands),
+            (Some(_) | None, _) => return Err(StoredFault::NoChains),
         };
+        let curves = std::iter::once(first).chain(also).collect();
         Ok(PocketRecord {
             curves,
             heights,
@@ -271,8 +276,10 @@ impl From<PocketRecord> for PocketStored {
             entry,
             corners,
         } = record;
+        let mut curves = curves.into_iter();
         PocketStored {
-            curves: Some(curves),
+            curves: curves.next(),
+            also: curves.collect(),
             outline: None,
             islands: Vec::new(),
             heights,

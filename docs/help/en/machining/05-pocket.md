@@ -16,7 +16,8 @@ islands that stand up in it.
 One click takes a window or a recess: click any edge of its rim or any of its walls, and the whole rim is taken, the
 depth going down to the highest place of the floor, or through the part where the window goes through. The cutter
 runs round a boss that stands in the recess. Hold Shift and click an edge or a wall
-of the next window: one pocket clears them all, no deeper than the shallowest.
+of the next window: one pocket clears them all, no deeper than the shallowest. The windows can be of several parts of
+one setup when their rims lie at one height; the parts are cleared in the order you clicked them.
 
 The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
 with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its
@@ -73,8 +74,14 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a
   region of a sketch, or press Esc.
 - **"The contours cross each other".** Select them one at a time and make a pocket for each.
-- **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what is
-  selected.
+- **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of
+  what is selected.
+- **"The curves lie in two sketches".** Make a pocket for each sketch of the part.
+- **"The chains lie at two heights of the setup".** The rims selected stand at different heights: make a pocket for each
+  height.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the pocket in the **Work plan** above that one, or give that one
+  **Tabs**.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
 - **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.

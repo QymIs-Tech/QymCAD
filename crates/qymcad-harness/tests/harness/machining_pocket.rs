@@ -32,7 +32,7 @@ fn the_top_with_a_hole_selected_before_clear_pocket_is_cleared_over_the_hole_as_
     driver.settle().expect("the program comes to rest");
     let made = pockets(&driver);
     assert_eq!(made.len(), 1, "one pocket is made");
-    assert_eq!(made[0].curves.runs.len(), 1, "a hole going down leaves a column of material over it");
+    assert_eq!(made[0].curves[0].runs.len(), 1, "a hole going down leaves a column of material over it");
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the pocket is not one step");
     driver.undo().expect("undo");
     driver.settle().expect("the program comes to rest");
@@ -81,13 +81,13 @@ fn a_boss_on_the_floor_is_an_island_and_stays_one_when_the_pocket_is_changed() {
     assert_eq!(made.len(), 1, "one pocket is made");
     // the loops of the pocket, the outline first, and how many regions they bound
     let loops = |pocket: &PocketRecord| {
-        let plane = pocket.curves.plane;
+        let plane = pocket.curves[0].plane;
         let corner = |curve: &qymcad_curve2::Curve| plane.lift(curve.at(0.0));
-        pocket.curves.runs.iter().map(|run| run.curves.iter().map(corner).collect()).collect::<Vec<Vec<Point3>>>()
+        pocket.curves[0].runs.iter().map(|run| run.curves.iter().map(corner).collect()).collect::<Vec<Vec<Point3>>>()
     };
     let before = loops(&made[0]);
     let holes = |pocket: &PocketRecord| {
-        let regions = pocket.curves.regions().expect("the regions of the pocket");
+        let regions = pocket.curves[0].regions().expect("the regions of the pocket");
         regions.iter().map(|region| region.holes.len()).collect::<Vec<_>>()
     };
     assert_eq!(before.iter().map(Vec::len).collect::<Vec<_>>(), vec![4, 4], "the boss is not taken");
@@ -106,4 +106,81 @@ fn a_boss_on_the_floor_is_an_island_and_stays_one_when_the_pocket_is_changed() {
     };
     assert!(after.len() == 2 && after.iter().all(same), "the pocket changed lost its island: {after:?}, {before:?}");
     driver.quit();
+}
+
+/// ONE POCKET OF TWO PARTS, from the click: the tops of the two blocks of an assembly selected and "Clear pocket" run,
+/// Enter - one pocket inside both, the first clicked first; reopened and changed, it stays of both.
+#[test]
+fn a_pocket_clears_the_tops_of_two_parts_and_stays_of_both_when_it_is_changed() {
+    let mut driver = crate::start("machining-pocket-two-parts");
+    let mut tops = crate::machining::two_blocks_brought_in(&mut driver);
+    crate::machining_contour::select_all(&mut driver, &tops);
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    tops.reverse();
+    crate::machining_contour::select_all(&mut driver, &tops);
+    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("Clear pocket");
+    driver.settle().expect("the program comes to rest");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let parts = |made: &[PocketRecord]| -> Vec<Vec<qymcad_cam::PartCopyId>> {
+        made.iter().map(|pocket| pocket.curves.iter().map(|curves| curves.part).collect()).collect()
+    };
+    let made = parts(&pockets(&driver));
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
+    driver.double_click_words(&row).expect("the row of the pocket double-clicked");
+    driver.settle().expect("the program comes to rest");
+    driver.type_field(&FieldKey::of(code!("stepover")), "1.5").expect("the stepover typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let changed = pockets(&driver);
+    let after = parts(&changed);
+    let section = cam_section(&driver);
+    driver.quit();
+    let far = section
+        .parts()
+        .find(|part| matches!(part.part.extent, qymcad_cam::PartExtent::Measured(span) if span.min.x > 30.0))
+        .map(|part| part.id);
+    assert_eq!(made.iter().map(Vec::len).collect::<Vec<_>>(), vec![2], "one pocket inside both tops: {made:?}");
+    assert_eq!(made[0].first().copied(), far, "the top clicked first is not cleared first");
+    assert!((changed[0].stepover.mm - 1.5).abs() <= qymcad_math::tol::SAME_POINT.mm, "the stepover is not changed");
+    assert_eq!(after, made, "the pocket changed lost a part");
+}
+
+/// A PIECE CUT OUT BEFORE IT IS WORKED IS TOLD, before Enter and on its row: the outline of the block cut through with
+/// no tabs, then a pocket inside it; the outline carried under the pocket, the word is gone.
+#[test]
+fn a_pocket_in_a_part_already_cut_out_says_nothing_holds_it_until_the_outline_is_carried_after_it() {
+    let mut driver = crate::machining::block_in_hand("machining-pocket-let-go", code!("contour"));
+    let through = 2.0 * qymcad_tool::kit::BLOCK.height;
+    driver.type_field(&FieldKey::of(code!("depth")), &format!("{through}")).expect("the depth typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    pocket_on_the_top(&mut driver);
+    let cut = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    let pocket = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 2);
+    let words = qymcad_phrase::Phrase::new(key!("cam-piece-let-go")).with("cut", qymcad_phrase::Arg::Text(cut.clone()));
+    let words = driver.harness().say(&words);
+    let shown = |driver: &Driver| {
+        let nodes = &driver.harness().seen().nodes;
+        nodes.iter().filter_map(qymcad_harness::words_of).any(|seen| seen.contains(&words))
+    };
+    let in_hand = shown(&driver);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.put_down().expect("the tool put down");
+    driver.settle().expect("the program comes to rest");
+    let asked = crate::machining_engrave::MarkAsked { row: &pocket, says: &words };
+    let marked = crate::machining_engrave::row_marked(&mut driver, &asked);
+    let carried = qymcad_harness::RowCarried { row: &pocket, above: &cut };
+    qymcad_harness::carry_plan_row(&mut driver, carried).expect("the pocket carried above the outline");
+    let pocket = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
+    driver.double_click_words(&pocket).expect("the row of the pocket double-clicked");
+    driver.settle().expect("the program comes to rest");
+    let first = shown(&driver);
+    driver.quit();
+    assert!(in_hand, "a pocket in a part nothing holds says nothing before Enter");
+    assert!(marked, "the row of the pocket says nothing of it");
+    assert!(!first, "a pocket cut before the outline says nothing holds its part");
 }

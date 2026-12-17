@@ -3,16 +3,26 @@
 //! listed live, read into its request and set when an operation is reopened - written once for the cuts, the drilling
 //! and the engraving.
 
-use qymcad_cam::CamOperation;
+use qymcad_cam::{AskedAt, CamOperation, CamSection, OperationDraft, OperationId};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{Derived, FieldKey, ModeCase, ModeIs, ModeKey, Outcome, ToolRead, ToolSpec, ToolState};
 use qymcad_toolpath::CutterUse;
 
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
+use crate::named::reopened;
 use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
 use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
+
+/// An operation in hand and the machine of the setup it goes into.
+#[derive(Clone, Copy)]
+pub(crate) struct Going<'a> {
+    /// The operation.
+    pub(crate) op: &'a OperationDraft,
+    /// Its setup and the machine of it.
+    pub(crate) kit: KitAt<'a>,
+}
 
 /// The groups of the bar of a tool of an operation.
 pub(crate) struct OpBar {
@@ -46,9 +56,15 @@ impl OpBar {
         self.setup.stood(derived, state, read, own)
     }
 
-    /// What every preview of an operation starts from: the setup it goes into ([`SetupChoice::shown_in`]).
-    pub(crate) fn shown_in(&self, state: &ToolState, section: &qymcad_cam::CamSection, goes: KitAt<'_>) -> Derived {
-        self.setup.shown_in(state, section, goes)
+    /// What every preview of the operation `op` starts from: the setup it goes into ([`SetupChoice::shown_in`]), and
+    /// the word of the operation before it that lets go of what it cuts ([`crate::let_go::said`]).
+    pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: Going<'_>) -> Derived {
+        let Going { op, kit } = goes;
+        let mut derived = self.setup.shown_in(state, section, kit);
+        let at = AskedAt { asked: op, id: reopened::<OperationId>(state.editing).map(|named| named.id) };
+        let by = section.lets_go_before(at);
+        derived.says.extend(by.and_then(|by| crate::let_go::said(section, by)));
+        derived
     }
 
     /// WHAT THE CONTRACT OF A TOOL CHOOSES on its bar: every coolant, each making what `made` says.

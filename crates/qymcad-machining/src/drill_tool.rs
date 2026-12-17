@@ -33,7 +33,7 @@ use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{Going, OpBar};
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
@@ -77,7 +77,8 @@ impl DrillTool {
         };
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
-        let mut derived = self.bar.shown_in(state, &held, KitAt::of_read(read, &self.section, op.setup));
+        let goes = Going { op: &op, kit: KitAt::of_read(read, &self.section, op.setup) };
+        let mut derived = self.bar.shown_in(state, &held, goes);
         if let OperationKind::Drill(record) = &op.kind
             && let Some(hole) = record.holes.holes.first()
         {

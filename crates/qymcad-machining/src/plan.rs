@@ -28,7 +28,7 @@ use crate::named::{
     Named, PLAN, RowSort, SetupSort, opened, operations_named, record_picked, record_request, record_row, request_on,
     setup_name,
 };
-use crate::row_state::{RowsRead, SeenNamed, SetupTime, time_of, worst_of};
+use crate::row_state::{RowsOf, RowsRead, SeenNamed, SetupTime, time_of, worst_of};
 use crate::section::{CamStep, shape_of};
 use crate::simulate_tool::clock;
 use crate::stage::Stage;
@@ -187,7 +187,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         Ok(section) => section,
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
-    let plan = PlanRows { own, section: &section, read: RowsRead::of(view, bench, &section) };
+    let plan = PlanRows { own, section: &section, read: RowsRead::of(view, &RowsOf { bench, own }, &section) };
     let sketches = crate::sketch_rows::sketches(view, &section);
     let mut items: Vec<ListItem> = Vec::new();
     for entry in section.parts() {

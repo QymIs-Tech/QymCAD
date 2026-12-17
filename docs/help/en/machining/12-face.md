@@ -43,3 +43,6 @@ row above the others.
 - **"The part has no setup".** Make a setup of the part first (**Set up**).
 - **"The contour does not lie level in the setup".** Select a flat face parallel to the table. An edge or a wall stands
   for its upper edge.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the facing in the **Work plan** above it; a contour can be given
+  **Tabs** instead.

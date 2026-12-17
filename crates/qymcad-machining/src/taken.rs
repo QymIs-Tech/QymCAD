@@ -290,11 +290,32 @@ pub(crate) fn one_taken(taken: Vec<TakenOn>) -> Result<TakenOn, Refusal> {
     let mut each = taken.into_iter();
     let first = each.next().ok_or_else(|| told(&CamRefusal::NoChain))?;
     let Some(other) = each.next() else { return Ok(first) };
-    Err(match (first.curves.sketch(), other.curves.sketch()) {
-        (None, None) => told(&crate::chain::ChainSaid::TwoCopies),
-        (Some(_), Some(_)) => told(&RunsRefused::TwoSketches),
-        (Some(_), None) | (None, Some(_)) => told(&CurvesSaid::Mixed),
-    })
+    Err(told_apart([&first, &other]))
+}
+
+/// `taken` OF SEVERAL PARTS, one taking to a part: the loops of one part picked apart are not weighed against each
+/// other, so an island of another sketch, or of a sketch drawn on a face, would be cut away.
+///
+/// # Errors
+///
+/// Two takings of one part: two sketches of it, or a sketch beside its own faces.
+pub(crate) fn one_to_a_part(taken: Vec<TakenOn>) -> Result<Vec<TakenOn>, Refusal> {
+    for (at, one) in taken.iter().enumerate() {
+        let of_one = |other: &&TakenOn| other.curves.part == one.curves.part;
+        if let Some(other) = taken.iter().skip(at + 1).find(of_one) {
+            return Err(told_apart([one, other]));
+        }
+    }
+    Ok(taken)
+}
+
+/// Why the two takings `both` are not cut as one.
+fn told_apart(both: [&TakenOn; 2]) -> Refusal {
+    match both.map(|one| one.curves.sketch()) {
+        [None, None] => told(&crate::chain::ChainSaid::TwoCopies),
+        [Some(_), Some(_)] => told(&RunsRefused::TwoSketches),
+        [Some(_), None] | [None, Some(_)] => told(&CurvesSaid::Mixed),
+    }
 }
 
 /// The records `picks` by the sketch they are of, in the order the sketches were first picked; one of no sketch stands

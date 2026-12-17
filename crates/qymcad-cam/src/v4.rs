@@ -179,7 +179,7 @@ impl KindV4 {
                 } = old;
                 let tool = CamTool::end_mill(cutter.number, cutter.size, from);
                 let record = PocketRecord {
-                    curves: outline.curves(islands),
+                    curves: vec![outline.curves(islands)],
                     heights,
                     step_down,
                     stepover,

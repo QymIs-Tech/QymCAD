@@ -98,7 +98,7 @@ impl CamOperation {
 
 impl OperationKind {
     /// THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the
-    /// bringing in of that part - one for all but a contour, which runs along chains of one part or several.
+    /// bringing in of that part - one for all but a contour and a pocket, taken of one part or several.
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
@@ -113,13 +113,13 @@ impl OperationKind {
         }
     }
 
-    /// The curves it runs along or clears inside, as taken: every taking of a contour, the one of a pocket or an
-    /// engraving, none of a drilling.
+    /// The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of
+    /// another, none of a drilling.
     #[must_use]
     pub fn curves(&self) -> &[CurvesTaken] {
         match self {
             OperationKind::Contour(contour) => &contour.curves,
-            OperationKind::Pocket(pocket) => core::slice::from_ref(&pocket.curves),
+            OperationKind::Pocket(pocket) => &pocket.curves,
             OperationKind::Face(face) => core::slice::from_ref(&face.curves),
             OperationKind::Slot(slot) => core::slice::from_ref(&slot.curves),
             OperationKind::Engrave(engrave) => core::slice::from_ref(&engrave.curves),
@@ -131,7 +131,7 @@ impl OperationKind {
     pub fn curves_mut(&mut self) -> &mut [CurvesTaken] {
         match self {
             OperationKind::Contour(contour) => &mut contour.curves,
-            OperationKind::Pocket(pocket) => core::slice::from_mut(&mut pocket.curves),
+            OperationKind::Pocket(pocket) => &mut pocket.curves,
             OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
             OperationKind::Slot(slot) => core::slice::from_mut(&mut slot.curves),
             OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
@@ -173,8 +173,7 @@ impl TakenFrom {
 /// What a cut of an end mill along a chain keeps, whatever its kind: what its tool reads of it.
 #[derive(Clone, Copy, Debug)]
 pub struct CutView<'a> {
-    /// The curves it runs along - the first of a contour, all its curves at one level - or the outlines it clears
-    /// inside.
+    /// The curves it runs along or clears inside: the first taking of several, all of them at one level.
     pub curves: &'a CurvesTaken,
     /// The four heights.
     pub heights: OpHeights,
@@ -217,7 +216,9 @@ impl OperationKind {
                 heights: contour.heights,
                 overcut: contour.overcut,
             }),
-            OperationKind::Pocket(pocket) => Some(CutView::to_bottom(&pocket.curves, pocket.heights)),
+            OperationKind::Pocket(pocket) => {
+                pocket.curves.first().map(|curves| CutView::to_bottom(curves, pocket.heights))
+            }
             OperationKind::Face(face) => Some(CutView::to_bottom(&face.curves, face.heights)),
             OperationKind::Slot(slot) => {
                 Some(CutView { curves: &slot.curves, heights: slot.heights, overcut: slot.overcut })
@@ -258,11 +259,14 @@ impl OperationKind {
             ChainAge::Kept => curves.loops().err(),
         };
         match self {
-            OperationKind::Contour(contour) => match contour.curves.first() {
-                None => Some(crate::CamRefusal::NoChain),
-                Some(_) => contour.curves.iter().find_map(|curves| curves.round_refused(age)),
-            },
-            OperationKind::Pocket(pocket) => refused(&pocket.curves),
+            OperationKind::Contour(ContourRecord { curves, .. })
+            | OperationKind::Pocket(PocketRecord { curves, .. })
+                if curves.is_empty() =>
+            {
+                Some(crate::CamRefusal::NoChain)
+            }
+            OperationKind::Contour(contour) => contour.curves.iter().find_map(|curves| curves.round_refused(age)),
+            OperationKind::Pocket(pocket) => pocket.curves.iter().find_map(refused),
             OperationKind::Face(face) => refused(&face.curves),
             OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
@@ -578,8 +582,9 @@ impl ContourRecord {
 #[serde(try_from = "PocketStored", into = "PocketStored")]
 pub struct PocketRecord {
     /// The loops it clears between: the walls, and the islands the cutter runs round, told apart by how deep each
-    /// stands in the others ([`CurvesTaken::regions`]).
-    pub curves: CurvesTaken,
+    /// stands in the others within one taking ([`CurvesTaken::regions`]); of one part or of several, all at one level
+    /// of the setup, cleared in the order taken; one taking at least.
+    pub curves: Vec<CurvesTaken>,
     /// The four heights, each from its reference.
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
@@ -632,7 +637,7 @@ impl PocketRecord {
     /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the
     /// rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
     #[must_use]
-    pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord {
+    pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord {
         PocketRecord {
             curves,
             heights: OpHeights::DEFAULT,

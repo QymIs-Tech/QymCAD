@@ -5,7 +5,7 @@
 //! marks its sheet until it is brought in again; a body built of the sketch later leaves the sheet alone.
 
 use qymcad_cam::{CamSection, OperationKind, PartExtent, ShapeSource};
-use qymcad_doc::AnyId;
+use qymcad_doc::{AnyId, Id, SketchRec};
 use qymcad_harness::{Driver, RunEnds, RunOn};
 use qymcad_math::{Point2, Point3, Span3};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -313,25 +313,38 @@ fn a_sheet_says_its_sketch_opened_or_deleted_and_survives_a_file() {
     driver.quit();
 }
 
+/// The two sketches of a part, a sheet brought in of each.
+struct TwoSheets {
+    first: Id<SketchRec>,
+    second: Id<SketchRec>,
+}
+
+/// A second sketch drawn beside the one of [`drawn`], a rectangle from (80, 0) to (120, 40), and the sheets of both
+/// brought in, each 3 mm thick; the window closed.
+fn two_sheets(driver: &mut Driver) -> TwoSheets {
+    let first = last_sketch(driver);
+    press_machining(driver);
+    qymcad_harness::sketch_on(driver, qymcad_harness::plane_xy()).expect("a second sketch");
+    let corners = qymcad_harness::Corners { from: Point2 { x: 80.0, y: 0.0 }, to: Point2 { x: 120.0, y: 40.0 } };
+    qymcad_harness::rectangle(driver, corners).expect("its rectangle");
+    driver.finish_open().expect("finished");
+    driver.settle().expect("the rebuild lands");
+    let second = last_sketch(driver);
+    qymcad_harness::select_rows(driver, &[AnyId::Sketch(first), AnyId::Sketch(second)]).expect("both selected");
+    press_machining(driver);
+    bring_in(driver);
+    driver.press(key!("cam-import-take")).expect("both brought in");
+    driver.settle().expect("settled");
+    driver.escape().expect("the window closed");
+    TwoSheets { first, second }
+}
+
 /// TWO SHEETS OF ONE PART ARE TOLD APART: the sheet of each sketch of a part brought in, the second set up - a contour
 /// of the first sketch is of the first sheet, not of the one the setup holds, and "Set up" on it takes the first.
 #[test]
 fn a_contour_of_a_sketch_is_of_its_own_sheet_and_not_of_the_other_one_set_up() {
     let mut driver = drawn("machining-sheet-two");
-    let first = last_sketch(&driver);
-    press_machining(&mut driver);
-    qymcad_harness::sketch_on(&mut driver, qymcad_harness::plane_xy()).expect("a second sketch");
-    let corners = qymcad_harness::Corners { from: Point2 { x: 80.0, y: 0.0 }, to: Point2 { x: 120.0, y: 40.0 } };
-    qymcad_harness::rectangle(&mut driver, corners).expect("its rectangle");
-    driver.finish_open().expect("finished");
-    driver.settle().expect("the rebuild lands");
-    let second = last_sketch(&driver);
-    qymcad_harness::select_rows(&mut driver, &[AnyId::Sketch(first), AnyId::Sketch(second)]).expect("both selected");
-    press_machining(&mut driver);
-    bring_in(&mut driver);
-    driver.press(key!("cam-import-take")).expect("both brought in");
-    driver.settle().expect("settled");
-    driver.escape().expect("the window closed");
+    let TwoSheets { first, second } = two_sheets(&mut driver);
     let section = cam_section(&driver);
     let sheet = |sketch| section.part_of(qymcad_cam::SourceOf::Sketch(sketch)).expect("its sheet");
     let on = |x: f64| Aim::Face(Point3 { x, y: 35.0, z: 0.0 });
@@ -342,6 +355,39 @@ fn a_contour_of_a_sketch_is_of_its_own_sheet_and_not_of_the_other_one_set_up() {
         assert_eq!(parts, vec![own], "the setup is of another sheet");
     }
     driver.quit();
+}
+
+/// OVER TWO SHEETS A POCKET IS OFFERED THE DEPTH OF THE THINNER: sheets 3 mm and 8 mm thick, their tops at one height -
+/// half of the thinner, 1.5 mm, not half of the thicker, which would cut the thinner through.
+#[test]
+fn a_pocket_over_two_sheets_goes_halfway_through_the_thinner() {
+    let mut driver = drawn("machining-sheet-two-pocket");
+    two_sheets(&mut driver);
+    bring_in(&mut driver);
+    let name = sketch_row(&driver);
+    driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
+    thickness_typed(&mut driver, "8");
+    driver.escape().expect("the window closed");
+    let tops = [5.0, 85.0].map(|x| Aim::Face(Point3 { x, y: 35.0, z: 0.0 }));
+    for command in [code!("setup"), code!("pocket")] {
+        crate::machining_contour::select_all(&mut driver, &tops);
+        driver.run_named(qymcad::harness::MACHINING, command).expect("the command run");
+        driver.settle().expect("settled");
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+    }
+    let section = cam_section(&driver);
+    let thick: Vec<f64> = section
+        .parts()
+        .filter_map(|entry| match entry.part.source.shape {
+            ShapeSource::Sheet(sheet) => Some(sheet.thickness().mm),
+            ShapeSource::Body(_) => None,
+        })
+        .collect();
+    assert_eq!(thick, vec![3.0, 8.0], "GUARD: the sheets are of two thicknesses");
+    let reached = lowest(&driver);
+    driver.quit();
+    assert!((reached + 1.5).abs() < 1e-6, "the pocket goes down to {reached}, not -1.5");
 }
 
 #[test]

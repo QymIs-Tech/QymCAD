@@ -16,6 +16,7 @@
 //! - [`CamOp`], [`RecordOp`], [`check`], [`apply`]: bring parts in, bring one in again, take one out; make, change and
 //!   remove a setup; add, change and remove an operation; name, leave out, copy and carry the rows of the plan.
 //! - [`StockMaterial`], [`RateBy`], [`offered_rates`]: the material of a setup and the feeds and speeds it offers.
+//! - [`CamSection::lets_go_before`], [`CamSection::cut_loose`]: the operation of a plan that lets go of what a later one cuts.
 //! - [`CamId`]: the id of a part, a setup or an operation, given once.
 //! - [`read_section`], [`write_section`]: the bytes of the section, with a version of their own, so a change of the
 //!   CAM's data never raises the schema of the document.
@@ -29,6 +30,7 @@ mod entries;
 mod face;
 mod id;
 mod kit;
+mod let_go;
 mod manual;
 mod op;
 mod operation;
@@ -60,6 +62,7 @@ pub use entries::{OpEntry, OpLead, OpStart};
 pub use face::FaceRecord;
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
+pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{

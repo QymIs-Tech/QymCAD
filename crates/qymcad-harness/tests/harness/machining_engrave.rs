@@ -122,6 +122,7 @@ pub(crate) fn row_marked(driver: &mut Driver, asked: &MarkAsked<'_>) -> bool {
     });
     for bounds in on_line {
         driver.rest_over(bounds.center());
+        driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
         if !driver.widgets(asked.says).is_empty() {
             return true;
         }

@@ -419,6 +419,12 @@ pub(crate) fn operations_named(section: &CamSection, setup: SetupId) -> impl Ite
         .map(|(place, entry)| OperationNamed { entry, name: operation_name(place, entry.op) })
 }
 
+/// The name the operation `operation` goes by in the plan.
+pub(crate) fn name_of_operation(section: &CamSection, operation: OperationId) -> Option<Phrase> {
+    let setup = section.operation(operation)?.setup;
+    operations_named(section, setup).find(|named| named.entry.id == operation).map(|named| named.name)
+}
+
 /// THE OPERATIONS THAT CUT WITH THE TOOL `tool`, each by the name of its row, setup by setup.
 pub(crate) fn used_by(section: &CamSection, tool: CamToolId) -> Vec<Arg> {
     let each = section.setups().flat_map(|setup| operations_named(section, setup.id));

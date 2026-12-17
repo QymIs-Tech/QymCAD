@@ -186,6 +186,29 @@ THE COPY OF THE MACHINE AND OF THE CONTROLLER A SETUP KEEPS: their bytes asked w
 - `pub(crate) fn kit_refused(held: Option<&SetupKit>, asked: &KitAsked<'_>) -> Option<CamRefusal>` - Why the kit asked cannot be written: a copy named with no bytes, unlike the one the setup keeps.
 - `pub(crate) fn kit_step(setup: SetupId, held: Option<&SetupKit>, asked: &KitAsked<'_>) -> Result<KitStep, CamRefusal>` - THE KIT THE SECTION WRITES FOR THE SETUP `setup`, which kept `held` before: a copy asked whose bytes are those kept stays as it is, no file put; another is taken once more, its two files put and the files of the copy before dropped; a kit asked with no bytes stands as asked, the files of a copy before dropped.
 
+## `qymcad_cam::let_go`
+
+WHAT IS CUT FREE BEFORE IT IS WORKED: a contour or a slot run round a loop through the whole stock, with no tab
+
+- `const ALONG: u8` - How many places of a curve are held against a loop: a line from edge to edge of a piece has some inside it, and one that runs past it on both sides where it crosses more than a sixteenth of the line.
+- `pub struct AskedAt` - An operation asked and where in the plan it is cut.
+- `pub struct CutLoose` - An operation of the plan cut in a piece another let go of before it.
+- `struct LetGo` - The loops an operation cuts through the whole stock round a piece nothing holds after it.
+- `impl CamSection`
+  - `pub fn lets_go_before(&self, at: AskedAt<'_>) -> Option<OperationId>` - THE OPERATION THAT LETS GO OF WHAT `at` CUTS: the first worked before it in its setup that runs through the stock round a piece `at` cuts in, with no tab left along it.
+  - `pub fn cut_loose(&self) -> Vec<CutLoose>` - EVERY OPERATION WORKED THAT IS CUT IN A PIECE LET GO BEFORE IT ([`CamSection::lets_go_before`]), setup by setup: each loop laid once for the whole plan.
+  - `fn first_of(&self, cuts: &[LetGo], kind: &OperationKind, laid: SetupLaid) -> Option<OperationId>` - The first of `cuts` that lets go of what `kind` cuts.
+  - `fn let_go_by(&self, entry: OperationEntry<'_>, laid: SetupLaid) -> Option<LetGo>` - What `entry` lets go of: the closed loops it cuts through the whole stock of its setup with no tab, a piece left inside each; `None` for nothing.
+  - `fn traces(&self, kind: &OperationKind, laid: SetupLaid) -> Vec<Trace>` - Where `kind` cuts, in the plane of its setup: places along each run of its curves, the mouth of each hole.
+  - `fn runs_in(&self, curves: &CurvesTaken, laid: SetupLaid) -> Vec<Contour<u32>>` - The runs of `curves` in the plane of the setup `laid`; none where they do not lie in it.
+- `fn piece_left(round: &Contour<u32>, clears: Length) -> bool` - Whether a piece is left inside the closed loop `round` by a cutter that clears `clears` in from it.
+- `fn along(curve: &qymcad_curve2::Curve) -> impl Iterator<Item = Point2>` - The places of `curve` held against a loop: its start and [`ALONG`] more, its end among them.
+- `struct Trace` - The places a run of a cut goes through, and their box.
+- `impl Trace`
+  - `fn through(places: Vec<Point2>) -> Trace` - The trace through `places`.
+- `enum Cleared` - What an operation takes away against its curves.
+- `fn cut_within(round: &Contour<u32>, trace: &Trace, cleared: Cleared) -> bool` - Whether a run cut along `trace` is cut in the piece inside `round`: some of it stands inside; one that clears all inside itself, on the very loop too.
+
 ## `qymcad_cam::manual`
 
 A manual step of the plan: words for the machinist between the operations of a setup ("turn the clamp", "check the
@@ -266,8 +289,8 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
-  - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, which runs along chains of one part or several.
-  - `pub fn curves(&self) -> &[CurvesTaken]` - The curves it runs along or clears inside, as taken: every taking of a contour, the one of a pocket or an engraving, none of a drilling.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour and a pocket, taken of one part or several.
+  - `pub fn curves(&self) -> &[CurvesTaken]` - The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of another, none of a drilling.
   - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again.
   - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a slot walls, a pocket and a facing floors, an engraving a line, a drilling holes.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
@@ -318,7 +341,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `impl PocketRecord`
   - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
 - `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
@@ -347,21 +370,24 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its curves laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
 - `fn start_laid(start: OpStart, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal>` - Where `start` stands in the XY plane of its setup, its part where its copy stands now.
 - `fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal` - The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path measuring both from `overcut` under it.
-- `struct ContourLaid` - The chains of a contour laid in its setup, each on its side, in the order cut.
-- `fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal>` - THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline - whatever is cut still stands in its stock.
+- `pub(crate) struct ContourLaid` - The chains of a contour laid in its setup, each on its side, in the order cut.
+- `struct TakingLaid` - Curves of one taking laid in their setup.
+- `struct LaidTakings` - The takings of an operation laid in its setup, in the order taken.
+- `fn takings_laid<'a>(curves: &'a [CurvesTaken], setup: SetupLaid, parts: &OperationParts) -> Result<LaidTakings<'a>, CamRefusal>` - THE TAKINGS OF AN OPERATION LAID IN ITS SETUP, each from its own part, all at the level of the first.
+- `pub(crate) fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal>` - THE CURVES OF A CONTOUR LAID IN ITS SETUP ([`takings_laid`]): within one taking the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline - whatever is cut still stands in its stock - and a taking standing inside another before it ([`inside_first`]).
+- `struct Nested` - The chains of one taking and how many other takings they stand inside.
+- `fn inside_first(takings: Vec<Vec<SidedChain<u32>>>) -> Vec<SidedChain<u32>>` - THE CHAINS OF SEVERAL TAKINGS IN THE ORDER CUT: one standing whole inside a loop of another before it - a part laid in the window of another goes with the piece it stands in once that is cut out - and the rest as taken.
 - `fn round_regions(round: &[Contour<u32>], side: ContourSide) -> Result<Vec<SidedChain<u32>>, CamRefusal>` - The loops `round` of one taking cut on `side`: of every region its holes first, on the other side of their walls, then its outline.
 - `fn side_along(side: ContourSide, map: Map2) -> Side` - The side of a run that does not close a contour kept on `side` runs on, the run carried by `map`: the one the sketch shows, so the hands change over where the setup sees the sketch from behind.
-- `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its curves lie on.
-- `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its curves laid in the XY plane of its setup, the regions they bound cleared by the 2D pocket, its heights resolved as a contour's are.
+- `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the parts its curves lie on.
+- `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level of the first, the regions they bound cleared by the 2D pocket in the order taken, its heights resolved as a contour's are.
 - `struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part its face lies on.
 - `fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level of its face in straight rows; its heights resolved as a contour's are.
 - `struct LayAsk` - What a plane of a copy is laid in its setup from.
-- `struct LaidPlane` - A plane of a copy laid in the XY plane of its setup.
+- `pub(crate) struct LaidPlane` - A plane of a copy laid in the XY plane of its setup.
 - `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal>` - THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and the curves of a sketch alike.
-- `fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal>` - The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
-- `struct RegionsLaid` - The regions curves bound, in the XY plane of their setup.
-- `fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs of `curves` laid in their setup.
-- `fn regions_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<RegionsLaid, CamRefusal>` - The regions `curves` bound laid in their setup ([`plane_laid`]).
+- `pub(crate) fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal>` - The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
+- `pub(crate) fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs of `curves` laid in their setup.
 - `pub struct HeightRefs` - WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
 - `impl HeightRefs`
   - `pub fn level(self, height: HeightAt) -> f64` - The level `height` stands at.

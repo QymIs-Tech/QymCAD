@@ -865,7 +865,7 @@ WHAT AN ITEM OF A LIST SAYS OF THE WORK IT STANDS FOR: where it stands in a list
 - `pub struct PictureRow` - A row of the picture of a body, as large as the panel gives it; its frame stays empty for no body.
 - `pub enum WorkState` - The state of the work an item stands for.
 - `impl WorkState`
-  - `pub const ALL: [WorkState; 5]` - Every state.
+  - `pub const ALL: [WorkState; 6]` - Every state.
 - `pub struct ItemState` - The state of an item and what it says under the pointer.
 - `pub struct ItemCell` - A short value in a column on the right of an item ("T1", "3:10"); the cells of the items of a list stand in columns counted from the left.
 

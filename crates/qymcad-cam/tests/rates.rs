@@ -106,7 +106,7 @@ fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
     let chain = || common::chain(part, 4);
     vec![
         draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
-        draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(chain(), &mill))),
+        draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
         draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
         draft(
             CamTool::fresh_drill(Length::mm(5.0)),

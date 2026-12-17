@@ -271,3 +271,24 @@ fn the_sketches_of_a_part_stand_on_its_copy_after_the_part_moved_in_the_cad() {
     assert_eq!(kept.len(), 1, "the line on the copy is not engraved");
     assert!(kept[0].distance(line) < 1e-6, "the engraving runs at {:?}, not on the copy at {line:?}", kept[0]);
 }
+
+/// A POCKET TAKES ONE THING OF ONE PART: the top of the part and a region of the sketch drawn on it selected together
+/// and "Clear pocket" run - the contours of the two are not weighed against each other, so the pair is refused in words
+/// and Enter makes nothing.
+#[test]
+fn a_pocket_of_a_face_and_of_a_region_drawn_on_it_is_refused_in_words() {
+    let mut driver = crate::start("machining-sketch-mixed");
+    drawn_block(&mut driver);
+    let face = Aim::Face(on_top(Point2 { x: 37.0, y: 27.0 }));
+    let region = Aim::Face(on_top(Point2 { x: 5.0, y: 8.0 }));
+    crate::machining_contour::select_all(&mut driver, &[face, region]);
+    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("Clear pocket");
+    driver.settle().expect("settled");
+    let said = driver.widget(&driver.say(key!("cam-curves-mixed"))).is_some();
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let made = cam_section(&driver).operations().count();
+    driver.quit();
+    assert!(said, "the face and the region together are not refused in words");
+    assert_eq!(made, 0, "a pocket was made of the two");
+}

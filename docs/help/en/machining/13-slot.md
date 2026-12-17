@@ -31,3 +31,6 @@ step; a double click on its row in the **Work plan** opens it again.
   does not lie level in the setup: type a smaller depth, or select a line parallel to the table.
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click a line, or press Esc.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the slot in the **Work plan** above it; a contour can be given
+  **Tabs** instead.

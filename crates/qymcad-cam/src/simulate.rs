@@ -216,7 +216,7 @@ impl GoesIn {
         match &asked.kind {
             OperationKind::Engrave(_) | OperationKind::Slot(_) => GoesIn::Meant,
             OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
-            OperationKind::Pocket(pocket) if drawn(&pocket.curves) => GoesIn::Meant,
+            OperationKind::Pocket(pocket) if pocket.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Drill(_) => {
                 asked.tool.twist_drill().map_or(GoesIn::Never, |drill| GoesIn::ByPoint(drill.tip_length()))
             }

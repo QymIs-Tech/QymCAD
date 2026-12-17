@@ -91,11 +91,11 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let with_loop = |inner: CurvesTaken| {
         let mut curves = chain(one, 4);
         curves.runs.extend(inner.runs);
-        PocketRecord::of(curves, &mill)
+        PocketRecord::of(vec![curves], &mill)
     };
     let open_island = with_loop(chain(one, 3));
-    let stepover_zero = PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(chain(one, 4), &mill) };
-    let stepover_wide = PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(chain(one, 4), &mill) };
+    let stepover_zero = PocketRecord { stepover: Length::mm(0.0), ..PocketRecord::of(vec![chain(one, 4)], &mill) };
+    let stepover_wide = PocketRecord { stepover: Length::mm(3.5), ..PocketRecord::of(vec![chain(one, 4)], &mill) };
     // the square of the outline moved half its side along X and Y: the two cross
     let shift = qymcad_math::Vec2 { x: 10.0, y: 10.0 };
     let mut moved = chain(one, 4);
@@ -138,7 +138,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
         Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::ToolNotFit },
         // a floor cut by a ball
         Row {
-            op: add_with(&ball, OperationKind::Pocket(PocketRecord::of(chain(one, 4), &ball))),
+            op: add_with(&ball, OperationKind::Pocket(PocketRecord::of(vec![chain(one, 4)], &ball))),
             refused: CamRefusal::ToolNotFit,
         },
         Row {
@@ -282,7 +282,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
                     name: None,
                     coolant: Coolant::Off,
                     tool: mill.clone(),
-                    kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), &mill)),
+                    kind: OperationKind::Pocket(PocketRecord::of(vec![chain(one, 4)], &mill)),
                 },
             }))),
             refused: CamRefusal::KindChanged { operation },
@@ -480,7 +480,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             name: None,
             coolant: Coolant::Off,
             tool: narrow.clone(),
-            kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), &narrow)),
+            kind: OperationKind::Pocket(PocketRecord::of(vec![chain(parts[0], 4)], &narrow)),
         },
         OperationDraft {
             setup,
@@ -776,7 +776,7 @@ fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_
     };
     let drafts = [
         draft(contour(&parts[..1])),
-        draft(OperationKind::Pocket(PocketRecord::of(round, &mill))),
+        draft(OperationKind::Pocket(PocketRecord::of(vec![round], &mill))),
         draft(contour(&parts)),
     ];
     let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");

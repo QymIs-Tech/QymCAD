@@ -15,7 +15,8 @@ One edge or one wall is enough: the whole outline it stands on is taken - the ou
 the depth goes at once to the shelf under it, or to the bottom of the part. To cut a window out, tick **Inside** too.
 
 One contour can run round several parts of a setup: select the top of each part, holding Shift for every one after
-the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup.
+the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. A part that
+stands in the window of another is cut before it: nothing holds a window once it is cut out.
 
 Where another contour stands inside the one taken - a hole inside the outer edge - both are edges of one part: the hole
 is cut first and on the other side, so the part stays whole.
@@ -127,6 +128,9 @@ a message says what to change.
 - **"The contour does not close".** No whole outline was found by the edges selected: select the face, or every edge round
   the outline.
 - **"The contours cross each other".** Select them one at a time and make a contour for each.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the new operation in the **Work plan** above the one named, or give
+  that one **Tabs**.
 - **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at

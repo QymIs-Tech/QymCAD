@@ -50,15 +50,15 @@ pub fn look_of(tone: Tone, palette: &Palette) -> Look {
     }
 }
 
-/// The look of the state of a piece of work: one refused and one outdated look as a notice of an error and of a warning
-/// do, one done, being computed or left out wears a mark of its own in the colour of the place.
+/// The look of the state of a piece of work: one refused looks as a notice of an error, one outdated or warned of
+/// as one of a warning, one done, being computed or left out wears a mark of its own in the colour of the place.
 #[must_use]
 pub fn work_look(state: WorkState, palette: &Palette) -> Look {
     let plain = |icon| Look { colour: None, icon: Some(icon) };
     match state {
         WorkState::Ready => plain(ph::CHECK),
         WorkState::Computing => plain(ph::CIRCLE_NOTCH),
-        WorkState::Outdated => look_of(Tone::Warning, palette),
+        WorkState::Warned | WorkState::Outdated => look_of(Tone::Warning, palette),
         WorkState::Refused => look_of(Tone::Error, palette),
         WorkState::Suppressed => plain(ph::PROHIBIT),
     }

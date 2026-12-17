@@ -42,9 +42,9 @@ struct CutAgainst {
 
 /// THE SIDE OF A LOOP IS ITS OWN WITHIN ONE TAKING AND THE ONE ASKED BETWEEN TWO: the outline and the square inside it
 /// taken at once are the edges of one plate - outside is outside the outline and inside the hole, the hole cut first;
-/// the same two taken apart are two pieces, each cut outside itself.
+/// the same two taken apart are two pieces, each cut outside itself, the one standing inside the other first.
 #[test]
-fn a_hole_of_a_contour_is_cut_on_the_other_side_and_first_and_a_loop_taken_apart_on_the_side_asked() {
+fn a_loop_inside_another_is_cut_first_on_the_other_side_of_a_hole_and_on_the_side_asked_taken_apart() {
     let fine = mill().with_diameter(Length::mm(1.0));
     let inner = CurvesTaken { runs: vec![sides(ISLAND)], ..chain(top()) };
     let near = |at: &AgainstChain| at.off <= 0.5 + tol::SAG_MAX.mm;
@@ -60,12 +60,13 @@ fn a_hole_of_a_contour_is_cut_on_the_other_side_and_first_and_a_loop_taken_apart
         assert!(of_outline.iter().all(|cut| cut.outline.inside == Within::Outside), "{wanted:?}: the outline");
         assert!(of_inner.iter().all(|cut| cut.island.inside == wanted), "{wanted:?}: the square inside");
         let first = cuts.first().is_some_and(|cut| near(&cut.island));
-        assert_eq!(first, wanted == Within::Inside, "{wanted:?}: the order of the loops");
+        assert!(first, "{wanted:?}: the outline is cut before the square inside it");
     }
 }
 
-/// WHATEVER IS CUT STILL STANDS IN ITS STOCK: a piece drawn inside the hole of a plate is cut first, then the hole, then
-/// the outline, in whatever order the three were taken - the outline cut first lets the plate loose, the hole the piece.
+/// WHATEVER IS CUT STILL STANDS IN ITS STOCK: a piece drawn inside the hole of a plate is cut first, then the hole,
+/// then the outline, in whatever order the three were taken - the outline cut first lets the plate loose, the hole
+/// the piece.
 #[test]
 fn a_piece_inside_the_hole_of_a_plate_is_cut_before_the_hole_and_the_outline() {
     let fine = mill().with_diameter(Length::mm(1.0));
@@ -83,8 +84,9 @@ fn a_piece_inside_the_hole_of_a_plate_is_cut_before_the_hole_and_the_outline() {
     }
 }
 
-/// CURVES OF A FACE AND OF A SKETCH OF THE SAME LINES ARE CUT ALIKE, and those of a sketch outlive the copy: the path of
-/// a contour and of a pocket is the same from either, and a part brought in again leaves the sketch's path standing.
+/// CURVES OF A FACE AND OF A SKETCH OF THE SAME LINES ARE CUT ALIKE, and those of a sketch outlive the copy: the path
+/// of a contour and of a pocket is the same from either, and a part brought in again leaves the sketch's path
+/// standing.
 #[test]
 fn a_path_is_the_same_whether_its_curves_were_taken_from_a_face_or_from_a_sketch() {
     let placed = Placement::IDENTITY;
@@ -96,7 +98,7 @@ fn a_path_is_the_same_whether_its_curves_were_taken_from_a_face_or_from_a_sketch
     assert_eq!(of_sketch.as_of(7), of_sketch, "curves of a sketch lie on no copy");
     let kinds = |curves: &CurvesTaken| {
         let contour = OperationKind::Contour(ContourRecord::of(vec![curves.clone()], &fine));
-        [contour, OperationKind::Pocket(PocketRecord::of(curves.clone(), &fine))]
+        [contour, OperationKind::Pocket(PocketRecord::of(vec![curves.clone()], &fine))]
     };
     let path = |kind: &OperationKind| {
         let parts = OperationParts::of(&section, kind);

@@ -275,14 +275,15 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
 
 /// A pocket of the top round the island, 4 mm deep under the chain, either direction, on the part placed as `placed`.
 fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
-    let part = part_placed(placed);
+    let section = section_placed(placed);
     let setup = setup_of(placed);
     for direction in [Direction::Climb, Direction::Conventional] {
-        let mut record = PocketRecord::of(round_the_island(), &mill());
+        let mut record = PocketRecord::of(vec![round_the_island()], &mill());
         record.direction = direction;
         record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-4.0) };
         let what = format!("{direction:?}");
-        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, part: &part })
+        let parts = OperationParts::of(&section, &OperationKind::Pocket(record.clone()));
+        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts })
             .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
         let bottom = placed.point(top().origin).z - setup.zero.z - 4.0;
         let runs = path.drawn(tol::SAG_MIN);
@@ -690,7 +691,7 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     assert!(lowest < setup.stock.min.z, "the cutter does not come from below: lowest {lowest} over {:?}", setup.stock);
     // a pocket, a facing and an engraving of the top, from below: each cut in the turned axes, the cutter coming from
     // under the stock and reaching the level of the top
-    let pocket = PocketRecord::of(round_the_island(), &mill());
+    let pocket = PocketRecord::of(vec![round_the_island()], &mill());
     let facing = OperationKind::Face(FaceRecord::of(round_the_island(), &mill()));
     let engraving = OperationKind::Engrave(engraved());
     let cuts = [
@@ -782,4 +783,18 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     })
     .err();
     assert_eq!(refused, Some(CamRefusal::ChainsAtLevels), "chains at two levels are cut as one");
+    // a pocket of the same takings clears inside both, the second part first, and refuses two levels alike
+    let pocket = PocketRecord::of(vec![chain_of(1), chain_of(0)], &mill());
+    let parts_in = |section: &CamSection| OperationParts::of(section, &OperationKind::Pocket(pocket.clone()));
+    let cleared = |parts: &OperationParts| pocket_path(PocketInput { pocket: &pocket, tool: &mill(), setup, parts });
+    let path = cleared(&parts_in(&section)).expect("both pockets");
+    let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
+    let cuts: Vec<Point3> = runs.flat_map(|run| run.points).map(|p| path.frame.point(p)).collect();
+    let walled = |p: &Point3| {
+        let x = if on_second(p) { p.x - SIDE - 30.0 } else { p.x };
+        (RADIUS - 0.01..=SIDE - RADIUS + 0.01).contains(&x) && (RADIUS - 0.01..=SIDE - RADIUS + 0.01).contains(&p.y)
+    };
+    assert!(cuts.iter().all(walled), "a pocket of two parts cuts outside its walls");
+    assert!(cuts.iter().any(|p| !on_second(p)) && cuts.first().is_some_and(on_second), "the parts are not cleared");
+    assert_eq!(cleared(&parts_in(&higher)).err(), Some(CamRefusal::ChainsAtLevels), "pockets at two levels");
 }

@@ -1,12 +1,13 @@
-//! WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether its path is ready, being computed,
-//! cut over an old copy of its part, refused or left out, and how long it takes. The one job owned here: that word read
-//! off the path the view shows ([`PathAt::seen`]) and off the marks the last rebuild left standing - for the plan, for
-//! the menu of a row and for the writing of a program alike; a setup says what the worst of its operations does.
+//! WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether its path is ready, being
+//! computed, cut over an old copy of its part, cut in a piece nothing holds, refused or left out, and how long it
+//! takes. The one job owned here: that word read off the path the view shows ([`PathAt::seen`]) and off the marks the
+//! last rebuild left standing - for the plan, for the menu of a row and for the writing of a program alike; a setup
+//! says what the worst of its operations does.
 
 use std::any::Any;
 use std::sync::Arc;
 
-use qymcad_cam::{CamSection, OperationEntry, OperationId, RowUse, SetupId};
+use qymcad_cam::{CamSection, CutLoose, OperationEntry, OperationId, RowUse, SetupId};
 use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Arg, Key, Notice, Phrase, Said, key};
@@ -14,6 +15,7 @@ use qymcad_tool::{BenchView, ItemState, RowCode, Watched, WorkState, WorkbenchId
 use qymcad_toolpath::AxisFeeds;
 
 use crate::derived::{Seen, seen};
+use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, SectionRecord, worked_named};
 use crate::path_view::{PathAt, PathFound};
 
@@ -43,6 +45,17 @@ pub(crate) struct RowsRead<'a> {
     section: &'a CamSection,
     facts: &'a dyn DerivedFacts,
     standing: Vec<&'a Watched>,
+    /// The operations cut in a piece let go before them.
+    loose: Arc<[CutLoose]>,
+}
+
+/// Whose rows are read: the workbench and the section it keeps.
+#[derive(Clone, Copy)]
+pub(crate) struct RowsOf<'a> {
+    /// The workbench.
+    pub(crate) bench: &'a WorkbenchId,
+    /// Its section.
+    pub(crate) own: &'a OwnSection,
 }
 
 /// What the row of an operation says.
@@ -55,10 +68,11 @@ pub(crate) struct RowSeen {
 }
 
 impl<'a> RowsRead<'a> {
-    /// The rows of `section` of the workbench `bench`, as `view` stands.
-    pub(crate) fn of(view: &BenchView<'a>, bench: &WorkbenchId, section: &'a CamSection) -> RowsRead<'a> {
+    /// The rows of `section`, the one `own` reads of the document, as `view` stands.
+    pub(crate) fn of(view: &BenchView<'a>, own: &RowsOf<'_>, section: &'a CamSection) -> RowsRead<'a> {
+        let RowsOf { bench, own } = *own;
         let standing = view.standing.iter().filter(|owned| owned.bench == *bench).map(|owned| &owned.item).collect();
-        RowsRead { section, facts: view.facts, standing }
+        RowsRead { section, facts: view.facts, standing, loose: own.cut_loose_in(view.doc) }
     }
 
     /// The words the last rebuild left standing on the row `about`.
@@ -67,7 +81,8 @@ impl<'a> RowsRead<'a> {
     }
 
     /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids `rates`: left out, its path
-    /// refused, being computed, cut over curves or a part changed in the CAD since, or ready.
+    /// refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, or
+    /// ready.
     pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, rates: Option<AxisFeeds>) -> RowSeen {
         let says = |state, said| RowSeen { state: ItemState { state, said }, seconds: None };
         if used == RowUse::Suppressed {
@@ -85,9 +100,16 @@ impl<'a> RowsRead<'a> {
                     Seen::Ready(seconds) => Some(seconds),
                     Seen::Waiting | Seen::Refused(_) => None,
                 });
-                let state = match self.old_copy(entry) {
-                    Some(old) => ItemState { state: WorkState::Outdated, said: old.phrase },
-                    None => ItemState { state: WorkState::Ready, said: Phrase::new(key!("cam-state-ready")) },
+                let let_go = || {
+                    let loose = self.loose.iter().find(|loose| loose.operation == entry.id)?;
+                    crate::let_go::said(self.section, loose.by)
+                };
+                let state = if let Some(old) = self.old_copy(entry) {
+                    ItemState { state: WorkState::Outdated, said: old.phrase }
+                } else if let Some(said) = let_go() {
+                    ItemState { state: WorkState::Warned, said: said.phrase }
+                } else {
+                    ItemState { state: WorkState::Ready, said: Phrase::new(key!("cam-state-ready")) }
                 };
                 RowSeen { state, seconds }
             }
@@ -128,8 +150,9 @@ fn rank(state: WorkState) -> u8 {
         WorkState::Suppressed => 0,
         WorkState::Ready => 1,
         WorkState::Computing => 2,
-        WorkState::Outdated => 3,
-        WorkState::Refused => 4,
+        WorkState::Warned => 3,
+        WorkState::Outdated => 4,
+        WorkState::Refused => 5,
     }
 }
 
@@ -140,7 +163,9 @@ pub(crate) fn worst_of(rows: &[SeenNamed]) -> Option<ItemState> {
     let worst = rows.iter().find(|row| rank(row.seen.state.state) == most)?;
     let ItemState { state, said } = worst.seen.state.clone();
     let said = match state {
-        WorkState::Refused | WorkState::Outdated => SaidOf { operation: worst.name.clone(), why: said }.phrase(),
+        WorkState::Refused | WorkState::Outdated | WorkState::Warned => {
+            SaidOf { operation: worst.name.clone(), why: said }.phrase()
+        }
         WorkState::Ready | WorkState::Computing => said,
         WorkState::Suppressed => Phrase::new(key!("cam-nothing-worked")),
     };

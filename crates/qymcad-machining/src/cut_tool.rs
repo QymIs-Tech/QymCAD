@@ -39,7 +39,7 @@ use crate::foot;
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{Going, OpBar};
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::path_view::{laid as laid_in_world, path_of};
@@ -215,7 +215,8 @@ impl CutTool {
         };
         let Drafted { asked, held } = drafted;
         let op = asked.operation();
-        let mut derived = self.bar.shown_in(state, &held, KitAt::of_read(read, &self.section, op.setup));
+        let goes = Going { op: &op, kit: KitAt::of_read(read, &self.section, op.setup) };
+        let mut derived = self.bar.shown_in(state, &held, goes);
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let from = held.setup(asked.setup).map(|setup| setup.side).unwrap_or_default();
         let path = path_of(&op, &held);

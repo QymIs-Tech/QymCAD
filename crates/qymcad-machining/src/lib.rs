@@ -27,6 +27,7 @@ mod kit_text;
 mod kit_window;
 mod laid;
 mod lead;
+mod let_go;
 mod library_desk;
 mod library_window;
 mod manual_tool;
@@ -82,7 +83,7 @@ use crate::command::{BarCommand, CamGroup, action_row};
 use crate::kept::OwnSection;
 use crate::menu::PlanMenu;
 use crate::picked::{OnePicked, PlanPicked};
-use crate::row_state::RowsRead;
+use crate::row_state::{RowsOf, RowsRead};
 
 /// The code of the Machining: its workbench, its settings, its panels and its section of the document are kept under
 /// it.
@@ -180,6 +181,11 @@ impl MachiningBench {
         asked.unwrap_or_else(|refusal| BenchAsk::Say(Notice::of(&refusal)))
     }
 
+    /// Whose rows the plan shows.
+    fn rows_of(&self) -> RowsOf<'_> {
+        RowsOf { bench: &self.id, own: &self.section }
+    }
+
     /// What of the plan is selected, when the section reads.
     fn picked(&self, view: &BenchView<'_>) -> PlanPicked {
         PlanPicked::of(view.selection.items(), &self.section)
@@ -196,7 +202,7 @@ impl MachiningBench {
                 Some(self.written(view, |section, writing| {
                     let file = output::file_of(section, operation, writing)?;
                     let op = section.operation(operation).map(|op| OperationEntry { id: operation, op });
-                    let read = RowsRead::of(view, &self.id, section);
+                    let read = RowsRead::of(view, &self.rows_of(), section);
                     old.held(op.and_then(|op| read.old_copy(op))).map(|()| BenchAsk::Export(file))
                 }))
             }
@@ -207,7 +213,7 @@ impl MachiningBench {
     fn setup_written(&self, view: &BenchView<'_>, setup: SetupId, old: OldCopy) -> BenchAsk {
         self.written(view, |section, writing| {
             let files = output::files_of(section, setup, writing)?;
-            let read = RowsRead::of(view, &self.id, section);
+            let read = RowsRead::of(view, &self.rows_of(), section);
             old.held(read.old_copy_in(setup)).map(|()| BenchAsk::ExportAll(files))
         })
     }
@@ -373,7 +379,7 @@ impl Workbench for MachiningBench {
     /// The menu of what is selected in the plan ([`PlanMenu::over`]).
     fn view_menu(&self, view: &BenchView<'_>) -> Option<qymcad_tool::ViewMenu> {
         let section = self.section.held_in(view.doc).ok()?;
-        let read = RowsRead::of(view, &self.id, &section);
+        let read = RowsRead::of(view, &self.rows_of(), &section);
         self.menu.over(&menu::MenuOver { section: &section, read, picked: &self.picked(view) })
     }
 

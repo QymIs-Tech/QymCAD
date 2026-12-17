@@ -62,3 +62,6 @@ are counted. Press Enter to add a drilling for each diameter, as one step.
   longer drill of a library.
 - **"The part has no hole to drill from the top of this setup".** Its holes run aside or open only below: make a
   setup that stands them upright, the part turned on the table.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the drilling in the **Work plan** above it; a contour can be given
+  **Tabs** instead.

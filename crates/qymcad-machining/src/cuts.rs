@@ -19,7 +19,7 @@ use crate::chain::{ChainRead, copy_drawn};
 use crate::named::OperationSort;
 use crate::section::{told, typed};
 use crate::swept::{CutOver, OffWalls, PartUnder, Swept, WaysOver};
-use crate::taken::{CurvesAsk, TakenOn, curves_asked, one_taken};
+use crate::taken::{CurvesAsk, TakenOn, curves_asked, one_taken, one_to_a_part};
 
 /// The field of the depth, from the top of the stock down to the bottom of the cut.
 pub(crate) const DEPTH: &str = "depth";
@@ -131,11 +131,12 @@ pub(crate) fn operation_asked(
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
     let taken = curves_asked(request, read, sort.asks(request)?)?;
-    // a contour runs along the curves of every part picked; a pocket clears in one plane, a facing goes down to one, a
-    // slot stands under one
+    // a contour runs along the curves of every part picked, a pocket clears inside them; a facing goes down to one
+    // plane, a slot stands under one
     let taken = match sort {
         CutSort::Contour => taken,
-        CutSort::Pocket | CutSort::Face | CutSort::Slot => vec![one_taken(taken)?],
+        CutSort::Pocket => one_to_a_part(taken)?,
+        CutSort::Face | CutSort::Slot => vec![one_taken(taken)?],
     };
     let parts: Vec<PartCopyId> = taken.iter().map(|one| one.curves.part).collect();
     let setup = crate::op_setup::of_parts(request, read.section, &parts)?;
@@ -222,7 +223,7 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
             OperationKind::Contour(crate::wall_fields::of_contour(request, record)?)
         }
         CutSort::Pocket => {
-            let mut record = PocketRecord::of(one()?, tool);
+            let mut record = PocketRecord::of(curves, tool);
             record.step_down = step_down;
             record.heights.bottom = typed.bottom;
             record.stepover = stepover(record.stepover)?;
@@ -314,8 +315,9 @@ struct CutIn {
 
 /// THE BOTTOM OFFERED TO A CUT along `curves`: the curves themselves, as they lie on the part at the depth they were
 /// drawn for; on a sheet, whose curves lie on a face of it, a contour goes through it to its far side, a pocket and a
-/// slot to the middle of it, a facing to its near side - by the deepest of several sheets; along the rim of a window,
-/// to the foot of its walls, the shallowest of several. A facing goes down to the curves whatever falls away from
+/// slot to the middle of it, a facing to its near side - a contour by the deepest of several sheets, a pocket by the
+/// shallowest; along the rim of a window, to the foot of its walls, the shallowest of several, a face among them being
+/// its own level. A facing goes down to the curves whatever falls away from
 /// them, a slot half the cutter under them.
 fn bottom_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> HeightAt {
     let bottoms = taken.iter().map(|one| &one.curves).filter_map(|curves| {
@@ -328,14 +330,18 @@ fn bottom_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> Height
         })
     });
     let window = || {
-        let downs = taken.iter().filter_map(|one| one.walls_down.map(|down| -down.mm));
+        let downs = taken.iter().map(|one| one.walls_down.map_or(0.0, |down| -down.mm));
         match cut.sort {
             CutSort::Contour | CutSort::Pocket => downs.reduce(f64::max),
             CutSort::Face => None,
             CutSort::Slot => Some(-cut.half.mm),
         }
     };
-    let offset = bottoms.reduce(f64::min).or_else(window).unwrap_or(0.0);
+    let of_sheets = match cut.sort {
+        CutSort::Contour | CutSort::Face | CutSort::Slot => bottoms.reduce(f64::min),
+        CutSort::Pocket => bottoms.reduce(f64::max),
+    };
+    let offset = of_sheets.or_else(window).unwrap_or(0.0);
     HeightAt { from: HeightFrom::Chain, offset: Length::mm(offset) }
 }
 

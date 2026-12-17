@@ -23,7 +23,7 @@ use crate::derived::Seen;
 use crate::kit::shelf_item;
 use crate::kit_sample::{SampleAsk, sample_seen};
 use crate::kit_text::{CopyFrom, KitFile, KitKind, KitTextSaid, TextFault, copy_of};
-use crate::named::operations_named;
+use crate::named::name_of_operation;
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
 
 /// The shares of the width: the lists, the text, the sample.
@@ -262,7 +262,7 @@ impl KitWindow {
         }
         let operation = operation_of(desk, listed.section);
         let items = listed.section.operations().filter_map(|entry| {
-            let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, name_of(listed.section, entry.id)?);
+            let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, name_of_operation(listed.section, entry.id)?);
             row.lit = lit_for(&entry.id, operation.as_ref());
             Some(row)
         });
@@ -323,7 +323,8 @@ impl KitWindow {
         rows.push(match made {
             Some(Seen::Ready(lines)) => {
                 desk.sample = Some(Sample { of: what, lines });
-                let named = name_of(of.section, operation).map(|name| view.words.say(&name)).unwrap_or_default();
+                let named =
+                    name_of_operation(of.section, operation).map(|name| view.words.say(&name)).unwrap_or_default();
                 UiRow::Note(Phrase::new(key!("cam-kit-sample-of")).with("operation", Arg::Text(named)))
             }
             Some(Seen::Refused(phrase)) => {
@@ -425,12 +426,6 @@ struct Sampled<'a> {
 fn operation_of(desk: &Desk, section: &CamSection) -> Option<OperationId> {
     let chosen = desk.operation.filter(|id| section.operation(*id).is_some());
     chosen.or_else(|| section.operations().next().map(|entry| entry.id))
-}
-
-/// The name the operation `operation` goes by in the plan.
-fn name_of(section: &CamSection, operation: OperationId) -> Option<Phrase> {
-    let setup = section.operation(operation)?.setup;
-    operations_named(section, setup).find(|named| named.entry.id == operation).map(|named| named.name)
 }
 
 /// What is said of the file as it stands: why it does not read, that it is built in, or whether it is written - and,

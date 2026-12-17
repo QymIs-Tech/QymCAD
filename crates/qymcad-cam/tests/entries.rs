@@ -71,7 +71,8 @@ fn a_value_the_toolpath_does_not_take_is_refused_before_the_operation_is_made() 
     let op = held.contour(0);
     let curves = op.kind.curves()[0].clone();
     let slot = qymcad_cam::SlotRecord { entry: steep, ..qymcad_cam::SlotRecord::of(curves.clone(), &op.tool) };
-    let pocket = qymcad_cam::PocketRecord { entry: steep, ..qymcad_cam::PocketRecord::of(curves.clone(), &op.tool) };
+    let pocket =
+        qymcad_cam::PocketRecord { entry: steep, ..qymcad_cam::PocketRecord::of(vec![curves.clone()], &op.tool) };
     let face = qymcad_cam::FaceRecord { run_out: mm(-1.0), ..qymcad_cam::FaceRecord::of(curves, &op.tool) };
     for kind in [OperationKind::Slot(slot), OperationKind::Pocket(pocket), OperationKind::Face(face)] {
         assert!(kind.values_refused(&op.tool).is_some(), "{kind:?}");

@@ -373,7 +373,8 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
             let mut curves = square(draw.chain, part);
             curves.runs.extend(island.runs);
-            let record = PocketRecord { step_down, entry: entry_drawn(draw.step), ..PocketRecord::of(curves, &mill) };
+            let record =
+                PocketRecord { step_down, entry: entry_drawn(draw.step), ..PocketRecord::of(vec![curves], &mill) };
             draft(mill, OperationKind::Pocket(record))
         }
         KindDraw::Face => {

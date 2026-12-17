@@ -46,3 +46,6 @@ the engraving is marked: open its menu and press **Take the contour again**.
 - **"The curves lie in two sketches".** Select curves of one sketch.
 - **The path is not drawn and a message at the tool says why.** The depth runs past the flutes of the cutter, or the
   sketch does not lie level in the setup: type a smaller depth, or draw the sketch on a face parallel to the table.
+- **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
+  this part out already, and nothing holds it. Drag the engraving in the **Work plan** above it; a contour can be given
+  **Tabs** instead.

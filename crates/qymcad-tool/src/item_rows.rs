@@ -93,6 +93,8 @@ pub enum WorkState {
     Ready,
     /// Being computed.
     Computing,
+    /// Done as asked, with something wrong about it the person ought to know.
+    Warned,
     /// Done over what has changed since.
     Outdated,
     /// Not done: refused.
@@ -103,8 +105,14 @@ pub enum WorkState {
 
 impl WorkState {
     /// Every state.
-    pub const ALL: [WorkState; 5] =
-        [WorkState::Ready, WorkState::Computing, WorkState::Outdated, WorkState::Refused, WorkState::Suppressed];
+    pub const ALL: [WorkState; 6] = [
+        WorkState::Ready,
+        WorkState::Computing,
+        WorkState::Warned,
+        WorkState::Outdated,
+        WorkState::Refused,
+        WorkState::Suppressed,
+    ];
 }
 
 /// The state of an item and what it says under the pointer.

@@ -131,10 +131,10 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_m
     driver.quit();
 }
 
-/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, "Write the program" of the menu of its
-/// row "Contour 1" pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and the file chosen
-/// answered: the file holds a program of G-code that changes the cutter in, starts the spindle and cuts, and it is
-/// said written.
+/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, "Write the program" of the menu of
+/// its row "Contour 1" pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and
+/// the file chosen answered: the file holds a program of G-code that changes the cutter in, starts the spindle and
+/// cuts, and it is said written.
 #[test]
 fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
     let mut driver = crate::start("machining-contour-written");
@@ -164,7 +164,8 @@ fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
 }
 
 /// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path and the
-/// time its row says are derived by a job once each, and the path stands in the view; ten frames more draw it and compute nothing.
+/// time its row says are derived by a job once each, and the path stands in the view; ten frames more draw it and
+/// compute nothing.
 #[test]
 fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     let mut driver = crate::start("machining-contour-once");
@@ -194,7 +195,7 @@ pub(crate) fn top_of_block(shift: f64) -> Aim {
 }
 
 /// The faces `aims` selected in their order ([`Driver::select`]), nothing selected before.
-fn select_all(driver: &mut Driver, aims: &[Aim]) {
+pub(crate) fn select_all(driver: &mut Driver, aims: &[Aim]) {
     driver.clear_selection().expect("the selection let go");
     driver.select(aims).expect("the faces selected");
     driver.settle().expect("the program comes to rest");
