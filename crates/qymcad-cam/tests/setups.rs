@@ -380,9 +380,11 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
         let opened = match &entry.op.kind {
             OperationKind::Contour(_) => "curves: Some([",
             OperationKind::Pocket(_) => "curves: (",
-            OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
-                continue;
-            }
+            OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Drill(_)
+            | OperationKind::Engrave(_) => continue,
         };
         let of_kind = rest.find(if opened.ends_with('[') { "kind: Contour(" } else { "kind: Pocket(" });
         let kind = of_kind.expect("the operation is written");
@@ -399,7 +401,7 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
             (open == 0).then_some(from + place + 1)
         });
         out.push_str(&rest[..at]);
-        let loops: Vec<OldLoops> = entry.op.kind.curves().iter().map(old_loops).collect();
+        let loops: Vec<OldLoops> = entry.op.kind.curves().into_iter().map(old_loops).collect();
         let kept = match (&entry.op.kind, &loops[..]) {
             (OperationKind::Pocket(_), [one]) => format!("outline: {}, islands: {}", one.chain, one.islands),
             (_, [one]) => format!("chain: {}", one.chain),

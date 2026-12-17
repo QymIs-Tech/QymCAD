@@ -5,12 +5,12 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{SetUp, chain, set_up};
+use common::{SetUp, chain, path_asked, places, set_up};
 use proptest::prelude::*;
 use qymcad_cam::{
     CamOp, CamRefusal, CamTool, ContourRecord, ContourSide, CurveRun, CurvesFrom, CurvesTaken, HeightAt, HeightFrom,
-    OpHeights, OperationDraft, OperationInput, OperationKind, OperationParts, PathOf, PocketRecord, RecordOp,
-    SetupSide, SketchSource, SlotRecord, apply, operation_path,
+    OpHeights, OperationDraft, OperationKind, PathOf, PocketRecord, RecordOp, SetupSide, SketchSource, SlotRecord,
+    apply,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{Id, SketchRec};
@@ -37,25 +37,9 @@ fn path(held: &SetUp, side: SetupSide, kind: &OperationKind) -> PathOf {
     path_asked(held, side, kind).expect("a path")
 }
 
-/// The path of `kind` as it is computed, or why it is not.
-fn path_asked(held: &SetUp, side: SetupSide, kind: &OperationKind) -> Result<PathOf, CamRefusal> {
-    let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
-    setup.side = side;
-    let laid = held.section.measured(&setup).expect("measured");
-    let parts = OperationParts::of(&held.section, kind);
-    let tool = CamTool::fresh_end_mill();
-    operation_path(OperationInput { kind, tool: &tool, setup: laid, parts: &parts })
-}
-
 /// The heights of a cut `depth` under the line.
 fn under(depth: f64) -> OpHeights {
     OpHeights { bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) }, ..OpHeights::DEFAULT }
-}
-
-/// The places the cutter is at along the runs of `kind`, in the frame of the part.
-fn places(path: &PathOf, kind: RunKind) -> Vec<Point3> {
-    let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == kind);
-    runs.flat_map(|run| run.points.into_iter().map(|p| path.frame.point(p))).collect()
 }
 
 proptest! {

@@ -98,15 +98,16 @@ impl CamOperation {
 
 impl OperationKind {
     /// THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the
-    /// bringing in of that part - one for all but a contour and a pocket, taken of one part or several.
+    /// bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Face(_)
+            | OperationKind::Flats(_)
             | OperationKind::Slot(_)
-            | OperationKind::Engrave(_) => self.curves().iter().map(CurvesTaken::taken).collect(),
+            | OperationKind::Engrave(_) => self.curves().into_iter().map(CurvesTaken::taken).collect(),
             OperationKind::Drill(drill) => {
                 vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
             }
@@ -114,20 +115,22 @@ impl OperationKind {
     }
 
     /// The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of
-    /// another, none of a drilling.
+    /// another, every face of flat areas, none of a drilling.
     #[must_use]
-    pub fn curves(&self) -> &[CurvesTaken] {
+    pub fn curves(&self) -> Vec<&CurvesTaken> {
         match self {
-            OperationKind::Contour(contour) => &contour.curves,
-            OperationKind::Pocket(pocket) => &pocket.curves,
-            OperationKind::Face(face) => core::slice::from_ref(&face.curves),
-            OperationKind::Slot(slot) => core::slice::from_ref(&slot.curves),
-            OperationKind::Engrave(engrave) => core::slice::from_ref(&engrave.curves),
-            OperationKind::Drill(_) => &[],
+            OperationKind::Contour(contour) => contour.curves.iter().collect(),
+            OperationKind::Pocket(pocket) => pocket.curves.iter().collect(),
+            OperationKind::Flats(flats) => flats.areas.iter().map(|area| &area.curves).collect(),
+            OperationKind::Face(face) => vec![&face.curves],
+            OperationKind::Slot(slot) => vec![&slot.curves],
+            OperationKind::Engrave(engrave) => vec![&engrave.curves],
+            OperationKind::Drill(_) => Vec::new(),
         }
     }
 
-    /// The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again.
+    /// The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again one by one; none of
+    /// flat areas, found anew as a whole.
     pub fn curves_mut(&mut self) -> &mut [CurvesTaken] {
         match self {
             OperationKind::Contour(contour) => &mut contour.curves,
@@ -135,17 +138,17 @@ impl OperationKind {
             OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
             OperationKind::Slot(slot) => core::slice::from_mut(&mut slot.curves),
             OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
-            OperationKind::Drill(_) => &mut [],
+            OperationKind::Flats(_) | OperationKind::Drill(_) => &mut [],
         }
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour and a slot walls, a pocket and a facing floors, an engraving a line, a drilling holes.
+    /// contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
             OperationKind::Contour(_) | OperationKind::Slot(_) => CutterUse::Wall,
-            OperationKind::Pocket(_) | OperationKind::Face(_) => CutterUse::Floor,
+            OperationKind::Pocket(_) | OperationKind::Flats(_) | OperationKind::Face(_) => CutterUse::Floor,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
         }
@@ -173,7 +176,8 @@ impl TakenFrom {
 /// What a cut of an end mill along a chain keeps, whatever its kind: what its tool reads of it.
 #[derive(Clone, Copy, Debug)]
 pub struct CutView<'a> {
-    /// The curves it runs along or clears inside: the first taking of several, all of them at one level.
+    /// The curves it runs along or clears inside: the first taking of several, all of them at one level; the highest of
+    /// flat areas, each at its own.
     pub curves: &'a CurvesTaken,
     /// The four heights.
     pub heights: OpHeights,
@@ -206,7 +210,7 @@ pub struct ToolValues {
 }
 
 impl OperationKind {
-    /// The cut of an end mill by curves the operation is - a contour, a pocket, a facing down to their level, a
+    /// The cut of an end mill by curves the operation is - a contour, a pocket, flat areas, a facing, a
     /// slot - or `None` for a drilling and an engraving.
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
@@ -218,6 +222,9 @@ impl OperationKind {
             }),
             OperationKind::Pocket(pocket) => {
                 pocket.curves.first().map(|curves| CutView::to_bottom(curves, pocket.heights))
+            }
+            OperationKind::Flats(flats) => {
+                flats.areas.first().map(|area| CutView::to_bottom(&area.curves, flats.heights))
             }
             OperationKind::Face(face) => Some(CutView::to_bottom(&face.curves, face.heights)),
             OperationKind::Slot(slot) => {
@@ -237,6 +244,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => contour.job_values(tool).map(end_mill_values),
             OperationKind::Pocket(pocket) => pocket.job_values(tool).map(end_mill_values),
+            OperationKind::Flats(flats) => flats.job_values(tool).map(end_mill_values),
             OperationKind::Face(face) => face.job_values(tool).map(end_mill_values),
             OperationKind::Slot(slot) => slot.job_values(tool).map(end_mill_values),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
@@ -267,6 +275,9 @@ impl OperationKind {
             }
             OperationKind::Contour(contour) => contour.curves.iter().find_map(|curves| curves.round_refused(age)),
             OperationKind::Pocket(pocket) => pocket.curves.iter().find_map(refused),
+            OperationKind::Flats(flats) => {
+                flats.areas.iter().find_map(|area| refused(&area.curves)).or_else(|| flats.shape_refused())
+            }
             OperationKind::Face(face) => refused(&face.curves),
             OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
@@ -290,6 +301,7 @@ impl OperationKind {
                 let refused = refused.or_else(|| pocket.stepover(tool).err()).or_else(|| pocket.finishing(tool).err());
                 refused.or_else(|| pocket.entry.entry().err())
             }
+            OperationKind::Flats(flats) => flats.refused(tool),
             OperationKind::Face(face) => {
                 let refused = face.job_values(tool).err().or_else(|| face.stepover(tool).err());
                 refused.or_else(|| RunOut::new(face.run_out).err())
@@ -310,6 +322,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_) => crate::CamRefusal::ChainNotOfCopy,
@@ -341,6 +354,8 @@ pub enum OperationKind {
     Contour(ContourRecord),
     /// The 2D pocket: the material inside a closed outline cleared ring by ring round its islands, level by level.
     Pocket(PocketRecord),
+    /// The flat areas of parts, each cleared at its own level, keeping off what stands over it.
+    Flats(crate::FlatsRecord),
     /// The facing: the whole top of the stock taken off down to the level of a face, in straight rows.
     Face(crate::FaceRecord),
     /// Holes drilled, in cycles, by the shortest way between them.
@@ -628,6 +643,13 @@ impl WindowsIn {
     }
 }
 
+/// How far apart rings laid `stepover` from one another by `tool` stand, checked against it ([`Stepover::fits`]).
+pub(crate) fn rings_apart(stepover: Length, tool: &CamTool) -> Result<Stepover, InputRefusal> {
+    let stepover = Stepover::new(stepover)?;
+    stepover.fits(tool.mill()?)?;
+    Ok(stepover)
+}
+
 impl PocketRecord {
     /// The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of
     /// the region, the stepover a router's end mill takes in wood without chatter.
@@ -664,9 +686,7 @@ impl PocketRecord {
     ///
     /// The refusal of the cutter, of [`Stepover::new`] or of [`Stepover::fits`].
     pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal> {
-        let stepover = Stepover::new(self.stepover)?;
-        stepover.fits(tool.mill()?)?;
-        Ok(stepover)
+        rings_apart(self.stepover, tool)
     }
 
     /// What the record leaves for its finishing pass as the toolpath takes it, checked against `tool`

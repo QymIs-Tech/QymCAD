@@ -90,7 +90,7 @@ impl DrillTool {
             ];
         }
         derived.defaults.extend(Rates::from(&op.kind).offered());
-        derived.says.extend(asked.rates_said);
+        derived.says.extend(asked.said);
         match path_in_world(&op, &held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),

@@ -4,7 +4,9 @@
 //! a request asks by them, and an operation reopened put back in them. The place a contour begins at is picked by
 //! [`crate::start_pick`].
 
-use qymcad_cam::{CamTool, ContourRecord, FaceRecord, OpEntry, OpLead, OperationKind, PocketRecord, SlotRecord};
+use qymcad_cam::{
+    CamTool, ContourRecord, FaceRecord, FlatsRecord, OpEntry, OpLead, OperationKind, PocketRecord, SlotRecord,
+};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Key, Phrase, key};
@@ -147,6 +149,11 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             put_slope(spec, curves)?;
             relief(spec)
         }
+        CutSort::Flats => {
+            spec.modes.push(ENTRY.spec()?);
+            helix(spec)?;
+            put_slope(spec, curves)
+        }
         CutSort::Slot => {
             spec.modes.push(ENTRY_OF_SLOT.spec()?);
             put_slope(spec, curves)
@@ -216,7 +223,7 @@ pub(crate) fn chosen(state: &ToolState) -> impl Iterator<Item = ModeIs> {
 pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
     Ok(match sort {
         CutSort::Contour => [ENTRY.cases(made)?, LEAD_IN.by.cases(made)?, LEAD_OUT.by.cases(made)?].concat(),
-        CutSort::Pocket => ENTRY.cases(made)?,
+        CutSort::Pocket | CutSort::Flats => ENTRY.cases(made)?,
         CutSort::Slot => ENTRY_OF_SLOT.cases(made)?,
         CutSort::Face => Vec::new(),
     })
@@ -236,7 +243,7 @@ pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet> {
     let led = |lead: &LeadRow| set(lead.size, tool.radius());
     match sort {
         CutSort::Contour => [helix, led(&LEAD_IN), led(&LEAD_OUT)].into_iter().flatten().collect(),
-        CutSort::Pocket => helix.into_iter().collect(),
+        CutSort::Pocket | CutSort::Flats => helix.into_iter().collect(),
         CutSort::Slot | CutSort::Face => Vec::new(),
     }
 }
@@ -301,6 +308,9 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
             corners: corners_asked(request),
             ..record
         }),
+        OperationKind::Flats(record) => {
+            OperationKind::Flats(FlatsRecord { entry: entry_asked(request, tool)?, ..record })
+        }
         OperationKind::Slot(record) => OperationKind::Slot(SlotRecord { entry: entry_asked(request, tool)?, ..record }),
         OperationKind::Face(record) => {
             let run_out = length_typed(request, RUN_OUT)?.unwrap_or(record.run_out);
@@ -343,6 +353,7 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
             corners_again(lead_again(state, &LEAD_OUT, record.lead_out), record.corners)
         }
         OperationKind::Pocket(record) => corners_again(entry_again(state, record.entry), record.corners),
+        OperationKind::Flats(record) => entry_again(state, record.entry),
         OperationKind::Slot(record) => entry_again(state, record.entry),
         OperationKind::Face(record) => with_number(state, RUN_OUT, record.run_out.mm),
         OperationKind::Drill(_) | OperationKind::Engrave(_) => state,

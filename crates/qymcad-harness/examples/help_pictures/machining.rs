@@ -158,6 +158,23 @@ pub(super) fn face_in_hand(driver: &mut Driver) -> Result<(), String> {
     on_the_holed_top(driver, code!("face"))
 }
 
+/// A block with a step along its right side and a recess in its top, on its setup, its top clicked and "Clear flat
+/// areas" taken: the path over each of its three levels.
+pub(super) fn flats_in_hand(driver: &mut Driver) -> Result<(), String> {
+    use qymcad_harness::{Corners, FaceDrawn, extrude_on_face};
+    use qymcad_math::{Point2, Point3};
+    Fixture::Block.build(driver).map_err(said)?;
+    let high = qymcad_tool::kit::BLOCK.height;
+    let on = Point3 { x: 2.0, y: 2.0, z: high };
+    let step = Corners { from: Point2 { x: 28.0, y: 0.0 }, to: Point2 { x: 40.0, y: 30.0 } };
+    let recess = Corners { from: Point2 { x: 6.0, y: 8.0 }, to: Point2 { x: 22.0, y: 24.0 } };
+    extrude_on_face(driver, FaceDrawn { on, corners: step, length: "-6", combine: code!("cut") }).map_err(said)?;
+    extrude_on_face(driver, FaceDrawn { on, corners: recess, length: "-3", combine: code!("cut") }).map_err(said)?;
+    let top = qymcad_tool::Aim::Face(on);
+    qymcad_harness::part_set_up(driver, &top).map_err(said)?;
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("flats"), ends: RunEnds::InHand }).map_err(said)
+}
+
 /// The block with a hole on its setup, the top of its copy clicked clear of the hole and `command` taken, in hand.
 fn on_the_holed_top(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
     Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;

@@ -38,6 +38,17 @@ pub enum OffsetSide {
     Right,
 }
 
+impl OffsetSide {
+    /// The other side.
+    #[must_use]
+    pub fn other(self) -> OffsetSide {
+        match self {
+            OffsetSide::Left => OffsetSide::Right,
+            OffsetSide::Right => OffsetSide::Left,
+        }
+    }
+}
+
 /// What the offset of a chain lays where two of its lines meet at a convex corner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineJoints {

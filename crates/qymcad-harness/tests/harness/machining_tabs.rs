@@ -13,6 +13,7 @@ fn tabs(driver: &Driver) -> Option<OpTabs> {
     let contours = cam_operations(driver, |kind| match kind {
         OperationKind::Contour(contour) => Some(contour.tabs),
         OperationKind::Pocket(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)

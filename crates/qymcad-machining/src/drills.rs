@@ -154,7 +154,7 @@ struct CopyHoles {
 /// setup the operation `request` asks goes into ([`crate::op_setup::of_parts`]), turned by its side.
 fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyHoles, Refusal> {
     let setup = crate::op_setup::of_parts(request, read.section, &[copy.picked.part])?;
-    let side = read.section.setup(setup).map(|setup| setup.side).unwrap_or_default();
+    let side = read.section.side_of(setup);
     let down = crate::laid::up_in_copy(copy.imported.placed, side).reversed();
     let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
     Ok(CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down, setup })
@@ -229,7 +229,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         part_at: None,
         beside: Vec::new(),
         bottom: None,
-        rates_said: Vec::new(),
+        said: Vec::new(),
     })
 }
 
@@ -275,7 +275,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
                 part_at: None,
                 beside: Vec::new(),
                 bottom: None,
-                rates_said: Vec::new(),
+                said: Vec::new(),
             };
             Some(crate::op_rates::rated(drilling, request, read))
         })

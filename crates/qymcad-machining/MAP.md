@@ -96,6 +96,8 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `pub(crate) const POCKET_HEAD: CommandHead` - The head of the command of a pocket.
 - `pub(crate) const SLOT: &str` - The code of the tool of a slot.
 - `pub(crate) const SLOT_HEAD: CommandHead` - What the tool of a slot is called by: its code, word and icon.
+- `pub(crate) const FLATS: &str` - The code of the tool of flat areas and of its command.
+- `pub(crate) const FLATS_HEAD: CommandHead` - The head of the command of flat areas.
 - `pub(crate) const FACE: &str` - The code of the tool of a facing and of its command.
 - `pub(crate) const FACE_HEAD: CommandHead` - The head of the command of a facing.
 - `struct CutWords` - The head and the words of the tool of a sort.
@@ -110,7 +112,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `impl CutTool`
   - `fn depth_again(&self, op: &CamOperation, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Length>, Refusal>` - THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom.
   - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
-  - `pub(crate) const SORTS: [CutSort; 4]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
+  - `pub(crate) const SORTS: [CutSort; 5]` - The sorts of operation a tool of cutting along a chain makes: one tool each.
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
@@ -123,6 +125,8 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec` - The field of the stepover: a share of the diameter, until the person types another.
 - `const INSIDE_WORDS: TickWords` - The switch "Inside" of a contour: off, the cutter outside the chain.
 - `const ONE_WAY_WORDS: TickWords` - The switch "One way" of a facing: off, its rows there and back.
+- `const PICKED_WORDS: TickWords` - The switch "Only those picked" of flat areas: off, every area of the parts picked.
+- `const LAST_WORDS: TickWords` - The switch "Last pass only" of flat areas: off, level by level from the top of the stock.
 - `impl Tool for CutTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the faces and edges of it.
@@ -144,7 +148,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 
 ## `qymcad_machining::cuts`
 
-A cut of the Machining's section - a 2D contour, a 2D pocket, a facing, a slot - as a request names it: the curves
+A cut of the Machining's section - a 2D contour, a 2D pocket, flat areas, a facing, a slot - as a request names it:
 
 - `pub(crate) const DEPTH: &str` - The field of the depth, from the top of the stock down to the bottom of the cut.
 - `pub(crate) const DIAMETER: &str` - The field of the cutter's diameter.
@@ -162,6 +166,7 @@ A cut of the Machining's section - a 2D contour, a 2D pocket, a facing, a slot -
 - `struct CutTyped` - The values every cut takes: as typed, `None` where the field is not typed, and its bottom.
 - `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]).
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
+- `pub(crate) fn hangs_in_the_way(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> bool` - WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no loop at that level tells of it ([`PartUnder::hangs_over`]).
 - `pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length>` - HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them along `path`: leads and a helix reach farther from the walls than its passes do.
 - `fn side_of(request: &SectionRequest) -> ContourSide` - The side of a contour by its switch.
 - `struct Cutting` - A cut whose record is made.
@@ -415,6 +420,35 @@ The tool "Find holes": every hole of a copy of a part that is drilled from the t
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `impl FindTool`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block drilled through on its setup, a click on the top of its copy finds its hole and makes a drilling of it - one record more in the section, no side file more, one step named "Find holes"; a click on nothing is a miss.
+
+## `qymcad_machining::flats`
+
+THE FLAT AREAS OF THE COPIES PICKED: the level faces looking up the spindle with nothing of the part over them, all
+
+- `pub(crate) const PICKED: &str` - The switch that takes the faces picked alone rather than every area of their parts.
+- `pub(crate) const LAST: &str` - The switch that cuts the last level alone.
+- `const JUST_OVER: f64` - How far over its level the part is looked at for what stands round an area, mm: past the weld of the mesh of a part ten metres long, under the height of any step worth keeping off.
+- `pub(crate) enum FlatsSaid` - Why picks name no flat area, and what is said of those found.
+- `impl Said for FlatsSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn of_asked(request: &SectionRequest) -> FlatsOf` - Which faces `request` asks for.
+- `pub(crate) fn passes_asked(request: &SectionRequest) -> FlatPasses` - How `request` asks to get down to each area.
+- `pub(crate) fn reopened(state: ToolState, record: &FlatsRecord) -> ToolState` - `state` with the switches of the flat areas `record` as they stood.
+- `pub(crate) struct FlatsAsk` - The faces looked for, and the side of the parts their setup cuts from.
+- `pub(crate) struct FlatsTaken` - The faces taken as flat areas.
+- `pub(crate) fn taken(request: &SectionRequest, read: ChainRead<'_>) -> Result<FlatsTaken, Refusal>` - THE FACES OF THE FLAT AREAS `request` ASKS FOR, the highest first, each laid in its own plane ([`taken_on`]).
+- `pub(crate) fn again(record: &FlatsRecord, picks: &[SlotValue], on: FlatsAgain<'_>) -> Result<FlatsRecord, Refusal>` - THE FLAT AREAS OF THE RECORD `record` TAKEN AGAIN on the copies their parts hold now, `picks` the picks it was made of.
+- `pub(crate) struct FlatsAgain` - What the areas of a record are taken again on.
+- `fn taken_on(copies: Vec<CopyPicked>, ask: FlatsAsk, read: ChainRead<'_>) -> Result<FlatsTaken, Refusal>` - The faces asked of `copies`, the highest over the table first.
+- `pub(crate) fn lowest_of_each_part(taken: &[TakenOn]) -> Vec<PartUnder>` - The parts of the areas `taken`, the highest first, each once and in the plane of the lowest of its areas.
+- `fn area(copy: &PickedCopy<'_>, face: NameId) -> Option<TakenOn>` - The face `face` of `copy` as it is taken: its outline and its holes in its own plane; `None` for one of no outline.
+- `fn is_covered(taken: &TakenOn, from: SetupSide) -> Result<bool, Refusal>` - Whether some of its part stands over the area `taken`, its holes left out: a cutter coming down onto it would go into the part.
+- `pub(crate) fn areas(taken: &[TakenOn], from: SetupSide) -> Result<Vec<FlatTaken>, Refusal>` - THE AREAS OF THE FACES `taken`, each with what its part holds just over it.
+- `pub(crate) fn strays(taken: &[TakenOn]) -> Length` - How far the facets of the parts of `taken` may stray from their surfaces: the farthest of them.
+- `fn over(taken: &TakenOn, from: SetupSide) -> Result<Vec<CurveRun>, Refusal>` - The loops of the slice of the part of `taken` just over its area, in the plane of the area.
+- `fn polygon(ring: &[Point2]) -> Option<CurveRun>` - The run of straight sides through `ring`, a corner on the line between its neighbours left out: a wall is cut into triangles, and a slice of it has a corner at every one; `None` for fewer than three corners.
+- `pub(crate) fn said_of(op: &OperationDraft, section: &CamSection) -> Vec<Notice>` - WHAT IS SAID OF THE FLAT AREAS of `op` before it is made: how many are found where all are asked, and how many its cutter does not get over; nothing for another operation.
 
 ## `qymcad_machining::foot`
 
@@ -1135,6 +1169,8 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `pub(crate) fn held_draft(op: &CamOperation, held: &CamSection) -> Result<OperationDraft, Refusal>` - The operation `op` of `held` as a draft with its tool whole ([`CamSection::draft`]).
 - `pub(crate) fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid, CamRefusal>` - The setup `id` of `held` as it stands in the world.
 - `pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal>` - THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
+- `fn asked_of<R>(op: &OperationDraft, held: &CamSection, ask: impl FnOnce(OperationInput<'_>) -> Result<R, CamRefusal>) -> Result<R, Refusal>` - What `ask` answers of the operation `op` as the section holds its setup and its part.
+- `pub(crate) fn unreached(op: &OperationDraft, held: &CamSection) -> Result<usize, Refusal>` - How many flat areas the cutter of `op` does not get over ([`qymcad_cam::flats_unreached`]).
 - `pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Vec<Overlay>, Refusal>` - THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
 - `pub(crate) fn laid(path: &PathOf) -> Vec<Overlay>` - The runs of `path` laid in the world.
 - `pub(crate) fn aside(mut run: Overlay) -> Overlay` - `run` of a path as it stands aside: while another path is the one looked at.
@@ -1212,6 +1248,8 @@ The whole loop one click stands for: an edge or a wall of a window, of a recess 
 - `struct LoopOf` - A level face and the loop of it an edge lies on.
 - `enum LoopAt` - Where a loop of a face stands.
 - `pub(crate) fn flat_plane(body: BodyDrawn<'_>, face: NameId) -> Option<Plane>` - THE PLANE OF THE FACE `face` WHERE IT IS FLAT: every corner of it on the plane of its middle - the middle of a cone or a dome has a normal too.
+- `pub(crate) fn level_frame(drawn: FaceDrawn<'_>, placed: Placement) -> Option<Frame3>` - THE FRAME OF THE FACE `drawn` OF A COPY STANDING AT `placed` WHERE IT LIES LEVEL on the table, looking up or down.
+- `pub(crate) fn levels_up(body: BodyDrawn<'_>, up: Unit3) -> Vec<NameId>` - THE LEVEL FACES OF `body` LOOKING UP, `up` the way to the spindle: flat and square to it - the floor of a recess, a step, the top - in the order the body holds them.
 - `impl RimOn<'_>`
   - `pub(crate) fn of_edges(&self, edges: &[NameId]) -> Option<Vec<NameId>>` - THE EDGES OF THE WHOLE LOOPS `edges` LIE ON, each loop once, in the order first met; `None` where one of them bounds no level face.
   - `pub(crate) fn rim_of_wall(&self, wall: NameId) -> Option<NameId>` - THE EDGE OF THE WALL `wall` ITS LOOP IS SOUGHT BY: the highest of its edges that bounds a level face, as the spindle sees it - the rim of a window rather than its floor.
@@ -1229,7 +1267,7 @@ The whole loop one click stands for: an edge or a wall of a window, of a recess 
   - `fn islands(&self, floors: &[Floor], level: LevelAt) -> Vec<Contour<NameId>>` - WHAT A CUT OVER `floors` DOWN TO `level` GOES ROUND, the one rule of an island: the holes of them the part stands up in over that level, and where windows are gone round those it goes down in from that level; of one standing in another - a hole through a boss, the second step of a boss - the outer alone.
   - `fn falls(&self, run: &Contour<NameId>, plane: Frame3) -> bool` - Whether the part falls away from the loop `run` of the plane `plane`: a face beyond one of its edges goes down.
   - `fn line(&self, name: NameId) -> Option<&EdgeLine>` - The edge `name` as drawn.
-  - `fn level_frame(&self, face: NameId) -> Option<Frame3>` - The frame of `face` where it lies level on the table.
+  - `fn level_frame(&self, face: NameId) -> Option<Frame3>` - The frame of `face` where it lies level on the table ([`level_frame`]).
   - `fn loop_of(&self, edge: NameId) -> Option<LoopOf>` - The loop of a level face `edge` lies on: round a hole of it, or round the face - which is what an edge of an island gives too where what stands inside is asked.
 - `fn holds(run: &Contour<NameId>, edge: NameId) -> bool` - Whether `edge` is one of the edges of `run`.
 - `fn tags(run: &Contour<NameId>) -> Vec<NameId>` - The names of the edges of `run`, each once.
@@ -1270,7 +1308,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 35]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 37]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -1598,6 +1636,7 @@ Where a part stands under a cut: the highest of its surface - level, sloped or r
 - `const MOST_ALONG: u16` - How many places along the chain are asked, one more at most for every edge of it.
 - `const ACROSS: u16` - How many places across the inside of the chain are asked along each axis.
 - `const PER_RADIUS: u32` - How many steps of a way and how many rings of the cutter its radius is laid in: 0.75 mm apart under a cutter of 6.
+- `const LOOKS_DOWN: f64` - How much a surface that hangs looks down, as a share of one looking straight down: the triangles of an upright wall look down by less, two degrees.
 - `const ROUND_CUTTER: u32` - How many places a ring of the cutter is laid in.
 - `const BY_WALL: f64` - How far from the chain the places beside it begin and how far short of the far side of the cutter they end, as a share of its diameter.
 - `const ACROSS_BAND: f64` - How far apart the places across the width of the cutter stand at most, in mm: a rail thinner than it may stand between two of them.
@@ -1605,6 +1644,7 @@ Where a part stands under a cut: the highest of its surface - level, sloped or r
 - `impl PartUnder`
   - `pub(crate) fn highest(&self, cut: &CutOver<'_>) -> Option<Length>` - HOW HIGH THE PART STANDS OVER THE CHAIN where `cut` goes, when it stands over the bottom of it: nothing over the chain for the face the chain is the outline of, under it for the floor of a pocket of the part or the shelf round a boss; `None` where the cut goes into nothing - down to a face, in a window, outside the part.
   - `pub(crate) fn highest_on_ways(&self, ways: &WaysOver<'_>) -> Option<Length>` - HOW HIGH THE PART STANDS OVER THE CHAIN where the cutter goes onto its walls and off them, when it stands over the bottom of the cut there; `None` where the ways go into nothing.
+  - `pub(crate) fn hangs_over(&self, ways: &WaysOver<'_>) -> bool` - WHETHER THE PART HANGS IN THE WAY of the moves `ways` of a path: a surface of it looking away from the spindle with the cutter under it, or inside it, as it passes.
   - `fn over(&self, bottom: Length) -> f64` - The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.
   - `fn height(&self, at: Point3, up: Unit3) -> f64` - How high `at` stands over the chain, `up` the way to the spindle.
   - `fn surfaces(&self, over: f64, up: Unit3) -> Vec<Triangle3>` - The triangles of the part that reach over `over`.
@@ -1653,12 +1693,13 @@ THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or 
   - `pub(crate) const POCKET: CurvesAsk` - A pocket clears a region round what stands inside it.
   - `pub(crate) const LINE: CurvesAsk` - An engraving and a slot run along any curve.
   - `fn of_kind(kind: &OperationKind) -> Option<CurvesAsk>` - What the operation `kind` asked: that of its sort, with what it does with windows.
-  - `pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk>` - What the operations of `sort` ask; `None` for a drilling, which takes holes.
+  - `pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk>` - What the operations of `sort` ask; `None` for a drilling, which takes holes, and for flat areas, found by themselves ([`crate::flats`]).
 - `pub(crate) enum CurvesSaid` - Why picks make no curves of an operation, beyond what the reading of a copy and of a sketch says.
 - `impl Said for CurvesSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn curves_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE CURVES OF AN OPERATION, asking with `ask`: a flat face of a copy or its edges, a curve, a text or a contour of a sketch, a sketch by its row; what was selected before the command is taken at once.
+- `pub(crate) fn faces_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE FACES OF AN OPERATION that takes no curve, asking with `ask`: faces of copies, else as [`curves_slot`].
 - `pub(crate) fn curves_missed() -> Refusal` - What a click on nothing is told while a tool of curves is in hand.
 - `pub(crate) fn curve_cases() -> Vec<CurveCase>` - THE CASES OF THE CURVES A TOOL TAKES, for its contract: on the sketch of one curve of each kind of the harness, in a part brought into no machining, the curve clicked is refused in words - its sketch is of no part brought in.
 - `pub(crate) struct TakenOn` - Curves picked and the part they were picked on.
@@ -1782,6 +1823,7 @@ How a contour and a pocket take their walls, as their tools show it: the stock l
 - `fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal>` - What `request` asks the passes by the step down to leave for a finishing pass; `None` for no such pass.
 - `pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Result<ContourRecord, Refusal>` - THE WALLS `request` ASKS OF THE CONTOUR `record`, put in it: what is not typed stays as a fresh contour has it.
 - `pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Result<PocketRecord, Refusal>` - THE WALLS `request` ASKS OF THE POCKET `record`, put in it as [`of_contour`] does.
+- `pub(crate) fn of_flats(request: &SectionRequest, record: FlatsRecord) -> Result<FlatsRecord, Refusal>` - THE WALLS `request` ASKS OF THE FLAT AREAS `record`, put in it as [`of_contour`] does.
 - `pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet>` - What the fields of the walls of a cut of `sort` hold until typed, for the cutter of `tool`: a slot is as wide as it.
 - `pub(crate) fn of_slot(request: &SectionRequest, tool: &CamTool, record: SlotRecord) -> Result<SlotRecord, Refusal>` - HOW WIDE AND HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` CUT WITH `tool` TO GO, put in it as [`of_contour`] does; as wide as the cutter it keeps no width, so another cutter makes it as wide as that one.
 - `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its values; one of no walls is left as it is.

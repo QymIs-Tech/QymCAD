@@ -87,7 +87,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 35] = [
+    pub(crate) const ALL: [CamStep; 37] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -99,6 +99,8 @@ impl CamStep {
         CamStep::Change(OperationSort::Contour),
         CamStep::Add(OperationSort::Pocket),
         CamStep::Change(OperationSort::Pocket),
+        CamStep::Add(OperationSort::Flats),
+        CamStep::Change(OperationSort::Flats),
         CamStep::Add(OperationSort::Face),
         CamStep::Change(OperationSort::Face),
         CamStep::Add(OperationSort::Slot),
@@ -139,6 +141,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Contour) => key!("cam-step-contour-change"),
             CamStep::Add(OperationSort::Pocket) => key!("cam-step-pocket"),
             CamStep::Change(OperationSort::Pocket) => key!("cam-step-pocket-change"),
+            CamStep::Add(OperationSort::Flats) => key!("cam-step-flats"),
+            CamStep::Change(OperationSort::Flats) => key!("cam-step-flats-change"),
             CamStep::Add(OperationSort::Face) => key!("cam-step-face"),
             CamStep::Change(OperationSort::Face) => key!("cam-step-face-change"),
             CamStep::Add(OperationSort::Slot) => key!("cam-step-slot"),
@@ -180,6 +184,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Contour) => "contour-change",
             CamStep::Add(OperationSort::Pocket) => "pocket",
             CamStep::Change(OperationSort::Pocket) => "pocket-change",
+            CamStep::Add(OperationSort::Flats) => "flats",
+            CamStep::Change(OperationSort::Flats) => "flats-change",
             CamStep::Add(OperationSort::Face) => "face",
             CamStep::Change(OperationSort::Face) => "face-change",
             CamStep::Add(OperationSort::Slot) => "slot",

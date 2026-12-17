@@ -17,6 +17,7 @@ mod engrave_tool;
 mod engraves;
 mod entry_fields;
 mod find_tool;
+mod flats;
 mod foot;
 mod import_rows;
 mod import_window;

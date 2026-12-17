@@ -287,7 +287,9 @@ fn two_loops_of_one_part_picked_for_one_contour_are_both_its_loops() {
     driver.run_named(qymcad::harness::MACHINING, code!("contour")).expect("Cut contour");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let made = crate::machining::cam_operations(&driver, |kind| kind.cut().is_some().then(|| kind.curves().to_vec()));
+    let made = crate::machining::cam_operations(&driver, |kind| {
+        kind.cut().is_some().then(|| kind.curves().into_iter().cloned().collect::<Vec<_>>())
+    });
     driver.quit();
     assert_eq!((made.len(), made.iter().flatten().count()), (1, 1), "not one contour of one part");
     let curves = &made[0][0];

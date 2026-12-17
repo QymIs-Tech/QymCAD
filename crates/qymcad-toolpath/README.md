@@ -15,6 +15,9 @@ The language of a toolpath and the strategies that write it, before any controll
   region to its end before the next, round an island along it; a stepover
   up to the radius of the flat of the tip clears every place the cutter reaches; with a finishing pass the ring along the
   walls is run at the last level alone, at the full depth, where the rings before it cleared the way
+- `FlatsJob`, `FlatsJob::toolpath`, `FlatsJob::unreached`, `FlatArea` - the flat areas of a part, each cleared at its own level in the order given:
+  the cutter past their open edges and off what the part holds over them, by the rings of the 2D pocket; those it does
+  not get over are passed over and counted
 - `FaceJob`, `FaceJob::toolpath`, `FaceRows`, `FaceRefusal` - THE facing of a block seen from above, level by level in evenly spaced rows; one row
   along the middle where the block is no wider than the stepover
 - `Tabs::new`, `TabsSpec` - the tabs of a contour: how many, how wide, how high over the bottom of the cut

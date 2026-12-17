@@ -30,6 +30,7 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         OperationKind::Engrave(_)
         | OperationKind::Contour(_)
         | OperationKind::Pocket(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_) => None,
@@ -209,6 +210,7 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
         OperationKind::Engrave(engrave) => Some(engrave.curves.plane.lift(middle)),
         OperationKind::Contour(_)
         | OperationKind::Pocket(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_) => None,

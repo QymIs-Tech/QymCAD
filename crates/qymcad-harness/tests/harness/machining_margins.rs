@@ -137,14 +137,14 @@ fn changed_in_the_cad(driver: &mut Driver, change: impl FnOnce(&mut Driver)) {
 }
 
 /// The part changed in the CAD by `change`, and brought into the Machining again.
-fn changed_and_brought_again(driver: &mut Driver, change: impl FnOnce(&mut Driver)) {
+pub(crate) fn changed_and_brought_again(driver: &mut Driver, change: impl FnOnce(&mut Driver)) {
     changed_in_the_cad(driver, change);
     crate::machining::press_part_entry(driver, key!("cam-reimport-hint"));
     driver.settle().expect("the part brought in again");
 }
 
 /// The block made 15 high in the CAD.
-fn made_higher(driver: &mut Driver) {
+pub(crate) fn made_higher(driver: &mut Driver) {
     let of_kind = |read: qymcad_session::SessionView<'_>| {
         let prism = |node: &qymcad_doc::Node| node.kind.code() == qymcad_doc::FeatureCode::Prism;
         read.doc().timeline().in_order().find(|node| prism(node)).map(|node| node.id)
@@ -156,7 +156,7 @@ fn made_higher(driver: &mut Driver) {
 }
 
 /// How high the block is made, mm.
-const GROWN: f64 = 15.0;
+pub(crate) const GROWN: f64 = 15.0;
 
 /// A CUT TAKEN AGAIN ON A PART GROWN SINCE STANDS AS IT STOOD AGAINST ITS FACE: cleared down to the top, down to the
 /// new top; 2 mm under the top, 2 mm under the new one.

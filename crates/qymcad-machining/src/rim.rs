@@ -7,7 +7,7 @@ use qymcad_cam::WindowsIn;
 use qymcad_curve2::Contour;
 use qymcad_doc::NameId;
 use qymcad_kernel_port::EdgeLine;
-use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point2, Point3, tol};
+use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point2, Point3, Unit3, tol};
 use qymcad_ops::{BodyDrawn, FaceDrawn, FaceLaidOn, RegionRuns, face_outline, line_named, lines_on};
 
 use crate::chain::{FaceHole, LaidLoops, LoopsAsk, level, stands_up};
@@ -90,6 +90,22 @@ pub(crate) fn flat_plane(body: BodyDrawn<'_>, face: NameId) -> Option<Plane> {
     let plane = body.built.face_plane(&face)?;
     let off = |corner: Point3| (corner - plane.origin).dot(plane.normal.get()).abs();
     body.built.face_corners(&face).all(|corner| off(corner) <= tol::HELD.mm).then_some(plane)
+}
+
+/// THE FRAME OF THE FACE `drawn` OF A COPY STANDING AT `placed` WHERE IT LIES LEVEL on the table, looking up or down.
+pub(crate) fn level_frame(drawn: FaceDrawn<'_>, placed: Placement) -> Option<Frame3> {
+    let body = BodyDrawn { built: drawn.built, lines: drawn.lines };
+    let plane = flat_plane(body, drawn.face).filter(|plane| level(placed, plane.normal))?;
+    Some(Frame3::from_normal(plane, Angle::ZERO))
+}
+
+/// THE LEVEL FACES OF `body` LOOKING UP, `up` the way to the spindle: flat and square to it - the floor of a recess, a
+/// step, the top - in the order the body holds them.
+pub(crate) fn levels_up(body: BodyDrawn<'_>, up: Unit3) -> Vec<NameId> {
+    let looks_up = |face: &NameId| {
+        flat_plane(body, *face).is_some_and(|plane| plane.normal.get().dot(up.get()) >= 1.0 - tol::SAME_WAY)
+    };
+    body.built.faces().iter().map(|face| face.name).filter(looks_up).collect()
 }
 
 impl RimOn<'_> {
@@ -208,12 +224,12 @@ impl RimOn<'_> {
     /// The level faces looking up under the loop `run`, on the side of it `beside` says.
     fn floors(&self, run: &Contour<NameId>, beside: Beside) -> Vec<Floor> {
         let Beside { plane, side } = beside;
-        let up = up_in_copy(self.placed, self.ask.from).get();
-        let looking_up = self.body.built.faces().iter().filter_map(|face| {
-            let looks_up = face.face.normal().is_some_and(|normal| normal.get().dot(up) > 0.0);
-            let down = self.down_from(plane, face.face.centroid());
-            (looks_up && down > tol::HELD.mm && !self.is_wall(face.name)).then_some(Floor { face: face.name, down })
-        });
+        let up = up_in_copy(self.placed, self.ask.from);
+        let floor = |face: NameId| {
+            let down = self.down_from(plane, self.body.built.face_plane(&face)?.origin);
+            (down > tol::HELD.mm).then_some(Floor { face, down })
+        };
+        let looking_up = levels_up(self.body, up).into_iter().filter_map(floor);
         looking_up
             .filter(|floor| self.seen(floor.face, plane).any(|p| run.contains(p) == (side == Within::Inside)))
             .collect()
@@ -279,10 +295,9 @@ impl RimOn<'_> {
         line_named(self.body.lines, name)
     }
 
-    /// The frame of `face` where it lies level on the table.
+    /// The frame of `face` where it lies level on the table ([`level_frame`]).
     fn level_frame(&self, face: NameId) -> Option<Frame3> {
-        let plane = flat_plane(self.body, face).filter(|plane| level(self.placed, plane.normal))?;
-        Some(Frame3::from_normal(plane, Angle::ZERO))
+        level_frame(FaceDrawn { built: self.body.built, lines: self.body.lines, face }, self.placed)
     }
 
     /// The loop of a level face `edge` lies on: round a hole of it, or round the face - which is what an edge of an

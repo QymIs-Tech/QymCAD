@@ -22,20 +22,44 @@ impl<T: Copy> Region<T> {
     ///
     /// [`OffsetRefusal::NotFinite`] for a distance below zero or not finite, or a curve not finite.
     pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal> {
+        // counter-clockwise, the inside of a loop is its left: the outer shrinks to its left, a hole grows to its right
+        self.walls_moved(Offset { distance, side: OffsetSide::Left })
+    }
+
+    /// THE REGION GROWN BY `distance`: every place in it and every place no farther than that from it, as regions - the
+    /// outer loop offset outwards and every hole inwards, a hole the growth fills gone; built as [`Region::shrunk`] is.
+    ///
+    /// # Errors
+    ///
+    /// [`OffsetRefusal::NotFinite`] for a distance below zero or not finite, or a curve not finite.
+    pub fn grown(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal> {
+        self.walls_moved(Offset { distance, side: OffsetSide::Right })
+    }
+
+    /// The region with its outer loop, run counter-clockwise, offset `by` and its holes, run so too, to the other side.
+    fn walls_moved(&self, by: Offset) -> Result<Vec<Region<T>>, OffsetRefusal> {
+        let Offset { distance, side } = by;
         if !distance.mm.is_finite() || distance.mm < 0.0 {
             return Err(OffsetRefusal::NotFinite);
         }
         if distance.mm <= tol::SAME_POINT.mm {
             return Ok(vec![self.clone()]);
         }
-        let by = |side| Offset { distance, side };
-        // counter-clockwise, the inside of a loop is its left: the outer shrinks to its left, a hole grows to its right
-        let outers = laid(&self.outer.canonical(Winding::CounterClockwise), by(OffsetSide::Left))?;
-        let mut grown = Vec::new();
+        let Walls { outers, mut holes } = walls(&self.outer, by)?;
         for hole in &self.holes {
-            grown.extend(laid(&hole.canonical(Winding::CounterClockwise), by(OffsetSide::Right))?);
+            holes.extend(laid(&hole.canonical(Winding::CounterClockwise), Offset { distance, side: side.other() })?);
         }
-        Ok(cleared(Operands { first: &outers, second: &grown }))
+        Ok(cleared(Operands { first: &outers, second: &holes }))
+    }
+
+    /// WHAT THE REGION AND `other` BOTH COVER, as regions: the places inside both outer loops and in no hole of either.
+    /// Every edge carries the tag of the edge it is a piece of.
+    #[must_use]
+    pub fn common(&self, other: &Region<T>) -> Vec<Region<T>> {
+        let one = |region: &Region<T>| vec![region.outer.canonical(Winding::CounterClockwise)];
+        let shared = apply(Operands { first: &one(self), second: &one(other) }, Op::Intersect);
+        let holes: Vec<Contour<T>> = self.holes.iter().chain(&other.holes).cloned().collect();
+        cleared(Operands { first: &shared, second: &holes })
     }
 }
 
@@ -56,9 +80,9 @@ impl<T: Copy> Contour<T> {
         let by = |side| Offset { distance: half, side };
         match self.closure() {
             Closure::Closed => {
-                let round = self.canonical(Winding::CounterClockwise);
-                let outers = laid(&round, by(OffsetSide::Right))?;
-                Ok(cleared(Operands { first: &outers, second: &laid(&round, by(OffsetSide::Left))? }))
+                let Walls { outers, mut holes } = walls(self, by(OffsetSide::Right))?;
+                holes.extend(laid(&self.canonical(Winding::CounterClockwise), by(OffsetSide::Left))?);
+                Ok(cleared(Operands { first: &outers, second: &holes }))
             }
             // there and back it is a loop with nothing inside, and the side outside it runs along both its sides
             Closure::Open => {
@@ -70,6 +94,22 @@ impl<T: Copy> Contour<T> {
             }
         }
     }
+}
+
+/// The walls of what a loop moved bounds.
+struct Walls<T: Copy> {
+    /// Those round it.
+    outers: Vec<Contour<T>>,
+    /// Those of the places it closes round and does not reach.
+    holes: Vec<Contour<T>>,
+}
+
+/// The walls of the closed `contour`, run counter-clockwise, offset `by`: grown round a place it does not reach, it
+/// gives the wall of that place too, run clockwise.
+fn walls<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Walls<T>, OffsetRefusal> {
+    let round = laid(&contour.canonical(Winding::CounterClockwise), by)?;
+    let (outers, holes) = round.into_iter().partition(|one| one.signed_area() > 0.0);
+    Ok(Walls { outers, holes })
 }
 
 /// The loops of `contour` offset `by`; none where it collapses.

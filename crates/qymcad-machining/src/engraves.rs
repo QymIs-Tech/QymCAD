@@ -40,6 +40,6 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         part_at: None,
         beside: Vec::new(),
         bottom: None,
-        rates_said: Vec::new(),
+        said: Vec::new(),
     })
 }

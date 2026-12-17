@@ -93,7 +93,7 @@ impl<T: Copy> PocketJob<'_, T> {
     }
 
     /// The moves that clear one region.
-    fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal> {
+    pub(crate) fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal> {
         let Clearing { region, keep, levels } = clearing;
         let rings = self.rings(region, keep)?;
         let mut spurs = self.spurs(region, keep)?;
@@ -294,10 +294,10 @@ impl<T: Copy> PocketJob<'_, T> {
 
 /// A region about to be cleared: how far the centre of the cutter keeps off its walls, mm, and the levels.
 #[derive(Clone, Copy)]
-struct Clearing<'a, T: Copy> {
-    region: &'a Region<T>,
-    keep: f64,
-    levels: &'a [Layer],
+pub(crate) struct Clearing<'a, T: Copy> {
+    pub(crate) region: &'a Region<T>,
+    pub(crate) keep: f64,
+    pub(crate) levels: &'a [Layer],
 }
 
 /// The loops run at the levels of a region.

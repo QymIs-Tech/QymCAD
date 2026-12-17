@@ -24,7 +24,8 @@ pub(crate) fn left_by(op: &OperationDraft, section: &CamSection) -> Option<Notic
         let over = refs.level(bottom) - refs.level(chain) - far;
         (over <= tol::HELD.mm).then_some(over + corner.mm)
     };
-    let high = op.kind.curves().iter().filter_map(over_part).reduce(f64::max).filter(|high| *high > tol::HELD.mm)?;
+    let high =
+        op.kind.curves().into_iter().filter_map(over_part).reduce(f64::max).filter(|high| *high > tol::HELD.mm)?;
     let said = match &op.kind {
         OperationKind::Contour(_) | OperationKind::Slot(_) => {
             Phrase::new(key!("cam-cut-leaves-foot")).with("below", Arg::length(cut.overcut.mm + high))
@@ -33,7 +34,9 @@ pub(crate) fn left_by(op: &OperationDraft, section: &CamSection) -> Option<Notic
             let depth = section.height_refs(op.setup, cut.curves).ok()?.depth(bottom);
             Phrase::new(key!("cam-pocket-leaves-foot")).with("depth", Arg::length(depth.mm + high))
         }
-        OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => return None,
+        OperationKind::Flats(_) | OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
+            return None;
+        }
     };
     Some(Notice { tone: Tone::Warning, phrase: said.with("high", Arg::length(high)) })
 }

@@ -6,7 +6,7 @@
 
 use std::ops::RangeInclusive;
 
-use qymcad_cam::{CamTool, ContourRecord, OperationKind, PocketRecord, SlotRecord, WindowsIn};
+use qymcad_cam::{CamTool, ContourRecord, FlatsRecord, OperationKind, PocketRecord, SlotRecord, WindowsIn};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Key, key};
@@ -102,6 +102,7 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
             overcut,
         ],
         CutSort::Pocket => vec![stock, finish],
+        CutSort::Flats => vec![stock],
         CutSort::Contour => vec![stock, finish, overcut],
     }
 }
@@ -123,6 +124,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             spec.switches.push(tick(&SwitchKey::new(WINDOWS)?, &WINDOWS_WORDS));
             spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
         }
+        CutSort::Flats => spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS)),
         CutSort::Face | CutSort::Slot => {}
     }
     for WallField { code, caption, takes, default, switch, typical: _ } in fields_of(sort) {
@@ -189,12 +191,22 @@ pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Resul
     Ok(PocketRecord { stock_to_leave, finish, direction: direction_asked(request), windows, ..record })
 }
 
+/// THE WALLS `request` ASKS OF THE FLAT AREAS `record`, put in it as [`of_contour`] does.
+///
+/// # Errors
+///
+/// The value is a formula over names.
+pub(crate) fn of_flats(request: &SectionRequest, record: FlatsRecord) -> Result<FlatsRecord, Refusal> {
+    let stock_to_leave = length_typed(request, STOCK)?.unwrap_or(record.stock_to_leave);
+    Ok(FlatsRecord { stock_to_leave, direction: direction_asked(request), ..record })
+}
+
 /// What the fields of the walls of a cut of `sort` hold until typed, for the cutter of `tool`: a slot is as wide as it.
 pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet> {
     let width = || Some(FieldSet { field: FieldKey::new(WIDTH).ok()?, input: ValueInput::Literal(tool.diameter().mm) });
     match sort {
         CutSort::Slot => width().into_iter().collect(),
-        CutSort::Contour | CutSort::Pocket | CutSort::Face => Vec::new(),
+        CutSort::Contour | CutSort::Pocket | CutSort::Flats | CutSort::Face => Vec::new(),
     }
 }
 
@@ -218,6 +230,7 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     let (stock, finish, direction) = match kind {
         OperationKind::Contour(record) => (record.stock_to_leave, record.finish, record.direction),
         OperationKind::Pocket(record) => (record.stock_to_leave, record.finish, record.direction),
+        OperationKind::Flats(record) => (record.stock_to_leave, None, record.direction),
         OperationKind::Slot(record) => {
             state = with_number(state, OVERCUT, record.overcut.mm);
             return match record.width {
@@ -253,6 +266,7 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
     match kind {
         OperationKind::Contour(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Pocket(record) => of(record.stock_to_leave, record.finish),
+        OperationKind::Flats(record) => of(record.stock_to_leave, None),
         OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
             of(Length::mm(0.0), None)
         }

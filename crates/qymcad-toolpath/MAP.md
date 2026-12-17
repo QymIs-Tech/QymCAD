@@ -79,7 +79,6 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal>` - The fed moves of `along`, piece after piece.
 - `pub(crate) fn rapid(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal>` - A rapid of `kind` to `to`.
 - `pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefusal>` - The fed move of `kind` along `piece` to the level `z`: a ramp at the feed into the material, any other at the cutting feed.
-- `fn other(side: OffsetSide) -> OffsetSide` - The other side.
 
 ## `qymcad_toolpath::cutter`
 
@@ -247,6 +246,29 @@ The facing: the top of a rectangle of stock taken off level by level, in straigh
   - `fn sides(self, step: Vec2) -> Sides` - `step` seen from the rows.
   - `fn lay(self, sides: Sides) -> Vec2` - The step seen from the rows as `sides`.
 - `pub enum FaceRefusal` - Why a facing was not laid.
+
+## `qymcad_toolpath::flats`
+
+The flat areas of a part, each cleared at its own level: where the centre of the cutter may stand over an area so
+
+- `pub struct FlatArea` - A flat area of a part and what stands round it.
+- `pub struct FlatsJob` - The flat areas asked.
+- `const PAST_EDGE: f64` - How far past the open edges of an area the centre of the cutter goes, as a share of the radius of its flat: half of it, so no lip stays along an edge and the last ring still cuts.
+- `const PAST_LEDGE: f64` - How far it goes where that leaves a ledge the cutter reaches over its edge alone: short of the whole radius, at which its flat would only touch the edge.
+- `const ALONG_EDGE: f64` - How far apart the places along the edges of an area stand that are asked whether the cutter covers them, as a share of the radius of its flat: a place missed between two of them lies an eightieth of that radius past the flat at most.
+- `const PLACES: CountRange` - How many of them an edge has.
+- `struct FlatsRun` - The areas cut.
+- `struct AreaRun` - One area cut.
+- `impl<T: Copy> FlatsJob<'_, T>`
+  - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE FLAT AREAS, in the order given: the places the centre of the cutter may stand over each cleared ring by ring from the innermost out, level by level down to the area, as a pocket is ([`PocketJob::toolpath`]).
+  - `pub fn unreached(&self) -> Result<usize, PocketRefusal>` - How many of the areas the cutter does not get over, whole or in part: no room over it for the cutter, or for the helix it goes down.
+  - `fn run(&self) -> Result<FlatsRun, PocketRefusal>` - The areas cut one after another, and how many of them were passed over.
+  - `fn clear(&self, writer: &mut ToolpathWriter, area: &FlatArea<T>) -> Result<AreaRun, PocketRefusal>` - `area` cleared, room by room.
+  - `fn pocket<'r>(&self, rooms: &'r [Region<T>], heights: Heights) -> PocketJob<'r, T>` - The pocket that clears `rooms` between `heights`.
+  - `fn rooms(&self, flat: &FlatArea<T>) -> Result<Vec<Region<T>>, PocketRefusal>` - WHERE THE CENTRE OF THE CUTTER STANDS OVER `flat`: past the edges of the area by half the radius of its flat, its side off what stands over the level; farther past them where a place of the edges is covered from there alone - a ledge along a wall narrower than the cutter.
+  - `fn covers(&self, rooms: &[Region<T>], p: Point2) -> bool` - Whether the flat of the cutter, its centre in `rooms`, comes over `p`.
+  - `fn along_edges(&self, area: &Region<T>) -> impl Iterator<Item = Point2>` - The places along the edges of `area` asked whether the cutter covers them, [`ALONG_EDGE`] apart.
+  - `fn free(&self, flat: &FlatArea<T>) -> Result<Vec<Region<T>>, PocketRefusal>` - The places the part leaves free just over the level of `flat`, out to past where the cutter goes.
 
 ## `qymcad_toolpath::input`
 
@@ -451,7 +473,7 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `pub struct PocketJob` - A 2D pocket asked.
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
-  - `fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - The moves that clear one region.
+  - `pub(crate) fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - The moves that clear one region.
   - `fn ready(&self, rings: &Rooms<T>, walls: PocketWalls<'_>, spurs: &[Spur]) -> Result<Vec<Ready>, PocketRefusal>` - The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by `spurs`, each with the way down into it.
   - `fn ring_at(&self, place: usize, keep: f64) -> RingAt` - The ring `place` from the walls in: its walls from those of the ring before it, and from the walls of the region, kept `keep` off them.
   - `fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal>` - The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by what the finishing pass takes, then by every stepover more.
@@ -463,7 +485,7 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
   - `fn level(&self, writer: &mut ToolpathWriter, loops: &[Ready], layer: Layer) -> Result<Option<Point2>, MoveRefusal>` - The moves of one level, up to the retract plane after its last loop; where the cutter stands then, `None` with nothing to run.
   - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
   - `fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal>` - Up to the retract plane from where the cutter stands at a level, if it does.
-- `struct Clearing` - A region about to be cleared: how far the centre of the cutter keeps off its walls, mm, and the levels.
+- `pub(crate) struct Clearing` - A region about to be cleared: how far the centre of the cutter keeps off its walls, mm, and the levels.
 - `struct Passes` - The loops run at the levels of a region.
 - `struct RingAt` - Where a ring of a pocket stands.
 - `struct Ready` - A loop ready to be cut: relieved at its corners, with the way down into it.

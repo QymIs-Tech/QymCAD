@@ -189,16 +189,7 @@ impl CurvesTaken {
     ///
     /// [`CamRefusal::CurvesBroken`] for no run, a run of no curve, a curve not finite or a gap inside a run.
     pub fn contours(&self) -> Result<Vec<Contour<u32>>, CamRefusal> {
-        if self.runs.is_empty() {
-            return Err(CamRefusal::CurvesBroken);
-        }
-        let mut contours = Vec::with_capacity(self.runs.len());
-        for (place, run) in self.runs.iter().enumerate() {
-            let tag = u32::try_from(place).map_err(|_| CamRefusal::CurvesBroken)?;
-            let edges = run.curves.iter().map(|curve| TaggedEdge { curve: curve.clone(), tag }).collect();
-            contours.push(Contour::new(edges).map_err(|_| CamRefusal::CurvesBroken)?);
-        }
-        Ok(contours)
+        if self.runs.is_empty() { Err(CamRefusal::CurvesBroken) } else { contours_of(&self.runs) }
     }
 
     /// THE RUNS `runs` OF THESE CURVES SORTED BY HOW A CONTOUR TAKES THEM: beside those of a sketch that do not close,
@@ -283,6 +274,21 @@ pub(crate) struct RunsSorted {
     pub(crate) beside: Vec<Contour<u32>>,
     /// Those it runs round, outside or inside what they bound.
     pub(crate) round: Vec<Contour<u32>>,
+}
+
+/// The runs `runs` as contours tagged by their place.
+///
+/// # Errors
+///
+/// [`CamRefusal::CurvesBroken`] for a run of no curve, a curve not finite or a gap inside a run.
+pub(crate) fn contours_of(runs: &[CurveRun]) -> Result<Vec<Contour<u32>>, CamRefusal> {
+    let mut contours = Vec::with_capacity(runs.len());
+    for (place, run) in runs.iter().enumerate() {
+        let tag = u32::try_from(place).map_err(|_| CamRefusal::CurvesBroken)?;
+        let edges = run.curves.iter().map(|curve| TaggedEdge { curve: curve.clone(), tag }).collect();
+        contours.push(Contour::new(edges).map_err(|_| CamRefusal::CurvesBroken)?);
+    }
+    Ok(contours)
 }
 
 /// The regions `loops` bound ([`regions_by_depth`]), refused in the words of the CAM.

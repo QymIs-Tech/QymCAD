@@ -142,12 +142,13 @@ impl FindTool {
                 OperationKind::Drill(record) => record.holes.holes.len(),
                 OperationKind::Contour(_)
                 | OperationKind::Pocket(_)
+                | OperationKind::Flats(_)
                 | OperationKind::Face(_)
                 | OperationKind::Slot(_)
                 | OperationKind::Engrave(_) => 0,
             };
             derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));
-            derived.says.extend(drilling.rates_said.iter().cloned());
+            derived.says.extend(drilling.said.iter().cloned());
             match path_in_world(&op, &held) {
                 Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
                 Err(refusal) => derived.says.push(Notice::of(&refusal)),

@@ -720,6 +720,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when it is on already, as the tick turns it off again.
 - `pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from the Machining.
 - `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it: the Machining worked in.
+- `pub fn part_set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - THE PART AS IT STANDS SET UP: the Machining turned on, the body at `aim` brought in, "Set up" run on it there.
 - `pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError>` - THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen.
 - `pub enum RunEnds` - Where a command of the Machining run on a pick ends.
 - `pub struct RunOn` - A command of the Machining run on what a click at `aim` selects.
@@ -866,6 +867,8 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `const ON_AN_AXIS: f64` - How near an axis of the sheet the middle of a side stands on it, in mm: the reach of a guide, 6 points, is under a millimetre at the scale a fixture's sketch opens at.
 - `pub(crate) fn height_dimension(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - THE HEIGHT of the rectangle drawn between `corners` given `height` by a dimension laid right of its right side.
 - `pub fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError>` - EXTRUDE the last sketch made by `length`: its row selected in the tree, the extrusion taken (a sketch of one closed contour selected before the take gives it at once; of several, none is taken), the length typed.
+- `pub struct FaceDrawn` - A rectangle drawn on a face of the part worked in and extruded out of it.
+- `pub fn extrude_on_face(driver: &mut Driver, drawn: FaceDrawn) -> Result<(), DriverError>` - EXTRUDE A RECTANGLE OUT OF A FACE: a sketch on the face, the rectangle of `drawn` in it, finished and extruded, what becomes of the body chosen.
 - `pub fn block(driver: &mut Driver, corners: Corners, height: f64) -> Result<(), DriverError>` - A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region extruded `height`.
 - `pub fn cylinder(driver: &mut Driver, round: Round, height: f64) -> Result<(), DriverError>` - A CYLINDER of the part worked in: a circle on XY, finished, extruded `height`.
 - `pub(crate) fn hole(driver: &mut Driver, at: Point3, size: HoleSize) -> Result<(), DriverError>` - DRILL A HOLE of `size` into the face seen through `at`.

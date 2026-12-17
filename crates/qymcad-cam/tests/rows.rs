@@ -1,6 +1,7 @@
 //! THE ROWS OF THE PLAN AS THEY STAND: named, left out, copied, carried into another setup and taken out - what each
 //! does to the plan, what is worked after it, and a file of none of it written as it was before any of it could be.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use std::sync::Arc;

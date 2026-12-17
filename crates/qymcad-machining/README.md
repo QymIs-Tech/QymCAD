@@ -63,7 +63,7 @@ its three operations of the section (make, change, remove a setup) read from one
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
 ("G54"), the number of the offset ("Offset 1") where the controller does not read or has no such word.
-The tools "Face", "Cut contour", "Clear pocket" and "Cut slot" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
+The tools "Face", "Cut contour", "Clear pocket", "Clear flat areas" and "Cut slot" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
 curves through one door (`taken.rs`), selected before the tool or clicked: a flat face of a copy - its outer loop, for a
 pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), one edge or
 one wall of a window, of a recess or of the part standing for the whole loop of the level face it bounds, with the
@@ -78,7 +78,9 @@ click selects it, a double click opens it.
 The depth of a contour and of a pocket stands at an arrow down at the curves, shown from the top of the stock as it
 stands now and kept against the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom where it was
 in the part; taken by an edge or a wall it is offered down to the highest level face under it, or through the part,
-the shallowest of several windows; a facing is held against every part of its setup; a cut deeper than the part stands
+the shallowest of several windows; a facing is held against every part of its setup; flat areas have no depth, each its own level: every level face of
+the part picked that looks up the spindle with nothing of the part over it, or the faces picked alone, with the slice
+of the part just over each to keep off (`flats.rs`); a cut deeper than the part stands
 where the cutter goes - the face picked, the floor of a pocket of the part, the shelf or the rounding round a boss -
 is said to go into the part before Enter, along its leads and its helix as well as its passes, weighed by the shape of
 its tip (`swept.rs`); a wall of a contour, a slot or a pocket cut through by a rounded tip is said to keep a foot,

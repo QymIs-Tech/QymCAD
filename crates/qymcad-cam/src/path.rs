@@ -8,14 +8,15 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
 use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, PocketRefusal, ProfileJob,
-    ProfileRefusal, RunOut, Side, SidedChain, SpindleTurn, Toolpath,
+    DrawnRun, Entry, FaceJob, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob,
+    PocketRefusal, ProfileJob, ProfileRefusal, RunOut, Side, SidedChain, SpindleTurn, Toolpath,
 };
 
-use crate::curves::{RunsSorted, regions_bound};
+use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
-    ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid, SlotRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FlatPasses, FlatTaken,
+    FlatsRecord, HeightAt, HeightFrom, ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord,
+    SetupId, SetupLaid, SlotRecord,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -133,6 +134,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
     match kind {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
         OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts }),
+        OperationKind::Flats(flats) => flats_path(FlatsInput { flats, tool, setup, parts }),
         OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
         OperationKind::Slot(slot) => slot_path(SlotInput { slot, tool, setup, part: one(slot.curves.part)? }),
         OperationKind::Engrave(engrave) => {
@@ -454,6 +456,120 @@ fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
+/// What the path of flat areas is computed from: the record, its tool, the setup as it stands, the parts of the areas.
+#[derive(Clone, Copy)]
+struct FlatsInput<'a> {
+    /// The record.
+    flats: &'a FlatsRecord,
+    /// The tool.
+    tool: &'a CamTool,
+    /// The setup as it stands.
+    setup: SetupLaid,
+    /// The parts the areas lie on.
+    parts: &'a OperationParts,
+}
+
+/// THE PATH OF FLAT AREAS: each laid in the XY plane of its setup and cleared at its own level, the cutter keeping off
+/// what stands over it ([`FlatsJob::toolpath`]), the highest first.
+fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal> {
+    let areas = flat_areas(input)?;
+    let toolpath = flats_job(input, &areas)?.toolpath().map_err(|pocket| CamRefusal::Pocket { pocket })?;
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: input.setup.frame })
+}
+
+/// HOW MANY OF THE FLAT AREAS OF AN OPERATION ITS CUTTER DOES NOT GET OVER; none of another operation.
+///
+/// # Errors
+///
+/// The refusal of the path of the areas.
+pub fn flats_unreached(input: OperationInput<'_>) -> Result<usize, CamRefusal> {
+    let OperationInput { kind, tool, setup, parts } = input;
+    let OperationKind::Flats(flats) = kind else { return Ok(0) };
+    let input = FlatsInput { flats, tool, setup, parts };
+    let areas = flat_areas(input)?;
+    flats_job(input, &areas)?.unreached().map_err(|pocket| CamRefusal::Pocket { pocket })
+}
+
+/// The areas of `input` laid in their setup between their heights. An area at the top of the stock or over it has
+/// nothing to take off and is left out; between the areas the cutter travels over the highest of them.
+fn flat_areas(input: FlatsInput<'_>) -> Result<Vec<FlatArea<u32>>, CamRefusal> {
+    let FlatsInput { flats, setup, parts, .. } = input;
+    let value = |value| CamRefusal::Value { value };
+    let mut laid: Vec<AreaLaid> = Vec::new();
+    for taken in &flats.areas {
+        let part = parts.part(taken.curves.part).ok_or(CamRefusal::NoSuchPart { part: taken.curves.part })?;
+        laid.extend(areas_laid(taken, flats, LaidOn { setup, part })?);
+    }
+    let first = laid.first().map(|one| one.spec).ok_or(CamRefusal::NoChain)?;
+    let over = laid.iter().map(|one| one.spec).fold(first, |all, one| HeightsSpec {
+        clearance: all.clearance.max(one.clearance),
+        retract: all.retract.max(one.retract),
+        ..all
+    });
+    let cuts = |one: &AreaLaid| one.spec.top - one.spec.bottom > tol::SAME_POINT.mm;
+    if !laid.iter().any(cuts) {
+        // nothing over any of them: the heights say so of the first
+        Heights::new(first).map_err(value)?;
+    }
+    let mut areas = Vec::new();
+    for AreaLaid { area, over: loops, spec } in laid.into_iter().filter(cuts) {
+        let heights = Heights::new(HeightsSpec { clearance: over.clearance, retract: over.retract, ..spec });
+        areas.push(FlatArea { area, over: loops, heights: heights.map_err(value)? });
+    }
+    Ok(areas)
+}
+
+/// The job of `input` over its `areas`.
+fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<FlatsJob<'a, u32>, CamRefusal> {
+    let FlatsInput { flats, tool, .. } = input;
+    let value = |value| CamRefusal::Value { value };
+    let values = flats.job_values(tool).map_err(value)?;
+    Ok(FlatsJob {
+        areas,
+        tool: values.tool,
+        step_down: values.step_down,
+        stepover: flats.stepover(tool).map_err(value)?,
+        keeps_off: flats.keeps_off(),
+        entry: flats.entry.entry().map_err(value)?,
+        feeds: values.feeds,
+        direction: flats.direction,
+        spindle: SpindleTurn::Clockwise,
+    })
+}
+
+/// Where a flat area is laid.
+#[derive(Clone, Copy)]
+struct LaidOn<'a> {
+    /// The setup as it stands.
+    setup: SetupLaid,
+    /// The part it lies on.
+    part: &'a ImportedPart,
+}
+
+/// A flat area laid in its setup.
+struct AreaLaid {
+    area: Region<u32>,
+    /// The loops of what stands over it.
+    over: Vec<Contour<u32>>,
+    /// Its heights, not checked yet.
+    spec: HeightsSpec,
+}
+
+/// The regions of the face `taken` of `flats` laid in their setup, each with what stands over it and its heights.
+fn areas_laid(taken: &FlatTaken, flats: &FlatsRecord, on: LaidOn<'_>) -> Result<Vec<AreaLaid>, CamRefusal> {
+    let LaidOn { setup, part } = on;
+    let plane = plane_laid(&taken.curves, setup, part)?;
+    let over: Vec<Contour<u32>> = contours_of(&taken.over)?.into_iter().map(|run| run.transformed(plane.map)).collect();
+    let spec = specified(flats.heights, plane.refs);
+    let top = match flats.passes {
+        FlatPasses::FromTop => spec.top,
+        FlatPasses::Last => spec.top.min(spec.bottom + flats.step_down.mm),
+    };
+    let spec = HeightsSpec { top, ..spec };
+    let regions = regions_bound(&runs_laid(&taken.curves, plane)?)?;
+    Ok(regions.into_iter().map(|area| AreaLaid { area, over: over.clone(), spec }).collect())
+}
+
 /// What a plane of a copy is laid in its setup from.
 #[derive(Clone, Copy)]
 struct LayAsk<'a> {
@@ -561,12 +677,17 @@ impl CamSection {
 
 /// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
-    Heights::new(HeightsSpec {
+    Heights::new(specified(heights, refs))
+}
+
+/// The four heights resolved, each its reference plus its offset.
+fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec {
+    HeightsSpec {
         clearance: refs.level(heights.clearance),
         retract: refs.level(heights.retract),
         top: refs.level(heights.top),
         bottom: refs.level(heights.bottom),
-    })
+    }
 }
 
 /// A cut of the centre of the cutter along curves.

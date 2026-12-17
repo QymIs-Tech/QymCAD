@@ -2,6 +2,7 @@
 //! finishing pass takes what the passes before left, the overcut goes under the bottom and leaves the tabs as high over
 //! it as they were; a file of before these were kept reads as a contour with none of them.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use common::{as_version, set_up};

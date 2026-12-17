@@ -5,63 +5,31 @@
 //! the rim. Reported behaviour: the windows of a plate could not be milled, every edge round each had to be clicked.
 
 use qymcad_cam::{CurvesTaken, HeightFrom, OperationKind};
-use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
+use qymcad_harness::{Driver, FaceDrawn, Fixture, RunEnds, RunOn};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::key;
-use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code, kit::BLOCK};
+use qymcad_tool::{Aim, FieldKey, Lit, SwitchIs, SwitchKey, code, kit::BLOCK};
 
 use crate::machining::cam_operations;
 
 /// How deep the recess is.
-const RECESS: f64 = 4.0;
+pub(crate) const RECESS: f64 = 4.0;
 
-/// A rectangle drawn on a face of the block and drawn out of it.
-struct Drawn {
-    /// A place of the face.
-    on: Point3,
-    corners: qymcad_harness::Corners,
-    /// How far out of the face, below zero into it.
-    length: &'static str,
-    /// What becomes of the body: `cut` or `add`.
-    combine: qymcad_value::Code,
-}
-
-/// `drawn` made on the block.
-fn extruded(driver: &mut Driver, drawn: Drawn) {
-    let Drawn { on, corners, length, combine } = drawn;
-    qymcad_harness::sketch_on(driver, Aim::Face(on)).expect("a sketch");
-    qymcad_harness::rectangle(driver, corners).expect("the rectangle drawn");
-    driver.finish_open().expect("the sketch finished");
-    let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch)).expect("the sketch");
-    driver.select_row(sketch).expect("the sketch selected");
-    driver.run_named("part", code!("extrude")).expect("the extrusion in hand");
-    driver.settle().expect("settled");
-    let combined = ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(combine) };
-    driver.set_mode(&combined).expect("what becomes of the body chosen");
-    driver.type_field(&FieldKey::of(code!("length")), length).expect("the length typed");
-    driver.enter().expect("Enter");
-    driver.settle().expect("settled");
-    driver.put_down().expect("nothing in hand");
+/// A place of the top of the block clear of everything cut into it.
+pub(crate) fn the_top() -> Aim {
+    Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height })
 }
 
 /// A rectangle cut into the top of the block between `corners`, `depth` deep.
 fn cut_into_the_top(driver: &mut Driver, corners: qymcad_harness::Corners, depth: &'static str) {
     let on = Point3 { x: 20.0, y: 4.0, z: BLOCK.height };
-    extruded(driver, Drawn { on, corners, length: depth, combine: code!("cut") });
-}
-
-/// The block as it stands brought in and set up, pointed at on its top.
-fn set_up(driver: &mut Driver) {
-    qymcad_harness::machining_on(driver).expect("the Machining turned on");
-    let top = Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height });
-    qymcad_harness::bring_in_at(driver, &top).expect("the part brought in");
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
-        .expect("the part set up");
+    qymcad_harness::extrude_on_face(driver, FaceDrawn { on, corners, length: depth, combine: code!("cut") })
+        .expect("extruded out of the face");
 }
 
 /// The block with a window 10 x 14 through it at (5, 8) and a recess 10 x 14 at (25, 8), [`RECESS`] deep and 8 deep in
 /// its near right quarter, set up.
-fn windowed(name: &str) -> Driver {
+pub(crate) fn windowed(name: &str) -> Driver {
     let mut driver = crate::start(name);
     Fixture::Block.build(&mut driver).expect("the block");
     let corners = |x: f64| qymcad_harness::Corners { from: Point2 { x, y: 8.0 }, to: Point2 { x: x + 10.0, y: 22.0 } };
@@ -69,7 +37,7 @@ fn windowed(name: &str) -> Driver {
     cut_into_the_top(&mut driver, corners(25.0), "-4");
     let quarter = qymcad_harness::Corners { from: Point2 { x: 30.0, y: 8.0 }, to: Point2 { x: 35.0, y: 15.0 } };
     cut_into_the_top(&mut driver, quarter, "-8");
-    set_up(&mut driver);
+    qymcad_harness::part_set_up(&mut driver, &the_top()).expect("the part set up");
     driver
 }
 
@@ -171,7 +139,7 @@ fn stepover_changed(driver: &mut Driver) {
 fn a_recess_taken_by_its_rim_is_cleared_to_its_floor_round_the_boss_in_it() {
     let on_the_boss = |length, combine| {
         let corners = qymcad_harness::Corners { from: Point2 { x: 19.0, y: 14.0 }, to: Point2 { x: 21.0, y: 16.0 } };
-        Some(Drawn { on: Point3 { x: 18.5, y: 13.5, z: BLOCK.height - RECESS + 2.0 }, corners, length, combine })
+        Some(FaceDrawn { on: Point3 { x: 18.5, y: 13.5, z: BLOCK.height - RECESS + 2.0 }, corners, length, combine })
     };
     recess_with_a_boss("machining-window-boss", None);
     recess_with_a_boss("machining-window-boss-bored", on_the_boss("-20", code!("cut")));
@@ -179,23 +147,23 @@ fn a_recess_taken_by_its_rim_is_cleared_to_its_floor_round_the_boss_in_it() {
 }
 
 /// The recess with a boss in it, `then` made on the boss, taken by its rim.
-fn recess_with_a_boss(name: &str, then: Option<Drawn>) {
+fn recess_with_a_boss(name: &str, then: Option<FaceDrawn>) {
     let mut driver = crate::start(name);
     Fixture::Block.build(&mut driver).expect("the block");
     let up = BLOCK.height;
     let recess = qymcad_harness::Corners { from: Point2 { x: 5.0, y: 6.0 }, to: Point2 { x: 35.0, y: 25.0 } };
     cut_into_the_top(&mut driver, recess, "-4");
-    let boss = Drawn {
+    let boss = FaceDrawn {
         on: Point3 { x: 10.0, y: 20.0, z: up - RECESS },
         corners: qymcad_harness::Corners { from: Point2 { x: 18.0, y: 13.0 }, to: Point2 { x: 22.0, y: 17.0 } },
         length: "2",
         combine: code!("add"),
     };
-    extruded(&mut driver, boss);
+    qymcad_harness::extrude_on_face(&mut driver, boss).expect("extruded out of the face");
     if let Some(then) = then {
-        extruded(&mut driver, then);
+        qymcad_harness::extrude_on_face(&mut driver, then).expect("extruded out of the face");
     }
-    set_up(&mut driver);
+    qymcad_harness::part_set_up(&mut driver, &the_top()).expect("the part set up");
     let rim = Aim::Edge(Point3 { x: 20.0, y: 25.0, z: up });
     qymcad_harness::run_on(&mut driver, RunOn { aim: &rim, command: code!("pocket"), ends: RunEnds::Applied })
         .expect("a pocket by the rim");

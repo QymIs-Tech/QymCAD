@@ -35,6 +35,7 @@ use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER, into_part_on_ways};
 use crate::entry_fields;
+use crate::flats;
 use crate::foot;
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
@@ -77,6 +78,11 @@ pub(crate) const SLOT: &str = "slot";
 /// What the tool of a slot is called by: its code, word and icon.
 pub(crate) const SLOT_HEAD: CommandHead =
     CommandHead { code: SLOT, word: key!("cam-slot"), icon: IconId::MachiningSlot, article: "machining/13-slot" };
+/// The code of the tool of flat areas and of its command.
+pub(crate) const FLATS: &str = "flats";
+/// The head of the command of flat areas.
+pub(crate) const FLATS_HEAD: CommandHead =
+    CommandHead { code: FLATS, word: key!("cam-flats"), icon: IconId::MachiningFlats, article: "machining/14-flats" };
 /// The code of the tool of a facing and of its command.
 pub(crate) const FACE: &str = "face";
 /// The head of the command of a facing.
@@ -100,6 +106,7 @@ fn words_of(sort: CutSort) -> CutWords {
             CutWords { head: CONTOUR_HEAD, hint: key!("cam-contour-hint"), ask: key!("cam-contour-ask") }
         }
         CutSort::Pocket => CutWords { head: POCKET_HEAD, hint: key!("cam-pocket-hint"), ask: key!("cam-pocket-ask") },
+        CutSort::Flats => CutWords { head: FLATS_HEAD, hint: key!("cam-flats-hint"), ask: key!("cam-flats-ask") },
         CutSort::Face => CutWords { head: FACE_HEAD, hint: key!("cam-face-hint"), ask: key!("cam-face-ask") },
         CutSort::Slot => CutWords { head: SLOT_HEAD, hint: key!("cam-slot-hint"), ask: key!("cam-slot-ask") },
     }
@@ -218,7 +225,7 @@ impl CutTool {
         let goes = Going { op: &op, kit: KitAt::of_read(read, &self.section, op.setup) };
         let mut derived = self.bar.shown_in(state, &held, goes);
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
-        let from = held.setup(asked.setup).map(|setup| setup.side).unwrap_or_default();
+        let from = held.side_of(asked.setup);
         let path = path_of(&op, &held);
         let cut = op.kind.cut();
         let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);
@@ -253,9 +260,12 @@ impl CutTool {
                 item: HandleItem::Whole,
             }];
         }
+        let hangs = path.as_ref().ok().filter(|path| crate::cuts::hangs_in_the_way(&asked, path, from));
+        derived.says.extend(hangs.map(|_| Notice::of(&flats::FlatsSaid::Hangs)));
+        derived.says.extend(flats::said_of(&op, &held));
         derived.says.extend(foot::left_by(&op, &held));
         derived.defaults.extend(Rates::from(&op.kind).offered());
-        derived.says.extend(asked.rates_said);
+        derived.says.extend(asked.said);
         match path {
             Ok(path) => {
                 derived.inputs = laid_in_world(&path).into_iter().fold(OverlayList::default(), OverlayList::with);
@@ -269,7 +279,8 @@ impl CutTool {
     }
 
     /// The sorts of operation a tool of cutting along a chain makes: one tool each.
-    pub(crate) const SORTS: [CutSort; 4] = [CutSort::Face, CutSort::Contour, CutSort::Pocket, CutSort::Slot];
+    pub(crate) const SORTS: [CutSort; 5] =
+        [CutSort::Face, CutSort::Contour, CutSort::Pocket, CutSort::Flats, CutSort::Slot];
 
     /// The tool of the cuts of `sort` of the workbench `bench`.
     ///
@@ -301,8 +312,25 @@ impl CutTool {
                 fields.push(stepover_field(&keys, &stepover));
                 switches.push(tick(&one_way, &ONE_WAY_WORDS));
             }
+            CutSort::Flats => {
+                // each area is cut down to itself: there is no one depth to ask
+                fields.retain(|field| field.key != depth);
+                fields.push(stepover_field(&keys, &stepover));
+                switches.push(tick(&SwitchKey::new(flats::PICKED)?, &PICKED_WORDS));
+                switches.push(tick(&SwitchKey::new(flats::LAST)?, &LAST_WORDS));
+            }
             CutSort::Slot => {}
         }
+        let handles = match sort {
+            CutSort::Flats => Vec::new(),
+            CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => {
+                vec![HandleSpec::of_command(&depth_arrow, HandleKind::Arrow, Drives::Field(depth.clone()))]
+            }
+        };
+        let slot = match sort {
+            CutSort::Flats => crate::taken::faces_slot(&chain, words.ask),
+            CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => curves_slot(&chain, words.ask),
+        };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, words.head.code)?,
             head: words.head.tool_head()?,
@@ -310,9 +338,9 @@ impl CutTool {
             modes: Vec::new(),
             switches,
             presses: Vec::new(),
-            slots: vec![curves_slot(&chain, words.ask)],
+            slots: vec![slot],
             fields,
-            handles: vec![HandleSpec::of_command(&depth_arrow, HandleKind::Arrow, Drives::Field(depth.clone()))],
+            handles,
             ends: Ends::ApplyCancel,
             after_apply: AfterApply::Fresh,
             product: ProductKind::Several(ProductSet::of(vec![
@@ -332,7 +360,7 @@ impl CutTool {
                 tab_fields::put_on(&mut spec, &chain)?;
                 start_pick::put_on(&mut spec, &chain)?;
             }
-            CutSort::Pocket | CutSort::Face | CutSort::Slot => {}
+            CutSort::Pocket | CutSort::Flats | CutSort::Face | CutSort::Slot => {}
         }
         wall_fields::put_on(&mut spec, &chain, sort)?;
         entry_fields::put_on(&mut spec, &chain, sort)?;
@@ -471,6 +499,11 @@ const INSIDE_WORDS: TickWords = TickWords { word: key!("cam-contour-inside"), hi
 /// The switch "One way" of a facing: off, its rows there and back.
 const ONE_WAY_WORDS: TickWords = TickWords { word: key!("cam-face-one-way"), hint: key!("cam-face-one-way-hint") };
 
+/// The switch "Only those picked" of flat areas: off, every area of the parts picked.
+const PICKED_WORDS: TickWords = TickWords { word: key!("cam-flats-picked"), hint: key!("cam-flats-picked-hint") };
+/// The switch "Last pass only" of flat areas: off, level by level from the top of the stock.
+const LAST_WORDS: TickWords = TickWords { word: key!("cam-flats-last"), hint: key!("cam-flats-last-hint") };
+
 impl Tool for CutTool {
     fn spec(&self) -> &ToolSpec {
         &self.spec
@@ -526,7 +559,7 @@ impl Tool for CutTool {
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;
-        let picks = op.kind.curves().iter().flat_map(|curves| picks_of(&self.section, curves)).collect();
+        let picks = op.kind.curves().into_iter().flat_map(|curves| picks_of(&self.section, curves)).collect();
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         state.slots.insert(self.chain.clone(), SlotFill::of(picks));
@@ -544,6 +577,12 @@ impl Tool for CutTool {
             OperationKind::Pocket(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));
+                record.rates
+            }
+            OperationKind::Flats(record) => {
+                state.fields.insert(self.step.clone(), kept(record.step_down.mm));
+                state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));
+                state = flats::reopened(state, record);
                 record.rates
             }
             OperationKind::Face(record) => {
@@ -643,7 +682,11 @@ impl CutTool {
             upstream: None,
             dependency: None,
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            curves: curve_cases(),
+            curves: match self.sort {
+                // no curve of a sketch is taken
+                CutSort::Flats => Vec::new(),
+                CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => curve_cases(),
+            },
             budget: CONTRACT_BUDGET,
             skips: Vec::new(),
         })

@@ -82,7 +82,7 @@ impl EngraveTool {
             derived.defaults = vec![FieldSet { field: self.step.clone(), input: ValueInput::Literal(depth) }];
         }
         derived.defaults.extend(Rates::from(&op.kind).offered());
-        derived.says.extend(drafted.asked.rates_said);
+        derived.says.extend(drafted.asked.said);
         match path_in_world(&op, &drafted.held) {
             Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
             Err(refusal) => derived.says.push(Notice::of(&refusal)),

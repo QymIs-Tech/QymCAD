@@ -4,14 +4,15 @@
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Bring, CamOp, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken,
-    ImportAsk, Made, OperationDraft, OperationId, OperationKind, PartCopyId, PartSource, RecordOp, SECTION_VERSION,
-    Setup, SetupAsk, SetupId, ShapeSource, apply,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
+    CurvesTaken, FlatTaken, ImportAsk, Made, OperationDraft, OperationId, OperationInput, OperationKind,
+    OperationParts, PartCopyId, PartSource, PathOf, RecordOp, SECTION_VERSION, Setup, SetupAsk, SetupId, SetupSide,
+    ShapeSource, apply, operation_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
-use qymcad_math::{Bits128, Frame3, Placement, Point2, Point3, Span3, Vec3};
-use qymcad_toolpath::Coolant;
+use qymcad_math::{Bits128, Frame3, Placement, Point2, Point3, Span3, Vec3, tol};
+use qymcad_toolpath::{Coolant, RunKind};
 
 /// The text `text` of a section written now with every field of `fields` taken out wherever it stands (a field that
 /// opens a bracket taken out to its closing line) and the version `version` written in place of this one's.
@@ -147,4 +148,25 @@ impl SetUp {
         self.section = applied.section;
         id
     }
+}
+
+/// The path of `kind` as it is computed, or why it is not.
+pub(crate) fn path_asked(held: &SetUp, side: SetupSide, kind: &OperationKind) -> Result<PathOf, CamRefusal> {
+    let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
+    setup.side = side;
+    let laid = held.section.measured(&setup).expect("measured");
+    let parts = OperationParts::of(&held.section, kind);
+    let tool = CamTool::fresh_end_mill();
+    operation_path(OperationInput { kind, tool: &tool, setup: laid, parts: &parts })
+}
+
+/// The places the cutter is at along the runs of `kind`, in the frame of the part.
+pub(crate) fn places(path: &PathOf, kind: RunKind) -> Vec<Point3> {
+    let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == kind);
+    runs.flat_map(|run| run.points.into_iter().map(|p| path.frame.point(p))).collect()
+}
+
+/// `curves` as a flat area with nothing over it.
+pub(crate) fn flat(curves: CurvesTaken) -> FlatTaken {
+    FlatTaken { curves, over: Vec::new() }
 }

@@ -21,6 +21,7 @@ use qymcad_tool::{
 };
 
 use crate::chain::{ChainRead, LoopsAsk, LoopsOf, PickedCopy, copies_picked, copy_loops, drawn_copy};
+use crate::flats::FlatsAgain;
 use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
@@ -74,6 +75,7 @@ impl CurvesAsk {
         Some(match kind {
             OperationKind::Pocket(pocket) => CurvesAsk { windows: pocket.windows, ..ask },
             OperationKind::Contour(_)
+            | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Drill(_)
             | OperationKind::Slot(_)
@@ -81,14 +83,15 @@ impl CurvesAsk {
         })
     }
 
-    /// What the operations of `sort` ask; `None` for a drilling, which takes holes.
+    /// What the operations of `sort` ask; `None` for a drilling, which takes holes, and for flat areas, found by
+    /// themselves ([`crate::flats`]).
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
         match sort {
             OperationSort::Contour => Some(CurvesAsk::CONTOUR),
             OperationSort::Face => Some(CurvesAsk::FACE),
             OperationSort::Pocket => Some(CurvesAsk::POCKET),
             OperationSort::Engrave | OperationSort::Slot => Some(CurvesAsk::LINE),
-            OperationSort::Drill => None,
+            OperationSort::Drill | OperationSort::Flats => None,
         }
     }
 }
@@ -147,6 +150,13 @@ pub(crate) fn curves_slot(key: &SlotKey, ask: Key) -> SlotSpec {
         shown: Shown::Always,
         picks: Shown::Always,
     }
+}
+
+/// THE SLOT OF THE FACES OF AN OPERATION that takes no curve, asking with `ask`: faces of copies, else as
+/// [`curves_slot`].
+pub(crate) fn faces_slot(key: &SlotKey, ask: Key) -> SlotSpec {
+    let wants = Wants { kinds: vec![WantKind::Face, WantKind::Laid], scope: PickScope::AnyVisible };
+    SlotSpec { wants, rows: Vec::new(), ..curves_slot(key, ask) }
 }
 
 /// What a click on nothing is told while a tool of curves is in hand.
@@ -213,6 +223,12 @@ pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<Operat
     let gone = || told(&CamRefusal::NoSuchOperation { operation: id });
     let was = read.section.operation(id).ok_or_else(gone)?;
     let mut op = read.section.draft(was).ok_or_else(gone)?;
+    if let OperationKind::Flats(record) = &was.kind {
+        let picks: Vec<SlotValue> = was.kind.curves().into_iter().flat_map(|one| picks_of(read.own, one)).collect();
+        let from = read.section.side_of(was.setup);
+        op.kind = OperationKind::Flats(crate::flats::again(record, &picks, FlatsAgain { read, from })?);
+        return Ok(OperationChangeAsk { id, op });
+    }
     let ask = CurvesAsk::of_kind(&was.kind).ok_or_else(|| told(&CamRefusal::NoChain))?;
     for curves in op.kind.curves_mut() {
         let part = PartWanted { kept: &[curves.part], setup: Some(was.setup) };
@@ -249,7 +265,7 @@ struct TakeRead<'a> {
 /// Nothing picked, or a thing that is of no copy and of no sketch; the refusal of [`on_copy`] and of [`of_sketch`].
 fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Result<Vec<TakenOn>, Refusal> {
     let TakeRead { chain, part } = read;
-    let from = part.setup.and_then(|id| chain.section.setup(id)).map(|setup| setup.side).unwrap_or_default();
+    let from = part.setup.map(|id| chain.section.side_of(id)).unwrap_or_default();
     let mut taken = Vec::new();
     for picked in copies_picked(&on_copies(picks), chain.own)? {
         let asked = LoopsAsk { curves: ask, from };
@@ -510,7 +526,7 @@ pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched
         .filter_map(|entry| {
             let sort = OperationSort::of(&entry.op.kind);
             let ask = CurvesAsk::of_kind(&entry.op.kind)?;
-            let key = match entry.op.kind.curves().iter().map(|curves| fresh(curves, ask)).max()? {
+            let key = match entry.op.kind.curves().into_iter().map(|curves| fresh(curves, ask)).max()? {
                 Freshness::Same => return None,
                 Freshness::Changed => key!("cam-curves-changed"),
                 Freshness::Gone => key!("cam-curves-gone"),

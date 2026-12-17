@@ -9,9 +9,9 @@ use common::{SetUp, brought, chain, span};
 
 use qymcad_cam::{
     AskedAt, CamOp, CamTool, ContourRecord, ContourSide, CurveRun, CurvesTaken, CutLoose, DrillRecord, EngraveRecord,
-    FaceRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, Made, OpTabs, OperationDraft, OperationId,
-    OperationKind, PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SlotRecord, apply,
-    read_section, write_section,
+    FaceRecord, FlatsRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, Made, OpTabs, OperationDraft,
+    OperationId, OperationKind, PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SlotRecord,
+    apply, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_math::{Length, Point2, Point3, Unit3, Vec3};
@@ -72,6 +72,7 @@ fn every_kind_at(held: &SetUp, low: f64) -> Vec<OperationDraft> {
         draft(held, &small, OperationKind::Contour(contour)),
         draft(held, &small, OperationKind::Pocket(PocketRecord::of(vec![square(part, low)], &small))),
         draft(held, &small, OperationKind::Slot(slot)),
+        draft(held, &small, OperationKind::Flats(FlatsRecord::of(vec![common::flat(square(part, low))], &small))),
         draft(held, &small, OperationKind::Engrave(EngraveRecord::of(square(part, low)))),
         draft(held, &drill, OperationKind::Drill(DrillRecord::of(holes).expect("a drilling"))),
     ]

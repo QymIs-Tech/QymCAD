@@ -81,6 +81,8 @@ pub(crate) enum OperationSort {
     Pocket,
     /// The top of the stock taken off.
     Face,
+    /// Flat areas.
+    Flats,
     /// A slot along curves.
     Slot,
     /// A drilling of holes.
@@ -95,6 +97,7 @@ impl OperationSort {
         match kind {
             OperationKind::Contour(_) => OperationSort::Contour,
             OperationKind::Pocket(_) => OperationSort::Pocket,
+            OperationKind::Flats(_) => OperationSort::Flats,
             OperationKind::Face(_) => OperationSort::Face,
             OperationKind::Slot(_) => OperationSort::Slot,
             OperationKind::Drill(_) => OperationSort::Drill,
@@ -162,6 +165,7 @@ impl SectionRecord for OperationId {
     const SORTS: &'static [RowSort] = &[
         RowSort::Operation(OperationSort::Contour),
         RowSort::Operation(OperationSort::Pocket),
+        RowSort::Operation(OperationSort::Flats),
         RowSort::Operation(OperationSort::Face),
         RowSort::Operation(OperationSort::Slot),
         RowSort::Operation(OperationSort::Drill),
@@ -175,6 +179,7 @@ impl SectionRecord for OperationId {
         match sort {
             RowSort::Operation(OperationSort::Contour) => "machining-contour",
             RowSort::Operation(OperationSort::Pocket) => "machining-pocket",
+            RowSort::Operation(OperationSort::Flats) => "machining-flats",
             RowSort::Operation(OperationSort::Face) => "machining-face",
             RowSort::Operation(OperationSort::Slot) => "machining-slot",
             RowSort::Operation(OperationSort::Drill) => "machining-drill",
@@ -186,6 +191,7 @@ impl SectionRecord for OperationId {
         match sort {
             RowSort::Operation(OperationSort::Contour) => "contour-",
             RowSort::Operation(OperationSort::Pocket) => "pocket-",
+            RowSort::Operation(OperationSort::Flats) => "flats-",
             RowSort::Operation(OperationSort::Face) => "face-",
             RowSort::Operation(OperationSort::Slot) => "slot-",
             RowSort::Operation(OperationSort::Drill) => "drill-",
@@ -209,6 +215,7 @@ impl PlanRecord for OperationId {
         match sort {
             RowSort::Operation(OperationSort::Contour) => crate::cut_tool::CONTOUR_HEAD.icon,
             RowSort::Operation(OperationSort::Pocket) => crate::cut_tool::POCKET_HEAD.icon,
+            RowSort::Operation(OperationSort::Flats) => crate::cut_tool::FLATS_HEAD.icon,
             RowSort::Operation(OperationSort::Face) => crate::cut_tool::FACE_HEAD.icon,
             RowSort::Operation(OperationSort::Slot) => crate::cut_tool::SLOT_HEAD.icon,
             RowSort::Operation(OperationSort::Drill) => crate::drill_tool::HEAD.icon,
@@ -394,6 +401,7 @@ pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
     let word = match op.kind {
         OperationKind::Contour(_) => key!("cam-plan-contour-row"),
         OperationKind::Pocket(_) => key!("cam-plan-pocket-row"),
+        OperationKind::Flats(_) => key!("cam-plan-flats-row"),
         OperationKind::Face(_) => key!("cam-plan-face-row"),
         OperationKind::Slot(_) => key!("cam-plan-slot-row"),
         OperationKind::Drill(_) => key!("cam-plan-drill-row"),

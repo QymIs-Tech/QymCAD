@@ -1,6 +1,7 @@
 //! THE MANUAL STEPS OF THE PLAN: their words checked where they enter, their place among the operations, the one
 //! operation that says each of them, and the file that keeps them.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use common::{SetUp, set_up};

@@ -91,6 +91,7 @@ impl From<&OperationKind> for Rates {
         match kind {
             OperationKind::Contour(record) => Rates::from(record.rates),
             OperationKind::Pocket(record) => Rates::from(record.rates),
+            OperationKind::Flats(record) => Rates::from(record.rates),
             OperationKind::Face(record) => Rates::from(record.rates),
             OperationKind::Slot(record) => Rates::from(record.rates),
             OperationKind::Engrave(record) => Rates::from(record.rates),
@@ -195,6 +196,7 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
     match kind {
         OperationKind::Contour(record) => Some(record.rates),
         OperationKind::Pocket(record) => Some(record.rates),
+        OperationKind::Flats(record) => Some(record.rates),
         OperationKind::Face(record) => Some(record.rates),
         OperationKind::Slot(record) => Some(record.rates),
         OperationKind::Engrave(record) => Some(record.rates),
@@ -208,6 +210,7 @@ fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
         OperationKind::Drill(record) => Some(record.rates),
         OperationKind::Contour(_)
         | OperationKind::Pocket(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Engrave(_) => None,
@@ -246,6 +249,10 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Pocket(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Pocket(record)
+        }
+        OperationKind::Flats(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Flats(record)
         }
         OperationKind::Face(mut record) => {
             record.rates = cut(record.rates)?;
@@ -289,6 +296,7 @@ pub(crate) fn rated(
     let RatesOffered { kind, remarks, refusal } = offered_rates(ask);
     // the operation is made all the same, with the rates of the one before: word of it, no refusal
     let unrated = refusal.map(|refusal| Notice { tone: Tone::Warning, phrase: refusal.phrase() });
-    let rates_said = unrated.into_iter().chain(remarks.iter().map(|remark| Notice::of(remark))).collect();
-    Ok(OperationAsked { kind, rates_said, ..asked })
+    let mut said = asked.said;
+    said.extend(unrated.into_iter().chain(remarks.iter().map(|remark| Notice::of(remark))));
+    Ok(OperationAsked { kind, said, ..asked })
 }

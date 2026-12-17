@@ -133,6 +133,23 @@ fn a_circle_widened_is_a_ring_until_its_middle_is_covered() {
     }
 }
 
+/// A letter C whose mouth the stroke closes leaves the place inside it: the outline grown round that place runs round
+/// it too.
+#[test]
+fn a_contour_whose_mouth_closes_leaves_the_place_inside_it() {
+    let corners = [(0.0, 0.0), (40.0, 0.0), (40.0, 18.0), (36.0, 18.0), (36.0, 4.0), (4.0, 4.0), (4.0, 36.0)];
+    let rest = [(36.0, 36.0), (36.0, 22.0), (40.0, 22.0), (40.0, 40.0), (0.0, 40.0)];
+    let corners: Vec<Point2> = corners.into_iter().chain(rest).map(|(x, y)| Point2 { x, y }).collect();
+    let ends = corners.iter().zip(corners.iter().cycle().skip(1));
+    let sides = ends
+        .enumerate()
+        .map(|(tag, (from, to))| TaggedEdge { curve: Curve::Line(Segment2 { from: *from, to: *to }), tag });
+    let letter = Contour::new(sides.collect()).expect("a letter C");
+    for half in [1.0, 1.9, 2.5, 6.0] {
+        widened_as_it_should(&letter, half).expect("as it should");
+    }
+}
+
 #[test]
 fn a_width_that_is_none_is_refused() {
     let line = run(&[Side { long: 10.0, turn: 0.0, bent: Bent::Not }], Closure::Open);

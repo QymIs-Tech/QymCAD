@@ -323,6 +323,40 @@ pub fn extrude(driver: &mut Driver, length: f64) -> Result<(), DriverError> {
     driver.use_tool(&ToolUse::of(tool, Vec::new(), vec![Typed::number(code!("length"), length)]))
 }
 
+/// A rectangle drawn on a face of the part worked in and extruded out of it.
+#[derive(Clone, Debug)]
+pub struct FaceDrawn {
+    /// A place of the face.
+    pub on: Point3,
+    /// Its corners in the sketch on that face.
+    pub corners: Corners,
+    /// How far out of the face it goes, as typed: below zero into it.
+    pub length: &'static str,
+    /// What becomes of the body: `cut` or `add`.
+    pub combine: Code,
+}
+
+/// EXTRUDE A RECTANGLE OUT OF A FACE: a sketch on the face, the rectangle of `drawn` in it, finished and extruded, what
+/// becomes of the body chosen.
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn extrude_on_face(driver: &mut Driver, drawn: FaceDrawn) -> Result<(), DriverError> {
+    let FaceDrawn { on, corners, length, combine } = drawn;
+    sketch_on(driver, Aim::Face(on))?;
+    rectangle(driver, corners)?;
+    driver.finish_open()?;
+    let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch))?;
+    driver.select_row(sketch)?;
+    driver.run_named(PART, code!("extrude"))?;
+    driver.settle()?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(combine) })?;
+    driver.type_field(&FieldKey::of(code!("length")), length)?;
+    driver.enter()?;
+    driver.settle()?;
+    driver.put_down()
+}
+
 /// A BLOCK of the part worked in: a sketch on XY of the sized rectangle between `corners`, finished, its region
 /// extruded `height`.
 ///

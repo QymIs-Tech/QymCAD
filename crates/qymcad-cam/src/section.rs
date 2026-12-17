@@ -192,6 +192,12 @@ impl CamSection {
         self.setups.get(&id)
     }
 
+    /// The side of its parts the setup `id` cuts from; the top for none.
+    #[must_use]
+    pub fn side_of(&self, id: SetupId) -> SetupSide {
+        self.setup(id).map(|setup| setup.side).unwrap_or_default()
+    }
+
     /// The setups that machine `part`.
     pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_ {
         self.setups().filter(move |entry| entry.setup.parts.contains(&part)).map(|entry| entry.id)
@@ -521,7 +527,7 @@ impl CamSection {
         for held in &mut self.operations {
             let PlanRow::Operation(op) = &mut held.row else { continue };
             let on_sheet = |curves: &CurvesTaken| curves.part == part && curves.sketch().is_some();
-            if !op.kind.curves().iter().any(on_sheet) {
+            if !op.kind.curves().into_iter().any(on_sheet) {
                 continue;
             }
             let side = sides.get(&op.setup).copied().unwrap_or_default();
@@ -537,7 +543,10 @@ impl CamSection {
                 (OperationKind::Face(face), SetupSide::Bottom) => &mut face.heights.bottom,
                 (OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Slot(_), SetupSide::Bottom)
                 | (OperationKind::Face(_), SetupSide::Top)
-                | (OperationKind::Engrave(_) | OperationKind::Drill(_), SetupSide::Top | SetupSide::Bottom) => continue,
+                | (
+                    OperationKind::Flats(_) | OperationKind::Engrave(_) | OperationKind::Drill(_),
+                    SetupSide::Top | SetupSide::Bottom,
+                ) => continue,
             };
             let at_side = (bottom.offset.mm - over * was.mm).abs() <= tol::SAME_POINT.mm;
             if bottom.from == HeightFrom::Chain && at_side {

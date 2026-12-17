@@ -122,6 +122,7 @@ pub(crate) fn start_of(kind: &OperationKind) -> Option<OpStart> {
         OperationKind::Contour(record) => record.start,
         OperationKind::Pocket(_)
         | OperationKind::Slot(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
         | OperationKind::Engrave(_) => None,

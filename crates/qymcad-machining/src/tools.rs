@@ -147,6 +147,7 @@ pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
     match tool {
         crate::cut_tool::CONTOUR => Some(CutSort::Contour.job()),
         crate::cut_tool::POCKET => Some(CutSort::Pocket.job()),
+        crate::cut_tool::FLATS => Some(CutSort::Flats.job()),
         crate::cut_tool::FACE => Some(CutSort::Face.job()),
         crate::cut_tool::SLOT => Some(CutSort::Slot.job()),
         crate::engrave_tool::TOOL => Some(CutterUse::Engrave),

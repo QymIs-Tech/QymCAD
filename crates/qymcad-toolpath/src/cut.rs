@@ -38,7 +38,7 @@ impl Stand {
             Stand::Over => None,
             Stand::Beside(side) => Some(match way {
                 Way::Along => side,
-                Way::Against => other(side),
+                Way::Against => side.other(),
             }),
         }
     }
@@ -190,12 +190,4 @@ pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefu
         Piece::Arc(arc) => Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn: turn_of(arc) }, feed },
     };
     Move::new(kind, motion)
-}
-
-/// The other side.
-fn other(side: OffsetSide) -> OffsetSide {
-    match side {
-        OffsetSide::Left => OffsetSide::Right,
-        OffsetSide::Right => OffsetSide::Left,
-    }
 }

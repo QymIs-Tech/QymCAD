@@ -191,6 +191,7 @@ fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
         OperationKind::Contour(made) => matches!(made.lead_in, OpLead::Arc { .. }),
         OperationKind::Pocket(_)
         | OperationKind::Slot(_)
+        | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
         | OperationKind::Engrave(_) => false,

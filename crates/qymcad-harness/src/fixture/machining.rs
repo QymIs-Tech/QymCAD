@@ -55,6 +55,16 @@ pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
     driver.settle()
 }
 
+/// THE PART AS IT STANDS SET UP: the Machining turned on, the body at `aim` brought in, "Set up" run on it there.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn part_set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError> {
+    machining_on(driver)?;
+    bring_in_at(driver, aim)?;
+    run_on(driver, RunOn { aim, command: code!("setup"), ends: RunEnds::Applied })
+}
+
 /// THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen. The Machining stays chosen
 /// over a new document, and a fixture is built in the CAD.
 ///

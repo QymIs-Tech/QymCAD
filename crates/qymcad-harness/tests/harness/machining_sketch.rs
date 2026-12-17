@@ -264,7 +264,7 @@ fn the_sketches_of_a_part_stand_on_its_copy_after_the_part_moved_in_the_cad() {
     driver.settle().expect("settled");
     let placed = cam_section(&driver).parts().next().map(|entry| entry.part.placed).expect("the part");
     let kept = cam_operations(&driver, |kind| {
-        let curves = kind.curves().first()?;
+        let curves = kind.curves().into_iter().next()?;
         Some(placed.point(curves.plane.lift(curves.runs.first()?.curves.first()?.at(0.5))))
     });
     driver.quit();

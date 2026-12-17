@@ -16,13 +16,13 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
-    CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, KitBytes,
-    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OpEntry, OpLead, OpStart, OperationChangeAsk,
-    OperationDraft, OperationId, OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord,
-    RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk,
-    SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource,
-    SheetSource, SketchSource, SlotRecord, SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name,
-    read_section, write_section,
+    CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept, HoleTaken,
+    HolesTaken, ImportAsk, KitBytes, KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OpEntry,
+    OpLead, OpStart, OperationChangeAsk, OperationDraft, OperationId, OperationKind, OperationMoveAsk, PartCopyId,
+    PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace,
+    RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
+    SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SlotRecord, SourceOf, StepWords, ZeroAt, apply, check,
+    copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -178,6 +178,8 @@ enum KindDraw {
     Contour,
     /// A pocket inside the chain round one island, closed or not.
     Pocket(Closure),
+    /// The chain as two flat areas: the floor of a recess of its shape, and one with nothing over it.
+    Flats,
     /// A facing down to the chain.
     Face,
     /// A drilling of a hole at each corner of the chain; none where the chain is open.
@@ -223,6 +225,7 @@ fn kind_draw() -> impl Strategy<Value = KindDraw> {
         Just(KindDraw::Contour),
         closure_draw().prop_map(KindDraw::Pocket),
         Just(KindDraw::Face),
+        Just(KindDraw::Flats),
         Just(KindDraw::Drill),
         Just(KindDraw::Engrave),
         Just(KindDraw::Slot),
@@ -377,6 +380,14 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             let finish = (draw.step % 2 == 1).then_some(Length::mm(0.2));
             let record = PocketRecord { step_down, finish, entry, ..PocketRecord::of(vec![curves], &mill) };
             draft(mill, OperationKind::Pocket(record))
+        }
+        KindDraw::Flats => {
+            let passes = if unfit { FlatPasses::Last } else { FlatPasses::FromTop };
+            let strays = Length::mm(f64::from(draw.step) / 100.0);
+            let curves = square(draw.chain, part);
+            let flats = vec![FlatTaken { over: curves.runs.clone(), curves: curves.clone() }, common::flat(curves)];
+            let record = FlatsRecord { step_down, strays, passes, ..FlatsRecord::of(flats, &mill) };
+            draft(mill, OperationKind::Flats(record))
         }
         KindDraw::Face => {
             let run_out = Length::mm(f64::from(draw.step));

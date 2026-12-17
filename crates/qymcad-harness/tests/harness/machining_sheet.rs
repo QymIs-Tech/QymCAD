@@ -215,6 +215,7 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
         let heights = match &op.kind {
             OperationKind::Contour(contour) => contour.heights,
             OperationKind::Pocket(pocket) => pocket.heights,
+            OperationKind::Flats(flats) => flats.heights,
             OperationKind::Face(face) => face.heights,
             OperationKind::Slot(slot) => slot.heights,
             other @ (OperationKind::Drill(_) | OperationKind::Engrave(_)) => panic!("{told} made {other:?}"),

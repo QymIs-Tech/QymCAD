@@ -730,8 +730,13 @@ The offset of a region bounded by an outer loop and holes: every loop laid towar
 
 - `impl<T: Copy> Region<T>`
   - `pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its holes, as regions - the outer loop offset inwards and every hole outwards ([`Contour::offset_joined`], convex joints rounded, so the shrunk boundary keeps its distance round a corner), the holes taken out of the outers ([`apply`]), each hole of the answer given to the smallest outer that holds it whole.
+  - `pub fn grown(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION GROWN BY `distance`: every place in it and every place no farther than that from it, as regions - the outer loop offset outwards and every hole inwards, a hole the growth fills gone; built as [`Region::shrunk`] is.
+  - `fn walls_moved(&self, by: Offset) -> Result<Vec<Region<T>>, OffsetRefusal>` - The region with its outer loop, run counter-clockwise, offset `by` and its holes, run so too, to the other side.
+  - `pub fn common(&self, other: &Region<T>) -> Vec<Region<T>>` - WHAT THE REGION AND `other` BOTH COVER, as regions: the places inside both outer loops and in no hole of either.
 - `impl<T: Copy> Contour<T>`
   - `pub fn widened(&self, half: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE CONTOUR MADE AS WIDE AS A STROKE: every place within `half` of it, as the regions that covers - round at the ends of an open one and about its corners; a closed one is a band with what stands farther inside left out, and is to run round without crossing itself: one that does has no side that is its outside all the way, and what it covers is not all in the answer.
+- `struct Walls` - The walls of what a loop moved bounds.
+- `fn walls<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Walls<T>, OffsetRefusal>` - The walls of the closed `contour`, run counter-clockwise, offset `by`: grown round a place it does not reach, it gives the wall of that place too, run clockwise.
 - `fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The loops of `contour` offset `by`; none where it collapses.
 - `fn cleared<T: Copy>(sides: Operands<'_, T>) -> Vec<Region<T>>` - What the loops `second` of `sides`, free to overlap each other, leave of its outlines `first`, as regions.
 - `fn shared_area<T: Copy>(sides: Operands<'_, T>) -> f64` - The area the two sides of `sides` both cover.
@@ -754,6 +759,8 @@ The offset of a curve and of a chain of curves: THE offset of the program. Sketc
 
 - `pub struct Offset` - How far and to which side to lay a curve.
 - `pub enum OffsetSide` - A side of a curve, looking along its running direction.
+- `impl OffsetSide`
+  - `pub fn other(self) -> OffsetSide` - The other side.
 - `pub enum LineJoints` - What the offset of a chain lays where two of its lines meet at a convex corner.
 - `pub enum OffsetRefusal` - Why an offset was not laid.
 - `impl Said for OffsetRefusal`

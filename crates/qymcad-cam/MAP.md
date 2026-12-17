@@ -50,6 +50,7 @@ THE CURVES AN OPERATION RUNS ALONG as they were taken, whatever they were picked
   - `pub fn as_of(&self, imports: u32) -> CurvesTaken` - THE SAME CURVES AS OF THE BRINGING IN `imports` of their part: where those of an earlier copy stand, told against the copy held now.
   - `pub fn sketch(&self) -> Option<&SketchSource>` - The sketch they were taken from; `None` for curves of a copy.
 - `pub(crate) struct RunsSorted` - The runs of a contour by how it takes them.
+- `pub(crate) fn contours_of(runs: &[CurveRun]) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs `runs` as contours tagged by their place.
 - `pub(crate) fn regions_bound(loops: &[Contour<u32>]) -> Result<Vec<Region<u32>>, CamRefusal>` - The regions `loops` bound ([`regions_by_depth`]), refused in the words of the CAM.
 - `struct Printed` - What the print of runs is taken over: the plane and the runs, as the section writes them.
 - `pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF RUNS: the digest of the plane and the runs ([`qymcad_doc::record_digest`]) - two takings of the same curves at the same place print alike, a curve moved prints otherwise.
@@ -129,6 +130,22 @@ THE FACING as the document keeps it: the face whose level it goes down to, its h
   - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, rows there and back.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::leaves_no_ridge`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the facing takes with `tool` ([`JobValues`]).
+
+## `qymcad_cam::flats`
+
+The flat areas of a setup as the document keeps them: the level faces of a part looking up the spindle, each with
+
+- `pub struct FlatsRecord` - THE FLAT AREAS as the document keeps them, each cleared at its own level.
+- `pub struct FlatTaken` - A flat area taken of a copy.
+- `pub enum FlatsOf` - Which faces of its parts an operation of flat areas takes.
+- `pub enum FlatPasses` - How an operation of flat areas gets down to each of them.
+- `impl FlatsRecord`
+  - `pub fn of(areas: Vec<FlatTaken>, tool: &CamTool) -> FlatsRecord` - Fresh flat areas `areas` cut with `tool`, with the defaults of a fresh pocket.
+  - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
+  - `pub fn keeps_off(&self) -> Length` - How far the cutter keeps off what stands over an area: what is left on it, and how far its loops may stray.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the areas takes with `tool` ([`JobValues`]).
+  - `pub(crate) fn shape_refused(&self) -> Option<CamRefusal>` - Why the shape of the areas is not taken, their faces aside: no area, loops over one that do not close or cross, a reading of them that strays by less than nothing.
+  - `pub(crate) fn refused(&self, tool: &CamTool) -> Option<InputRefusal>` - The first value of the record the toolpath does not take with `tool`; `None` where it takes them all.
 
 ## `qymcad_cam::id`
 
@@ -289,10 +306,10 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
-  - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour and a pocket, taken of one part or several.
-  - `pub fn curves(&self) -> &[CurvesTaken]` - The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of another, none of a drilling.
-  - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again.
-  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a slot walls, a pocket and a facing floors, an engraving a line, a drilling holes.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
+  - `pub fn curves(&self) -> Vec<&CurvesTaken>` - The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of another, every face of flat areas, none of a drilling.
+  - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again one by one; none of flat areas, found anew as a whole.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `impl TakenFrom`
   - `pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool` - Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
@@ -302,7 +319,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn under(&self) -> OpHeights` - Its heights with the bottom as low as the cutter goes.
 - `pub struct ToolValues` - The tool an operation is cut with, as a program names it.
 - `impl OperationKind`
-  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of an end mill by curves the operation is - a contour, a pocket, a facing down to their level, a slot - or `None` for a drilling and an engraving.
+  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of an end mill by curves the operation is - a contour, a pocket, flat areas, a facing, a slot - or `None` for a drilling and an engraving.
   - `pub fn tool(&self, tool: &CamTool) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter and spindle, each made by its maker.
   - `pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
   - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour, the way down, and the stepover of a pocket and of a facing against its cutter, those of a drilling.
@@ -338,6 +355,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub enum WindowsIn` - What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
 - `impl WindowsIn`
   - `pub(crate) fn passed_over(&self) -> bool` - Whether they are passed over, which a file does not say.
+- `pub(crate) fn rings_apart(stepover: Length, tool: &CamTool) -> Result<Stepover, InputRefusal>` - How far apart rings laid `stepover` from one another by `tool` stand, checked against it ([`Stepover::fits`]).
 - `impl PocketRecord`
   - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
@@ -386,6 +404,14 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A SLOT: the centre of the cutter run along its line ([`line_path`]), or, wider than the cutter, the line widened on both sides cleared by the 2D pocket, its rings the usual stepover of a pocket apart.
 - `struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part its face lies on.
 - `fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level of its face in straight rows; its heights resolved as a contour's are.
+- `struct FlatsInput` - What the path of flat areas is computed from: the record, its tool, the setup as it stands, the parts of the areas.
+- `fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF FLAT AREAS: each laid in the XY plane of its setup and cleared at its own level, the cutter keeping off what stands over it ([`FlatsJob::toolpath`]), the highest first.
+- `pub fn flats_unreached(input: OperationInput<'_>) -> Result<usize, CamRefusal>` - HOW MANY OF THE FLAT AREAS OF AN OPERATION ITS CUTTER DOES NOT GET OVER; none of another operation.
+- `fn flat_areas(input: FlatsInput<'_>) -> Result<Vec<FlatArea<u32>>, CamRefusal>` - The areas of `input` laid in their setup between their heights.
+- `fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<FlatsJob<'a, u32>, CamRefusal>` - The job of `input` over its `areas`.
+- `struct LaidOn` - Where a flat area is laid.
+- `struct AreaLaid` - A flat area laid in its setup.
+- `fn areas_laid(taken: &FlatTaken, flats: &FlatsRecord, on: LaidOn<'_>) -> Result<Vec<AreaLaid>, CamRefusal>` - The regions of the face `taken` of `flats` laid in their setup, each with what stands over it and its heights.
 - `struct LayAsk` - What a plane of a copy is laid in its setup from.
 - `pub(crate) struct LaidPlane` - A plane of a copy laid in the XY plane of its setup.
 - `fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal>` - THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and the curves of a sketch alike.
@@ -399,6 +425,7 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `impl CamSection`
   - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+- `fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved, each its reference plus its offset.
 - `struct LineCut` - A cut of the centre of the cutter along curves.
 - `fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - the heights resolved as a contour's are, the plane of the curves the chain.
 
@@ -432,7 +459,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION WORKED OUT FROM THE MATERIAL OF ITS SETU
 - `impl OperationKind`
   - `fn spindle(&self) -> SpindleHeld` - The speed of the spindle it holds.
   - `pub fn offers_rates(&self) -> bool` - Whether the program offers one of its rates or more.
-  - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket and a facing step over; a drilling goes down whole.
+  - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket, flat areas and a facing step over; a drilling goes down whole.
   - `fn with_plan(&self, plan: &CuttingPlan) -> OperationKind` - The operation with the rates of `plan` in the place of those the program offers.
 - `pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered` - THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the material of its setup: those the person typed stay, and the feeds follow a speed typed.
 - `struct Basis` - What the rates of an operation are worked out over.
@@ -543,6 +570,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn fresh(&mut self) -> Option<PartCopyId>` - A fresh id, the next one moved past it; `None` when every id was given.
   - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups, by id.
   - `pub fn setup(&self, id: SetupId) -> Option<&Setup>` - One setup.
+  - `pub fn side_of(&self, id: SetupId) -> SetupSide` - The side of its parts the setup `id` cuts from; the top for none.
   - `pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_` - The setups that machine `part`.
   - `pub fn active_setup(&self) -> Option<SetupEntry<'_>>` - THE SETUP NEW WORK GOES INTO: the one the person made active, else the last made; `None` with no setup made.
   - `pub fn setup_for(&self, parts: &[PartCopyId]) -> SetupFor` - THE SETUP NEW WORK ON `parts` GOES INTO: the active one when it machines every one of them, else the only one that does.

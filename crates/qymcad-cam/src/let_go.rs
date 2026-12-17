@@ -79,7 +79,11 @@ impl CamSection {
         if matches!(kind, OperationKind::Face(_)) {
             return Some(first.id);
         }
-        let cleared = if matches!(kind, OperationKind::Pocket(_)) { Cleared::Inside } else { Cleared::Along };
+        let cleared = if matches!(kind, OperationKind::Pocket(_) | OperationKind::Flats(_)) {
+            Cleared::Inside
+        } else {
+            Cleared::Along
+        };
         let traces = self.traces(kind, laid);
         let found = cuts
             .iter()
@@ -120,6 +124,7 @@ impl CamSection {
             // a pocket leaves nothing inside its loops, the others cut no loop out
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Engrave(_)
             | OperationKind::Drill(_) => {}
@@ -134,7 +139,7 @@ impl CamSection {
             let mouths = drill.holes.holes.iter().map(|hole| laid.in_setup(part.placed.point(hole.top)).flat());
             return mouths.map(|mouth| Trace::through(vec![mouth])).collect();
         }
-        let runs = kind.curves().iter().flat_map(|curves| self.runs_in(curves, laid));
+        let runs = kind.curves().into_iter().flat_map(|curves| self.runs_in(curves, laid));
         runs.map(|run| Trace::through(run.edges().iter().flat_map(|edge| along(&edge.curve)).collect())).collect()
     }
 

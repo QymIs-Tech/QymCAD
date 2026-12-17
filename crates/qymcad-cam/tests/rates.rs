@@ -9,9 +9,9 @@ mod common;
 use common::{SetUp, set_up};
 use qymcad_cam::{
     Applied, CamOp, CamSection, CamTool, ContourRecord, CutRatesBy, DrillRatesBy, DrillRecord, EngraveRecord,
-    HoleEndKept, HoleTaken, HolesTaken, LibraryRecord, Made, OpRates, OperationDraft, OperationId, OperationKind,
-    PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupAsk, SetupChangeAsk, SetupId, StockMaterial,
-    ToolChangeAsk, apply, offered_rates, read_section,
+    FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, LibraryRecord, Made, OpRates, OperationDraft, OperationId,
+    OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupAsk, SetupChangeAsk, SetupId,
+    StockMaterial, ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_math::{Length, Point3, Unit3};
@@ -67,6 +67,7 @@ fn rates(kind: &OperationKind) -> Rates {
     match kind {
         OperationKind::Contour(record) => of_cut(record.rates),
         OperationKind::Pocket(record) => of_cut(record.rates),
+        OperationKind::Flats(record) => of_cut(record.rates),
         OperationKind::Face(record) => of_cut(record.rates),
         OperationKind::Slot(record) => of_cut(record.rates),
         OperationKind::Engrave(record) => of_cut(record.rates),
@@ -82,6 +83,7 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
     match &mut kind {
         OperationKind::Contour(record) => record.rates.by = by,
         OperationKind::Pocket(record) => record.rates.by = by,
+        OperationKind::Flats(record) => record.rates.by = by,
         OperationKind::Face(record) => record.rates.by = by,
         OperationKind::Slot(record) => record.rates.by = by,
         OperationKind::Engrave(record) => record.rates.by = by,
@@ -107,6 +109,7 @@ fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
     vec![
         draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
+        draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![common::flat(chain())], &mill))),
         draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
         draft(
             CamTool::fresh_drill(Length::mm(5.0)),
@@ -147,9 +150,9 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                 assert_eq!(out.refusal, None, "{what}");
                 let spindle = if by.spindle == RateBy::Offered { share * 24_000.0 } else { was.spindle };
                 assert!((now.spindle - spindle).abs() < 1e-9, "{what}: {now:?}");
-                // a pocket steps over 0.4 of the cutter: the chip thinned is fed 1.02 times as fast
-                let thinned =
-                    if matches!(draft.kind, OperationKind::Pocket(_)) { 1.0 / (2.0 * 0.24_f64.sqrt()) } else { 1.0 };
+                // a pocket and flat areas step over 0.4 of the cutter: the chip thinned is fed 1.02 times as fast
+                let steps_over = matches!(draft.kind, OperationKind::Pocket(_) | OperationKind::Flats(_));
+                let thinned = if steps_over { 1.0 / (2.0 * 0.24_f64.sqrt()) } else { 1.0 };
                 let feed = spindle * flutes * chip * thinned;
                 let cut = if by.cut == RateBy::Offered { feed } else { was.cut };
                 assert!((now.cut - cut).abs() < 1.0, "{what}: the feed {} is not {cut}", now.cut);

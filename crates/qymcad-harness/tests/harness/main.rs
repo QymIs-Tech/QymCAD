@@ -40,6 +40,7 @@ mod machining_drill;
 mod machining_engrave;
 mod machining_entry;
 mod machining_face;
+mod machining_flats;
 mod machining_import;
 mod machining_into_part;
 mod machining_kits;

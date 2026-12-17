@@ -275,6 +275,8 @@ icons! {
     MachiningPocket = "machining/pocket";
     /// Machining: facing, the top of a stock taken down in rows side by side, the cutter on the last of them.
     MachiningFace = "machining/face";
+    /// Machining: clear flat areas.
+    MachiningFlats = "machining/flats";
     /// Machining: a slot, a groove of round ends cut along a line in the top of a part, the cutter at its end.
     MachiningSlot = "machining/slot";
     /// Machining: drilling, a part with holes in its top, a drill over one of them on its way down.

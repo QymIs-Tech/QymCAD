@@ -32,6 +32,7 @@ mod drawn;
 mod drill;
 mod entry;
 mod face;
+mod flats;
 mod input;
 mod left;
 mod moves;
@@ -62,6 +63,7 @@ pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
 pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
+pub use flats::{FlatArea, FlatsJob};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
 pub use moves::{

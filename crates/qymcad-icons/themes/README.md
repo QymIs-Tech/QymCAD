@@ -335,7 +335,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (12 icons)
+### 7.5. Category `machining/` — Machining (15 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -352,6 +352,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/program.svg` | **Write Programs:** Write the programs of the active setup into a folder: a page of a program, an arrow down out of it. |
 | `machining/pocket.svg` | **Pocket:** Clear the material inside a face of a part round its islands, ring by ring, level by level: a part with a recess in its top, rings of a path inside it, the cutter on them. |
 | `machining/face.svg` | **Face:** Take the top of the stock down to a face of a part, row by row: a stock with its top taken off, rows of a path over it, the cutter on them. |
+| `machining/flats.svg` | **Flat areas:** Clear every level area of a part: a part with steps at two levels, the cutter over one of them. |
 | `machining/slot.svg` | **Slot:** Cut a slot along a line or an edge: a part with a groove of round ends in its top, the line it runs along, the cutter at its end. |
 
 ---

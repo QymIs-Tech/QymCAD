@@ -98,6 +98,9 @@ const MOST_ALONG: u16 = 240;
 const ACROSS: u16 = 32;
 /// How many steps of a way and how many rings of the cutter its radius is laid in: 0.75 mm apart under a cutter of 6.
 const PER_RADIUS: u32 = 4;
+/// How much a surface that hangs looks down, as a share of one looking straight down: the triangles of an upright wall
+/// look down by less, two degrees.
+const LOOKS_DOWN: f64 = 0.035;
 /// How many places a ring of the cutter is laid in.
 const ROUND_CUTTER: u32 = 12;
 /// How far from the chain the places beside it begin and how far short of the far side of the cutter they end, as a
@@ -172,6 +175,35 @@ impl PartUnder {
         under.filter(|height| *height > over).reduce(f64::max).map(Length::mm)
     }
 
+    /// WHETHER THE PART HANGS IN THE WAY of the moves `ways` of a path: a surface of it looking away from the spindle
+    /// with the cutter under it, or inside it, as it passes. What stands at the level of a cut is kept off by the cut
+    /// itself; this is what begins higher up, beside it.
+    pub(crate) fn hangs_over(&self, ways: &WaysOver<'_>) -> bool {
+        let up = up_in_copy(self.placed, ways.from);
+        let looks_down = |triangle: &Triangle3| {
+            triangle.area_vector().unit().is_some_and(|normal| normal.get().dot(up.get()) < -LOOKS_DOWN)
+        };
+        let over = self.over(ways.bottom);
+        let hanging: Vec<Triangle3> = self.surfaces(over, up).into_iter().filter(looks_down).collect();
+        if hanging.is_empty() {
+            return false;
+        }
+        let into_copy = self.placed.inverse();
+        let mut places: Vec<Place> = Vec::new();
+        for centre in ways.centres() {
+            let centre = into_copy.point(ways.path.frame.point(centre));
+            let on_plane = self.plane.project(centre);
+            let height = self.height(centre, up);
+            places.extend(
+                ways.under_cutter(self.drawn.strays)
+                    .map(|off| Place { at: on_plane + off, tip: height + ways.cutter.over(off.length()) }),
+            );
+        }
+        places.sort_by(|a, b| a.at.x.total_cmp(&b.at.x));
+        let strays = self.over(Length::mm(0.0));
+        hanging.iter().any(|surface| self.heights(*surface, &places, up).any(|height| height > strays))
+    }
+
     /// The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.
     fn over(&self, bottom: Length) -> f64 {
         bottom.mm + tol::HELD.mm.max(self.drawn.strays.mm)
@@ -218,7 +250,9 @@ impl WaysOver<'_> {
         let mut gone: Vec<SeenFromAbove> = Vec::new();
         let mut centres = Vec::new();
         let stepped = self.cutter.radius.mm / f64::from(PER_RADIUS);
-        for leg in path.legs().filter(|leg| self.kinds.contains(&leg.step.kind())) {
+        // from the last move back: of those seen alike from above the lowest is kept
+        let legs: Vec<_> = path.legs().filter(|leg| self.kinds.contains(&leg.step.kind())).collect();
+        for leg in legs.into_iter().rev() {
             let Some(course) = leg.course() else { continue };
             let seen = SeenFromAbove { from: course.at(0.0).flat(), to: course.at(1.0).flat() };
             if gone.contains(&seen) {

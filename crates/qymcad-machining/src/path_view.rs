@@ -49,10 +49,28 @@ pub(crate) fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid
 ///
 /// The setup or the part is gone, the setup does not measure, the path is refused.
 pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal> {
+    asked_of(op, held, operation_path)
+}
+
+/// What `ask` answers of the operation `op` as the section holds its setup and its part.
+fn asked_of<R>(
+    op: &OperationDraft,
+    held: &CamSection,
+    ask: impl FnOnce(OperationInput<'_>) -> Result<R, CamRefusal>,
+) -> Result<R, Refusal> {
     let refused = |refusal: CamRefusal| told(&refusal);
     let laid = setup_measured(op.setup, held).map_err(refused)?;
     let parts = OperationParts::of(held, &op.kind);
-    operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts }).map_err(refused)
+    ask(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts }).map_err(refused)
+}
+
+/// How many flat areas the cutter of `op` does not get over ([`qymcad_cam::flats_unreached`]).
+///
+/// # Errors
+///
+/// That of [`path_of`].
+pub(crate) fn unreached(op: &OperationDraft, held: &CamSection) -> Result<usize, Refusal> {
+    asked_of(op, held, qymcad_cam::flats_unreached)
 }
 
 /// THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its

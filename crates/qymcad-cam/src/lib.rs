@@ -28,6 +28,7 @@ mod drill;
 mod engrave;
 mod entries;
 mod face;
+mod flats;
 mod id;
 mod kit;
 mod let_go;
@@ -60,6 +61,7 @@ pub use drill::{
 pub use engrave::{EngraveRecord, FIRST_DEPTH};
 pub use entries::{OpEntry, OpLead, OpStart};
 pub use face::FaceRecord;
+pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
 pub use let_go::{AskedAt, CutLoose};
@@ -70,8 +72,8 @@ pub use operation::{
     OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues, WindowsIn,
 };
 pub use path::{
-    HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path,
-    pocket_path,
+    HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path,
+    flats_unreached, operation_path, pocket_path,
 };
 pub use print::{Drift, Fingerprint, Seen, drift};
 pub use rates::{CutRatesBy, DrillRatesBy, RateBy, RatesAsk, RatesOffered, StockMaterial, offered_rates};

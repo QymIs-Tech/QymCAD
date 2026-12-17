@@ -2,6 +2,7 @@
 //! the path they ask for; values the toolpath does not take are refused;
 //! a file of before these were kept reads as it was cut.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
 use common::{as_version, set_up};
