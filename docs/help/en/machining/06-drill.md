@@ -47,7 +47,8 @@ Select a part on the table and press **Find holes** on the bar. The **Setup** on
 holes are found from and whose drillings they become: the active one at first. Every hole of the part that is drilled
 from the top of its setup is found, grouped by diameter - each group said with its diameter and how many holes it
 holds - and its path drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor)
-are counted. Press Enter to add a drilling for each diameter, as one step.
+are counted. The rounded corners of pockets, the ends of slots, round notches in an edge and bores with flats are not
+taken: a drill would cut away too much. Press Enter to add a drilling for each diameter, as one step.
 
 ## When it did not work
 

@@ -1247,6 +1247,8 @@ The behaviour of the requests on the free contours ([`FreeContourOp`]): the chec
 
 The round holes of a body drawn, along one way: every cylindrical face whose axis runs that way and whose material
 
+- `const HALF_TURN_SLACK: f64` - How near half a turn a wall is half a turn, radians: the corners of a half stand on its ends to the rounding of a mesh kept in single precision, 1e-5 of a radius of 4 mm.
+- `const COMES_IN: f64` - How far towards the axis a face beside a wall leaves it to come into its circle, as the cosine of the way it leaves by to the way to the axis: a face tangent to the wall leaves at 0, held to 3 deg for the facets a round one is laid in.
 - `pub struct HolesAsk` - What the holes are found in.
 - `pub enum HoleEnd` - How a hole ends at its bottom.
 - `pub struct RoundHole` - A round hole of a body, in the frame of the body, drilled along the way asked.
@@ -1259,7 +1261,15 @@ The round holes of a body drawn, along one way: every cylindrical face whose axi
 - `struct HoleAcross` - A hole by its place among the holes found, and its diameter.
 - `struct Wall` - A wall of a hole: a cylindrical face with its axis, its radius and how far it reaches along the way.
 - `struct Span` - How far a face reaches along the way, measured from the origin of the axis of its wall: `high` the least (its top), `low` the most (its bottom).
-- `pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound` - THE HOLES OF A BODY along `ask.down`: every cylindrical face of the body ([`FaceKinds::surface`]) whose axis runs along the way (within [`tol::SAME_WAY`]) and whose material lies outside it ([`side_of_face`]), the halves of one wall (one axis within [`tol::HELD`], one radius, touching spans) one hole.
+- `pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound` - THE HOLES OF A BODY along `ask.down`: every cylindrical face of the body ([`FaceKinds::surface`]) whose axis runs along the way (within [`tol::SAME_WAY`]) and whose material lies outside it ([`side_of_face`]), the halves of one wall (one axis within [`tol::HELD`], one radius, touching spans) one hole, where the wall goes round by more than half a turn and no face beside it comes into its circle: less is a rounded corner, a notch, the end of a slot, and a drill of the circle would cut the flats of a bore away.
+- `fn tilted_wall(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Wall>` - The wall the round face `face` about `axis`, running aside of the way down, is: its axis turned the one way for every face of one line, its radius read off its corners.
+- `fn off_axis(at: Point3, axis: AxisLine) -> f64` - How far `at` stands off the line of `axis`.
+- `struct Covered` - The directions a wall covers round its axis, radians: `from` to `to`, in order.
+- `fn turned(body: BodyDrawn<'_>, wall: &Wall) -> f64` - How far round its axis the faces of `wall` go together, radians, the gaps between them left out.
+- `fn covered_by(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Covered>` - The directions round `axis` the face `face` covers, from within the first turn: all but the widest gap between two of its corners, so a wall laid in facets goes round as far as the last of them.
+- `fn flats_come_in(body: BodyDrawn<'_>, wall: &Wall) -> bool` - Whether a face beside `wall` along its length leaves it into its circle: a flat of a bore.
+- `struct AtWall` - An upright edge of a wall and the axis of the wall.
+- `fn comes_in(body: BodyDrawn<'_>, face: NameId, at: AtWall) -> bool` - Whether the face `face` leaves the edge `at.run` towards `at.axis`, by its triangles standing on that edge.
 - `fn rim_radius(body: BodyDrawn<'_>, face: NameId) -> Option<Length>` - The radius of a circular edge bounding the face `face`: the kernel's circle, exact.
 - `fn rims(body: BodyDrawn<'_>, face: NameId) -> Vec<Rim>` - The circular edges bounding the face `face` ([`lines_on`]): their circles, and the faces beside each.
 - `struct Rim` - A circular edge of a wall: where its centre stands, its radius, the faces beside it.

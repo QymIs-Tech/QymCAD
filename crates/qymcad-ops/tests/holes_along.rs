@@ -15,7 +15,7 @@ use qymcad_kernel_port::{
     KernelSession, KernelSettings, NameBook, NeverStop, NoNames, NodeKey, PrimitiveAsk, PrimitiveShape, RoleRecipe,
     RoleSources, Work,
 };
-use qymcad_math::{Length, Placement, Point2, Point3, Unit3, Vec3, tol};
+use qymcad_math::{Length, Placement, Point2, Point3, Unit3, Vec2, Vec3, tol};
 use qymcad_occt::OcctFactory;
 use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, LeftOut, holes_along};
 use qymcad_threads::{ThreadCount, ThreadPool};
@@ -226,21 +226,39 @@ proptest! {
     }
 }
 
-/// The plate with one hole of radius 3 at (30, 20) made by `cuts`, each a primitive and where its base stands.
+/// The middle of the plate.
+const MIDDLE: Point2 = Point2 { x: 30.0, y: 20.0 };
+
+/// The plate with `cuts` made in it, each a primitive and where its base stands.
 fn plate_cut(cuts: &[Cut]) -> Drawn {
+    plate_worked(Worked { cuts, filled: &[] })
+}
+
+/// What is done to the plate: the primitives cut out of it, then those put on it.
+#[derive(Clone, Copy, Debug)]
+struct Worked<'a> {
+    cuts: &'a [Cut],
+    filled: &'a [Cut],
+}
+
+/// The plate as it stands after `worked`.
+fn plate_worked(worked: Worked<'_>) -> Drawn {
     let mut kernel = Kernel::new();
     let size = BlockSize { x: Length::mm(PLATE.x), y: Length::mm(PLATE.y), z: Length::mm(PLATE.z) };
     kernel.land(PrimitiveShape::Block { size }, Point3::ORIGIN, Combine::NewBody);
-    for cut in cuts {
-        kernel.land(cut.shape, Point3 { x: 30.0, y: 20.0, z: cut.base }, Combine::Cut);
+    for (shapes, combine) in [(worked.cuts, Combine::Cut), (worked.filled, Combine::Add)] {
+        for one in shapes {
+            kernel.land(one.shape, Point3 { x: one.at.x, y: one.at.y, z: one.base }, combine);
+        }
     }
     kernel.drawn()
 }
 
-/// A primitive cut out of the plate, its base at the height `base` over (30, 20).
+/// A primitive cut out of the plate, its base at the height `base` over `at`.
 #[derive(Clone, Copy, Debug)]
 struct Cut {
     shape: PrimitiveShape,
+    at: Point2,
     base: f64,
 }
 
@@ -262,8 +280,8 @@ fn a_countersink_a_counterbore_and_a_ball_floor_are_read_as_a_drill_meets_them()
     let cone = PrimitiveShape::Cone { bottom: Length::mm(3.0), top: Length::mm(5.0), height: Length::mm(2.0) };
     let sunk = found(
         &plate_cut(&[
-            Cut { shape: rod(Rod { radius: 3.0, height: 30.0 }), base: -10.0 },
-            Cut { shape: cone, base: 9.0 },
+            Cut { shape: rod(Rod { radius: 3.0, height: 30.0 }), at: MIDDLE, base: -10.0 },
+            Cut { shape: cone, at: MIDDLE, base: 9.0 },
         ]),
         down,
     );
@@ -273,8 +291,8 @@ fn a_countersink_a_counterbore_and_a_ball_floor_are_read_as_a_drill_meets_them()
     // a counterbore of radius 5, 3 deep, over a hole of radius 3 right through: two holes
     let bored = found(
         &plate_cut(&[
-            Cut { shape: rod(Rod { radius: 3.0, height: 30.0 }), base: -10.0 },
-            Cut { shape: rod(Rod { radius: 5.0, height: 10.0 }), base: 7.0 },
+            Cut { shape: rod(Rod { radius: 3.0, height: 30.0 }), at: MIDDLE, base: -10.0 },
+            Cut { shape: rod(Rod { radius: 5.0, height: 10.0 }), at: MIDDLE, base: 7.0 },
         ]),
         down,
     );
@@ -289,9 +307,88 @@ fn a_countersink_a_counterbore_and_a_ball_floor_are_read_as_a_drill_meets_them()
     // a blind hole whose floor is a ball: no end a drill leaves
     let ball = PrimitiveShape::Sphere { radius: Length::mm(3.0) };
     let balled = found(
-        &plate_cut(&[Cut { shape: rod(Rod { radius: 3.0, height: 10.0 }), base: 5.0 }, Cut { shape: ball, base: 5.0 }]),
+        &plate_cut(&[
+            Cut { shape: rod(Rod { radius: 3.0, height: 10.0 }), at: MIDDLE, base: 5.0 },
+            Cut { shape: ball, at: MIDDLE, base: 5.0 },
+        ]),
         down,
     );
     assert!(balled.holes.is_empty(), "{balled:?}");
     assert!(balled.left.iter().any(|left| left.why == LeftOut::UnreadEnd), "{:?}", balled.left);
+}
+
+/// A round wall of the plate that does not go all the way round, and how many holes a drill would make there.
+struct Partly {
+    named: &'static str,
+    cuts: Vec<Cut>,
+    /// What is put back into them: the flats of a bore.
+    filled: Vec<Cut>,
+    holes: usize,
+}
+
+/// A WALL ROUND BY HALF A TURN OR LESS IS NO HOLE: a notch in a side, the rounded corner of the plate cut away, the ends of
+/// a slot and the corners of a pocket; a hole that breaks out through a side by less than half of it is one, and
+/// one with a keyway beside it. A bore with one, two or four flats in it is none, however far its arcs go round: a drill
+/// of its circle would cut the flats away. Looked at from aside, only the two holes are left out.
+#[test]
+fn a_notch_the_ends_of_a_slot_and_the_rounded_corners_of_a_pocket_are_no_holes() {
+    let at = |x: f64, y: f64| Point2 { x, y };
+    let bore = |at: Point2| Cut { shape: rod(Rod { radius: 4.0, height: 30.0 }), at, base: -10.0 };
+    let slab = |corner: Point2, x: f64, y: f64| {
+        let size = BlockSize { x: Length::mm(x), y: Length::mm(y), z: Length::mm(30.0) };
+        Cut { shape: PrimitiveShape::Block { size }, at: corner, base: 4.0 }
+    };
+    let pocket = {
+        let corners = [at(14.0, 14.0), at(40.0, 14.0), at(40.0, 28.0), at(14.0, 28.0)];
+        let mut cuts: Vec<Cut> = corners.iter().map(|one| Cut { base: 4.0, ..bore(*one) }).collect();
+        cuts.extend([slab(at(10.0, 14.0), 34.0, 14.0), slab(at(14.0, 10.0), 26.0, 22.0)]);
+        cuts
+    };
+    // a flat of the bore in the middle: a slab 2 thick and as high as the plate, its inner side 3.2 from the axis
+    let flat = |side: Vec2| {
+        let half = Vec2 { x: 1.0 + 3.0 * side.y.abs(), y: 1.0 + 3.0 * side.x.abs() };
+        let size = BlockSize { x: Length::mm(2.0 * half.x), y: Length::mm(2.0 * half.y), z: Length::mm(PLATE.z) };
+        Cut { shape: PrimitiveShape::Block { size }, at: MIDDLE + side * 4.2 - half, base: 0.0 }
+    };
+    let ways = [Vec2 { x: 0.0, y: 1.0 }, Vec2 { x: 0.0, y: -1.0 }, Vec2 { x: 1.0, y: 0.0 }, Vec2 { x: -1.0, y: 0.0 }];
+    let bore_with_flats = |count: usize| ways.iter().take(count).copied().map(flat).collect::<Vec<Cut>>();
+    let keyed = vec![bore(MIDDLE), Cut { base: -10.0, ..slab(at(29.0, 20.0), 2.0, 6.0) }];
+    let cases = [
+        Partly { named: "a bore with a flat", cuts: vec![bore(MIDDLE)], filled: bore_with_flats(1), holes: 0 },
+        Partly { named: "a bore with two flats", cuts: vec![bore(MIDDLE)], filled: bore_with_flats(2), holes: 0 },
+        Partly { named: "a bore with four flats", cuts: vec![bore(MIDDLE)], filled: bore_with_flats(4), holes: 0 },
+        Partly { named: "a hole with a keyway", cuts: keyed, filled: Vec::new(), holes: 1 },
+        Partly { named: "a notch in a side", cuts: vec![bore(at(30.0, 0.0))], filled: Vec::new(), holes: 0 },
+        Partly { named: "a corner cut away", cuts: vec![bore(at(0.0, 0.0))], filled: Vec::new(), holes: 0 },
+        Partly {
+            named: "a slot",
+            cuts: vec![
+                Cut { base: 4.0, ..bore(at(20.0, 20.0)) },
+                Cut { base: 4.0, ..bore(at(40.0, 20.0)) },
+                slab(at(20.0, 16.0), 20.0, 8.0),
+            ],
+            filled: Vec::new(),
+            holes: 0,
+        },
+        Partly { named: "a pocket with rounded corners", cuts: pocket, filled: Vec::new(), holes: 0 },
+        Partly {
+            named: "a hole broken out through a side",
+            cuts: vec![bore(at(30.0, 2.0))],
+            filled: Vec::new(),
+            holes: 1,
+        },
+    ];
+    let mut faults = Vec::new();
+    for Partly { named, cuts, filled, holes } in cases {
+        let drawn = plate_worked(Worked { cuts: &cuts, filled: &filled });
+        let above = found(&drawn, Unit3::Z.reversed());
+        if above.holes.len() != holes || !above.left.is_empty() {
+            faults.push(format!("{named} from above: {above:?}"));
+        }
+        let aside = found(&drawn, Unit3::X);
+        if !aside.holes.is_empty() || aside.left.len() != holes {
+            faults.push(format!("{named} from aside: {aside:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

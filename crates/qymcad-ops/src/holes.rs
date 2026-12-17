@@ -3,13 +3,23 @@
 //! diameter, its depth and how it ends. The one job owned here: a body drawn -> its holes along a way, and the round
 //! faces left out with why.
 
+use core::f64::consts::PI;
+
 use qymcad_kernel_port::{FaceKinds, SurfaceKind};
-use qymcad_math::{AxisLine, Length, Point3, Unit3, tol};
+use qymcad_math::measure::Segment3;
+use qymcad_math::{Angle, AxisLine, Frame3, Length, Plane, Point3, Unit3, Vec3, tol};
 use qymcad_mesh::EdgeShape;
 use qymcad_mesh::cylinders::{CylinderSide, side_of_face};
 
 use crate::{BodyDrawn, lines_on};
 use qymcad_doc::NameId;
+
+/// How near half a turn a wall is half a turn, radians: the corners of a half stand on its ends to the rounding of a mesh
+/// kept in single precision, 1e-5 of a radius of 4 mm.
+const HALF_TURN_SLACK: f64 = 1e-3;
+/// How far towards the axis a face beside a wall leaves it to come into its circle, as the cosine of the way it leaves by
+/// to the way to the axis: a face tangent to the wall leaves at 0, held to 3 deg for the facets a round one is laid in.
+const COMES_IN: f64 = 0.05;
 
 /// What the holes are found in.
 #[derive(Clone, Copy, Debug)]
@@ -139,7 +149,9 @@ struct Span {
 
 /// THE HOLES OF A BODY along `ask.down`: every cylindrical face of the body ([`FaceKinds::surface`]) whose axis runs
 /// along the way (within [`tol::SAME_WAY`]) and whose material lies outside it ([`side_of_face`]), the halves of one
-/// wall (one axis within [`tol::HELD`], one radius, touching spans) one hole. Its diameter is twice the radius of a
+/// wall (one axis within [`tol::HELD`], one radius, touching spans) one hole, where the wall goes round by more than half
+/// a turn and no face beside it comes into its circle: less is a rounded corner, a notch, the end of a slot, and a drill
+/// of the circle would cut the flats of a bore away. Its diameter is twice the radius of a
 /// circular edge of it, read exactly by the kernel; its mouth the end of its corners highest against the way, its depth
 /// to the other end. At the mouth a flat face beyond the rim looking along the way closes it: it opens only below
 /// ([`LeftOut::FromBelow`]). At the bottom: a face beyond the rim looking along the way is where it comes out
@@ -151,6 +163,7 @@ struct Span {
 pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
     let mut found = HolesFound::default();
     let mut walls: Vec<Wall> = Vec::new();
+    let mut tilted: Vec<Wall> = Vec::new();
     for face in ask.body.built.faces() {
         if ask.kinds.surface(face.name) != Some(SurfaceKind::Cylinder) {
             continue;
@@ -158,7 +171,7 @@ pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
         let Some(axis) = ask.kinds.axis(face.name) else { continue };
         let left = |why| LeftHole { faces: vec![face.name], why };
         if axis.direction.get().dot(ask.down.get()).abs() < 1.0 - tol::SAME_WAY {
-            found.left.push(left(LeftOut::Tilted));
+            tilted.extend(tilted_wall(ask.body, face.name, axis));
             continue;
         }
         match side_of_face(ask.body.built, &face.name, axis) {
@@ -181,15 +194,123 @@ pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
         };
         walls.push(Wall { faces: vec![face.name], axis, radius, span });
     }
-    for wall in merged(walls) {
+    // a notch in a side, the end of a slot, the rounded corner of a pocket, a bore with a flat: a wall no drill makes,
+    // and nothing left out
+    let round = |wall: &Wall| turned(ask.body, wall) > PI + HALF_TURN_SLACK && !flats_come_in(ask.body, wall);
+    for wall in merged(walls).into_iter().filter(round) {
         match read_hole(ask, &wall) {
             Ok(hole) => found.holes.push(hole),
             Err(why) => found.left.push(LeftHole { faces: wall.faces.clone(), why }),
         }
     }
+    let aside = merged(tilted).into_iter().filter(round);
+    found.left.extend(aside.map(|wall| LeftHole { faces: wall.faces, why: LeftOut::Tilted }));
     found.holes.sort_by_key(|hole| hole.faces.first().map(|face| face.bits()));
     found.left.sort_by_key(|left| left.faces.first().map(|face| face.bits()));
     found
+}
+
+/// The wall the round face `face` about `axis`, running aside of the way down, is: its axis turned the one way for
+/// every face of one line, its radius read off its corners. `None` for a face of no corners.
+fn tilted_wall(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Wall> {
+    let way = axis.direction.get();
+    let most = [way.x, way.y, way.z].into_iter().max_by(|a, b| a.abs().total_cmp(&b.abs()))?;
+    let axis = if most < 0.0 { AxisLine { direction: axis.direction.reversed(), ..axis } } else { axis };
+    let corner = body.built.face_corners(&face).next()?;
+    let radius = Length::mm(off_axis(corner, axis));
+    Some(Wall { faces: vec![face], axis, radius, span: span_along(body, face, axis)? })
+}
+
+/// How far `at` stands off the line of `axis`.
+fn off_axis(at: Point3, axis: AxisLine) -> f64 {
+    (at - axis.origin).cross(axis.direction.get()).length()
+}
+
+/// The directions a wall covers round its axis, radians: `from` to `to`, in order.
+#[derive(Clone, Copy, Debug)]
+struct Covered {
+    from: f64,
+    to: f64,
+}
+
+/// How far round its axis the faces of `wall` go together, radians, the gaps between them left out.
+fn turned(body: BodyDrawn<'_>, wall: &Wall) -> f64 {
+    let whole = 2.0 * PI;
+    let mut covered: Vec<Covered> = Vec::new();
+    for arc in wall.faces.iter().filter_map(|face| covered_by(body, *face, wall.axis)) {
+        // one that runs over the seam is two
+        covered.push(Covered { to: arc.to.min(whole), ..arc });
+        if arc.to > whole {
+            covered.push(Covered { from: 0.0, to: arc.to - whole });
+        }
+    }
+    covered.sort_by(|a, b| a.from.total_cmp(&b.from));
+    let mut reached = 0.0_f64;
+    let mut round = 0.0;
+    for Covered { from, to } in covered {
+        round += (to - from.max(reached)).max(0.0);
+        reached = reached.max(to);
+    }
+    round
+}
+
+/// The directions round `axis` the face `face` covers, from within the first turn: all but the widest gap between two of
+/// its corners, so a wall laid in facets goes round as far as the last of them.
+fn covered_by(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Covered> {
+    let frame = Frame3::from_normal(Plane { origin: axis.origin, normal: axis.direction }, Angle::ZERO);
+    let heading = |corner| frame.project(corner).to_vec().heading().to_radians().rem_euclid(2.0 * PI);
+    let mut at: Vec<f64> = body.built.face_corners(&face).map(heading).collect();
+    at.sort_by(f64::total_cmp);
+    let (first, last) = (*at.first()?, *at.last()?);
+    let mut widest = Covered { from: last, to: first + 2.0 * PI };
+    for pair in at.windows(2) {
+        if pair[1] - pair[0] > widest.to - widest.from {
+            widest = Covered { from: pair[0], to: pair[1] };
+        }
+    }
+    let from = widest.to.rem_euclid(2.0 * PI);
+    Some(Covered { from, to: from + 2.0 * PI - (widest.to - widest.from) })
+}
+
+/// Whether a face beside `wall` along its length leaves it into its circle: a flat of a bore. The side of a keyway, the
+/// side of the part a hole breaks out through and the straight of a slot leave it outwards or along it.
+fn flats_come_in(body: BodyDrawn<'_>, wall: &Wall) -> bool {
+    let axis = wall.axis;
+    let upright = |pair: &[Point3]| {
+        let run = pair[1] - pair[0];
+        run.cross(axis.direction.get()).length() < COMES_IN * run.length()
+    };
+    let mut lines = wall.faces.iter().flat_map(|face| lines_on(body.lines, *face));
+    lines.any(|line| {
+        let runs = line.points.windows(2).filter(|pair| upright(pair));
+        let mut runs = runs.filter_map(|pair| Segment3::new(pair[0], pair[1] - pair[0]));
+        let beside: Vec<NameId> = line.faces.iter().copied().filter(|face| !wall.faces.contains(face)).collect();
+        runs.any(|run| beside.iter().any(|face| comes_in(body, *face, AtWall { run, axis })))
+    })
+}
+
+/// An upright edge of a wall and the axis of the wall.
+#[derive(Clone, Copy)]
+struct AtWall {
+    run: Segment3,
+    axis: AxisLine,
+}
+
+/// Whether the face `face` leaves the edge `at.run` towards `at.axis`, by its triangles standing on that edge.
+fn comes_in(body: BodyDrawn<'_>, face: NameId, at: AtWall) -> bool {
+    let along = at.axis.direction.get();
+    let across = |v: Vec3| (v - along * v.dot(along)).unit().map(Unit3::get);
+    let on_edge = |corner: &Point3| at.run.nearest(*corner).distance(*corner) <= tol::HELD.mm;
+    let triangles = body.built.faces().iter().filter(|one| one.name == face).flat_map(|one| one.face.triangles());
+    triangles.filter_map(|place| body.built.mesh().placed(*place)).any(|triangle| {
+        let off: Vec<Point3> = triangle.corners.into_iter().filter(|corner| !on_edge(corner)).collect();
+        let [third] = off.as_slice() else { return false };
+        let foot = at.run.nearest(*third);
+        let (Some(leaves), Some(inwards)) = (across(*third - foot), across(at.axis.origin - foot)) else {
+            return false;
+        };
+        leaves.dot(inwards) > COMES_IN
+    })
 }
 
 /// The radius of a circular edge bounding the face `face`: the kernel's circle, exact.
@@ -231,11 +352,11 @@ fn merged(walls: Vec<Wall>) -> Vec<Wall> {
     let mut joined: Vec<Wall> = Vec::new();
     for wall in walls {
         let same = |other: &Wall| {
-            let off = wall.axis.origin - other.axis.origin;
-            let along = off.dot(other.axis.direction.get());
-            let aside = (off - other.axis.direction.get() * along).length();
+            let way = other.axis.direction.get();
+            let along = (wall.axis.origin - other.axis.origin).dot(way);
             let shifted = Span { high: wall.span.high + along, low: wall.span.low + along };
-            aside <= tol::HELD.mm
+            off_axis(wall.axis.origin, other.axis) <= tol::HELD.mm
+                && wall.axis.direction.get().dot(way) >= 1.0 - tol::SAME_WAY
                 && (other.radius.mm - wall.radius.mm).abs() <= tol::HELD.mm
                 && shifted.high <= other.span.low + tol::HELD.mm
                 && shifted.low >= other.span.high - tol::HELD.mm
