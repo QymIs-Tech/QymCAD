@@ -3,29 +3,18 @@
 //! Cut in the simulation it leaves the whole top of the stock at the top of the part and goes into nothing. Its row
 //! reopened runs the rows one way, as one step.
 
-use qymcad_cam::{FaceRecord, OperationKind};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, FieldKey, code};
 use qymcad_toolpath::{Direction, FaceRows};
 
-use crate::machining::{cam_operations, cut_pixels};
+use crate::machining::{cut_pixels, facings};
 
 /// The top of the copy of the block clicked clear of its hole and "Face" run, ending as `ends` says.
 fn face_the_top(driver: &mut Driver, ends: RunEnds) {
     let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("face"), ends }).expect("Face run on the top");
-}
-
-/// The facings the section holds.
-fn facings(driver: &Driver) -> Vec<FaceRecord> {
-    cam_operations(driver, |kind| match kind {
-        OperationKind::Face(face) => Some(face.clone()),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
-            None
-        }
-    })
 }
 
 #[test]

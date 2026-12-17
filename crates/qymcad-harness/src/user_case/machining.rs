@@ -84,7 +84,13 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         none_from_top,
     );
     if let Some(housing) = housing {
-        let engraved = engrave_the_sketch(driver, housing).and_then(|()| holds(driver, 5));
+        let slotted = run_on_the_sketch(driver, housing, code!("slot"))
+            .and_then(|()| holds(driver, 5))
+            .and_then(|_| driver.undo())
+            .and_then(|()| driver.settle())
+            .and_then(|()| holds(driver, 4));
+        watch.step(driver, "a slot cut along the sketch of the housing, and undone", slotted);
+        let engraved = run_on_the_sketch(driver, housing, code!("engrave")).and_then(|()| holds(driver, 5));
         watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
@@ -274,10 +280,10 @@ fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError> {
     driver.settle()
 }
 
-/// THE SKETCH OF THE HOUSING ENGRAVED, SELECTED BEFORE THE COMMAND: the CAD worked in, the housing stepped into and the
-/// sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen
-/// again, "Engrave" taken - it takes the sketch at once, every run of its curves - and Enter.
-fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverError> {
+/// THE SKETCH OF THE HOUSING CUT ALONG BY `command`, SELECTED BEFORE IT: the CAD worked in, the housing stepped into
+/// and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining
+/// chosen again, the command taken - it takes the sketch at once, every run of its curves - and Enter.
+fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError> {
     press_machining(driver)?;
     let AnyId::Component(part) = housing else { return Err(DriverError::NoOpenSketch) };
     let sketch = driver
@@ -297,7 +303,7 @@ fn engrave_the_sketch(driver: &mut Driver, housing: AnyId) -> Result<(), DriverE
     driver.select_row(AnyId::Sketch(sketch))?;
     driver.settle()?;
     press_machining(driver)?;
-    driver.run_named(qymcad::harness::MACHINING, code!("engrave"))?;
+    driver.run_named(qymcad::harness::MACHINING, command)?;
     driver.settle()?;
     driver.enter()?;
     driver.settle()?;

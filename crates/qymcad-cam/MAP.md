@@ -42,11 +42,14 @@ THE CURVES AN OPERATION RUNS ALONG as they were taken, whatever they were picked
   - `pub fn id(self) -> AnyId` - The record the pick names.
 - `impl CurvesTaken`
   - `pub fn contours(&self) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs as contours tagged by their place: the one reading of the runs, for their check and for their path.
+  - `pub(crate) fn sorted(&self, runs: Vec<Contour<u32>>) -> RunsSorted` - THE RUNS `runs` OF THESE CURVES SORTED BY HOW A CONTOUR TAKES THEM: beside those of a sketch that do not close, round the rest.
+  - `pub(crate) fn round_refused(&self, age: ChainAge) -> Option<CamRefusal>` - Why a contour does not take them, at `age` ([`OperationKind::shape_refused`](crate::OperationKind)), or `None`: the runs it is cut round weighed, those it runs beside taken as they are.
   - `pub(crate) fn loops(&self) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs as contours, every one closed: what a contour and a pocket are kept by.
   - `pub fn regions(&self) -> Result<Vec<Region<u32>>, CamRefusal>` - THE REGIONS THE CURVES BOUND, by how deep each of their loops stands in the others ([`regions_by_depth`]): what a pocket clears and what a contour runs round.
   - `pub fn taken(&self) -> TakenFrom` - The copy they were taken from: their part, and the bringing in of it where they lie on its copy.
   - `pub fn as_of(&self, imports: u32) -> CurvesTaken` - THE SAME CURVES AS OF THE BRINGING IN `imports` of their part: where those of an earlier copy stand, told against the copy held now.
   - `pub fn sketch(&self) -> Option<&SketchSource>` - The sketch they were taken from; `None` for curves of a copy.
+- `pub(crate) struct RunsSorted` - The runs of a contour by how it takes them.
 - `pub(crate) fn regions_bound(loops: &[Contour<u32>]) -> Result<Vec<Region<u32>>, CamRefusal>` - The regions `loops` bound ([`regions_by_depth`]), refused in the words of the CAM.
 - `struct Printed` - What the print of runs is taken over: the plane and the runs, as the section writes them.
 - `pub fn runs_print(plane: Frame3, runs: &[CurveRun]) -> Bits128` - THE PRINT OF RUNS: the digest of the plane and the runs ([`qymcad_doc::record_digest`]) - two takings of the same curves at the same place print alike, a curve moved prints otherwise.
@@ -249,25 +252,30 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `impl TakenFrom`
   - `pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool` - Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
 - `pub struct CutView` - What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
+- `impl<'a> CutView<'a>`
+  - `fn to_bottom(curves: &'a CurvesTaken, heights: OpHeights) -> CutView<'a>` - A cut that goes no lower than its bottom.
+  - `pub fn under(&self) -> OpHeights` - Its heights with the bottom as low as the cutter goes.
 - `pub struct ToolValues` - The tool an operation is cut with, as a program names it.
 - `impl OperationKind`
-  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level - or `None` for a drilling and an engraving.
+  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level, a slot - or `None` for a drilling and an engraving.
   - `pub fn tool(&self, tool: &CamTool) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter and spindle, each made by its maker.
   - `pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
   - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour and the stepover of a pocket and of a facing against its cutter, those of a drilling.
   - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
+- `fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal>` - `overcut` as far under the bottom as a cut goes: nothing or more.
 - `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of a flat end mill.
 - `pub enum OperationKind` - What an operation does.
 - `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
 - `pub struct OpTabs` - The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
 - `impl OpTabs`
   - `pub const DEFAULT: OpTabs` - The tabs offered: four of 6 mm, 1.5 mm high - what holds a part of plywood or of plastic the size of a hand and is cut away with a knife.
-- `pub enum ContourSide` - Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is cut on - the outline and a hole.
+- `pub enum ContourSide` - Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch that does not close has neither, and these are its left and its right, looking along its run.
 - `impl ContourSide`
   - `pub fn of_hole(self) -> ContourSide` - The side the cutter runs on round a hole of what is cut on this one.
 - `pub struct OpHeights` - The four heights of an operation, each a reference and an offset from it.
 - `impl OpHeights`
   - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
+  - `pub fn deeper(self, by: Length) -> OpHeights` - These heights with the bottom `by` lower.
 - `pub struct HeightAt` - A height: a reference and how far above it (below where negative).
 - `pub enum HeightFrom` - What a height is measured from.
 - `pub struct OpRates` - The rates of an operation.
@@ -279,7 +287,9 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
   - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them: one choice for both ends of every pass.
-  - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them.
+  - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
+  - `fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
+  - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
 - `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
 - `impl PocketRecord`
   - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
@@ -310,8 +320,11 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
 - `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its curves laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal` - The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path measuring both from `overcut` under it.
 - `struct ContourLaid` - The chains of a contour laid in its setup, each on its side, in the order cut.
 - `fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal>` - THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline - whatever is cut still stands in its stock.
+- `fn round_regions(round: &[Contour<u32>], side: ContourSide) -> Result<Vec<SidedChain<u32>>, CamRefusal>` - The loops `round` of one taking cut on `side`: of every region its holes first, on the other side of their walls, then its outline.
+- `fn side_along(side: ContourSide, map: Map2) -> Side` - The side of a run that does not close a contour kept on `side` runs on, the run carried by `map`: the one the sketch shows, so the hands change over where the setup sees the sketch from behind.
 - `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its curves lie on.
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its curves laid in the XY plane of its setup, the regions they bound cleared by the 2D pocket, its heights resolved as a contour's are.
 - `struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part its face lies on.
@@ -331,8 +344,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `impl CamSection`
   - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
 - `fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-- `struct EngraveInput` - What the path of an engraving is computed from.
-- `fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as a contour's are, the plane of the curves its chain.
+- `struct LineCut` - A cut of the centre of the cutter along curves.
+- `fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - the heights resolved as a contour's are, the plane of the curves the chain.
 
 ## `qymcad_cam::print`
 
@@ -364,7 +377,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION WORKED OUT FROM THE MATERIAL OF ITS SETU
 - `impl OperationKind`
   - `fn spindle(&self) -> SpindleHeld` - The speed of the spindle it holds.
   - `pub fn offers_rates(&self) -> bool` - Whether the program offers one of its rates or more.
-  - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour and an engraving cut a slot of the whole diameter, a pocket and a facing step over; a drilling goes down whole.
+  - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket and a facing step over; a drilling goes down whole.
   - `fn with_plan(&self, plan: &CuttingPlan) -> OperationKind` - The operation with the rates of `plan` in the place of those the program offers.
 - `pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered` - THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the material of its setup: those the person typed stay, and the feeds follow a speed typed.
 - `struct Basis` - What the rates of an operation are worked out over.
@@ -514,7 +527,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk)` - The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on; nothing where it has none.
   - `pub(crate) fn carry_last(&mut self, id: OperationId, setup: SetupId)` - The row of `id` put last in the plan, in the setup `setup`.
   - `pub(crate) fn use_rows(&mut self, ids: &[OperationId], used: RowUse)` - The rows of `ids` used as `used`.
-  - `pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses)` - THE CUTS TO A SIDE OF A SHEET KEPT AT IT once it is as thick as `sheet.now`, along curves of a sketch on `part`: from the top a contour or a pocket whose bottom stood at the far side of the sheet of `sheet.was`, from the bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut that stopped anywhere else stays where it was.
+  - `pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses)` - THE CUTS TO A SIDE OF A SHEET KEPT AT IT once it is as thick as `sheet.now`, along curves of a sketch on `part`: from the top a contour, a pocket or a slot whose bottom stood at the far side of the sheet of `sheet.was`, from the bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut that stopped anywhere else stays where it was.
   - `pub(crate) fn take_row(&mut self, id: OperationId) -> Option<PlanRow>` - Takes the row of `id` out of the plan.
 - `pub(crate) struct Thicknesses` - How thick a sheet was and is.
 
@@ -626,6 +639,15 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `pub enum SimStep` - A step along a run ([`Simulation::stepped`]).
 - `struct Standing` - The run and the stretch the work stands in, and how far along the stretch.
 
+## `qymcad_cam::slot`
+
+The slot of a setup as the document keeps it: the curves the middle of it runs along, closed or not, its heights and
+
+- `pub struct SlotRecord` - THE SLOT as the document keeps it: as wide as the cutter, its centre run along the curves.
+- `impl SlotRecord`
+  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> SlotRecord` - A fresh slot along `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the slot takes with `tool` ([`JobValues`]).
+
 ## `qymcad_cam::source`
 
 WHERE A PART CAME FROM: a body of the CAD, or a sheet cut by a sketch of a part that has no body. The one job owned
@@ -663,6 +685,8 @@ THE CONTOUR AND THE POCKET AS A FILE KEEPS THEM: with the curves they run along,
 - `impl ChainStored`
   - `pub(crate) fn curves(self, islands: Vec<IslandStored>) -> CurvesTaken` - The curves the chain and the islands inside it are.
 - `pub(crate) struct ContourStored` - A contour as a file keeps it: by its curves, by its chains, or by its one chain.
+- `fn nothing() -> Length` - The length a file of before a length was kept means.
+- `fn is_nothing(length: &Length) -> bool` - Whether `length` is the one a file does not say.
 - `impl TryFrom<ContourStored> for ContourRecord`
   - `type Error`
   - `fn try_from(stored: ContourStored) -> Result<ContourRecord, StoredFault>`

@@ -121,6 +121,7 @@ impl OperationKind {
             OperationKind::Contour(record) => cut(record.rates),
             OperationKind::Pocket(record) => cut(record.rates),
             OperationKind::Face(record) => cut(record.rates),
+            OperationKind::Slot(record) => cut(record.rates),
             OperationKind::Engrave(record) => cut(record.rates),
             OperationKind::Drill(record) => SpindleHeld { rpm: record.rates.spindle, by: record.rates.by.spindle },
         }
@@ -133,12 +134,13 @@ impl OperationKind {
             OperationKind::Contour(record) => !record.rates.by.typed(),
             OperationKind::Pocket(record) => !record.rates.by.typed(),
             OperationKind::Face(record) => !record.rates.by.typed(),
+            OperationKind::Slot(record) => !record.rates.by.typed(),
             OperationKind::Engrave(record) => !record.rates.by.typed(),
             OperationKind::Drill(record) => !record.rates.by.typed(),
         }
     }
 
-    /// How its passes engage `cutter`: a contour and an engraving cut a slot of the whole diameter, a pocket and
+    /// How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket and
     /// a facing step over; a drilling goes down whole.
     fn engagement(&self, cutter: &ToolRecord) -> Engagement {
         let across = cutter.shape.diameter();
@@ -146,6 +148,7 @@ impl OperationKind {
             OperationKind::Contour(record) => Engagement { step_down: record.step_down, step_over: across },
             OperationKind::Pocket(record) => Engagement { step_down: record.step_down, step_over: record.stepover },
             OperationKind::Face(record) => Engagement { step_down: record.step_down, step_over: record.stepover },
+            OperationKind::Slot(record) => Engagement { step_down: record.step_down, step_over: across },
             OperationKind::Engrave(record) => Engagement { step_down: record.step_down, step_over: across },
             OperationKind::Drill(_) => Engagement { step_down: across, step_over: across },
         }
@@ -169,6 +172,7 @@ impl OperationKind {
             OperationKind::Contour(record) => cut(&mut record.rates),
             OperationKind::Pocket(record) => cut(&mut record.rates),
             OperationKind::Face(record) => cut(&mut record.rates),
+            OperationKind::Slot(record) => cut(&mut record.rates),
             OperationKind::Engrave(record) => cut(&mut record.rates),
             OperationKind::Drill(record) => {
                 let by = record.rates.by;

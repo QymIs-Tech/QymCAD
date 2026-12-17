@@ -87,7 +87,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 33] = [
+    pub(crate) const ALL: [CamStep; 35] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -101,6 +101,8 @@ impl CamStep {
         CamStep::Change(OperationSort::Pocket),
         CamStep::Add(OperationSort::Face),
         CamStep::Change(OperationSort::Face),
+        CamStep::Add(OperationSort::Slot),
+        CamStep::Change(OperationSort::Slot),
         CamStep::Add(OperationSort::Drill),
         CamStep::Change(OperationSort::Drill),
         CamStep::Add(OperationSort::Engrave),
@@ -139,6 +141,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Pocket) => key!("cam-step-pocket-change"),
             CamStep::Add(OperationSort::Face) => key!("cam-step-face"),
             CamStep::Change(OperationSort::Face) => key!("cam-step-face-change"),
+            CamStep::Add(OperationSort::Slot) => key!("cam-step-slot"),
+            CamStep::Change(OperationSort::Slot) => key!("cam-step-slot-change"),
             CamStep::Add(OperationSort::Drill) => key!("cam-step-drill"),
             CamStep::Change(OperationSort::Drill) => key!("cam-step-drill-change"),
             CamStep::Add(OperationSort::Engrave) => key!("cam-step-engrave"),
@@ -178,6 +182,8 @@ impl CamStep {
             CamStep::Change(OperationSort::Pocket) => "pocket-change",
             CamStep::Add(OperationSort::Face) => "face",
             CamStep::Change(OperationSort::Face) => "face-change",
+            CamStep::Add(OperationSort::Slot) => "slot",
+            CamStep::Change(OperationSort::Slot) => "slot-change",
             CamStep::Add(OperationSort::Drill) => "drill",
             CamStep::Change(OperationSort::Drill) => "drill-change",
             CamStep::Add(OperationSort::Engrave) => "engrave",

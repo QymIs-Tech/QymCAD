@@ -155,6 +155,9 @@ impl KindV4 {
                     leads,
                     direction,
                     tabs: None,
+                    stock_to_leave: Length::mm(0.0),
+                    finish: None,
+                    overcut: Length::mm(0.0),
                 };
                 Raised { kind: OperationKind::Contour(record), tool }
             }

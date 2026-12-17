@@ -21,7 +21,7 @@ use qymcad_cam::{
     OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
     RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup,
     SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource,
-    SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
+    SlotRecord, SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
@@ -182,6 +182,7 @@ enum KindDraw {
     Drill,
     /// An engraving along the chain, its curves broken where the chain is open and its last side is put first.
     Engrave,
+    Slot,
 }
 
 /// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
@@ -222,6 +223,7 @@ fn kind_draw() -> impl Strategy<Value = KindDraw> {
         Just(KindDraw::Face),
         Just(KindDraw::Drill),
         Just(KindDraw::Engrave),
+        Just(KindDraw::Slot),
     ]
 }
 
@@ -335,7 +337,14 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
     let draft = |tool, kind| OperationDraft { setup, name: None, tool, kind };
     match draw.kind {
         KindDraw::Contour => {
-            let record = ContourRecord { step_down, ..ContourRecord::of(vec![square(draw.chain, part)], &mill) };
+            let layer = Length::mm(f64::from(draw.step) / 8.0);
+            let record = ContourRecord {
+                step_down,
+                stock_to_leave: layer,
+                finish: (draw.step % 2 == 1).then_some(layer),
+                overcut: layer,
+                ..ContourRecord::of(vec![square(draw.chain, part)], &mill)
+            };
             draft(if unfit { drill } else { mill }, OperationKind::Contour(record))
         }
         KindDraw::Pocket(closure) => {
@@ -370,6 +379,11 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
                 record.holes.holes.clear();
             }
             draft(if unfit { mill } else { drill }, OperationKind::Drill(record))
+        }
+        KindDraw::Slot => {
+            let overcut = Length::mm(f64::from(draw.step) / 8.0);
+            let record = SlotRecord { step_down, overcut, ..SlotRecord::of(square(draw.chain, part), &mill) };
+            draft(if unfit { drill } else { mill }, OperationKind::Slot(record))
         }
         KindDraw::Engrave => {
             let mut curves = square(draw.chain, part).runs.remove(0).curves;

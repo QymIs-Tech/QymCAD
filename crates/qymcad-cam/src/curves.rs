@@ -11,6 +11,7 @@ use qymcad_math::{Bits128, Frame3};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
+use crate::records::ChainAge;
 use crate::{CamRefusal, PartCopyId, TakenFrom};
 
 /// CURVES AS THEY WERE TAKEN: their plane in the frame of the part they lie on, their runs in it, and where they came
@@ -200,6 +201,30 @@ impl CurvesTaken {
         Ok(contours)
     }
 
+    /// THE RUNS `runs` OF THESE CURVES SORTED BY HOW A CONTOUR TAKES THEM: beside those of a sketch that do not close,
+    /// round the rest. Edges of a copy bound a face, so one of them that does not close is no run to cut beside: it
+    /// stays among those cut round, and is refused there.
+    pub(crate) fn sorted(&self, runs: Vec<Contour<u32>>) -> RunsSorted {
+        let beside = |run: &Contour<u32>| self.sketch().is_some() && run.closure() == Closure::Open;
+        let (beside, round) = runs.into_iter().partition(beside);
+        RunsSorted { beside, round }
+    }
+
+    /// Why a contour does not take them, at `age` ([`OperationKind::shape_refused`](crate::OperationKind)), or `None`:
+    /// the runs it is cut round weighed, those it runs beside taken as they are.
+    pub(crate) fn round_refused(&self, age: ChainAge) -> Option<CamRefusal> {
+        let round = match self.contours() {
+            Ok(runs) => self.sorted(runs).round,
+            Err(refusal) => return Some(refusal),
+        };
+        match age {
+            ChainAge::Current => regions_bound(&round).err(),
+            ChainAge::Kept => {
+                round.iter().any(|run| run.closure() == Closure::Open).then_some(CamRefusal::ChainNotClosed)
+            }
+        }
+    }
+
     /// The runs as contours, every one closed: what a contour and a pocket are kept by.
     ///
     /// # Errors
@@ -250,6 +275,14 @@ impl CurvesTaken {
             CurvesFrom::Copy(_) => None,
         }
     }
+}
+
+/// The runs of a contour by how it takes them.
+pub(crate) struct RunsSorted {
+    /// Those it runs beside, on their left or their right.
+    pub(crate) beside: Vec<Contour<u32>>,
+    /// Those it runs round, outside or inside what they bound.
+    pub(crate) round: Vec<Contour<u32>>,
 }
 
 /// The regions `loops` bound ([`regions_by_depth`]), refused in the words of the CAM.

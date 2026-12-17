@@ -4,29 +4,19 @@
 //! stays one when the pocket is reopened and changed. Its row "Pocket 1" double-clicked
 //! reopens "Clear pocket" - not "Cut contour" - on it: the stepover typed changes the pocket as one step.
 
-use qymcad_cam::{OperationKind, PocketRecord};
+use qymcad_cam::PocketRecord;
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cam_operations, cam_section, cut_pixels};
+use crate::machining::{cam_section, cut_pixels, pockets};
 
 /// The top of the copy of the block clicked clear of its hole or boss, and "Clear pocket" run, left in hand.
 fn pocket_on_the_top(driver: &mut Driver) {
     let top = Aim::Face(Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
     let run = qymcad_harness::RunOn { aim: &top, command: code!("pocket"), ends: qymcad_harness::RunEnds::InHand };
     qymcad_harness::run_on(driver, run).expect("the command run on the top of the copy");
-}
-
-/// The pockets the section holds.
-fn pockets(driver: &Driver) -> Vec<PocketRecord> {
-    cam_operations(driver, |kind| match kind {
-        OperationKind::Pocket(pocket) => Some(pocket.clone()),
-        OperationKind::Contour(_) | OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
-            None
-        }
-    })
 }
 
 #[test]

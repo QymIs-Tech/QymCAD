@@ -18,7 +18,7 @@ use crate::machining::{cam_operations, pixels_of};
 /// clicked, the tool left in hand.
 fn engrave_on_the_line(driver: &mut Driver) {
     let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::engrave_at(driver, line).expect("Engrave taken and the line clicked");
+    qymcad_harness::run_on_line(driver, code!("engrave"), line).expect("Engrave taken and the line clicked");
 }
 
 /// The depths of the engravings the section holds, below their curves.
@@ -31,13 +31,14 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         | OperationKind::Contour(_)
         | OperationKind::Pocket(_)
         | OperationKind::Face(_)
+        | OperationKind::Slot(_)
         | OperationKind::Drill(_) => None,
     })
 }
 
-/// The pixels of the colours an engraving is drawn in: its cuts, under the top of the part and hidden by it, and its
-/// moves through the air and down over it.
-fn engrave_pixels(driver: &mut Driver) -> usize {
+/// The pixels of the colours a path into the part is drawn in: its cuts, under the top of the part and hidden by it,
+/// and its moves through the air and down over it.
+pub(crate) fn path_pixels(driver: &mut Driver) -> usize {
     let roles =
         [qymcad_scheme::Role::ToolpathCut, qymcad_scheme::Role::ToolpathRapid, qymcad_scheme::Role::ToolpathPlunge];
     pixels_of(driver, &roles)
@@ -48,9 +49,9 @@ fn the_line_of_a_sketch_is_engraved_half_a_millimetre_under_it_as_one_step_and_u
     let mut driver = crate::start("machining-engrave-enter");
     Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
     let steps = driver.undo_steps().expect("the steps");
-    let before = engrave_pixels(&mut driver);
+    let before = path_pixels(&mut driver);
     engrave_on_the_line(&mut driver);
-    let drawn = engrave_pixels(&mut driver);
+    let drawn = path_pixels(&mut driver);
     assert!(
         drawn > before + 20,
         "the path of the engraving is not drawn before Enter: {drawn} pixels, {before} before"
@@ -200,12 +201,16 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
     qymcad_harness::bring_in_at(&mut driver, &top).expect("the second block brought in");
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
         .expect("set up");
-    qymcad_harness::engrave_at(&mut driver, world).expect("Engrave taken and the line clicked");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), world).expect("Engrave taken and the line clicked");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let kept = cam_operations(&driver, |kind| match kind {
         OperationKind::Engrave(engrave) => Some(engrave.curves.plane.lift(middle)),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Drill(_) => None,
+        OperationKind::Contour(_)
+        | OperationKind::Pocket(_)
+        | OperationKind::Face(_)
+        | OperationKind::Slot(_)
+        | OperationKind::Drill(_) => None,
     });
     driver.quit();
     let wanted = Point3 { x: world.x - 25.0, ..world };

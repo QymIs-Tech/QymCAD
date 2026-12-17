@@ -16,8 +16,8 @@ use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
     DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, KitBytes, KitCopy, Made, Margins, MarginsAsked,
     OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp, ReimportAsk,
-    RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SetupSide, SketchSource, Stock,
-    ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock, ToolChangeAsk,
+    ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::SideName;
@@ -360,7 +360,9 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
         let opened = match &entry.op.kind {
             OperationKind::Contour(_) => "curves: Some([",
             OperationKind::Pocket(_) => "curves: (",
-            OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => continue,
+            OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
+                continue;
+            }
         };
         let of_kind = rest.find(if opened.ends_with('[') { "kind: Contour(" } else { "kind: Pocket(" });
         let kind = of_kind.expect("the operation is written");
@@ -709,47 +711,6 @@ fn the_copy_of_the_machine_of_a_setup_is_taken_again_only_when_its_bytes_differ_
     let foreign =
         SetupAsk { setup: Setup { kit: SetupKit::Copied(KitCopy { rev: 7, ..stranger }), ..held }, copy: None };
     assert_eq!(check(&made.section, &change(foreign)), Some(CamRefusal::KitNotHeld));
-}
-
-#[test]
-fn a_setup_from_the_bottom_stands_its_zero_on_the_bottom_of_the_stock_turned_over() {
-    let part = span(Point3::ORIGIN, Vec3 { x: 30.0, y: 20.0, z: 12.0 });
-    let Brought { section, parts } = brought(&[part]);
-    let mut faults = Vec::new();
-    // the top margin grows the stock toward the spindle: over the top from the top, under the bottom from the bottom
-    let margins = Margins::new(MarginsAsked { side: Length::mm(2.0), top: Length::mm(4.0) }).expect("margins");
-    for side in SetupSide::ALL {
-        let setup = Setup { stock: Stock::AroundParts(margins), side, ..Setup::of(parts.clone()) };
-        let stock = section.measured(&setup).expect("it measures").stock;
-        let toward = |toward_bottom: f64, toward_top: f64| match side {
-            SetupSide::Top => toward_top,
-            SetupSide::Bottom => toward_bottom,
-        };
-        let bottom = part.min.z - toward(4.0, 0.0);
-        let top = part.max.z + toward(0.0, 4.0);
-        if (stock.min.z - bottom).abs() > tol::SAME_POINT.mm || (stock.max.z - top).abs() > tol::SAME_POINT.mm {
-            faults.push(format!("{side:?}: the stock {stock:?} is not grown toward the spindle"));
-        }
-    }
-    for zero in ZeroAt::ALL {
-        let top = Setup { zero, ..Setup::of(parts.clone()) };
-        let bottom = Setup { side: SetupSide::Bottom, ..top.clone() };
-        let up = section.measured(&top).expect("from the top");
-        let down = section.measured(&bottom).expect("from the bottom");
-        // the zero of the bottom is the zero of the top seen turned over about X: the same X, the Y mirrored across the
-        // stock, on the bottom
-        let stock = down.stock;
-        let wanted = Point3 { x: up.zero.x, y: stock.min.y + stock.max.y - up.zero.y, z: stock.min.z };
-        if down.zero.distance(wanted) > tol::SAME_POINT.mm {
-            faults.push(format!("{zero:?}: from the bottom the zero stands at {:?}, not {wanted:?}", down.zero));
-        }
-        // the top of the part is the far side of the stock from below, the bottom the face toward the spindle
-        let far = down.in_setup(Point3 { z: stock.max.z, ..down.zero });
-        if far.z > -(stock.max.z - stock.min.z) + tol::SAME_POINT.mm || down.stock_top().abs() > tol::SAME_POINT.mm {
-            faults.push(format!("{zero:?}: the setup's Z does not run up from the bottom: {far:?}"));
-        }
-    }
-    assert!(faults.is_empty(), "{faults:#?}");
 }
 
 #[test]

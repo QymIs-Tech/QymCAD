@@ -9,7 +9,7 @@ use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, FieldKey, code};
 use qymcad_value::Code;
 
-use crate::machining::{choose_typed, setups_of_rows};
+use crate::machining::{choose_typed, enter, setups_of_rows};
 
 /// An operation reopened: its row and the field typed on it.
 struct Reopened {
@@ -28,11 +28,6 @@ fn reopen(driver: &mut Driver, one: &Reopened) {
     // the field of the diameter stands while the tool is the one typed, not the one of the table
     choose_typed(driver);
     driver.type_field(&FieldKey::of(one.field.clone()), one.typed).expect("the field typed");
-}
-
-fn enter(driver: &mut Driver) {
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
 }
 
 /// `command` run on what `aim` clicks and applied as it offers itself.
@@ -102,7 +97,7 @@ fn an_engraving_reopened_stays_in_its_setup() {
     let mut driver = crate::start("machining-op-setup-engrave");
     Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
     let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::engrave_at(&mut driver, line).expect("Engrave taken and the line clicked");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("Engrave taken and the line clicked");
     enter(&mut driver);
     applied(&mut driver, &top(), code!("setup"));
     reopen(&mut driver, &Reopened { row: key!("cam-plan-engrave-row"), place: 1, field: code!("depth"), typed: "0.8" });

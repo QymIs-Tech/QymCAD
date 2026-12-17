@@ -3,19 +3,16 @@
 //! reopened put back in them.
 
 use qymcad_cam::OpTabs;
-use qymcad_doc::{Refusal, ValueInput};
+use qymcad_doc::Refusal;
 use qymcad_math::Length;
 use qymcad_phrase::{Key, key};
-use qymcad_tool::kit::{KitFault, builtin};
-use qymcad_tool::{
-    Condition, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Lit, Naming,
-    SectionRequest, Shown, SlotKey, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolSpec, ToolState,
-};
+use qymcad_tool::kit::KitFault;
+use qymcad_tool::{FieldDefault, FieldKey, Lit, SectionRequest, SlotKey, SwitchKey, ToolSpec, ToolState};
 use qymcad_value::{CountRange, Quantity, ValueSpec, count_of};
 
 use crate::cuts::{CutSaid, switched};
 use crate::section::typed;
-use crate::tool_parts::{bounded_spec, count_spec};
+use crate::tool_parts::{BoxField, TickWords, bounded_spec, count_spec, put_field, tick, with_number, with_switch};
 
 /// The switch that leaves tabs along a contour.
 const TABS: &str = "tabs";
@@ -56,26 +53,11 @@ fn fields_of(tabs: OpTabs) -> [TabField; 3] {
 ///
 /// A code is no code: a fault of this crate's own data.
 pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey) -> Result<(), KitFault> {
-    let key = SwitchKey::new(TABS)?;
-    let on = Condition::Switch(SwitchIs { key: key.clone(), is: Lit::On });
-    spec.switches.push(SwitchSpec {
-        key,
-        word: builtin(key!("cam-contour-tabs")),
-        default: Lit::Off,
-        shown: Shown::Always,
-        hint: Some(builtin(key!("cam-contour-tabs-hint"))),
-        look: SwitchLook::Tick,
-    });
+    let words = TickWords { word: key!("cam-contour-tabs"), hint: key!("cam-contour-tabs-hint") };
+    spec.switches.push(tick(&SwitchKey::new(TABS)?, &words));
     for TabField { code, caption, value, first } in fields_of(OpTabs::DEFAULT) {
-        spec.fields.push(FieldSpec {
-            key: FieldKey::new(code)?,
-            caption: builtin(caption),
-            value: FieldValue::Own(value),
-            default: FieldDefault::Kept { first },
-            anchor: FieldAnchor::InBox,
-            naming: Naming::Plain,
-            shown: Shown::When(Condition::All(vec![Condition::Filled(curves.clone()), on.clone()])),
-        });
+        let default = FieldDefault::Kept { first };
+        put_field(spec, curves, BoxField { code, caption, value, default, switch: Some(TABS) })?;
     }
     Ok(())
 }
@@ -103,17 +85,9 @@ pub(crate) fn asked(request: &SectionRequest) -> Result<Option<OpTabs>, Refusal>
 
 /// `state` WITH THE TABS OF A CONTOUR REOPENED: the switch as it stood and the fields holding its tabs.
 pub(crate) fn reopened(state: ToolState, tabs: Option<OpTabs>) -> ToolState {
-    let mut state = state;
-    if let Ok(key) = SwitchKey::new(TABS) {
-        state.switches.insert(key, if tabs.is_some() { Lit::On } else { Lit::Off });
-    }
-    for field in tabs.into_iter().flat_map(fields_of) {
-        if let Ok(key) = FieldKey::new(field.code) {
-            let entry = FieldEntry::of_input(&ValueInput::Literal(field.first), FieldOrigin::Reopened);
-            state.fields.insert(key, entry);
-        }
-    }
-    state
+    let state = with_switch(state, TABS, if tabs.is_some() { Lit::On } else { Lit::Off });
+    let held = tabs.into_iter().flat_map(fields_of);
+    held.fold(state, |state, field| with_number(state, field.code, field.first))
 }
 
 /// What the contract types into the field `key`, if it is one of the tabs.

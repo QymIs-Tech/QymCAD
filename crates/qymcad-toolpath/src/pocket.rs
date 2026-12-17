@@ -66,7 +66,7 @@ impl<T: Copy> PocketJob<'_, T> {
         }
         self.tool.reaches(self.heights.depth()).map_err(PocketRefusal::Input)?;
         self.stepover.fits(self.tool).map_err(PocketRefusal::Input)?;
-        let keep = crate::cut::keep_beside(self.tool, self.stock_to_leave).map_err(PocketRefusal::Input)?;
+        let keep = self.tool.keeps_off(self.stock_to_leave).map_err(PocketRefusal::Input)?.mm;
         let levels = layers(self.heights, self.step_down).map_err(PocketRefusal::Input)?;
         let mut writer = ToolpathWriter::new(self.feeds);
         for region in self.regions {

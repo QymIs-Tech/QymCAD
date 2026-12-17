@@ -200,7 +200,7 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
 /// How an operation goes into the parts.
 #[derive(Clone, Copy, Debug)]
 enum GoesIn {
-    /// By what it is for: an engraving, and a cut along a sketch, go into a part where the drawing asks it - a
+    /// By what it is for: an engraving, a slot, and a cut along a sketch, go into a part where the drawing asks it - a
     /// pocket drawn on a solid block is meant to go into it.
     Meant,
     /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like.
@@ -214,7 +214,7 @@ impl GoesIn {
     fn of(asked: &OperationDraft) -> GoesIn {
         let drawn = |curves: &CurvesTaken| curves.sketch().is_some();
         match &asked.kind {
-            OperationKind::Engrave(_) => GoesIn::Meant,
+            OperationKind::Engrave(_) | OperationKind::Slot(_) => GoesIn::Meant,
             OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Pocket(pocket) if drawn(&pocket.curves) => GoesIn::Meant,
             OperationKind::Drill(_) => {

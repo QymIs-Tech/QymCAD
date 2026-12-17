@@ -12,21 +12,25 @@
 //! turns both round.
 //!
 //! The moves of one chain: a rapid to the start of the lead at the clearance height, down to the retract height,
-//! then for every level the way down - a ramp along a closed loop, a plunge and the lead in for a run or a cutter that
+//! then for every level the way down - a ramp along the loop or the run, a plunge and the lead in for a cutter that
 //! cuts at its point - the loop or run, the lead out and a rapid up to the retract height; after the chain up to the
-//! clearance height. A closed loop begins at the middle of its longest piece.
+//! clearance height. With a finishing pass asked, the levels are cut farther from the wall, then the cutter goes down
+//! once more where they cleared the way, onto the wall at its full depth. A closed loop begins at the middle of its
+//! longest piece.
 
 mod lead;
 
+use qymcad_curve2::arrange::BoxGrid;
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
-use qymcad_math::{Length, Point2, Point3, tol};
+use qymcad_math::{Box2, Length, Point2, Point3, tol};
+use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::cut::{Layer, Pass, Stand, Way, layers, other, rapid, way_round};
-use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
-use crate::tabs::{Held, TabCut, Tabs};
+use crate::piece::{Piece, begun_mid_longest, length_of, nearest, pieces_of, reversed};
+use crate::tabs::{CourseBeside, Held, TabCut, Tabs, TabsBeside, begun_off};
 use crate::{
-    Entry, FeedTable, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn, StepDown,
-    Toolpath, ToolpathWriter,
+    Entry, FeedTable, FinishStock, FlatEndMill, Heights, InputRefusal, Lead, Leads, MoveKind, MoveRefusal, SpindleTurn,
+    StepDown, Toolpath, ToolpathWriter,
 };
 use lead::{Band, Meet, lead_in, lead_out};
 
@@ -79,13 +83,16 @@ pub struct ProfileJob<'a, T: Copy> {
     /// How much material is left on the wall for a later pass: the cutter's centre stands its radius and this far
     /// from the chain. Below zero cuts past the chain (a fit); never on a chain run [`Side::On`].
     pub stock_to_leave: Length,
+    /// How much more than that the passes by the step down leave on the walls, for a last pass to take at the full
+    /// depth, so no step shows on the wall; `None` for no such pass.
+    pub finish: Option<FinishStock>,
     /// The feeds the moves name.
     pub feeds: FeedTable,
     /// The leads into and out of every pass.
     pub leads: Leads,
-    /// How every pass goes down into the material; along an open chain always straight down.
+    /// How every pass goes down into the material.
     pub entry: Entry,
-    /// The tabs left along every closed chain where the cut goes under their tops; `None` for none.
+    /// The tabs left along every chain where the cut goes under their tops; `None` for none.
     pub tabs: Option<Tabs>,
     /// Climb or conventional.
     pub direction: Direction,
@@ -96,7 +103,7 @@ pub struct ProfileJob<'a, T: Copy> {
 /// How far the cutter's centre keeps from the chains of a job.
 #[derive(Clone, Copy)]
 struct Keep {
-    /// From a chain it runs beside: its radius and the stock.
+    /// From a chain it runs beside: its radius and the stock left for now.
     beside: f64,
 }
 
@@ -131,8 +138,70 @@ struct Course {
 impl Course {
     /// How long it is.
     fn length(&self) -> f64 {
-        self.pieces.iter().map(|piece| piece.length()).sum()
+        length_of(&self.pieces)
     }
+
+    /// Whether it takes no more than half the cutter `tool` beside the courses `before` it: every place of
+    /// it as near to one of them as the radius. A nook they did not enter, and every place with none of them cut, is
+    /// solid.
+    fn is_light(&self, before: &CutBefore) -> bool {
+        let cleared = |p: Point2| before.beside(p).is_some();
+        self.pieces.iter().all(|piece| {
+            let stride = Stride { span: piece.length(), step: before.tool.radius().mm / 2.0 };
+            let places = |parts| (0..=parts).map(move |k| f64::from(k) / f64::from(parts));
+            steps_of(stride, EVERY_PLACE).is_some_and(|parts| places(parts).all(|t| cleared(piece.curve().at(t))))
+        })
+    }
+}
+
+/// The courses cut before a finishing pass, their pieces on a grid: an outline laid in thousands of chords is weighed
+/// against those beside each place of the wall, not against every one.
+struct CutBefore {
+    pieces: Vec<Piece>,
+    grid: BoxGrid<usize>,
+    /// The cutter they were cut with.
+    tool: FlatEndMill,
+}
+
+impl CutBefore {
+    /// `courses` cut with `tool`.
+    fn of(courses: &[Course], tool: FlatEndMill) -> CutBefore {
+        let pieces: Vec<Piece> = courses.iter().flat_map(|course| course.pieces.iter().copied()).collect();
+        let mut grid = BoxGrid::new(tool.diameter().length());
+        for (index, piece) in pieces.iter().enumerate() {
+            grid.put(index, piece.curve().bounds());
+        }
+        CutBefore { pieces, grid, tool }
+    }
+
+    /// The place of them nearest `p`, no farther from it than the radius of the cutter.
+    fn beside(&self, p: Point2) -> Option<Point2> {
+        let radius = self.tool.radius();
+        let round = self.grid.near(Box2::of_points([p]).grown(radius));
+        let near: Vec<Piece> = round.into_iter().filter_map(|index| self.pieces.get(index)).copied().collect();
+        nearest(&near, p).filter(|one| one.distance <= radius.mm).map(|one| one.place.point)
+    }
+}
+
+/// How many stretches a piece is weighed in at most; one longer than that is taken for solid.
+const EVERY_PLACE: CountRange = CountRange { min: 1, max: 100_000 };
+
+/// The courses of one chain.
+struct OfChain {
+    /// Those the passes by the step down run before a finishing pass; none without one.
+    rough: Vec<Course>,
+    /// Those along the walls as they are left.
+    walls: Vec<Course>,
+}
+
+/// What every chain of a job is cut with.
+struct Alike<'a, T: Copy> {
+    /// What the leads are checked against.
+    band: Option<Band<'a, T>>,
+    /// The length of the longest course along a wall.
+    longest: f64,
+    /// The levels of the passes by the step down.
+    levels: Vec<Layer>,
 }
 
 /// The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
@@ -148,7 +217,11 @@ struct Laid<'a> {
     course: &'a Course,
     /// Its pieces with the tabs on them.
     held: &'a Held<'a>,
-    passway: &'a Passway,
+    /// The levels it is cut at.
+    levels: &'a [Layer],
+    /// The place beside its start cut already to the last of them, where the cutter goes down; `None` for a course
+    /// that cuts its own way down.
+    lane: Option<Point2>,
 }
 
 /// The pieces of the lead in and of the lead out of one course.
@@ -158,7 +231,9 @@ struct LeadPieces {
 }
 
 impl<T: Copy> ProfileJob<'_, T> {
-    /// THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom.
+    /// THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom, then
+    /// with a finishing pass asked once more at the full depth along its walls. Where the passes before did not clear
+    /// the way - a nook narrower than the cutter and the finish - the finishing pass goes down by the steps too.
     ///
     /// # Errors
     ///
@@ -178,22 +253,80 @@ impl<T: Copy> ProfileJob<'_, T> {
         self.tool.reaches(self.heights.depth()).map_err(ProfileRefusal::Input)?;
         let keep = self.keep()?;
         let levels = layers(self.heights, self.step_down).map_err(ProfileRefusal::Input)?;
-        let mut courses: Vec<Course> = Vec::new();
-        for (index, chain) in self.chains.iter().enumerate() {
-            courses.extend(self.courses(index, chain, keep)?);
-        }
-        let band = self.band(keep)?;
+        let chains = self.laid_chains(keep)?;
+        let longest = chains.iter().flat_map(|one| &one.walls).map(Course::length).fold(0.0, f64::max);
+        let alike = Alike { band: self.band(keep)?, longest, levels };
         let mut writer = ToolpathWriter::new(self.feeds);
-        let closed = courses.iter().filter(|course| course.closure == Closure::Closed);
-        let longest = closed.map(Course::length).fold(0.0, f64::max);
-        for course in &courses {
-            let passway =
-                self.passway(course, band.as_ref()).ok_or(ProfileRefusal::LeadHitsPart { chain: course.chain })?;
-            let held = self.held(course, longest)?;
-            self.run(&mut writer, Laid { course, held: &held, passway: &passway }, &levels)
-                .map_err(ProfileRefusal::Move)?;
+        for one in &chains {
+            self.cut_chain(&mut writer, one, &alike)?;
         }
         Ok(writer.finish())
+    }
+
+    /// The courses of every chain: those along its walls, `keep` from them, and those before the finishing pass.
+    fn laid_chains(&self, keep: Keep) -> Result<Vec<OfChain>, ProfileRefusal> {
+        let rough = self.roughing(keep)?;
+        let mut chains: Vec<OfChain> = Vec::new();
+        for (index, chain) in self.chains.iter().enumerate() {
+            let walls = self.courses(index, chain, keep)?;
+            let rough = match rough.map(|keep| self.courses(index, chain, keep)) {
+                // nothing is left between the walls for the cutter and the finish: the walls are cut by the steps
+                None | Some(Err(ProfileRefusal::ToolTooBig { .. })) => Vec::new(),
+                Some(courses) => courses?,
+            };
+            chains.push(OfChain { rough, walls });
+        }
+        Ok(chains)
+    }
+
+    /// The moves of one chain: its rough courses with the tabs where those of the walls stand, then its walls: once
+    /// at the full depth, going down where the rough courses cleared the way, by the steps where they did not.
+    fn cut_chain(
+        &self,
+        writer: &mut ToolpathWriter,
+        chain: &OfChain,
+        alike: &Alike<'_, T>,
+    ) -> Result<(), ProfileRefusal> {
+        let OfChain { rough, walls } = chain;
+        let mut held_walls: Vec<Held<'_>> = Vec::new();
+        for course in walls {
+            held_walls.push(self.held(course, alike.longest)?);
+        }
+        let places = held_walls.iter().flat_map(|held| held.places().iter().copied()).collect();
+        let beside = TabsBeside { places, within: self.tabs_reach() };
+        let begun = rough.iter().map(|course| Self::begun_beside(course, &beside)).collect::<Result<Vec<_>, _>>()?;
+        let held: Option<Vec<Held<'_>>> =
+            begun.iter().map(|course| self.held_beside(course, &beside)).collect::<Result<_, _>>()?;
+        // a rough course too short for the tabs of its walls would cut them through: the walls are cut by the steps
+        let rough = if held.is_some() { &begun[..] } else { &[] };
+        for (course, held) in rough.iter().zip(held.iter().flatten()) {
+            let laid = Laid { course, held, levels: &alike.levels, lane: None };
+            self.run(writer, laid, alike.band.as_ref())?;
+        }
+        let before = CutBefore::of(rough, self.tool);
+        let whole = [Layer { above: self.heights.top(), z: self.heights.bottom() }];
+        for (course, held) in walls.iter().zip(&held_walls) {
+            let start = course.pieces.first().map(|piece| piece.start());
+            let lane = start.filter(|_| course.is_light(&before)).and_then(|start| before.beside(start));
+            let levels = if lane.is_some() { &whole[..] } else { &alike.levels };
+            self.run(writer, Laid { course, held, levels, lane }, alike.band.as_ref())?;
+        }
+        Ok(())
+    }
+
+    /// The rough course `course` begun off the tabs `beside` it; one that does not close begins where it begins.
+    fn begun_beside(course: &Course, beside: &TabsBeside) -> Result<Course, ProfileRefusal> {
+        let pieces = match course.closure {
+            Closure::Closed => begun_off(&course.pieces, beside),
+            Closure::Open => Some(course.pieces.clone()),
+        };
+        Ok(Course { pieces: pieces.ok_or(ProfileRefusal::PieceNotLaid { chain: course.chain })?, ..*course })
+    }
+
+    /// How far from a rough course the middle of a tab of its walls may stand: the finish off a straight wall, farther
+    /// round a sharp inner corner; the walls of another loop stand at least the cutter farther still.
+    fn tabs_reach(&self) -> f64 {
+        self.tool.diameter().length().mm + 2.0 * self.finish.map_or(0.0, |finish| finish.length().mm)
     }
 
     /// The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
@@ -225,7 +358,17 @@ impl<T: Copy> ProfileJob<'_, T> {
         if self.chains.iter().all(|one| one.side == Side::On) {
             return Ok(Keep { beside: 0.0 });
         }
-        crate::cut::keep_beside(self.tool, stock).map(|beside| Keep { beside }).map_err(ProfileRefusal::Input)
+        self.tool.keeps_off(stock).map(|keep| Keep { beside: keep.mm }).map_err(ProfileRefusal::Input)
+    }
+
+    /// How far the passes before a finishing pass keep from the chains, against `keep` of the walls themselves; `None`
+    /// with no such pass.
+    fn roughing(&self, keep: Keep) -> Result<Option<Keep>, ProfileRefusal> {
+        let Some(stock) = self.finish.map(FinishStock::length) else { return Ok(None) };
+        if self.chains.iter().any(|one| one.side == Side::On) {
+            return Err(ProfileRefusal::StockOnCentreline { stock });
+        }
+        Ok(Some(Keep { beside: keep.beside + stock.mm }))
     }
 
     /// The chain turned for its side, and the side the cutter stands on.
@@ -299,7 +442,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 let enter = Meet { at: first.start(), way: first.way_at_start()?, air };
                 let leave = Meet { at: last.end(), way: last.way_at_end()?, air };
                 LeadPieces {
-                    lead_in: match self.entry_of(course) {
+                    lead_in: match self.entry {
                         Entry::Plunge => lead_in(self.leads.lead_in, enter)?,
                         Entry::Ramp => Vec::new(),
                     },
@@ -316,44 +459,61 @@ impl<T: Copy> ProfileJob<'_, T> {
         Some(Passway { leads, down, up })
     }
 
-    /// How the cutter gets down to a level of `course`: a ramp asks a closed one.
-    fn entry_of(&self, course: &Course) -> Entry {
-        match course.closure {
-            Closure::Closed => self.entry,
-            Closure::Open => Entry::Plunge,
-        }
-    }
-
-    /// A course with its tabs, where it is closed and tabs are asked: the longest, `longest` long, with every one of
+    /// A course with its tabs, where tabs are asked: the longest, `longest` long, with every one of
     /// them, a shorter one - a hole beside the outline - with as many as it holds.
     fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal> {
-        let Some(tabs) = self.tabs.filter(|_| course.closure == Closure::Closed) else {
-            return Ok(Held::free(&course.pieces));
-        };
-        let top = tabs.top_in(self.heights).map_err(ProfileRefusal::Input)?;
-        let cut = TabCut { tool: self.tool, top };
+        let Some(tabs) = self.tabs else { return Ok(Held::free(&course.pieces)) };
+        let cut = self.tab_cut(tabs)?;
         if course.length() < longest - tol::SAME_POINT.mm {
             return Ok(Held::fitted(tabs, &course.pieces, cut));
         }
         Held::whole(tabs, &course.pieces, cut).ok_or(ProfileRefusal::TabsTooMany { chain: course.chain })
     }
 
-    /// The moves of one course, every level.
-    fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, levels: &[Layer]) -> Result<(), MoveRefusal> {
-        let Laid { course, held, passway } = laid;
+    /// The course `course` of the passes before a finishing pass with the tabs of the walls beside it;
+    /// `None` for one too short to hold them.
+    fn held_beside<'c>(&self, course: &'c Course, beside: &'c TabsBeside) -> Result<Option<Held<'c>>, ProfileRefusal> {
+        let Some(tabs) = self.tabs else { return Ok(Some(Held::free(&course.pieces))) };
+        Ok(Held::beside(tabs, CourseBeside { pieces: &course.pieces, beside }, self.tab_cut(tabs)?))
+    }
+
+    /// What `tabs` are left by in this job.
+    fn tab_cut(&self, tabs: Tabs) -> Result<TabCut, ProfileRefusal> {
+        let top = tabs.top_in(self.heights).map_err(ProfileRefusal::Input)?;
+        Ok(TabCut { tool: self.tool, top })
+    }
+
+    /// The moves of one course, every level of it.
+    fn run(
+        &self,
+        writer: &mut ToolpathWriter,
+        laid: Laid<'_>,
+        band: Option<&Band<'_, T>>,
+    ) -> Result<(), ProfileRefusal> {
+        let course = laid.course;
+        let passway = self.passway(course, band).ok_or(ProfileRefusal::LeadHitsPart { chain: course.chain })?;
+        self.moves(writer, laid, &passway).map_err(ProfileRefusal::Move)
+    }
+
+    /// The moves of a course entered and left by `passway`.
+    fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, passway: &Passway) -> Result<(), MoveRefusal> {
+        let Laid { course, held, levels, lane } = laid;
+        let down = lane.unwrap_or(passway.down);
         let clearance = self.heights.clearance();
         let retract = self.heights.retract();
-        writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, clearance))?)?;
-        writer.push(rapid(MoveKind::Rapid, Point3::at(passway.down, retract))?)?;
+        writer.push(rapid(MoveKind::Rapid, Point3::at(down, clearance))?)?;
+        writer.push(rapid(MoveKind::Rapid, Point3::at(down, retract))?)?;
         for &layer in levels {
             let pass = Pass {
-                down: passway.down,
+                down,
+                lane,
                 up: passway.up,
                 lead_in: &passway.leads.lead_in,
                 course: held.at(layer.z),
                 lead_out: &passway.leads.lead_out,
                 layer,
-                entry: self.entry_of(course),
+                closure: course.closure,
+                entry: self.entry,
                 retract,
             };
             crate::cut::pass(writer, &pass)?;

@@ -27,6 +27,9 @@ lies in, a click inside a region its outer edge, a click on a text all its lette
 part in the **Work plan** and click the row of the sketch. The tick of that row hides the sketch and shows it again, a
 double click opens it.
 
+A line of a sketch that does not close is cut beside. The path drawn shows the side: tick or untick **Inside** to bring
+the cutter over to the other one. To cut along the line itself, take **Cut slot**.
+
 The contour keeps the lines as they were taken. When the sketch changes, the row of the contour is marked: open its menu
 and press **Take the contour again**.
 
@@ -59,6 +62,19 @@ the next number. A tool that does not cut what the operation asks is not listed.
 Press Enter to add the contour to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The cutter you typed comes back the next time.
 
+## Stock, finishing pass and leads
+
+- **Stock to leave** is what stays on the walls for another operation, or for sanding. A number below 0 cuts past the
+  contour: a part a little smaller, a hole a little larger.
+- **Finishing pass** on the bar: the passes of the step down leave the thickness typed beside it, and one last pass at
+  the full depth takes it, so the steps leave no marks on the walls. Where the passes before could not get in, it goes
+  down by the steps too.
+- **Cut below the bottom** takes the cutter that far under the depth. Use it to cut a part through with no skin left
+  under it - with a spoil board under the part: the cutter goes into what lies there.
+- **Lead-out radius** is the arc the cutter leaves a pass by; 0 takes it straight up.
+- **Conventional** on the bar turns the cut round, the teeth entering at the thin side of the chip. Off, the cutter
+  climbs: a cleaner wall on a machine with no play in its drives.
+
 ## Tabs
 
 A part cut through comes loose from its stock and gets under the cutter. Tick **Tabs** on the bar to leave a few places
@@ -81,8 +97,6 @@ a message says what to change.
   of a sketch, or press Esc.
 - **"The contour does not close".** No whole outline was found by the edges selected: select the face, or every edge round
   the outline.
-- **"The contour is open".** The ends of the line of the sketch do not meet: close it in the sketch, or take
-  **Engrave**.
 - **"The contours cross each other".** Select them one at a time and make a contour for each.
 - **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
   each height.

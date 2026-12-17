@@ -70,6 +70,7 @@ fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
         heights: mill_heights(),
         step_down: StepDown::new(Length::mm(2.5)).expect("a step"),
         stock_to_leave: Length::mm(0.0),
+        finish: None,
         feeds: mill_feeds(),
         leads: Leads { lead_in: arc, lead_out: arc },
         tabs: None,

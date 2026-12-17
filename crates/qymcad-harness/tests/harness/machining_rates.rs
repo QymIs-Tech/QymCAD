@@ -75,7 +75,7 @@ fn in_hand(driver: &mut Driver, on: &On) {
         On::Line => {
             Fixture::LinedBlockOnSetup.build(driver).expect("the block with a line on its setup");
             let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-            qymcad_harness::engrave_at(driver, line).expect("Engrave taken and the line clicked");
+            qymcad_harness::run_on_line(driver, code!("engrave"), line).expect("Engrave taken and the line clicked");
         }
     }
 }

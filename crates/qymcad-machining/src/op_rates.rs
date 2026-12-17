@@ -11,8 +11,8 @@ use qymcad_doc::{Refusal, ValueInput};
 use qymcad_phrase::{Key, Notice, Said as _, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Condition, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet, FieldSpec, FieldValue, Naming,
-    SectionRequest, Shown, SlotKey, ToolSpec, ToolState,
+    Condition, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Naming, SectionRequest, Shown,
+    SlotKey, ToolSpec, ToolState,
 };
 use qymcad_value::Quantity;
 
@@ -21,7 +21,7 @@ use crate::cuts::{CutSaid, OperationAsked};
 use crate::kit::{KitAt, limits_of, machine_of};
 use crate::named::OperationSort;
 use crate::section::typed;
-use crate::tool_parts::bounded_spec;
+use crate::tool_parts::{bounded_spec, with_number};
 
 /// The field of the feed along the cut; of a drilling the feed down.
 pub(crate) const FEED: &str = "feed";
@@ -92,6 +92,7 @@ impl From<&OperationKind> for Rates {
             OperationKind::Contour(record) => Rates::from(record.rates),
             OperationKind::Pocket(record) => Rates::from(record.rates),
             OperationKind::Face(record) => Rates::from(record.rates),
+            OperationKind::Slot(record) => Rates::from(record.rates),
             OperationKind::Engrave(record) => Rates::from(record.rates),
             OperationKind::Drill(record) => Rates::from(record.rates),
         }
@@ -122,14 +123,9 @@ impl Rates {
 
     /// `state` with the rates typed in their fields, those the program offers left to it: what the reopening of an
     /// operation opens on.
-    pub(crate) fn reopened(&self, mut state: ToolState) -> ToolState {
-        for rate in self.0.iter().filter(|rate| rate.by == RateBy::Typed) {
-            if let Ok(key) = FieldKey::new(rate.code) {
-                let entry = FieldEntry::of_input(&ValueInput::Literal(rate.is), FieldOrigin::Reopened);
-                state.fields.insert(key, entry);
-            }
-        }
-        state
+    pub(crate) fn reopened(&self, state: ToolState) -> ToolState {
+        let typed = self.0.iter().filter(|rate| rate.by == RateBy::Typed);
+        typed.fold(state, |state, rate| with_number(state, rate.code, rate.is))
     }
 
     /// These numbers as the program offers them in their fields: what a field not typed shows.
@@ -200,6 +196,7 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
         OperationKind::Contour(record) => Some(record.rates),
         OperationKind::Pocket(record) => Some(record.rates),
         OperationKind::Face(record) => Some(record.rates),
+        OperationKind::Slot(record) => Some(record.rates),
         OperationKind::Engrave(record) => Some(record.rates),
         OperationKind::Drill(_) => None,
     }
@@ -209,9 +206,11 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
 fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
     match kind {
         OperationKind::Drill(record) => Some(record.rates),
-        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Engrave(_) => {
-            None
-        }
+        OperationKind::Contour(_)
+        | OperationKind::Pocket(_)
+        | OperationKind::Face(_)
+        | OperationKind::Slot(_)
+        | OperationKind::Engrave(_) => None,
     }
 }
 
@@ -251,6 +250,10 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Face(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Face(record)
+        }
+        OperationKind::Slot(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Slot(record)
         }
         OperationKind::Engrave(mut record) => {
             record.rates = cut(record.rates)?;

@@ -10,7 +10,7 @@ use qymcad_math::{Length, Point2, Point3, tol};
 use crate::cut::{Along, Layer, rapid, run};
 use crate::entry::{Descent, plunge, zigzag};
 use crate::input::positive;
-use crate::piece::Piece;
+use crate::piece::{Piece, begun_at, far_along, length_of, nearest, place_at};
 use crate::{FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// Tabs as asked.
@@ -24,7 +24,7 @@ pub struct TabsSpec {
     pub height: Length,
 }
 
-/// Tabs left along every closed loop of a contour. Made only by [`Tabs::new`].
+/// Tabs left along every course of a contour. Made only by [`Tabs::new`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tabs {
     spec: TabsSpec,
@@ -61,7 +61,7 @@ impl Tabs {
     /// cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the
     /// cutter runs over a tab longer. `None` where they leave less than half of the course between them.
     fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed> {
-        let whole: f64 = pieces.iter().map(|piece| piece.length()).sum();
+        let whole = length_of(pieces);
         let space = whole / f64::from(self.spec.count);
         let straight = self.spec.width.mm + 2.0 * cut.tool.radius().mm;
         if straight > space / 2.0 {
@@ -70,12 +70,39 @@ impl Tabs {
         let spaced = Spaced { space, half: straight / 2.0 };
         let shift = self.shift_off_corners(pieces, spaced);
         let mut edges = Vec::new();
+        let mut places = Vec::new();
         for k in 0..self.spec.count {
             let middle = (f64::from(k) + shift) * space;
             let half = half_of(pieces, TabAt { middle, spaced })?;
             edges.extend([middle - half, middle + half]);
+            places.push(place_at(pieces, middle)?.point);
         }
-        parted_at(pieces, &edges).map(|parts| Tabbed { parts, top: cut.top })
+        parted_at(pieces, &edges).map(|parts| Tabbed { parts, top: cut.top, places })
+    }
+
+    /// THE COURSE `pieces` PARTED AT THE TABS STANDING BESIDE IT ([`TabsBeside`]), each as wide as asked; it begins
+    /// between two of them ([`begun_off`]). Tabs that run into each other are crossed as one. `None` where they leave
+    /// nothing of the course between them.
+    fn along_beside(self, pieces: &[Piece], beside: &TabsBeside, cut: TabCut) -> Option<Tabbed> {
+        let half = self.spec.width.mm / 2.0 + cut.tool.radius().mm;
+        let middles = beside.stations(pieces);
+        let space = length_of(pieces) / f64::from(u32::try_from(middles.len()).ok()?.max(1));
+        let mut edges: Vec<f64> = Vec::new();
+        for middle in middles {
+            // a course a little shorter than the one the tabs were spaced along may have no room to bend one longer
+            let half = half_of(pieces, TabAt { middle, spaced: Spaced { space, half } }).unwrap_or(half);
+            match edges.last_mut() {
+                Some(end) if middle - half <= *end => *end = middle + half,
+                Some(_) | None => edges.extend([middle - half, middle + half]),
+            }
+        }
+        let inside = |edge: &f64| (0.0..=length_of(pieces)).contains(edge);
+        if !edges.iter().all(inside) {
+            return None;
+        }
+        // another course stands beside the walls, never beside this one: its own places are asked by nobody
+        let places = Vec::new();
+        parted_at(pieces, &edges).map(|parts| Tabbed { parts, top: cut.top, places })
     }
 
     /// How far past the start of a course the first of the tabs `spaced` stands, as a share of the space between two:
@@ -104,6 +131,37 @@ impl Tabs {
         let of = |count| Tabs { spec: TabsSpec { count, ..self.spec } };
         (1..=self.spec.count).rev().find_map(|count| of(count).along(pieces, cut))
     }
+}
+
+/// The tabs of a wall beside which another course runs: where their middles stand, and how far from the course one may
+/// stand to be crossed by it.
+pub(crate) struct TabsBeside {
+    /// The middles.
+    pub(crate) places: Vec<Point2>,
+    /// The farthest, mm.
+    pub(crate) within: f64,
+}
+
+impl TabsBeside {
+    /// How far along the course `pieces` each of them stands, in the order run.
+    fn stations(&self, pieces: &[Piece]) -> Vec<f64> {
+        let near = self.places.iter().filter_map(|place| nearest(pieces, *place));
+        let mut found: Vec<f64> =
+            near.filter(|one| one.distance <= self.within).map(|one| far_along(pieces, one.place)).collect();
+        found.sort_by(f64::total_cmp);
+        found
+    }
+}
+
+/// The closed course `pieces` BEGUN OFF THE TABS beside it: half way from the last of them to the first; as it is with
+/// none. `None` never for a line or an arc.
+pub(crate) fn begun_off(pieces: &[Piece], beside: &TabsBeside) -> Option<Vec<Piece>> {
+    let stations = beside.stations(pieces);
+    let (Some(first), Some(last)) = (stations.first(), stations.last()) else { return Some(pieces.to_vec()) };
+    let long = length_of(pieces);
+    let middle = f64::midpoint(*last, first + long);
+    let start = if middle < long { middle } else { middle - long };
+    begun_at(pieces, place_at(pieces, start)?)
 }
 
 /// The shares of the space between two tabs the first of them is tried at, the best liked first. A tab is at most half
@@ -135,22 +193,10 @@ struct TabAt {
 /// straight, as they stand along a straight course. `None` where half of the space is not enough.
 fn half_of(pieces: &[Piece], at: TabAt) -> Option<f64> {
     let TabAt { middle, spaced: Spaced { space, half } } = at;
-    let wide = |half: f64| Some(place_at(pieces, middle - half)?.distance(place_at(pieces, middle + half)?));
+    let wide =
+        |half: f64| Some(place_at(pieces, middle - half)?.point.distance(place_at(pieces, middle + half)?.point));
     let longer = |step: u8| half + (space / 4.0 - half) * f64::from(step) / f64::from(LONGER);
     (0..=LONGER).map(longer).find(|tried| wide(*tried).is_some_and(|wide| wide >= 2.0 * half - tol::SAME_POINT.mm))
-}
-
-/// The place `far` along the course `pieces`.
-fn place_at(pieces: &[Piece], far: f64) -> Option<Point2> {
-    let mut left = far;
-    for piece in pieces {
-        let long = piece.length();
-        if left <= long {
-            return Some(piece.curve().at((left / long).clamp(0.0, 1.0)));
-        }
-        left -= long;
-    }
-    pieces.last().map(|piece| piece.end())
 }
 
 /// The course `pieces` parted at `edges`, how far along it each tab begins and ends in turn: it begins between two
@@ -201,6 +247,8 @@ pub(crate) struct Tabbed {
     parts: Vec<Part>,
     /// The level of the tops of the tabs.
     top: f64,
+    /// Where the middles of the tabs stand.
+    places: Vec<Point2>,
 }
 
 /// A course with its tabs.
@@ -211,6 +259,15 @@ pub(crate) struct Held<'a> {
     tabbed: Option<Tabbed>,
 }
 
+/// A course and the tabs of the wall it runs beside.
+#[derive(Clone, Copy)]
+pub(crate) struct CourseBeside<'a> {
+    /// Its pieces, a closed course begun off the tabs ([`begun_off`]).
+    pub(crate) pieces: &'a [Piece],
+    /// The tabs.
+    pub(crate) beside: &'a TabsBeside,
+}
+
 /// What a pass runs.
 #[derive(Clone, Copy)]
 pub(crate) enum Cut<'a> {
@@ -218,6 +275,17 @@ pub(crate) enum Cut<'a> {
     Free(&'a [Piece]),
     /// The course over its tabs.
     OverTabs(&'a Tabbed),
+}
+
+impl Cut<'_> {
+    /// Where it begins.
+    pub(crate) fn start(self) -> Option<Point2> {
+        let first = match self {
+            Cut::Free(pieces) => pieces.first(),
+            Cut::OverTabs(tabbed) => tabbed.parts.first().and_then(|part| part.pieces.first()),
+        };
+        first.map(|piece| piece.start())
+    }
 }
 
 impl<'a> Held<'a> {
@@ -234,6 +302,18 @@ impl<'a> Held<'a> {
     /// The course `pieces` with as many of `tabs` as it holds, none along one too short for a single tab.
     pub(crate) fn fitted(tabs: Tabs, pieces: &'a [Piece], cut: TabCut) -> Held<'a> {
         Held { free: pieces, tabbed: tabs.fitted(pieces, cut) }
+    }
+
+    /// The course `pieces` with the tabs standing beside it ([`Tabs::along_beside`]); `None` where it does not hold
+    /// them.
+    pub(crate) fn beside(tabs: Tabs, course: CourseBeside<'a>, cut: TabCut) -> Option<Held<'a>> {
+        let CourseBeside { pieces, beside } = course;
+        Some(Held { free: pieces, tabbed: Some(tabs.along_beside(pieces, beside, cut)?) })
+    }
+
+    /// Where the middles of its tabs stand.
+    pub(crate) fn places(&self) -> &[Point2] {
+        self.tabbed.as_ref().map_or(&[], |tabbed| &tabbed.places)
     }
 
     /// What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.

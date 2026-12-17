@@ -135,13 +135,17 @@ pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
 }
 
-/// "ENGRAVE" TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in
-/// hand - the tool left in hand.
+/// THE COMMAND `command` TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown
+/// while it is in hand - the tool left in hand.
 ///
 /// # Errors
 /// The first gesture that could not be made.
-pub fn engrave_at(driver: &mut Driver, at: qymcad_math::Point3) -> Result<(), DriverError> {
-    driver.run_named(qymcad::harness::MACHINING, code!("engrave"))?;
+pub fn run_on_line(
+    driver: &mut Driver,
+    command: qymcad_value::Code,
+    at: qymcad_math::Point3,
+) -> Result<(), DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, command)?;
     driver.settle()?;
     driver.click_aim(&Aim::Edge(at))?;
     driver.settle()

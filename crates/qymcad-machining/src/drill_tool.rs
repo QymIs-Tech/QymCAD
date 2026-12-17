@@ -17,12 +17,12 @@ use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
-    Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
-    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
-    ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, Product,
-    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill,
-    SlotKey, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart,
-    ToolState, WorkbenchId, WrongAim, usual,
+    Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue,
+    Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
+    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, Product, ProductKind,
+    ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill, SlotKey,
+    SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState,
+    WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
@@ -40,7 +40,7 @@ use crate::op_rates::Rates;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, operation_drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, kept, operation_drafted, section_draft,
 };
 
 /// The code of the tool and of its command.
@@ -350,7 +350,6 @@ impl Tool for DrillTool {
             SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
         });
         state.slots.insert(self.holes.clone(), SlotFill::of(walls.collect()));
-        let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         match record.cycle {

@@ -6,13 +6,13 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
-use qymcad_math::{Angle, Box3, Frame3, Length, Placement, Plane, Point3, Span2, Unit3, tol};
+use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InputRefusal, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn,
-    Toolpath,
+    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InputRefusal, PocketJob, ProfileJob, ProfileRefusal, Side,
+    SidedChain, SpindleTurn, Toolpath,
 };
 
-use crate::curves::regions_bound;
+use crate::curves::{RunsSorted, regions_bound};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
     ImportedPart, OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
@@ -135,8 +135,25 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
             pocket_path(PocketInput { pocket, tool, setup, part: one(pocket.curves.part)? })
         }
         OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
+        OperationKind::Slot(slot) => {
+            // an end mill goes down a slope along the run
+            let line = LineCut {
+                curves: &slot.curves,
+                heights: slot.heights.deeper(slot.overcut),
+                values: slot.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
+                entry: Entry::Ramp,
+            };
+            line_path(line, setup, one(slot.curves.part)?)
+        }
         OperationKind::Engrave(engrave) => {
-            engrave_path(EngraveInput { engrave, tool, setup, part: one(engrave.curves.part)? })
+            // an engraver and a cone cut at their point
+            let line = LineCut {
+                curves: &engrave.curves,
+                heights: engrave.heights,
+                values: engrave.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
+                entry: Entry::Plunge,
+            };
+            line_path(line, setup, one(engrave.curves.part)?)
         }
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
@@ -161,9 +178,10 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
     let job = ProfileJob {
         chains: &laid.chains,
         tool: values.tool,
-        heights: heights_of(contour.heights, laid.refs).map_err(value)?,
+        heights: heights_of(contour.heights.deeper(contour.overcut), laid.refs).map_err(value)?,
         step_down: values.step_down,
-        stock_to_leave: Length::mm(0.0),
+        stock_to_leave: contour.stock_to_leave,
+        finish: contour.finishing().map_err(value)?,
         feeds: values.feeds,
         leads: contour.leads().map_err(value)?,
         tabs: contour.tabs().map_err(value)?,
@@ -171,8 +189,16 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
     };
-    let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
+    let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+}
+
+/// The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path
+/// measuring both from `overcut` under it.
+fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal {
+    let ProfileRefusal::Input(InputRefusal::TabsPastDepth { height, depth }) = path else { return path };
+    let over = |from_under: Length| Length::mm(from_under.mm - overcut.mm);
+    ProfileRefusal::Input(InputRefusal::TabsPastDepth { height: over(height), depth: over(depth) })
 }
 
 /// The chains of a contour laid in its setup, each on its side, in the order cut.
@@ -185,29 +211,50 @@ struct ContourLaid {
 /// THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking
 /// the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline -
 /// whatever is cut still stands in its stock. Loops of two takings are not weighed against each other: two faces taken
-/// one inside the other are each cut on the side asked.
+/// one inside the other are each cut on the side asked. Runs of a sketch that do not close are run beside, before the
+/// loops drawn with them.
 fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal> {
-    let side_of = |side| match side {
-        ContourSide::Outside => Side::Outside,
-        ContourSide::Inside => Side::Inside,
-    };
-    let side = side_of(contour.side);
-    let of_hole = side_of(contour.side.of_hole());
     let mut first: Option<HeightRefs> = None;
     let mut chains: Vec<SidedChain<u32>> = Vec::new();
     for curves in &contour.curves {
         let part = parts.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
-        let laid = regions_laid(curves, setup, part)?;
+        let laid = plane_laid(curves, setup, part)?;
+        let runs = runs_laid(curves, laid)?;
         if first.is_some_and(|first| (first.chain - laid.refs.chain).abs() > tol::SAME_POINT.mm) {
             return Err(CamRefusal::ChainsAtLevels);
         }
         first.get_or_insert(laid.refs);
-        for Region { outer, holes } in laid.regions {
-            chains.extend(holes.into_iter().map(|chain| SidedChain { chain, side: of_hole }));
-            chains.push(SidedChain { chain: outer, side });
-        }
+        let RunsSorted { beside, round } = curves.sorted(runs);
+        let side = side_along(contour.side, laid.map);
+        chains.extend(beside.into_iter().map(|chain| SidedChain { chain, side }));
+        chains.extend(round_regions(&round, contour.side)?);
     }
     Ok(ContourLaid { chains, refs: first.ok_or(CamRefusal::NoChain)? })
+}
+
+/// The loops `round` of one taking cut on `side`: of every region its holes first, on the other side of their walls,
+/// then its outline.
+fn round_regions(round: &[Contour<u32>], side: ContourSide) -> Result<Vec<SidedChain<u32>>, CamRefusal> {
+    let side_of = |side| match side {
+        ContourSide::Outside => Side::Outside,
+        ContourSide::Inside => Side::Inside,
+    };
+    let mut chains = Vec::new();
+    for Region { outer, holes } in regions_bound(round)? {
+        let of_hole = side_of(side.of_hole());
+        chains.extend(holes.into_iter().map(|chain| SidedChain { chain, side: of_hole }));
+        chains.push(SidedChain { chain: outer, side: side_of(side) });
+    }
+    Ok(chains)
+}
+
+/// The side of a run that does not close a contour kept on `side` runs on, the run carried by `map`: the one the sketch
+/// shows, so the hands change over where the setup sees the sketch from behind.
+fn side_along(side: ContourSide, map: Map2) -> Side {
+    match (side, map.handedness()) {
+        (ContourSide::Outside, Handedness::Kept) | (ContourSide::Inside, Handedness::Mirrored) => Side::Left,
+        (ContourSide::Outside, Handedness::Mirrored) | (ContourSide::Inside, Handedness::Kept) => Side::Right,
+    }
 }
 
 /// What the path of a pocket is computed from: the record, the setup it is cut in as measured, the part its curves lie
@@ -416,46 +463,45 @@ fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefu
     })
 }
 
-/// What the path of an engraving is computed from.
+/// A cut of the centre of the cutter along curves.
 #[derive(Clone, Copy)]
-struct EngraveInput<'a> {
-    /// The record.
-    engrave: &'a crate::EngraveRecord,
-    /// The tool it cuts with.
-    tool: &'a CamTool,
-    /// The setup as it stands.
-    setup: SetupLaid,
-    /// The part its curves lie on.
-    part: &'a ImportedPart,
+struct LineCut<'a> {
+    /// The curves.
+    curves: &'a CurvesTaken,
+    /// The heights, the bottom as low as the cutter goes.
+    heights: OpHeights,
+    /// The values of the record.
+    values: crate::JobValues,
+    /// How the cutter gets down into the material.
+    entry: Entry,
 }
 
-/// THE PATH OF AN ENGRAVING: its plane laid in the setup ([`laid_in_setup`]), its runs carried by the same map, the
-/// centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - its heights resolved as
-/// a contour's are, the plane of the curves its chain.
+/// THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs
+/// carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the
+/// run - the heights resolved as a contour's are, the plane of the curves the chain.
 ///
 /// # Errors
 ///
-/// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for a value or the order of the
-/// heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
-fn engrave_path(input: EngraveInput<'_>) -> Result<PathOf, CamRefusal> {
-    let EngraveInput { engrave, tool, setup, part } = input;
-    let laid = plane_laid(&engrave.curves, setup, part)?;
+/// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for the order of the heights,
+/// [`CamRefusal::Path`] for the refusal of the strategy.
+fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal> {
+    let LineCut { curves, heights, values, entry } = cut;
+    let laid = plane_laid(curves, setup, part)?;
     let on = |chain| SidedChain { chain, side: Side::On };
-    let runs: Vec<SidedChain<u32>> = runs_laid(&engrave.curves, laid)?.into_iter().map(on).collect();
+    let runs: Vec<SidedChain<u32>> = runs_laid(curves, laid)?.into_iter().map(on).collect();
     let value = |value| CamRefusal::Value { value };
-    let values = engrave.job_values(tool).map_err(value)?;
     let direct = qymcad_toolpath::Lead::Direct;
     let job = ProfileJob {
         chains: &runs,
         tool: values.tool,
-        heights: heights_of(engrave.heights, laid.refs).map_err(value)?,
+        heights: heights_of(heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
         stock_to_leave: Length::mm(0.0),
+        finish: None,
         feeds: values.feeds,
         leads: qymcad_toolpath::Leads { lead_in: direct, lead_out: direct },
         tabs: None,
-        // an engraver and a cone cut at their point
-        entry: Entry::Plunge,
+        entry,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     };

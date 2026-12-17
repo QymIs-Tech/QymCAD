@@ -5,11 +5,13 @@
 
 use std::ops::RangeInclusive;
 
-use qymcad_doc::Refusal;
+use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::tol;
+use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Budget, Draft, DraftRefusal, FieldSet, InputRef, ModeIs, OpCode, Product, SectionRequest, SlotKey, SlotPut,
-    SwitchIs, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+    Budget, Condition, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
+    FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest, Shown, SlotKey, SlotPut,
+    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -42,6 +44,86 @@ pub(crate) fn bounded_spec(quantity: Quantity, most: f64) -> ValueSpec {
 pub(crate) fn count_spec(most: u32) -> ValueSpec {
     let range = field_range(1.0..=f64::from(most));
     ValueSpec { quantity: Quantity::Count, range, number: NumberKind::Whole, zero: ZeroRule::Refused }
+}
+
+/// A field in the box of a tool, shown once something is picked.
+pub(crate) struct BoxField {
+    /// Its code.
+    pub(crate) code: &'static str,
+    /// Its words.
+    pub(crate) caption: qymcad_phrase::Key,
+    /// What it takes.
+    pub(crate) value: ValueSpec,
+    /// What it first holds.
+    pub(crate) default: FieldDefault,
+    /// The switch that shows it; `None` for one shown at all times.
+    pub(crate) switch: Option<&'static str>,
+}
+
+/// THE FIELD `field` PUT INTO THE BOX OF `spec`, shown once something is picked in `picked` and its switch is on.
+///
+/// # Errors
+///
+/// A code is no code: a fault of this crate's own data.
+pub(crate) fn put_field(spec: &mut ToolSpec, picked: &SlotKey, field: BoxField) -> Result<(), KitFault> {
+    let BoxField { code, caption, value, default, switch } = field;
+    let mut shown = vec![Condition::Filled(picked.clone())];
+    if let Some(switch) = switch {
+        shown.push(Condition::Switch(SwitchIs { key: SwitchKey::new(switch)?, is: Lit::On }));
+    }
+    spec.fields.push(FieldSpec {
+        key: FieldKey::new(code)?,
+        caption: builtin(caption),
+        value: FieldValue::Own(value),
+        default,
+        anchor: FieldAnchor::InBox,
+        naming: Naming::Plain,
+        shown: Shown::When(Condition::All(shown)),
+    });
+    Ok(())
+}
+
+/// The words of a switch of the bar.
+pub(crate) struct TickWords {
+    /// What it is called.
+    pub(crate) word: qymcad_phrase::Key,
+    /// What it does.
+    pub(crate) hint: qymcad_phrase::Key,
+}
+
+/// A switch on the bar of a tool, off until pressed.
+pub(crate) fn tick(key: &SwitchKey, words: &TickWords) -> SwitchSpec {
+    SwitchSpec {
+        key: key.clone(),
+        word: builtin(words.word),
+        default: Lit::Off,
+        shown: Shown::Always,
+        hint: Some(builtin(words.hint)),
+        look: SwitchLook::Tick,
+    }
+}
+
+/// A field holding the number `held` of the record reopened.
+pub(crate) fn kept(held: f64) -> FieldEntry {
+    FieldEntry::of_input(&ValueInput::Literal(held), FieldOrigin::Reopened)
+}
+
+/// `state` with the field `code` holding `held` of the record reopened.
+pub(crate) fn with_number(state: ToolState, code: &str, held: f64) -> ToolState {
+    let mut state = state;
+    if let Ok(key) = FieldKey::new(code) {
+        state.fields.insert(key, kept(held));
+    }
+    state
+}
+
+/// `state` with the switch `code` standing `is`.
+pub(crate) fn with_switch(state: ToolState, code: &str, is: Lit) -> ToolState {
+    let mut state = state;
+    if let Ok(key) = SwitchKey::new(code) {
+        state.switches.insert(key, is);
+    }
+    state
 }
 
 /// What the request of a tool of the section is made of.
@@ -84,10 +166,10 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
     let values = spec
         .fields
         .iter()
-        .filter(|field| !(field.default == qymcad_tool::FieldDefault::Derived && state.untouched(&field.key)))
+        .filter(|field| !(field.default == FieldDefault::Derived && state.untouched(&field.key)))
         .filter_map(|field| {
             let number = usual::field_number(state, &field.key, read)?;
-            Some(FieldSet { field: field.key.clone(), input: qymcad_doc::ValueInput::Literal(number) })
+            Some(FieldSet { field: field.key.clone(), input: ValueInput::Literal(number) })
         })
         .collect();
     let op = match reopened::<qymcad_cam::OperationId>(state.editing).and_then(put_of) {
@@ -185,12 +267,12 @@ impl FirstChoice {
         self,
         key: &qymcad_tool::ModeKey,
         caption: qymcad_phrase::Key,
-    ) -> Result<qymcad_tool::ModeGroup, qymcad_tool::kit::KitFault> {
+    ) -> Result<qymcad_tool::ModeGroup, KitFault> {
         let first = qymcad_tool::ChoiceKey::new(self.code)?;
-        let word = qymcad_tool::kit::builtin(self.word);
+        let word = builtin(self.word);
         let choices = vec![qymcad_tool::ModeChoice { key: first.clone(), word, icon: None, hint: None }];
         Ok(qymcad_tool::ModeGroup {
-            caption: Some(qymcad_tool::kit::builtin(caption)),
+            caption: Some(builtin(caption)),
             ..qymcad_tool::ModeGroup::plain(key.clone(), choices, first)
         })
     }

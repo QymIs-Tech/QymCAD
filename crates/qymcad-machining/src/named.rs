@@ -81,6 +81,8 @@ pub(crate) enum OperationSort {
     Pocket,
     /// The top of the stock taken off.
     Face,
+    /// A slot along curves.
+    Slot,
     /// A drilling of holes.
     Drill,
     /// An engraving along curves of a sketch.
@@ -94,6 +96,7 @@ impl OperationSort {
             OperationKind::Contour(_) => OperationSort::Contour,
             OperationKind::Pocket(_) => OperationSort::Pocket,
             OperationKind::Face(_) => OperationSort::Face,
+            OperationKind::Slot(_) => OperationSort::Slot,
             OperationKind::Drill(_) => OperationSort::Drill,
             OperationKind::Engrave(_) => OperationSort::Engrave,
         }
@@ -160,6 +163,7 @@ impl SectionRecord for OperationId {
         RowSort::Operation(OperationSort::Contour),
         RowSort::Operation(OperationSort::Pocket),
         RowSort::Operation(OperationSort::Face),
+        RowSort::Operation(OperationSort::Slot),
         RowSort::Operation(OperationSort::Drill),
         RowSort::Operation(OperationSort::Engrave),
         RowSort::Manual,
@@ -172,6 +176,7 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Contour) => "machining-contour",
             RowSort::Operation(OperationSort::Pocket) => "machining-pocket",
             RowSort::Operation(OperationSort::Face) => "machining-face",
+            RowSort::Operation(OperationSort::Slot) => "machining-slot",
             RowSort::Operation(OperationSort::Drill) => "machining-drill",
             RowSort::Operation(OperationSort::Engrave) => "machining-engrave",
             RowSort::Manual => "machining-manual",
@@ -182,6 +187,7 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Contour) => "contour-",
             RowSort::Operation(OperationSort::Pocket) => "pocket-",
             RowSort::Operation(OperationSort::Face) => "face-",
+            RowSort::Operation(OperationSort::Slot) => "slot-",
             RowSort::Operation(OperationSort::Drill) => "drill-",
             RowSort::Operation(OperationSort::Engrave) => "engrave-",
             RowSort::Manual => "manual-",
@@ -204,6 +210,7 @@ impl PlanRecord for OperationId {
             RowSort::Operation(OperationSort::Contour) => crate::cut_tool::CONTOUR_HEAD.icon,
             RowSort::Operation(OperationSort::Pocket) => crate::cut_tool::POCKET_HEAD.icon,
             RowSort::Operation(OperationSort::Face) => crate::cut_tool::FACE_HEAD.icon,
+            RowSort::Operation(OperationSort::Slot) => crate::cut_tool::SLOT_HEAD.icon,
             RowSort::Operation(OperationSort::Drill) => crate::drill_tool::HEAD.icon,
             RowSort::Operation(OperationSort::Engrave) => crate::engrave_tool::HEAD.icon,
             RowSort::Manual => crate::manual_tool::HEAD.icon,
@@ -388,6 +395,7 @@ pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
         OperationKind::Contour(_) => key!("cam-plan-contour-row"),
         OperationKind::Pocket(_) => key!("cam-plan-pocket-row"),
         OperationKind::Face(_) => key!("cam-plan-face-row"),
+        OperationKind::Slot(_) => key!("cam-plan-slot-row"),
         OperationKind::Drill(_) => key!("cam-plan-drill-row"),
         OperationKind::Engrave(_) => key!("cam-plan-engrave-row"),
     };

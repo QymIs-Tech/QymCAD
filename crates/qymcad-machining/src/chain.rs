@@ -169,20 +169,20 @@ pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoo
     let body = BodyDrawn { built: &drawn.built, lines: &drawn.lines };
     let placed = imported.placed;
     let on = RimOn { body, placed, from: ask.from, region: ask.region };
-    match (picked.faces.as_slice(), ask.open) {
-        ([], OpenRuns::Taken) => return edge_loops(body, EdgesPicked { names: &picked.edges, placed }),
-        ([], OpenRuns::Refused) => {
-            let laid = edge_loops(body, EdgesPicked { names: &picked.edges, placed });
-            return loops_whole(on, &picked.edges, laid);
-        }
-        ([face], open) if picked.edges.is_empty() && (open == OpenRuns::Taken || !on.is_wall(*face)) => {
+    let alone = if picked.edges.is_empty() { picked.faces.as_slice() } else { &[] };
+    match alone {
+        [face] if ask.open == OpenRuns::Taken || !on.is_wall(*face) => {
             return face_loops(body, FacePicked { face: *face, placed }, ask.region);
         }
-        (_, OpenRuns::Taken) => return Err(told(&ChainSaid::OneFace)),
-        (faces, OpenRuns::Refused) if !faces.iter().all(|face| on.is_wall(*face)) => {
-            return Err(told(&ChainSaid::OneFace));
-        }
-        (_, OpenRuns::Refused) => {}
+        [] | [_, ..] => {}
+    }
+    if ask.open == OpenRuns::Taken {
+        let edges = EdgesPicked { names: &picked.edges, placed };
+        return if picked.faces.is_empty() { edge_loops(body, edges) } else { Err(told(&ChainSaid::OneFace)) };
+    }
+    // an edge and a wall stand for the loop they lie in
+    if !picked.faces.iter().all(|face| on.is_wall(*face)) {
+        return Err(told(&ChainSaid::OneFace));
     }
     // walls, with edges beside them or alone
     let mut edges = picked.edges.clone();

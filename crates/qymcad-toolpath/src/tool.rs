@@ -76,6 +76,21 @@ impl FlatEndMill {
     pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
         DepthAsked { depth, flute_length: self.flute_length }.checked()
     }
+
+    /// HOW FAR ITS CENTRE KEEPS FROM A WALL it cuts beside, leaving `stock` on it: its radius and the stock.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFinite`] for a stock not finite; [`InputRefusal::StockPastTool`] for a stock that takes the
+    /// centre onto the wall or past it.
+    pub fn keeps_off(self, stock: Length) -> Result<Length, InputRefusal> {
+        if !stock.mm.is_finite() {
+            return Err(InputRefusal::NotFinite);
+        }
+        let radius = self.radius();
+        let keep = Length::mm(radius.mm + stock.mm);
+        if keep.mm <= tol::SAME_POINT.mm { Err(InputRefusal::StockPastTool { stock, radius }) } else { Ok(keep) }
+    }
 }
 
 /// The sizes a twist drill is made from, as the record of an operation keeps them: checked by [`TwistDrill::new`].

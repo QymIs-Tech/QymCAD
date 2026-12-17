@@ -21,6 +21,7 @@ fn next(section: &CamSection) -> Vec<CommandHead> {
             crate::cut_tool::FACE_HEAD,
             crate::cut_tool::CONTOUR_HEAD,
             crate::cut_tool::POCKET_HEAD,
+            crate::cut_tool::SLOT_HEAD,
             crate::engrave_tool::HEAD,
             crate::drill_tool::HEAD,
             crate::find_tool::HEAD,

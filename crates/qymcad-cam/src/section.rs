@@ -512,10 +512,10 @@ impl CamSection {
         }
     }
 
-    /// THE CUTS TO A SIDE OF A SHEET KEPT AT IT once it is as thick as `sheet.now`, along curves of a sketch on `part`:
-    /// from the top a contour or a pocket whose bottom stood at the far side of the sheet of `sheet.was`, from the
-    /// bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut that stopped anywhere
-    /// else stays where it was. The other side is the sketch itself and moves nowhere.
+    /// THE CUTS TO A SIDE OF A SHEET KEPT AT IT once it is as thick as `sheet.now`, along curves of a sketch on
+    /// `part`: from the top a contour, a pocket or a slot whose bottom stood at the far side of the sheet of
+    /// `sheet.was`, from the bottom a facing whose bottom stood at its near one, goes to that side of this one; a cut
+    /// that stopped anywhere else stays where it was. The other side is the sketch itself and moves nowhere.
     pub(crate) fn cut_through(&mut self, part: PartCopyId, sheet: Thicknesses) {
         let Thicknesses { was, now } = sheet;
         let sides: BTreeMap<SetupId, SetupSide> = self.setups.iter().map(|(id, setup)| (*id, setup.side)).collect();
@@ -534,8 +534,9 @@ impl CamSection {
             let bottom = match (&mut op.kind, side) {
                 (OperationKind::Contour(contour), SetupSide::Top) => &mut contour.heights.bottom,
                 (OperationKind::Pocket(pocket), SetupSide::Top) => &mut pocket.heights.bottom,
+                (OperationKind::Slot(slot), SetupSide::Top) => &mut slot.heights.bottom,
                 (OperationKind::Face(face), SetupSide::Bottom) => &mut face.heights.bottom,
-                (OperationKind::Contour(_) | OperationKind::Pocket(_), SetupSide::Bottom)
+                (OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Slot(_), SetupSide::Bottom)
                 | (OperationKind::Face(_), SetupSide::Top)
                 | (OperationKind::Engrave(_) | OperationKind::Drill(_), SetupSide::Top | SetupSide::Bottom) => continue,
             };

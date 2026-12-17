@@ -205,7 +205,9 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
     driver.settle().expect("settled");
     crate::machining_setup::turned_over(&mut driver);
     let back = Aim::Face(Point3 { x: 5.0, y: 35.0, z: -3.0 });
-    for (command, bottom) in [(code!("contour"), 0.0), (code!("pocket"), -1.5), (code!("face"), -3.0)] {
+    for (command, bottom) in
+        [(code!("contour"), 0.0), (code!("pocket"), -1.5), (code!("slot"), -1.5), (code!("face"), -3.0)]
+    {
         let told = command.as_str().to_owned();
         qymcad_harness::run_on(&mut driver, RunOn { aim: &back, command, ends: RunEnds::Applied }).expect("the cut");
         let section = cam_section(&driver);
@@ -214,6 +216,7 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
             OperationKind::Contour(contour) => contour.heights,
             OperationKind::Pocket(pocket) => pocket.heights,
             OperationKind::Face(face) => face.heights,
+            OperationKind::Slot(slot) => slot.heights,
             other @ (OperationKind::Drill(_) | OperationKind::Engrave(_)) => panic!("{told} made {other:?}"),
         };
         // over the sketch by the way of the spindle: the world's -1.5 is 1.5 over it

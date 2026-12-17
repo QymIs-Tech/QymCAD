@@ -20,8 +20,13 @@ pub(crate) struct Shape {
 pub(crate) fn square(side: f64) -> Contour<usize> {
     let h = 0.5 * side;
     let corners = [Point2 { x: -h, y: -h }, Point2 { x: h, y: -h }, Point2 { x: h, y: h }, Point2 { x: -h, y: h }];
+    polygon(&corners)
+}
+
+/// The closed chain of straight sides through `corners`, in their order.
+pub(crate) fn polygon(corners: &[Point2]) -> Contour<usize> {
     let vertices: Vec<Bulge> = corners.iter().map(|&at| Bulge { at, bulge: 0.0 }).collect();
-    Contour::of_bulges(&vertices, Closure::Closed).expect("the sides of a square meet")
+    Contour::of_bulges(&vertices, Closure::Closed).expect("the sides of a polygon meet")
 }
 
 /// The whole circle of `radius` about `centre`.
@@ -93,8 +98,7 @@ pub(crate) fn c_shape() -> Contour<usize> {
         Point2 { x: 22.0, y: 20.0 },
         Point2 { x: -20.0, y: 20.0 },
     ];
-    let vertices: Vec<Bulge> = corners.iter().map(|&at| Bulge { at, bulge: 0.0 }).collect();
-    Contour::of_bulges(&vertices, Closure::Closed).expect("the sides of a C meet")
+    polygon(&corners)
 }
 
 /// The whole ellipse 30 x 20 about the origin, counter-clockwise: its tightest bend, 100 / 15 = 6.7 mm at the ends
@@ -179,6 +183,7 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         heights: heights(),
         step_down: step_2(),
         stock_to_leave: Length::mm(0.0),
+        finish: None,
         feeds: feeds(),
         leads,
         tabs: None,

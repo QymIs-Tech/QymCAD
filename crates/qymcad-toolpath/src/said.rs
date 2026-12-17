@@ -4,7 +4,8 @@
 //! A refusal of what the person asked (a height, a size, a side) is a refusal; a move the strategy laid against the
 //! language is an error, since the person did not cause it.
 
-use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
+use qymcad_math::Length;
+use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
     BlockRefusal, CutterClass, CuttingRefusal, CuttingRemark, InputRefusal, MaterialProblem, MotionShape, MoveKind,
@@ -27,6 +28,11 @@ impl Said for BlockRefusal {
     }
 }
 
+/// The refusal `key` that names one length, as `name`.
+fn of(key: Key, name: &'static str, length: Length) -> Phrase {
+    Phrase::new(key).with(name, Arg::length(length.mm))
+}
+
 impl Said for InputRefusal {
     fn phrase(&self) -> Phrase {
         match *self {
@@ -36,19 +42,17 @@ impl Said for InputRefusal {
             InputRefusal::SpeedNotPositive { rpm } => Phrase::new(key!("toolpath-speed-not-positive"))
                 .with("speed", Arg::Number(Measure { value: rpm, precision: Precision::Whole })),
             InputRefusal::DiameterNotPositive { diameter } => {
-                Phrase::new(key!("toolpath-diameter-not-positive")).with("diameter", Arg::length(diameter.mm))
+                of(key!("toolpath-diameter-not-positive"), "diameter", diameter)
             }
             InputRefusal::NoFlutes => Phrase::new(key!("toolpath-no-flutes")),
-            InputRefusal::BodyNotPositive { size } => {
-                Phrase::new(key!("toolpath-body-not-positive")).with("size", Arg::length(size.mm))
-            }
+            InputRefusal::BodyNotPositive { size } => of(key!("toolpath-body-not-positive"), "size", size),
             InputRefusal::ShorterThanFlutes { length, flute_length } => {
                 Phrase::new(key!("toolpath-shorter-than-flutes"))
                     .with("length", Arg::length(length.mm))
                     .with("flutes", Arg::length(flute_length.mm))
             }
             InputRefusal::FluteLengthNotPositive { flute_length } => {
-                Phrase::new(key!("toolpath-flute-length-not-positive")).with("length", Arg::length(flute_length.mm))
+                of(key!("toolpath-flute-length-not-positive"), "length", flute_length)
             }
             InputRefusal::ToolNumberZero => Phrase::new(key!("toolpath-tool-number-zero")),
             InputRefusal::ToolNumberPastMost { most } => {
@@ -69,7 +73,7 @@ impl Said for InputRefusal {
                 .with("tip", Arg::length(tip.mm))
                 .with("diameter", Arg::length(diameter.mm)),
             InputRefusal::StepoverNotPositive { stepover } => {
-                Phrase::new(key!("toolpath-stepover-not-positive")).with("stepover", Arg::length(stepover.mm))
+                of(key!("toolpath-stepover-not-positive"), "stepover", stepover)
             }
             InputRefusal::StepoverPastRadius { stepover, radius } => Phrase::new(key!("toolpath-stepover-past-radius"))
                 .with("stepover", Arg::length(stepover.mm))
@@ -89,9 +93,9 @@ impl Said for InputRefusal {
             InputRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-stock-past-tool"))
                 .with("stock", Arg::length(stock.mm))
                 .with("radius", Arg::length(radius.mm)),
-            InputRefusal::StepDownNotPositive { step } => {
-                Phrase::new(key!("toolpath-step-down-not-positive")).with("step", Arg::length(step.mm))
-            }
+            InputRefusal::FinishNotPositive { stock } => of(key!("toolpath-finish-not-positive"), "stock", stock),
+            InputRefusal::OvercutBelowZero { overcut } => of(key!("toolpath-overcut-below-zero"), "overcut", overcut),
+            InputRefusal::StepDownNotPositive { step } => of(key!("toolpath-step-down-not-positive"), "step", step),
             InputRefusal::LeadOutOfRange { size, most } => Phrase::new(key!("toolpath-lead-out-of-range"))
                 .with("size", Arg::length(size.mm))
                 .with("most", Arg::length(most.mm)),
@@ -121,9 +125,7 @@ impl Said for InputRefusal {
                     .with("start", Arg::length(start))
                     .with("retract", Arg::length(retract))
             }
-            InputRefusal::PeckNotPositive { peck } => {
-                Phrase::new(key!("toolpath-peck-not-positive")).with("peck", Arg::length(peck.mm))
-            }
+            InputRefusal::PeckNotPositive { peck } => of(key!("toolpath-peck-not-positive"), "peck", peck),
         }
     }
 
@@ -153,6 +155,8 @@ impl Said for InputRefusal {
             | InputRefusal::TabsOfNothing
             | InputRefusal::TabsPastDepth { .. }
             | InputRefusal::StockPastTool { .. }
+            | InputRefusal::FinishNotPositive { .. }
+            | InputRefusal::OvercutBelowZero { .. }
             | InputRefusal::LeadOutOfRange { .. }
             | InputRefusal::DwellZero
             | InputRefusal::ClearanceBelowRetract { .. }
@@ -246,7 +250,7 @@ impl Said for ProfileRefusal {
                 .with("diameter", Arg::length(diameter.mm)),
             ProfileRefusal::Offset { cause, .. } => cause.phrase(),
             ProfileRefusal::StockOnCentreline { stock } => {
-                Phrase::new(key!("toolpath-profile-stock-on-centreline")).with("stock", Arg::length(stock.mm))
+                of(key!("toolpath-profile-stock-on-centreline"), "stock", stock)
             }
             ProfileRefusal::LeadOnCentreline => Phrase::new(key!("toolpath-profile-lead-on-centreline")),
             ProfileRefusal::LeadHitsPart { chain } => {
@@ -282,9 +286,7 @@ impl Said for crate::PocketRefusal {
         use crate::PocketRefusal;
         match *self {
             PocketRefusal::NoRegions => Phrase::new(key!("toolpath-pocket-no-regions")),
-            PocketRefusal::ToolTooBig { diameter } => {
-                Phrase::new(key!("toolpath-pocket-tool-too-big")).with("diameter", Arg::length(diameter.mm))
-            }
+            PocketRefusal::ToolTooBig { diameter } => of(key!("toolpath-pocket-tool-too-big"), "diameter", diameter),
             PocketRefusal::TooManyRings { most } => {
                 Phrase::new(key!("toolpath-pocket-too-many-rings")).with("most", Arg::count(most))
             }

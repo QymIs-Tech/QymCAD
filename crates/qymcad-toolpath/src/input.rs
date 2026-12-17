@@ -187,6 +187,30 @@ impl Stepover {
     }
 }
 
+/// What the passes by the step down leave on the walls for a finishing pass: finite and above zero. Made only by
+/// [`FinishStock::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FinishStock {
+    stock: Length,
+}
+
+impl FinishStock {
+    /// The layer `stock` thick.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::FinishNotPositive`] for a thickness not finite or not above zero.
+    pub fn new(stock: Length) -> Result<FinishStock, InputRefusal> {
+        if positive(stock.mm) { Ok(FinishStock { stock }) } else { Err(InputRefusal::FinishNotPositive { stock }) }
+    }
+
+    /// How thick it is.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.stock
+    }
+}
+
 /// The size of a lead: its length if straight, its radius if an arc; longer than [`tol::SAME_POINT`] (an arc of a
 /// shorter radius has no centre to turn about) and at most 1000 mm. Made only by
 /// [`LeadSize::new`].
@@ -349,6 +373,16 @@ pub enum InputRefusal {
         stock: Length,
         /// The radius of the cutter.
         radius: Length,
+    },
+    /// What is left for a finishing pass is not above zero.
+    FinishNotPositive {
+        /// The thickness asked.
+        stock: Length,
+    },
+    /// A cut asked to go less than nothing under its bottom.
+    OvercutBelowZero {
+        /// How far it is asked to go.
+        overcut: Length,
     },
     /// A lead is not above zero or longer than the longest taken.
     LeadOutOfRange {

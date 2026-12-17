@@ -7,8 +7,8 @@
 use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
-    CutterUse, Direction, Feed, FeedTable, FlatEndMill, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed, StepDown,
-    Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed,
+    StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +81,7 @@ impl OperationKind {
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Face(_)
+            | OperationKind::Slot(_)
             | OperationKind::Engrave(_) => self.curves().iter().map(CurvesTaken::taken).collect(),
             OperationKind::Drill(drill) => {
                 vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
@@ -96,6 +97,7 @@ impl OperationKind {
             OperationKind::Contour(contour) => &contour.curves,
             OperationKind::Pocket(pocket) => core::slice::from_ref(&pocket.curves),
             OperationKind::Face(face) => core::slice::from_ref(&face.curves),
+            OperationKind::Slot(slot) => core::slice::from_ref(&slot.curves),
             OperationKind::Engrave(engrave) => core::slice::from_ref(&engrave.curves),
             OperationKind::Drill(_) => &[],
         }
@@ -107,6 +109,7 @@ impl OperationKind {
             OperationKind::Contour(contour) => &mut contour.curves,
             OperationKind::Pocket(pocket) => core::slice::from_mut(&mut pocket.curves),
             OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
+            OperationKind::Slot(slot) => core::slice::from_mut(&mut slot.curves),
             OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
             OperationKind::Drill(_) => &mut [],
         }
@@ -117,7 +120,9 @@ impl OperationKind {
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) => CutterUse::Wall,
+            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Slot(_) => {
+                CutterUse::Wall
+            }
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
         }
@@ -150,6 +155,21 @@ pub struct CutView<'a> {
     pub curves: &'a CurvesTaken,
     /// The four heights.
     pub heights: OpHeights,
+    /// How far under its bottom it goes.
+    pub overcut: Length,
+}
+
+impl<'a> CutView<'a> {
+    /// A cut that goes no lower than its bottom.
+    fn to_bottom(curves: &'a CurvesTaken, heights: OpHeights) -> CutView<'a> {
+        CutView { curves, heights, overcut: Length::mm(0.0) }
+    }
+
+    /// Its heights with the bottom as low as the cutter goes.
+    #[must_use]
+    pub fn under(&self) -> OpHeights {
+        self.heights.deeper(self.overcut)
+    }
 }
 
 /// The tool an operation is cut with, as a program names it.
@@ -164,16 +184,21 @@ pub struct ToolValues {
 }
 
 impl OperationKind {
-    /// The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level - or
-    /// `None` for a drilling and an engraving.
+    /// The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level, a
+    /// slot - or `None` for a drilling and an engraving.
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
         match self {
-            OperationKind::Contour(contour) => {
-                contour.curves.first().map(|curves| CutView { curves, heights: contour.heights })
+            OperationKind::Contour(contour) => contour.curves.first().map(|curves| CutView {
+                curves,
+                heights: contour.heights,
+                overcut: contour.overcut,
+            }),
+            OperationKind::Pocket(pocket) => Some(CutView::to_bottom(&pocket.curves, pocket.heights)),
+            OperationKind::Face(face) => Some(CutView::to_bottom(&face.curves, face.heights)),
+            OperationKind::Slot(slot) => {
+                Some(CutView { curves: &slot.curves, heights: slot.heights, overcut: slot.overcut })
             }
-            OperationKind::Pocket(pocket) => Some(CutView { curves: &pocket.curves, heights: pocket.heights }),
-            OperationKind::Face(face) => Some(CutView { curves: &face.curves, heights: face.heights }),
             OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
         }
     }
@@ -189,6 +214,7 @@ impl OperationKind {
             OperationKind::Contour(contour) => contour.job_values(tool).map(end_mill_values),
             OperationKind::Pocket(pocket) => pocket.job_values(tool).map(end_mill_values),
             OperationKind::Face(face) => face.job_values(tool).map(end_mill_values),
+            OperationKind::Slot(slot) => slot.job_values(tool).map(end_mill_values),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
             OperationKind::Drill(drill) => drill.values(tool).map(|values| ToolValues {
                 number: values.number,
@@ -211,10 +237,11 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => match contour.curves.first() {
                 None => Some(crate::CamRefusal::NoChain),
-                Some(_) => contour.curves.iter().find_map(refused),
+                Some(_) => contour.curves.iter().find_map(|curves| curves.round_refused(age)),
             },
             OperationKind::Pocket(pocket) => refused(&pocket.curves),
             OperationKind::Face(face) => refused(&face.curves),
+            OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
         }
@@ -228,10 +255,14 @@ impl OperationKind {
     pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal> {
         match self {
             OperationKind::Contour(contour) => {
-                contour.job_values(tool).err().or_else(|| contour.leads().err()).or_else(|| contour.tabs().err())
+                contour.job_values(tool).and_then(|values| contour.walls_refused(values.tool)).err()
             }
-            OperationKind::Pocket(pocket) => pocket.job_values(tool).err().or_else(|| pocket.stepover(tool).err()),
+            OperationKind::Pocket(pocket) => {
+                let walls = |values: JobValues| values.tool.keeps_off(pocket.stock_to_leave);
+                pocket.job_values(tool).and_then(walls).err().or_else(|| pocket.stepover(tool).err())
+            }
             OperationKind::Face(face) => face.job_values(tool).err().or_else(|| face.stepover(tool).err()),
+            OperationKind::Slot(slot) => slot.job_values(tool).and_then(|_| overcut_taken(slot.overcut)).err(),
             OperationKind::Drill(drill) => drill.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
         }
@@ -244,9 +275,21 @@ impl OperationKind {
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Face(_)
+            | OperationKind::Slot(_)
             | OperationKind::Engrave(_) => crate::CamRefusal::ChainNotOfCopy,
             OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
         }
+    }
+}
+
+/// `overcut` as far under the bottom as a cut goes: nothing or more.
+fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal> {
+    if !overcut.mm.is_finite() {
+        Err(InputRefusal::NotFinite)
+    } else if overcut.mm < 0.0 {
+        Err(InputRefusal::OvercutBelowZero { overcut })
+    } else {
+        Ok(overcut)
     }
 }
 
@@ -266,6 +309,8 @@ pub enum OperationKind {
     Face(crate::FaceRecord),
     /// Holes drilled, in cycles, by the shortest way between them.
     Drill(crate::DrillRecord),
+    /// A slot as wide as the cutter along curves that close or not, level by level.
+    Slot(crate::SlotRecord),
     /// The curves of a sketch cut along by the centre of the cutter: lines, outlines, text.
     Engrave(crate::EngraveRecord),
 }
@@ -291,6 +336,14 @@ pub struct ContourRecord {
     pub direction: Direction,
     /// The tabs left along its loops; `None` for none.
     pub tabs: Option<OpTabs>,
+    /// What is left on its walls; below zero it cuts past them.
+    pub stock_to_leave: Length,
+    /// How much more than that the passes by the step down leave for a last one at the full depth to take; `None` for
+    /// no such pass.
+    pub finish: Option<Length>,
+    /// How far under its bottom it goes: into the board under a part cut through, so no skin is left. The bottom stays
+    /// where the part ends, so a sheet as thick as it becomes is still cut through, and the tabs are as high over it.
+    pub overcut: Length,
 }
 
 /// The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
@@ -311,13 +364,13 @@ impl OpTabs {
     pub const DEFAULT: OpTabs = OpTabs { count: 4, width: Length::mm(6.0), height: Length::mm(1.5) };
 }
 
-/// Where the cutter runs relative to a closed chain: the sides of [`qymcad_toolpath::Side`] a contour of a part is
-/// cut on - the outline and a hole. On, left and right are the sides of an open chain, which a contour is not.
+/// Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch
+/// that does not close has neither, and these are its left and its right, looking along its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ContourSide {
-    /// Outside: the outline of a part.
+    /// Outside: the outline of a part; the left of a run that does not close.
     Outside,
-    /// Inside: a hole, the wall of a pocket.
+    /// Inside: a hole, the wall of a pocket; the right of a run that does not close.
     Inside,
 }
 
@@ -354,6 +407,13 @@ impl OpHeights {
         top: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(0.0) },
         bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
     };
+
+    /// These heights with the bottom `by` lower.
+    #[must_use]
+    pub fn deeper(self, by: Length) -> OpHeights {
+        let HeightAt { from, offset } = self.bottom;
+        OpHeights { bottom: HeightAt { from, offset: Length::mm(offset.mm - by.mm) }, ..self }
+    }
 }
 
 /// A height: a reference and how far above it (below where negative).
@@ -427,6 +487,9 @@ impl ContourRecord {
             leads: OpLeads::Arc { radius: half },
             direction: Direction::Climb,
             tabs: None,
+            stock_to_leave: Length::mm(0.0),
+            finish: None,
+            overcut: Length::mm(0.0),
         }
     }
 
@@ -452,13 +515,34 @@ impl ContourRecord {
         Ok(Leads { lead_in: lead, lead_out: lead })
     }
 
-    /// The tabs of the record as the toolpath takes them.
+    /// What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`FinishStock::new`].
+    pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal> {
+        self.finish.map(FinishStock::new).transpose()
+    }
+
+    /// The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
+    fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal> {
+        mill.keeps_off(self.stock_to_leave)?;
+        self.finishing()?;
+        overcut_taken(self.overcut)?;
+        self.leads()?;
+        self.tabs().map(|_| ())
+    }
+
+    /// The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the
+    /// overcut.
     ///
     /// # Errors
     ///
     /// The refusal of [`Tabs::new`].
     pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal> {
-        let of = |OpTabs { count, width, height }| Tabs::new(TabsSpec { count, width, height });
+        let of = |OpTabs { count, width, height }| {
+            Tabs::new(TabsSpec { count, width, height: Length::mm(height.mm + self.overcut.mm) })
+        };
         self.tabs.map(of).transpose()
     }
 }

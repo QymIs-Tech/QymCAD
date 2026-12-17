@@ -15,13 +15,13 @@ use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
-    Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace,
-    HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeChoice, ModeGroup, ModeIs,
-    ModeKey, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest,
-    Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool, ToolContract,
-    ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
+    Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec,
+    FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate, HandleSpec,
+    HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
+    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet,
+    RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest, Shown, SlotFill, SlotKey,
+    SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 use qymcad_tooling::shown_material;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
@@ -39,7 +39,7 @@ use crate::setups::{
 };
 use crate::shelved::{shelved, shelved_key};
 use crate::sketch_rows::KINDS;
-use crate::tool_parts::{FirstChoice, field_range};
+use crate::tool_parts::{FirstChoice, field_range, kept};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "setup";
@@ -622,9 +622,8 @@ impl Tool for SetupTool {
             .map(|part| SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(&self.section, *part)))));
         state.slots.insert(self.parts.clone(), SlotFill::of(copies.collect()));
         let Stock::AroundParts(margins) = setup.stock;
-        let kept = |length: Length| FieldEntry::of_input(&ValueInput::Literal(length.mm), FieldOrigin::Reopened);
-        state.fields.insert(self.side.clone(), kept(margins.side()));
-        state.fields.insert(self.top.clone(), kept(margins.top()));
+        state.fields.insert(self.side.clone(), kept(margins.side().mm));
+        state.fields.insert(self.top.clone(), kept(margins.top().mm));
         if let Some(chosen) = self.zeros.iter().find(|choice| choice.at == setup.zero) {
             state.modes.insert(self.zero.clone(), chosen.key.clone());
         }

@@ -145,7 +145,9 @@ pub(crate) fn replaced(id: CamToolId, request: &SectionRequest, read: ChainRead<
 /// The job the tool of the code `tool` asks of the cutter chosen on its bar; `None` for a tool of no operation.
 pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
     match tool {
-        crate::cut_tool::CONTOUR | crate::cut_tool::POCKET | crate::cut_tool::FACE => Some(CutterUse::Wall),
+        crate::cut_tool::CONTOUR | crate::cut_tool::POCKET | crate::cut_tool::FACE | crate::cut_tool::SLOT => {
+            Some(CutterUse::Wall)
+        }
         crate::engrave_tool::TOOL => Some(CutterUse::Engrave),
         crate::drill_tool::TOOL => Some(CutterUse::Hole),
         _ => None,

@@ -76,7 +76,8 @@ struct TakenRow {
     picked: Picked,
     contour: usize,
     pocket: usize,
-    engrave: usize,
+    /// Of an engraving and of a slot alike: both run along the curves.
+    along: usize,
 }
 
 #[test]
@@ -91,34 +92,34 @@ fn every_operation_takes_a_face_a_curve_a_region_a_text_and_a_whole_sketch() {
             picked: Picked::At(on_top(Point2 { x: 37.0, y: 27.0 })),
             contour: 1,
             pocket: 1,
-            engrave: 1,
+            along: 1,
         },
         TakenRow {
             what: "a side",
             picked: Picked::On(on_top(Point2 { x: 3.0, y: 10.0 })),
             contour: 1,
             pocket: 1,
-            engrave: 1,
+            along: 1,
         },
         TakenRow {
             what: "the region",
             picked: Picked::At(on_top(Point2 { x: 5.0, y: 8.0 })),
             contour: 1,
             pocket: 2,
-            engrave: 1,
+            along: 1,
         },
         TakenRow {
             what: "the text",
             picked: Picked::At(on_top(Point2 { x: 28.0, y: 13.0 })),
             contour: 3,
             pocket: 3,
-            engrave: 3,
+            along: 3,
         },
-        TakenRow { what: "the sketch", picked: Picked::Row, contour: 5, pocket: 5, engrave: 5 },
+        TakenRow { what: "the sketch", picked: Picked::Row, contour: 5, pocket: 5, along: 5 },
     ];
     let mut faults = Vec::new();
-    for TakenRow { what, picked, contour, pocket, engrave } in rows {
-        for (command, wanted) in [("contour", contour), ("pocket", pocket), ("engrave", engrave)] {
+    for TakenRow { what, picked, contour, pocket, along } in rows {
+        for (command, wanted) in [("contour", contour), ("pocket", pocket), ("engrave", along), ("slot", along)] {
             let tool = Code::new(command).expect("a code");
             driver.run_named(qymcad::harness::MACHINING, tool).expect("the command run");
             driver.settle().expect("settled");
@@ -163,7 +164,7 @@ fn the_tick_of_the_row_of_a_sketch_hides_it_and_shows_it_again() {
     let steps = driver.undo_steps().expect("the steps");
     // what "Engrave" takes where the side of the rectangle runs: the sketch, or the face of the copy under it
     let taken = |driver: &mut Driver| {
-        qymcad_harness::engrave_at(driver, on_top(Point2 { x: 3.0, y: 10.0 }))
+        qymcad_harness::run_on_line(driver, code!("engrave"), on_top(Point2 { x: 3.0, y: 10.0 }))
             .expect("Engrave taken, the side clicked");
         let of_sketch = |tool: &qymcad_tool::ToolView<'_>| {
             let curves = qymcad_tool::SlotKey::of(code!("curves"));
@@ -206,7 +207,8 @@ fn the_tick_of_the_row_of_a_sketch_hides_it_and_shows_it_again() {
 fn a_changed_sketch_marks_its_operation_and_taking_again_clears_the_mark() {
     let mut driver = crate::start("machining-sketch-again");
     Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
-    qymcad_harness::engrave_at(&mut driver, on_top(Point2 { x: 15.0, y: 5.0 })).expect("the line clicked");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), on_top(Point2 { x: 15.0, y: 5.0 }))
+        .expect("the line clicked");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     driver.clear_selection().expect("the selection let go");
@@ -257,7 +259,7 @@ fn the_sketches_of_a_part_stand_on_its_copy_after_the_part_moved_in_the_cad() {
     driver.clear_selection().expect("the selection let go");
     press_machining(&mut driver).expect("the Machining worked in");
     driver.settle().expect("settled");
-    qymcad_harness::engrave_at(&mut driver, line).expect("the line clicked where its copy stands");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("the line clicked where its copy stands");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     let placed = cam_section(&driver).parts().next().map(|entry| entry.part.placed).expect("the part");

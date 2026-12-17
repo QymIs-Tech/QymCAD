@@ -35,6 +35,7 @@ use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, 
 use machining::{
     contour_in_hand, contour_made, controller_edited, cutter_copied, engrave_in_hand, face_in_hand, holes_found,
     manual_step_in_hand, parts_chosen_to_bring_in, plan_with_its_menu, pocket_in_hand, setup_in_hand, setup_simulated,
+    slot_in_hand,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -209,6 +210,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-libraries", take: Take::Dialog(CUTTER_COPIED) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
     Shot { picture: "machining-face", take: Take::Window(face_in_hand) },
+    Shot { picture: "machining-slot", take: Take::Window(slot_in_hand) },
     Shot { picture: "machining-drill", take: Take::Window(holes_found) },
     Shot { picture: "machining-engrave", take: Take::Window(engrave_in_hand) },
     Shot { picture: "layout-carry", take: Take::Film(tree_carried_in_the_window) },

@@ -36,6 +36,8 @@ pub(crate) const CURVES: &str = "curves";
 pub(crate) enum OpenRuns {
     /// It runs along them.
     Taken,
+    /// It runs beside those of a sketch; an edge of a part stands for the loop it lies in.
+    OfSketch,
     /// It cuts round or inside what its curves bound: every run closes.
     Refused,
 }
@@ -50,20 +52,22 @@ pub(crate) struct CurvesAsk {
 }
 
 impl CurvesAsk {
-    /// A contour runs round the outline of a face or a region, and along closed runs alone.
-    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Refused };
+    /// A contour runs round the outline of a face or a region, or beside a line of a sketch.
+    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::OfSketch };
+    /// A facing goes down to the level of a face: its outline says it.
+    pub(crate) const FACE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Refused };
     /// A pocket clears a region round what stands inside it.
     pub(crate) const POCKET: CurvesAsk = CurvesAsk { region: RegionRuns::WithInside, open: OpenRuns::Refused };
-    /// An engraving runs along any curve.
-    pub(crate) const ENGRAVE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Taken };
+    /// An engraving and a slot run along any curve.
+    pub(crate) const LINE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Taken };
 
     /// What the operations of `sort` ask; `None` for a drilling, which takes holes.
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
         match sort {
-            // a facing goes down to the level of a face: its outline says it
-            OperationSort::Contour | OperationSort::Face => Some(CurvesAsk::CONTOUR),
+            OperationSort::Contour => Some(CurvesAsk::CONTOUR),
+            OperationSort::Face => Some(CurvesAsk::FACE),
             OperationSort::Pocket => Some(CurvesAsk::POCKET),
-            OperationSort::Engrave => Some(CurvesAsk::ENGRAVE),
+            OperationSort::Engrave | OperationSort::Slot => Some(CurvesAsk::LINE),
             OperationSort::Drill => None,
         }
     }
@@ -247,13 +251,14 @@ fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Resu
 /// A run that does not close; the refusal of [`CurvesTaken::contours`].
 fn closed_as(taken: TakenOn, ask: CurvesAsk) -> Result<TakenOn, Refusal> {
     let contours = taken.curves.contours().map_err(|refused| told(&refused))?;
-    if ask.open == OpenRuns::Taken || contours.iter().all(|run| run.closure() == Closure::Closed) {
+    if contours.iter().all(|run| run.closure() == Closure::Closed) {
         return Ok(taken);
     }
-    Err(match &taken.curves.from {
-        CurvesFrom::Copy(_) => told(&CamRefusal::ChainNotClosed),
-        CurvesFrom::Sketch(_) => told(&CurvesSaid::Open),
-    })
+    match (ask.open, &taken.curves.from) {
+        (OpenRuns::Taken, _) | (OpenRuns::OfSketch, CurvesFrom::Sketch(_)) => Ok(taken),
+        (OpenRuns::OfSketch | OpenRuns::Refused, CurvesFrom::Copy(_)) => Err(told(&CamRefusal::ChainNotClosed)),
+        (OpenRuns::Refused, CurvesFrom::Sketch(_)) => Err(told(&CurvesSaid::Open)),
+    }
 }
 
 /// THE ONE TAKING of `taken`, for an operation in one plane.

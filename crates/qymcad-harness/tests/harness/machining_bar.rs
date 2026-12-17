@@ -170,7 +170,7 @@ fn a_command_pressed_too_early_says_why_under_the_pointer_and_when_pressed() {
     driver.clear_selection().expect("nothing selected");
     press_machining(&mut driver).expect("the Machining worked in");
     let no_part: Vec<Early> =
-        ["setup", "manual", "face", "contour", "pocket", "engrave", "drill", "find-holes", "simulate"]
+        ["setup", "manual", "face", "contour", "pocket", "slot", "engrave", "drill", "find-holes", "simulate"]
             .into_iter()
             .chain(["write"])
             .map(|command| early(Code::new(command).expect("a code"), key!("cam-lack-part")))
@@ -183,6 +183,7 @@ fn a_command_pressed_too_early_says_why_under_the_pointer_and_when_pressed() {
         early(code!("contour"), key!("cam-cut-no-setup")),
         early(code!("pocket"), key!("cam-cut-no-setup")),
         early(code!("face"), key!("cam-cut-no-setup")),
+        early(code!("slot"), key!("cam-cut-no-setup")),
         early(code!("engrave"), key!("cam-cut-no-setup")),
         early(code!("drill"), key!("cam-cut-no-setup")),
         early(code!("find-holes"), key!("cam-cut-no-setup")),
@@ -308,10 +309,21 @@ const DRILLED: Section = Section {
 /// The section of the depth of an engraving: that of a contour and a pocket stands at its arrow.
 const HEIGHTS: Section = Section { title: key!("cam-box-heights"), fields: &[key!("cam-cut-depth")] };
 
-/// The section of the passes: of a contour and an engraving, of a pocket, of a drilling in pecks.
+/// The section of the passes: of an engraving, of a facing, of a contour, of a pocket, of a slot, of a drilling in
+/// pecks.
 const STEPPED: Section = Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down")] };
 const CLEARED: Section =
     Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down"), key!("cam-stepover")] };
+const WALLED: Section = Section {
+    title: key!("cam-box-passes"),
+    fields: &[key!("cam-step-down"), key!("cam-stock-to-leave"), key!("cam-overcut"), key!("cam-lead-radius")],
+};
+const POCKETED: Section = Section {
+    title: key!("cam-box-passes"),
+    fields: &[key!("cam-step-down"), key!("cam-stepover"), key!("cam-stock-to-leave")],
+};
+const SLOTTED: Section =
+    Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down"), key!("cam-overcut")] };
 const PECKED: Section = Section { title: key!("cam-box-passes"), fields: &[key!("cam-drill-peck")] };
 
 /// What is wrong with the box of the operation `name` in hand, its hint `hint` at the foot of the view: a section or a
@@ -366,11 +378,11 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
     };
 
     in_hand(&mut driver, &code!("contour"), &top);
-    boxed(&driver, &code!("contour"), &[MILLED, STEPPED]);
+    boxed(&driver, &code!("contour"), &[MILLED, WALLED]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("pocket"), &top);
-    boxed(&driver, &code!("pocket"), &[MILLED, CLEARED]);
+    boxed(&driver, &code!("pocket"), &[MILLED, POCKETED]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("face"), &top);
@@ -388,9 +400,14 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
     driver.put_down().expect("nothing in hand");
 
     Fixture::LinedBlockOnSetup.build(&mut driver).expect("the block with a line on its setup");
-    qymcad_harness::engrave_at(&mut driver, qymcad_math::Point3 { x: 15.0, y: 5.0, z: up })
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), qymcad_math::Point3 { x: 15.0, y: 5.0, z: up })
         .expect("Engrave taken and the line clicked");
     boxed(&driver, &code!("engrave"), &[MILLED, HEIGHTS, STEPPED]);
+    driver.put_down().expect("nothing in hand");
+
+    qymcad_harness::run_on_line(&mut driver, code!("slot"), qymcad_math::Point3 { x: 15.0, y: 5.0, z: up })
+        .expect("Cut slot taken and the line clicked");
+    boxed(&driver, &code!("slot"), &[MILLED, SLOTTED]);
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }

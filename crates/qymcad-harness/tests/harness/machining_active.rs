@@ -1,6 +1,6 @@
-//! THE ACTIVE SETUP, from the click: the button of the row of a setup makes it the one new work goes into - every operation,
-//! the holes found and a manual step alike - as one step that undo, redo and a saved file keep; a part it does not hold
-//! goes into the only setup with it, said before Enter, and is refused in words where several hold it.
+//! THE ACTIVE SETUP, from the click: the button of the row of a setup makes it the one new work goes into - every
+//! operation, the holes found and a manual step alike - as one step that undo, redo and a saved file keep; a part it
+//! does not hold goes into the only setup with it, said before Enter, and is refused in words where several hold it.
 
 use qymcad_harness::{Driver, Fixture, RowButton, RunEnds, RunOn, active_setup_place, plan_row_words, run_on};
 use qymcad_math::Point3;
@@ -195,8 +195,9 @@ fn a_tool_in_hand_is_put_down_by_its_button_whatever_it_lacks_by_then() {
     assert_eq!(after, None, "the tool is not put down: {said:?}");
 }
 
-/// AN ENGRAVING GOES ONTO THE BODY OF THE ACTIVE SETUP: the block split 5 under its top, a line drawn on it, both pieces
-/// brought in, the upper one in two setups and the lower one in the active one - the line is of the part of both.
+/// AN ENGRAVING GOES ONTO THE BODY OF THE ACTIVE SETUP: the block split 5 under its top, a line drawn on it, both
+/// pieces brought in, the upper one in two setups and the lower one in the active one - the line is of the part of
+/// both.
 #[test]
 fn an_engraving_of_a_part_of_two_bodies_goes_onto_the_body_the_active_setup_holds() {
     let mut driver = crate::start("machining-active-two-bodies");
@@ -220,7 +221,7 @@ fn an_engraving_of_a_part_of_two_bodies_goes_onto_the_body_the_active_setup_hold
     activate(&mut driver, 2);
     assert_eq!(active_setup_place(&driver), Some(1), "GUARD: the setup of the lower piece is active");
     let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::engrave_at(&mut driver, line).expect("the line clicked");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("the line clicked");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let rows = setups_of_rows(&driver, |_| true);

@@ -163,7 +163,17 @@ pub(super) fn holes_found(driver: &mut Driver) -> Result<(), String> {
 /// The block with a line of a sketch on its top, on its setup: "Engrave" taken - the sketch shown while it is in hand -
 /// and the line clicked, its path drawn half a millimetre under it, the depth in the box at the line.
 pub(super) fn engrave_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_line(driver, code!("engrave"))
+}
+
+/// The same block and click and "Cut slot" taken: the slot drawn along the line, three millimetres under it.
+pub(super) fn slot_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_line(driver, code!("slot"))
+}
+
+/// The block with a line of a sketch on its top, on its setup, `command` taken and the line clicked.
+fn on_the_line(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
     Fixture::LinedBlockOnSetup.build(driver).map_err(said)?;
     let line = qymcad_math::Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::engrave_at(driver, line).map_err(said)
+    qymcad_harness::run_on_line(driver, command, line).map_err(said)
 }

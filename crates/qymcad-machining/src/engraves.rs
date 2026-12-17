@@ -21,7 +21,7 @@ use crate::taken::{CurvesAsk, curves_asked, one_taken};
 ///
 /// The picks make no curves, the part is in no setup, a value is a formula over names.
 pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal> {
-    let curves = one_taken(curves_asked(request, read, CurvesAsk::ENGRAVE)?)?.curves;
+    let curves = one_taken(curves_asked(request, read, CurvesAsk::LINE)?)?.curves;
     let setup = crate::op_setup::of_parts(request, read.section, &[curves.part])?;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
     let mut record = EngraveRecord::of(curves);

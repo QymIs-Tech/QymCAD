@@ -122,7 +122,7 @@ fn with_a_plunge(name: &str) -> Driver {
     driver.clear_selection().expect("the selection let go");
     let mill = crate::machining::cam_section(&driver).tools().next().map(|entry| entry.id).expect("the mill");
     let line = qymcad_math::Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::engrave_at(&mut driver, line).expect("Engrave taken and the line clicked");
+    qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("Engrave taken and the line clicked");
     chosen(&mut driver, ModeKey::of(code!("tool")), &format!("tool-{}", mill.raw()));
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");

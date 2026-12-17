@@ -9,6 +9,8 @@ use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::BlockSize;
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
+use crate::machining::reopened;
+
 /// The lowest point of the path of the one operation of the section, in the world.
 pub(crate) fn lowest(driver: &Driver) -> f64 {
     let section = crate::machining::cam_section(driver);
@@ -28,13 +30,6 @@ fn retyped(driver: &mut Driver, row: Key, field: &FieldKey, text: &str) {
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     driver.clear_selection().expect("the selection let go");
-}
-
-/// The first row named by `row` reopened by a double click.
-fn reopened(driver: &mut Driver, row: Key) {
-    let words = qymcad_harness::plan_row_words(driver, row, 1);
-    driver.double_click_words(&words).expect("the row double-clicked");
-    driver.settle().expect("the program comes to rest");
 }
 
 /// A cut to make: its command, its row, the depth typed - none for the one offered - and the height its bottom stands

@@ -45,8 +45,19 @@ pub(crate) struct CutOver<'a> {
     pub(crate) from: SetupSide,
     /// The diameter of the cutter.
     pub(crate) wide: Length,
+    /// How far off the walls it goes.
+    pub(crate) off: OffWalls,
     /// How high its bottom stands over the chain.
     pub(crate) bottom: Length,
+}
+
+/// How far off its walls a cut goes beyond the width of its cutter.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OffWalls {
+    /// The layer left on them, which the cutter does not touch.
+    pub(crate) near: Length,
+    /// How much farther out than that it goes before a finishing pass.
+    pub(crate) more: Length,
 }
 
 /// A corner of the part standing over the bottom of a cut: how high over the chain, and where in its plane.
@@ -115,10 +126,10 @@ impl PartUnder {
 }
 
 impl CutOver<'_> {
-    /// How near the chain or an island a place asked may stand: a twentieth of the cutter past `strays`, as far as the
-    /// triangles of a round wall stray to either side of it.
+    /// How near the chain or an island a place asked may stand: the layer left on the wall and a twentieth of the
+    /// cutter past `strays`, as far as the triangles of a round wall stray to either side of it.
     fn wall(&self, strays: Length) -> f64 {
-        strays.mm + BY_WALL * self.wide.mm
+        strays.mm + self.off.near.mm + BY_WALL * self.wide.mm
     }
 
     /// Whether a pocket takes the place `at` away: inside the chain and outside its islands, clear of their walls. A
@@ -178,9 +189,11 @@ impl CutOver<'_> {
         places
     }
 
-    /// How far from the chain the places across the width of the cutter stand: from `wall` to the far side.
+    /// How far from the chain the places across the width of the cutter stand: from `wall` to the far side of the
+    /// cutter where it goes farthest out.
     fn across_band(&self, wall: f64) -> Vec<f64> {
-        let far = (self.wide.mm * (1.0 - BY_WALL)).max(wall);
+        let off = self.off.near.mm + self.off.more.mm;
+        let far = (off + self.wide.mm * (1.0 - BY_WALL)).max(wall);
         let steps = (1..MOST_ACROSS_BAND).find(|steps| wall + f64::from(*steps) * ACROSS_BAND >= far);
         let steps = steps.unwrap_or(MOST_ACROSS_BAND);
         (0..=steps).map(|k| wall + (far - wall) * f64::from(k) / f64::from(steps)).collect()

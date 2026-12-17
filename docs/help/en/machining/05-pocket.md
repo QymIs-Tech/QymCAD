@@ -30,6 +30,9 @@ margins of the setup later, and the floor stays at its place in the part: the de
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
 half the cutter, the stepover at 0.4 of it.
 
+**Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them. **Conventional** on
+the bar turns the cut round: for a machine with play in its drives.
+
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
 path, lap after lap, to each level.
@@ -58,6 +61,8 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
   setup.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
+- **"The contour is open".** The ends of the line of the sketch do not meet: close it in the sketch, or take
+  **Cut slot**.
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a
   region of a sketch, or press Esc.
 - **"The contours cross each other".** Select them one at a time and make a pocket for each.

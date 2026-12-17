@@ -5,7 +5,7 @@
 use qymcad_math::{Point3, tol};
 
 use crate::cut::fed;
-use crate::piece::{Piece, reversed};
+use crate::piece::{Piece, length_of, reversed};
 use crate::{FeedRef, Motion, Move, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// How the cutter goes down to the level of a pass.
@@ -13,8 +13,8 @@ use crate::{FeedRef, Motion, Move, MoveKind, MoveRefusal, ToolpathWriter};
 pub enum Entry {
     /// Straight down: a cutter that cuts at its point - an engraver, a cone.
     Plunge,
-    /// Down a slope along the closed loop it is about to cut, as many laps as the slope asks: an end mill. A pass along
-    /// an open chain has no lap and is entered straight down.
+    /// Down a slope along the course it is about to cut: round a closed one as many laps as the slope asks, there and
+    /// back along an open one. An end mill.
     Ramp,
 }
 
@@ -42,7 +42,7 @@ pub(crate) struct Descent<'a> {
 /// loop still to be cut level.
 pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal> {
     let Descent { course, above, z } = descent;
-    let lap: f64 = course.iter().map(|piece| piece.length()).sum();
+    let lap = length_of(course);
     if lap <= tol::SAME_POINT.mm {
         return Ok(());
     }

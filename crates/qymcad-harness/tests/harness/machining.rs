@@ -86,6 +86,49 @@ pub(crate) fn cam_operations<T>(driver: &Driver, pick: impl Fn(&qymcad_cam::Oper
     cam_section(driver).operations().filter_map(|entry| pick(&entry.op.kind)).collect()
 }
 
+/// The contours the section holds.
+pub(crate) fn contours(driver: &Driver) -> Vec<qymcad_cam::ContourRecord> {
+    use qymcad_cam::OperationKind::Contour;
+    cam_operations(driver, |kind| if let Contour(one) = kind { Some(one.clone()) } else { None })
+}
+
+/// The pockets the section holds.
+pub(crate) fn pockets(driver: &Driver) -> Vec<qymcad_cam::PocketRecord> {
+    use qymcad_cam::OperationKind::Pocket;
+    cam_operations(driver, |kind| if let Pocket(one) = kind { Some(one.clone()) } else { None })
+}
+
+/// The facings the section holds.
+pub(crate) fn facings(driver: &Driver) -> Vec<qymcad_cam::FaceRecord> {
+    use qymcad_cam::OperationKind::Face;
+    cam_operations(driver, |kind| if let Face(one) = kind { Some(one.clone()) } else { None })
+}
+
+/// The slots the section holds.
+pub(crate) fn slots(driver: &Driver) -> Vec<qymcad_cam::SlotRecord> {
+    use qymcad_cam::OperationKind::Slot;
+    cam_operations(driver, |kind| if let Slot(one) = kind { Some(one.clone()) } else { None })
+}
+
+/// The only one of `found`.
+pub(crate) fn the_one<T: std::fmt::Debug>(mut found: Vec<T>) -> T {
+    assert_eq!(found.len(), 1, "{found:?}");
+    found.remove(0)
+}
+
+/// Enter, and the program at rest.
+pub(crate) fn enter(driver: &mut Driver) {
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The first row named by `row` reopened by a double click.
+pub(crate) fn reopened(driver: &mut Driver, row: qymcad_phrase::Key) {
+    let words = qymcad_harness::plan_row_words(driver, row, 1);
+    driver.double_click_words(&words).expect("the row double-clicked");
+    driver.settle().expect("the program comes to rest");
+}
+
 /// The words `key` says of the one part brought in, named as the CAD names its part.
 pub(crate) fn said_of_the_part(driver: &Driver, key: qymcad_phrase::Key) -> String {
     let code = qymcad_value::Code::new("machining").expect("a code");
@@ -595,10 +638,11 @@ fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
 }
 
 /// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in,
-/// the picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes, the
-/// Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the CAD -
-/// the Machining's picture still the same, and another than the empty CAD's. The sketch the block was made of stands in
-/// the CAD once the block is gone, and on the copy: its tick is taken off first. The copy is drawn once on the whole way.
+/// the picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes,
+/// the Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the
+/// CAD - the Machining's picture still the same, and another than the empty CAD's. The sketch the block was made of
+/// stands in the CAD once the block is gone, and on the copy: its tick is taken off first. The copy is drawn once on
+/// the whole way.
 #[test]
 fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_is_drawn_once() {
     let mut driver = crate::start("machining-picture");

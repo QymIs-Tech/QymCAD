@@ -52,9 +52,8 @@ The way a move goes through space: a straight run or a turn about a centre with 
 
 ## `qymcad_toolpath::cut`
 
-The moves and the checks every strategy lays alike: how far the centre keeps from a
+The moves every strategy lays alike: the way round a loop for a cutter standing on a side of it, a rapid, a fed
 
-- `pub(crate) fn keep_beside(tool: FlatEndMill, stock: Length) -> Result<f64, InputRefusal>` - How far the centre of `tool` keeps from a wall it cuts beside, leaving `stock` on it: its radius and the stock, mm.
 - `pub(crate) enum Way` - Whether the cutter runs a chain along its own way or against it.
 - `pub(crate) enum Stand` - Where the cutter's centre stands relative to the chain it is laid from.
 - `pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way` - THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of its motion, so a cutter left of its chain runs along it.
@@ -62,6 +61,7 @@ The moves and the checks every strategy lays alike: how far the centre keeps fro
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
 - `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut level, the rise to the retract plane over its end.
+- `fn go_down(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
 - `pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal>` - The fed moves of `along`, piece after piece.
 - `pub(crate) fn rapid(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal>` - A rapid of `kind` to `to`.
@@ -227,6 +227,10 @@ What an operation is asked with, each checked once where it is made: the four he
   - `pub fn fits(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER THE STEPOVER FITS `tool`: at most its radius, so the rings it lays leave no ridge between them.
   - `pub fn leaves_no_ridge(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most its diameter, the next row taking up where the one before ended, as a facing lays them.
   - `pub fn length(self) -> Length` - The step.
+- `pub struct FinishStock` - What the passes by the step down leave on the walls for a finishing pass: finite and above zero.
+- `impl FinishStock`
+  - `pub fn new(stock: Length) -> Result<FinishStock, InputRefusal>` - The layer `stock` thick.
+  - `pub fn length(self) -> Length` - How thick it is.
 - `pub struct LeadSize` - The size of a lead: its length if straight, its radius if an arc; longer than [`tol::SAME_POINT`] (an arc of a shorter radius has no centre to turn about) and at most 1000 mm.
 - `impl LeadSize`
   - `pub fn new(size: Length) -> Result<LeadSize, InputRefusal>` - The lead size `size`.
@@ -381,9 +385,13 @@ The pieces a profile pass runs along: the lines and arcs a controller moves by, 
 - `pub(crate) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>>` - The pieces run the other way: their order reversed, each run backwards.
 - `pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>>` - A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one loop every time it is laid.
 - `fn begun_in(pieces: &[Piece], index: usize, halves: Halves) -> Vec<Piece>` - The closed loop of `pieces` begun inside the piece at `index`, where `halves` cut it.
+- `pub(crate) struct Place` - A place of a course of pieces.
 - `pub(crate) struct Nearest` - The place of a loop of pieces nearest a point.
 - `pub(crate) fn nearest(pieces: &[Piece], p: Point2) -> Option<Nearest>` - The place of the loop of `pieces` nearest `p` ([`Curve::nearest`] on every piece), with its piece and its parameter there: a [`qymcad_curve2::Contour`] answers the distance alone, and the loop is begun at the place.
-- `pub(crate) fn begun_at(pieces: &[Piece], at: Nearest) -> Option<Vec<Piece>>` - The closed loop of `pieces` begun at the place `at` of it; `None` never for a line or an arc.
+- `pub(crate) fn begun_at(pieces: &[Piece], at: Place) -> Option<Vec<Piece>>` - The closed loop of `pieces` begun at the place `at` of it; `None` never for a line or an arc.
+- `pub(crate) fn length_of(pieces: &[Piece]) -> f64` - How long the course `pieces` is.
+- `pub(crate) fn place_at(pieces: &[Piece], far: f64) -> Option<Place>` - The place `far` along the course `pieces`, its end for one past it; `None` for no piece.
+- `pub(crate) fn far_along(pieces: &[Piece], at: Place) -> f64` - How far along the course `pieces` its place `at` stands: [`place_at`] the other way.
 
 ## `qymcad_toolpath::pocket`
 
@@ -433,20 +441,35 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
 - `struct Course` - What the cutter runs round one offset loop or along one offset run, in the order it runs.
 - `impl Course`
   - `fn length(&self) -> f64` - How long it is.
+  - `fn is_light(&self, before: &CutBefore) -> bool` - Whether it takes no more than half the cutter `tool` beside the courses `before` it: every place of it as near to one of them as the radius.
+- `struct CutBefore` - The courses cut before a finishing pass, their pieces on a grid: an outline laid in thousands of chords is weighed against those beside each place of the wall, not against every one.
+- `impl CutBefore`
+  - `fn of(courses: &[Course], tool: FlatEndMill) -> CutBefore` - `courses` cut with `tool`.
+  - `fn beside(&self, p: Point2) -> Option<Point2>` - The place of them nearest `p`, no farther from it than the radius of the cutter.
+- `const EVERY_PLACE: CountRange` - How many stretches a piece is weighed in at most; one longer than that is taken for solid.
+- `struct OfChain` - The courses of one chain.
+- `struct Alike` - What every chain of a job is cut with.
 - `struct Passway` - The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
 - `struct Laid` - A course ready to be cut.
 - `struct LeadPieces` - The pieces of the lead in and of the lead out of one course.
 - `impl<T: Copy> ProfileJob<'_, T>`
-  - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom.
+  - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom, then with a finishing pass asked once more at the full depth along its walls.
+  - `fn laid_chains(&self, keep: Keep) -> Result<Vec<OfChain>, ProfileRefusal>` - The courses of every chain: those along its walls, `keep` from them, and those before the finishing pass.
+  - `fn cut_chain(&self, writer: &mut ToolpathWriter, chain: &OfChain, alike: &Alike<'_, T>) -> Result<(), ProfileRefusal>` - The moves of one chain: its rough courses with the tabs where those of the walls stand, then its walls: once at the full depth, going down where the rough courses cleared the way, by the steps where they did not.
+  - `fn begun_beside(course: &Course, beside: &TabsBeside) -> Result<Course, ProfileRefusal>` - The rough course `course` begun off the tabs `beside` it; one that does not close begins where it begins.
+  - `fn tabs_reach(&self) -> f64` - How far from a rough course the middle of a tab of its walls may stand: the finish off a straight wall, farther round a sharp inner corner; the walls of another loop stand at least the cutter farther still.
   - `fn band(&self, keep: Keep) -> Result<Option<Band<'_, T>>, ProfileRefusal>` - The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
   - `fn keep(&self) -> Result<Keep, ProfileRefusal>` - How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain.
+  - `fn roughing(&self, keep: Keep) -> Result<Option<Keep>, ProfileRefusal>` - How far the passes before a finishing pass keep from the chains, against `keep` of the walls themselves; `None` with no such pass.
   - `fn laying(index: usize, sided: &SidedChain<T>) -> Result<Laying<T>, ProfileRefusal>` - The chain turned for its side, and the side the cutter stands on.
   - `fn courses(&self, index: usize, sided: &SidedChain<T>, keep: Keep) -> Result<Vec<Course>, ProfileRefusal>` - The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction asks, a closed one begun at the middle of its longest piece.
   - `fn course(&self, chain: usize, along: &Contour<T>, stand: Stand) -> Option<Course>` - The course of one loop or run `along` of the offset of the chain at `chain`, the cutter standing `stand`.
   - `fn passway(&self, course: &Course, band: Option<&Band<'_, T>>) -> Option<Passway>` - The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or the course has no way at an end.
-  - `fn entry_of(&self, course: &Course) -> Entry` - How the cutter gets down to a level of `course`: a ramp asks a closed one.
-  - `fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal>` - A course with its tabs, where it is closed and tabs are asked: the longest, `longest` long, with every one of them, a shorter one - a hole beside the outline - with as many as it holds.
-  - `fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves of one course, every level.
+  - `fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal>` - A course with its tabs, where tabs are asked: the longest, `longest` long, with every one of them, a shorter one - a hole beside the outline - with as many as it holds.
+  - `fn held_beside<'c>(&self, course: &'c Course, beside: &'c TabsBeside) -> Result<Option<Held<'c>>, ProfileRefusal>` - The course `course` of the passes before a finishing pass with the tabs of the walls beside it; `None` for one too short to hold them.
+  - `fn tab_cut(&self, tabs: Tabs) -> Result<TabCut, ProfileRefusal>` - What `tabs` are left by in this job.
+  - `fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, band: Option<&Band<'_, T>>) -> Result<(), ProfileRefusal>` - The moves of one course, every level of it.
+  - `fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, passway: &Passway) -> Result<(), MoveRefusal>` - The moves of a course entered and left by `passway`.
 - `pub enum ProfileRefusal` - Why a profile was not laid.
 
 ## `qymcad_toolpath::program`
@@ -546,6 +569,7 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 - `impl Said for BlockRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `fn of(key: Key, name: &'static str, length: Length) -> Phrase` - The refusal `key` that names one length, as `name`.
 - `impl Said for InputRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -623,29 +647,38 @@ A cutter swept along a move, read over one point of the plane: the lowest its bo
 The tabs of a contour: places along it the cutter does not go down to the bottom, so the part stays held by the
 
 - `pub struct TabsSpec` - Tabs as asked.
-- `pub struct Tabs` - Tabs left along every closed loop of a contour.
+- `pub struct Tabs` - Tabs left along every course of a contour.
 - `impl Tabs`
   - `pub fn new(spec: TabsSpec) -> Result<Tabs, InputRefusal>` - The tabs of `spec`.
   - `pub(crate) fn top_in(self, heights: Heights) -> Result<f64, InputRefusal>` - How high their tops stand in a cut of `heights`.
   - `fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT ITS TABS, spaced evenly along it, the material each leaves as wide as asked: the cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the cutter runs over a tab longer.
+  - `fn along_beside(self, pieces: &[Piece], beside: &TabsBeside, cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT THE TABS STANDING BESIDE IT ([`TabsBeside`]), each as wide as asked; it begins between two of them ([`begun_off`]).
   - `fn shift_off_corners(self, pieces: &[Piece], spaced: Spaced) -> f64` - How far past the start of a course the first of the tabs `spaced` stands, as a share of the space between two: of [`SHIFTS`] the one that puts the most of them whole on straight pieces, off the corners.
   - `fn fitted(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - As many of these tabs as the course `pieces` holds; `None` where it holds not one.
+- `pub(crate) struct TabsBeside` - The tabs of a wall beside which another course runs: where their middles stand, and how far from the course one may stand to be crossed by it.
+- `impl TabsBeside`
+  - `fn stations(&self, pieces: &[Piece]) -> Vec<f64>` - How far along the course `pieces` each of them stands, in the order run.
+- `pub(crate) fn begun_off(pieces: &[Piece], beside: &TabsBeside) -> Option<Vec<Piece>>` - The closed course `pieces` BEGUN OFF THE TABS beside it: half way from the last of them to the first; as it is with none.
 - `const SHIFTS: [f64; 5]` - The shares of the space between two tabs the first of them is tried at, the best liked first.
 - `const LONGER: u8` - In how many steps a tab bent round a corner is made longer, up to half of the space: each a fortieth of it at most.
 - `struct Spaced` - Tabs along a course of a known length.
 - `struct TabAt` - One of the tabs along a course.
 - `fn half_of(pieces: &[Piece], at: TabAt) -> Option<f64>` - Half of the length the cutter crosses the tab `at` over: the least that leaves its ends as far apart, seen straight, as they stand along a straight course.
-- `fn place_at(pieces: &[Piece], far: f64) -> Option<Point2>` - The place `far` along the course `pieces`.
 - `fn parted_at(pieces: &[Piece], edges: &[f64]) -> Option<Vec<Part>>` - The course `pieces` parted at `edges`, how far along it each tab begins and ends in turn: it begins between two tabs.
 - `enum Lies` - Where a part of a course lies.
 - `struct Part` - A part of a course parted at its tabs.
 - `pub(crate) struct Tabbed` - A course parted at its tabs.
 - `pub(crate) struct Held` - A course with its tabs.
+- `pub(crate) struct CourseBeside` - A course and the tabs of the wall it runs beside.
 - `pub(crate) enum Cut` - What a pass runs.
+- `impl Cut<'_>`
+  - `pub(crate) fn start(self) -> Option<Point2>` - Where it begins.
 - `impl<'a> Held<'a>`
   - `pub(crate) fn free(pieces: &'a [Piece]) -> Held<'a>` - The course `pieces` with no tab along it.
   - `pub(crate) fn whole(tabs: Tabs, pieces: &'a [Piece], cut: TabCut) -> Option<Held<'a>>` - The course `pieces` with every one of `tabs`; `None` where it does not hold them ([`Tabs::along`]).
   - `pub(crate) fn fitted(tabs: Tabs, pieces: &'a [Piece], cut: TabCut) -> Held<'a>` - The course `pieces` with as many of `tabs` as it holds, none along one too short for a single tab.
+  - `pub(crate) fn beside(tabs: Tabs, course: CourseBeside<'a>, cut: TabCut) -> Option<Held<'a>>` - The course `pieces` with the tabs standing beside it ([`Tabs::along_beside`]); `None` where it does not hold them.
+  - `pub(crate) fn places(&self) -> &[Point2]` - Where the middles of its tabs stand.
   - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
 - `pub(crate) struct TabCut` - What tabs are left by.
 - `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: f64) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course at the level `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
@@ -663,6 +696,7 @@ The tools the strategies work with - the flat end mill and the twist drill - and
   - `pub fn flutes(self) -> u32` - How many flutes cut.
   - `pub fn flute_length(self) -> Length` - How long the flutes run up from the tip.
   - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - Whether it cuts `depth` deep.
+  - `pub fn keeps_off(self, stock: Length) -> Result<Length, InputRefusal>` - HOW FAR ITS CENTRE KEEPS FROM A WALL it cuts beside, leaving `stock` on it: its radius and the stock.
 - `pub struct TwistDrillSize` - The sizes a twist drill is made from, as the record of an operation keeps them: checked by [`TwistDrill::new`].
 - `pub struct TwistDrill` - A twist drill: diameter and flute length above zero, a point angle above 0 and under 180 deg.
 - `impl TwistDrill`

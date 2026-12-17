@@ -1,34 +1,17 @@
-//! The moves and the checks every strategy lays alike: how far the centre keeps from a
-//! wall, the way round a loop for a cutter standing on a side of it, a rapid, a fed move along a piece at a level, and
-//! one pass down, along and up. The one job owned here: what the profile and the pocket share, laid one way.
+//! The moves every strategy lays alike: the way round a loop for a cutter standing on a side of it, a rapid, a fed
+//! move along a piece at a level, and one pass down, along and up. The one job owned here: what the profile and the
+//! pocket share, laid one way.
 
-use qymcad_curve2::OffsetSide;
-use qymcad_math::{Length, Point2, Point3, tol};
+use qymcad_curve2::{Closure, OffsetSide};
+use qymcad_math::{Point2, Point3};
 
-use crate::entry::{Descent, Entry, plunge, ramp};
+use crate::entry::{Descent, Entry, plunge, ramp, zigzag};
 use crate::piece::{Piece, turn_of};
 use crate::tabs::{Cut, over_tabs};
 use crate::{
-    ArcTo, Direction, FeedRef, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn,
-    StepDown, ToolpathWriter,
+    ArcTo, Direction, FeedRef, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown,
+    ToolpathWriter,
 };
-
-/// How far the centre of `tool` keeps from a wall it cuts beside, leaving `stock` on it: its radius and the stock, mm.
-///
-/// # Errors
-///
-/// [`InputRefusal::NotFinite`] for a stock not finite; [`InputRefusal::StockPastTool`] for a stock that takes the
-/// centre onto the wall or past it.
-pub(crate) fn keep_beside(tool: FlatEndMill, stock: Length) -> Result<f64, InputRefusal> {
-    if !stock.mm.is_finite() {
-        return Err(InputRefusal::NotFinite);
-    }
-    let keep = tool.radius().mm + stock.mm;
-    if keep <= tol::SAME_POINT.mm {
-        return Err(InputRefusal::StockPastTool { stock, radius: tool.radius() });
-    }
-    Ok(keep)
-}
 
 /// Whether the cutter runs a chain along its own way or against it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +77,9 @@ pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, Inp
 pub(crate) struct Pass<'a> {
     /// Where the cutter goes down.
     pub(crate) down: Point2,
+    /// That place, when it is cut already to the level of the pass, beside the start of the course; `None` where the
+    /// cutter makes its own way down.
+    pub(crate) lane: Option<Point2>,
     /// Where it rises.
     pub(crate) up: Point2,
     /// The pieces that bring it onto the course; none for a ramp.
@@ -104,7 +90,9 @@ pub(crate) struct Pass<'a> {
     pub(crate) lead_out: &'a [Piece],
     /// The layer it cuts.
     pub(crate) layer: Layer,
-    /// How it enters the material: a ramp asks a closed course.
+    /// Whether the course comes back to where it begins.
+    pub(crate) closure: Closure,
+    /// How it enters the material.
     pub(crate) entry: Entry,
     /// The retract plane.
     pub(crate) retract: f64,
@@ -113,32 +101,43 @@ pub(crate) struct Pass<'a> {
 /// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut
 /// level, the rise to the retract plane over its end. Straight down it goes to its level and is led onto the course
 /// there; by a ramp it comes down over the start of the course to the level above, where the pass before cut, and goes
-/// on down along the course, with no lead: beside the course the material stands whole. Over tabs it goes down along
-/// every stretch between two of them by itself.
+/// on down along the course - round it, or there and back along one that does not close - with no lead: beside the
+/// course the material stands whole. Over tabs it goes down along every stretch between two of them by itself. Where
+/// the way beside the course is cut already ([`Pass::lane`]) it goes straight down there and across onto the course.
 pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
-    let Layer { above, z } = pass.layer;
+    let z = pass.layer.z;
     writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
-    match pass.entry {
-        Entry::Plunge => {
-            plunge(writer, Point3::at(pass.down, z))?;
-            run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
-        }
-        Entry::Ramp => {
-            plunge(writer, Point3::at(pass.down, above))?;
-            if let Cut::Free(course) = pass.course {
-                ramp(writer, Descent { course, above, z })?;
-            }
-        }
-    }
+    let stood = go_down(writer, pass)?;
     match pass.course {
         Cut::Free(pieces) => run(writer, Along { kind: MoveKind::Cut, pieces, z })?,
-        Cut::OverTabs(tabbed) => {
-            let stood = if pass.entry == Entry::Ramp { above } else { z };
-            over_tabs(writer, tabbed, pass.layer, stood)?;
-        }
+        Cut::OverTabs(tabbed) => over_tabs(writer, tabbed, pass.layer, stood)?,
     }
     run(writer, Along { kind: MoveKind::LeadOut, pieces: pass.lead_out, z })?;
     writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)
+}
+
+/// The way down of `pass` from over its start onto its course; the level the cutter stands at then.
+fn go_down(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal> {
+    let Layer { above, z } = pass.layer;
+    if let (Some(lane), Some(start)) = (pass.lane, pass.course.start()) {
+        plunge(writer, Point3::at(lane, z))?;
+        let across = Motion::Line { to: Point3::at(start, z), feed: FeedRef::Cut };
+        writer.push(Move::new(MoveKind::LeadIn, across)?)?;
+        return Ok(z);
+    }
+    if pass.entry == Entry::Plunge {
+        plunge(writer, Point3::at(pass.down, z))?;
+        run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
+        return Ok(z);
+    }
+    plunge(writer, Point3::at(pass.down, above))?;
+    let Cut::Free(course) = pass.course else { return Ok(above) };
+    let descent = Descent { course, above, z };
+    match pass.closure {
+        Closure::Closed => ramp(writer, descent)?,
+        Closure::Open => zigzag(writer, descent)?,
+    }
+    Ok(z)
 }
 
 /// Pieces fed level as one kind of move.

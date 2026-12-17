@@ -69,13 +69,44 @@ pub(crate) struct ContourStored {
     direction: Direction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tabs: Option<OpTabs>,
+    #[serde(default = "nothing", skip_serializing_if = "is_nothing")]
+    stock_to_leave: Length,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    finish: Option<Length>,
+    #[serde(default = "nothing", skip_serializing_if = "is_nothing")]
+    overcut: Length,
+}
+
+/// The length a file of before a length was kept means.
+fn nothing() -> Length {
+    Length::mm(0.0)
+}
+
+/// Whether `length` is the one a file does not say.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with the field by reference")]
+fn is_nothing(length: &Length) -> bool {
+    *length == nothing()
 }
 
 impl TryFrom<ContourStored> for ContourRecord {
     type Error = StoredFault;
 
     fn try_from(stored: ContourStored) -> Result<ContourRecord, StoredFault> {
-        let ContourStored { curves, chains, chain, side, heights, step_down, rates, leads, direction, tabs } = stored;
+        let ContourStored {
+            curves,
+            chains,
+            chain,
+            side,
+            heights,
+            step_down,
+            rates,
+            leads,
+            direction,
+            tabs,
+            stock_to_leave,
+            finish,
+            overcut,
+        } = stored;
         let of_chain = |chain: ChainStored| chain.curves(Vec::new());
         let curves = match (curves, chains, chain) {
             (Some(curves), None, None) => curves,
@@ -85,13 +116,37 @@ impl TryFrom<ContourStored> for ContourRecord {
                 return Err(StoredFault::NoChains);
             }
         };
-        Ok(ContourRecord { curves, side, heights, step_down, rates, leads, direction, tabs })
+        Ok(ContourRecord {
+            curves,
+            side,
+            heights,
+            step_down,
+            rates,
+            leads,
+            direction,
+            tabs,
+            stock_to_leave,
+            finish,
+            overcut,
+        })
     }
 }
 
 impl From<ContourRecord> for ContourStored {
     fn from(record: ContourRecord) -> ContourStored {
-        let ContourRecord { curves, side, heights, step_down, rates, leads, direction, tabs } = record;
+        let ContourRecord {
+            curves,
+            side,
+            heights,
+            step_down,
+            rates,
+            leads,
+            direction,
+            tabs,
+            stock_to_leave,
+            finish,
+            overcut,
+        } = record;
         ContourStored {
             curves: Some(curves),
             chains: None,
@@ -103,6 +158,9 @@ impl From<ContourRecord> for ContourStored {
             leads,
             direction,
             tabs,
+            stock_to_leave,
+            finish,
+            overcut,
         }
     }
 }

@@ -58,6 +58,7 @@ mod taken;
 mod tool_parts;
 mod tool_table;
 mod tools;
+mod wall_fields;
 mod window_rows;
 
 use std::sync::Arc;

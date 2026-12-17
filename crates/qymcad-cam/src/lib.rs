@@ -40,6 +40,7 @@ mod rows;
 mod section;
 mod setup;
 mod simulate;
+mod slot;
 mod source;
 mod stored;
 mod tool;
@@ -80,5 +81,6 @@ pub use simulate::{
     CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep, Simulation, StockAt,
     simulate,
 };
+pub use slot::SlotRecord;
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};

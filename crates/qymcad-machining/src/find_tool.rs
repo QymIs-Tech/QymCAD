@@ -142,6 +142,7 @@ impl FindTool {
                 OperationKind::Contour(_)
                 | OperationKind::Pocket(_)
                 | OperationKind::Face(_)
+                | OperationKind::Slot(_)
                 | OperationKind::Engrave(_) => 0,
             };
             derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));

@@ -186,15 +186,22 @@ fn begun_in(pieces: &[Piece], index: usize, halves: Halves) -> Vec<Piece> {
     out
 }
 
-/// The place of a loop of pieces nearest a point.
+/// A place of a course of pieces.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Nearest {
+pub(crate) struct Place {
     /// The place of its piece in the loop.
     index: usize,
     /// The parameter on the piece.
     t: f64,
     /// Where it stands.
     pub(crate) point: Point2,
+}
+
+/// The place of a loop of pieces nearest a point.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Nearest {
+    /// The place.
+    pub(crate) place: Place,
     /// How far from the point asked.
     pub(crate) distance: f64,
 }
@@ -205,12 +212,38 @@ pub(crate) struct Nearest {
 pub(crate) fn nearest(pieces: &[Piece], p: Point2) -> Option<Nearest> {
     let places = pieces.iter().enumerate().map(|(index, piece)| {
         let at = piece.curve().nearest(p);
-        Nearest { index, t: at.t, point: at.point, distance: at.point.distance(p) }
+        Nearest { place: Place { index, t: at.t, point: at.point }, distance: at.point.distance(p) }
     });
     places.min_by(|a, b| a.distance.total_cmp(&b.distance))
 }
 
 /// The closed loop of `pieces` begun at the place `at` of it; `None` never for a line or an arc.
-pub(crate) fn begun_at(pieces: &[Piece], at: Nearest) -> Option<Vec<Piece>> {
+pub(crate) fn begun_at(pieces: &[Piece], at: Place) -> Option<Vec<Piece>> {
     Some(begun_in(pieces, at.index, pieces.get(at.index)?.parted(at.t)?))
+}
+
+/// How long the course `pieces` is.
+pub(crate) fn length_of(pieces: &[Piece]) -> f64 {
+    pieces.iter().map(|piece| piece.length()).sum()
+}
+
+/// The place `far` along the course `pieces`, its end for one past it; `None` for no piece.
+pub(crate) fn place_at(pieces: &[Piece], far: f64) -> Option<Place> {
+    let mut left = far;
+    for (index, piece) in pieces.iter().enumerate() {
+        let long = piece.length();
+        if left <= long {
+            let t = (left / long).clamp(0.0, 1.0);
+            return Some(Place { index, t, point: piece.curve().at(t) });
+        }
+        left -= long;
+    }
+    let index = pieces.len().checked_sub(1)?;
+    Some(Place { index, t: 1.0, point: pieces.last()?.end() })
+}
+
+/// How far along the course `pieces` its place `at` stands: [`place_at`] the other way.
+pub(crate) fn far_along(pieces: &[Piece], at: Place) -> f64 {
+    let on = pieces.get(at.index).map_or(0.0, |piece| piece.length() * at.t);
+    length_of(pieces.get(..at.index).unwrap_or(pieces)) + on
 }

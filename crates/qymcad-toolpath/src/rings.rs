@@ -68,7 +68,7 @@ fn within(pieces: &[Piece], p: Point2, stepover: Length) -> bool {
 fn visited(pieces: Vec<Piece>, cut: &[Visit], stepover: Length) -> Option<Visit> {
     for from in cut.iter().rev().filter_map(Visit::start) {
         if within(&pieces, from, stepover) {
-            let pieces = begun_at(&pieces, nearest(&pieces, from)?)?;
+            let pieces = begun_at(&pieces, nearest(&pieces, from)?.place)?;
             return Some(Visit { pieces, reach: Reach::Across { from } });
         }
     }
@@ -77,6 +77,6 @@ fn visited(pieces: Vec<Piece>, cut: &[Visit], stepover: Length) -> Option<Visit>
     let reach = beside
         .filter(|place| place.distance <= stepover.mm + tol::OFFSET.mm)
         .min_by(|a, b| a.distance.total_cmp(&b.distance))
-        .map_or(Reach::Ramp, |place| Reach::Across { from: place.point });
+        .map_or(Reach::Ramp, |near| Reach::Across { from: near.place.point });
     Some(Visit { pieces, reach })
 }

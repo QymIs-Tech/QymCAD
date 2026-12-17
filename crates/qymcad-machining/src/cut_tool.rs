@@ -1,33 +1,32 @@
-//! The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part - and
-//! "Clear pocket" - the material inside the chain cleared round its islands - and "Face" - the whole top of the stock
-//! taken off down to a face - level by level, down from the top of the
-//! stock of the part's setup. The chain is a flat face of the copy (its outer loop, the islands of a pocket what stands
-//! up inside it) or edges that close into one loop, round the loops of its islands for a pocket. What was selected
-//! before the command is taken at once; with nothing selected the tool waits for a click on a face or an edge of a
-//! copy. The depth stands at an arrow down at the chain, the cutter's diameter, the step down and the stepover of a
-//! pocket in the box beside it, the side of a contour on the bar. The path is drawn before Enter as the path is
-//! computed ([`crate::path_view`]); a path refused is said in words and Enter makes nothing. The one job owned here:
-//! the tool of each sort, its spec and its command; what it makes is a request on the Machining's section, read by
-//! [`crate::cuts`].
+//! The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a closed chain on a copy of a part -
+//! and "Clear pocket" - the material inside the chain cleared round its islands - and "Face" - the whole top of the
+//! stock taken off down to a face - and "Cut slot" - the cutter run along curves that close or not - level by level,
+//! down from the top of the stock of the part's setup. The chain is a flat face of the copy (its outer loop, the
+//! islands of a pocket what stands up inside it) or edges that close into one loop, round the loops of its islands
+//! for a pocket. What was selected before the command is taken at once; with nothing selected the tool waits for a
+//! click on a face or an edge of a copy. The depth stands at an arrow down at the chain, the cutter's diameter, the
+//! step down and the stepover of a pocket in the box beside it, the side of a contour on the bar. The path is drawn
+//! before Enter as the path is computed ([`crate::path_view`]); a path refused is said in words and Enter makes
+//! nothing. The one job owned here: the tool of each sort, its spec and its command; what it makes is a request on
+//! the Machining's section, read by [`crate::cuts`].
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, ContourSide, HeightAt, HeightFrom, OpHeights, OpRates, OperationId, OperationKind,
-    PartEntry,
+    CamOperation, CamRefusal, ContourSide, CurvesTaken, HeightAt, HeightFrom, OpHeights, OpRates, OperationId,
+    OperationKind, PartEntry,
 };
 use qymcad_doc::{Refusal, ValueInput};
-use qymcad_math::{Length, Point3, Unit3, tol};
+use qymcad_math::{Length, Point2, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
-    Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
-    FieldSpec, FieldValue, Flow, Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, HitAnswer, IconId, Lit, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown,
-    SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolRead,
-    ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
+    Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Flow,
+    Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, Lit,
+    Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet,
+    RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs,
+    SwitchKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_toolpath::FaceRows;
 use qymcad_value::Quantity;
@@ -46,8 +45,10 @@ use crate::section::{CamStep, told};
 use crate::tab_fields;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, operation_drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, TickWords, bounded_spec, checked, kept, operation_drafted,
+    section_draft, tick,
 };
+use crate::wall_fields;
 
 /// The code of the tool of a contour and of its command.
 pub(crate) const CONTOUR: &str = "contour";
@@ -68,6 +69,11 @@ pub(crate) const POCKET_HEAD: CommandHead = CommandHead {
     article: "machining/05-pocket",
 };
 
+/// The code of the tool of a slot.
+pub(crate) const SLOT: &str = "slot";
+/// What the tool of a slot is called by: its code, word and icon.
+pub(crate) const SLOT_HEAD: CommandHead =
+    CommandHead { code: SLOT, word: key!("cam-slot"), icon: IconId::MachiningSlot, article: "machining/13-slot" };
 /// The code of the tool of a facing and of its command.
 pub(crate) const FACE: &str = "face";
 /// The head of the command of a facing.
@@ -92,6 +98,7 @@ fn words_of(sort: CutSort) -> CutWords {
         }
         CutSort::Pocket => CutWords { head: POCKET_HEAD, hint: key!("cam-pocket-hint"), ask: key!("cam-pocket-ask") },
         CutSort::Face => CutWords { head: FACE_HEAD, hint: key!("cam-face-hint"), ask: key!("cam-face-ask") },
+        CutSort::Slot => CutWords { head: SLOT_HEAD, hint: key!("cam-slot-hint"), ask: key!("cam-slot-ask") },
     }
 }
 /// The arrow down at the chain that drives the depth.
@@ -200,17 +207,16 @@ impl CutTool {
         {
             let curves = cut.curves;
             let plane = curves.plane.moved(placed);
-            let regions = curves.regions().unwrap_or_default();
-            let middle = regions.first().and_then(|region| region.outer.centroid());
-            let centre = middle.map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
+            let centre = middle_of(curves).map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
             let diameter = op.tool.diameter().mm;
             let depth = refs.depth(asked.bottom.unwrap_or(OpHeights::DEFAULT.bottom)).mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(depth) },
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
+            derived.defaults.extend(wall_fields::offered(self.sort, op.tool.diameter()));
             let share = match self.sort {
-                CutSort::Contour => None,
+                CutSort::Contour | CutSort::Slot => None,
                 CutSort::Pocket => Some(qymcad_cam::PocketRecord::STEPOVER_SHARE),
                 CutSort::Face => Some(qymcad_cam::FaceRecord::STEPOVER_SHARE),
             };
@@ -224,7 +230,7 @@ impl CutTool {
             let bottom = refs.level(cut.heights.bottom);
             if let Some(over) = asked.part_at {
                 let face = HeightAt { from: HeightFrom::Chain, offset: over };
-                let into = refs.level(face) - bottom;
+                let into = refs.level(face) - refs.level(cut.under().bottom);
                 if into > tol::HELD.mm {
                     derived
                         .says
@@ -249,7 +255,7 @@ impl CutTool {
     }
 
     /// The sorts of operation a tool of cutting along a chain makes: one tool each.
-    pub(crate) const SORTS: [CutSort; 3] = [CutSort::Face, CutSort::Contour, CutSort::Pocket];
+    pub(crate) const SORTS: [CutSort; 4] = [CutSort::Face, CutSort::Contour, CutSort::Pocket, CutSort::Slot];
 
     /// The tool of the cuts of `sort` of the workbench `bench`.
     ///
@@ -281,6 +287,7 @@ impl CutTool {
                 fields.push(stepover_field(&keys, &stepover));
                 switches.push(tick(&one_way, &ONE_WAY_WORDS));
             }
+            CutSort::Slot => {}
         }
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, words.head.code)?,
@@ -308,8 +315,9 @@ impl CutTool {
         let mut spec = spec;
         match sort {
             CutSort::Contour => tab_fields::put_on(&mut spec, &chain)?,
-            CutSort::Pocket | CutSort::Face => {}
+            CutSort::Pocket | CutSort::Face | CutSort::Slot => {}
         }
+        wall_fields::put_on(&mut spec, &chain, sort)?;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
@@ -366,6 +374,18 @@ impl CutTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
         operation_drafted(self.drafted_request(state, read), read, &self.section, self.sort.operation())
     }
+}
+
+/// Where the arrow of the depth stands in the plane of `curves`: over the middle of the first region they bound; of
+/// curves that bound none, half way along the first of them.
+fn middle_of(curves: &CurvesTaken) -> Option<Point2> {
+    let bound = curves.regions().ok().and_then(|regions| regions.first()?.outer.centroid());
+    bound.or_else(|| {
+        let first = curves.contours().ok()?.into_iter().next()?;
+        let half = first.edges().get(first.edges().len() / 2)?;
+        let range = half.curve.range();
+        Some(half.curve.at(f64::midpoint(range.from, range.to)))
+    })
 }
 
 /// The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
@@ -427,28 +447,10 @@ fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec {
     field_of(keys, FieldAsk { key: stepover, caption, default: FieldDefault::Derived, anchor: FieldAnchor::InBox })
 }
 
-/// The words of a switch of a cut.
-struct TickWords {
-    word: Key,
-    hint: Key,
-}
-
 /// The switch "Inside" of a contour: off, the cutter outside the chain.
 const INSIDE_WORDS: TickWords = TickWords { word: key!("cam-contour-inside"), hint: key!("cam-contour-inside-hint") };
 /// The switch "One way" of a facing: off, its rows there and back.
 const ONE_WAY_WORDS: TickWords = TickWords { word: key!("cam-face-one-way"), hint: key!("cam-face-one-way-hint") };
-
-/// A switch of a cut on the bar, off until pressed.
-fn tick(key: &SwitchKey, words: &TickWords) -> SwitchSpec {
-    SwitchSpec {
-        key: key.clone(),
-        word: builtin(words.word),
-        default: Lit::Off,
-        shown: Shown::Always,
-        hint: Some(builtin(words.hint)),
-        look: SwitchLook::Tick,
-    }
-}
 
 impl Tool for CutTool {
     fn spec(&self) -> &ToolSpec {
@@ -506,7 +508,6 @@ impl Tool for CutTool {
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         state.slots.insert(self.chain.clone(), SlotFill::of(picks));
-        let kept = |number: f64| FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Reopened);
         let tool = section.tool(op.tool).ok_or_else(|| target.gone())?;
         state.fields.insert(self.diameter.clone(), kept(tool.diameter().mm));
         let rates = match &op.kind {
@@ -533,7 +534,12 @@ impl Tool for CutTool {
                 state.switches.insert(self.one_way.clone(), one_way);
                 record.rates
             }
+            OperationKind::Slot(record) => {
+                state.fields.insert(self.step.clone(), kept(record.step_down.mm));
+                record.rates
+            }
         };
+        let state = wall_fields::reopened(state, &op.kind);
         let mut state = self.bar.reopened(Rates::from(rates).reopened(state), op);
         if let Some(depth) = self.depth_again(op, &state, read)? {
             state.fields.insert(self.depth.clone(), kept(depth.mm));
@@ -581,8 +587,10 @@ impl CutTool {
                 .iter()
                 .map(|spec| {
                     let length = if spec.key == self.stepover { TYPICAL_STEPOVER } else { TYPICAL };
-                    let own =
-                        Rates::from(OpRates::DEFAULT).typical(&spec.key).or_else(|| tab_fields::typical(&spec.key));
+                    let own = Rates::from(OpRates::DEFAULT)
+                        .typical(&spec.key)
+                        .or_else(|| tab_fields::typical(&spec.key))
+                        .or_else(|| wall_fields::typical(&spec.key, self.sort));
                     let typical = own.unwrap_or(length.mm);
                     FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
                 })

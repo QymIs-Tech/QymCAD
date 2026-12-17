@@ -12,7 +12,11 @@ use crate::machining::cam_operations;
 fn tabs(driver: &Driver) -> Option<OpTabs> {
     let contours = cam_operations(driver, |kind| match kind {
         OperationKind::Contour(contour) => Some(contour.tabs),
-        OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
+        OperationKind::Pocket(_)
+        | OperationKind::Face(_)
+        | OperationKind::Slot(_)
+        | OperationKind::Drill(_)
+        | OperationKind::Engrave(_) => None,
     });
     assert_eq!(contours.len(), 1, "one contour stands in the plan");
     contours[0]
