@@ -20,6 +20,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Curve::centres_touching` - the centres of the circles of a radius touching two curves
 - `Curve::offset`, `Contour::offset`, `Contour::offset_joined`, `Offset`, `OffsetSide`, `LineJoints` - the one offset of a curve or a chain; an inward offset past the radius is a refusal
 - `Region::shrunk` - a region with holes shrunk by a distance, as the regions it leaves (its outer loop laid in, its holes grown, joined and taken out, a place they close round kept): the rings a pocket is cleared along
+- `Contour::widened` - a contour as wide as a stroke: everything within half the width of it, as regions, round at the ends of an open one: a slot wider than its cutter
 - `Arc2::from_ends`, `Arc2::share_of`, `EllipseArc2::between_ends`, `EllipseArc2::eccentric_of`, `EllipseArc2::of_conjugate`, `Conjugate`, `Sweep::between`, `Sweep::of_radians` - an arc from its centre and ends, the eccentric angle of a point on an ellipse, the ellipse of two conjugate semi-diameters by its square axes, the sweep between two angles, the share of an arc at the direction of a point
 - `regions_by_depth`, `LoopsRefusal` - the regions loops bound by how deep each stands in the others, whatever their order and way round; loops that cross are a refusal
 - `BSpline::new`, `BSpline::through`, `BSpline::tangents_through`, `BSpline::hermite`, `SplineThrough`, `NodeTangents` - a spline of knots and poles, the spline through nodes as a sketch draws it, and back to nodes

@@ -42,7 +42,7 @@ the drilling (`DrillRecord`) the holes taken off a copy (`HolesTaken`, each `Hol
 diameter, depth and end), the cycle - by the depth of a hole at first, one stroke to three diameters and pecks past
 them (`DrillCycleKind::by_depth`) - the heights, the retract plane over the top of the stock, a hole deeper than the
 flutes of its drill refused, the rates and the return; the engraving (`EngraveRecord`) one taking
-cut along by the centre of the cutter, its runs open or closed; the slot (`SlotRecord`) the same with an end mill, as wide as the cutter, level by level; its values are checked by the makers of `qymcad-toolpath`. An
+cut along by the centre of the cutter, its runs open or closed; the slot (`SlotRecord`) the same with an end mill, as wide as the cutter or cleared wider by the 2D pocket, level by level; its values are checked by the makers of `qymcad-toolpath`. An
 operation is made on the copy its part holds now; one kept from a copy before stays, stale, until it is changed. The
 rows of the plan keep the order the work is done in (`PlanRow`): the operations, and between them manual steps
 (`ManualStep`: a setup and words for the machinist, `StepWords`, one line of at most 200 characters), under one counter

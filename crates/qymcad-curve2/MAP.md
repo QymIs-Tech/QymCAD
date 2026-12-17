@@ -730,6 +730,8 @@ The offset of a region bounded by an outer loop and holes: every loop laid towar
 
 - `impl<T: Copy> Region<T>`
   - `pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its holes, as regions - the outer loop offset inwards and every hole outwards ([`Contour::offset_joined`], convex joints rounded, so the shrunk boundary keeps its distance round a corner), the holes taken out of the outers ([`apply`]), each hole of the answer given to the smallest outer that holds it whole.
+- `impl<T: Copy> Contour<T>`
+  - `pub fn widened(&self, half: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE CONTOUR MADE AS WIDE AS A STROKE: every place within `half` of it, as the regions that covers - round at the ends of an open one and about its corners; a closed one is a band with what stands farther inside left out, and is to run round without crossing itself: one that does has no side that is its outside all the way, and what it covers is not all in the answer.
 - `fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The loops of `contour` offset `by`; none where it collapses.
 - `fn cleared<T: Copy>(sides: Operands<'_, T>) -> Vec<Region<T>>` - What the loops `second` of `sides`, free to overlap each other, leave of its outlines `first`, as regions.
 - `fn shared_area<T: Copy>(sides: Operands<'_, T>) -> f64` - The area the two sides of `sides` both cover.

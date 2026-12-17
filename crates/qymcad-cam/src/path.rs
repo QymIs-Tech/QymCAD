@@ -5,17 +5,17 @@
 //! document keeps.
 
 use qymcad_curve2::arrange::Region;
-use qymcad_curve2::{Contour, Frames, Map2};
+use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
 use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, ProfileJob, ProfileRefusal,
-    RunOut, Side, SidedChain, SpindleTurn, Toolpath,
+    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, PocketRefusal, ProfileJob,
+    ProfileRefusal, RunOut, Side, SidedChain, SpindleTurn, Toolpath,
 };
 
 use crate::curves::{RunsSorted, regions_bound};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
-    ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
+    ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid, SlotRecord,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -134,15 +134,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
         OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts }),
         OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
-        OperationKind::Slot(slot) => {
-            let line = LineCut {
-                curves: &slot.curves,
-                heights: slot.heights.deeper(slot.overcut),
-                values: slot.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
-                entry: slot.entry.entry().map_err(|value| CamRefusal::Value { value })?,
-            };
-            line_path(line, setup, one(slot.curves.part)?)
-        }
+        OperationKind::Slot(slot) => slot_path(SlotInput { slot, tool, setup, part: one(slot.curves.part)? }),
         OperationKind::Engrave(engrave) => {
             // an engraver and a cone cut at their point
             let line = LineCut {
@@ -361,10 +353,64 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         step_down: values.step_down,
         stepover: pocket.stepover(tool).map_err(value)?,
         stock_to_leave: pocket.stock_to_leave,
+        finish: pocket.finishing(tool).map_err(value)?,
         entry: pocket.entry.entry().map_err(value)?,
         corners: pocket.corners,
         feeds: values.feeds,
         direction: pocket.direction,
+        spindle: SpindleTurn::Clockwise,
+    };
+    let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
+    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+}
+
+/// What the path of a slot is computed from: the record, its tool, the setup as it stands, the part its line lies on.
+#[derive(Clone, Copy)]
+struct SlotInput<'a> {
+    /// The record.
+    slot: &'a SlotRecord,
+    /// The tool.
+    tool: &'a CamTool,
+    /// The setup as it stands.
+    setup: SetupLaid,
+    /// The part the line lies on.
+    part: &'a ImportedPart,
+}
+
+/// THE PATH OF A SLOT: the centre of the cutter run along its line ([`line_path`]), or, wider than the cutter, the line
+/// widened on both sides cleared by the 2D pocket, its rings the usual stepover of a pocket apart.
+fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
+    let SlotInput { slot, tool, setup, part } = input;
+    let value = |value| CamRefusal::Value { value };
+    let values = slot.job_values(tool).map_err(value)?;
+    let (heights, entry) = (slot.heights.deeper(slot.overcut), slot.entry.entry().map_err(value)?);
+    let Some(half) = slot.wide(tool).map_err(value)? else {
+        return line_path(LineCut { curves: &slot.curves, heights, values, entry }, setup, part);
+    };
+    let laid = plane_laid(&slot.curves, setup, part)?;
+    let mut regions: Vec<Region<u32>> = Vec::new();
+    for run in runs_laid(&slot.curves, laid)? {
+        let widened = run.widened(half);
+        let widened = widened.map_err(|cause| CamRefusal::Pocket { pocket: PocketRefusal::Offset(cause) })?;
+        // a loop that crosses itself is widened in a part of it alone
+        let covered = |edge: &TaggedEdge<u32>| widened.iter().any(|region| region.contains(edge.curve.at(0.5)));
+        if !run.edges().iter().all(covered) {
+            return Err(CamRefusal::LoopsCross);
+        }
+        regions.extend(widened);
+    }
+    let job = PocketJob {
+        regions: &regions,
+        tool: values.tool,
+        heights: heights_of(heights, laid.refs).map_err(value)?,
+        step_down: values.step_down,
+        stepover: qymcad_toolpath::Stepover::new(PocketRecord::usual_stepover(tool)).map_err(value)?,
+        stock_to_leave: Length::mm(0.0),
+        finish: None,
+        entry,
+        corners: InnerCorners::Rounded,
+        feeds: values.feeds,
+        direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;

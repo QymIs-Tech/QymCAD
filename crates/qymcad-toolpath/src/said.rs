@@ -47,9 +47,7 @@ impl Said for InputRefusal {
             InputRefusal::NoFlutes => Phrase::new(key!("toolpath-no-flutes")),
             InputRefusal::BodyNotPositive { size } => of(key!("toolpath-body-not-positive"), "size", size),
             InputRefusal::ShorterThanFlutes { length, flute_length } => {
-                Phrase::new(key!("toolpath-shorter-than-flutes"))
-                    .with("length", Arg::length(length.mm))
-                    .with("flutes", Arg::length(flute_length.mm))
+                of(key!("toolpath-shorter-than-flutes"), "length", length).with("flutes", Arg::length(flute_length.mm))
             }
             InputRefusal::FluteLengthNotPositive { flute_length } => {
                 of(key!("toolpath-flute-length-not-positive"), "length", flute_length)
@@ -63,40 +61,47 @@ impl Said for InputRefusal {
             }
             InputRefusal::NotEndMill => Phrase::new(key!("toolpath-not-end-mill")),
             InputRefusal::NotTwistDrill => Phrase::new(key!("toolpath-not-twist-drill")),
-            InputRefusal::CornerPastRadius { corner, radius } => Phrase::new(key!("toolpath-corner-past-radius"))
-                .with("corner", Arg::length(corner.mm))
-                .with("radius", Arg::length(radius.mm)),
+            InputRefusal::CornerPastRadius { corner, radius } => {
+                of(key!("toolpath-corner-past-radius"), "corner", corner).with("radius", Arg::length(radius.mm))
+            }
             InputRefusal::IncludedAngleOutOfRange { angle } => {
                 Phrase::new(key!("toolpath-included-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
             }
-            InputRefusal::TipPastDiameter { tip, diameter } => Phrase::new(key!("toolpath-tip-past-diameter"))
-                .with("tip", Arg::length(tip.mm))
-                .with("diameter", Arg::length(diameter.mm)),
+            InputRefusal::TipPastDiameter { tip, diameter } => {
+                of(key!("toolpath-tip-past-diameter"), "tip", tip).with("diameter", Arg::length(diameter.mm))
+            }
             InputRefusal::StepoverNotPositive { stepover } => {
                 of(key!("toolpath-stepover-not-positive"), "stepover", stepover)
             }
-            InputRefusal::StepoverPastRing { stepover, most } => Phrase::new(key!("toolpath-stepover-past-ring"))
-                .with("stepover", Arg::length(stepover.mm))
-                .with("most", Arg::length(most.mm)),
-            InputRefusal::StepoverPastRow { stepover, most } => Phrase::new(key!("toolpath-stepover-past-row"))
-                .with("stepover", Arg::length(stepover.mm))
-                .with("most", Arg::length(most.mm)),
+            InputRefusal::StepoverPastRing { stepover, most } => {
+                of(key!("toolpath-stepover-past-ring"), "stepover", stepover).with("most", Arg::length(most.mm))
+            }
+            InputRefusal::StepoverPastRow { stepover, most } => {
+                of(key!("toolpath-stepover-past-row"), "stepover", stepover).with("most", Arg::length(most.mm))
+            }
             InputRefusal::TabsOfNothing => Phrase::new(key!("toolpath-tabs-of-nothing")),
-            InputRefusal::TabsPastDepth { height, depth } => Phrase::new(key!("toolpath-tabs-past-depth"))
-                .with("height", Arg::length(height.mm))
-                .with("depth", Arg::length(depth.mm)),
-            InputRefusal::DeeperThanFlutes { depth, flute_length } => Phrase::new(key!("toolpath-deeper-than-flutes"))
-                .with("depth", Arg::length(depth.mm))
-                .with("length", Arg::length(flute_length.mm)),
-            InputRefusal::StockPastTool { stock, radius } => Phrase::new(key!("toolpath-stock-past-tool"))
-                .with("stock", Arg::length(stock.mm))
-                .with("radius", Arg::length(radius.mm)),
+            InputRefusal::TabsPastDepth { height, depth } => {
+                of(key!("toolpath-tabs-past-depth"), "height", height).with("depth", Arg::length(depth.mm))
+            }
+            InputRefusal::DeeperThanFlutes { depth, flute_length } => {
+                of(key!("toolpath-deeper-than-flutes"), "depth", depth).with("length", Arg::length(flute_length.mm))
+            }
+            InputRefusal::StockPastTool { stock, radius } => {
+                of(key!("toolpath-stock-past-tool"), "stock", stock).with("radius", Arg::length(radius.mm))
+            }
             InputRefusal::FinishNotPositive { stock } => of(key!("toolpath-finish-not-positive"), "stock", stock),
+            InputRefusal::FinishPastRing { stock, most } => {
+                of(key!("toolpath-finish-past-ring"), "stock", stock).with("most", Arg::length(most.mm))
+            }
+            InputRefusal::SlotNarrowerThanTool { width, diameter } => {
+                of(key!("toolpath-slot-narrower-than-tool"), "width", width).with("diameter", Arg::length(diameter.mm))
+            }
+            InputRefusal::WideSlotNeedsFlat => Phrase::new(key!("toolpath-wide-slot-needs-flat")),
             InputRefusal::OvercutBelowZero { overcut } => of(key!("toolpath-overcut-below-zero"), "overcut", overcut),
             InputRefusal::StepDownNotPositive { step } => of(key!("toolpath-step-down-not-positive"), "step", step),
-            InputRefusal::LeadOutOfRange { size, most } => Phrase::new(key!("toolpath-lead-out-of-range"))
-                .with("size", Arg::length(size.mm))
-                .with("most", Arg::length(most.mm)),
+            InputRefusal::LeadOutOfRange { size, most } => {
+                of(key!("toolpath-lead-out-of-range"), "size", size).with("most", Arg::length(most.mm))
+            }
             InputRefusal::Entry(cause) => cause.phrase(),
             InputRefusal::RunOutOutOfRange { run_out, most } => Phrase::new(key!("toolpath-run-out-out-of-range"))
                 .with("size", Arg::length(run_out.mm))
@@ -113,9 +118,9 @@ impl Said for InputRefusal {
             InputRefusal::BottomNotBelowTop { top, bottom } => Phrase::new(key!("toolpath-bottom-not-below-top"))
                 .with("top", Arg::length(top))
                 .with("bottom", Arg::length(bottom)),
-            InputRefusal::TooManyPasses { depth, step } => Phrase::new(key!("toolpath-too-many-passes"))
-                .with("depth", Arg::length(depth.mm))
-                .with("step", Arg::length(step.mm)),
+            InputRefusal::TooManyPasses { depth, step } => {
+                of(key!("toolpath-too-many-passes"), "depth", depth).with("step", Arg::length(step.mm))
+            }
             InputRefusal::NoHoles => Phrase::new(key!("toolpath-no-holes")),
             InputRefusal::RetractNotAboveBottom { retract, bottom } => {
                 Phrase::new(key!("toolpath-drill-retract-not-above-bottom"))
@@ -158,6 +163,9 @@ impl Said for InputRefusal {
             | InputRefusal::TabsPastDepth { .. }
             | InputRefusal::StockPastTool { .. }
             | InputRefusal::FinishNotPositive { .. }
+            | InputRefusal::FinishPastRing { .. }
+            | InputRefusal::SlotNarrowerThanTool { .. }
+            | InputRefusal::WideSlotNeedsFlat
             | InputRefusal::OvercutBelowZero { .. }
             | InputRefusal::LeadOutOfRange { .. }
             | InputRefusal::RunOutOutOfRange { .. }

@@ -160,11 +160,8 @@ impl Stepover {
     ///
     /// [`InputRefusal::StepoverPastRing`] for a step past that radius.
     pub fn fits(self, tool: EndMill) -> Result<(), InputRefusal> {
-        let most = tool.flat_radius();
-        if self.step.mm > most.mm + tol::SAME_POINT.mm {
-            return Err(InputRefusal::StepoverPastRing { stepover: self.step, most });
-        }
-        Ok(())
+        past_ring(self.step, tool)
+            .map_or(Ok(()), |most| Err(InputRefusal::StepoverPastRing { stepover: self.step, most }))
     }
 
     /// WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most the width of the flat of its tip, the
@@ -188,6 +185,13 @@ impl Stepover {
     }
 }
 
+/// The most two rings cut by `tool` stand apart with no ridge between them, where `apart` is more: the radius of the
+/// flat of its tip.
+fn past_ring(apart: Length, tool: EndMill) -> Option<Length> {
+    let most = tool.flat_radius();
+    (apart.mm > most.mm + tol::SAME_POINT.mm).then_some(most)
+}
+
 /// What the passes by the step down leave on the walls for a finishing pass: finite and above zero. Made only by
 /// [`FinishStock::new`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -203,6 +207,16 @@ impl FinishStock {
     /// [`InputRefusal::FinishNotPositive`] for a thickness not finite or not above zero.
     pub fn new(stock: Length) -> Result<FinishStock, InputRefusal> {
         if positive(stock.mm) { Ok(FinishStock { stock }) } else { Err(InputRefusal::FinishNotPositive { stock }) }
+    }
+
+    /// WHETHER A RING ALONG THE WALLS OF A POCKET THIS FAR FROM THE RINGS BEFORE IT LEAVES NO RIDGE on the floor: at
+    /// most the radius of the flat of the tip of `tool`, as a stepover.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::FinishPastRing`] for a layer past that radius.
+    pub fn fits(self, tool: EndMill) -> Result<(), InputRefusal> {
+        past_ring(self.stock, tool).map_or(Ok(()), |most| Err(InputRefusal::FinishPastRing { stock: self.stock, most }))
     }
 
     /// How thick it is.
@@ -380,6 +394,23 @@ pub enum InputRefusal {
         /// The thickness asked.
         stock: Length,
     },
+    /// What a pocket leaves for its finishing pass is wider than half the flat of the tip: a ridge would be left on the
+    /// floor along the walls.
+    FinishPastRing {
+        /// The thickness asked.
+        stock: Length,
+        /// The most this cutter takes: the radius of its flat.
+        most: Length,
+    },
+    /// A slot asked narrower than its cutter.
+    SlotNarrowerThanTool {
+        /// The width asked.
+        width: Length,
+        /// The diameter of the cutter.
+        diameter: Length,
+    },
+    /// A slot wider than its cutter asked of a ball, which leaves ridges on a floor.
+    WideSlotNeedsFlat,
     /// A cut asked to go less than nothing under its bottom.
     OvercutBelowZero {
         /// How far it is asked to go.

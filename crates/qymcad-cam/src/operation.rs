@@ -287,7 +287,8 @@ impl OperationKind {
             OperationKind::Pocket(pocket) => {
                 let walls = |values: JobValues| values.tool.keeps_off(pocket.stock_to_leave);
                 let refused = pocket.job_values(tool).and_then(walls).err();
-                refused.or_else(|| pocket.stepover(tool).err()).or_else(|| pocket.entry.entry().err())
+                let refused = refused.or_else(|| pocket.stepover(tool).err()).or_else(|| pocket.finishing(tool).err());
+                refused.or_else(|| pocket.entry.entry().err())
             }
             OperationKind::Face(face) => {
                 let refused = face.job_values(tool).err().or_else(|| face.stepover(tool).err());
@@ -295,6 +296,7 @@ impl OperationKind {
             }
             OperationKind::Slot(slot) => {
                 let refused = slot.job_values(tool).and_then(|_| overcut_taken(slot.overcut)).err();
+                let refused = refused.or_else(|| slot.wide(tool).err());
                 refused.or_else(|| slot.entry.entry().err())
             }
             OperationKind::Drill(drill) => drill.values(tool).err(),
@@ -593,6 +595,9 @@ pub struct PocketRecord {
     pub stepover: Length,
     /// The material left on the walls and round the islands.
     pub stock_to_leave: Length,
+    /// How much more than that the rings by the step down leave for a last one at the full depth to take; `None` for
+    /// no such ring.
+    pub finish: Option<Length>,
     /// The feeds and the speed.
     pub rates: OpRates,
     /// Climb or conventional.
@@ -644,6 +649,7 @@ impl PocketRecord {
             step_down: tool.radius(),
             stepover: PocketRecord::usual_stepover(tool),
             stock_to_leave: Length::mm(0.0),
+            finish: None,
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
             windows: WindowsIn::PassedOver,
@@ -661,6 +667,18 @@ impl PocketRecord {
         let stepover = Stepover::new(self.stepover)?;
         stepover.fits(tool.mill()?)?;
         Ok(stepover)
+    }
+
+    /// What the record leaves for its finishing pass as the toolpath takes it, checked against `tool`
+    /// ([`FinishStock::fits`]); `None` for no such pass.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the cutter, of [`FinishStock::new`] or of [`FinishStock::fits`].
+    pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal> {
+        let finish = self.finish.map(FinishStock::new).transpose()?;
+        finish.map_or(Ok(()), |finish| finish.fits(tool.mill()?))?;
+        Ok(finish)
     }
 
     /// The values every cut of the pocket takes with `tool` ([`JobValues`]).

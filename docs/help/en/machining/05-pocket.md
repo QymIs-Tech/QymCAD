@@ -31,7 +31,10 @@ margins of the setup later, and the floor stays at its place in the part: the de
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
 half the cutter, the stepover at 0.4 of the flat of its tip.
 
-**Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them. **Round windows** on
+**Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them.
+**Finishing pass** on the bar: the rings by the step down leave the thickness typed in the box, and one last ring at
+the full depth takes it along the walls and round the islands, so the steps leave no marks. Where the cutter could not
+get in before, it goes down by the steps. **Round windows** on
 the bar takes the cutter round the holes going down from the floor of the pocket, as round islands; off, it passes over
 them. **Conventional** on the bar turns the cut round: for a machine with play in its drives.
 
@@ -61,21 +64,21 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 
 ## When it did not work
 
-- **"The cutter goes ... into the part".** The part stands higher than the bottom under the cutter: the face selected, or
-  the floor of a pocket whose edge is selected. Type the depth the message names. To cut the part out of the stock, take
-  **Cut contour** outside; to make a pocket in the part, select its edges or its floor.
+- **"The cutter goes ... into the part".** The part stands higher than the bottom under the cutter: the face selected,
+  or the floor of a pocket whose edge is selected. Type the depth the message names. To cut the part out of the stock,
+  take **Cut contour** outside; to make a pocket in the part, select its edges or its floor.
 - **"... there is no stock over it to take away".** The top of the part is the top of the stock, so there is nothing to
   clear over it. Select the edges or the floor of a pocket of the part, or give the stock a margin over the top in the
   setup.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then clear the pocket.
-- **"The contour is open".** The ends of the line of the sketch do not meet: close it in the sketch, or take
-  **Cut slot**.
-- **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a
-  region of a sketch, or press Esc.
+- **"The contour is open".** The ends of the line of the sketch do not meet: close it in the sketch, or take **Cut
+  slot**.
+- **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a region
+  of a sketch, or press Esc.
 - **"The contours cross each other".** Select them one at a time and make a pocket for each.
-- **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of
-  what is selected.
+- **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what
+  is selected.
 - **"The curves lie in two sketches".** Make a pocket for each sketch of the part.
 - **"The chains lie at two heights of the setup".** The rims selected stand at different heights: make a pocket for each
   height.
@@ -86,9 +89,9 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
   Select a face parallel to the table.
-- **"A stepover ... leaves ridges between the rings".** Type a stepover of at most what the message names: half
-  the flat of the tip of the cutter.
+- **"A stepover ... leaves ridges between the rings".** Type a stepover of at most what the message names: half the flat
+  of the tip of the cutter.
 - **"The tip of the cutter is rounded: it leaves a foot ...".** The pocket goes through the part with a bull nose. Set
   the **Depth** the message names, or take a cutter with a flat tip.
-- **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth
-  runs past its flutes: type a smaller cutter or a smaller depth. Enter adds nothing while the path is refused.
+- **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth runs
+  past its flutes: type a smaller cutter or a smaller depth. Enter adds nothing while the path is refused.

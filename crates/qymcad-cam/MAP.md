@@ -343,6 +343,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
   - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
+  - `pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for its finishing pass as the toolpath takes it, checked against `tool` ([`FinishStock::fits`]); `None` for no such pass.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
 - `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
 - `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
@@ -381,6 +382,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `fn side_along(side: ContourSide, map: Map2) -> Side` - The side of a run that does not close a contour kept on `side` runs on, the run carried by `map`: the one the sketch shows, so the hands change over where the setup sees the sketch from behind.
 - `pub struct PocketInput` - What the path of a pocket is computed from: the record, the setup it is cut in as measured, the parts its curves lie on.
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level of the first, the regions they bound cleared by the 2D pocket in the order taken, its heights resolved as a contour's are.
+- `struct SlotInput` - What the path of a slot is computed from: the record, its tool, the setup as it stands, the part its line lies on.
+- `fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A SLOT: the centre of the cutter run along its line ([`line_path`]), or, wider than the cutter, the line widened on both sides cleared by the 2D pocket, its rings the usual stepover of a pocket apart.
 - `struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part its face lies on.
 - `fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level of its face in straight rows; its heights resolved as a contour's are.
 - `struct LayAsk` - What a plane of a copy is laid in its setup from.
@@ -695,10 +698,11 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 
 The slot of a setup as the document keeps it: the curves the middle of it runs along, closed or not, its heights and
 
-- `pub struct SlotRecord` - THE SLOT as the document keeps it: as wide as the cutter, its centre run along the curves.
+- `pub struct SlotRecord` - THE SLOT as the document keeps it: as wide as the cutter, its centre run along the curves, or wider, cleared to both sides of them.
 - `impl SlotRecord`
   - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> SlotRecord` - A fresh slot along `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the slot takes with `tool` ([`JobValues`]).
+  - `pub(crate) fn wide(&self, tool: &CamTool) -> Result<Option<Length>, InputRefusal>` - Half the width of the slot where it is cleared wider than the cutter of `tool`; `None` for one its centre is run along once.
 
 ## `qymcad_cam::source`
 

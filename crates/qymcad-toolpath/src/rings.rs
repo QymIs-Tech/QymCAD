@@ -7,6 +7,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_math::{Length, Point2, tol};
 
+use crate::before::CutBefore;
 use crate::piece::{Piece, along_between, begun_at, length_of, nearest};
 
 /// How the cutter gets onto a loop at its level.
@@ -147,11 +148,31 @@ pub(crate) struct Rooms<T: Copy> {
     outermost: Vec<usize>,
 }
 
-/// A room with the places of the rooms of the next ring inside it.
+/// A room with the places of the rooms of the next ring inside it, and how far from its walls theirs stand.
 #[derive(Debug)]
 struct Held<T: Copy> {
     room: Room<T>,
     inside: Vec<usize>,
+    apart: Length,
+}
+
+/// Which walls of the rooms inside no other - the walls of the pocket itself - are cut.
+#[derive(Clone, Copy)]
+pub(crate) enum PocketWalls<'a> {
+    /// Every one.
+    All,
+    /// Those the cutter would meet solid material along at their full depth, after these courses.
+    Solid(&'a CutBefore),
+}
+
+impl PocketWalls<'_> {
+    /// Whether the wall `pieces` is cut.
+    fn cut(self, pieces: &[Piece]) -> bool {
+        match self {
+            PocketWalls::All => true,
+            PocketWalls::Solid(before) => !before.leaves_light(pieces.iter().copied()),
+        }
+    }
 }
 
 impl<T: Copy> Rooms<T> {
@@ -174,8 +195,16 @@ impl<T: Copy> Rooms<T> {
             .any(|region| region.distance_to(centre).is_some_and(|wall| wall >= radius - tol::OFFSET.mm))
     }
 
-    /// The rooms of the next ring in, each put inside the room of the ring before that holds it.
-    pub(crate) fn push_ring(&mut self, ring: Vec<Room<T>>) {
+    /// The walls of the rooms next inside those inside no other.
+    pub(crate) fn next_in(&self) -> Vec<Piece> {
+        let rooms = |places: &[usize]| places.iter().filter_map(|place| self.list.get(*place)).collect::<Vec<_>>();
+        let inside = rooms(&self.outermost).into_iter().flat_map(|held| rooms(&held.inside));
+        inside.flat_map(|held| held.room.loops.iter().flatten().copied()).collect()
+    }
+
+    /// The rooms of the next ring in, their walls `apart` from those of the ring before, each put inside the room of
+    /// it that holds it.
+    pub(crate) fn push_ring(&mut self, ring: Vec<Room<T>>, apart: Length) {
         let before = self.last..self.list.len();
         self.last = self.list.len();
         for room in ring {
@@ -183,20 +212,23 @@ impl<T: Copy> Rooms<T> {
             let start = room.loops.first().and_then(|outline| outline.first()).map(|piece| piece.start());
             let mut round = self.list.get_mut(before.clone()).into_iter().flatten();
             match round.find(|held| start.is_some_and(|start| held.room.region.contains(start))) {
-                Some(held) => held.inside.push(place),
+                Some(held) => {
+                    held.inside.push(place);
+                    held.apart = apart;
+                }
                 None => self.outermost.push(place),
             }
-            self.list.push(Held { room, inside: Vec::new() });
+            self.list.push(Held { room, inside: Vec::new(), apart });
         }
     }
 
-    /// THE LOOPS OF THE ROOMS IN THEIR TURN, the rings `stepover` apart: everything inside a room before the walls of
-    /// the room, one room to its end before the next one beside it, and within a room the loop next to the one just
-    /// cut before the others. `None` never for lines and arcs.
-    pub(crate) fn turns(&self, stepover: Length) -> Option<Vec<Visit>> {
-        let mut order = Order { rooms: self, stepover, visits: Vec::new() };
+    /// THE LOOPS OF THE ROOMS IN THEIR TURN, of the walls of the pocket itself those of `walls`: everything inside a
+    /// room before the walls of the room, one room to its end before the next one beside it, and within a room the
+    /// loop next to the one just cut before the others. `None` never for lines and arcs.
+    pub(crate) fn turns(&self, walls: PocketWalls<'_>) -> Option<Vec<Visit>> {
+        let mut order = Order { rooms: self, apart: Length::mm(0.0), visits: Vec::new() };
         for place in &self.outermost {
-            order.clear(self.list.get(*place)?)?;
+            order.clear(self.list.get(*place)?, walls)?;
         }
         Some(order.visits)
     }
@@ -205,19 +237,21 @@ impl<T: Copy> Rooms<T> {
 /// The order being laid.
 struct Order<'a, T: Copy> {
     rooms: &'a Rooms<T>,
-    stepover: Length,
+    /// How far the walls of the room being cut stand from those of the rooms inside it.
+    apart: Length,
     visits: Vec<Visit>,
 }
 
 impl<T: Copy> Order<'_, T> {
-    /// The loops of `held` after those of every room inside it.
-    fn clear(&mut self, held: &Held<T>) -> Option<()> {
+    /// Those of the loops of `held` that are of `walls`, after those of every room inside it.
+    fn clear(&mut self, held: &Held<T>, walls: PocketWalls<'_>) -> Option<()> {
         for place in &held.inside {
-            self.clear(self.rooms.list.get(*place)?)?;
+            self.clear(self.rooms.list.get(*place)?, PocketWalls::All)?;
         }
+        self.apart = held.apart;
         let inside: Vec<&Room<T>> =
             held.inside.iter().filter_map(|place| self.rooms.list.get(*place)).map(|one| &one.room).collect();
-        let mut loops = held.room.loops.clone();
+        let mut loops: Vec<Vec<Piece>> = held.room.loops.iter().filter(|pieces| walls.cut(pieces)).cloned().collect();
         let own = self.visits.len();
         while !loops.is_empty() {
             let visit = match self.next(&loops, &inside, own) {
@@ -229,9 +263,9 @@ impl<T: Copy> Order<'_, T> {
         Some(())
     }
 
-    /// Whether the loop `pieces` passes within a stepover of `p`, to within what an offset is laid by.
+    /// Whether the loop `pieces` passes as near `p` as the rooms inside stand, to within what an offset is laid by.
     fn beside(&self, pieces: &[Piece], p: Point2) -> bool {
-        nearest(pieces, p).is_some_and(|place| place.distance <= self.stepover.mm + tol::OFFSET.mm)
+        nearest(pieces, p).is_some_and(|place| place.distance <= self.apart.mm + tol::OFFSET.mm)
     }
 
     /// The loop `pieces` where the floor the cutter stands on does not lead to it: from above at a place of the rooms
@@ -245,10 +279,11 @@ impl<T: Copy> Order<'_, T> {
     }
 
     /// WHICH OF `loops` IS CUT NEXT AND THE WAY ONTO IT over the floor of the rooms `inside`, all cut: every place of
-    /// their walls stands exactly a stepover from a wall of the room round them, as both are offsets of the same walls,
-    /// and the way across from there, no longer than the stepover, stays inside that room. From where the cutter
-    /// stands, or from the place it came onto the last loop from; where that room lies beside none of them, by way of
-    /// another, along a loop of this room cut already - those visited from `own` on. `None` where no floor leads on.
+    /// their walls stands exactly as far from a wall of the room round them as the rings are apart, as both are
+    /// offsets of the same walls, and the way across from there, no longer than that, stays inside that room. From
+    /// where the cutter stands, or from the place it came onto the last loop from; where that room lies beside none
+    /// of them, by way of another, along a loop of this room cut already - those visited from `own` on. `None` where
+    /// no floor leads on.
     fn next(&self, loops: &[Vec<Piece>], inside: &[&Room<T>], own: usize) -> Option<Reached> {
         let mut stood = self.stood_in(inside);
         loop {

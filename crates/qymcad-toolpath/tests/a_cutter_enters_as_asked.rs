@@ -214,10 +214,16 @@ proptest! {
     }
 
     #[test]
-    fn a_pocket_is_entered_as_asked(part in part(60.0), entry in entry(), share in 0.3..1.0f64) {
+    fn a_pocket_is_entered_as_asked(
+        part in part(60.0),
+        entry in entry(),
+        share in 0.3..1.0f64,
+        finish in prop::option::of(0.1..1.0f64),
+    ) {
         let region = Region { outer: part.chain(), holes: Vec::new() };
         let stepover = Stepover::new(Length::mm(RADIUS * share)).expect("a stepover");
-        let job = PocketJob { entry, ..kit::pocket(std::slice::from_ref(&region), stepover) };
+        let finish = finish.map(|mm| FinishStock::new(Length::mm(mm)).expect("a finish"));
+        let job = PocketJob { entry, finish, ..kit::pocket(std::slice::from_ref(&region), stepover) };
         let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
         for q in kit::samples(&path, &kit::FED) {
             prop_assert!(region.contains(q.flat()), "out of the pocket at {:?}", q);
@@ -258,11 +264,16 @@ proptest! {
     }
 
     #[test]
-    fn a_relieved_pocket_takes_a_square_part(part in part(40.0), share in 0.3..1.0f64) {
+    fn a_relieved_pocket_takes_a_square_part(
+        part in part(40.0),
+        share in 0.3..1.0f64,
+        finish in prop::option::of(0.1..1.0f64),
+    ) {
         let region = Region { outer: part.chain(), holes: Vec::new() };
         let stepover = Stepover::new(Length::mm(RADIUS * share)).expect("a stepover");
         let plain = kit::pocket(std::slice::from_ref(&region), stepover);
-        let path = PocketJob { corners: InnerCorners::Relieved, ..plain }.toolpath().expect("a pocket");
+        let finish = finish.map(|mm| FinishStock::new(Length::mm(mm)).expect("a finish"));
+        let path = PocketJob { corners: InnerCorners::Relieved, finish, ..plain }.toolpath().expect("a pocket");
         for corner in part.corners() {
             let cuts = kit::samples(&path, &[MoveKind::Cut]).into_iter();
             let found = cuts.map(|q| q.flat().distance(corner)).fold(f64::INFINITY, f64::min);

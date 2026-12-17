@@ -184,6 +184,7 @@ impl KindV4 {
                     step_down,
                     stepover,
                     stock_to_leave,
+                    finish: None,
                     rates,
                     direction,
                     windows: crate::WindowsIn::PassedOver,

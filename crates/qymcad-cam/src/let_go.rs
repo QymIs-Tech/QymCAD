@@ -114,7 +114,8 @@ impl CamSection {
             }
             OperationKind::Slot(slot) => {
                 let runs = self.runs_in(&slot.curves, laid);
-                loops.extend(runs.into_iter().filter(|run| piece_left(run, radius)));
+                let clears = slot.width.map_or(radius, |width| Length::mm(width.mm / 2.0));
+                loops.extend(runs.into_iter().filter(|run| piece_left(run, clears)));
             }
             // a pocket leaves nothing inside its loops, the others cut no loop out
             OperationKind::Contour(_)

@@ -85,7 +85,7 @@ its tip (`swept.rs`); a wall of a contour, a slot or a pocket cut through by a r
 with the overcut or the depth that takes it away (`foot.rs`); the cutter's diameter, the step down and the stepover of
 a pocket and of a facing in the box; "Inside" and "Tabs" on the bar of a contour, the number, the width and the height
 of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing; the stock left on the walls, the finishing
-pass, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds
+pass of a contour and of a pocket, the width of a slot, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds
 the way down, the leads, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
 the place a contour begins at, clicked on its part (`start_pick.rs`). A group of choices kept by a record - the
 coolant, the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as

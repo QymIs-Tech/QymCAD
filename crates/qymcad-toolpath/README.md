@@ -13,7 +13,8 @@ The language of a toolpath and the strategies that write it, before any controll
   level along rings of the region shrunk by the cutter's radius and every stepover (`Region::shrunk`), innermost first,
   entered down a ramp round each innermost ring and passed from ring to ring across the floor it cleared, one part of the
   region to its end before the next, round an island along it; a stepover
-  up to the radius of the flat of the tip clears every place the cutter reaches
+  up to the radius of the flat of the tip clears every place the cutter reaches; with a finishing pass the ring along the
+  walls is run at the last level alone, at the full depth, where the rings before it cleared the way
 - `FaceJob`, `FaceJob::toolpath`, `FaceRows`, `FaceRefusal` - THE facing of a block seen from above, level by level in evenly spaced rows; one row
   along the middle where the block is no wider than the stepover
 - `Tabs::new`, `TabsSpec` - the tabs of a contour: how many, how wide, how high over the bottom of the cut
@@ -44,7 +45,7 @@ The language of a toolpath and the strategies that write it, before any controll
 - `ToolRecord`, `ToolRecord::refused`, `MaterialRecord`, `MaterialRecord::problem`, `MaterialFamily`, `RecordName`, `RecordName::shown`, `MaterialCutting::problem`, `ToolRecord::of`, `ToolRecord::class`, `ChipFlow`, `ToolBody`, `Bought`, `MaterialProblem`, `SpindleIntent::sound` - the cutter and the material as a library and a document keep them, and their check; the name a record of a resource file is shown by
 - `Heights::new`, `HeightsSpec`, `Heights::clearance`, `Heights::retract`, `Heights::top`, `Heights::bottom`, `Heights::depth`, `Heights::levels` - the four heights of an operation and THE division of its depth into passes
 - `WorkOffset::new`, `WorkOffset::FIRST`, `WorkOffset::index`, `WorkOffset::whole` - the offset of the controller (`G54`, ...) that holds the zero of a setup, one value for the setup that keeps it and the post that writes it
-- `StepDown::new`, `StepDown::length`, `FinishStock::new`, `FinishStock::length`, `Stepover::new`, `Stepover::fits`, `Stepover::leaves_no_ridge`, `Stepover::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass, the stepover of a pocket and of a facing
+- `StepDown::new`, `StepDown::length`, `FinishStock::new`, `FinishStock::fits`, `FinishStock::length`, `Stepover::new`, `Stepover::fits`, `Stepover::leaves_no_ridge`, `Stepover::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass, the stepover of a pocket and of a facing
 - `Entry`, `EntrySlope::new`, `EntrySlope::DEFAULT`, `EntrySlope::takes_degrees`, `EntrySlope::angle`, `HelixEntry::new`, `HelixEntry::radius`, `HelixEntry::slope`, `EntryRefusal` - how a cutter goes down to a level, and why a slope or a radius is not taken
 - `InnerCorners` - the inner corners of the walls left round or relieved
 - `RunOut::new`, `RunOut::DEFAULT`, `RunOut::length` - how far a facing runs past the edge of the block

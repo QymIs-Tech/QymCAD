@@ -1,17 +1,19 @@
 //! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles and pairs of rooms joined by a neck, each
 //! with up to two round islands, every corner of the 6 mm cutter short of a ball, every stepover up to the radius of
-//! its flat and both directions: every cut keeps the cutter's radius off the walls and the islands, every cut keeps
-//! its nearest wall on the hand its direction asks, every place the cutter can reach is cut level at the bottom by the
-//! flat of its tip, the cutter goes down into the material by a
-//! ramp of 3 deg and never straight, it rises from the floor only to go down another ramp, and crosses the floor only
-//! where it is cut, no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal of
-//! a pocket is met by its own input and said by its own key.
+//! its flat, both directions, with a finishing pass and without: every cut keeps the cutter's radius off the walls
+//! and the islands, every cut keeps its nearest wall on the hand its direction asks, every place the cutter can reach
+//! is cut level at the bottom by the flat of its tip, the cutter goes down into the material by a ramp of 3 deg and
+//! never straight, it rises from the floor only to go down another ramp, and crosses the floor only where it is cut,
+//! no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal of a pocket is met
+//! by its own input and said by its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_toolpath::{Direction, Entry, EntrySlope, HelixEntry, MoveKind, PocketJob, RunKind, SpindleTurn, Stepover};
+use qymcad_toolpath::{
+    Direction, Entry, EntrySlope, FinishStock, HelixEntry, MoveKind, PocketJob, RunKind, SpindleTurn, Stepover,
+};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
@@ -59,6 +61,8 @@ struct Case {
     islands: Vec<Island>,
     corner: f64,
     share: f64,
+    /// What is left for a finishing pass, as a share of the radius of its flat.
+    finish: Option<f64>,
     direction: Direction,
 }
 
@@ -91,9 +95,10 @@ fn case() -> impl Strategy<Value = Case> {
         prop::collection::vec((0.15..0.85f64, 0.25..0.75f64, 1.0..5.0f64), 0..3),
         prop_oneof![Just(0.0), 0.2..2.0f64],
         0.2..1.0f64,
+        prop_oneof![Just(None), (0.02..1.0f64).prop_map(Some)],
         prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
     )
-        .prop_map(|(x, y, outline, drawn, corner, share, direction)| {
+        .prop_map(|(x, y, outline, drawn, corner, share, finish, direction)| {
             let size = Vec2 { x, y };
             let walls = outline.within(size);
             let mut islands: Vec<Island> = Vec::new();
@@ -106,7 +111,7 @@ fn case() -> impl Strategy<Value = Case> {
                     islands.push(island);
                 }
             }
-            Case { size, outline, islands, corner, share, direction }
+            Case { size, outline, islands, corner, share, finish, direction }
         })
 }
 
@@ -124,17 +129,21 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let flat = tool.flat_radius().mm;
     let stepover = Stepover::new(Length::mm(flat * case.share))
         .map_err(|refused| TestCaseError::fail(format!("a stepover within the flat refused: {refused:?}")))?;
-    let job = PocketJob { tool, direction: case.direction, ..kit::pocket(std::slice::from_ref(&region), stepover) };
+    let finish = case.finish.map(|share| FinishStock::new(Length::mm(flat * share)).expect("a layer above zero"));
+    let plain = kit::pocket(std::slice::from_ref(&region), stepover);
+    let job = PocketJob { tool, finish, direction: case.direction, ..plain };
     let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     prop_assert_eq!(&path, &job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?, "twice");
     let heights = kit::heights();
+    let widest = flat * case.share.max(case.finish.unwrap_or(0.0));
+    let widest = Stepover::new(Length::mm(widest)).expect("a step above zero");
     prop_assert_eq!(
         kit::plunged_into_solid(&path, heights.top(), Length::mm(radius)),
         None,
         "straight down into the material"
     );
     prop_assert_eq!(
-        kit::crossed_the_solid(&path, stepover, Length::mm(radius)),
+        kit::crossed_the_solid(&path, widest, Length::mm(radius)),
         None,
         "a way across the floor goes through the material"
     );
@@ -225,11 +234,11 @@ fn two_rooms_with_islands_and_a_room_of_a_grid_are_cleared_without_rising() {
     let island = |x: f64, y: f64, radius: f64| Island { centre: Point2 { x, y }, radius };
     for share in [0.2, 0.35, 0.5, 0.7, 0.95] {
         for neck in [8.0, 14.0, 22.0] {
-            for shift in [-9.0, -3.0, 0.0, 6.0] {
+            for (shift, finish) in [(-9.0, None), (-3.0, Some(0.1)), (0.0, None), (6.0, Some(0.9))] {
                 let islands = vec![island(16.0, 30.0 + shift, 2.0), island(64.0, 30.0 - shift, 3.0)];
                 let size = Vec2 { x: 80.0, y: 60.0 };
                 let outline = Outline::Rooms { neck };
-                let case = Case { size, outline, islands, corner: 0.0, share, direction: Direction::Climb };
+                let case = Case { size, outline, islands, corner: 0.0, share, finish, direction: Direction::Climb };
                 cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} in {case:?}"));
             }
         }
@@ -238,7 +247,7 @@ fn two_rooms_with_islands_and_a_room_of_a_grid_are_cleared_without_rising() {
     let islands = (0..25).map(|k| island(place(k % 5), place(k / 5), 1.0)).collect();
     let size = Vec2 { x: 60.0, y: 60.0 };
     let direction = Direction::Conventional;
-    let case = Case { size, outline: Outline::Room, islands, corner: 1.0, share: 0.5, direction };
+    let case = Case { size, outline: Outline::Room, islands, corner: 1.0, share: 0.5, finish: Some(0.1), direction };
     cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} with a grid of islands"));
 }
 
@@ -247,6 +256,7 @@ struct Refused {
     what: &'static str,
     stepover: Stepover,
     stock: f64,
+    finish: Option<f64>,
     size: Vec2,
     entry: Entry,
     deep: Depth,
@@ -274,6 +284,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
         what,
         stepover: step(2.0),
         stock,
+        finish: None,
         size: room,
         entry: ramp,
         deep: Depth::Within,
@@ -290,6 +301,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
         },
         Refused { deep: Depth::Past, ..row("deeper than the flutes", 0.0, "toolpath-deeper-than-flutes") },
         Refused { stepover: step(0.01), ..row("too many rings", 0.0, "toolpath-pocket-too-many-rings") },
+        Refused { finish: Some(3.2), ..row("a finish past the flat", 0.0, "toolpath-finish-past-ring") },
         Refused { stepover: step(4.0), ..row("a stepover past the flat", 0.0, "toolpath-stepover-past-ring") },
     ];
     for row in &rows {
@@ -302,6 +314,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
         let job = PocketJob {
             heights,
             stock_to_leave: Length::mm(row.stock),
+            finish: row.finish.map(|layer| FinishStock::new(Length::mm(layer)).expect("a layer above zero")),
             entry: row.entry,
             ..kit::pocket(std::slice::from_ref(&region), row.stepover)
         };
@@ -334,4 +347,66 @@ fn a_pocket_of_several_regions_clears_each_and_crosses_between_them_above_the_st
     }
     let none = job(&[]).expect_err("no region");
     assert_eq!(qymcad_phrase::Said::phrase(&none).key.text(), "toolpath-pocket-no-regions");
+}
+
+/// A FINISHING PASS RUNS THE WALLS ONCE, AT THE FULL DEPTH: over a room with an island, every level before the last
+/// keeps the layer off the walls and the island, and the last runs both at their line, reached over the floor. Where
+/// the layer leaves no room - a neck the cutter just passes - the outline is run at every level, and the island once.
+#[test]
+fn a_finishing_pass_runs_the_walls_once_at_the_full_depth_and_a_tight_outline_at_every_level() {
+    struct Row {
+        outline: Outline,
+        /// How many levels run along the outline, and along the island.
+        round: [usize; 2],
+    }
+    let finish = 0.4;
+    let island = Island { centre: Point2 { x: 14.0, y: 20.0 }, radius: 2.0 };
+    let size = Vec2 { x: 80.0, y: 40.0 };
+    let levels = kit::heights().levels(kit::step_2()).expect("the levels").len();
+    for Row { outline, round } in [
+        Row { outline: Outline::Room, round: [1, 1] },
+        Row { outline: Outline::Rooms { neck: 6.4 }, round: [levels, 1] },
+    ] {
+        let region = Region { outer: outline.within(size), holes: vec![kit::circle(island.centre, island.radius)] };
+        let step = Stepover::new(Length::mm(2.0)).expect("a stepover");
+        let layer = FinishStock::new(Length::mm(finish)).expect("a layer");
+        let job = PocketJob { finish: Some(layer), ..kit::pocket(std::slice::from_ref(&region), step) };
+        let path = job.toolpath().expect("the pocket");
+        assert_eq!(kit::rises_for_nothing(&path), 0, "the cutter rises with the floor open: {outline:?}");
+        let cuts = kit::samples(&path, &[MoveKind::Cut]);
+        let found = [&region.outer, &region.holes[0]].map(|wall| {
+            let along = |p: &&qymcad_math::Point3| {
+                wall.distance_to(p.flat()).is_some_and(|off| off < 3.0 + finish - 2.0 * tol::SAG_MIN.mm)
+            };
+            let mut deep: Vec<f64> = cuts.iter().filter(along).map(|p| p.z).collect();
+            deep.sort_by(f64::total_cmp);
+            deep.dedup_by(|a, b| (*a - *b).abs() < tol::WELD.mm);
+            assert!((deep[0] - kit::heights().bottom()).abs() < tol::WELD.mm, "{outline:?}: not at the bottom");
+            deep.len()
+        });
+        assert_eq!(found, round, "{outline:?}: levels run along the outline and along the island");
+    }
+}
+
+/// A ROUND POCKET LITTLE WIDER THAN ITS CUTTER IS GONE DOWN INTO NO STEEPER WITH A FINISHING PASS THAN WITHOUT,
+/// whatever the pass takes: the ramp never goes round a sliver the pass leaves in the middle.
+#[test]
+fn a_finishing_pass_makes_no_ramp_of_a_small_round_pocket_steeper() {
+    let step = Stepover::new(Length::mm(1.5)).expect("a stepover");
+    for diameter in [6.6, 7.0, 8.0, 10.0, 14.0] {
+        let round = kit::circle(Point2::ORIGIN, diameter / 2.0);
+        let region = Region { outer: round, holes: Vec::new() };
+        let ramp = |finish: Option<f64>| {
+            let finish = finish.map(|mm| FinishStock::new(Length::mm(mm)).expect("a layer"));
+            let job = PocketJob { finish, ..kit::pocket(std::slice::from_ref(&region), step) };
+            let path = job.toolpath().expect("the pocket");
+            assert_eq!(kit::plunged_into_solid(&path, kit::heights().top(), Length::mm(3.0)), None, "{diameter}");
+            kit::steepest_ramp(&path)
+        };
+        let plain = ramp(None).max(kit::GENTLE);
+        for finish in [0.1, 0.25, 0.4, 0.45, 0.49, 0.8, 1.5, 2.9] {
+            let found = ramp(Some(finish));
+            assert!(found <= 1.01 * plain, "{diameter} mm, {finish} left: {found} down a millimetre, {plain} without");
+        }
+    }
 }

@@ -73,14 +73,21 @@ fn the_walls_of_a_pocket_are_kept_as_typed_and_shown_again() {
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::InHand })
         .expect("Clear pocket in hand");
+    driver.press(key!("cam-finishing")).expect("Finishing pass pressed");
     driver.press(key!("cam-conventional")).expect("Conventional pressed");
+    driver.settle().expect("settled");
     type_in(
         &mut driver,
-        &[Typed { field: code!("depth"), text: "4" }, Typed { field: code!("stock-to-leave"), text: "0.3" }],
+        &[
+            Typed { field: code!("depth"), text: "4" },
+            Typed { field: code!("stock-to-leave"), text: "0.3" },
+            Typed { field: code!("finish-stock"), text: "0.4" },
+        ],
     );
     enter(&mut driver);
     let made = the_one(pockets(&driver));
     assert!((made.stock_to_leave.mm - 0.3).abs() < 1e-9, "{made:?}");
+    assert!(made.finish.is_some_and(|finish| (finish.mm - 0.4).abs() < 1e-9), "{:?}", made.finish);
     assert_eq!(made.direction, Direction::Conventional);
     reopened(&mut driver, key!("cam-plan-pocket-row"));
     type_in(&mut driver, &[Typed { field: code!("stepover"), text: "2" }]);

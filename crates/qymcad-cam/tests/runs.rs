@@ -373,8 +373,9 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
             let mut curves = square(draw.chain, part);
             curves.runs.extend(island.runs);
-            let record =
-                PocketRecord { step_down, entry: entry_drawn(draw.step), ..PocketRecord::of(vec![curves], &mill) };
+            let entry = entry_drawn(draw.step);
+            let finish = (draw.step % 2 == 1).then_some(Length::mm(0.2));
+            let record = PocketRecord { step_down, finish, entry, ..PocketRecord::of(vec![curves], &mill) };
             draft(mill, OperationKind::Pocket(record))
         }
         KindDraw::Face => {
@@ -407,7 +408,9 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
         KindDraw::Slot => {
             let overcut = Length::mm(f64::from(draw.step) / 8.0);
             let entry = entry_drawn(draw.step);
-            let record = SlotRecord { step_down, overcut, entry, ..SlotRecord::of(square(draw.chain, part), &mill) };
+            let width = (draw.step % 2 == 1).then_some(Length::mm(8.0));
+            let record = SlotRecord::of(square(draw.chain, part), &mill);
+            let record = SlotRecord { step_down, overcut, width, entry, ..record };
             draft(if unfit { drill } else { mill }, OperationKind::Slot(record))
         }
         KindDraw::Engrave => {

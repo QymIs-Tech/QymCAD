@@ -236,6 +236,7 @@ impl CutTool {
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
             derived.defaults.extend(entry_fields::offered(self.sort, &op.tool));
+            derived.defaults.extend(wall_fields::offered(self.sort, &op.tool));
             let set = |step: Length| FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(step.mm) };
             derived.defaults.extend(self.sort.usual_stepover(&op.tool).map(set));
             // the arrow of the depth over the middle of the chain, down the Z of the setup

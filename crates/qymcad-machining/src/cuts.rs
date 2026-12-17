@@ -241,7 +241,7 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
             let mut record = SlotRecord::of(one()?, tool);
             record.step_down = step_down;
             record.heights.bottom = typed.bottom;
-            OperationKind::Slot(crate::wall_fields::of_slot(request, record)?)
+            OperationKind::Slot(crate::wall_fields::of_slot(request, tool, record)?)
         }
     })
 }

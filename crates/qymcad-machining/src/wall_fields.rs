@@ -1,17 +1,17 @@
 //! How a contour and a pocket take their walls, as their tools show it: the stock left on them and the way the teeth
-//! meet the material; for a pocket whether it goes round the windows in its floor; for a contour the finishing pass and
-//! how far under the bottom it goes too. A slot has no walls of its own: of all these it has
-//! how far under the bottom it goes. The one job owned here: those fields and switches, what a request types in them,
+//! meet the material and the finishing pass; for a pocket whether it goes round the windows in its floor; for a contour
+//! how far under the bottom it goes. A slot has no walls of its own: it has its width and how far under the bottom it
+//! goes. The one job owned here: those fields and switches, what a request types in them,
 //! and an operation reopened put back in them.
 
 use std::ops::RangeInclusive;
 
-use qymcad_cam::{ContourRecord, OperationKind, PocketRecord, SlotRecord, WindowsIn};
-use qymcad_doc::Refusal;
+use qymcad_cam::{CamTool, ContourRecord, OperationKind, PocketRecord, SlotRecord, WindowsIn};
+use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::KitFault;
-use qymcad_tool::{FieldDefault, FieldKey, Lit, SectionRequest, SlotKey, SwitchKey, ToolSpec, ToolState};
+use qymcad_tool::{FieldDefault, FieldKey, FieldSet, Lit, SectionRequest, SlotKey, SwitchKey, ToolSpec, ToolState};
 use qymcad_toolpath::Direction;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
@@ -27,7 +27,7 @@ const CONVENTIONAL_WORDS: TickWords = TickWords { word: key!("cam-conventional")
 const WINDOWS: &str = "round-windows";
 /// Its words.
 const WINDOWS_WORDS: TickWords = TickWords { word: key!("cam-round-windows"), hint: key!("cam-round-windows-hint") };
-/// The switch of the finishing pass of a contour.
+/// The switch of the finishing pass of a contour and of a pocket.
 const FINISHING: &str = "finishing";
 /// Its words.
 const FINISHING_WORDS: TickWords = TickWords { word: key!("cam-finishing"), hint: key!("cam-finishing-hint") };
@@ -38,6 +38,11 @@ const FINISH: &str = "finish-stock";
 /// The field of how far under its bottom a contour or a slot goes.
 const OVERCUT: &str = "overcut";
 
+/// The field of the width of a slot.
+const WIDTH: &str = "slot-width";
+
+/// The widest slot taken, mm: a wider one is a pocket.
+const WIDEST_SLOT: f64 = 1000.0;
 /// The most of a layer left or of an overcut, mm: more is a slip of typing.
 const MOST_LAYER: f64 = 50.0;
 /// What a finishing pass takes until typed: 0.2 mm, as much as clears the marks of the steps of a 6 mm cutter in wood,
@@ -75,22 +80,29 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
         switch: None,
         typical: 0.5,
     };
+    let finish = WallField {
+        code: FINISH,
+        caption: key!("cam-finish-stock"),
+        takes: tol::WELD.mm..=MOST_LAYER,
+        default: FieldDefault::Kept { first: FINISH_OFFERED.mm },
+        switch: Some(FINISHING),
+        typical: FINISH_OFFERED.mm,
+    };
     match sort {
         CutSort::Face => Vec::new(),
-        CutSort::Slot => vec![overcut],
-        CutSort::Pocket => vec![stock],
-        CutSort::Contour => vec![
-            stock,
+        CutSort::Slot => vec![
             WallField {
-                code: FINISH,
-                caption: key!("cam-finish-stock"),
-                takes: tol::WELD.mm..=MOST_LAYER,
-                default: FieldDefault::Kept { first: FINISH_OFFERED.mm },
-                switch: Some(FINISHING),
-                typical: FINISH_OFFERED.mm,
+                code: WIDTH,
+                caption: key!("cam-slot-width"),
+                takes: tol::WELD.mm..=WIDEST_SLOT,
+                default: FieldDefault::Derived,
+                switch: None,
+                typical: 8.0,
             },
             overcut,
         ],
+        CutSort::Pocket => vec![stock, finish],
+        CutSort::Contour => vec![stock, finish, overcut],
     }
 }
 
@@ -107,6 +119,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
         }
         CutSort::Pocket => {
+            spec.switches.push(tick(&SwitchKey::new(FINISHING)?, &FINISHING_WORDS));
             spec.switches.push(tick(&SwitchKey::new(WINDOWS)?, &WINDOWS_WORDS));
             spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
         }
@@ -137,19 +150,27 @@ fn direction_asked(request: &SectionRequest) -> Direction {
     }
 }
 
+/// What `request` asks the passes by the step down to leave for a finishing pass; `None` for no such pass.
+///
+/// # Errors
+///
+/// The value is a formula over names.
+fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal> {
+    match switched(request, FINISHING) {
+        Lit::On => Ok(Some(length_typed(request, FINISH)?.unwrap_or(FINISH_OFFERED))),
+        Lit::Off => Ok(None),
+    }
+}
+
 /// THE WALLS `request` ASKS OF THE CONTOUR `record`, put in it: what is not typed stays as a fresh contour has it.
 ///
 /// # Errors
 ///
 /// A value is a formula over names.
 pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Result<ContourRecord, Refusal> {
-    let finish = match switched(request, FINISHING) {
-        Lit::On => Some(length_typed(request, FINISH)?.unwrap_or(FINISH_OFFERED)),
-        Lit::Off => None,
-    };
     Ok(ContourRecord {
         stock_to_leave: length_typed(request, STOCK)?.unwrap_or(record.stock_to_leave),
-        finish,
+        finish: finish_asked(request)?,
         overcut: length_typed(request, OVERCUT)?.unwrap_or(record.overcut),
         direction: direction_asked(request),
         ..record
@@ -163,41 +184,60 @@ pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Res
 /// A value is a formula over names.
 pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Result<PocketRecord, Refusal> {
     let stock_to_leave = length_typed(request, STOCK)?.unwrap_or(record.stock_to_leave);
+    let finish = finish_asked(request)?;
     let windows = windows_asked(request);
-    Ok(PocketRecord { stock_to_leave, direction: direction_asked(request), windows, ..record })
+    Ok(PocketRecord { stock_to_leave, finish, direction: direction_asked(request), windows, ..record })
 }
 
-/// HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` TO GO, put in it as [`of_contour`] does.
+/// What the fields of the walls of a cut of `sort` hold until typed, for the cutter of `tool`: a slot is as wide as it.
+pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet> {
+    let width = || Some(FieldSet { field: FieldKey::new(WIDTH).ok()?, input: ValueInput::Literal(tool.diameter().mm) });
+    match sort {
+        CutSort::Slot => width().into_iter().collect(),
+        CutSort::Contour | CutSort::Pocket | CutSort::Face => Vec::new(),
+    }
+}
+
+/// HOW WIDE AND HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` CUT WITH `tool` TO GO, put in it as
+/// [`of_contour`] does; as wide as the cutter it keeps no width, so another cutter makes it as wide as that one.
 ///
 /// # Errors
 ///
 /// The value is a formula over names.
-pub(crate) fn of_slot(request: &SectionRequest, record: SlotRecord) -> Result<SlotRecord, Refusal> {
+pub(crate) fn of_slot(request: &SectionRequest, tool: &CamTool, record: SlotRecord) -> Result<SlotRecord, Refusal> {
+    let of_tool = |width: &Length| (width.mm - tool.diameter().mm).abs() <= tol::SAME_POINT.mm;
+    let width = length_typed(request, WIDTH)?.filter(|width| !of_tool(width));
     let overcut = length_typed(request, OVERCUT)?.unwrap_or(record.overcut);
-    Ok(SlotRecord { overcut, ..record })
+    Ok(SlotRecord { overcut, width, ..record })
 }
 
 /// `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its
 /// values; one of no walls is left as it is.
 pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     let mut state = state;
-    let (stock, direction) = match kind {
-        OperationKind::Contour(record) => (record.stock_to_leave, record.direction),
-        OperationKind::Pocket(record) => (record.stock_to_leave, record.direction),
-        OperationKind::Slot(record) => return with_number(state, OVERCUT, record.overcut.mm),
+    let (stock, finish, direction) = match kind {
+        OperationKind::Contour(record) => (record.stock_to_leave, record.finish, record.direction),
+        OperationKind::Pocket(record) => (record.stock_to_leave, record.finish, record.direction),
+        OperationKind::Slot(record) => {
+            state = with_number(state, OVERCUT, record.overcut.mm);
+            return match record.width {
+                Some(width) => with_number(state, WIDTH, width.mm),
+                None => state,
+            };
+        }
         OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => return state,
     };
     state = with_number(state, STOCK, stock.mm);
     state = with_switch(state, CONVENTIONAL, if direction == Direction::Conventional { Lit::On } else { Lit::Off });
+    state = with_switch(state, FINISHING, if finish.is_some() { Lit::On } else { Lit::Off });
+    if let Some(finish) = finish {
+        state = with_number(state, FINISH, finish.mm);
+    }
     if let OperationKind::Pocket(record) = kind {
         state = with_switch(state, WINDOWS, if record.windows == WindowsIn::GoneRound { Lit::On } else { Lit::Off });
     }
     if let OperationKind::Contour(record) = kind {
         state = with_number(state, OVERCUT, record.overcut.mm);
-        state = with_switch(state, FINISHING, if record.finish.is_some() { Lit::On } else { Lit::Off });
-        if let Some(finish) = record.finish {
-            state = with_number(state, FINISH, finish.mm);
-        }
     }
     state
 }
@@ -212,7 +252,7 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
     };
     match kind {
         OperationKind::Contour(record) => of(record.stock_to_leave, record.finish),
-        OperationKind::Pocket(record) => of(record.stock_to_leave, None),
+        OperationKind::Pocket(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
             of(Length::mm(0.0), None)
         }

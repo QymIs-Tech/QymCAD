@@ -1765,11 +1765,13 @@ How a contour and a pocket take their walls, as their tools show it: the stock l
 - `const CONVENTIONAL_WORDS: TickWords` - Its words.
 - `const WINDOWS: &str` - The switch of a pocket that goes round the windows in the face it clears; off, it passes over them.
 - `const WINDOWS_WORDS: TickWords` - Its words.
-- `const FINISHING: &str` - The switch of the finishing pass of a contour.
+- `const FINISHING: &str` - The switch of the finishing pass of a contour and of a pocket.
 - `const FINISHING_WORDS: TickWords` - Its words.
 - `const STOCK: &str` - The field of the stock left on the walls.
 - `const FINISH: &str` - The field of what the finishing pass takes.
 - `const OVERCUT: &str` - The field of how far under its bottom a contour or a slot goes.
+- `const WIDTH: &str` - The field of the width of a slot.
+- `const WIDEST_SLOT: f64` - The widest slot taken, mm: a wider one is a pocket.
 - `const MOST_LAYER: f64` - The most of a layer left or of an overcut, mm: more is a slip of typing.
 - `const FINISH_OFFERED: Length` - What a finishing pass takes until typed: 0.2 mm, as much as clears the marks of the steps of a 6 mm cutter in wood, plastics and aluminium.
 - `struct WallField` - A field of the walls.
@@ -1777,9 +1779,11 @@ How a contour and a pocket take their walls, as their tools show it: the stock l
 - `pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Result<(), KitFault>` - THE SWITCHES AND THE FIELDS OF THE WALLS OF A CUT OF `sort` PUT ON `spec`, the fields shown once something is picked in `curves`.
 - `pub(crate) fn windows_asked(request: &SectionRequest) -> WindowsIn` - What `request` asks a pocket to do with the windows in the face it clears.
 - `fn direction_asked(request: &SectionRequest) -> Direction` - The way `request` asks the teeth to meet the material.
+- `fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal>` - What `request` asks the passes by the step down to leave for a finishing pass; `None` for no such pass.
 - `pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Result<ContourRecord, Refusal>` - THE WALLS `request` ASKS OF THE CONTOUR `record`, put in it: what is not typed stays as a fresh contour has it.
 - `pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Result<PocketRecord, Refusal>` - THE WALLS `request` ASKS OF THE POCKET `record`, put in it as [`of_contour`] does.
-- `pub(crate) fn of_slot(request: &SectionRequest, record: SlotRecord) -> Result<SlotRecord, Refusal>` - HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` TO GO, put in it as [`of_contour`] does.
+- `pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet>` - What the fields of the walls of a cut of `sort` hold until typed, for the cutter of `tool`: a slot is as wide as it.
+- `pub(crate) fn of_slot(request: &SectionRequest, tool: &CamTool, record: SlotRecord) -> Result<SlotRecord, Refusal>` - HOW WIDE AND HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` CUT WITH `tool` TO GO, put in it as [`of_contour`] does; as wide as the cutter it keeps no width, so another cutter makes it as wide as that one.
 - `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its values; one of no walls is left as it is.
 - `pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls` - HOW FAR OFF THE WALLS THE CUTTER OF `kind` GOES, for the warning of a cut into the part: what is left on them keeps it off, and before a finishing pass it goes farther out.
 - `pub(crate) fn typical(key: &FieldKey, sort: CutSort) -> Option<f64>` - What the contract types into the field `key`, if it is one of the walls of a cut of `sort`.

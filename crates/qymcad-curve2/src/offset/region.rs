@@ -1,7 +1,7 @@
 //! The offset of a region bounded by an outer loop and holes: every loop laid toward the inside of the region, the
 //! holes taken out of the outers. The one job owned here: loops told apart as regions with their holes - the answer
 //! of a boolean, and loops given in any order by how deep each stands in the others - and a region shrunk by a
-//! distance, as the regions it leaves: the rings a pocket is cleared along.
+//! distance, as the regions it leaves: the rings a pocket is cleared along; and a contour made as wide as a stroke.
 
 use std::cmp::Reverse;
 
@@ -9,7 +9,7 @@ use qymcad_math::{Length, tol};
 
 use crate::arrange::Region;
 use crate::boolean2::{Op, Operands, apply};
-use crate::{Closure, Contour, Curve, LineJoints, MeetReach, Offset, OffsetRefusal, OffsetSide, Winding};
+use crate::{Closure, Contour, Curve, LineJoints, MeetReach, Offset, OffsetRefusal, OffsetSide, TaggedEdge, Winding};
 
 impl<T: Copy> Region<T> {
     /// THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its
@@ -36,6 +36,39 @@ impl<T: Copy> Region<T> {
             grown.extend(laid(&hole.canonical(Winding::CounterClockwise), by(OffsetSide::Right))?);
         }
         Ok(cleared(Operands { first: &outers, second: &grown }))
+    }
+}
+
+impl<T: Copy> Contour<T> {
+    /// THE CONTOUR MADE AS WIDE AS A STROKE: every place within `half` of it, as the regions that covers - round at
+    /// the ends of an open one and about its corners; a closed one is a band with what stands farther inside left
+    /// out, and is to run round without crossing itself: one that does has no side that is its outside all the way,
+    /// and what it covers is not all in the answer. Every edge of the answer carries the tag of the edge it runs
+    /// beside.
+    ///
+    /// # Errors
+    ///
+    /// [`OffsetRefusal::NotFinite`] for a width below zero or not finite, or a curve not finite.
+    pub fn widened(&self, half: Length) -> Result<Vec<Region<T>>, OffsetRefusal> {
+        if !half.mm.is_finite() || half.mm <= tol::SAME_POINT.mm {
+            return Err(OffsetRefusal::NotFinite);
+        }
+        let by = |side| Offset { distance: half, side };
+        match self.closure() {
+            Closure::Closed => {
+                let round = self.canonical(Winding::CounterClockwise);
+                let outers = laid(&round, by(OffsetSide::Right))?;
+                Ok(cleared(Operands { first: &outers, second: &laid(&round, by(OffsetSide::Left))? }))
+            }
+            // there and back it is a loop with nothing inside, and the side outside it runs along both its sides
+            Closure::Open => {
+                let back =
+                    self.edges().iter().rev().map(|edge| TaggedEdge { curve: edge.curve.reversed(), tag: edge.tag });
+                let there = self.edges().iter().cloned();
+                let Ok(round) = Contour::new(there.chain(back).collect()) else { return Err(OffsetRefusal::NotFinite) };
+                Ok(regions_of(laid(&round, by(OffsetSide::Right))?))
+            }
+        }
     }
 }
 

@@ -15,7 +15,7 @@ use qymcad_cam::{
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{Id, SketchRec};
 use qymcad_math::{Bits128, Length, Point2, Point3, tol};
-use qymcad_toolpath::{Coolant, RunKind};
+use qymcad_toolpath::{Coolant, CutterShape, RoundTipSize, RunKind};
 
 /// Half the diameter of the fresh end mill, mm.
 const RADIUS: f64 = 3.0;
@@ -34,12 +34,17 @@ fn line(held: &SetUp) -> CurvesTaken {
 
 /// The path of `kind` in the setup of `held` cutting from `side`.
 fn path(held: &SetUp, side: SetupSide, kind: &OperationKind) -> PathOf {
+    path_asked(held, side, kind).expect("a path")
+}
+
+/// The path of `kind` as it is computed, or why it is not.
+fn path_asked(held: &SetUp, side: SetupSide, kind: &OperationKind) -> Result<PathOf, CamRefusal> {
     let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
     setup.side = side;
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, kind);
     let tool = CamTool::fresh_end_mill();
-    operation_path(OperationInput { kind, tool: &tool, setup: laid, parts: &parts }).expect("a path")
+    operation_path(OperationInput { kind, tool: &tool, setup: laid, parts: &parts })
 }
 
 /// The heights of a cut `depth` under the line.
@@ -92,6 +97,76 @@ proptest! {
         let lowest = cuts.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
         prop_assert!((lowest + depth).abs() <= tol::WELD.mm, "the bottom at {}", lowest);
     }
+}
+
+/// A SLOT WIDER THAN ITS CUTTER IS CLEARED TO BOTH SIDES OF ITS LINE and round its ends: the cutter reaches half the
+/// width off the line on every side of it and past neither, over every place between; one as wide as the cutter is run
+/// along the line once, and a narrower one is refused.
+#[test]
+fn a_slot_wider_than_its_cutter_is_cleared_to_half_its_width_off_the_line() {
+    let held = set_up(1);
+    let mill = CamTool::fresh_end_mill();
+    let record = SlotRecord { heights: under(2.0), ..SlotRecord::of(line(&held), &mill) };
+    let along = Curve::Line(Segment2 { from: FROM, to: TO });
+    let wide = |width: f64| OperationKind::Slot(SlotRecord { width: Some(Length::mm(width)), ..record.clone() });
+    assert_eq!(
+        path(&held, SetupSide::Top, &wide(6.0)),
+        path(&held, SetupSide::Top, &OperationKind::Slot(record.clone()))
+    );
+    for width in [6.1, 8.0, 11.0, 20.0] {
+        let cuts = places(&path(&held, SetupSide::Top, &wide(width)), RunKind::Cut);
+        let off: Vec<f64> = cuts.iter().map(|p| along.nearest(p.flat()).point.distance(p.flat()) + RADIUS).collect();
+        let most = off.iter().copied().fold(0.0, f64::max);
+        assert!((most - width / 2.0).abs() <= 2.0 * tol::OFFSET.mm, "{width}: the cutter reaches {most} off the line");
+        // every place across the middle of the line is within the cutter at the bottom
+        for k in 0..=20 {
+            let across = (width / 2.0 - 0.01) * (f64::from(k) / 10.0 - 1.0);
+            let p = Point2 { x: f64::midpoint(FROM.x, TO.x), y: FROM.y + across };
+            let near = cuts.iter().zip(cuts.iter().skip(1)).map(|(one, next)| {
+                Curve::Line(Segment2 { from: one.flat(), to: next.flat() }).nearest(p).point.distance(p)
+            });
+            let near = near.fold(f64::INFINITY, f64::min);
+            assert!(near <= RADIUS + tol::SAG_MIN.mm, "{width}: {across} off the line is left uncut, {near} mm away");
+        }
+        for (at, side) in [(FROM, -1.0), (TO, 1.0)] {
+            let end = Point2 { x: at.x + side * (width / 2.0 - RADIUS), ..at };
+            let near = cuts.iter().map(|p| p.flat().distance(end)).fold(f64::INFINITY, f64::min);
+            assert!(near <= 0.5, "{width}: the end of the slot is left uncut {near} mm");
+        }
+    }
+    let narrow =
+        qymcad_toolpath::InputRefusal::SlotNarrowerThanTool { width: Length::mm(5.0), diameter: Length::mm(6.0) };
+    assert_eq!(wide(5.0).values_refused(&mill), Some(narrow));
+    assert!(wide(f64::NAN).values_refused(&mill).is_some());
+    assert_eq!(wide(6.0).values_refused(&mill), None);
+    // a ball runs along the line, and leaves ridges on a floor wider than itself
+    let mut ball = CamTool::fresh_end_mill();
+    let six = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) };
+    ball.record.shape = CutterShape::BallEnd(six);
+    assert_eq!(wide(6.0).values_refused(&ball), None);
+    assert_eq!(wide(9.0).values_refused(&ball), Some(qymcad_toolpath::InputRefusal::WideSlotNeedsFlat));
+}
+
+/// A WIDE SLOT ROUND A LOOP IS A BAND BESIDE IT ON BOTH SIDES, and one round a loop that crosses itself is refused: it
+/// would be cut in a part of it alone.
+#[test]
+fn a_wide_slot_goes_round_a_loop_on_both_sides_and_is_refused_round_a_figure_of_eight() {
+    let held = set_up(1);
+    let of = |run: CurveRun| {
+        let curves = CurvesTaken { runs: vec![run], ..line(&held) };
+        let record = SlotRecord::of(curves, &CamTool::fresh_end_mill());
+        OperationKind::Slot(SlotRecord { heights: under(2.0), width: Some(Length::mm(9.0)), ..record })
+    };
+    let cuts = places(&path(&held, SetupSide::Top, &of(square())), RunKind::Cut);
+    // round a corner inside, the cutter stands 3 mm off it: 2.38 mm in from both sides
+    let out = |p: &Point3| (p.x - MIDDLE.x).abs().max((p.y - MIDDLE.y).abs()) - HALF;
+    assert!(cuts.iter().all(|p| out(p) <= 1.5 + tol::WELD.mm && out(p) >= -2.4), "past the width");
+    assert!(cuts.iter().any(|p| out(p) > 1.4) && cuts.iter().any(|p| out(p) < -1.4), "not on both sides");
+    let corners = square().curves.iter().map(|side| side.at(0.0)).collect::<Vec<_>>();
+    let crossed = [0, 1, 3, 2].map(|k| corners[k]);
+    let side = |k: usize| Curve::Line(Segment2 { from: crossed[k], to: crossed[(k + 1) % 4] });
+    let eight = of(CurveRun { curves: (0..4).map(side).collect() });
+    assert_eq!(path_asked(&held, SetupSide::Top, &eight).err(), Some(CamRefusal::LoopsCross));
 }
 
 /// Half the side of the square drawn in one sketch with the line, about [`MIDDLE`], mm.

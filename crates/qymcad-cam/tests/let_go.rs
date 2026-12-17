@@ -216,6 +216,17 @@ fn a_hole_no_wider_than_two_cuts_is_cut_with_no_piece_left_in_it() {
         let asked = draft(&held, &mill, face);
         assert_eq!(fresh(&held, &asked), left.then_some(id), "{side:?} by {diameter}");
     }
+    // a slot round the loop wide enough to meet itself in the middle of the piece leaves nothing of it
+    for (width, left) in [(None, true), (Some(12.0), true), (Some(21.0), false)] {
+        let mut held = plate();
+        let mill = CamTool::fresh_end_mill();
+        let mut record = SlotRecord { width: width.map(Length::mm), ..SlotRecord::of(chain(held.parts[0], 4), &mill) };
+        record.heights.bottom = over(0.0);
+        let cut = draft(&held, &mill, OperationKind::Slot(record));
+        let id = put(&mut held, &cut);
+        let drilled = every_kind_at(&held, 8.0).remove(0);
+        assert_eq!(fresh(&held, &drilled), left.then_some(id), "a slot {width:?} wide");
+    }
 }
 
 /// THE WHOLE PLAN READ AT ONCE SAYS OF EVERY OPERATION WHAT IT SAYS ASKED ALONE.

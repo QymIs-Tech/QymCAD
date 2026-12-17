@@ -212,6 +212,7 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
         step_down: step_2(),
         stepover,
         stock_to_leave: Length::mm(0.0),
+        finish: None,
         entry: Entry::Ramp(EntrySlope::DEFAULT),
         corners: InnerCorners::Rounded,
         feeds: feeds(),

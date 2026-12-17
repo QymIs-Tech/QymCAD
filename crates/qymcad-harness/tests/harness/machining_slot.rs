@@ -39,17 +39,24 @@ fn a_slot_runs_along_a_line_half_the_cutter_deep_and_keeps_what_was_typed_when_r
     let off = arrow_off(&mut driver, ON_THE_LINE);
     assert!(off < 6.0, "the arrow of the depth stands {off} points off the middle of the line");
     driver.type_field(&FieldKey::of(code!("overcut")), "0.4").expect("the overcut typed");
+    driver.type_field(&FieldKey::of(code!("slot-width")), "9").expect("the width typed");
     enter(&mut driver);
     let made = slots(&driver);
     assert_eq!(made.len(), 1, "one slot is made");
     assert!((made[0].heights.bottom.offset.mm + 3.0).abs() < 1e-9, "not half of 6 mm deep: {:?}", made[0].heights);
     assert!((made[0].overcut.mm - 0.4).abs() < 1e-9, "{:?}", made[0].overcut);
+    assert!(made[0].width.is_some_and(|width| (width.mm - 9.0).abs() < 1e-9), "{:?}", made[0].width);
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "the slot is not one step");
     reopened(&mut driver, key!("cam-plan-slot-row"));
     driver.type_field(&FieldKey::of(code!("step-down")), "1").expect("the step typed");
     enter(&mut driver);
     let changed = slots(&driver);
     assert_eq!(changed, vec![SlotRecord { step_down: Length::mm(1.0), ..made[0].clone() }], "a change loses the rest");
+    // the width of the cutter typed: the slot is of one pass again, as wide as its cutter whichever that is
+    reopened(&mut driver, key!("cam-plan-slot-row"));
+    driver.type_field(&FieldKey::of(code!("slot-width")), "6").expect("the width typed");
+    enter(&mut driver);
+    assert_eq!(slots(&driver)[0].width, None, "a slot as wide as its cutter keeps a width of its own");
     driver.quit();
 }
 

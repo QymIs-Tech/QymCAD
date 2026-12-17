@@ -140,8 +140,9 @@ impl OperationKind {
         }
     }
 
-    /// How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket and
-    /// a facing step over; a drilling goes down whole.
+    /// How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket
+    /// and a facing step over; a drilling goes down whole. A slot wider than the cutter is weighed as one as wide as
+    /// it: its first ring cuts that much.
     fn engagement(&self, cutter: &ToolRecord) -> Engagement {
         let across = cutter.shape.diameter();
         match self {
