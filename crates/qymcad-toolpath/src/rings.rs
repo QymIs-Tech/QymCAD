@@ -12,8 +12,8 @@ use crate::piece::{Piece, along_between, begun_at, length_of, nearest};
 /// How the cutter gets onto a loop at its level.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Reach {
-    /// Down a ramp along the loop itself: nothing beside it is cut yet.
-    Ramp,
+    /// Down into the material: nothing beside the loop is cut yet.
+    Down,
     /// Over the floor cut already by this way, then across onto the loop; an empty one: straight from where the loop
     /// before it ends.
     Floor {
@@ -34,7 +34,7 @@ pub(crate) struct Visit {
     pub(crate) pieces: Vec<Piece>,
     /// The way onto it.
     pub(crate) reach: Reach,
-    /// The place of the floor it is reached from; `None` down a ramp.
+    /// The place of the floor it is reached from; `None` down from above.
     floor: Option<Point2>,
 }
 
@@ -127,6 +127,15 @@ struct Bar<'a> {
     between: Segment2,
 }
 
+/// A circle the centre of the cutter goes round.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Round {
+    /// Its centre.
+    pub(crate) centre: Point2,
+    /// Its radius, mm.
+    pub(crate) radius: f64,
+}
+
 /// The rooms of a pocket from the outermost in, each knowing those inside it.
 #[derive(Debug)]
 pub(crate) struct Rooms<T: Copy> {
@@ -154,6 +163,15 @@ impl<T: Copy> Rooms<T> {
     /// Whether no room is in.
     pub(crate) fn is_empty(&self) -> bool {
         self.list.is_empty()
+    }
+
+    /// Whether a cutter whose centre goes round `circle` stays in the rooms inside no other: cuts into no wall.
+    pub(crate) fn hold(&self, circle: Round) -> bool {
+        let Round { centre, radius } = circle;
+        let rooms = self.outermost.iter().filter_map(|place| self.list.get(*place)).map(|held| &held.room.region);
+        rooms
+            .filter(|region| region.contains(centre))
+            .any(|region| region.distance_to(centre).is_some_and(|wall| wall >= radius - tol::OFFSET.mm))
     }
 
     /// The rooms of the next ring in, each put inside the room of the ring before that holds it.
@@ -222,7 +240,7 @@ impl<T: Copy> Order<'_, T> {
         let mut places = inside.iter().flat_map(|room| &room.loops).flatten().map(|piece| piece.start());
         match places.find(|place| self.beside(&pieces, *place)) {
             Some(from) => begun_beside(&pieces, from, Reach::Above { from }),
-            None => Some(Visit { pieces, reach: Reach::Ramp, floor: None }),
+            None => Some(Visit { pieces, reach: Reach::Down, floor: None }),
         }
     }
 

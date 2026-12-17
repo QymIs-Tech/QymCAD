@@ -13,7 +13,7 @@
 //! the driver's to rule.
 
 mod aim;
-mod doors;
+pub(crate) mod doors;
 mod grab;
 mod keys;
 mod pointer;

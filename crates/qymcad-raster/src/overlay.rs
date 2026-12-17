@@ -555,6 +555,32 @@ pub struct CrossLook {
     pub ring_width: f64,
 }
 
+impl Overlay {
+    /// THE MARK OF A PLACE A CLICK TOOK, `at` in the world: a dot in a ring, each of its own colour, over everything -
+    /// the corner the origin of a sketch is seated at, the place a cut begins at.
+    #[must_use]
+    pub fn snap_mark(at: Point3) -> Vec<Overlay> {
+        let one = |piece, role| Overlay::Glyph {
+            at: Anchor::World { at, shift: ScreenVec::ZERO },
+            glyph: Arc::new(GlyphShape { pieces: vec![piece] }),
+            role,
+        };
+        let ring = GlyphPiece::Ring { centre: ScreenVec::ZERO, radius: SNAP_RING, width: SNAP_RING_WIDTH };
+        vec![
+            one(GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: SNAP_DOT }, OverlayRole::Snap),
+            one(ring, OverlayRole::SnapRing),
+        ]
+    }
+}
+
+/// The radius of the dot of the mark of a place taken, points, and of the ring about it with its stroke: seen at a
+/// glance over a corner of a face, the corner still read through them.
+const SNAP_DOT: f64 = 4.0;
+/// See [`SNAP_DOT`].
+const SNAP_RING: f64 = 6.5;
+/// See [`SNAP_DOT`].
+const SNAP_RING_WIDTH: f64 = 1.5;
+
 impl GlyphShape {
     /// A CROSS WITH A RING ABOUT ITS CROSSING, as `look` sizes it: an arm across and an arm up, both through the
     /// anchor, and the ring about it. What a datum point and the base point of a copy are drawn with.

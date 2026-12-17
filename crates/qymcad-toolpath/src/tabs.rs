@@ -11,7 +11,7 @@ use crate::cut::{Along, Layer, rapid, run};
 use crate::entry::{Descent, plunge, zigzag};
 use crate::input::positive;
 use crate::piece::{Piece, begun_at, far_along, length_of, nearest, place_at};
-use crate::{FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
+use crate::{EntrySlope, FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// Tabs as asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -332,17 +332,26 @@ pub(crate) struct TabCut {
     pub(crate) top: f64,
 }
 
-/// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course at the level `stood`: along every stretch
+/// Where the cutter stands as it comes onto a course, and how steep it goes down from there.
+#[derive(Clone, Copy)]
+pub(crate) struct Stood {
+    /// The level.
+    pub(crate) level: f64,
+    /// The slope.
+    pub(crate) slope: EntrySlope,
+}
+
+/// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch
 /// between two tabs there and back down a slope from the level of the pass before - where the material not cut yet
 /// begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
 pub(crate) fn over_tabs(
     writer: &mut ToolpathWriter,
     tabbed: &Tabbed,
     layer: Layer,
-    stood: f64,
+    stood: Stood,
 ) -> Result<(), MoveRefusal> {
     let Layer { above, z } = layer;
-    let mut stood = stood;
+    let Stood { level: mut stood, slope } = stood;
     for Part { lies, pieces } in &tabbed.parts {
         let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
         match lies {
@@ -358,7 +367,7 @@ pub(crate) fn over_tabs(
                     plunge(writer, Point3::at(start, above))?;
                     stood = above;
                 }
-                zigzag(writer, Descent { course: pieces, above: stood, z })?;
+                zigzag(writer, Descent { course: pieces, above: stood, z, slope })?;
                 run(writer, Along { kind: MoveKind::Cut, pieces, z })?;
                 stood = z;
             }

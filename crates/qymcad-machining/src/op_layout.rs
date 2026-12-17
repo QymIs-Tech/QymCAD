@@ -1,6 +1,6 @@
-//! THE BOX OF AN OPERATION IN SECTIONS: the cutter and its feeds, how deep it goes, its passes. The one job owned here:
-//! the section each field of an operation stands in, for every tool that makes one; a section none of whose fields is
-//! shown is not drawn.
+//! THE BOX OF AN OPERATION IN SECTIONS: the cutter and its feeds, how deep it goes, its passes, the way in and out.
+//! The one job owned here: the section each field of an operation stands in, for every tool that makes one; a section
+//! none of whose rows is shown is not drawn.
 
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::builtin;
@@ -8,7 +8,8 @@ use qymcad_tool::{BoxLayout, BoxRow, BoxSection, FieldAnchor, FieldKey, Opens, T
 
 use crate::cuts::{DEPTH, DIAMETER};
 use crate::drills::DRILL_DIAMETER;
-use crate::op_coolant::coolant_row;
+use crate::entry_fields;
+use crate::op_coolant::COOLANT;
 use crate::op_rates::{FEED, PLUNGE, SPINDLE};
 
 /// A section of the box of an operation.
@@ -20,18 +21,21 @@ enum OpPart {
     Heights,
     /// How the material is taken: the steps down and aside, the pecks and pauses of a drilling.
     Passes,
+    /// How the cutter gets into the material and out of it; folded, as what is offered there suits most cuts.
+    InAndOut,
 }
 
 impl OpPart {
     /// Every section in the order of the box.
-    const ALL: [OpPart; 3] = [OpPart::Tool, OpPart::Heights, OpPart::Passes];
+    const ALL: [OpPart; 4] = [OpPart::Tool, OpPart::Heights, OpPart::Passes, OpPart::InAndOut];
 
-    /// The section the field `key` stands in: what is neither of the cutter nor of the depth says how the material is
-    /// taken.
+    /// The section the field `key` stands in: what is neither of the cutter, nor of the depth, nor of the way in
+    /// and out says how the material is taken.
     fn of(key: &FieldKey) -> OpPart {
         match key.as_str() {
             DIAMETER | DRILL_DIAMETER | FEED | PLUNGE | SPINDLE => OpPart::Tool,
             DEPTH => OpPart::Heights,
+            _ if entry_fields::holds(key) => OpPart::InAndOut,
             _ => OpPart::Passes,
         }
     }
@@ -42,20 +46,36 @@ impl OpPart {
             OpPart::Tool => key!("cam-tool"),
             OpPart::Heights => key!("cam-box-heights"),
             OpPart::Passes => key!("cam-box-passes"),
+            OpPart::InAndOut => key!("cam-box-in-and-out"),
+        }
+    }
+
+    /// Whether it stands open as the box opens.
+    fn opens(self) -> Opens {
+        match self {
+            OpPart::Tool | OpPart::Heights | OpPart::Passes => Opens::Open,
+            OpPart::InAndOut => Opens::Folded,
         }
     }
 }
 
 /// THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order, the
-/// coolant under the speeds of the tool; every section stands open. A field at its arrow (the depth of a contour)
-/// stands there alone and takes no title.
+/// coolant under the speeds of the tool, the choices of the way in and out among its sizes. A field at its arrow (the
+/// depth of a contour) stands there alone and takes no title.
 pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
     let in_box = || spec.fields.iter().filter(|field| field.anchor == FieldAnchor::InBox);
-    let rows = |part| in_box().filter(move |field| OpPart::of(&field.key) == part).map(|field| BoxRow::of(&field.key));
-    let coolant = |part| (part == OpPart::Tool).then(|| coolant_row(spec)).flatten();
+    let fields =
+        |part| in_box().filter(move |field| OpPart::of(&field.key) == part).map(|field| BoxRow::of(&field.key));
+    let rows = |part: OpPart| -> Vec<BoxRow> {
+        match part {
+            OpPart::Tool => fields(part).chain(COOLANT.row(spec)).collect(),
+            OpPart::Heights | OpPart::Passes => fields(part).collect(),
+            OpPart::InAndOut => entry_fields::rows(spec),
+        }
+    };
     let sections = OpPart::ALL
         .into_iter()
-        .map(|part| BoxSection::titled(builtin(part.word()), Opens::Open, rows(part).chain(coolant(part)).collect()))
+        .map(|part| BoxSection::titled(builtin(part.word()), part.opens(), rows(part)))
         .collect();
     spec.layout = BoxLayout { sections, foot: Vec::new() };
 }

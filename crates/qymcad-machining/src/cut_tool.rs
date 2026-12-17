@@ -18,7 +18,7 @@ use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, Point2, Point3, Unit3, tol};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
-use qymcad_raster::OverlayList;
+use qymcad_raster::{Overlay, OverlayList};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
@@ -33,15 +33,17 @@ use qymcad_value::Quantity;
 
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER};
+use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER, into_part_on_ways};
+use crate::entry_fields;
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
-use crate::path_view::path_in_world;
+use crate::path_view::{laid as laid_in_world, path_of};
 use crate::section::{CamStep, told};
+use crate::start_pick;
 use crate::tab_fields;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
@@ -198,6 +200,8 @@ impl CutTool {
         let op = asked.operation();
         let mut derived = self.bar.shown_in(state, &held, KitAt::of_read(read, &self.section, op.setup));
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
+        let from = held.setup(asked.setup).map(|setup| setup.side).unwrap_or_default();
+        let path = path_of(&op, &held);
         let cut = op.kind.cut();
         let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);
         if let Some(laid) = laid
@@ -214,7 +218,7 @@ impl CutTool {
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(depth) },
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
-            derived.defaults.extend(wall_fields::offered(self.sort, op.tool.diameter()));
+            derived.defaults.extend(entry_fields::offered(self.sort, &op.tool));
             let share = match self.sort {
                 CutSort::Contour | CutSort::Slot => None,
                 CutSort::Pocket => Some(qymcad_cam::PocketRecord::STEPOVER_SHARE),
@@ -228,7 +232,9 @@ impl CutTool {
             );
             // the arrow of the depth over the middle of the chain, down the Z of the setup
             let bottom = refs.level(cut.heights.bottom);
-            if let Some(over) = asked.part_at {
+            let on_ways = path.as_ref().ok().and_then(|path| into_part_on_ways(&asked, path, from));
+            let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
+            if let Some(over) = over {
                 let face = HeightAt { from: HeightFrom::Chain, offset: over };
                 let into = refs.level(face) - refs.level(cut.under().bottom);
                 if into > tol::HELD.mm {
@@ -247,9 +253,14 @@ impl CutTool {
         }
         derived.defaults.extend(Rates::from(&op.kind).offered());
         derived.says.extend(asked.rates_said);
-        match path_in_world(&op, &held) {
-            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
+        match path {
+            Ok(path) => {
+                derived.inputs = laid_in_world(&path).into_iter().fold(OverlayList::default(), OverlayList::with);
+            }
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+        if let Some(at) = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &held)) {
+            derived.inputs = Overlay::snap_mark(at).into_iter().fold(derived.inputs, OverlayList::with);
         }
         derived
     }
@@ -314,10 +325,14 @@ impl CutTool {
         };
         let mut spec = spec;
         match sort {
-            CutSort::Contour => tab_fields::put_on(&mut spec, &chain)?,
+            CutSort::Contour => {
+                tab_fields::put_on(&mut spec, &chain)?;
+                start_pick::put_on(&mut spec, &chain)?;
+            }
             CutSort::Pocket | CutSort::Face | CutSort::Slot => {}
         }
         wall_fields::put_on(&mut spec, &chain, sort)?;
+        entry_fields::put_on(&mut spec, &chain, sort)?;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
@@ -355,7 +370,8 @@ impl CutTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = self.bar.asked(state).collect();
+        let choices = self.bar.asked(state).chain(entry_fields::chosen(state)).collect();
+        let also = start_pick::picks(state);
         let switches = self
             .spec
             .switches
@@ -365,7 +381,7 @@ impl CutTool {
         section_draft(
             state,
             read,
-            DraftAsk { spec: &self.spec, bench: &self.bench, slot: &self.chain, ops, choices, switches },
+            DraftAsk { spec: &self.spec, bench: &self.bench, slot: &self.chain, also, ops, choices, switches },
         )
     }
 
@@ -463,7 +479,7 @@ impl Tool for CutTool {
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
-        usual::fill_by_wants(&self.spec, state, pick)
+        start_pick::hit(&self.spec, state, pick).unwrap_or_else(|| usual::fill_by_wants(&self.spec, state, pick))
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -478,7 +494,10 @@ impl Tool for CutTool {
     /// to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain,
     /// its tip at the bottom of the cut. A cut or a path refused is said in words on the plate.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        self.bar.listed(self.preview(state, read), state, read, &self.section)
+        let mut derived = self.bar.listed(self.preview(state, read), state, read, &self.section);
+        derived.words.extend(entry_fields::words(state));
+        derived.words.extend(start_pick::words(&self.spec, state));
+        derived
     }
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
@@ -539,7 +558,9 @@ impl Tool for CutTool {
                 record.rates
             }
         };
-        let state = wall_fields::reopened(state, &op.kind);
+        let state = entry_fields::reopened(wall_fields::reopened(state, &op.kind), &op.kind);
+        let start = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &section));
+        let state = start_pick::reopened(state, start);
         let mut state = self.bar.reopened(Rates::from(rates).reopened(state), op);
         if let Some(depth) = self.depth_again(op, &state, read)? {
             state.fields.insert(self.depth.clone(), kept(depth.mm));
@@ -590,7 +611,8 @@ impl CutTool {
                     let own = Rates::from(OpRates::DEFAULT)
                         .typical(&spec.key)
                         .or_else(|| tab_fields::typical(&spec.key))
-                        .or_else(|| wall_fields::typical(&spec.key, self.sort));
+                        .or_else(|| wall_fields::typical(&spec.key, self.sort))
+                        .or_else(|| entry_fields::typical(&spec.key));
                     let typical = own.unwrap_or(length.mm);
                     FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
                 })
@@ -599,7 +621,7 @@ impl CutTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: self.bar.cases(&made)?,
+            modes: [OpBar::cases(&made)?, entry_fields::cases(self.sort, &made)?].concat(),
             switches: self
                 .spec
                 .switches

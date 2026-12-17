@@ -10,7 +10,7 @@ use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Curve, Segment2, TaggedEdge};
 use qymcad_math::{Length, Point2, Vec2, tol};
-use qymcad_toolpath::{Direction, MoveKind, PocketJob, RunKind, SpindleTurn, Stepover};
+use qymcad_toolpath::{Direction, Entry, EntrySlope, HelixEntry, MoveKind, PocketJob, RunKind, SpindleTurn, Stepover};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
@@ -119,17 +119,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let radius = tool.radius().mm;
     let stepover = Stepover::new(Length::mm(radius * case.share))
         .map_err(|refused| TestCaseError::fail(format!("a stepover within the radius refused: {refused:?}")))?;
-    let job = PocketJob {
-        regions: std::slice::from_ref(&region),
-        tool,
-        heights: kit::heights(),
-        step_down: kit::step_2(),
-        stepover,
-        stock_to_leave: Length::mm(0.0),
-        feeds: kit::feeds(),
-        direction: case.direction,
-        spindle: SpindleTurn::Clockwise,
-    };
+    let job = PocketJob { tool, direction: case.direction, ..kit::pocket(std::slice::from_ref(&region), stepover) };
     let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     prop_assert_eq!(&path, &job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?, "twice");
     let heights = kit::heights();
@@ -252,6 +242,7 @@ struct Refused {
     stepover: Stepover,
     stock: f64,
     size: Vec2,
+    entry: Entry,
     deep: Depth,
     key: &'static str,
 }
@@ -271,11 +262,26 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
     use qymcad_toolpath::{Heights, HeightsSpec};
     let step = |mm: f64| Stepover::new(Length::mm(mm)).expect("a stepover above zero");
     let room = Vec2 { x: 40.0, y: 30.0 };
-    let row = |what, stock, key| Refused { what, stepover: step(2.0), stock, size: room, deep: Depth::Within, key };
+    let ramp = Entry::Ramp(EntrySlope::DEFAULT);
+    let helix = HelixEntry::new(Length::mm(4.0), EntrySlope::DEFAULT).expect("a helix");
+    let row = |what, stock, key| Refused {
+        what,
+        stepover: step(2.0),
+        stock,
+        size: room,
+        entry: ramp,
+        deep: Depth::Within,
+        key,
+    };
     let rows = [
         row("stock past the tool", -3.5, "toolpath-stock-past-tool"),
         row("stock not a number", f64::NAN, "toolpath-not-finite"),
         Refused { size: Vec2 { x: 5.0, y: 5.0 }, ..row("tool too big", 0.0, "toolpath-pocket-tool-too-big") },
+        Refused {
+            size: Vec2 { x: 12.0, y: 40.0 },
+            entry: Entry::Helix(helix),
+            ..row("a helix too wide", 0.0, "toolpath-pocket-helix-too-wide")
+        },
         Refused { deep: Depth::Past, ..row("deeper than the flutes", 0.0, "toolpath-deeper-than-flutes") },
         Refused { stepover: step(0.01), ..row("too many rings", 0.0, "toolpath-pocket-too-many-rings") },
         Refused { stepover: step(4.0), ..row("a stepover past the radius", 0.0, "toolpath-stepover-past-radius") },
@@ -288,15 +294,10 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
                 .expect("heights in order"),
         };
         let job = PocketJob {
-            regions: std::slice::from_ref(&region),
-            tool: kit::mill_6(),
             heights,
-            step_down: kit::step_2(),
-            stepover: row.stepover,
             stock_to_leave: Length::mm(row.stock),
-            feeds: kit::feeds(),
-            direction: Direction::Climb,
-            spindle: SpindleTurn::Clockwise,
+            entry: row.entry,
+            ..kit::pocket(std::slice::from_ref(&region), row.stepover)
         };
         let refusal = job.toolpath().expect_err(row.what);
         assert_eq!(refusal.tone(), Tone::Refusal, "{}: not said as a refusal", row.what);
@@ -315,20 +316,8 @@ fn a_pocket_of_several_regions_clears_each_and_crosses_between_them_above_the_st
     };
     let island = kit::circle(Point2 { x: 65.0, y: 15.0 }, 4.0);
     let regions = [at(0.0, Vec::new()), at(50.0, vec![island])];
-    let job = |regions: &[Region<usize>]| {
-        let job = PocketJob {
-            regions,
-            tool: kit::mill_6(),
-            heights: kit::heights(),
-            step_down: kit::step_2(),
-            stepover: Stepover::new(Length::mm(2.0)).expect("a stepover"),
-            stock_to_leave: Length::mm(0.0),
-            feeds: kit::feeds(),
-            direction: Direction::Climb,
-            spindle: SpindleTurn::Clockwise,
-        };
-        job.toolpath()
-    };
+    let step = Stepover::new(Length::mm(2.0)).expect("a stepover");
+    let job = |regions: &[Region<usize>]| kit::pocket(regions, step).toolpath();
     let both = job(&regions).expect("two regions");
     let alone: Vec<_> = regions.iter().map(|one| job(std::slice::from_ref(one)).expect("one region")).collect();
     let joined: Vec<_> = alone.iter().flat_map(|path| path.moves().iter().copied()).collect();

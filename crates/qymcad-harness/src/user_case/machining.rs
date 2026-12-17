@@ -4,6 +4,7 @@
 //! sketch selected in the CAD and engraved, and the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
+use qymcad_cam::{OpLead, OperationKind};
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Said as _, key};
@@ -46,18 +47,30 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
     activate_the_first_of_two(driver, watch, &side);
-    let faced =
-        cut_the_floor(driver, &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None })
-            .and_then(|()| holds(driver, 3));
+    let faced = cut_the_floor(
+        driver,
+        &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None, choice: None },
+    )
+    .and_then(|()| holds(driver, 3));
     watch.step(driver, "the stock over the housing faced 10 deep, its rows one way", faced);
     let unfaced = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
     watch.step(driver, "the facing undone", unfaced.map(|_| StepKind::Undo));
+    let by_an_arc = ModeIs { group: ModeKey::of(code!("lead-in")), choice: ChoiceKey::of(code!("arc")) };
+    let contour = Cut {
+        command: code!("contour"),
+        switch: Some(key!("cam-contour-inside")),
+        tool: None,
+        choice: Some(by_an_arc),
+    };
     let contoured =
-        cut_the_floor(driver, &Cut { command: code!("contour"), switch: Some(key!("cam-contour-inside")), tool: None })
-            .and_then(|()| holds(driver, 3));
-    watch.step(driver, "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep", contoured);
+        cut_the_floor(driver, &contour).and_then(|()| led_in_by_an_arc(driver)).and_then(|()| holds(driver, 3));
+    watch.step(
+        driver,
+        "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep, led in by an arc",
+        contoured,
+    );
     let contours = first_tool(driver).map(|id| format!("tool-{}", id.raw()));
-    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref() };
+    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref(), choice: None };
     let cleared =
         cut_the_floor(driver, &pocket).and_then(|()| holds(driver, 4)).and_then(|kind| one_tool(driver, kind));
     watch.step(
@@ -164,11 +177,30 @@ fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
 }
 
 /// A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar
-/// by its key where one is named.
+/// by its key where one is named, a choice of its box made where one is named.
 struct Cut<'a> {
     command: qymcad_value::Code,
     switch: Option<qymcad_phrase::Key>,
     tool: Option<&'a str>,
+    choice: Option<ModeIs>,
+}
+
+/// Whether the contour made is led onto its passes by an arc, as chosen in its box.
+fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
+    let by_an_arc = |kind: &OperationKind| match kind {
+        OperationKind::Contour(made) => matches!(made.lead_in, OpLead::Arc { .. }),
+        OperationKind::Pocket(_)
+        | OperationKind::Slot(_)
+        | OperationKind::Face(_)
+        | OperationKind::Drill(_)
+        | OperationKind::Engrave(_) => false,
+    };
+    let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
+    if section.operations().any(|entry| by_an_arc(&entry.op.kind)) {
+        Ok(())
+    } else {
+        Err(DriverError::NoSuchWords { words: driver.say(key!("cam-lead-in")) })
+    }
 }
 
 /// The first tool of the table of the Machining's section.
@@ -245,9 +277,9 @@ fn number_the_tool(driver: &mut Driver) -> Result<StepKind, DriverError> {
 
 /// THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its
 /// floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked,
-/// the command run on it, its switch ticked and its tool chosen where they are named, the depth typed 10 from the top
-/// of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`], Enter; the
-/// view turned home after.
+/// the command run on it, its switch ticked, its tool and its choice taken where they are named, the depth typed 10
+/// from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`],
+/// Enter; the view turned home after.
 fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> {
     driver.looking_from(qymcad_view::StandardView::Top, |driver| {
         let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
@@ -260,6 +292,9 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
             let choice = qymcad_value::Code::new(tool).map_err(|_| DriverError::NotACode { code: "tool" })?;
             let group = ModeKey::of(code!("tool"));
             driver.set_mode(&ModeIs { group, choice: ChoiceKey::of(choice) })?;
+        }
+        if let Some(choice) = &cut.choice {
+            driver.set_mode(choice)?;
         }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
         driver.type_field(&FieldKey::of(code!("feed")), CUT_FEED)?;

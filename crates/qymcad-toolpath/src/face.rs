@@ -2,7 +2,7 @@
 //! cutter coming down and turning round clear of the stock. The one job owned here: the moves of a facing.
 
 use qymcad_curve2::{OffsetSide, Segment2};
-use qymcad_math::{Point2, Point3, Span2, Vec2, tol};
+use qymcad_math::{Length, Point2, Point3, Span2, Vec2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
@@ -13,9 +13,39 @@ use crate::{
     SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
-/// How far past the edge of the stock the side of the cutter stands where it comes down and turns round, mm: clear of
-/// a stock cut a millimetre larger than it is written.
-const CLEAR: f64 = 2.0;
+/// How far past the edge of the stock the side of the cutter stands where it comes down and turns round. Made only by
+/// [`RunOut::new`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunOut {
+    past: Length,
+}
+
+/// The farthest: 1000 mm, the reach of a large router table.
+const MOST_RUN_OUT: Length = Length::mm(1000.0);
+
+impl RunOut {
+    /// 2 mm: clear of a stock cut a millimetre larger than it is written.
+    pub const DEFAULT: RunOut = RunOut { past: Length::mm(2.0) };
+
+    /// `past` the edge; nothing: the side of the cutter comes down along the edge.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::RunOutOutOfRange`] for a length not finite, below zero or past 1000 mm.
+    pub fn new(past: Length) -> Result<RunOut, InputRefusal> {
+        if (0.0..=MOST_RUN_OUT.mm).contains(&past.mm) {
+            Ok(RunOut { past })
+        } else {
+            Err(InputRefusal::RunOutOutOfRange { run_out: past, most: MOST_RUN_OUT })
+        }
+    }
+
+    /// How far.
+    #[must_use]
+    pub fn length(self) -> Length {
+        self.past
+    }
+}
 
 /// How far past the far edge of the stock the last row reaches, mm: a stock cut that much larger keeps no lip there.
 const PAST_EDGE: f64 = 1.0;
@@ -46,6 +76,8 @@ pub struct FaceJob {
     pub step_down: StepDown,
     /// How far each row stands from the one before at most: up to the diameter.
     pub stepover: Stepover,
+    /// How far past the edge the cutter runs at both ends of a row.
+    pub run_out: RunOut,
     /// The feeds the moves name.
     pub feeds: FeedTable,
     /// Which way the rows run.
@@ -92,7 +124,7 @@ impl FaceJob {
             let even = (across + PAST_EDGE) / f64::from(count);
             (1..=count).map(|row| f64::from(row) * even - radius).collect()
         };
-        let off = radius + CLEAR;
+        let off = radius + self.run_out.past.mm;
         let row = |across: f64| {
             let at = |along| min + lie.lay(Sides { along, across });
             Segment2 { from: at(-off), to: at(along + off) }

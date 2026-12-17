@@ -42,6 +42,7 @@ mod profile;
 mod program;
 mod rate;
 mod records;
+mod relief;
 mod rings;
 mod said;
 mod spelt;
@@ -58,8 +59,8 @@ pub use cutting::{
 };
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
-pub use entry::Entry;
-pub use face::{FaceJob, FaceRefusal, FaceRows};
+pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
+pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
 pub use moves::{
@@ -75,6 +76,7 @@ pub use program::{
 };
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
+pub use relief::InnerCorners;
 pub use said::class_word;
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};

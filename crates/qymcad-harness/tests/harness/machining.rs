@@ -720,3 +720,16 @@ pub(crate) fn two_blocks_brought_in(driver: &mut Driver) -> Vec<Aim> {
     qymcad_harness::press_machining(driver).expect("the Machining framing both copies");
     tops
 }
+
+/// THE BLOCK ON ITS SETUP with `command` in hand on its top.
+pub(crate) fn block_in_hand(name: &str, command: qymcad_value::Code) -> Driver {
+    let mut driver = crate::start(name);
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(
+        &mut driver,
+        qymcad_harness::RunOn { aim: &top, command, ends: qymcad_harness::RunEnds::InHand },
+    )
+    .expect("the tool in hand");
+    driver
+}

@@ -33,9 +33,9 @@ mod window;
 
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
-    contour_in_hand, contour_made, controller_edited, cutter_copied, engrave_in_hand, face_in_hand, holes_found,
-    manual_step_in_hand, parts_chosen_to_bring_in, plan_with_its_menu, pocket_in_hand, setup_in_hand, setup_simulated,
-    slot_in_hand,
+    contour_entered, contour_in_hand, contour_made, controller_edited, cutter_copied, engrave_in_hand, face_in_hand,
+    holes_found, manual_step_in_hand, parts_chosen_to_bring_in, plan_with_its_menu, pocket_in_hand, setup_in_hand,
+    setup_simulated, slot_in_hand,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -202,6 +202,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-bring-in", take: Take::Dialog(PARTS_CHOSEN) },
     Shot { picture: "machining-setup", take: Take::Window(setup_in_hand) },
     Shot { picture: "machining-contour", take: Take::Window(contour_in_hand) },
+    Shot { picture: "machining-entry", take: Take::Window(contour_entered) },
     Shot { picture: "machining-plan", take: Take::Window(plan_with_its_menu) },
     Shot { picture: "machining-program", take: Take::Window(contour_made) },
     Shot { picture: "machining-manual-step", take: Take::Window(manual_step_in_hand) },

@@ -1,23 +1,23 @@
 //! How a contour and a pocket take their walls, as their tools show it: the stock left on them and the way the teeth
-//! meet the material; for a pocket whether it goes round the windows in its floor; for a contour the finishing pass,
-//! how far under the bottom it goes and the arc it leaves by too. A slot has no walls of its own: of all these it has
+//! meet the material; for a pocket whether it goes round the windows in its floor; for a contour the finishing pass and
+//! how far under the bottom it goes too. A slot has no walls of its own: of all these it has
 //! how far under the bottom it goes. The one job owned here: those fields and switches, what a request types in them,
 //! and an operation reopened put back in them.
 
 use std::ops::RangeInclusive;
 
-use qymcad_cam::{ContourRecord, OpLeads, OperationKind, PocketRecord, SlotRecord, WindowsIn};
-use qymcad_doc::{Refusal, ValueInput};
+use qymcad_cam::{ContourRecord, OperationKind, PocketRecord, SlotRecord, WindowsIn};
+use qymcad_doc::Refusal;
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::KitFault;
-use qymcad_tool::{FieldDefault, FieldKey, FieldSet, Lit, SectionRequest, SlotKey, SwitchKey, ToolSpec, ToolState};
+use qymcad_tool::{FieldDefault, FieldKey, Lit, SectionRequest, SlotKey, SwitchKey, ToolSpec, ToolState};
 use qymcad_toolpath::Direction;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::cuts::{CutSort, length_typed, switched};
 use crate::swept::OffWalls;
-use crate::tool_parts::{BoxField, TickWords, field_range, put_field, tick, with_number, with_switch};
+use crate::tool_parts::{BoxField, TickWords, field_range, put_field, switch_on, tick, with_number, with_switch};
 
 /// The switch of conventional milling; off, climb.
 const CONVENTIONAL: &str = "conventional";
@@ -37,13 +37,9 @@ const STOCK: &str = "stock-to-leave";
 const FINISH: &str = "finish-stock";
 /// The field of how far under its bottom a contour or a slot goes.
 const OVERCUT: &str = "overcut";
-/// The field of the radius of the arc a contour leaves its walls by.
-const LEAD: &str = "lead-radius";
 
 /// The most of a layer left or of an overcut, mm: more is a slip of typing.
 const MOST_LAYER: f64 = 50.0;
-/// The largest radius of a lead, mm.
-const MOST_LEAD: f64 = 500.0;
 /// What a finishing pass takes until typed: 0.2 mm, as much as clears the marks of the steps of a 6 mm cutter in wood,
 /// plastics and aluminium.
 const FINISH_OFFERED: Length = Length::mm(0.2);
@@ -94,14 +90,6 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
                 typical: FINISH_OFFERED.mm,
             },
             overcut,
-            WallField {
-                code: LEAD,
-                caption: key!("cam-lead-radius"),
-                takes: 0.0..=MOST_LEAD,
-                default: FieldDefault::Derived,
-                switch: None,
-                typical: 2.0,
-            },
         ],
     }
 }
@@ -127,7 +115,8 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
     for WallField { code, caption, takes, default, switch, typical: _ } in fields_of(sort) {
         let range = field_range(takes);
         let value = ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes };
-        put_field(spec, curves, BoxField { code, caption, value, default, switch })?;
+        let when = switch.map(switch_on).transpose()?;
+        put_field(spec, curves, BoxField { code, caption, value, default, when })?;
     }
     Ok(())
 }
@@ -158,16 +147,10 @@ pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Res
         Lit::On => Some(length_typed(request, FINISH)?.unwrap_or(FINISH_OFFERED)),
         Lit::Off => None,
     };
-    let leads = match length_typed(request, LEAD)? {
-        None => record.leads,
-        Some(radius) if radius.mm > tol::WELD.mm => OpLeads::Arc { radius },
-        Some(_) => OpLeads::Direct,
-    };
     Ok(ContourRecord {
         stock_to_leave: length_typed(request, STOCK)?.unwrap_or(record.stock_to_leave),
         finish,
         overcut: length_typed(request, OVERCUT)?.unwrap_or(record.overcut),
-        leads,
         direction: direction_asked(request),
         ..record
     })
@@ -194,20 +177,6 @@ pub(crate) fn of_slot(request: &SectionRequest, record: SlotRecord) -> Result<Sl
     Ok(SlotRecord { overcut, ..record })
 }
 
-/// The radius of the arc `leads` are.
-fn radius_of(leads: OpLeads) -> Length {
-    match leads {
-        OpLeads::Direct => Length::mm(0.0),
-        OpLeads::Arc { radius } => radius,
-    }
-}
-
-/// What a fresh contour cut with a cutter of `diameter` offers in the fields that follow it.
-pub(crate) fn offered(sort: CutSort, diameter: Length) -> Option<FieldSet> {
-    let field = FieldKey::new(LEAD).ok().filter(|_| sort == CutSort::Contour)?;
-    Some(FieldSet { field, input: ValueInput::Literal(diameter.mm / 2.0) })
-}
-
 /// `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its
 /// values; one of no walls is left as it is.
 pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
@@ -225,7 +194,6 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     }
     if let OperationKind::Contour(record) = kind {
         state = with_number(state, OVERCUT, record.overcut.mm);
-        state = with_number(state, LEAD, radius_of(record.leads).mm);
         state = with_switch(state, FINISHING, if record.finish.is_some() { Lit::On } else { Lit::Off });
         if let Some(finish) = record.finish {
             state = with_number(state, FINISH, finish.mm);

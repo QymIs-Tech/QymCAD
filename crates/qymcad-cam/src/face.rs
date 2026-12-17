@@ -3,7 +3,7 @@
 //! owned here: the record of a facing.
 
 use qymcad_math::Length;
-use qymcad_toolpath::{FaceRows, InputRefusal, Stepover};
+use qymcad_toolpath::{FaceRows, InputRefusal, RunOut, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::operation::CutAsk;
@@ -25,6 +25,20 @@ pub struct FaceRecord {
     pub rates: OpRates,
     /// Which way its rows run.
     pub rows: FaceRows,
+    /// How far past the edge of the stock the side of the cutter runs at both ends of a row.
+    #[serde(default = "usual_run_out", skip_serializing_if = "is_usual_run_out")]
+    pub run_out: Length,
+}
+
+/// The run-out a file that does not say it means.
+fn usual_run_out() -> Length {
+    RunOut::DEFAULT.length()
+}
+
+/// Whether `run_out` is the one a file does not say.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+fn is_usual_run_out(run_out: &Length) -> bool {
+    *run_out == usual_run_out()
 }
 
 impl FaceRecord {
@@ -43,6 +57,7 @@ impl FaceRecord {
             stepover: Length::mm(tool.diameter().mm * FaceRecord::STEPOVER_SHARE),
             rates: OpRates::DEFAULT,
             rows: FaceRows::BothWays,
+            run_out: usual_run_out(),
         }
     }
 

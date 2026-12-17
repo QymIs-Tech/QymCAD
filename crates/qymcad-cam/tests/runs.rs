@@ -17,17 +17,18 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
     CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, KitBytes,
-    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationId,
-    OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk,
-    RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup,
-    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource,
-    SlotRecord, SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
+    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OpEntry, OpLead, OpStart, OperationChangeAsk,
+    OperationDraft, OperationId, OperationKind, OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord,
+    RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk,
+    SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource,
+    SheetSource, SketchSource, SlotRecord, SourceOf, StepWords, ZeroAt, apply, check, copy_name, kit_name,
+    read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
 use qymcad_home::ResourceId;
-use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
-use qymcad_toolpath::Coolant;
+use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
+use qymcad_toolpath::{Coolant, InnerCorners};
 
 /// The sources in the CAD the runs bring in: two bodies and the sheets of two sketches, of two parts.
 struct World {
@@ -326,6 +327,17 @@ fn raw_margins(asked: MarginsAsked) -> Margins {
     })
 }
 
+/// A way down of every sort in its turn, now and then one the toolpath does not take.
+fn entry_drawn(step: u8) -> OpEntry {
+    let slope = Angle::degrees(f64::from(step));
+    match step % 4 {
+        0 => OpEntry::default(),
+        1 => OpEntry::Plunge,
+        2 => OpEntry::Ramp { slope },
+        _ => OpEntry::Helix { radius: Length::mm(f64::from(step) / 4.0), slope },
+    }
+}
+
 /// The operation of a draw: its tool the fresh one of its kind - a drill along a wall, an end mill down a hole, where
 /// the step drawn is a multiple of four, as a file could hold it - in a size the step draws.
 fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
@@ -349,6 +361,10 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
                 stock_to_leave: layer,
                 finish: (draw.step % 2 == 1).then_some(layer),
                 overcut: layer,
+                lead_in: OpLead::Straight { length: layer },
+                entry: entry_drawn(draw.step),
+                start: (draw.step % 2 == 1).then_some(OpStart { part, at: Point3::ORIGIN }),
+                corners: if draw.step.is_multiple_of(3) { InnerCorners::Relieved } else { InnerCorners::Rounded },
                 ..ContourRecord::of(vec![square(draw.chain, part)], &mill)
             };
             draft(if unfit { drill } else { mill }, OperationKind::Contour(record))
@@ -357,11 +373,12 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
             let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
             let mut curves = square(draw.chain, part);
             curves.runs.extend(island.runs);
-            let record = PocketRecord { step_down, ..PocketRecord::of(curves, &mill) };
+            let record = PocketRecord { step_down, entry: entry_drawn(draw.step), ..PocketRecord::of(curves, &mill) };
             draft(mill, OperationKind::Pocket(record))
         }
         KindDraw::Face => {
-            let record = FaceRecord { step_down, ..FaceRecord::of(square(draw.chain, part), &mill) };
+            let run_out = Length::mm(f64::from(draw.step));
+            let record = FaceRecord { step_down, run_out, ..FaceRecord::of(square(draw.chain, part), &mill) };
             draft(mill, OperationKind::Face(record))
         }
         KindDraw::Drill => {
@@ -388,7 +405,8 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
         }
         KindDraw::Slot => {
             let overcut = Length::mm(f64::from(draw.step) / 8.0);
-            let record = SlotRecord { step_down, overcut, ..SlotRecord::of(square(draw.chain, part), &mill) };
+            let entry = entry_drawn(draw.step);
+            let record = SlotRecord { step_down, overcut, entry, ..SlotRecord::of(square(draw.chain, part), &mill) };
             draft(if unfit { drill } else { mill }, OperationKind::Slot(record))
         }
         KindDraw::Engrave => {

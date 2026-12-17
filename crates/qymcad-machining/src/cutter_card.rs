@@ -13,7 +13,7 @@ use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_
 use crate::card_fields::{
     CardField, CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded,
 };
-use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range};
+use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range, in_degrees};
 use crate::tools::{GROUP, job_of};
 
 /// The most flutes a cutter is given.
@@ -165,9 +165,9 @@ impl Sizes {
             CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) => sizes,
             CutterShape::BullNose(size) => Sizes { corner: size.corner.mm, ..sizes },
             CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
-                Sizes { included: size.included.to_degrees(), tip: size.tip.mm, ..sizes }
+                Sizes { included: in_degrees(size.included), tip: size.tip.mm, ..sizes }
             }
-            CutterShape::Drill(size) => Sizes { point: size.size.tip_angle.to_degrees(), ..sizes },
+            CutterShape::Drill(size) => Sizes { point: in_degrees(size.size.tip_angle), ..sizes },
         }
     }
 

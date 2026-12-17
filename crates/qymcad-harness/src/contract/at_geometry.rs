@@ -21,6 +21,7 @@ impl Run<'_> {
         let mut faults = Vec::new();
         // the fields of one place stand in one box (the frame's rule): a box at each handle of a gizmo judged apart
         let mut boxes: Vec<PlaceBox> = Vec::new();
+        self.open_every_section()?;
         for shown in self.shown_captions() {
             // the field at the geometry first: a panel beside the view may show the same caption
             match self.at_geometry_by_words(&shown) {
@@ -47,10 +48,23 @@ impl Run<'_> {
     /// Every field shown is on screen after its caption.
     pub(super) fn every_field(&mut self) -> Result<Done, DriverError> {
         self.ordinary()?;
+        self.open_every_section()?;
         let captions = self.shown_captions();
         let missing = captions.iter().filter(|shown| self.at_geometry_by_words(shown).is_none()).count();
         self.down()?;
         Ok(Done::of(unless((missing > 0).then_some(PointFault::FieldMissing))))
+    }
+
+    /// Every section of the box that holds a field shown opened, as a person opens it to see what it holds.
+    fn open_every_section(&mut self) -> Result<(), DriverError> {
+        let shown = self
+            .driver
+            .harness()
+            .held(|tool| tool.shown_fields().iter().map(|field| field.key.clone()).collect::<Vec<_>>());
+        for key in shown.unwrap_or_default() {
+            self.driver.open_section_of(&key)?;
+        }
+        self.driver.settle()
     }
 
     /// The words of the captions of the fields shown, each with the tag it stands after where its row of the box

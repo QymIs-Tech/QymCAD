@@ -5,43 +5,14 @@
 //! so the cutter joins the wall moving along it. A lead is checked against every chain of the operation: no place of
 //! it may stand nearer a chain than the distance the cutter keeps from it.
 
-use qymcad_curve2::{Arc2, Curve, Ends2, MeetReach, Offset, OffsetRefusal, OffsetSide, Segment2, Sweep, Winding};
+use qymcad_curve2::{Arc2, Curve, Ends2, MeetReach, Offset, OffsetRefusal, OffsetSide, Segment2, Sweep};
 use qymcad_math::work::{WorkKind, did};
-use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
+use qymcad_math::{Angle, Length, Point2, tol};
 
 use super::{Keep, ProfileRefusal, SidedChain};
-use crate::Lead;
+use crate::entry::{Meet, Turning};
 use crate::piece::Piece;
-
-/// Where a lead meets the path, the way the path runs there and the side of it the air is on.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Meet {
-    /// The place on the path.
-    pub(super) at: Point2,
-    /// The way the cutter moves along the path there.
-    pub(super) way: Unit2,
-    /// The side of the path, looking along `way`, that the air is on.
-    pub(super) air: OffsetSide,
-}
-
-impl Meet {
-    /// The direction square to the path towards the air, of length one.
-    fn to_air(self) -> Vec2 {
-        match self.air {
-            OffsetSide::Left => self.way.left().get(),
-            OffsetSide::Right => -self.way.left().get(),
-        }
-    }
-
-    /// The way an arc lead turns: counter-clockwise where the air is on the left, so its tangent where it meets the
-    /// path is the way of the path.
-    fn turn(self) -> Winding {
-        match self.air {
-            OffsetSide::Left => Winding::CounterClockwise,
-            OffsetSide::Right => Winding::Clockwise,
-        }
-    }
-}
+use crate::{HelixEntry, Lead};
 
 /// The pieces of the lead into the path at `meet`, ending there; none for [`Lead::Direct`];
 /// `None` where the arc of the lead is not laid.
@@ -77,6 +48,14 @@ pub(super) fn lead_out(lead: Lead, meet: Meet) -> Option<Vec<Piece>> {
             Arc2::from_ends(centre, Ends2 { start: meet.at, end: to }, meet.turn()).map(|arc| vec![Piece::Arc(arc)])
         }
     }
+}
+
+/// The circle of the helix `helix` down to the start of the lead `lead` into the path at `meet`, or to the path
+/// itself with none: its centre towards the air of the path, so it stands no nearer the wall than its start; `None`
+/// where it is not laid.
+pub(super) fn helix_down(helix: HelixEntry, lead: &[Piece], meet: Meet) -> Option<Vec<Piece>> {
+    let at = lead.first().map_or(meet.at, |piece| piece.start());
+    Turning::beside(Meet { at, ..meet }, helix).pieces()
 }
 
 /// The edge of the band within `keep` of the chains: every edge of every chain offset by `keep` to both sides, and

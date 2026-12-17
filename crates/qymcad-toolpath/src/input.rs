@@ -7,7 +7,7 @@
 use qymcad_math::{Length, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use crate::FlatEndMill;
+use crate::{EntryRefusal, FlatEndMill};
 
 /// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
 /// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
@@ -389,6 +389,15 @@ pub enum InputRefusal {
         /// The size asked.
         size: Length,
         /// The longest taken.
+        most: Length,
+    },
+    /// The way down into the material is refused.
+    Entry(EntryRefusal),
+    /// The rows of a facing asked to run less than nothing past its edge, or farther than is taken.
+    RunOutOutOfRange {
+        /// How far they are asked to.
+        run_out: Length,
+        /// The farthest taken.
         most: Length,
     },
     /// A dwell of no time.

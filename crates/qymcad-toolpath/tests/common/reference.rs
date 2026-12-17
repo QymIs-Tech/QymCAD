@@ -14,8 +14,9 @@ use qymcad_math::{Angle, Length, Point2};
 use qymcad_phrase::DisplayName;
 use qymcad_toolpath::{
     Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Entry, Feed, FeedRef, FeedTable, FlatEndMill,
-    FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize, Leads, Peck, ProfileJob, Program, ProgramWriter, Side,
-    SidedChain, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter, ToolNumber, Toolpath,
+    FlatEndMillSize, Heights, HeightsSpec, InnerCorners, Lead, LeadSize, Leads, Peck, ProfileJob, Program,
+    ProgramWriter, Side, SidedChain, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter,
+    ToolNumber, Toolpath,
 };
 
 /// The centre of the hole.
@@ -75,6 +76,8 @@ fn profile(chains: &[Contour<usize>], side: Side, lead: f64) -> Toolpath {
         leads: Leads { lead_in: arc, lead_out: arc },
         tabs: None,
         entry: Entry::Plunge,
+        start: None,
+        corners: InnerCorners::Rounded,
         direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     }

@@ -99,11 +99,30 @@ The engraving of a setup as the document keeps it: the curves it runs along, its
   - `pub fn of(curves: CurvesTaken) -> EngraveRecord` - A fresh engraving along `curves`: clearance 10 and retract 5 over the stock, from the plane of the curves down by [`FIRST_DEPTH`] in one pass, 400 mm/min along, 100 down, 18 000 rpm - the rates of an engraver of 1 mm in wood.
   - `pub fn job_values(&self, tool: &crate::CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the engraving takes with `tool`, any end mill or cone, its centre on the curves ([`JobValues`]).
 
+## `qymcad_cam::entries`
+
+HOW AN OPERATION GETS INTO THE MATERIAL AND OUT OF IT, as the document keeps it: the way down, the leads of a
+
+- `pub enum OpLead` - How a pass comes onto its course or goes off it, on the side away from the wall.
+- `impl OpLead`
+  - `pub fn lead(self) -> Result<Lead, InputRefusal>` - The lead as the toolpath takes it.
+  - `pub(crate) fn is_direct(&self) -> bool` - Whether there is none, which a file does not say.
+- `pub enum OpEntry` - How the cutter of an operation goes down into the material.
+- `impl Default for OpEntry`
+  - `fn default() -> OpEntry` - What an operation is entered by until the person says: the slope an end mill takes in most materials.
+- `impl OpEntry`
+  - `pub fn entry(self) -> Result<Entry, InputRefusal>` - The way down as the toolpath takes it.
+  - `pub(crate) fn is_usual(&self) -> bool` - Whether it is the one a file does not say.
+- `pub struct OpStart` - THE PLACE A CONTOUR BEGINS NEAREST TO, picked on a copy: kept in the frame of the copy, so it goes with the part wherever that is laid.
+- `pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool` - Whether what is done at the corners is what a file does not say.
+
 ## `qymcad_cam::face`
 
 THE FACING as the document keeps it: the face whose level it goes down to, its heights, its passes and the way its
 
 - `pub struct FaceRecord` - THE FACING as the document keeps it.
+- `fn usual_run_out() -> Length` - The run-out a file that does not say it means.
+- `fn is_usual_run_out(run_out: &Length) -> bool` - Whether `run_out` is the one a file does not say.
 - `impl FaceRecord`
   - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh facing steps over: 0.7, so the edge of the cutter runs inside the row before and a spindle a little out of square leaves no ridge between two rows.
   - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.7 of it, rows there and back.
@@ -262,7 +281,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level, a slot - or `None` for a drilling and an engraving.
   - `pub fn tool(&self, tool: &CamTool) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter and spindle, each made by its maker.
   - `pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
-  - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour and the stepover of a pocket and of a facing against its cutter, those of a drilling.
+  - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour, the way down, and the stepover of a pocket and of a facing against its cutter, those of a drilling.
   - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
 - `fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal>` - `overcut` as far under the bottom as a cut goes: nothing or more.
 - `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of a flat end mill.
@@ -284,11 +303,10 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `impl OpRates`
   - `pub const DEFAULT: OpRates` - The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
   - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
-- `pub enum OpLeads` - How every pass is entered and left: one choice for both ends.
 - `impl ContourRecord`
-  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter, climb.
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, down a slope along its course and off it by an arc of half the diameter, climb.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
-  - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them: one choice for both ends of every pass.
+  - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them.
   - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
   - `fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
   - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
@@ -325,6 +343,7 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub struct OperationInput` - What the path of any operation is computed from: the operation, its setup as measured, the parts it cuts.
 - `pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program written read a path by, each kind computed by its strategy ([`contour_path`], [`pocket_path`], [`crate::drill_cycles`]).
 - `pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CONTOUR: its curves laid in the XY plane of its setup, its heights resolved against the top of the stock, the chain and the zero, the 2D profile run.
+- `fn start_laid(start: OpStart, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal>` - Where `start` stands in the XY plane of its setup, its part where its copy stands now.
 - `fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal` - The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path measuring both from `overcut` under it.
 - `struct ContourLaid` - The chains of a contour laid in its setup, each on its side, in the order cut.
 - `fn contour_laid(contour: &ContourRecord, setup: SetupLaid, parts: &OperationParts) -> Result<ContourLaid, CamRefusal>` - THE CURVES OF A CONTOUR LAID IN ITS SETUP, each from its own part, all at the level of the first: within one taking the pieces standing in holes first, then every region its holes, on the other side of their walls, and its outline - whatever is cut still stands in its stock.

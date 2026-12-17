@@ -14,8 +14,8 @@ channel along an edge.
 
 The middle of the slot runs along the line, and the slot is as wide as the **Cutter diameter**. The **Depth** stands at the
 arrow and counts from the top of the stock; at first the slot goes half the cutter under the line, and to the middle of a
-sheet. Type the **Step down** in the box. The cutter goes down a gentle slope there and back along the line, never
-straight down.
+sheet. Type the **Step down** in the box. The cutter goes down a gentle slope there and back along the line; choose
+the **Entry angle**, or **Straight down**, in the section **Entry and exit** of the box.
 
 **Cut below the bottom** takes the cutter that far under the depth: to cut a sheet through with no skin left, with a
 spoil board under it.

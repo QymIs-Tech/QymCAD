@@ -4,10 +4,11 @@
 //! pressed at the choice. The one job owned here: setting a mode group through the screen.
 
 use qymcad_phrase::{Phrase, key};
-use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, SwitchIs};
+use qymcad_tool::{BoxCell, BoxOption, ChoiceKey, ModeIs, ModeKey, SwitchIs};
 
 use qymcad::harness::SeenNode;
 
+use crate::driver::doors::{Beside, on_line_after};
 use crate::{Driver, DriverError};
 
 /// A choice made in a drop-down list: the words the list shows now and the words of the choice.
@@ -62,13 +63,14 @@ impl Driver {
     /// comes to the choice.
     pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError> {
         let now = self.group_now(mode).ok_or_else(|| DriverError::NoSuchWords { words: format!("{mode:?}") })?;
+        self.open_section_holding(|cell| matches!(cell, BoxCell::Option(BoxOption::Mode(key)) if *key == mode.group))?;
         let asked = self.harness().say(&now.asked);
         let shown = self.harness().say(&now.shown);
         if self.list_showing(&shown).is_some() {
             return self.choose_in_list(ListChoice { showing: &shown, choice: &asked });
         }
         match now.stands {
-            Stands::Buttons => self.press_words(&asked),
+            Stands::Buttons => self.press_in_row(&mode.group, &asked),
             Stands::Lead => {
                 let mut chosen = now.chosen;
                 for _ in 0..now.choices {
@@ -82,6 +84,31 @@ impl Driver {
                 }
                 if chosen == mode.choice { Ok(()) } else { Err(DriverError::NoSuchWords { words: asked }) }
             }
+        }
+    }
+
+    /// The button `words` of the group `group` pressed: the one on the line of the caption of its row, where the box
+    /// has a row of the group's own - two rows of a box offer choices of the same words (the leads of a contour) -
+    /// else the one that shows the words.
+    fn press_in_row(&mut self, group: &ModeKey, words: &str) -> Result<(), DriverError> {
+        let caption = self.harness().held(|tool| {
+            let rows = tool.spec.layout.sections.iter().flat_map(|section| &section.rows);
+            let mut own = rows.filter(|row| {
+                row.cells.iter().any(|cell| matches!(cell, BoxCell::Option(BoxOption::Mode(key)) if key == group))
+            });
+            own.next().and_then(|row| row.caption.clone())
+        });
+        let line = caption.flatten().and_then(|caption| {
+            let said = self.harness().say(&Phrase::of_key(caption));
+            self.caption(&said)?.bounds
+        });
+        let beside = line.and_then(|line| {
+            let stands = |rect: &egui::Rect| on_line_after(Beside { rect: *rect, label: line });
+            self.widgets(words).into_iter().filter_map(|node| node.bounds).find(stands)
+        });
+        match beside {
+            Some(at) => self.click(at.center()),
+            None => self.press_words(words),
         }
     }
 

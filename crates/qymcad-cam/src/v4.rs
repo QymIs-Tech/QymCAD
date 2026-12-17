@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::Name;
 use qymcad_math::Length;
-use qymcad_toolpath::{Coolant, Direction, FlatEndMillSize, TwistDrillSize};
+use qymcad_toolpath::{Coolant, Direction, FlatEndMillSize, InnerCorners, TwistDrillSize};
 use serde::Deserialize;
 
 use crate::id::IdCounter;
@@ -15,9 +15,9 @@ use crate::section::SectionRaw;
 use crate::stored::{ChainStored, IslandStored};
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, CycleBack, DrillCycleKind,
-    DrillHeights, DrillRates, DrillRecord, EngraveRecord, HolesTaken, ImportedPart, OpHeights, OpLeads, OpRates,
-    OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord, PocketRecord, Setup, SetupId, SetupRecord,
-    ToolOrigin,
+    DrillHeights, DrillRates, DrillRecord, EngraveRecord, HolesTaken, ImportedPart, OpEntry, OpHeights, OpLead,
+    OpRates, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord, PocketRecord, Setup, SetupId,
+    SetupRecord, ToolOrigin,
 };
 
 /// A flat end mill as an operation of version 4 held it.
@@ -46,7 +46,7 @@ pub(crate) struct ContourV4 {
     heights: OpHeights,
     step_down: Length,
     rates: OpRates,
-    leads: OpLeads,
+    leads: OpLead,
     direction: Direction,
 }
 
@@ -152,7 +152,11 @@ impl KindV4 {
                     heights,
                     step_down,
                     rates,
-                    leads,
+                    lead_in: OpLead::Direct,
+                    lead_out: leads,
+                    entry: OpEntry::default(),
+                    start: None,
+                    corners: InnerCorners::Rounded,
                     direction,
                     tabs: None,
                     stock_to_leave: Length::mm(0.0),
@@ -183,6 +187,8 @@ impl KindV4 {
                     rates,
                     direction,
                     windows: crate::WindowsIn::PassedOver,
+                    entry: OpEntry::default(),
+                    corners: InnerCorners::Rounded,
                 };
                 Raised { kind: OperationKind::Pocket(record), tool }
             }

@@ -6,7 +6,7 @@
 
 use proptest::prelude::*;
 use qymcad_math::{Length, Point2, Point3, Span2, Vec2, tol};
-use qymcad_toolpath::{Direction, FaceJob, FaceRows, MoveKind, SpindleTurn, Start, Stepover, Toolpath};
+use qymcad_toolpath::{Direction, FaceJob, FaceRows, MoveKind, RunOut, SpindleTurn, Start, Stepover, Toolpath};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
@@ -17,6 +17,7 @@ mod kit;
 struct Case {
     area: Span2,
     share: f64,
+    run_out: f64,
     rows: FaceRows,
     spindle: SpindleTurn,
 }
@@ -30,6 +31,7 @@ impl Case {
             heights: kit::heights(),
             step_down: kit::step_2(),
             stepover: Stepover::new(Length::mm(tool.radius().mm * 2.0 * self.share)).expect("above zero"),
+            run_out: RunOut::new(Length::mm(self.run_out)).expect("not below zero"),
             feeds: kit::feeds(),
             rows: self.rows,
             spindle: self.spindle,
@@ -44,12 +46,11 @@ fn case() -> impl Strategy<Value = Case> {
         Just(FaceRows::OneWay(Direction::Conventional)),
     ];
     let spindle = prop_oneof![Just(SpindleTurn::Clockwise), Just(SpindleTurn::CounterClockwise)];
-    ((-50.0..50.0f64, -50.0..50.0f64), (2.0..120.0f64, 2.0..120.0f64), 0.1..1.0f64, rows, spindle).prop_map(
-        |((x, y), (wide, tall), share, rows, spindle)| {
+    ((-50.0..50.0f64, -50.0..50.0f64), (2.0..120.0f64, 2.0..120.0f64), 0.1..1.0f64, 0.0..20.0f64, rows, spindle)
+        .prop_map(|((x, y), (wide, tall), share, run_out, rows, spindle)| {
             let min = Point2 { x, y };
-            Case { area: Span2 { min, max: min + Vec2 { x: wide, y: tall } }, share, rows, spindle }
-        },
-    )
+            Case { area: Span2 { min, max: min + Vec2 { x: wide, y: tall } }, share, run_out, rows, spindle }
+        })
 }
 
 /// One straight row of a path: from and to.
@@ -72,7 +73,7 @@ fn rows_of(path: &Toolpath) -> Vec<Row> {
 /// Whether the disc of the cutter at `at` touches `area`.
 fn over(area: Span2, at: Point2, radius: f64) -> bool {
     let near = Point2 { x: at.x.clamp(area.min.x, area.max.x), y: at.y.clamp(area.min.y, area.max.y) };
-    near.distance(at) < radius
+    near.distance(at) < radius - tol::SAME_POINT.mm
 }
 
 fn faced_as_it_should(case: &Case) -> Result<(), TestCaseError> {
@@ -94,6 +95,16 @@ fn faced_as_it_should(case: &Case) -> Result<(), TestCaseError> {
                 prop_assert!(swept, "{:?} is left at {}", at, z);
             }
         }
+    }
+    // both ends of every row stand as far past the edge as asked
+    for row in &rows {
+        let way = (row.to.flat() - row.from.flat()).unit().expect("a row of some length").get();
+        let along = |at: Point2| (at - Point2::ORIGIN).dot(way);
+        let edges = [along(case.area.min), along(case.area.max)];
+        let past = radius + case.run_out;
+        let begins = edges[0].min(edges[1]) - along(row.from.flat());
+        let ends = along(row.to.flat()) - edges[0].max(edges[1]);
+        prop_assert!((begins - past).abs() <= tol::WELD.mm && (ends - past).abs() <= tol::WELD.mm, "{:?}", row);
     }
     let known = |z: f64| levels.iter().any(|level| (level - z).abs() <= tol::SAME_POINT.mm);
     prop_assert!(rows.iter().all(|row| known(row.from.z) && known(row.to.z)), "a row between the levels");
@@ -142,7 +153,7 @@ proptest! {
 #[test]
 fn a_narrow_stock_is_faced_by_one_row_along_its_middle() {
     let area = Span2 { min: Point2 { x: 0.0, y: 10.0 }, max: Point2 { x: 4.0, y: 60.0 } };
-    let case = Case { area, share: 0.8, rows: FaceRows::BothWays, spindle: SpindleTurn::Clockwise };
+    let case = Case { area, share: 0.8, run_out: 2.0, rows: FaceRows::BothWays, spindle: SpindleTurn::Clockwise };
     let path = case.job().toolpath().expect("a facing");
     let rows = rows_of(&path);
     let levels = kit::heights().levels(kit::step_2()).expect("levels").len();
@@ -169,6 +180,7 @@ fn every_refusal_of_a_facing_is_met_by_its_own_input_and_said_by_its_own_key() {
     let case = |row: &Refused| Case {
         area: Span2 { min: Point2::ORIGIN, max: Point2 { x: row.wide, y: row.wide } },
         share: row.share,
+        run_out: 2.0,
         rows: FaceRows::BothWays,
         spindle: SpindleTurn::Clockwise,
     };

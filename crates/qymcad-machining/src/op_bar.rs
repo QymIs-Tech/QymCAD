@@ -10,7 +10,7 @@ use qymcad_toolpath::CutterUse;
 
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
-use crate::op_coolant::CoolantChoice;
+use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
 use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
 
@@ -18,7 +18,6 @@ use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
 pub(crate) struct OpBar {
     tool: ModeKey,
     setup: SetupChoice,
-    coolant: CoolantChoice,
     job: CutterUse,
 }
 
@@ -33,9 +32,8 @@ impl OpBar {
         let setup = SetupChoice::new()?;
         spec.modes.push(setup.spec()?);
         let tool = with_tool_group(spec, diameter)?;
-        let coolant = CoolantChoice::new()?;
-        spec.modes.push(coolant.spec()?);
-        Ok(OpBar { tool, setup, coolant, job })
+        spec.modes.push(COOLANT.spec()?);
+        Ok(OpBar { tool, setup, job })
     }
 
     /// `derived` with the live lists of the tool and the setup, read off the section `own`; none while it does not
@@ -58,13 +56,13 @@ impl OpBar {
     /// # Errors
     ///
     /// The code of a choice is no code.
-    pub(crate) fn cases(&self, made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
-        self.coolant.cases(made)
+    pub(crate) fn cases(made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
+        COOLANT.cases(made)
     }
 
     /// What is chosen in the three, as a request carries it.
     pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs> {
-        state.chosen(&self.tool).into_iter().chain(self.setup.asked(state)).chain(self.coolant.asked(state))
+        state.chosen(&self.tool).into_iter().chain(self.setup.asked(state)).chain(COOLANT.chosen(state))
     }
 
     /// `state` WITH THE TOOL, THE SETUP AND THE COOLANT OF `op` CHOSEN: what its reopening opens on.
@@ -72,6 +70,6 @@ impl OpBar {
         if let Some(key) = table_key(op.tool) {
             state.modes.insert(self.tool.clone(), key);
         }
-        self.setup.put(self.coolant.put(state, op.coolant), op.setup)
+        self.setup.put(COOLANT.put(state, op.coolant), op.setup)
     }
 }

@@ -11,10 +11,12 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{SectionRequest, SlotValue};
 
+use crate::card_fields::{Choosable, Offered};
 use crate::chain::{ChainRead, PickedCopy, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
 use crate::laid::copy_item;
 use crate::named::picks_in;
+use crate::op_choice::OpChoice;
 use crate::section::{told, typed};
 
 /// The slot the holes are put in.
@@ -27,10 +29,7 @@ pub(crate) const DRILL_DIAMETER: &str = "drill-diameter";
 pub(crate) const PECK: &str = "peck";
 /// The field of the pause at the bottom, seconds.
 pub(crate) const DWELL: &str = "dwell";
-/// The group of the cycle chosen on the bar.
-pub(crate) const CYCLE: &str = "cycle";
-
-/// The cycles a drilling is chosen from on the bar, by their code.
+/// The cycles a drilling is chosen from on the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CycleChoice {
     /// The one the depth of the holes asks ([`DrillCycleKind::by_depth`]).
@@ -46,21 +45,6 @@ pub(crate) enum CycleChoice {
 }
 
 impl CycleChoice {
-    /// Every choice, in the order of the bar.
-    pub(crate) const ALL: [CycleChoice; 5] =
-        [CycleChoice::ByDepth, CycleChoice::Drill, CycleChoice::Dwell, CycleChoice::Peck, CycleChoice::ChipBreak];
-
-    /// The code of the choice.
-    pub(crate) fn code(self) -> &'static str {
-        match self {
-            CycleChoice::ByDepth => "by-depth",
-            CycleChoice::Drill => "drill",
-            CycleChoice::Dwell => "dwell",
-            CycleChoice::Peck => "peck",
-            CycleChoice::ChipBreak => "chip-break",
-        }
-    }
-
     /// The choice of the cycle `cycle` of a record.
     pub(crate) fn of(cycle: DrillCycleKind) -> CycleChoice {
         match cycle {
@@ -71,6 +55,23 @@ impl CycleChoice {
         }
     }
 }
+
+/// THE CYCLE OF A DRILLING, by the depth of its holes until chosen.
+pub(crate) const CYCLE: OpChoice<CycleChoice> = OpChoice {
+    group: "cycle",
+    caption: key!("cam-drill-cycle"),
+    all: &[
+        Offered::new(CycleChoice::ByDepth, Choosable { code: "by-depth", word: key!("cam-drill-cycle-by-depth") }),
+        Offered::new(CycleChoice::Drill, Choosable { code: "drill", word: key!("cam-drill-cycle-drill") }),
+        Offered::new(CycleChoice::Dwell, Choosable { code: "dwell", word: key!("cam-drill-cycle-dwell") }),
+        Offered::new(CycleChoice::Peck, Choosable { code: "peck", word: key!("cam-drill-cycle-peck") }),
+        Offered::new(
+            CycleChoice::ChipBreak,
+            Choosable { code: "chip-break", word: key!("cam-drill-cycle-chip-break") },
+        ),
+    ],
+    usual: CycleChoice::ByDepth,
+};
 
 /// The pause at the bottom of a cycle that pauses until another is typed, seconds: half a second cleans the floor of a
 /// hole a twist drill left.
@@ -210,15 +211,10 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
     };
     let across = tool.diameter();
     let mut record = DrillRecord::of(holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    let choice = request
-        .choices
-        .iter()
-        .filter(|chosen| chosen.group.as_str() == CYCLE)
-        .find_map(|chosen| CycleChoice::ALL.into_iter().find(|one| chosen.choice.as_str() == one.code()));
     let step = number(PECK)?.map_or(across, Length::mm);
     let deep = DeepHole { depth: record.holes.deepest(), diameter: across };
     // by the depth where no cycle is chosen, as the bar offers it
-    record.cycle = match choice.unwrap_or(CycleChoice::ByDepth) {
+    record.cycle = match CYCLE.asked(request) {
         CycleChoice::ByDepth => DrillCycleKind::by_depth(deep),
         CycleChoice::Drill => DrillCycleKind::Drill,
         CycleChoice::Dwell => DrillCycleKind::Dwell { seconds: number(DWELL)?.unwrap_or(FRESH_DWELL) },
@@ -229,15 +225,16 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         setup,
         tool,
         kind: OperationKind::Drill(record),
-        coolant: crate::op_coolant::asked(request),
+        coolant: crate::op_coolant::COOLANT.asked(request),
         part_at: None,
+        beside: Vec::new(),
         bottom: None,
         rates_said: Vec::new(),
     })
 }
 
 /// The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct FoundAsked {
     /// A drilling to a diameter, the narrowest first.
     pub(crate) drillings: Vec<OperationAsked>,
@@ -269,9 +266,17 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
             let holes = HolesTaken { part: copy.picked.part, imports: copy.imported.imports, holes: holes.collect() };
             let tool = qymcad_cam::CamTool::fresh_drill_of(&holes)?;
             let kind = OperationKind::Drill(DrillRecord::of(holes)?);
-            let coolant = crate::op_coolant::asked(request);
-            let drilling =
-                OperationAsked { setup, tool, kind, coolant, part_at: None, bottom: None, rates_said: Vec::new() };
+            let coolant = crate::op_coolant::COOLANT.asked(request);
+            let drilling = OperationAsked {
+                setup,
+                tool,
+                kind,
+                coolant,
+                part_at: None,
+                beside: Vec::new(),
+                bottom: None,
+                rates_said: Vec::new(),
+            };
             Some(crate::op_rates::rated(drilling, request, read))
         })
         .collect::<Result<_, Refusal>>()?;

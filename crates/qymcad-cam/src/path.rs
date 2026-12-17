@@ -6,16 +6,16 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2};
-use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point3, Span2, Unit3, tol};
+use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InputRefusal, PocketJob, ProfileJob, ProfileRefusal, Side,
-    SidedChain, SpindleTurn, Toolpath,
+    DrawnRun, Entry, FaceJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, ProfileJob, ProfileRefusal,
+    RunOut, Side, SidedChain, SpindleTurn, Toolpath,
 };
 
 use crate::curves::{RunsSorted, regions_bound};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
-    ImportedPart, OpHeights, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
+    ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord, SetupId, SetupLaid,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -136,12 +136,11 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         }
         OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
         OperationKind::Slot(slot) => {
-            // an end mill goes down a slope along the run
             let line = LineCut {
                 curves: &slot.curves,
                 heights: slot.heights.deeper(slot.overcut),
                 values: slot.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
-                entry: Entry::Ramp,
+                entry: slot.entry.entry().map_err(|value| CamRefusal::Value { value })?,
             };
             line_path(line, setup, one(slot.curves.part)?)
         }
@@ -185,12 +184,20 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
         leads: contour.leads().map_err(value)?,
         tabs: contour.tabs().map_err(value)?,
-        entry: Entry::Ramp,
+        entry: contour.entry.entry().map_err(value)?,
+        start: contour.start.map(|start| start_laid(start, setup, parts)).transpose()?,
+        corners: contour.corners,
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
+}
+
+/// Where `start` stands in the XY plane of its setup, its part where its copy stands now.
+fn start_laid(start: OpStart, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal> {
+    let part = parts.part(start.part).ok_or(CamRefusal::NoSuchPart { part: start.part })?;
+    Ok(setup.in_setup(part.placed.point(start.at)).flat())
 }
 
 /// The refusal `path` in the numbers the person typed: tabs and a depth measured from the bottom asked, the path
@@ -291,6 +298,8 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         step_down: values.step_down,
         stepover: pocket.stepover(tool).map_err(value)?,
         stock_to_leave: pocket.stock_to_leave,
+        entry: pocket.entry.entry().map_err(value)?,
+        corners: pocket.corners,
         feeds: values.feeds,
         direction: pocket.direction,
         spindle: SpindleTurn::Clockwise,
@@ -327,6 +336,7 @@ fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
         heights: heights_of(face.heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
         stepover: face.stepover(tool).map_err(value)?,
+        run_out: RunOut::new(face.run_out).map_err(value)?,
         feeds: values.feeds,
         rows: face.rows,
         spindle: SpindleTurn::Clockwise,
@@ -502,6 +512,8 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         leads: qymcad_toolpath::Leads { lead_in: direct, lead_out: direct },
         tabs: None,
         entry,
+        start: None,
+        corners: InnerCorners::Rounded,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     };

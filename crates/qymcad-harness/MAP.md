@@ -125,6 +125,7 @@ WHETHER THE NUMBERS OF A TOOL STAND AT THE GEOMETRY: every field of the tool in 
 - `impl Run<'_>`
   - `pub(super) fn at_geometry(&mut self) -> Result<Done, DriverError>` - Every number stands at the geometry: inside the view, none in a bar, and the box of them beside the place of the last click, never over it - the pointer stays where the person clicked, and the box does not hide it.
   - `pub(super) fn every_field(&mut self) -> Result<Done, DriverError>` - Every field shown is on screen after its caption.
+  - `fn open_every_section(&mut self) -> Result<(), DriverError>` - Every section of the box that holds a field shown opened, as a person opens it to see what it holds.
   - `fn shown_captions(&self) -> Vec<ShownCaption>` - The words of the captions of the fields shown, each with the tag it stands after where its row of the box holds several values (the X, Y and Z of a datum point, the 1 and 2 of the tilts of a section): such a field stands on a line of its own after its tag, and its own caption is not on screen.
   - `fn tag_of(&self, key: &FieldKey) -> Option<qymcad_tool::Tag>` - The tag of field `key` in the layout of the box, where its row gives it one; the first field of a row with a caption of its own and no tag stands after the row's caption, which takes the place of the field's own ([`qymcad_tool::BoxRow::caption`]: the turn of a part's end of a joint under "Turn").
   - `fn at_geometry_by_words(&mut self, shown: &ShownCaption) -> Option<Beside>` - The field at the geometry standing after its caption, else after its tag, with the label it stands after.
@@ -486,8 +487,8 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
   - `fn close_window_if_open(&mut self, title: &str) -> Result<(), DriverError>` - The window titled `title` closed when it stands open.
   - `fn close_window(&mut self, title: &str) -> Result<(), DriverError>` - THE WINDOW TITLED `title` CLOSED by the cross of its title: the button standing rightmost on the window's top line, wholly inside the window.
 - `struct LanguageList` - The row of the language: the words it shows and the items of its list opened.
-- `struct Beside` - A widget and the label it may stand beside.
-- `fn on_line_after(beside: Beside) -> bool` - Whether the widget stands on the line of the label, right of it.
+- `pub(crate) struct Beside` - A widget and the label it may stand beside.
+- `pub(crate) fn on_line_after(beside: Beside) -> bool` - Whether the widget stands on the line of the label, right of it.
 - `pub struct CommandButton` - A button of a command on screen.
 
 ## `qymcad_harness::driver::grab`
@@ -950,7 +951,7 @@ WHAT A TOOL LEFT BEHIND, MEASURED AS A PERSON SEES IT: the bodies the scene show
 THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches them: a folded section opened by its
 
 - `impl Driver`
-  - `pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
+  - `pub(crate) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach the field.
   - `pub(crate) fn open_section_holding(&mut self, holds: impl Fn(&BoxCell) -> bool) -> Result<(), DriverError>` - OPEN THE SECTION OF THE BOX holding a cell `holds` takes, by its title, when it stands folded: a field, a switch or a button laid in a folded section is reached as a person reaches it, by opening the section first.
   - `pub fn new_set(&mut self) -> Result<(), DriverError>` - OPEN A NEW SET of the values of a slot of the tool in hand: "+" under the rows of its sets pressed, so the values picked from now on go into it.
 
@@ -964,6 +965,7 @@ A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands
 - `struct GroupNow` - What the group of a mode shows now and what is asked of it.
 - `impl Driver`
   - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE of the tool in hand where its group stands: a drop-down list showing the choice in force opened and the choice pressed in it, the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before); the button leading a row of the box pressed until it shows the choice; else the button of the choice pressed.
+  - `fn press_in_row(&mut self, group: &ModeKey, words: &str) -> Result<(), DriverError>` - The button `words` of the group `group` pressed: the one on the line of the caption of its row, where the box has a row of the group's own - two rows of a box offer choices of the same words (the leads of a contour) - else the one that shows the words.
   - `pub fn set_mode_if_shown(&mut self, mode: &ModeIs) -> Result<Reached, DriverError>` - CHOOSE A MODE IF IT STANDS ON SCREEN ([`Driver::set_mode`]), as a person sets what is in sight and leaves the rest for when the picks bring it up: a group the tool does not show now, or whose list or buttons are not on screen, is [`Reached::NotShown`] and nothing is pressed.
   - `pub fn mode_shown(&self, group: &ModeKey) -> Option<bool>` - Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand or no such group.
   - `pub fn set_switch_if_shown(&mut self, switch: &SwitchIs) -> Result<Reached, DriverError>` - SET A SWITCH IF IT STANDS ON SCREEN ([`Driver::set_switch`]): a switch not on screen yet (in the popup a pick brings up) is [`Reached::NotShown`] and nothing is pressed.
@@ -1102,7 +1104,8 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
 - `fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the row of the part double-clicked brings the part in as one step, and Esc closes the window.
 - `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
-- `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named.
+- `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
+- `fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.
 - `fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError>` - Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
 - `fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself.
@@ -1112,7 +1115,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `const FLUTES: f64` - How long the flutes of the end mill a slot is offered are, mm.
 - `const CHANGER_PLACE: &str` - The number typed on the card of the tool.
 - `fn number_the_tool(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TOOL OF THE TABLE GIVEN ANOTHER NUMBER on its card: the contour and the pocket cut with it as before.
-- `fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError>` - THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, the command run on it, its switch ticked and its tool chosen where they are named, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`], Enter; the view turned home after.
+- `fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError>` - THE FLOOR OF THE HOUSING CUT by the command of `cut`, the view turned to look down into it - its walls hide its floor from the home view, and its rim, 2 mm wide, is taken by its edges at a click: the floor of its copy clicked, the command run on it, its switch ticked, its tool and its choice taken where they are named, the depth typed 10 from the top of the stock (the floor lies deeper than the 22 mm the cutter cuts with) and the feed [`CUT_FEED`], Enter; the view turned home after.
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING CUT ALONG BY `command`, SELECTED BEFORE IT: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, the command taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands higher over that bottom than the flutes of the cutter are long - said in words, and Enter makes none.

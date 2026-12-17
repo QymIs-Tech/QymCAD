@@ -10,7 +10,7 @@ use crate::{Driver, DriverError};
 impl Driver {
     /// OPEN THE SECTION OF THE BOX that holds `field`, by its title, when it stands folded: a person opens it to reach
     /// the field.
-    pub(super) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError> {
+    pub(crate) fn open_section_of(&mut self, field: &FieldKey) -> Result<(), DriverError> {
         self.open_section_holding(|cell| matches!(cell, BoxCell::Field(f) if f.key == *field))
     }
 

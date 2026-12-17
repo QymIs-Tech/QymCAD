@@ -56,17 +56,19 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 
 - `pub(crate) enum Way` - Whether the cutter runs a chain along its own way or against it.
 - `pub(crate) enum Stand` - Where the cutter's centre stands relative to the chain it is laid from.
+- `impl Stand`
+  - `pub(crate) fn air(self, way: Way) -> Option<OffsetSide>` - The side of the motion away from the chain, the cutter run `way` of it; `None` for one run on the chain.
 - `pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way` - THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of its motion, so a cutter left of its chain runs along it.
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
 - `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut level, the rise to the retract plane over its end.
-- `fn go_down(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
+- `fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
 - `pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal>` - The fed moves of `along`, piece after piece.
 - `pub(crate) fn rapid(kind: MoveKind, to: Point3) -> Result<Move, MoveRefusal>` - A rapid of `kind` to `to`.
 - `pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefusal>` - The fed move of `kind` along `piece` to the level `z`: a ramp at the feed into the material, any other at the cutting feed.
-- `pub(crate) fn other(side: OffsetSide) -> OffsetSide` - The other side.
+- `fn other(side: OffsetSide) -> OffsetSide` - The other side.
 
 ## `qymcad_toolpath::cutter`
 
@@ -167,21 +169,57 @@ The drilling of holes: the holes ordered by the shortest way found between them 
 
 ## `qymcad_toolpath::entry`
 
-How a cutter gets down into solid material: straight down, or down a slope along the loop it is about to cut. An end
+How a cutter gets down into solid material: straight down, down a slope along what it is about to run, or down a
 
 - `pub enum Entry` - How the cutter goes down to the level of a pass.
-- `const SLOPE: f64` - How far down a ramp goes for a millimetre along it: the tangent of 3 deg, within the 2 to 5 deg a flat end mill of two or three flutes takes in wood, plastics and aluminium.
-- `const MOST_LAPS: f64` - The most laps a ramp goes down by: round a loop too short for [`SLOPE`] the ramp is as steep as these laps make it, rather than a thousand laps of a tenth of a millimetre.
+- `impl Entry`
+  - `pub(crate) fn slope(self) -> EntrySlope` - How steep the cutter goes down where it has to go down along the course: between two tabs.
+- `pub struct EntrySlope` - How steep a cutter goes down, from the level.
+- `const LEAST_SLOPE: f64` - The gentlest slope, in degrees: half a degree takes 115 mm of way for a millimetre down; a gentler one is a typing slip that would go round for hours.
+- `const MOST_SLOPE: f64` - The steepest, in degrees: past it the cutter goes down more than along.
+- `impl EntrySlope`
+  - `pub const DEFAULT: EntrySlope` - 3 deg: within the 2 to 5 deg a flat end mill of two or three flutes takes in wood, plastics and aluminium.
+  - `pub fn new(angle: Angle) -> Result<EntrySlope, InputRefusal>` - The slope of `angle` from the level.
+  - `pub fn takes_degrees() -> RangeInclusive<f64>` - The angles taken, in degrees: what a field of one is bounded by.
+  - `pub fn angle(self) -> Angle` - The angle from the level.
+  - `fn fall(self) -> f64` - How far down it goes for a millimetre along it, seen from above.
+- `pub struct HelixEntry` - A way down a helix: the radius the centre of the cutter goes round by and how steep.
+- `const LEAST_HELIX: Length` - The smallest radius of a helix: 0.1 mm; a smaller one is a plunge in all but name.
+- `const MOST_HELIX: Length` - The largest: 1000 mm, the reach of a large router table.
+- `impl HelixEntry`
+  - `pub fn new(radius: Length, slope: EntrySlope) -> Result<HelixEntry, InputRefusal>` - The helix whose centre line is `radius` wide, down the slope `slope`.
+  - `pub fn radius(self) -> Length` - The radius the centre of the cutter goes round by.
+  - `pub fn slope(self) -> EntrySlope` - How steep it goes down.
+- `pub enum EntryRefusal` - Why a way down into the material was not taken.
+- `const MOST_LAPS: f64` - The most laps a ramp goes down by: along a course too short for its slope the ramp is as steep as these laps make it, rather than a thousand laps of a tenth of a millimetre.
 - `pub(crate) struct Descent` - A ramp: the loop it runs round, begun and ended at the start of its first piece, and the levels it goes between.
-- `pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as [`SLOPE`] lets it, level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
-- `pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along it as many times as [`SLOPE`] asks, so it ends over the start again, at the level of the pass, with the whole stretch still to be cut level.
+- `fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as its slope lets it - steeper round a loop too short for it ([`MOST_LAPS`]) - level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
+- `fn helix(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A HELIX, the cutter standing over the start of its circle: as many laps as its slope asks, never steeper.
+- `fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal>` - Whole laps of the loop of `descent`, `fall` down for a millimetre along it, until its level is reached.
+- `pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along it as many times as its slope asks, so it ends over the start again, at the level of the pass, with the whole stretch still to be cut level.
+- `pub(crate) enum RampOn` - The course a ramp goes down along.
+- `pub(crate) struct WayDown` - A way down into the material asked: from over the place `at` to the level `z` there.
+- `pub(crate) fn go_down(writer: &mut ToolpathWriter, down: WayDown<'_>) -> Result<(), MoveRefusal>` - THE WAY DOWN INTO THE MATERIAL, the cutter standing over the place it begins at: straight down to the level; by a helix and by a ramp straight down to the material, then round the circle or along the course.
+- `pub(crate) struct Meet` - A place of a course, the way the cutter runs there and the side of it the air is on.
+- `impl Meet`
+  - `pub(crate) fn to_air(self) -> Vec2` - The direction square to the course towards the air, of length one.
+  - `pub(crate) fn turn(self) -> Winding` - The way a circle on the side of the air turns, its tangent at the place the way of the course: counter-clockwise where the air is on the left.
+- `pub(crate) struct Turning` - The circle of a helix seen from above: where it begins and ends, its centre and the way it turns.
+- `impl Turning`
+  - `pub(crate) fn beside(meet: Meet, helix: HelixEntry) -> Turning` - The circle of `helix` begun at `meet`, its centre towards the air there.
+  - `pub(crate) fn pieces(self) -> Option<Vec<Piece>>` - The circle as two halves, a move never turning a whole turn; `None` for a centre at the start.
 - `pub(crate) fn plunge(writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal>` - The straight move down to `to` at the feed into the material.
 
 ## `qymcad_toolpath::face`
 
 The facing: the top of a rectangle of stock taken off level by level, in straight rows along its longer side, the
 
-- `const CLEAR: f64` - How far past the edge of the stock the side of the cutter stands where it comes down and turns round, mm: clear of a stock cut a millimetre larger than it is written.
+- `pub struct RunOut` - How far past the edge of the stock the side of the cutter stands where it comes down and turns round.
+- `const MOST_RUN_OUT: Length` - The farthest: 1000 mm, the reach of a large router table.
+- `impl RunOut`
+  - `pub const DEFAULT: RunOut` - 2 mm: clear of a stock cut a millimetre larger than it is written.
+  - `pub fn new(past: Length) -> Result<RunOut, InputRefusal>` - `past` the edge; nothing: the side of the cutter comes down along the edge.
+  - `pub fn length(self) -> Length` - How far.
 - `const PAST_EDGE: f64` - How far past the far edge of the stock the last row reaches, mm: a stock cut that much larger keeps no lip there.
 - `const MOST_ROWS: u32` - The most rows a level is taken off by: a stock two metres wide half a millimetre at a time is 4000; more is a stepover typed far too small.
 - `pub enum FaceRows` - Which way the rows of a facing run.
@@ -403,10 +441,15 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
   - `fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal>` - The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more.
+  - `fn spurs(&self, region: &Region<T>, keep: f64) -> Result<Vec<Spur>, PocketRefusal>` - The cuts out of the inner corners of the loops along the walls of `region`, kept `keep` off them; none for corners left as the cutter leaves them.
+  - `fn circle(rings: &Rooms<T>, pieces: &[Piece], helix: HelixEntry) -> Result<Vec<Piece>, PocketRefusal>` - The circle `helix` goes down by beside the start of the innermost loop `pieces`, on the side of it where the walls leave room.
   - `fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal>` - The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its longest piece.
-  - `fn cut(&self, writer: &mut ToolpathWriter, visits: &[Visit], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
-  - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: by a ramp along it, over the floor cut already, or from above at a place of that floor.
+  - `fn cut(&self, writer: &mut ToolpathWriter, loops: &[Ready], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
+  - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
   - `fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal>` - Up to the retract plane from where the cutter stands at a level, if it does.
+- `struct Ready` - A loop ready to be cut: relieved at its corners, with the way down into it.
+- `impl Ready`
+  - `fn start(&self) -> Option<Point2>` - Where the loop begins and ends.
 - `struct Entering` - A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
 - `pub enum PocketRefusal` - Why a pocket was not laid.
 
@@ -414,12 +457,9 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 
 The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again,
 
-- `pub(super) struct Meet` - Where a lead meets the path, the way the path runs there and the side of it the air is on.
-- `impl Meet`
-  - `fn to_air(self) -> Vec2` - The direction square to the path towards the air, of length one.
-  - `fn turn(self) -> Winding` - The way an arc lead turns: counter-clockwise where the air is on the left, so its tangent where it meets the path is the way of the path.
 - `pub(super) fn lead_in(lead: Lead, meet: Meet) -> Option<Vec<Piece>>` - The pieces of the lead into the path at `meet`, ending there; none for [`Lead::Direct`]; `None` where the arc of the lead is not laid.
 - `pub(super) fn lead_out(lead: Lead, meet: Meet) -> Option<Vec<Piece>>` - The pieces of the lead out of the path at `meet`, starting there; none for [`Lead::Direct`]; `None` where the arc of the lead is not laid.
+- `pub(super) fn helix_down(helix: HelixEntry, lead: &[Piece], meet: Meet) -> Option<Vec<Piece>>` - The circle of the helix `helix` down to the start of the lead `lead` into the path at `meet`, or to the path itself with none: its centre towards the air of the path, so it stands no nearer the wall than its start; `None` where it is not laid.
 - `pub(super) struct Band` - The edge of the band within `keep` of the chains: every edge of every chain offset by `keep` to both sides, and a circle of radius `keep` about every end of every edge.
 - `impl<'a, T: Copy> Band<'a, T>`
   - `pub(super) fn of(chains: &'a [SidedChain<T>], keep: Keep) -> Result<Band<'a, T>, ProfileRefusal>` - The band `keep` about `chains`.
@@ -440,37 +480,47 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn of(self, side: Side) -> f64` - From a chain cut on `side`: nothing on the chain.
 - `struct Laying` - The chain as it is offset: closed chains asked by outside or inside turned counter-clockwise, so the outside is their right and the inside their left.
 - `struct Course` - What the cutter runs round one offset loop or along one offset run, in the order it runs.
+- `enum Begun` - Who chose where a course begins.
+- `struct StartOn` - The chain a job is begun on, and where.
 - `impl Course`
   - `fn length(&self) -> f64` - How long it is.
-  - `fn is_light(&self, before: &CutBefore) -> bool` - Whether it takes no more than half the cutter `tool` beside the courses `before` it: every place of it as near to one of them as the radius.
-- `struct CutBefore` - The courses cut before a finishing pass, their pieces on a grid: an outline laid in thousands of chords is weighed against those beside each place of the wall, not against every one.
+  - `fn along(&self, pieces: Vec<Piece>) -> Course` - It run along `pieces` instead.
+  - `fn relieved(self, walls: Option<&Walls<'_>>) -> Course` - It with the cuts out of its inner corners towards `walls`; as it is with none to relieve.
+- `struct CutBefore` - The courses cut before a finishing pass and the leads onto them and off, their pieces on a grid: an outline laid in thousands of chords is weighed against those beside each place of the wall, not against every one.
 - `impl CutBefore`
-  - `fn of(courses: &[Course], tool: FlatEndMill) -> CutBefore` - `courses` cut with `tool`.
+  - `fn of(pieces: Vec<Piece>, tool: FlatEndMill) -> CutBefore` - `pieces` cut with `tool`.
+  - `fn leaves_light(&self, mut pieces: impl Iterator<Item = Piece>) -> bool` - Whether a cutter run along `pieces` takes no more than half of itself beside what is cut: every place of them as near to it as the radius.
   - `fn beside(&self, p: Point2) -> Option<Point2>` - The place of them nearest `p`, no farther from it than the radius of the cutter.
 - `const EVERY_PLACE: CountRange` - How many stretches a piece is weighed in at most; one longer than that is taken for solid.
 - `struct OfChain` - The courses of one chain.
 - `struct Alike` - What every chain of a job is cut with.
-- `struct Passway` - The ends of the leads of one course at the level of a pass: where the cutter comes down and where it goes up.
+- `struct Passway` - The ways onto one course and off it at the level of a pass: where the cutter comes down and where it goes up.
+- `impl Passway`
+  - `fn level(&self) -> impl Iterator<Item = &Piece>` - The pieces cut level on the ways: the leads.
+- `struct HeldWall` - A course along a wall with the tabs left on it.
 - `struct Laid` - A course ready to be cut.
 - `struct LeadPieces` - The pieces of the lead in and of the lead out of one course.
 - `impl<T: Copy> ProfileJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom, then with a finishing pass asked once more at the full depth along its walls.
   - `fn laid_chains(&self, keep: Keep) -> Result<Vec<OfChain>, ProfileRefusal>` - The courses of every chain: those along its walls, `keep` from them, and those before the finishing pass.
+  - `fn start_on(&self) -> Option<StartOn>` - The chain nearest the start asked; `None` with none asked.
   - `fn cut_chain(&self, writer: &mut ToolpathWriter, chain: &OfChain, alike: &Alike<'_, T>) -> Result<(), ProfileRefusal>` - The moves of one chain: its rough courses with the tabs where those of the walls stand, then its walls: once at the full depth, going down where the rough courses cleared the way, by the steps where they did not.
-  - `fn begun_beside(course: &Course, beside: &TabsBeside) -> Result<Course, ProfileRefusal>` - The rough course `course` begun off the tabs `beside` it; one that does not close begins where it begins.
+  - `fn cut_walls(&self, writer: &mut ToolpathWriter, walls: &[HeldWall<'_>], before: &CutBefore, alike: &Alike<'_, T>) -> Result<(), ProfileRefusal>` - The moves along the walls, each course with its tabs: once at the full depth where `before` cleared the way, by the steps where it did not.
+  - `fn relief_of(&self, keep: Keep) -> Option<Walls<'_>>` - The walls the inner corners of courses kept `keep` off them are relieved against; `None` for corners left as the cutter leaves them.
+  - `fn begun_beside(course: &Course, beside: &TabsBeside) -> Result<Course, ProfileRefusal>` - The rough course `course` begun off the tabs `beside` it; one that does not close, or whose start the person chose, begins where it begins.
   - `fn tabs_reach(&self) -> f64` - How far from a rough course the middle of a tab of its walls may stand: the finish off a straight wall, farther round a sharp inner corner; the walls of another loop stand at least the cutter farther still.
-  - `fn band(&self, keep: Keep) -> Result<Option<Band<'_, T>>, ProfileRefusal>` - The band the leads are checked against; `None` where both leads are direct and there is nothing to check.
+  - `fn band(&self, keep: Keep) -> Result<Option<Band<'_, T>>, ProfileRefusal>` - The band the leads and the helix are checked against; `None` where there is none of them to check.
   - `fn keep(&self) -> Result<Keep, ProfileRefusal>` - How far the cutter's centre keeps from the chains: its radius and the stock for a side, nothing on the chain.
   - `fn roughing(&self, keep: Keep) -> Result<Option<Keep>, ProfileRefusal>` - How far the passes before a finishing pass keep from the chains, against `keep` of the walls themselves; `None` with no such pass.
   - `fn laying(index: usize, sided: &SidedChain<T>) -> Result<Laying<T>, ProfileRefusal>` - The chain turned for its side, and the side the cutter stands on.
-  - `fn courses(&self, index: usize, sided: &SidedChain<T>, keep: Keep) -> Result<Vec<Course>, ProfileRefusal>` - The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction asks, a closed one begun at the middle of its longest piece.
+  - `fn courses(&self, index: usize, sided: &SidedChain<T>, keep: Keep, start: Option<Point2>) -> Result<Vec<Course>, ProfileRefusal>` - The courses the cutter runs for one chain: one per loop or run of its offset, each in the way the direction asks, begun at the middle of its longest piece, but the one nearest `start`, where one is asked of this chain.
   - `fn course(&self, chain: usize, along: &Contour<T>, stand: Stand) -> Option<Course>` - The course of one loop or run `along` of the offset of the chain at `chain`, the cutter standing `stand`.
-  - `fn passway(&self, course: &Course, band: Option<&Band<'_, T>>) -> Option<Passway>` - The leads of a course and where the cutter comes down and goes up; `None` where a lead cuts into a chain or the course has no way at an end.
+  - `fn passway(&self, course: &Course, band: Option<&Band<'_, T>>) -> Result<Passway, ProfileRefusal>` - The ways onto `course` and off it, none of them nearer a chain than the course itself.
+  - `fn way_laid(&self, course: &Course) -> Option<Passway>` - The leads and the helix of `course` where they are asked to lie; `None` where one is not laid or the course has no way at an end.
   - `fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal>` - A course with its tabs, where tabs are asked: the longest, `longest` long, with every one of them, a shorter one - a hole beside the outline - with as many as it holds.
   - `fn held_beside<'c>(&self, course: &'c Course, beside: &'c TabsBeside) -> Result<Option<Held<'c>>, ProfileRefusal>` - The course `course` of the passes before a finishing pass with the tabs of the walls beside it; `None` for one too short to hold them.
   - `fn tab_cut(&self, tabs: Tabs) -> Result<TabCut, ProfileRefusal>` - What `tabs` are left by in this job.
-  - `fn run(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, band: Option<&Band<'_, T>>) -> Result<(), ProfileRefusal>` - The moves of one course, every level of it.
-  - `fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>, passway: &Passway) -> Result<(), MoveRefusal>` - The moves of a course entered and left by `passway`.
+  - `fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>) -> Result<(), MoveRefusal>` - The moves of one course, every level of it.
 - `pub enum ProfileRefusal` - Why a profile was not laid.
 
 ## `qymcad_toolpath::program`
@@ -551,6 +601,24 @@ THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with
 - `impl MaterialRecord`
   - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE RECORD DOES NOT READ, or `None`: no cutting data, data that do not read ([`MaterialCutting::problem`]), two for one class of cutter made of one material.
 
+## `qymcad_toolpath::relief`
+
+The relief of inner corners: a round cutter leaves a fillet of its radius in an inner corner, so a square part does
+
+- `pub enum InnerCorners` - What is done at the inner corners of the walls.
+- `const LEAST: f64` - The shortest cut laid, mm: what the cutter leaves in a corner duller than that is under the play of a joint, and a smooth curve laid in chords has no corner at all.
+- `const SHARPEST: f64` - The sharpest corner relieved, deg between its walls: 30.
+- `pub(crate) struct Spur` - The cut out of one corner of a course.
+- `pub(crate) struct Walls` - The walls a course runs beside.
+- `impl<'a> Walls<'a>`
+  - `pub(crate) fn of<T: Copy + 'a>(chains: impl IntoIterator<Item = &'a Contour<T>>, keep: f64) -> Walls<'a>` - The walls `chains`, kept `keep` off.
+  - `pub(crate) fn spurs(&self, pieces: &[Piece], air: OffsetSide) -> Vec<Spur>` - THE CUTS OUT OF THE INNER CORNERS of the closed or open course `pieces`, the air on the side `air` of its motion: at every corner it turns at towards the air, along the line half way between its two pieces until the cutter stands as near the walls there as it runs beside them.
+  - `fn spur(&self, joint: Joint<'_>) -> Option<Spur>` - The cut out of the corner at `joint`: towards the vertex until the cutter touches a wall; `None` where no corner is relieved, or no wall stands past it.
+  - `fn opening(&self, joint: Joint<'_>) -> Option<Opening>` - The corner at `joint` as it is opened; `None` for pieces that do not join, a joint that is no inner corner, and one too dull or too sharp.
+- `struct Opening` - An inner corner of a course to be opened.
+- `struct Joint` - Where one piece of a course meets the next.
+- `pub(crate) fn relieved(pieces: &[Piece], spurs: &[Spur]) -> Vec<Piece>` - The course `pieces` with the cuts `spurs` run at its corners: out of each and back, where the piece before ends.
+
 ## `qymcad_toolpath::rings`
 
 The rings a pocket is cleared by, put in the order they are cut and joined at their level: an innermost loop is
@@ -566,11 +634,13 @@ The rings a pocket is cleared by, put in the order they are cut and joined at th
   - `fn way(&self, ends: Segment2) -> Option<Vec<Piece>>` - The way over the room between `ends`, two places of it: straight, and where a wall bars it, along that wall the shorter way round to where the straight way leaves it for the last time.
   - `fn barred(&self, ends: Segment2) -> Option<Bar<'_>>` - The first wall the straight way between `ends` goes through, with where it meets the wall there and where it meets the same wall last; `None` for a way that stays in the room.
 - `struct Bar` - A wall a straight way goes through, and where it meets it first and last.
+- `pub(crate) struct Round` - A circle the centre of the cutter goes round.
 - `pub(crate) struct Rooms` - The rooms of a pocket from the outermost in, each knowing those inside it.
 - `struct Held` - A room with the places of the rooms of the next ring inside it.
 - `impl<T: Copy> Rooms<T>`
   - `pub(crate) fn new() -> Rooms<T>` - No room yet.
   - `pub(crate) fn is_empty(&self) -> bool` - Whether no room is in.
+  - `pub(crate) fn hold(&self, circle: Round) -> bool` - Whether a cutter whose centre goes round `circle` stays in the rooms inside no other: cuts into no wall.
   - `pub(crate) fn push_ring(&mut self, ring: Vec<Room<T>>)` - The rooms of the next ring in, each put inside the room of the ring before that holds it.
   - `pub(crate) fn turns(&self, stepover: Length) -> Option<Vec<Visit>>` - THE LOOPS OF THE ROOMS IN THEIR TURN, the rings `stepover` apart: everything inside a room before the walls of the room, one room to its end before the next one beside it, and within a room the loop next to the one just cut before the others.
 - `struct Order` - The order being laid.
@@ -599,6 +669,9 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn tone(&self) -> Tone`
 - `fn of(key: Key, name: &'static str, length: Length) -> Phrase` - The refusal `key` that names one length, as `name`.
 - `impl Said for InputRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Said for EntryRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `fn kind_phrase(kind: MoveKind) -> Arg` - The name of a kind of move, as a phrase to nest in a message.
@@ -709,7 +782,8 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
   - `pub(crate) fn places(&self) -> &[Point2]` - Where the middles of its tabs stand.
   - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
 - `pub(crate) struct TabCut` - What tabs are left by.
-- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: f64) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course at the level `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
+- `pub(crate) struct Stood` - Where the cutter stands as it comes onto a course, and how steep it goes down from there.
+- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
 
 ## `qymcad_toolpath::tool`
 

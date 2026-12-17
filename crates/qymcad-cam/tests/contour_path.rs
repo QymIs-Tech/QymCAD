@@ -18,9 +18,9 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyHeld, CopyPick, CopyTaken, CurveRun,
     CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt,
-    HeightFrom, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLeads, OperationInput, OperationKind,
-    OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource, SketchSource,
-    ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
+    HeightFrom, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLead, OpStart, OperationInput,
+    OperationKind, OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource,
+    SketchSource, ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
@@ -180,18 +180,35 @@ prop_compose! {
     }
 }
 
+/// THE START GOES WITH THE PART: picked on a side of it, the contour begins a radius off it wherever the part is laid.
+fn begins_where_picked(placed: Placement, along: f64) -> Result<(), TestCaseError> {
+    let mut record = ContourRecord::of(vec![chain(top())], &mill());
+    let at = Point3 { x: along, y: 0.0, z: HEIGHT };
+    record.start = Some(OpStart { part: record.curves[0].part, at });
+    let parts = OperationParts::of(&section_placed(placed), &OperationKind::Contour(record.clone()));
+    let input = PathInput { contour: &record, tool: &mill(), setup: setup_of(placed), parts: &parts };
+    let path = contour_path(input).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
+    let runs = path.drawn(tol::SAG_MIN);
+    let first = runs.iter().find(|run| run.kind == RunKind::Cut).and_then(|run| run.points.first()).copied();
+    let begins = path.frame.point(first.expect("a cut")).flat();
+    let off = begins.distance(placed.point(at).flat());
+    prop_assert!((off - RADIUS).abs() <= tol::WELD.mm, "begins {} from the place picked", off);
+    Ok(())
+}
+
 /// Every side, direction, lead and reference of the bottom of a contour on the top of the part placed as `placed`.
 fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
     let section = section_placed(placed);
     let setup = setup_of(placed);
     for side in [ContourSide::Outside, ContourSide::Inside] {
         for direction in [Direction::Climb, Direction::Conventional] {
-            for leads in [OpLeads::Direct, OpLeads::Arc { radius: Length::mm(1.5) }] {
+            for leads in [OpLead::Direct, OpLead::Arc { radius: Length::mm(1.5) }] {
                 for from in [HeightFrom::Chain, HeightFrom::StockTop, HeightFrom::Zero] {
                     let mut record = ContourRecord::of(vec![chain(top())], &mill());
                     record.side = side;
                     record.direction = direction;
-                    record.leads = leads;
+                    record.lead_in = leads;
+                    record.lead_out = leads;
                     let offset = match from {
                         HeightFrom::Chain => 0.0,
                         HeightFrom::StockTop | HeightFrom::Zero => -8.0,
@@ -317,6 +334,14 @@ proptest! {
     #[test]
     fn every_cut_of_a_contour_stands_the_radius_from_its_chain_wherever_the_part_stands(placed in level_placement()) {
         every_contour_of_the_part(placed)?;
+    }
+
+    #[test]
+    fn a_contour_begins_at_the_place_picked_wherever_the_part_stands(
+        placed in level_placement(),
+        share in 0.2..0.8f64,
+    ) {
+        begins_where_picked(placed, share * SIDE)?;
     }
 
     #[test]

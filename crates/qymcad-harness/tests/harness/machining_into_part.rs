@@ -139,21 +139,32 @@ fn a_cut_past_a_face_of_the_part_says_how_deep_it_goes_into_it() {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
-/// The words of a contour round the top of the boss of 20 x 10 that stands 10 over the top of the
-/// block, for every depth of `cuts`, the part first changed by `change`.
-fn wrongly_said_round_the_boss(name: &str, change: fn(&mut qymcad_harness::Driver), cuts: &[RoundBoss]) -> Vec<String> {
+/// The top of the boss.
+fn boss_top() -> Aim {
+    Aim::Face(Point3 { x: 13.0, y: 13.0, z: BLOCK.height + 10.0 })
+}
+
+/// The block with a boss changed by `change`, brought in and set up.
+fn on_the_boss(name: &str, change: fn(&mut qymcad_harness::Driver)) -> qymcad_harness::Driver {
     let mut driver = crate::start(name);
     Fixture::BlockWithBossAndBore.build(&mut driver).expect("the block with a boss");
     change(&mut driver);
     driver.put_down().expect("nothing in hand");
     qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
-    let top = || Aim::Face(Point3 { x: 13.0, y: 13.0, z: BLOCK.height + 10.0 });
-    qymcad_harness::bring_in_at(&mut driver, &top()).expect("the part brought in");
-    let setup = RunOn { aim: &top(), command: code!("setup"), ends: RunEnds::Applied };
+    let top = boss_top();
+    qymcad_harness::bring_in_at(&mut driver, &top).expect("the part brought in");
+    let setup = RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied };
     qymcad_harness::run_on(&mut driver, setup).expect("the part set up");
+    driver
+}
+
+/// The words of a contour round the top of the boss of 20 x 10 that stands 10 over the top of the
+/// block, for every depth of `cuts`, the part first changed by `change`.
+fn wrongly_said_round_the_boss(name: &str, change: fn(&mut qymcad_harness::Driver), cuts: &[RoundBoss]) -> Vec<String> {
+    let mut driver = on_the_boss(name, change);
     let case = |cut: &RoundBoss| Case {
         says: cut.says,
-        aim: top(),
+        aim: boss_top(),
         tool: code!("contour"),
         inside: qymcad_tool::Lit::Off,
         wide: cut.wide,
@@ -178,10 +189,20 @@ const SHELF: f64 = OVER + 10.0;
 
 /// A rail 38 long and 5 high stands on the block 1 mm from the boss, its ends farther from it than the cutter is wide.
 fn with_a_rail(driver: &mut qymcad_harness::Driver) {
+    rail_from(driver, 21.0);
+}
+
+/// The same rail 6 mm from the boss, past what the passes of a cutter of 3 clear.
+fn with_a_rail_beyond_the_passes(driver: &mut qymcad_harness::Driver) {
+    rail_from(driver, 26.0);
+}
+
+/// A rail 38 long and 5 high on the block, 4 wide or to 1 mm from its edge, its near side at `near`.
+fn rail_from(driver: &mut qymcad_harness::Driver, near: f64) {
     let shelf = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
     qymcad_harness::sketch_on(driver, shelf).expect("a sketch on the shelf");
     let corner = |x, y| Point2 { x, y };
-    let rail = qymcad_harness::Corners { from: corner(1.0, 21.0), to: corner(39.0, 25.0) };
+    let rail = qymcad_harness::Corners { from: corner(1.0, near), to: corner(39.0, (near + 4.0).min(29.0)) };
     qymcad_harness::rectangle(driver, rail).expect("the rail drawn");
     driver.finish_open().expect("the sketch finished");
     qymcad_harness::extrude(driver, 5.0).expect("the rail extruded");
@@ -210,6 +231,49 @@ fn a_contour_round_a_boss_says_when_it_goes_into_what_stands_round_it() {
     let mut faults = wrongly_said_round_the_boss("machining-into-shelf", |_| {}, &shelf);
     faults.extend(wrongly_said_round_the_boss("machining-into-rail", with_a_rail, &rail));
     faults.extend(wrongly_said_round_the_boss("machining-into-foot", with_a_rounded_foot, &foot));
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A way onto the wall or off it chosen in the box, and the field of its size.
+struct Way {
+    group: qymcad_value::Code,
+    choice: qymcad_value::Code,
+    size: qymcad_value::Code,
+}
+
+/// The passes of a contour clear the rail: what goes down or comes onto the wall farther out is held against it too.
+#[test]
+fn a_contour_whose_way_in_or_out_goes_into_the_part_says_so() {
+    let past = Some(Past::Face(OVER + 5.0));
+    let cut = |says, past| RoundBoss { says, wide: "3", depth: SHELF, past };
+    let beside = [cut("the passes and the lead out offered go between", None)];
+    let mut faults = wrongly_said_round_the_boss("machining-into-rails", with_a_rail_beyond_the_passes, &beside);
+    let ways = [
+        Way { group: code!("entry"), choice: code!("helix"), size: code!("helix-radius") },
+        Way { group: code!("lead-in"), choice: code!("line"), size: code!("lead-in-size") },
+        Way { group: code!("lead-out"), choice: code!("arc"), size: code!("lead-out-size") },
+    ];
+    for Way { group, choice, size } in ways {
+        let mut driver = on_the_boss("machining-into-rails-by-a-way", with_a_rail_beyond_the_passes);
+        qymcad_harness::run_on(
+            &mut driver,
+            RunOn { aim: &boss_top(), command: code!("contour"), ends: RunEnds::InHand },
+        )
+        .expect("the contour taken");
+        driver.type_field(&FieldKey::of(code!("diameter")), "3").expect("the cutter typed");
+        let mode = qymcad_tool::ModeIs {
+            group: qymcad_tool::ModeKey::of(group.clone()),
+            choice: qymcad_tool::ChoiceKey::of(choice),
+        };
+        driver.set_mode(&mode).expect("the way chosen");
+        driver.settle().expect("the program comes to rest");
+        driver.type_field(&FieldKey::of(size), "4").expect("its size typed");
+        let typed = |depth, past| Typed { says: "a way into the rail", depth, past };
+        for one in [typed(SHELF, past), typed(OVER + 4.0, None)] {
+            faults.extend(wrong_words(&mut driver, one).map(|fault| format!("{group:?}: {fault}")));
+        }
+        driver.quit();
+    }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 

@@ -7,11 +7,12 @@
 use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
-    Coolant, CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InputRefusal, Lead, LeadSize, Leads,
-    SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    Coolant, CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InnerCorners, InputRefusal, Leads,
+    RunOut, SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::entries::{OpEntry, OpLead, OpStart};
 use crate::records::ChainAge;
 use crate::stored::{ContourStored, PocketStored};
 use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OperationId, PartCopyId, SetupId};
@@ -271,9 +272,9 @@ impl OperationKind {
     }
 
     /// Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut
-    /// ([`JobValues`]) with the leads of a contour and the stepover of a pocket and of a facing against its cutter,
-    /// those of a drilling. What needs the stock of the setup - the order of the heights - is judged where the path
-    /// is computed.
+    /// ([`JobValues`]) with the leads of a contour, the way down, and the stepover of a pocket and of a facing
+    /// against its cutter, those of a drilling. What needs the stock of the setup - the order of the heights - is
+    /// judged where the path is computed.
     #[must_use]
     pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal> {
         match self {
@@ -282,10 +283,17 @@ impl OperationKind {
             }
             OperationKind::Pocket(pocket) => {
                 let walls = |values: JobValues| values.tool.keeps_off(pocket.stock_to_leave);
-                pocket.job_values(tool).and_then(walls).err().or_else(|| pocket.stepover(tool).err())
+                let refused = pocket.job_values(tool).and_then(walls).err();
+                refused.or_else(|| pocket.stepover(tool).err()).or_else(|| pocket.entry.entry().err())
             }
-            OperationKind::Face(face) => face.job_values(tool).err().or_else(|| face.stepover(tool).err()),
-            OperationKind::Slot(slot) => slot.job_values(tool).and_then(|_| overcut_taken(slot.overcut)).err(),
+            OperationKind::Face(face) => {
+                let refused = face.job_values(tool).err().or_else(|| face.stepover(tool).err());
+                refused.or_else(|| RunOut::new(face.run_out).err())
+            }
+            OperationKind::Slot(slot) => {
+                let refused = slot.job_values(tool).and_then(|_| overcut_taken(slot.overcut)).err();
+                refused.or_else(|| slot.entry.entry().err())
+            }
             OperationKind::Drill(drill) => drill.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
         }
@@ -353,8 +361,16 @@ pub struct ContourRecord {
     pub step_down: Length,
     /// The feeds and the speed.
     pub rates: OpRates,
-    /// How every pass is entered and left.
-    pub leads: OpLeads,
+    /// How every pass comes onto its course, at its level.
+    pub lead_in: OpLead,
+    /// How every pass goes off it.
+    pub lead_out: OpLead,
+    /// How the cutter goes down into the material.
+    pub entry: OpEntry,
+    /// The place every loop begins nearest to; `None`: each at the middle of its longest side.
+    pub start: Option<OpStart>,
+    /// What is done at the inner corners of its walls.
+    pub corners: InnerCorners,
     /// Climb or conventional.
     pub direction: Direction,
     /// The tabs left along its loops; `None` for none.
@@ -481,23 +497,10 @@ impl OpRates {
     pub const ENGRAVER: OpRates = OpRates { cut: 400.0, plunge: 100.0, spindle: 18_000.0, by: CutRatesBy::OFFERED };
 }
 
-/// How every pass is entered and left: one choice for both ends. A pass entered down a ramp begins on its course, so
-/// of these it takes the end off it alone.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum OpLeads {
-    /// Down onto the path and up off it.
-    Direct,
-    /// A quarter circle of this radius on the side of the air, in and out.
-    Arc {
-        /// The radius.
-        radius: Length,
-    },
-}
-
 impl ContourRecord {
     /// A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router:
-    /// the heights and the rates of their `DEFAULT`, a pass half the diameter deep, arc leads of half the diameter,
-    /// climb.
+    /// the heights and the rates of their `DEFAULT`, a pass half the diameter deep, down a slope along its course and
+    /// off it by an arc of half the diameter, climb.
     #[must_use]
     pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord {
         let half = tool.radius();
@@ -507,7 +510,11 @@ impl ContourRecord {
             heights: OpHeights::DEFAULT,
             step_down: half,
             rates: OpRates::DEFAULT,
-            leads: OpLeads::Arc { radius: half },
+            lead_in: OpLead::Direct,
+            lead_out: OpLead::Arc { radius: half },
+            entry: OpEntry::default(),
+            start: None,
+            corners: InnerCorners::Rounded,
             direction: Direction::Climb,
             tabs: None,
             stock_to_leave: Length::mm(0.0),
@@ -525,17 +532,13 @@ impl ContourRecord {
         JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
     }
 
-    /// The leads of the record as the toolpath takes them: one choice for both ends of every pass.
+    /// The leads of the record as the toolpath takes them.
     ///
     /// # Errors
     ///
-    /// The refusal of [`LeadSize::new`].
+    /// The refusal of [`OpLead::lead`].
     pub fn leads(&self) -> Result<Leads, InputRefusal> {
-        let lead = match self.leads {
-            OpLeads::Direct => Lead::Direct,
-            OpLeads::Arc { radius } => Lead::Arc(LeadSize::new(radius)?),
-        };
-        Ok(Leads { lead_in: lead, lead_out: lead })
+        Ok(Leads { lead_in: self.lead_in.lead()?, lead_out: self.lead_out.lead()? })
     }
 
     /// What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
@@ -553,6 +556,7 @@ impl ContourRecord {
         self.finishing()?;
         overcut_taken(self.overcut)?;
         self.leads()?;
+        self.entry.entry()?;
         self.tabs().map(|_| ())
     }
 
@@ -591,6 +595,10 @@ pub struct PocketRecord {
     pub direction: Direction,
     /// What it does with the holes going down through its floor.
     pub windows: WindowsIn,
+    /// How the cutter goes down into the material.
+    pub entry: OpEntry,
+    /// What is done at the inner corners of its walls.
+    pub corners: InnerCorners,
 }
 
 /// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
@@ -630,6 +638,8 @@ impl PocketRecord {
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
             windows: WindowsIn::PassedOver,
+            entry: OpEntry::default(),
+            corners: InnerCorners::Rounded,
         }
     }
 

@@ -25,6 +25,7 @@ mod codec;
 mod curves;
 mod drill;
 mod engrave;
+mod entries;
 mod face;
 mod id;
 mod kit;
@@ -55,14 +56,15 @@ pub use drill::{
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
 pub use engrave::{EngraveRecord, FIRST_DEPTH};
+pub use entries::{OpEntry, OpLead, OpStart};
 pub use face::FaceRecord;
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
-    CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpLeads, OpRates,
-    OpTabs, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues, WindowsIn,
+    CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, OpTabs,
+    OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues, WindowsIn,
 };
 pub use path::{
     HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path,

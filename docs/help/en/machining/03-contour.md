@@ -35,8 +35,8 @@ and press **Take the contour again**.
 
 ## Depth, cutter and setup
 
-The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads out of
-a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
+The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into and out
+of a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
 counts from the top of the stock and starts down to the face selected, from an edge or a wall
 down to the shelf under it, on a sheet from a sketch down to its far side.
 Type another depth, or drag the arrow. Change the margins of the setup later, and the bottom of the cut stays at its
@@ -45,8 +45,7 @@ beside it; the step starts at half the cutter. Tick **Inside** on the bar to cut
 of a pocket.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
-in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
-path, lap after lap, to each level.
+in turns per minute in the same box.
 
 A number you have not typed is offered by the program, from the material and the machine of the setup and from the
 cutter. Clear a number of your own, and the one offered comes back.
@@ -62,7 +61,31 @@ the next number. A tool that does not cut what the operation asks is not listed.
 Press Enter to add the contour to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The cutter you typed comes back the next time.
 
-## Stock, finishing pass and leads
+## Entry and exit
+
+![The box of a contour with its section "Entry and exit" open: the way into the material, its angle, the lead-in, the lead-out, the relief of the corners and the entry point.](img/machining-entry.png)
+
+Press the title **Entry and exit** in the box to open the section. The box grows taller; if it covers the part, drag it
+aside.
+
+- **Into the material** is how the cutter goes down to each level. **On a ramp** takes it down a gentle slope at the
+  **Entry angle**, along the lead-in, or along the contour itself where there is none. **On a helix** takes it down in
+  circles beside the contour; type the **Helix radius** below. **Straight down** is for a cutter that cuts with its end,
+  or over a hole already there.
+- The **Entry angle** starts at 3°. Take more for a soft material, less for a hard one. On a short contour the cutter
+  makes at most 30 laps to a level, and goes down steeper than typed where it must.
+- The **Lead-in** and the **Lead-out** are chosen apart: **None**, **Straight** with a length, or **Arc** with a radius.
+  An arc leaves no mark on the wall where the cutter comes on and goes off. The finishing pass is led in and out the
+  same way.
+- **Relieve inner corners** runs the cutter into every inner corner up to its point, so a part with square corners fits
+  in. The wall beside the corner is cut away a little. Corners sharper than 30° are not relieved.
+- **Choose the entry point**: tick it and click the edge of the part where the cutter should begin. The contour begins at
+  the place nearest the click, marked by a dot in a ring; the other loops of the operation begin where the program
+  puts them. Click another place to move it. The point belongs to the part
+  and goes with it. Until you click, and with the tick off, the program
+  chooses the place.
+
+## Stock and finishing pass
 
 - **Stock to leave** is what stays on the walls for another operation, or for sanding. A number below 0 cuts past the
   contour: a part a little smaller, a hole a little larger.
@@ -71,7 +94,6 @@ adding it. The cutter you typed comes back the next time.
   down by the steps too.
 - **Cut below the bottom** takes the cutter that far under the depth. Use it to cut a part through with no skin left
   under it - with a spoil board under the part: the cutter goes into what lies there.
-- **Lead-out radius** is the arc the cutter leaves a pass by; 0 takes it straight up.
 - **Conventional** on the bar turns the cut round, the teeth entering at the thin side of the chip. Off, the cutter
   climbs: a cleaner wall on a machine with no play in its drives.
 
@@ -90,7 +112,8 @@ a message says what to change.
 
 - **"The cutter goes ... into the part".** The part stands higher than the bottom where the cutter runs: the shelf round
   a boss, a rail or a rounding beside the outline, or, with **Inside** on, the face selected. Type the depth the message
-  names, or select a contour farther from what stands in the way.
+  names, or select a contour farther from what stands in the way. If a lead or the helix goes into it, make it smaller or
+  choose another entry point.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a line
@@ -102,5 +125,9 @@ a message says what to change.
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
   one level. Select a face parallel to the table.
+- **"A lead of contour ... cuts into the part".** Type a shorter lead, or choose an entry point with free room beside it.
+- **"The helix of radius ... cuts into the part".** Type a smaller radius, choose **On a ramp**, or choose another entry
+  point.
+- **A click on the edge of the part sets no entry point.** The box of the tool covers that place: drag it aside.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead
   out of a pass runs into the part: type a smaller cutter. Enter adds nothing while the path is refused.

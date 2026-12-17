@@ -5,9 +5,9 @@
 use qymcad_curve2::{Closure, OffsetSide};
 use qymcad_math::{Point2, Point3};
 
-use crate::entry::{Descent, Entry, plunge, ramp, zigzag};
+use crate::entry::{Entry, RampOn, WayDown, go_down, plunge};
 use crate::piece::{Piece, turn_of};
-use crate::tabs::{Cut, over_tabs};
+use crate::tabs::{Cut, Stood, over_tabs};
 use crate::{
     ArcTo, Direction, FeedRef, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown,
     ToolpathWriter,
@@ -29,6 +29,19 @@ pub(crate) enum Stand {
     Beside(OffsetSide),
     /// On the chain.
     Over,
+}
+
+impl Stand {
+    /// The side of the motion away from the chain, the cutter run `way` of it; `None` for one run on the chain.
+    pub(crate) fn air(self, way: Way) -> Option<OffsetSide> {
+        match self {
+            Stand::Over => None,
+            Stand::Beside(side) => Some(match way {
+                Way::Along => side,
+                Way::Against => other(side),
+            }),
+        }
+    }
 }
 
 /// THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the
@@ -82,7 +95,9 @@ pub(crate) struct Pass<'a> {
     pub(crate) lane: Option<Point2>,
     /// Where it rises.
     pub(crate) up: Point2,
-    /// The pieces that bring it onto the course; none for a ramp.
+    /// The circle of the helix it goes down by, begun where it goes down; none for another way down.
+    pub(crate) circle: &'a [Piece],
+    /// The pieces that bring it onto the course.
     pub(crate) lead_in: &'a [Piece],
     /// The course cut.
     pub(crate) course: Cut<'a>,
@@ -100,43 +115,47 @@ pub(crate) struct Pass<'a> {
 
 /// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut
 /// level, the rise to the retract plane over its end. Straight down it goes to its level and is led onto the course
-/// there; by a ramp it comes down over the start of the course to the level above, where the pass before cut, and goes
-/// on down along the course - round it, or there and back along one that does not close - with no lead: beside the
-/// course the material stands whole. Over tabs it goes down along every stretch between two of them by itself. Where
-/// the way beside the course is cut already ([`Pass::lane`]) it goes straight down there and across onto the course.
+/// there; by a helix and by a ramp it comes down to the level above, where the pass before cut, and goes on down round
+/// the circle of the helix or there and back along the lead, then is led onto the course at its level. A ramp with no
+/// lead goes down along the course - round it, or there and back along one that does not close; over tabs along every
+/// stretch between two of them by itself. Where the way beside the start is cut already ([`Pass::lane`]) it goes
+/// straight down there and across to the start.
 pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
     let z = pass.layer.z;
     writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
-    let stood = go_down(writer, pass)?;
+    let stood = onto_course(writer, pass)?;
     match pass.course {
         Cut::Free(pieces) => run(writer, Along { kind: MoveKind::Cut, pieces, z })?,
-        Cut::OverTabs(tabbed) => over_tabs(writer, tabbed, pass.layer, stood)?,
+        Cut::OverTabs(tabbed) => {
+            over_tabs(writer, tabbed, pass.layer, Stood { level: stood, slope: pass.entry.slope() })?;
+        }
     }
     run(writer, Along { kind: MoveKind::LeadOut, pieces: pass.lead_out, z })?;
     writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)
 }
 
 /// The way down of `pass` from over its start onto its course; the level the cutter stands at then.
-fn go_down(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal> {
+fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal> {
     let Layer { above, z } = pass.layer;
-    if let (Some(lane), Some(start)) = (pass.lane, pass.course.start()) {
+    let start = pass.lead_in.first().map(|piece| piece.start()).or_else(|| pass.course.start());
+    if let (Some(lane), Some(start)) = (pass.lane, start) {
         plunge(writer, Point3::at(lane, z))?;
         let across = Motion::Line { to: Point3::at(start, z), feed: FeedRef::Cut };
         writer.push(Move::new(MoveKind::LeadIn, across)?)?;
-        return Ok(z);
+    } else {
+        let ramp_on = match (pass.lead_in, pass.course, pass.closure) {
+            ([], Cut::OverTabs(_), _) if matches!(pass.entry, Entry::Ramp(_)) => {
+                // the ramp goes down along the stretches between the tabs
+                plunge(writer, Point3::at(pass.down, above))?;
+                return Ok(above);
+            }
+            ([], Cut::Free(course), Closure::Closed) => RampOn::Loop(course),
+            ([], Cut::Free(course), Closure::Open) => RampOn::Stretch(course),
+            (lead, _, _) => RampOn::Stretch(lead),
+        };
+        go_down(writer, WayDown { at: pass.down, above, z, entry: pass.entry, circle: pass.circle, ramp_on })?;
     }
-    if pass.entry == Entry::Plunge {
-        plunge(writer, Point3::at(pass.down, z))?;
-        run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
-        return Ok(z);
-    }
-    plunge(writer, Point3::at(pass.down, above))?;
-    let Cut::Free(course) = pass.course else { return Ok(above) };
-    let descent = Descent { course, above, z };
-    match pass.closure {
-        Closure::Closed => ramp(writer, descent)?,
-        Closure::Open => zigzag(writer, descent)?,
-    }
+    run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
     Ok(z)
 }
 
@@ -174,7 +193,7 @@ pub(crate) fn fed(kind: MoveKind, piece: Piece, z: f64) -> Result<Move, MoveRefu
 }
 
 /// The other side.
-pub(crate) fn other(side: OffsetSide) -> OffsetSide {
+fn other(side: OffsetSide) -> OffsetSide {
     match side {
         OffsetSide::Left => OffsetSide::Right,
         OffsetSide::Right => OffsetSide::Left,

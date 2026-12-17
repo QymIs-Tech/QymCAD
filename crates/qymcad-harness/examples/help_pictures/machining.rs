@@ -48,6 +48,20 @@ pub(super) fn contour_in_hand(driver: &mut Driver) -> Result<(), String> {
     contour_on_setup(driver, RunEnds::InHand)
 }
 
+/// The same contour with the section "Entry and exit" open: a lead-in by an arc, the place it begins at picked on the
+/// right edge, clear of the box, and marked.
+pub(super) fn contour_entered(driver: &mut Driver) -> Result<(), String> {
+    use qymcad_tool::{ChoiceKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey};
+    contour_on_setup(driver, RunEnds::InHand)?;
+    let arc = ModeIs { group: ModeKey::of(code!("lead-in")), choice: ChoiceKey::of(code!("arc")) };
+    driver.set_mode(&arc).map_err(said)?;
+    driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("start-placed")), is: Lit::On }).map_err(said)?;
+    driver.settle().map_err(said)?;
+    let place = qymcad_math::Point3 { x: 40.0, y: 25.0, z: qymcad_tool::kit::BLOCK.height };
+    driver.click_aim(&qymcad_tool::Aim::Edge(place)).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// The block on its setup with the contour of its top made: its row "Contour 1" in the plan with the button that writes
 /// its program, its path standing in the view.
 pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {

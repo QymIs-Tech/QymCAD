@@ -36,8 +36,9 @@ pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         setup,
         tool,
         kind: OperationKind::Engrave(record),
-        coolant: crate::op_coolant::asked(request),
+        coolant: crate::op_coolant::COOLANT.asked(request),
         part_at: None,
+        beside: Vec::new(),
         bottom: None,
         rates_said: Vec::new(),
     })

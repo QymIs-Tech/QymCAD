@@ -1859,9 +1859,6 @@ A new sketch: on a base plane of the world, on a datum plane, on a planar face o
   - `fn hit(&self, spec: &ToolSpec, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A face of another part is taken only while the person designs in context; outside it the face is refused in words, as the other parts are only ghosts there.
   - `fn request(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>) -> Draft`
   - `fn reopen(&self, _spec: &ToolSpec, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - A sketch is entered, not reopened: the tool reopens nothing, and a target handed to it is refused.
-- `const ORIGIN_DOT: f64` - The radius of the dot over the corner the origin of a sketch runs to, logical points, and of the ring about it and its width: a disc of 4, a ring of 6.5 at 1.5.
-- `const ORIGIN_RING: f64` - See [`ORIGIN_DOT`].
-- `const ORIGIN_RING_WIDTH: f64` - See [`ORIGIN_DOT`].
 - `fn origin_snap(at: &Pick, read: &ToolRead<'_>) -> Follow` - THE POINT OVER THE CORNER OR THE POINT OF AN EDGE THE ORIGIN WOULD GO TO, while the pointer stands by one on a face a click there seats the sketch on, or by a vertex or an edge of a body over a plane: a dot in the colour of a snap in a ring in the colour of emphasis.
 - `fn corner_world(pick: &Pick, read: &ToolRead<'_>) -> Option<qymcad_math::Point3>` - THE CORNER OF THE FACE UNDER THE PICK NEAREST IT, within the reach of the pick, in the world; away from every corner the nearest point of an edge of the face within reach, as the released sketch ran its origin to a vertex first, then to a point of an edge (`pick_vertex_pos`, `pick_edge_point`).
 - `fn on_edge(edge: &qymcad_mesh::MeshEdge<qymcad_kernel_port::NameId>, at: qymcad_math::Point3) -> Option<qymcad_math::Point3>` - The point of `edge` nearest `at`: on a straight edge between its ends, on a whole circle on the circle; `None` on an arc or any other curve, whose ends are its corners.

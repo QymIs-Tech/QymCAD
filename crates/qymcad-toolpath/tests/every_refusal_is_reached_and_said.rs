@@ -11,10 +11,11 @@ use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
     ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape,
     CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell,
-    Engagement, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads,
-    MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileRefusal, ProgramRefusal,
-    ProgramWriter, RoundTipSize, Side, Spindle, SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover,
-    ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill, TwistDrillSize, cutting_rates,
+    Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
+    InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck,
+    ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent,
+    SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter,
+    TwistDrill, TwistDrillSize, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -197,11 +198,6 @@ fn input_cases() -> Vec<Reached> {
             key: "toolpath-stepover-past-radius",
             tone: Tone::Refusal,
         },
-        Reached {
-            said: refused(LeadSize::new(Length::mm(2000.0))),
-            key: "toolpath-lead-out-of-range",
-            tone: Tone::Refusal,
-        },
         Reached { said: refused(Dwell::new(Duration::ZERO)), key: "toolpath-dwell-zero", tone: Tone::Refusal },
         Reached {
             said: refused(Heights::new(HeightsSpec { clearance: 2.0, retract: 3.0, top: 0.0, bottom: -1.0 })),
@@ -246,6 +242,32 @@ fn input_cases() -> Vec<Reached> {
         Reached {
             said: refused(DrillCycle::new(DrillSpec { peck: Peck::Steps { step: Length::mm(1e-4) }, ..one_hole() })),
             key: "toolpath-too-many-passes",
+            tone: Tone::Refusal,
+        },
+    ]
+}
+
+/// The refusals of the way in and out, one input each.
+fn entry_cases() -> Vec<Reached> {
+    vec![
+        Reached {
+            said: refused(LeadSize::new(Length::mm(2000.0))),
+            key: "toolpath-lead-out-of-range",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(EntrySlope::new(Angle::degrees(60.0))),
+            key: "toolpath-slope-out-of-range",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(HelixEntry::new(Length::mm(0.0), EntrySlope::DEFAULT)),
+            key: "toolpath-helix-out-of-range",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(RunOut::new(Length::mm(-1.0))),
+            key: "toolpath-run-out-out-of-range",
             tone: Tone::Refusal,
         },
     ]
@@ -342,6 +364,13 @@ fn profile_cases() -> Vec<Reached> {
     fine.heights =
         Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -19.0 }).expect("heights");
     fine.step_down = StepDown::new(Length::mm(0.001)).expect("a step");
+    let helix = HelixEntry::new(Length::mm(20.0), EntrySlope::DEFAULT).expect("a helix");
+    let on = sided(&block, Side::On);
+    let inside = sided(&block, Side::Inside);
+    let wound = |side| {
+        let laid = if side == Side::On { &on } else { &inside };
+        ProfileJob { entry: Entry::Helix(helix), ..job(laid, Direction::Climb, direct()) }
+    };
     vec![
         Reached {
             said: refused(with(&none, Side::Outside, direct())),
@@ -377,6 +406,16 @@ fn profile_cases() -> Vec<Reached> {
             tone: Tone::Refusal,
         },
         Reached { said: refused(fine.toolpath()), key: "toolpath-too-many-passes", tone: Tone::Refusal },
+        Reached {
+            said: refused(wound(Side::On).toolpath()),
+            key: "toolpath-profile-helix-on-centreline",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(wound(Side::Inside).toolpath()),
+            key: "toolpath-profile-helix-hits-part",
+            tone: Tone::Refusal,
+        },
     ]
 }
 
@@ -395,7 +434,7 @@ fn block_cases() -> Vec<Reached> {
 #[test]
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
     let cases: Vec<Reached> =
-        [input_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases(), block_cases()]
+        [input_cases(), entry_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases(), block_cases()]
             .into_iter()
             .flatten()
             .collect();

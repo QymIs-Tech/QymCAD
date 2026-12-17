@@ -316,7 +316,7 @@ const CLEARED: Section =
     Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down"), key!("cam-stepover")] };
 const WALLED: Section = Section {
     title: key!("cam-box-passes"),
-    fields: &[key!("cam-step-down"), key!("cam-stock-to-leave"), key!("cam-overcut"), key!("cam-lead-radius")],
+    fields: &[key!("cam-step-down"), key!("cam-stock-to-leave"), key!("cam-overcut")],
 };
 const POCKETED: Section = Section {
     title: key!("cam-box-passes"),
@@ -324,6 +324,8 @@ const POCKETED: Section = Section {
 };
 const SLOTTED: Section =
     Section { title: key!("cam-box-passes"), fields: &[key!("cam-step-down"), key!("cam-overcut")] };
+/// The section of the way in and out, which stands folded: its title alone.
+const IN_AND_OUT: Section = Section { title: key!("cam-box-in-and-out"), fields: &[] };
 const PECKED: Section = Section { title: key!("cam-box-passes"), fields: &[key!("cam-drill-peck")] };
 
 /// What is wrong with the box of the operation `name` in hand, its hint `hint` at the foot of the view: a section or a
@@ -378,15 +380,15 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
     };
 
     in_hand(&mut driver, &code!("contour"), &top);
-    boxed(&driver, &code!("contour"), &[MILLED, WALLED]);
+    boxed(&driver, &code!("contour"), &[MILLED, WALLED, IN_AND_OUT]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("pocket"), &top);
-    boxed(&driver, &code!("pocket"), &[MILLED, POCKETED]);
+    boxed(&driver, &code!("pocket"), &[MILLED, POCKETED, IN_AND_OUT]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("face"), &top);
-    boxed(&driver, &code!("face"), &[MILLED, CLEARED]);
+    boxed(&driver, &code!("face"), &[MILLED, CLEARED, IN_AND_OUT]);
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("drill"), &rim);
@@ -407,7 +409,7 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
 
     qymcad_harness::run_on_line(&mut driver, code!("slot"), qymcad_math::Point3 { x: 15.0, y: 5.0, z: up })
         .expect("Cut slot taken and the line clicked");
-    boxed(&driver, &code!("slot"), &[MILLED, SLOTTED]);
+    boxed(&driver, &code!("slot"), &[MILLED, SLOTTED, IN_AND_OUT]);
     driver.quit();
     assert!(faults.is_empty(), "{faults:#?}");
 }

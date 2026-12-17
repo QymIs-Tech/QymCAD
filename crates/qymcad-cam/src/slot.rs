@@ -6,7 +6,7 @@ use qymcad_math::Length;
 use qymcad_toolpath::InputRefusal;
 use serde::{Deserialize, Serialize};
 
-use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
+use crate::{CamTool, CurvesTaken, JobValues, OpEntry, OpHeights, OpRates};
 
 /// THE SLOT as the document keeps it: as wide as the cutter, its centre run along the curves.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -22,6 +22,9 @@ pub struct SlotRecord {
     pub overcut: Length,
     /// The feeds and the speed.
     pub rates: OpRates,
+    /// How it goes down into the material: a slope or straight; a helix is wider than the slot.
+    #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
+    pub entry: OpEntry,
 }
 
 impl SlotRecord {
@@ -35,6 +38,7 @@ impl SlotRecord {
             step_down: tool.radius(),
             overcut: Length::mm(0.0),
             rates: OpRates::DEFAULT,
+            entry: OpEntry::default(),
         }
     }
 

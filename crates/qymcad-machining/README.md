@@ -79,9 +79,12 @@ the chain (`qymcad_cam::HeightRefs`), so a margin changed leaves the bottom wher
 down to the highest level face under it, or through the part, the shallowest of several windows; a facing is held
 against every part of its setup; a cut
 deeper than the part stands where the cutter goes - the face picked, the floor of a pocket of the part, the shelf or the
-rounding round a boss - is said to go into the part before Enter (`swept.rs`); the cutter's diameter, the step down and the stepover of a pocket and of a facing in the box; "Inside" and "Tabs" on the
+rounding round a boss - is said to go into the part before Enter, along its leads and its helix as well as its passes (`swept.rs`); the cutter's diameter, the step down and the stepover of a pocket and of a facing in the box; "Inside" and "Tabs" on the
 bar of a contour, the number, the width and the height of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing; the stock left on
-the walls, the finishing pass, the overcut, the radius of the leads and "Conventional" stand in `wall_fields.rs`. The
+the walls, the finishing pass, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds the way down, the
+leads, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and the place a contour
+begins at, clicked on its part (`start_pick.rs`). A group of choices kept by a record - the coolant, the cycle, the
+ways in and out - is one table (`OpChoice`, `op_choice.rs`). The
 path is drawn before Enter as `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at rest and the program) and `Toolpath::drawn` lays it, in the four
 colours of a path (cut, rapid, lead, plunge); a path refused is said and Enter makes nothing; a part with no setup is
 said. Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At

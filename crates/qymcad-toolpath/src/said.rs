@@ -8,8 +8,8 @@ use qymcad_math::Length;
 use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::{
-    BlockRefusal, CutterClass, CuttingRefusal, CuttingRemark, InputRefusal, MaterialProblem, MotionShape, MoveKind,
-    MoveRefusal, ProfileRefusal, ProgramRefusal,
+    BlockRefusal, CutterClass, CuttingRefusal, CuttingRemark, EntryRefusal, InputRefusal, MaterialProblem, MotionShape,
+    MoveKind, MoveRefusal, ProfileRefusal, ProgramRefusal,
 };
 
 impl Said for BlockRefusal {
@@ -99,6 +99,10 @@ impl Said for InputRefusal {
             InputRefusal::LeadOutOfRange { size, most } => Phrase::new(key!("toolpath-lead-out-of-range"))
                 .with("size", Arg::length(size.mm))
                 .with("most", Arg::length(most.mm)),
+            InputRefusal::Entry(cause) => cause.phrase(),
+            InputRefusal::RunOutOutOfRange { run_out, most } => Phrase::new(key!("toolpath-run-out-out-of-range"))
+                .with("size", Arg::length(run_out.mm))
+                .with("most", Arg::length(most.mm)),
             InputRefusal::DwellZero => Phrase::new(key!("toolpath-dwell-zero")),
             InputRefusal::ClearanceBelowRetract { clearance, retract } => {
                 Phrase::new(key!("toolpath-clearance-below-retract"))
@@ -158,6 +162,7 @@ impl Said for InputRefusal {
             | InputRefusal::FinishNotPositive { .. }
             | InputRefusal::OvercutBelowZero { .. }
             | InputRefusal::LeadOutOfRange { .. }
+            | InputRefusal::RunOutOutOfRange { .. }
             | InputRefusal::DwellZero
             | InputRefusal::ClearanceBelowRetract { .. }
             | InputRefusal::RetractNotAboveTop { .. }
@@ -167,6 +172,28 @@ impl Said for InputRefusal {
             | InputRefusal::RetractNotAboveBottom { .. }
             | InputRefusal::StartBelowRetract { .. }
             | InputRefusal::PeckNotPositive { .. } => Tone::Refusal,
+            InputRefusal::Entry(cause) => cause.tone(),
+        }
+    }
+}
+
+impl Said for EntryRefusal {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            EntryRefusal::SlopeOutOfRange { slope, least, most } => Phrase::new(key!("toolpath-slope-out-of-range"))
+                .with("slope", Arg::Angle(slope.to_degrees()))
+                .with("least", Arg::Angle(least.to_degrees()))
+                .with("most", Arg::Angle(most.to_degrees())),
+            EntryRefusal::HelixOutOfRange { radius, least, most } => Phrase::new(key!("toolpath-helix-out-of-range"))
+                .with("radius", Arg::length(radius.mm))
+                .with("least", Arg::length(least.mm))
+                .with("most", Arg::length(most.mm)),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            EntryRefusal::SlopeOutOfRange { .. } | EntryRefusal::HelixOutOfRange { .. } => Tone::Refusal,
         }
     }
 }
@@ -256,6 +283,10 @@ impl Said for ProfileRefusal {
             ProfileRefusal::LeadHitsPart { chain } => {
                 Phrase::new(key!("toolpath-profile-lead-hits-part")).with("chain", Arg::place(chain))
             }
+            ProfileRefusal::HelixOnCentreline => Phrase::new(key!("toolpath-profile-helix-on-centreline")),
+            ProfileRefusal::HelixHitsPart { chain, radius } => Phrase::new(key!("toolpath-profile-helix-hits-part"))
+                .with("chain", Arg::place(chain))
+                .with("radius", Arg::length(radius.mm)),
             ProfileRefusal::TabsTooMany { .. } => Phrase::new(key!("toolpath-profile-tabs-too-many")),
             ProfileRefusal::PieceNotLaid { chain } => {
                 Phrase::new(key!("toolpath-profile-piece-not-laid")).with("chain", Arg::place(chain))
@@ -273,6 +304,8 @@ impl Said for ProfileRefusal {
             | ProfileRefusal::StockOnCentreline { .. }
             | ProfileRefusal::LeadOnCentreline
             | ProfileRefusal::LeadHitsPart { .. }
+            | ProfileRefusal::HelixOnCentreline
+            | ProfileRefusal::HelixHitsPart { .. }
             | ProfileRefusal::TabsTooMany { .. } => Tone::Refusal,
             ProfileRefusal::PieceNotLaid { .. } | ProfileRefusal::Offset { .. } => Tone::Error,
             ProfileRefusal::Input(cause) => cause.tone(),
@@ -286,6 +319,7 @@ impl Said for crate::PocketRefusal {
         use crate::PocketRefusal;
         match *self {
             PocketRefusal::NoRegions => Phrase::new(key!("toolpath-pocket-no-regions")),
+            PocketRefusal::HelixTooWide { radius } => of(key!("toolpath-pocket-helix-too-wide"), "radius", radius),
             PocketRefusal::ToolTooBig { diameter } => of(key!("toolpath-pocket-tool-too-big"), "diameter", diameter),
             PocketRefusal::TooManyRings { most } => {
                 Phrase::new(key!("toolpath-pocket-too-many-rings")).with("most", Arg::count(most))
@@ -300,9 +334,10 @@ impl Said for crate::PocketRefusal {
     fn tone(&self) -> Tone {
         use crate::PocketRefusal;
         match self {
-            PocketRefusal::NoRegions | PocketRefusal::ToolTooBig { .. } | PocketRefusal::TooManyRings { .. } => {
-                Tone::Refusal
-            }
+            PocketRefusal::NoRegions
+            | PocketRefusal::ToolTooBig { .. }
+            | PocketRefusal::HelixTooWide { .. }
+            | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),

@@ -6,18 +6,19 @@
 
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, HeightAt, HeightFrom,
-    OperationDraft, OperationKind, PartCopyId, PartEntry, PartExtent, PocketRecord, SetupId, SetupSide, SlotRecord,
+    OpEntry, OperationDraft, OperationKind, PartCopyId, PartEntry, PartExtent, PathOf, PocketRecord, SetupId,
+    SetupSide, SlotRecord,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
 use qymcad_phrase::{Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest};
-use qymcad_toolpath::{Coolant, Direction, FaceRows};
+use qymcad_toolpath::{Coolant, Direction, FaceRows, MoveKind};
 
 use crate::chain::{ChainRead, copy_drawn};
 use crate::named::OperationSort;
 use crate::section::{told, typed};
-use crate::swept::{CutOver, OffWalls, PartUnder, Swept};
+use crate::swept::{CutOver, OffWalls, PartUnder, Swept, WaysOver};
 use crate::taken::{CurvesAsk, TakenOn, curves_asked, one_taken};
 
 /// The field of the depth, from the top of the stock down to the bottom of the cut.
@@ -55,7 +56,7 @@ impl Said for CutSaid {
 }
 
 /// An operation as a request asks it: the setup it is cut in, and what it does.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct OperationAsked {
     /// The setup it is cut in ([`crate::op_setup::of_parts`]).
     pub(crate) setup: SetupId,
@@ -63,11 +64,14 @@ pub(crate) struct OperationAsked {
     pub(crate) tool: CamTool,
     /// The record of its kind.
     pub(crate) kind: OperationKind,
-    /// What cools its cut ([`crate::op_coolant::asked`]).
+    /// What cools its cut ([`crate::op_coolant::COOLANT`]).
     pub(crate) coolant: Coolant,
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
     pub(crate) part_at: Option<Length>,
+    /// The parts a contour is held against along its ways onto the walls and off them ([`into_part_on_ways`]); none for
+    /// any other operation.
+    pub(crate) beside: Vec<PartUnder>,
     /// The bottom offered to a cut where none is typed ([`bottom_offered`]); `None` for a hole drilled and letters cut.
     pub(crate) bottom: Option<HeightAt>,
     /// What there is to say of the rates the program offers it ([`crate::op_rates::rated`]).
@@ -99,11 +103,11 @@ struct CutTyped {
 /// the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the
 /// stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes
 /// ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]). A contour runs
-/// outside the chain, or inside where its switch is on, with arc leads of half the cutter; a pocket clears inside the
+/// outside the chain, or inside where its switch is on; a pocket clears inside the
 /// chain round its islands, stepping over 0.4 of the cutter unless a stepover is typed; a facing takes the whole top
 /// of the stock off down to the level of the chain, stepping over 0.7 of the cutter, its rows there and back, or one
-/// way where its switch is on; a slot runs along the chain, half of the cutter deep until typed. The rest of the
-/// record is the defaults of a fresh one.
+/// way where its switch is on; a slot runs along the chain, half of the cutter deep until typed. The way in and out of
+/// each is read by [`crate::entry_fields`]. The rest of the record is the defaults of a fresh one.
 ///
 /// # Errors
 ///
@@ -152,6 +156,7 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     };
     let curves = taken.iter().map(|one| one.curves.clone()).collect();
     let kind = kind_asked(request, Cutting { sort, tool: &tool, typed, curves })?;
+    let kind = started(crate::entry_fields::of_kind(request, kind, &tool)?, request, read);
     let band = Band {
         side: side_of(request),
         from: read.section.setup(setup).map(|setup| setup.side).unwrap_or_default(),
@@ -160,11 +165,30 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
         // the bottom is kept against the chain, typed or offered
         bottom: kind.cut().map_or(typed.bottom, |cut| cut.under().bottom).offset,
     };
+    let beside = match sort {
+        CutSort::Contour => taken.iter().filter_map(|one| one.part.clone()).collect(),
+        CutSort::Pocket | CutSort::Face | CutSort::Slot => Vec::new(),
+    };
     let held = taken.iter().chain(under.iter().flatten());
     let standing = held.filter_map(|one| part_at(one, sort, band));
     let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
-    let coolant = crate::op_coolant::asked(request);
-    Ok(OperationAsked { setup, tool, kind, coolant, part_at, bottom: Some(offered), rates_said: Vec::new() })
+    let coolant = crate::op_coolant::COOLANT.asked(request);
+    Ok(OperationAsked { setup, tool, kind, coolant, part_at, beside, bottom: Some(offered), rates_said: Vec::new() })
+}
+
+/// HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them
+/// along `path`: leads and a helix reach farther from the walls than its passes do. `None` where they go into nothing.
+pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length> {
+    let OperationKind::Contour(record) = &asked.kind else { return None };
+    let kinds: &[MoveKind] = match record.entry {
+        OpEntry::Helix { .. } => &[MoveKind::LeadIn, MoveKind::LeadOut, MoveKind::Ramp],
+        OpEntry::Ramp { .. } | OpEntry::Plunge => &[MoveKind::LeadIn, MoveKind::LeadOut],
+    };
+    let past = Length::mm((-record.stock_to_leave.mm).max(0.0));
+    let bottom = asked.kind.cut()?.under().bottom.offset;
+    let ways = WaysOver { path, kinds, from, radius: asked.tool.radius(), past, bottom };
+    let standing = asked.beside.iter().filter_map(|part| part.highest_on_ways(&ways));
+    standing.max_by(|one, other| one.mm.total_cmp(&other.mm))
 }
 
 /// The side of a contour by its switch.
@@ -219,6 +243,13 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
             OperationKind::Slot(crate::wall_fields::of_slot(request, record)?)
         }
     })
+}
+
+/// The operation `kind`, a contour beginning at the place `request` names ([`crate::start_pick::asked`]).
+fn started(kind: OperationKind, request: &SectionRequest, read: ChainRead<'_>) -> OperationKind {
+    let OperationKind::Contour(record) = kind else { return kind };
+    let start = crate::start_pick::asked(request, read, &record.curves);
+    OperationKind::Contour(ContourRecord { start, ..record })
 }
 
 /// The way the rows of a facing run by its switch.

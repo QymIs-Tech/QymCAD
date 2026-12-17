@@ -6,7 +6,7 @@
 use std::ops::RangeInclusive;
 
 use qymcad_doc::{Refusal, ValueInput};
-use qymcad_math::tol;
+use qymcad_math::{Angle, tol};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     Budget, Condition, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
@@ -56,21 +56,29 @@ pub(crate) struct BoxField {
     pub(crate) value: ValueSpec,
     /// What it first holds.
     pub(crate) default: FieldDefault,
-    /// The switch that shows it; `None` for one shown at all times.
-    pub(crate) switch: Option<&'static str>,
+    /// What else it is shown by; `None` for one shown at all times.
+    pub(crate) when: Option<Condition>,
 }
 
-/// THE FIELD `field` PUT INTO THE BOX OF `spec`, shown once something is picked in `picked` and its switch is on.
+/// The switch `code` on: what a field is shown by.
+///
+/// # Errors
+///
+/// The code is no code.
+pub(crate) fn switch_on(code: &str) -> Result<Condition, KitFault> {
+    Ok(Condition::Switch(SwitchIs { key: SwitchKey::new(code)?, is: Lit::On }))
+}
+
+/// THE FIELD `field` PUT INTO THE BOX OF `spec`, shown once something is picked in `picked` and what else it
+/// is shown by holds.
 ///
 /// # Errors
 ///
 /// A code is no code: a fault of this crate's own data.
 pub(crate) fn put_field(spec: &mut ToolSpec, picked: &SlotKey, field: BoxField) -> Result<(), KitFault> {
-    let BoxField { code, caption, value, default, switch } = field;
+    let BoxField { code, caption, value, default, when } = field;
     let mut shown = vec![Condition::Filled(picked.clone())];
-    if let Some(switch) = switch {
-        shown.push(Condition::Switch(SwitchIs { key: SwitchKey::new(switch)?, is: Lit::On }));
-    }
+    shown.extend(when);
     spec.fields.push(FieldSpec {
         key: FieldKey::new(code)?,
         caption: builtin(caption),
@@ -134,6 +142,8 @@ pub(crate) struct DraftAsk<'a> {
     pub(crate) bench: &'a WorkbenchId,
     /// The slot its picks stand in.
     pub(crate) slot: &'a SlotKey,
+    /// What it holds in its other slots.
+    pub(crate) also: Vec<SlotPut>,
     /// The operation that makes a record, and the one that changes the record reopened.
     pub(crate) ops: Ops<'a>,
     /// The choices of its bar.
@@ -157,12 +167,13 @@ pub(crate) struct Ops<'a> {
 /// reopened on an operation, it changes that operation, named in its slot, else it makes one. Waiting while nothing
 /// is picked.
 pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft {
-    let DraftAsk { spec, bench, slot, ops, choices, switches } = ask;
+    let DraftAsk { spec, bench, slot, also, ops, choices, switches } = ask;
     let mut picks: Vec<SlotPut> =
         state.values(slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect();
     if picks.is_empty() {
         return Draft::Waiting(Wanted::Slot(slot.clone()));
     }
+    picks.extend(also);
     let values = spec
         .fields
         .iter()
@@ -285,4 +296,13 @@ impl FirstChoice {
             name: qymcad_phrase::DisplayName::Made(qymcad_phrase::Phrase::new(self.word)),
         })
     }
+}
+
+/// The parts of a degree an angle is shown to: 1e-9, past the last digit an angle kept in radians comes back by - 3 deg
+/// comes back as 3.0000000000000004, and a record opened and left alone would be another one.
+const DEGREE_PARTS: f64 = 1e9;
+
+/// `angle` in degrees, as it was typed.
+pub(crate) fn in_degrees(angle: Angle) -> f64 {
+    (angle.to_degrees() * DEGREE_PARTS).round() / DEGREE_PARTS
 }

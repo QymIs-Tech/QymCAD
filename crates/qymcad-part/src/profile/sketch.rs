@@ -77,7 +77,8 @@ pub(super) fn own_face(value: &SlotValue, read: &ToolRead<'_>) -> bool {
 }
 
 impl Hooks for Keys {
-    /// A sketch whose origin goes onto the geometry says so once, as the released one said it (`vp-sketch-origin-bound`).
+    /// A sketch whose origin goes onto the geometry says so once, as the released one said it
+    /// (`vp-sketch-origin-bound`).
     fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> qymcad_tool::Derived {
         let bound = matches!(state.memo.numbers()[..], [_, _]);
         let said = qymcad_notice::Notice {
@@ -149,21 +150,12 @@ impl Hooks for Keys {
     }
 }
 
-/// The radius of the dot over the corner the origin of a sketch runs to, logical points, and of the ring about it and
-/// its width: a disc of 4, a ring of 6.5 at 1.5.
-const ORIGIN_DOT: f64 = 4.0;
-/// See [`ORIGIN_DOT`].
-const ORIGIN_RING: f64 = 6.5;
-/// See [`ORIGIN_DOT`].
-const ORIGIN_RING_WIDTH: f64 = 1.5;
-
-/// THE POINT OVER THE CORNER OR THE POINT OF AN EDGE THE ORIGIN WOULD GO TO, while the pointer stands by one on a face
-/// a click there seats the sketch on, or by a vertex or an edge of a body over a plane: a dot in the colour of a snap
-/// in a ring in the colour of emphasis. Nothing away from every corner and edge, and nothing on a face the click refuses -
-/// one that is not flat, or a face of another part outside the design in context.
+/// THE POINT OVER THE CORNER OR THE POINT OF AN EDGE THE ORIGIN WOULD GO TO, while the pointer stands by one on a
+/// face a click there seats the sketch on, or by a vertex or an edge of a body over a plane: a dot in the colour of a
+/// snap in a ring in the colour of emphasis. Nothing away from every corner and edge, and nothing on a face the click
+/// refuses - one that is not flat, or a face of another part outside the design in context.
 fn origin_snap(at: &Pick, read: &ToolRead<'_>) -> Follow {
-    use qymcad_raster::{Anchor, GlyphPiece, GlyphShape, Overlay, OverlayList, OverlayRole};
-    use qymcad_view::ScreenVec;
+    use qymcad_raster::{Overlay, OverlayList};
     // a plane is the part's own; a face is taken in its own part, or in another while designing in context
     let taken = match at.on {
         qymcad_pick::Hit::Face { face, .. } => {
@@ -185,14 +177,7 @@ fn origin_snap(at: &Pick, read: &ToolRead<'_>) -> Follow {
     // the corner the click seats the origin at, read on a flat face only
     let seated = corner_near(at, read).is_some();
     let Some(corner) = corner_world(at, read).filter(|_| taken && seated) else { return Follow::Nothing };
-    let mark = |piece: GlyphPiece, role: OverlayRole| Overlay::Glyph {
-        at: Anchor::World { at: corner, shift: ScreenVec::ZERO },
-        glyph: std::sync::Arc::new(GlyphShape { pieces: vec![piece] }),
-        role,
-    };
-    let dot = mark(GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: ORIGIN_DOT }, OverlayRole::Snap);
-    let ring = GlyphPiece::Ring { centre: ScreenVec::ZERO, radius: ORIGIN_RING, width: ORIGIN_RING_WIDTH };
-    Follow::Ghost(OverlayList { items: vec![dot, mark(ring, OverlayRole::SnapRing)] })
+    Follow::Ghost(OverlayList { items: Overlay::snap_mark(corner) })
 }
 
 /// THE CORNER OF THE FACE UNDER THE PICK NEAREST IT, within the reach of the pick, in the world; away from every corner

@@ -15,13 +15,15 @@ setup the top goes over all of them at once; a part standing higher than the fac
 says how deep.
 
 The rows run along the longer side of the stock. The cutter comes down and turns round past its edge, so leave room
-round the stock: a little more than the diameter of the cutter. Keep the clamps out of there.
+round the stock: the diameter of the cutter and the **Run past the edge**. Keep the clamps out of there.
 
 - The **Depth** stands at the arrow down and counts from the top of the stock; it starts down to the face selected.
 - Type the **Cutter diameter**, the **Step down** and the **Stepover** between the rows in the box beside it. The
   stepover starts at 0.7 of the cutter and goes up to its whole diameter.
 - The **Feed**, the **Plunge feed** and the **Spindle speed** stand there too. A number you have not typed is offered by
   the program, from the material and the machine of the setup and from the cutter.
+- **Run past the edge**, in the section **Entry and exit** of the box, is how far the cutter runs past the edge of the
+  stock at the end of a row; it starts at 2 mm.
 - **One way** on the bar runs every row the same way, lifting the cutter between them: a cleaner surface, a longer path.
   Off, the cutter goes there and back without rising.
 

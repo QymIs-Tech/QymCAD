@@ -291,6 +291,11 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
   - `pub fn of_axis(axis: qymcad_doc::Axis3) -> OverlayRole` - THE ROLE OF AN AXIS: the colour of everything drawn along or about it - an arrow or a ring of a gizmo, the caption of its number in the box.
 - `pub struct GlyphShape` - A small drawing in logical points about its anchor, x to the right and y down: the same pieces on every painter.
 - `pub struct CrossLook` - The look of a cross with a ring about its crossing, logical points: the half length of an arm and its stroke, the radius of the ring and its stroke.
+- `impl Overlay`
+  - `pub fn snap_mark(at: Point3) -> Vec<Overlay>` - THE MARK OF A PLACE A CLICK TOOK, `at` in the world: a dot in a ring, each of its own colour, over everything - the corner the origin of a sketch is seated at, the place a cut begins at.
+- `const SNAP_DOT: f64` - The radius of the dot of the mark of a place taken, points, and of the ring about it with its stroke: seen at a glance over a corner of a face, the corner still read through them.
+- `const SNAP_RING: f64` - See [`SNAP_DOT`].
+- `const SNAP_RING_WIDTH: f64` - See [`SNAP_DOT`].
 - `impl GlyphShape`
   - `pub fn cross(look: CrossLook) -> GlyphShape` - A CROSS WITH A RING ABOUT ITS CROSSING, as `look` sizes it: an arm across and an arm up, both through the anchor, and the ring about it.
 - `pub enum GlyphPiece` - One piece of a glyph.

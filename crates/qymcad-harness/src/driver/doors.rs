@@ -40,9 +40,9 @@ pub struct LanguageSwitch {
 }
 
 impl Driver {
-    /// TAKE A TOOL BY ONE DOOR: the button of its command, its key, its name typed in the search of the commands, or its
-    /// command chosen from the menu of its workbench.
-    /// A double click on a row is no door of a command: it answers [`DoorTaken::NoDoor`] here.
+    /// TAKE A TOOL BY ONE DOOR: the button of its command, its key, its name typed in the search of the commands, or
+    /// its command chosen from the menu of its workbench. A double click on a row is no door of a command: it answers
+    /// [`DoorTaken::NoDoor`] here.
     ///
     /// # Errors
     /// [`DriverError::NoCommandFor`] when no command takes the tool; [`DriverError::NotTaken`] when the door was used
@@ -192,9 +192,9 @@ impl Driver {
     /// panel names its rows as the constraint commands ("Vertical"), and a row of it moving down as the mirror added
     /// rows was counted as a button of the bar moved.
     ///
-    /// The buttons come in the order a person reads the bar: the bar lays its buttons row by row, both lanes of a row at
-    /// one height (two lanes of square buttons down the left of the window, x 3 and 40 at 1280 x 800), so row by row
-    /// from the top, left to right within a row.
+    /// The buttons come in the order a person reads the bar: the bar lays its buttons row by row, both lanes of a row
+    /// at one height (two lanes of square buttons down the left of the window, x 3 and 40 at 1280 x 800), so row by
+    /// row from the top, left to right within a row.
     #[must_use]
     pub fn command_buttons(&self) -> Vec<CommandButton> {
         let names: Vec<String> = self.harness().commands().into_iter().map(|row| row.name).collect();
@@ -419,13 +419,13 @@ struct LanguageList {
 
 /// A widget and the label it may stand beside.
 #[derive(Clone, Copy)]
-struct Beside {
-    rect: Rect,
-    label: Rect,
+pub(crate) struct Beside {
+    pub(crate) rect: Rect,
+    pub(crate) label: Rect,
 }
 
 /// Whether the widget stands on the line of the label, right of it.
-fn on_line_after(beside: Beside) -> bool {
+pub(crate) fn on_line_after(beside: Beside) -> bool {
     let Beside { rect, label } = beside;
     let middle = rect.center().y;
     middle >= label.top() && middle <= label.bottom() && rect.left() >= label.right()

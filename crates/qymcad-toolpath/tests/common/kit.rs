@@ -1,11 +1,13 @@
 //! What the probes of the toolpath share: the shapes a profile is run round, the cutter and the settings of a plain
 //! job, and the readings of a toolpath the invariants are checked by.
 
+use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    Course, Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize,
-    Leads, Motion, MoveKind, ProfileJob, Side, SidedChain, SpindleTurn, Start, StepDown, Stepover, Toolpath,
+    Course, Direction, Entry, EntrySlope, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec,
+    InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Start,
+    StepDown, Stepover, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -187,8 +189,28 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         feeds: feeds(),
         leads,
         tabs: None,
-        entry: Entry::Ramp,
+        entry: Entry::Ramp(EntrySlope::DEFAULT),
+        start: None,
+        corners: InnerCorners::Rounded,
         direction,
+        spindle: SpindleTurn::Clockwise,
+    }
+}
+
+/// The plain pocket of `regions`: the 6 mm cutter, the heights above, 2 mm a pass, its rings `stepover` apart, climb,
+/// no stock, down a ramp.
+pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob<'_, usize> {
+    PocketJob {
+        regions,
+        tool: mill_6(),
+        heights: heights(),
+        step_down: step_2(),
+        stepover,
+        stock_to_leave: Length::mm(0.0),
+        entry: Entry::Ramp(EntrySlope::DEFAULT),
+        corners: InnerCorners::Rounded,
+        feeds: feeds(),
+        direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,
     }
 }
@@ -297,24 +319,25 @@ fn stands_clear(made: &[Made], to: Point3, radius: Length) -> bool {
 }
 
 /// The first place a cutter of `radius` goes straight down into material: a plunge ending under `top` where no cut
-/// before it passed as deep. `None`: every way into the solid is a ramp.
+/// before it passed as deep, its foot for a ramp. `None`: every way into the solid is a ramp.
 pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> Option<Point3> {
     let mut made: Vec<Made> = Vec::new();
     for leg in path.legs() {
         let to = leg.step.to();
         match leg.step.kind() {
-            MoveKind::Cut => made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z })),
+            MoveKind::Cut | MoveKind::LeadIn | MoveKind::LeadOut => {
+                made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z }));
+            }
+            MoveKind::Ramp => {
+                let foot = Curve::Line(Segment2 { from: to.flat(), to: to.flat() });
+                made.push(Made { along: foot, z: to.z });
+            }
             MoveKind::Plunge if to.z < top - tol::SAME_POINT.mm => {
                 if !stands_clear(&made, to, radius) {
                     return Some(to);
                 }
             }
-            MoveKind::Plunge
-            | MoveKind::Rapid
-            | MoveKind::Ramp
-            | MoveKind::LeadIn
-            | MoveKind::LeadOut
-            | MoveKind::Retract => {}
+            MoveKind::Plunge | MoveKind::Rapid | MoveKind::Retract => {}
         }
     }
     None

@@ -10,17 +10,7 @@ use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, FieldKey, ModeKey, code};
 use qymcad_tooling::{MaterialLibrary, ToolLibrary};
 
-use crate::machining::cam_section;
-
-/// The block on its setup, "Cut contour" in hand on its top.
-fn contour_in_hand(name: &str) -> Driver {
-    let mut driver = crate::start(name);
-    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
-        .expect("Cut contour on the top");
-    driver
-}
+use crate::machining::{block_in_hand, cam_section};
 
 /// The contour in hand applied.
 fn applied(driver: &mut Driver) {
@@ -67,7 +57,7 @@ fn rates(section: &CamSection, at: usize) -> [f64; 3] {
 
 #[test]
 fn a_cutter_copied_into_my_library_is_edited_written_taken_for_the_operation_and_put_in_place_of_a_tool() {
-    let mut driver = contour_in_hand("machining-library-cutter");
+    let mut driver = block_in_hand("machining-library-cutter", code!("contour"));
     applied(&mut driver);
     let t1 = cam_section(&driver).tools().next().map(|entry| entry.id).expect("the fresh end mill");
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
@@ -163,7 +153,7 @@ fn a_material_is_found_by_its_grade_copied_and_its_numbers_written() {
 
 #[test]
 fn a_material_chosen_in_set_up_offers_the_rates_of_its_operations_and_keeps_those_typed() {
-    let mut driver = contour_in_hand("machining-library-rates");
+    let mut driver = block_in_hand("machining-library-rates", code!("contour"));
     applied(&mut driver);
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
@@ -194,7 +184,7 @@ fn a_material_chosen_in_set_up_offers_the_rates_of_its_operations_and_keeps_thos
 
 #[test]
 fn a_feed_typed_and_taken_out_of_its_field_is_the_one_offered_again() {
-    let mut driver = contour_in_hand("machining-library-cleared");
+    let mut driver = block_in_hand("machining-library-cleared", code!("contour"));
     applied(&mut driver);
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
@@ -250,7 +240,7 @@ fn a_number_typed_and_left_by_a_click_on_write_or_on_a_tab_is_kept_and_a_copy_ma
 
 #[test]
 fn a_feed_typed_before_and_taken_out_of_a_reopened_operation_is_the_one_offered() {
-    let mut driver = contour_in_hand("machining-library-reopened");
+    let mut driver = block_in_hand("machining-library-reopened", code!("contour"));
     let feed = FieldKey::of(code!("feed"));
     driver.type_number(&feed, 777.0).expect("the feed typed");
     applied(&mut driver);

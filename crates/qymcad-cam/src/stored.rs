@@ -5,13 +5,13 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::NameId;
 use qymcad_math::{Frame3, Length};
-use qymcad_toolpath::Direction;
+use qymcad_toolpath::{Direction, InnerCorners};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
 use crate::{
-    ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpHeights, OpLeads, OpRates,
-    OpTabs, PartCopyId, PocketRecord, WindowsIn,
+    ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpEntry, OpHeights, OpLead,
+    OpRates, OpStart, OpTabs, PartCopyId, PocketRecord, WindowsIn,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -65,7 +65,16 @@ pub(crate) struct ContourStored {
     heights: OpHeights,
     step_down: Length,
     rates: OpRates,
-    leads: OpLeads,
+    #[serde(default, skip_serializing_if = "OpLead::is_direct")]
+    lead_in: OpLead,
+    #[serde(rename = "leads")]
+    lead_out: OpLead,
+    #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
+    entry: OpEntry,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start: Option<OpStart>,
+    #[serde(default, skip_serializing_if = "crate::entries::rounded")]
+    corners: InnerCorners,
     direction: Direction,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     tabs: Option<OpTabs>,
@@ -100,7 +109,11 @@ impl TryFrom<ContourStored> for ContourRecord {
             heights,
             step_down,
             rates,
-            leads,
+            lead_in,
+            lead_out,
+            entry,
+            start,
+            corners,
             direction,
             tabs,
             stock_to_leave,
@@ -122,7 +135,11 @@ impl TryFrom<ContourStored> for ContourRecord {
             heights,
             step_down,
             rates,
-            leads,
+            lead_in,
+            lead_out,
+            entry,
+            start,
+            corners,
             direction,
             tabs,
             stock_to_leave,
@@ -140,7 +157,11 @@ impl From<ContourRecord> for ContourStored {
             heights,
             step_down,
             rates,
-            leads,
+            lead_in,
+            lead_out,
+            entry,
+            start,
+            corners,
             direction,
             tabs,
             stock_to_leave,
@@ -155,7 +176,11 @@ impl From<ContourRecord> for ContourStored {
             heights,
             step_down,
             rates,
-            leads,
+            lead_in,
+            lead_out,
+            entry,
+            start,
+            corners,
             direction,
             tabs,
             stock_to_leave,
@@ -188,6 +213,10 @@ pub(crate) struct PocketStored {
     direction: Direction,
     #[serde(default, skip_serializing_if = "WindowsIn::passed_over")]
     windows: WindowsIn,
+    #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
+    entry: OpEntry,
+    #[serde(default, skip_serializing_if = "crate::entries::rounded")]
+    corners: InnerCorners,
 }
 
 impl TryFrom<PocketStored> for PocketRecord {
@@ -205,19 +234,43 @@ impl TryFrom<PocketStored> for PocketRecord {
             rates,
             direction,
             windows,
+            entry,
+            corners,
         } = stored;
         let curves = match (curves, outline) {
             (Some(curves), None) if islands.is_empty() => curves,
             (None, Some(outline)) => outline.curves(islands),
             (Some(_), _) | (None, None) => return Err(StoredFault::NoChains),
         };
-        Ok(PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction, windows })
+        Ok(PocketRecord {
+            curves,
+            heights,
+            step_down,
+            stepover,
+            stock_to_leave,
+            rates,
+            direction,
+            windows,
+            entry,
+            corners,
+        })
     }
 }
 
 impl From<PocketRecord> for PocketStored {
     fn from(record: PocketRecord) -> PocketStored {
-        let PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction, windows } = record;
+        let PocketRecord {
+            curves,
+            heights,
+            step_down,
+            stepover,
+            stock_to_leave,
+            rates,
+            direction,
+            windows,
+            entry,
+            corners,
+        } = record;
         PocketStored {
             curves: Some(curves),
             outline: None,
@@ -229,6 +282,8 @@ impl From<PocketRecord> for PocketStored {
             rates,
             direction,
             windows,
+            entry,
+            corners,
         }
     }
 }

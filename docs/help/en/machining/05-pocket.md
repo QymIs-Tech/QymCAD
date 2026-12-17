@@ -35,8 +35,13 @@ the bar takes the cutter round the holes going down from the floor of the pocket
 them. **Conventional** on the bar turns the cut round: for a machine with play in its drives.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
-in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
-path, lap after lap, to each level, and passes from ring to ring over the floor it has cleared without rising.
+in turns per minute in the same box. The cutter passes from ring to ring over the floor it has cleared without rising.
+
+**Entry and exit** is a folded section of the box: press its title to open it. **Into the material** chooses how the
+cutter goes down to each level: **On a ramp** along the innermost ring at the **Entry angle**, **On a helix** of the
+radius typed, or **Straight down** - for a cutter that cuts with its end, or over a hole already there. **Relieve inner
+corners** runs the cutter into every inner corner, so a part with square corners fits into the pocket; corners sharper
+than 30° are not relieved.
 
 A number you have not typed is offered by the program, from the material and the machine of the setup and from the
 cutter. Clear a number of your own, and the one offered comes back.
@@ -70,6 +75,7 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"Take either a sketch or the part itself for one operation".** Take the faces and edges, or the sketch, out of what is
   selected.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
+- **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
   Select a face parallel to the table.
 - **"A stepover ... leaves ridges between the rings".** Type a stepover of at most half the cutter.

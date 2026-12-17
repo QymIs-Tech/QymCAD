@@ -10,19 +10,18 @@ use qymcad_cam::{DrillCycleKind, DrillRates, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::Length;
 use qymcad_notice::Notice;
-use qymcad_phrase::{Key, key};
+use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, ContextCase, ContextKind,
-    Derived, Draft, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue,
-    Flow, Follow, FrameHooks, HitAnswer, IconId, Made, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome,
-    Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PressSpec, PreviewKind, Product, ProductKind,
-    ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, Shown, SlotFill, SlotKey,
-    SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState,
-    WorkbenchId, WrongAim, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
+    Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Flow, Follow,
+    FrameHooks, HitAnswer, IconId, Made, ModeOutcome, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey,
+    PressSpec, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset,
+    SectionOutcome, Shown, SlotFill, SlotKey, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract,
+    ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_value::Quantity;
 
@@ -61,7 +60,6 @@ pub(crate) struct DrillTool {
     diameter: FieldKey,
     peck: FieldKey,
     dwell: FieldKey,
-    cycle: ModeKey,
     same: PressKey,
     add: OpCode,
     change: OpCode,
@@ -109,15 +107,11 @@ impl DrillTool {
         let diameter = FieldKey::new(DRILL_DIAMETER)?;
         let peck = FieldKey::new(PECK)?;
         let dwell = FieldKey::new(DWELL)?;
-        let cycle = ModeKey::new(CYCLE)?;
         let same = PressKey::new(SAME)?;
         let add = OpCode::new(CamStep::Add(OperationSort::Drill).code())?;
         let change = OpCode::new(CamStep::Change(OperationSort::Drill).code())?;
         let picked = Condition::Filled(holes.clone());
-        let chosen = |choice: CycleChoice| -> Result<Condition, KitFault> {
-            Ok(Condition::Mode(ModeIs { group: cycle.clone(), choice: ChoiceKey::new(choice.code())? }))
-        };
-        let pecks = Condition::Any(vec![chosen(CycleChoice::Peck)?, chosen(CycleChoice::ChipBreak)?]);
+        let pecks = Condition::Any(vec![CYCLE.is(CycleChoice::Peck)?, CYCLE.is(CycleChoice::ChipBreak)?]);
         let field = |key: &FieldKey, caption, value, shown| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
@@ -131,7 +125,7 @@ impl DrillTool {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: HEAD.tool_head()?,
             flow: Flow::Command,
-            modes: vec![cycle_group(&cycle)?],
+            modes: vec![CYCLE.spec()?],
             switches: Vec::new(),
             presses: vec![PressSpec {
                 key: same.clone(),
@@ -161,7 +155,7 @@ impl DrillTool {
                     &dwell,
                     key!("cam-drill-dwell"),
                     bounded_spec(Quantity::Plain, MOST_DWELL),
-                    Shown::When(Condition::All(vec![picked, chosen(CycleChoice::Dwell)?])),
+                    Shown::When(Condition::All(vec![picked, CYCLE.is(CycleChoice::Dwell)?])),
                 ),
             ],
             handles: Vec::new(),
@@ -183,20 +177,7 @@ impl DrillTool {
         Rates::from(DrillRates::DEFAULT).put_on(&mut spec, &holes)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
-        Ok(DrillTool {
-            spec,
-            bench: bench.clone(),
-            holes,
-            diameter,
-            peck,
-            dwell,
-            cycle,
-            same,
-            add,
-            change,
-            section,
-            bar,
-        })
+        Ok(DrillTool { spec, bench: bench.clone(), holes, diameter, peck, dwell, same, add, change, section, bar })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -212,12 +193,20 @@ impl DrillTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = state.chosen(&self.cycle).into_iter().chain(self.bar.asked(state)).collect();
+        let choices = CYCLE.chosen(state).into_iter().chain(self.bar.asked(state)).collect();
         let switches = Vec::new();
         section_draft(
             state,
             read,
-            DraftAsk { spec: &self.spec, bench: &self.bench, slot: &self.holes, ops, choices, switches },
+            DraftAsk {
+                spec: &self.spec,
+                bench: &self.bench,
+                slot: &self.holes,
+                also: Vec::new(),
+                ops,
+                choices,
+                switches,
+            },
         )
     }
 
@@ -226,30 +215,6 @@ impl DrillTool {
     fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
         operation_drafted(self.drafted_request(state, read), read, &self.section, OperationSort::Drill)
     }
-}
-
-/// The group of the cycle on the bar: by the depth of the holes first.
-fn cycle_group(cycle: &ModeKey) -> Result<ModeGroup, KitFault> {
-    let word = |choice: CycleChoice| -> Key {
-        match choice {
-            CycleChoice::ByDepth => key!("cam-drill-cycle-by-depth"),
-            CycleChoice::Drill => key!("cam-drill-cycle-drill"),
-            CycleChoice::Dwell => key!("cam-drill-cycle-dwell"),
-            CycleChoice::Peck => key!("cam-drill-cycle-peck"),
-            CycleChoice::ChipBreak => key!("cam-drill-cycle-chip-break"),
-        }
-    };
-    let choices = CycleChoice::ALL
-        .into_iter()
-        .map(|choice| {
-            Ok(ModeChoice { key: ChoiceKey::new(choice.code())?, word: builtin(word(choice)), icon: None, hint: None })
-        })
-        .collect::<Result<Vec<ModeChoice>, KitFault>>()?;
-    let default = ChoiceKey::new(CycleChoice::ByDepth.code())?;
-    Ok(ModeGroup {
-        caption: Some(builtin(key!("cam-drill-cycle"))),
-        ..ModeGroup::plain(cycle.clone(), choices, default)
-    })
 }
 
 /// The slot of the holes: the wall of a hole of a copy or a circle of its rim; what was selected before the command is
@@ -361,10 +326,7 @@ impl Tool for DrillTool {
                 state.fields.insert(self.peck.clone(), kept(step.mm));
             }
         }
-        state.modes.insert(
-            self.cycle.clone(),
-            ChoiceKey::new(CycleChoice::of(record.cycle).code()).map_err(|_| target.gone())?,
-        );
+        let state = CYCLE.put(state, CycleChoice::of(record.cycle));
         Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
     }
 
@@ -428,14 +390,7 @@ impl DrillTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: CycleChoice::ALL
-                .into_iter()
-                .map(|choice| {
-                    let chosen = ModeIs { group: self.cycle.clone(), choice: ChoiceKey::new(choice.code())? };
-                    Ok(ModeCase { mode: chosen, outcome: ModeOutcome::Builds(made.clone()) })
-                })
-                .chain(self.bar.cases(&made)?.into_iter().map(Ok))
-                .collect::<Result<Vec<ModeCase>, KitFault>>()?,
+            modes: CYCLE.cases(&made)?.into_iter().chain(OpBar::cases(&made)?).collect(),
             switches: Vec::new(),
             result: made.clone(),
             node: None,

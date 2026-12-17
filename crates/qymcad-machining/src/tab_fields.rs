@@ -12,7 +12,9 @@ use qymcad_value::{CountRange, Quantity, ValueSpec, count_of};
 
 use crate::cuts::{CutSaid, switched};
 use crate::section::typed;
-use crate::tool_parts::{BoxField, TickWords, bounded_spec, count_spec, put_field, tick, with_number, with_switch};
+use crate::tool_parts::{
+    BoxField, TickWords, bounded_spec, count_spec, put_field, switch_on, tick, with_number, with_switch,
+};
 
 /// The switch that leaves tabs along a contour.
 const TABS: &str = "tabs";
@@ -57,7 +59,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey) -> Result<(), KitFau
     spec.switches.push(tick(&SwitchKey::new(TABS)?, &words));
     for TabField { code, caption, value, first } in fields_of(OpTabs::DEFAULT) {
         let default = FieldDefault::Kept { first };
-        put_field(spec, curves, BoxField { code, caption, value, default, switch: Some(TABS) })?;
+        put_field(spec, curves, BoxField { code, caption, value, default, when: Some(switch_on(TABS)?) })?;
     }
     Ok(())
 }

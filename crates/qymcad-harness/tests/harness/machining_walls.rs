@@ -1,8 +1,8 @@
-//! THE WALLS OF A CONTOUR AND OF A POCKET, from the click: the stock, the finishing pass, the overcut, the lead and the
-//! way of milling typed in the box are kept in the record, stand in the box again when the operation is reopened, and a
+//! THE WALLS OF A CONTOUR AND OF A POCKET, from the click: the stock, the finishing pass, the overcut and the way of
+//! milling typed in the box are kept in the record, stand in the box again when the operation is reopened, and a
 //! change of one of them leaves the rest as they were.
 
-use qymcad_cam::{ContourRecord, OpLeads, PocketRecord};
+use qymcad_cam::{ContourRecord, PocketRecord};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, Code, FieldKey, code};
@@ -40,7 +40,6 @@ fn the_walls_of_a_contour_are_kept_as_typed_and_shown_again() {
             Typed { field: code!("stock-to-leave"), text: "0.3" },
             Typed { field: code!("finish-stock"), text: "0.4" },
             Typed { field: code!("overcut"), text: "0.5" },
-            Typed { field: code!("lead-radius"), text: "2" },
         ],
     );
     enter(&mut driver);
@@ -48,15 +47,14 @@ fn the_walls_of_a_contour_are_kept_as_typed_and_shown_again() {
     let near = |one: f64, other: f64| (one - other).abs() < 1e-9;
     assert!(near(made.stock_to_leave.mm, 0.3) && near(made.overcut.mm, 0.5), "{made:?}");
     assert!(made.finish.is_some_and(|finish| near(finish.mm, 0.4)), "{:?}", made.finish);
-    assert!(matches!(made.leads, OpLeads::Arc { radius } if near(radius.mm, 2.0)), "{:?}", made.leads);
     assert_eq!(made.direction, Direction::Conventional);
 
     // one value changed: every other stays, the depth with it
     reopened(&mut driver, key!("cam-plan-contour-row"));
-    type_in(&mut driver, &[Typed { field: code!("lead-radius"), text: "0" }]);
+    type_in(&mut driver, &[Typed { field: code!("overcut"), text: "0" }]);
     enter(&mut driver);
     let changed = the_one(contours(&driver));
-    assert_eq!(changed, ContourRecord { leads: OpLeads::Direct, ..made });
+    assert_eq!(changed, ContourRecord { overcut: qymcad_math::Length::mm(0.0), ..made });
 
     // the switches off take the finishing pass out and turn the cut round
     reopened(&mut driver, key!("cam-plan-contour-row"));

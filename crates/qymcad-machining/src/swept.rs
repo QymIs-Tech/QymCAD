@@ -6,11 +6,12 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{ContourSide, SetupSide};
+use qymcad_cam::{ContourSide, PathOf, PathWork, SetupSide};
 use qymcad_curve2::{Contour, Winding};
 use qymcad_kernel_port::Drawn;
-use qymcad_math::{Box2, Frame3, Length, Placement, Point2, Point3, Unit3, Vec2, tol};
+use qymcad_math::{Angle, Box2, Frame3, Length, Placement, Point2, Point3, Unit3, Vec2, tol};
 use qymcad_mesh::Triangle3;
+use qymcad_toolpath::MoveKind;
 
 use crate::laid::up_in_copy;
 
@@ -60,6 +61,23 @@ pub(crate) struct OffWalls {
     pub(crate) more: Length,
 }
 
+/// The ways of a path onto its walls and off them, held against the part: its leads, the circle of its helix.
+#[derive(Clone, Copy)]
+pub(crate) struct WaysOver<'a> {
+    /// The path.
+    pub(crate) path: &'a PathOf,
+    /// The kinds of the moves of its ways.
+    pub(crate) kinds: &'static [MoveKind],
+    /// The side of the part its setup cuts from.
+    pub(crate) from: SetupSide,
+    /// The radius of the cutter.
+    pub(crate) radius: Length,
+    /// How far past its walls the cut is asked to go, so far into the part on purpose; zero for none.
+    pub(crate) past: Length,
+    /// How high its bottom stands over the chain.
+    pub(crate) bottom: Length,
+}
+
 /// A corner of the part standing over the bottom of a cut: how high over the chain, and where in its plane.
 struct Standing {
     height: f64,
@@ -70,6 +88,10 @@ struct Standing {
 const MOST_ALONG: u16 = 240;
 /// How many places across the inside of the chain are asked along each axis.
 const ACROSS: u16 = 32;
+/// How many steps of a way and how many rings of the cutter its radius is laid in: 0.75 mm apart under a cutter of 6.
+const PER_RADIUS: u32 = 4;
+/// How many places a ring of the cutter is laid in.
+const ROUND_CUTTER: u32 = 12;
 /// How far from the chain the places beside it begin and how far short of the far side of the cutter they end, as a
 /// share of its diameter.
 const BY_WALL: f64 = 0.05;
@@ -84,12 +106,10 @@ impl PartUnder {
     /// chain for the face the chain is the outline of, under it for the floor of a pocket of the part or the shelf
     /// round a boss; `None` where the cut goes into nothing - down to a face, in a window, outside the part.
     pub(crate) fn highest(&self, cut: &CutOver<'_>) -> Option<Length> {
-        let over = cut.bottom.mm + tol::HELD.mm.max(self.drawn.strays.mm);
+        let over = self.over(cut.bottom);
         let up = up_in_copy(self.placed, cut.from);
-        let height = |corner: &Point3| (*corner - self.plane.origin).dot(up.get());
-        let mesh = self.drawn.built.mesh();
-        let reaches = |triangle: &Triangle3| triangle.corners.iter().any(|corner| height(corner) > over);
-        let surfaces: Vec<Triangle3> = mesh.placed_triangles().filter(reaches).collect();
+        let height = |corner: &Point3| self.height(*corner, up);
+        let surfaces = self.surfaces(over, up);
         if surfaces.is_empty() {
             return None;
         }
@@ -111,6 +131,43 @@ impl PartUnder {
         under.filter(|height| *height > over).chain(alone).reduce(f64::max).map(Length::mm)
     }
 
+    /// HOW HIGH THE PART STANDS OVER THE CHAIN where the cutter goes onto its walls and off them, when it stands over
+    /// the bottom of the cut there; `None` where the ways go into nothing.
+    pub(crate) fn highest_on_ways(&self, ways: &WaysOver<'_>) -> Option<Length> {
+        let over = self.over(ways.bottom);
+        let up = up_in_copy(self.placed, ways.from);
+        let surfaces = self.surfaces(over, up);
+        if surfaces.is_empty() {
+            return None;
+        }
+        let into_copy = self.placed.inverse();
+        let in_copy = |at| into_copy.point(ways.path.frame.point(at));
+        let mut places: Vec<Point2> = Vec::new();
+        for centre in ways.centres() {
+            let on_chain = self.plane.project(in_copy(centre));
+            places.extend(ways.under_cutter(self.drawn.strays).map(|off| on_chain + off));
+        }
+        places.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let under = surfaces.iter().flat_map(|surface| self.heights(*surface, &places, up));
+        under.filter(|height| *height > over).reduce(f64::max).map(Length::mm)
+    }
+
+    /// The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.
+    fn over(&self, bottom: Length) -> f64 {
+        bottom.mm + tol::HELD.mm.max(self.drawn.strays.mm)
+    }
+
+    /// How high `at` stands over the chain, `up` the way to the spindle.
+    fn height(&self, at: Point3, up: Unit3) -> f64 {
+        (at - self.plane.origin).dot(up.get())
+    }
+
+    /// The triangles of the part that reach over `over`.
+    fn surfaces(&self, over: f64, up: Unit3) -> Vec<Triangle3> {
+        let reaches = |triangle: &Triangle3| triangle.corners.iter().any(|corner| self.height(*corner, up) > over);
+        self.drawn.built.mesh().placed_triangles().filter(reaches).collect()
+    }
+
     /// How high `surface` stands over the chain at those of `places`, in order along X, it is over.
     fn heights(&self, surface: Triangle3, places: &[Point2], up: Unit3) -> impl Iterator<Item = f64> {
         let corners: [Point2; 3] = surface.corners.map(|corner| self.plane.project(corner));
@@ -121,6 +178,48 @@ impl PartUnder {
         under.filter(move |at| seen.meets(Box2::of_points([**at]))).filter_map(move |at| {
             let on_plane: Point3 = self.plane.lift(*at);
             surface.meets(on_plane, up.get())
+        })
+    }
+}
+
+/// A move of a way seen from above, gone along at every level alike.
+#[derive(Clone, Copy, PartialEq)]
+struct SeenFromAbove {
+    from: Point2,
+    to: Point2,
+}
+
+impl WaysOver<'_> {
+    /// Where the centre of the cutter goes along the ways, in the frame of the path.
+    fn centres(&self) -> Vec<Point3> {
+        let PathWork::Moves(path) = &self.path.work else { return Vec::new() };
+        let mut gone: Vec<SeenFromAbove> = Vec::new();
+        let mut centres = Vec::new();
+        let stepped = self.radius.mm / f64::from(PER_RADIUS);
+        for leg in path.legs().filter(|leg| self.kinds.contains(&leg.step.kind())) {
+            let Some(course) = leg.course() else { continue };
+            let seen = SeenFromAbove { from: course.at(0.0).flat(), to: course.at(1.0).flat() };
+            if gone.contains(&seen) {
+                continue;
+            }
+            gone.push(seen);
+            let steps = (1..u32::from(MOST_ALONG)).find(|steps| f64::from(*steps) * stepped >= course.length());
+            let steps = steps.unwrap_or(u32::from(MOST_ALONG));
+            centres.extend((0..=steps).map(|k| course.at(f64::from(k) / f64::from(steps))));
+        }
+        centres
+    }
+
+    /// The places under the cutter about its centre, clear of the wall it cuts by its own radius, by as much as the
+    /// triangles of the wall stray.
+    fn under_cutter(&self, strays: Length) -> impl Iterator<Item = Vec2> {
+        let reach = (self.radius.mm * (1.0 - 2.0 * BY_WALL) - strays.mm - self.past.mm).max(0.0);
+        (0..=PER_RADIUS).flat_map(move |ring| {
+            let off = reach * f64::from(ring) / f64::from(PER_RADIUS);
+            (0..ROUND_CUTTER).map(move |k| {
+                let way = Angle::degrees(360.0 * f64::from(k) / f64::from(ROUND_CUTTER));
+                Vec2 { x: way.cos() * off, y: way.sin() * off }
+            })
         })
     }
 }
