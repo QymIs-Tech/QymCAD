@@ -92,12 +92,10 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn flute_length(&self) -> Option<Length>` - How long its flutes run up from the tip; `None` of a cone, which cuts by its flanks.
   - `pub fn flutes(&self) -> u32` - How many flutes cut: the z of a feed per tooth.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
-  - `pub fn flat_end_mill(&self) -> Result<FlatEndMill, InputRefusal>` - THE FLAT END MILL a strategy of walls cuts with.
-  - `pub fn on_a_line(&self) -> Result<FlatEndMill, InputRefusal>` - THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the flat end mill it fits in - its diameter, its flutes, and how deep it cuts: the length of the flutes, the height of the cone of a cone.
+  - `pub fn end_mill(&self) -> Result<EndMill, InputRefusal>` - THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius.
+  - `pub fn on_a_line(&self) -> Result<EndMill, InputRefusal>` - THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the end mill it is; of a cone the flat one it fits in - its diameter, its flutes, and how deep it cuts: the height of the cone.
   - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - THE TWIST DRILL a drilling cuts with.
 - `fn round_size(size: RoundTipSize) -> FlatEndMillSize` - The sizes of a cutter with a round tip as those of the flat end mill it fits in.
-- `fn round_refused(size: RoundTipSize) -> Option<InputRefusal>` - The sizes of a round tip, as the flat end mill of the same numbers is checked: one rule of diameter, flutes and flute length for every end mill.
-- `fn corner_refused(size: BullNoseSize) -> Option<InputRefusal>` - The corner of a bull nose: above zero and at most the radius of the end mill of its sizes.
 - `fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.
 
 ## `qymcad_toolpath::cutting`
@@ -262,8 +260,8 @@ What an operation is asked with, each checked once where it is made: the four he
 - `pub struct Stepover` - How far each ring of a pocket stands from the one before: finite and above zero.
 - `impl Stepover`
   - `pub fn new(step: Length) -> Result<Stepover, InputRefusal>` - The stepover of `step`.
-  - `pub fn fits(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER THE STEPOVER FITS `tool`: at most its radius, so the rings it lays leave no ridge between them.
-  - `pub fn leaves_no_ridge(self, tool: FlatEndMill) -> Result<(), InputRefusal>` - WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most its diameter, the next row taking up where the one before ended, as a facing lays them.
+  - `pub fn fits(self, tool: EndMill) -> Result<(), InputRefusal>` - WHETHER THE STEPOVER FITS `tool`: at most the radius of the flat of its tip, so the rings it lays leave no ridge between them.
+  - `pub fn leaves_no_ridge(self, tool: EndMill) -> Result<(), InputRefusal>` - WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most the width of the flat of its tip, the next row taking up where the one before ended, as a facing lays them.
   - `pub fn length(self) -> Length` - The step.
 - `pub struct FinishStock` - What the passes by the step down leave on the walls for a finishing pass: finite and above zero.
 - `impl FinishStock`
@@ -488,7 +486,7 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn relieved(self, walls: Option<&Walls<'_>>) -> Course` - It with the cuts out of its inner corners towards `walls`; as it is with none to relieve.
 - `struct CutBefore` - The courses cut before a finishing pass and the leads onto them and off, their pieces on a grid: an outline laid in thousands of chords is weighed against those beside each place of the wall, not against every one.
 - `impl CutBefore`
-  - `fn of(pieces: Vec<Piece>, tool: FlatEndMill) -> CutBefore` - `pieces` cut with `tool`.
+  - `fn of(pieces: Vec<Piece>, tool: EndMill) -> CutBefore` - `pieces` cut with `tool`.
   - `fn leaves_light(&self, mut pieces: impl Iterator<Item = Piece>) -> bool` - Whether a cutter run along `pieces` takes no more than half of itself beside what is cut: every place of them as near to it as the radius.
   - `fn beside(&self, p: Point2) -> Option<Point2>` - The place of them nearest `p`, no farther from it than the radius of the cutter.
 - `const EVERY_PLACE: CountRange` - How many stretches a piece is weighed in at most; one longer than that is taken for solid.
@@ -787,14 +785,17 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
 
 ## `qymcad_toolpath::tool`
 
-The tools the strategies work with - the flat end mill and the twist drill - and the number a controller knows a
+The tools the strategies work with - the end mill and the twist drill - and the number a controller knows a tool by.
 
-- `pub struct FlatEndMillSize` - The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`FlatEndMill::new`].
-- `pub struct FlatEndMill` - A flat end mill: diameter and flute length above zero, at least one flute.
-- `impl FlatEndMill`
-  - `pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal>` - The end mill of `size`.
+- `pub struct FlatEndMillSize` - The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`EndMill::new`].
+- `pub struct EndMill` - An end mill: diameter and flute length above zero, at least one flute, the corner of its tip from zero to its radius.
+- `impl EndMill`
+  - `pub fn new(size: FlatEndMillSize) -> Result<EndMill, InputRefusal>` - The flat end mill of `size`.
+  - `pub fn with_corner(self, corner: Length) -> Result<EndMill, InputRefusal>` - The end mill with its corner rounded by `corner`: a bull nose, by its whole radius a ball.
   - `pub fn diameter(self) -> ToolDiameter` - The cutting diameter.
   - `pub fn radius(self) -> Length` - Half the cutting diameter: how far the centre of the cutter stands from the wall it cuts.
+  - `pub fn corner(self) -> Length` - The radius its corner is rounded by; zero of a flat one.
+  - `pub fn flat_radius(self) -> Length` - The radius of the flat of its tip: how far from its centre it cuts a floor level; zero of a ball.
   - `pub fn flutes(self) -> u32` - How many flutes cut.
   - `pub fn flute_length(self) -> Length` - How long the flutes run up from the tip.
   - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - Whether it cuts `depth` deep.

@@ -10,12 +10,12 @@ use qymcad_math::{Angle, Length, Point2, Point3, Span3};
 use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
     ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape,
-    CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell,
-    Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
-    InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck,
-    ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent,
-    SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter,
-    TwistDrill, TwistDrillSize, cutting_rates,
+    CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell, EndMill,
+    Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry, InputRefusal,
+    Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileJob,
+    ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent, SpindleSpeed,
+    SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill,
+    TwistDrillSize, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -118,8 +118,9 @@ fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
 /// The refusals of the sizes of a cutter and of its rates, one input each.
 fn cutter_cases() -> Vec<Reached> {
     let ball = CutterShape::BallEnd(round());
+    let bit = CutterShape::VBit(cone());
     vec![
-        Reached { said: refused(ball.flat_end_mill()), key: "toolpath-not-flat-end-mill", tone: Tone::Refusal },
+        Reached { said: refused(bit.end_mill()), key: "toolpath-not-end-mill", tone: Tone::Refusal },
         Reached { said: refused(ball.twist_drill()), key: "toolpath-not-twist-drill", tone: Tone::Refusal },
         Reached {
             said: refused(sized(CutterShape::BullNose(BullNoseSize { size: round(), corner: Length::mm(4.0) }))),
@@ -153,11 +154,7 @@ fn cutter_cases() -> Vec<Reached> {
 /// The input refusals, one input each.
 fn input_cases() -> Vec<Reached> {
     let mill = |diameter: f64, flutes: u32, flute_length: f64| {
-        FlatEndMill::new(FlatEndMillSize {
-            diameter: Length::mm(diameter),
-            flutes,
-            flute_length: Length::mm(flute_length),
-        })
+        EndMill::new(FlatEndMillSize { diameter: Length::mm(diameter), flutes, flute_length: Length::mm(flute_length) })
     };
     let step = |mm: f64| StepDown::new(Length::mm(mm));
     let deep = Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -200.0 }).expect("heights");
@@ -195,7 +192,7 @@ fn input_cases() -> Vec<Reached> {
         },
         Reached {
             said: refused(Stepover::new(Length::mm(3.5)).and_then(|stepover| stepover.fits(kit::mill_6()))),
-            key: "toolpath-stepover-past-radius",
+            key: "toolpath-stepover-past-ring",
             tone: Tone::Refusal,
         },
         Reached { said: refused(Dwell::new(Duration::ZERO)), key: "toolpath-dwell-zero", tone: Tone::Refusal },
@@ -342,7 +339,7 @@ fn profile_cases() -> Vec<Reached> {
     let arc = Lead::Arc(LeadSize::new(Length::mm(1.0)).expect("a lead"));
     let long = Lead::Straight(LeadSize::new(Length::mm(25.0)).expect("a lead"));
     let shallow_tool =
-        FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(5.0) })
+        EndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(5.0) })
             .expect("a mill");
     let with = |chains: &[Contour<usize>], side: Side, leads: Leads| {
         job(&sided(chains, side), Direction::Climb, leads).toolpath()

@@ -14,16 +14,16 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
-    DrillRecord, EngraveRecord, HoleEndKept, HoleTaken, HolesTaken, KitBytes, KitCopy, Made, Margins, MarginsAsked,
-    OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp, ReimportAsk,
-    RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock, ToolChangeAsk,
-    ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, KitBytes, KitCopy, Made, Margins,
+    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp,
+    ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock,
+    ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::SideName;
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
-use qymcad_toolpath::{Coolant, InputRefusal, TwistDrillSize};
+use qymcad_toolpath::{Coolant, CutterShape, InputRefusal, RoundTipSize, TwistDrillSize};
 
 fn point(range: std::ops::Range<f64>) -> impl Strategy<Value = Point3> {
     (range.clone(), range.clone(), range).prop_map(|(x, y, z)| Point3 { x, y, z })
@@ -70,7 +70,7 @@ proptest! {
 
 /// The rows of the records refused in themselves, on the part `one` of `setup`: a contour with no step down, a pocket
 /// round a loop that does not close or that crosses its outline, a pocket of no stepover or of one past the radius
-/// of its cutter.
+/// of its cutter, a cutter that does not cut what is asked.
 fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let mill = CamTool::fresh_end_mill();
     let add_with = |tool: &CamTool, kind| {
@@ -84,6 +84,9 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     };
     let add = |kind| add_with(&mill, kind);
     let drill = CamTool::fresh_drill(Length::mm(3.0));
+    let mut ball = CamTool::fresh_end_mill();
+    let six = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) };
+    ball.record.shape = CutterShape::BallEnd(six);
     let stepless = ContourRecord { step_down: Length::mm(0.0), ..ContourRecord::of(vec![chain(one, 4)], &mill) };
     let with_loop = |inner: CurvesTaken| {
         let mut curves = chain(one, 4);
@@ -115,7 +118,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
         Row {
             op: add(OperationKind::Pocket(stepover_wide)),
             refused: CamRefusal::Value {
-                value: InputRefusal::StepoverPastRadius { stepover: Length::mm(3.5), radius: Length::mm(3.0) },
+                value: InputRefusal::StepoverPastRing { stepover: Length::mm(3.5), most: Length::mm(3.0) },
             },
         },
         Row { op: add(OperationKind::Pocket(crossed)), refused: CamRefusal::LoopsCross },
@@ -133,6 +136,15 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
             refused: CamRefusal::ToolNotFit,
         },
         Row { op: add(OperationKind::Drill(two_diameters(one))), refused: CamRefusal::ToolNotFit },
+        // a floor cut by a ball
+        Row {
+            op: add_with(&ball, OperationKind::Pocket(PocketRecord::of(chain(one, 4), &ball))),
+            refused: CamRefusal::ToolNotFit,
+        },
+        Row {
+            op: add_with(&ball, OperationKind::Face(FaceRecord::of(chain(one, 4), &ball))),
+            refused: CamRefusal::ToolNotFit,
+        },
         Row { op: CamOp::Record(RecordOp::AddOperations(Vec::new())), refused: CamRefusal::NothingToAdd },
         Row { op: add(OperationKind::Engrave(broken_curves(one))), refused: CamRefusal::CurvesBroken },
     ]

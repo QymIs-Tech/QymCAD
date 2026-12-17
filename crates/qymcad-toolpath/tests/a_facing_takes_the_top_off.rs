@@ -1,5 +1,6 @@
-//! A FACING TAKES THE WHOLE TOP OFF AND COMES DOWN BESIDE THE STOCK, over generated rectangles, cutters' stepovers up
-//! to the diameter and every way of the rows: every place of the rectangle is swept at every level, no move down and no
+//! A FACING TAKES THE WHOLE TOP OFF AND COMES DOWN BESIDE THE STOCK, over generated rectangles, corners of the cutter
+//! short of a ball, stepovers up to the width of its flat and every way of the rows: every place of the rectangle is
+//! swept by the flat at every level, no move down and no
 //! rapid stands over the stock under its top, the cut runs at the levels of the depth alone, every row run one way has
 //! the stock not cut yet on the hand its direction asks, and the same facing asked twice is the same path. Every
 //! refusal is met by its own input and said by its own key.
@@ -12,10 +13,12 @@ use qymcad_toolpath::{Direction, FaceJob, FaceRows, MoveKind, RunOut, SpindleTur
 #[path = "common/kit.rs"]
 mod kit;
 
-/// What is faced: the rectangle from a corner, the stepover as a share of the diameter, the rows, the spindle.
+/// What is faced: the rectangle from a corner, the corner of the cutter, the stepover as a share of the width
+/// of its flat, the rows, the spindle.
 #[derive(Clone, Copy, Debug)]
 struct Case {
     area: Span2,
+    corner: f64,
     share: f64,
     run_out: f64,
     rows: FaceRows,
@@ -24,13 +27,13 @@ struct Case {
 
 impl Case {
     fn job(&self) -> FaceJob {
-        let tool = kit::mill_6();
+        let tool = kit::mill_rounded(self.corner);
         FaceJob {
             area: self.area,
             tool,
             heights: kit::heights(),
             step_down: kit::step_2(),
-            stepover: Stepover::new(Length::mm(tool.radius().mm * 2.0 * self.share)).expect("above zero"),
+            stepover: Stepover::new(Length::mm(tool.flat_radius().mm * 2.0 * self.share)).expect("above zero"),
             run_out: RunOut::new(Length::mm(self.run_out)).expect("not below zero"),
             feeds: kit::feeds(),
             rows: self.rows,
@@ -46,11 +49,14 @@ fn case() -> impl Strategy<Value = Case> {
         Just(FaceRows::OneWay(Direction::Conventional)),
     ];
     let spindle = prop_oneof![Just(SpindleTurn::Clockwise), Just(SpindleTurn::CounterClockwise)];
-    ((-50.0..50.0f64, -50.0..50.0f64), (2.0..120.0f64, 2.0..120.0f64), 0.1..1.0f64, 0.0..20.0f64, rows, spindle)
-        .prop_map(|((x, y), (wide, tall), share, run_out, rows, spindle)| {
+    let corner = prop_oneof![Just(0.0), 0.2..2.5f64];
+    let at = (-50.0..50.0f64, -50.0..50.0f64);
+    (at, (2.0..120.0f64, 2.0..120.0f64), corner, 0.1..1.0f64, 0.0..20.0f64, rows, spindle).prop_map(
+        |((x, y), (wide, tall), corner, share, run_out, rows, spindle)| {
             let min = Point2 { x, y };
-            Case { area: Span2 { min, max: min + Vec2 { x: wide, y: tall } }, share, run_out, rows, spindle }
-        })
+            Case { area: Span2 { min, max: min + Vec2 { x: wide, y: tall } }, corner, share, run_out, rows, spindle }
+        },
+    )
 }
 
 /// One straight row of a path: from and to.
@@ -91,7 +97,7 @@ fn faced_as_it_should(case: &Case) -> Result<(), TestCaseError> {
                 let size = case.area.max - case.area.min;
                 let step = Vec2 { x: size.x * f64::from(k) / 24.0, y: size.y * f64::from(j) / 24.0 };
                 let at = case.area.min + step;
-                let swept = here.iter().any(|row| off_row(row, at) <= radius + tol::SAME_POINT.mm);
+                let swept = here.iter().any(|row| off_row(row, at) <= job.tool.flat_radius().mm + tol::SAME_POINT.mm);
                 prop_assert!(swept, "{:?} is left at {}", at, z);
             }
         }
@@ -153,7 +159,8 @@ proptest! {
 #[test]
 fn a_narrow_stock_is_faced_by_one_row_along_its_middle() {
     let area = Span2 { min: Point2 { x: 0.0, y: 10.0 }, max: Point2 { x: 4.0, y: 60.0 } };
-    let case = Case { area, share: 0.8, run_out: 2.0, rows: FaceRows::BothWays, spindle: SpindleTurn::Clockwise };
+    let spindle = SpindleTurn::Clockwise;
+    let case = Case { area, corner: 0.0, share: 0.8, run_out: 2.0, rows: FaceRows::BothWays, spindle };
     let path = case.job().toolpath().expect("a facing");
     let rows = rows_of(&path);
     let levels = kit::heights().levels(kit::step_2()).expect("levels").len();
@@ -174,11 +181,12 @@ fn every_refusal_of_a_facing_is_met_by_its_own_input_and_said_by_its_own_key() {
     use qymcad_phrase::{Said as _, Tone};
     use qymcad_toolpath::{Heights, HeightsSpec};
     let rows = [
-        Refused { what: "wider than the cutter", share: 1.1, wide: 40.0, key: "toolpath-stepover-past-diameter" },
+        Refused { what: "wider than the cutter", share: 1.1, wide: 40.0, key: "toolpath-stepover-past-row" },
         Refused { what: "too many rows", share: 0.001, wide: 40.0, key: "toolpath-face-too-many-rows" },
     ];
     let case = |row: &Refused| Case {
         area: Span2 { min: Point2::ORIGIN, max: Point2 { x: row.wide, y: row.wide } },
+        corner: 0.0,
         share: row.share,
         run_out: 2.0,
         rows: FaceRows::BothWays,

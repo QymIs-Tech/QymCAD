@@ -31,8 +31,8 @@ use crate::piece::{Piece, begun_at, begun_mid_longest, length_of, nearest, piece
 use crate::relief::{Walls, relieved};
 use crate::tabs::{CourseBeside, Held, TabCut, Tabs, TabsBeside, begun_off};
 use crate::{
-    Entry, FeedTable, FinishStock, FlatEndMill, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind,
-    MoveRefusal, SpindleTurn, StepDown, Toolpath, ToolpathWriter,
+    EndMill, Entry, FeedTable, FinishStock, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind, MoveRefusal,
+    SpindleTurn, StepDown, Toolpath, ToolpathWriter,
 };
 use lead::{Band, helix_down, lead_in, lead_out};
 
@@ -77,7 +77,7 @@ pub struct ProfileJob<'a, T: Copy> {
     /// The chains to run along, each on its side, in the order cut.
     pub chains: &'a [SidedChain<T>],
     /// The cutter.
-    pub tool: FlatEndMill,
+    pub tool: EndMill,
     /// The heights.
     pub heights: Heights,
     /// How deep each pass cuts below the one before.
@@ -188,12 +188,12 @@ struct CutBefore {
     pieces: Vec<Piece>,
     grid: BoxGrid<usize>,
     /// The cutter they were cut with.
-    tool: FlatEndMill,
+    tool: EndMill,
 }
 
 impl CutBefore {
     /// `pieces` cut with `tool`.
-    fn of(pieces: Vec<Piece>, tool: FlatEndMill) -> CutBefore {
+    fn of(pieces: Vec<Piece>, tool: EndMill) -> CutBefore {
         let mut grid = BoxGrid::new(tool.diameter().length());
         for (index, piece) in pieces.iter().enumerate() {
             grid.put(index, piece.curve().bounds());

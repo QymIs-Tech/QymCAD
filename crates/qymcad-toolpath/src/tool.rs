@@ -1,17 +1,16 @@
-//! The tools the strategies work with - the flat end mill and the twist drill - and the number a controller knows a
-//! tool by.
+//! The tools the strategies work with - the end mill and the twist drill - and the number a controller knows a tool by.
 //!
-//! A flat end mill has a flat tip, so the cutter at a Z cuts a disc of its diameter at that Z, and the profile and the
-//! pocket run its centre on curves offset from the part by its radius. A twist drill cuts a round hole of its diameter
-//! with a point that reaches past it by its tip length. The other tips (ball, bull nose, V) join as their own types
-//! when a strategy reads them; the shape of a tip is then one door shared by every reader.
+//! An end mill cuts a wall by its side, so the profile and the pocket run its centre on curves offset from the part by
+//! its radius; its floor it cuts by the flat of its tip, as wide as its corner leaves it: the whole diameter of a flat
+//! end mill, less of a bull nose, none of a ball. A twist drill cuts a round hole of its diameter with a point that
+//! reaches past it by its tip length.
 
 use qymcad_math::{Angle, Length, tol};
 
 use crate::InputRefusal;
 use crate::input::positive;
 
-/// The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`FlatEndMill::new`].
+/// The sizes a flat end mill is made from, as the record of an operation keeps them: checked by [`EndMill::new`].
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FlatEndMillSize {
     /// The cutting diameter.
@@ -22,26 +21,42 @@ pub struct FlatEndMillSize {
     pub flute_length: Length,
 }
 
-/// A flat end mill: diameter and flute length above zero, at least one flute. Made only by [`FlatEndMill::new`].
+/// An end mill: diameter and flute length above zero, at least one flute, the corner of its tip from zero to its
+/// radius. Made flat by [`EndMill::new`], rounded by [`EndMill::with_corner`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FlatEndMill {
+pub struct EndMill {
     diameter: ToolDiameter,
+    corner: Length,
     flutes: u32,
     flute_length: Length,
 }
 
-impl FlatEndMill {
-    /// The end mill of `size`.
+impl EndMill {
+    /// The flat end mill of `size`.
     ///
     /// # Errors
     ///
     /// [`InputRefusal::DiameterNotPositive`], [`InputRefusal::NoFlutes`] and [`InputRefusal::FluteLengthNotPositive`]
     /// for the size that breaks its rule.
-    pub fn new(size: FlatEndMillSize) -> Result<FlatEndMill, InputRefusal> {
+    pub fn new(size: FlatEndMillSize) -> Result<EndMill, InputRefusal> {
         let diameter = ToolDiameter::new(size.diameter)?;
         let flutes = flutes_checked(size.flutes)?;
         let flute_length = flute_checked(size.flute_length)?;
-        Ok(FlatEndMill { diameter, flutes, flute_length })
+        Ok(EndMill { diameter, corner: Length::mm(0.0), flutes, flute_length })
+    }
+
+    /// The end mill with its corner rounded by `corner`: a bull nose, by its whole radius a ball.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::CornerPastRadius`] for a corner not above zero or past the radius.
+    pub fn with_corner(self, corner: Length) -> Result<EndMill, InputRefusal> {
+        let radius = self.radius();
+        if positive(corner.mm) && corner.mm <= radius.mm {
+            Ok(EndMill { corner, ..self })
+        } else {
+            Err(InputRefusal::CornerPastRadius { corner, radius })
+        }
     }
 
     /// The cutting diameter.
@@ -54,6 +69,18 @@ impl FlatEndMill {
     #[must_use]
     pub fn radius(self) -> Length {
         Length::mm(0.5 * self.diameter.length().mm)
+    }
+
+    /// The radius its corner is rounded by; zero of a flat one.
+    #[must_use]
+    pub fn corner(self) -> Length {
+        self.corner
+    }
+
+    /// The radius of the flat of its tip: how far from its centre it cuts a floor level; zero of a ball.
+    #[must_use]
+    pub fn flat_radius(self) -> Length {
+        Length::mm(self.radius().mm - self.corner.mm)
     }
 
     /// How many flutes cut.

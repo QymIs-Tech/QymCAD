@@ -1,7 +1,8 @@
 //! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles and pairs of rooms joined by a neck, each
-//! with up to two round islands, every stepover of the 6 mm cutter up to its radius and both directions: every cut
-//! keeps the cutter's radius off the walls and the islands, every cut keeps its nearest wall on the hand its
-//! direction asks, every place the cutter can reach is cut at the bottom, the cutter goes down into the material by a
+//! with up to two round islands, every corner of the 6 mm cutter short of a ball, every stepover up to the radius of
+//! its flat and both directions: every cut keeps the cutter's radius off the walls and the islands, every cut keeps
+//! its nearest wall on the hand its direction asks, every place the cutter can reach is cut level at the bottom by the
+//! flat of its tip, the cutter goes down into the material by a
 //! ramp of 3 deg and never straight, it rises from the floor only to go down another ramp, and crosses the floor only
 //! where it is cut, no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal of
 //! a pocket is met by its own input and said by its own key.
@@ -49,12 +50,14 @@ impl Outline {
     }
 }
 
-/// What is pocketed: the outline within the rectangle, its islands, the stepover as a share of the radius, the way.
+/// What is pocketed: the outline within the rectangle, its islands, the corner of the cutter, the stepover as a share
+/// of the radius of its flat, the way.
 #[derive(Clone, Debug)]
 struct Case {
     size: Vec2,
     outline: Outline,
     islands: Vec<Island>,
+    corner: f64,
     share: f64,
     direction: Direction,
 }
@@ -86,10 +89,11 @@ fn case() -> impl Strategy<Value = Case> {
         30.0..80.0f64,
         prop_oneof![Just(Outline::Room), (3.0..25.0f64).prop_map(|neck| Outline::Rooms { neck })],
         prop::collection::vec((0.15..0.85f64, 0.25..0.75f64, 1.0..5.0f64), 0..3),
+        prop_oneof![Just(0.0), 0.2..2.0f64],
         0.2..1.0f64,
         prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
     )
-        .prop_map(|(x, y, outline, drawn, share, direction)| {
+        .prop_map(|(x, y, outline, drawn, corner, share, direction)| {
             let size = Vec2 { x, y };
             let walls = outline.within(size);
             let mut islands: Vec<Island> = Vec::new();
@@ -102,7 +106,7 @@ fn case() -> impl Strategy<Value = Case> {
                     islands.push(island);
                 }
             }
-            Case { size, outline, islands, share, direction }
+            Case { size, outline, islands, corner, share, direction }
         })
 }
 
@@ -115,10 +119,11 @@ fn to_segment(p: Point2, segment: Segment2) -> f64 {
 fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let holes = case.islands.iter().map(|island| kit::circle(island.centre, island.radius)).collect();
     let region = Region { outer: case.outline.within(case.size), holes };
-    let tool = kit::mill_6();
+    let tool = kit::mill_rounded(case.corner);
     let radius = tool.radius().mm;
-    let stepover = Stepover::new(Length::mm(radius * case.share))
-        .map_err(|refused| TestCaseError::fail(format!("a stepover within the radius refused: {refused:?}")))?;
+    let flat = tool.flat_radius().mm;
+    let stepover = Stepover::new(Length::mm(flat * case.share))
+        .map_err(|refused| TestCaseError::fail(format!("a stepover within the flat refused: {refused:?}")))?;
     let job = PocketJob { tool, direction: case.direction, ..kit::pocket(std::slice::from_ref(&region), stepover) };
     let path = job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     prop_assert_eq!(&path, &job.toolpath().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?, "twice");
@@ -174,8 +179,8 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let all = kit::samples(&path, &kit::FED);
     let lowest = all.iter().map(|p| p.z).fold(f64::INFINITY, f64::min);
     prop_assert!((lowest - heights.bottom()).abs() <= tol::WELD.mm, "the lowest move is at {}", lowest);
-    // every place the cutter's centre may stand on is within the radius of a cut at the bottom: the runs of cuts at
-    // the bottom, each joined only within itself
+    // every place the cutter's centre may stand on is within the flat of a cut at the bottom: the runs of cuts at the
+    // bottom, each joined only within itself
     let bottom: Vec<Vec<Point2>> = path
         .drawn(tol::SAG_MIN)
         .into_iter()
@@ -198,7 +203,7 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
                 .iter()
                 .flat_map(|run| run.windows(2).map(|pair| to_segment(p, Segment2 { from: pair[0], to: pair[1] })))
                 .fold(f64::INFINITY, f64::min);
-            prop_assert!(near <= radius + tol::SAG_MIN.mm, "a reachable place {:?} is left {} from every cut", p, near);
+            prop_assert!(near <= flat + tol::SAG_MIN.mm, "a reachable place {:?} is left {} from every cut", p, near);
         }
     }
     Ok(())
@@ -224,7 +229,7 @@ fn two_rooms_with_islands_and_a_room_of_a_grid_are_cleared_without_rising() {
                 let islands = vec![island(16.0, 30.0 + shift, 2.0), island(64.0, 30.0 - shift, 3.0)];
                 let size = Vec2 { x: 80.0, y: 60.0 };
                 let outline = Outline::Rooms { neck };
-                let case = Case { size, outline, islands, share, direction: Direction::Climb };
+                let case = Case { size, outline, islands, corner: 0.0, share, direction: Direction::Climb };
                 cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} in {case:?}"));
             }
         }
@@ -232,7 +237,8 @@ fn two_rooms_with_islands_and_a_room_of_a_grid_are_cleared_without_rising() {
     let place = |k: u32| 10.0 + 10.0 * f64::from(k);
     let islands = (0..25).map(|k| island(place(k % 5), place(k / 5), 1.0)).collect();
     let size = Vec2 { x: 60.0, y: 60.0 };
-    let case = Case { size, outline: Outline::Room, islands, share: 0.5, direction: Direction::Conventional };
+    let direction = Direction::Conventional;
+    let case = Case { size, outline: Outline::Room, islands, corner: 1.0, share: 0.5, direction };
     cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} with a grid of islands"));
 }
 
@@ -284,7 +290,7 @@ fn every_refusal_of_a_pocket_is_met_by_its_own_input_and_said_by_its_own_key() {
         },
         Refused { deep: Depth::Past, ..row("deeper than the flutes", 0.0, "toolpath-deeper-than-flutes") },
         Refused { stepover: step(0.01), ..row("too many rings", 0.0, "toolpath-pocket-too-many-rings") },
-        Refused { stepover: step(4.0), ..row("a stepover past the radius", 0.0, "toolpath-stepover-past-radius") },
+        Refused { stepover: step(4.0), ..row("a stepover past the flat", 0.0, "toolpath-stepover-past-ring") },
     ];
     for row in &rows {
         let region = Region { outer: rectangle(row.size), holes: Vec::new() };

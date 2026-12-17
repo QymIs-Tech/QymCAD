@@ -7,7 +7,7 @@
 use qymcad_math::{Length, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use crate::{EntryRefusal, FlatEndMill};
+use crate::{EndMill, EntryRefusal};
 
 /// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
 /// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
@@ -153,29 +153,30 @@ impl Stepover {
         }
     }
 
-    /// WHETHER THE STEPOVER FITS `tool`: at most its radius, so the rings it lays leave no ridge between them.
+    /// WHETHER THE STEPOVER FITS `tool`: at most the radius of the flat of its tip, so the rings it lays leave no ridge
+    /// between them.
     ///
     /// # Errors
     ///
-    /// [`InputRefusal::StepoverPastRadius`] for a step past the radius of `tool`.
-    pub fn fits(self, tool: FlatEndMill) -> Result<(), InputRefusal> {
-        let radius = tool.radius();
-        if self.step.mm > radius.mm + tol::SAME_POINT.mm {
-            return Err(InputRefusal::StepoverPastRadius { stepover: self.step, radius });
+    /// [`InputRefusal::StepoverPastRing`] for a step past that radius.
+    pub fn fits(self, tool: EndMill) -> Result<(), InputRefusal> {
+        let most = tool.flat_radius();
+        if self.step.mm > most.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::StepoverPastRing { stepover: self.step, most });
         }
         Ok(())
     }
 
-    /// WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most its diameter, the next row taking up
-    /// where the one before ended, as a facing lays them.
+    /// WHETHER STRAIGHT ROWS CUT BY `tool` THIS FAR APART LEAVE NO RIDGE: at most the width of the flat of its tip, the
+    /// next row taking up where the one before ended, as a facing lays them.
     ///
     /// # Errors
     ///
-    /// [`InputRefusal::StepoverPastDiameter`] for a step past the diameter of `tool`.
-    pub fn leaves_no_ridge(self, tool: FlatEndMill) -> Result<(), InputRefusal> {
-        let diameter = tool.diameter().length();
-        if self.step.mm > diameter.mm + tol::SAME_POINT.mm {
-            return Err(InputRefusal::StepoverPastDiameter { stepover: self.step, diameter });
+    /// [`InputRefusal::StepoverPastRow`] for a step past that width.
+    pub fn leaves_no_ridge(self, tool: EndMill) -> Result<(), InputRefusal> {
+        let most = Length::mm(2.0 * tool.flat_radius().mm);
+        if self.step.mm > most.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::StepoverPastRow { stepover: self.step, most });
         }
         Ok(())
     }
@@ -318,8 +319,8 @@ pub enum InputRefusal {
         /// The angle asked.
         angle: qymcad_math::Angle,
     },
-    /// A strategy of walls is asked to cut with a cutter that is no flat end mill.
-    NotFlatEndMill,
+    /// A strategy of walls and floors is asked to cut with a cutter that is no end mill.
+    NotEndMill,
     /// A drilling is asked to cut with a cutter that is no twist drill.
     NotTwistDrill,
     /// The corner of a bull nose is not above zero or runs past half its diameter.
@@ -346,19 +347,19 @@ pub enum InputRefusal {
         /// The stepover asked.
         stepover: Length,
     },
-    /// A stepover runs past the cutter's radius: ridges of material would be left between the rings.
-    StepoverPastRadius {
+    /// The rings of a pocket stand farther apart than half the flat of the tip: ridges would be left between them.
+    StepoverPastRing {
         /// The stepover asked.
         stepover: Length,
-        /// The radius of the cutter.
-        radius: Length,
+        /// The most this cutter takes: the radius of its flat.
+        most: Length,
     },
-    /// The rows of a facing stand farther apart than the cutter is wide: strips would be left between them.
-    StepoverPastDiameter {
+    /// The rows of a facing stand farther apart than the flat of the tip is wide: strips would be left between them.
+    StepoverPastRow {
         /// The stepover asked.
         stepover: Length,
-        /// The diameter of the cutter.
-        diameter: Length,
+        /// The most this cutter takes: the width of its flat.
+        most: Length,
     },
     /// The depth runs past the flutes: the shank would rub the wall.
     DeeperThanFlutes {

@@ -13,7 +13,7 @@ use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
 use crate::relief::{Spur, Walls, relieved};
 use crate::rings::{Reach, Room, Rooms, Round, Visit};
 use crate::{
-    Direction, Entry, FeedRef, FeedTable, FlatEndMill, Heights, HelixEntry, InnerCorners, InputRefusal, Motion, Move,
+    Direction, EndMill, Entry, FeedRef, FeedTable, Heights, HelixEntry, InnerCorners, InputRefusal, Motion, Move,
     MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
@@ -27,12 +27,13 @@ pub struct PocketJob<'a, T: Copy> {
     /// The regions cleared, each its outline and its islands, in the plane of the cut, in the order cut.
     pub regions: &'a [Region<T>],
     /// The cutter.
-    pub tool: FlatEndMill,
+    pub tool: EndMill,
     /// The heights.
     pub heights: Heights,
     /// How deep each pass cuts below the one before.
     pub step_down: StepDown,
-    /// How far each ring stands from the one before: at most the cutter's radius, so the whole region is cleared.
+    /// How far each ring stands from the one before: at most the radius of the cutter's flat, so the whole region is
+    /// cleared.
     pub stepover: Stepover,
     /// How much material is left on the walls and round the islands.
     pub stock_to_leave: Length,
@@ -61,7 +62,7 @@ impl<T: Copy> PocketJob<'_, T> {
     /// # Errors
     ///
     /// [`PocketRefusal::NoRegions`] for no region; [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`],
-    /// [`InputRefusal::StepoverPastRadius`] or [`InputRefusal::StockPastTool`] for values the pocket cannot take;
+    /// [`InputRefusal::StepoverPastRing`] or [`InputRefusal::StockPastTool`] for values the pocket cannot take;
     /// [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
     /// [`PocketRefusal::HelixTooWide`] for a helix that does not fit beside an innermost loop;
     /// [`PocketRefusal::TooManyRings`] for a stepover far too small; [`PocketRefusal::Input`] for too many passes;
@@ -95,10 +96,11 @@ impl<T: Copy> PocketJob<'_, T> {
 
     /// The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every
     /// stepover more. A piece of the region the ring round it clears whole has no loop of its own: one so narrow that
-    /// no place of it stands further from that ring than the radius - a loop too small to go down a ramp along.
+    /// no place of it stands further from that ring than the radius of the flat - a loop too small to go down a ramp
+    /// along.
     fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
         let mut rooms = Rooms::new();
-        let cleared = 2.0 * (self.tool.radius().mm - self.stepover.length().mm);
+        let cleared = 2.0 * (self.tool.flat_radius().mm - self.stepover.length().mm);
         for place in 0..=MOST_RINGS {
             let distance = keep + self.stepover.length().mm * f64::from(qymcad_value::count32(place));
             let shrunk = region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;

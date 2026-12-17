@@ -5,7 +5,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    Course, Direction, Entry, EntrySlope, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec,
+    Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights, HeightsSpec,
     InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Start,
     StepDown, Stepover, Toolpath,
 };
@@ -127,9 +127,14 @@ pub(crate) fn shapes() -> Vec<Shape> {
 }
 
 /// A flat end mill of 6 mm, two flutes, 20 mm of flute.
-pub(crate) fn mill_6() -> FlatEndMill {
-    FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) })
+pub(crate) fn mill_6() -> EndMill {
+    EndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) })
         .expect("a 6 mm end mill")
+}
+
+/// The 6 mm end mill with its corner rounded by `corner`; the flat one for none.
+pub(crate) fn mill_rounded(corner: f64) -> EndMill {
+    if corner > 0.0 { mill_6().with_corner(Length::mm(corner)).expect("a corner within the radius") } else { mill_6() }
 }
 
 /// Clearance 10, retract 3, top 0, bottom -7.

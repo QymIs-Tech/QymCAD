@@ -13,7 +13,7 @@ use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2};
 use qymcad_phrase::DisplayName;
 use qymcad_toolpath::{
-    Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, Entry, Feed, FeedRef, FeedTable, FlatEndMill,
+    Coolant, CycleReturn, Direction, DrillCycle, DrillSpec, Dwell, EndMill, Entry, Feed, FeedRef, FeedTable,
     FlatEndMillSize, Heights, HeightsSpec, InnerCorners, Lead, LeadSize, Leads, Peck, ProfileJob, Program,
     ProgramWriter, Side, SidedChain, Spindle, SpindleSpeed, SpindleTurn, StepDown, ToolChange, ToolDiameter,
     ToolNumber, Toolpath,
@@ -46,8 +46,8 @@ pub(crate) fn hole() -> Contour<usize> {
 }
 
 /// The 6 mm flat end mill, two flutes, 22 mm of flute.
-pub(crate) fn end_mill() -> FlatEndMill {
-    FlatEndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(22.0) })
+pub(crate) fn end_mill() -> EndMill {
+    EndMill::new(FlatEndMillSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(22.0) })
         .expect("the end mill")
 }
 

@@ -61,7 +61,7 @@ impl Said for InputRefusal {
             InputRefusal::TipAngleOutOfRange { angle } => {
                 Phrase::new(key!("toolpath-tip-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
             }
-            InputRefusal::NotFlatEndMill => Phrase::new(key!("toolpath-not-flat-end-mill")),
+            InputRefusal::NotEndMill => Phrase::new(key!("toolpath-not-end-mill")),
             InputRefusal::NotTwistDrill => Phrase::new(key!("toolpath-not-twist-drill")),
             InputRefusal::CornerPastRadius { corner, radius } => Phrase::new(key!("toolpath-corner-past-radius"))
                 .with("corner", Arg::length(corner.mm))
@@ -75,14 +75,12 @@ impl Said for InputRefusal {
             InputRefusal::StepoverNotPositive { stepover } => {
                 of(key!("toolpath-stepover-not-positive"), "stepover", stepover)
             }
-            InputRefusal::StepoverPastRadius { stepover, radius } => Phrase::new(key!("toolpath-stepover-past-radius"))
+            InputRefusal::StepoverPastRing { stepover, most } => Phrase::new(key!("toolpath-stepover-past-ring"))
                 .with("stepover", Arg::length(stepover.mm))
-                .with("radius", Arg::length(radius.mm)),
-            InputRefusal::StepoverPastDiameter { stepover, diameter } => {
-                Phrase::new(key!("toolpath-stepover-past-diameter"))
-                    .with("stepover", Arg::length(stepover.mm))
-                    .with("diameter", Arg::length(diameter.mm))
-            }
+                .with("most", Arg::length(most.mm)),
+            InputRefusal::StepoverPastRow { stepover, most } => Phrase::new(key!("toolpath-stepover-past-row"))
+                .with("stepover", Arg::length(stepover.mm))
+                .with("most", Arg::length(most.mm)),
             InputRefusal::TabsOfNothing => Phrase::new(key!("toolpath-tabs-of-nothing")),
             InputRefusal::TabsPastDepth { height, depth } => Phrase::new(key!("toolpath-tabs-past-depth"))
                 .with("height", Arg::length(height.mm))
@@ -147,14 +145,14 @@ impl Said for InputRefusal {
             | InputRefusal::ToolNumberPastMost { .. }
             | InputRefusal::StepDownNotPositive { .. }
             | InputRefusal::TipAngleOutOfRange { .. }
-            | InputRefusal::NotFlatEndMill
+            | InputRefusal::NotEndMill
             | InputRefusal::NotTwistDrill
             | InputRefusal::CornerPastRadius { .. }
             | InputRefusal::IncludedAngleOutOfRange { .. }
             | InputRefusal::TipPastDiameter { .. }
             | InputRefusal::StepoverNotPositive { .. }
-            | InputRefusal::StepoverPastRadius { .. }
-            | InputRefusal::StepoverPastDiameter { .. }
+            | InputRefusal::StepoverPastRing { .. }
+            | InputRefusal::StepoverPastRow { .. }
             | InputRefusal::DeeperThanFlutes { .. }
             | InputRefusal::TabsOfNothing
             | InputRefusal::TabsPastDepth { .. }

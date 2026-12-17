@@ -290,21 +290,21 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         Kind {
             shape: end_mill(6.0, 2),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Wall, CutterUse::Engrave],
+            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave],
             broken: end_mill(0.0, 2),
             refused: InputRefusal::DiameterNotPositive { diameter: Length::mm(0.0) },
         },
         Kind {
             shape: CutterShape::BallEnd(round),
             class: CutterClass::Ball,
-            serves: vec![CutterUse::Engrave],
+            serves: vec![CutterUse::Wall, CutterUse::Engrave],
             broken: CutterShape::BallEnd(RoundTipSize { flutes: 0, ..round }),
             refused: InputRefusal::NoFlutes,
         },
         Kind {
             shape: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(1.0) }),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Engrave],
+            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave],
             broken: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(3.5) }),
             refused: InputRefusal::CornerPastRadius { corner: Length::mm(3.5), radius: Length::mm(3.0) },
         },
@@ -332,14 +332,13 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
     ];
     for kind in kinds {
         assert_eq!(kind.shape.class(), kind.class, "{:?}", kind.shape);
-        for job in [CutterUse::Wall, CutterUse::Engrave, CutterUse::Hole] {
+        for job in [CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave, CutterUse::Hole] {
             assert_eq!(kind.shape.serves(job), kind.serves.contains(&job), "{:?} for {job:?}", kind.shape);
         }
         assert_eq!(kind.shape.refused(), None, "{:?} refused", kind.shape);
         assert_eq!(kind.broken.refused(), Some(kind.refused), "{:?}", kind.broken);
-        let strategy = kind.shape.flat_end_mill().is_ok() || kind.shape.twist_drill().is_ok();
-        let flat_or_drill = matches!(kind.shape, CutterShape::FlatEnd(_) | CutterShape::Drill(_));
-        assert_eq!(strategy, flat_or_drill, "{:?}: a strategy cuts with a flat end mill or a drill", kind.shape);
+        assert_eq!(kind.shape.end_mill().is_ok(), kind.serves.contains(&CutterUse::Wall), "{:?}", kind.shape);
+        assert_eq!(kind.shape.twist_drill().is_ok(), kind.serves.contains(&CutterUse::Hole), "{:?}", kind.shape);
     }
 }
 
@@ -348,6 +347,18 @@ fn planned(tool: &ToolRecord, material: &[MaterialCutting], limits: &MachineLimi
     let across = tool.shape.diameter();
     let engagement = Engagement { step_down: Length::mm(across.mm / 2.0), step_over: across };
     cutting_rates(CuttingAsk { cutter: tool, material, engagement, limits }).expect("rates")
+}
+
+/// THE FLAT OF AN END MILL IS WHAT ITS CORNER LEAVES, and a bull nose rounded to its centre serves no floor, as a ball.
+#[test]
+fn the_flat_of_an_end_mill_is_what_its_corner_leaves() {
+    let round = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) };
+    let bull = |corner| CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(corner) });
+    let flat = |shape: CutterShape| shape.end_mill().expect("an end mill").flat_radius();
+    assert_eq!(flat(end_mill(6.0, 2)), Length::mm(3.0));
+    assert_eq!(flat(bull(1.0)), Length::mm(2.0));
+    assert_eq!(flat(CutterShape::BallEnd(round)), Length::mm(0.0));
+    assert!(bull(2.9).serves(CutterUse::Floor) && !bull(3.0).serves(CutterUse::Floor));
 }
 
 #[test]

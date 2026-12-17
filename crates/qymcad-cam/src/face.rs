@@ -42,19 +42,25 @@ fn is_usual_run_out(run_out: &Length) -> bool {
 }
 
 impl FaceRecord {
-    /// The share of the diameter a fresh facing steps over: 0.7, so the edge of the cutter runs inside the row before
-    /// and a spindle a little out of square leaves no ridge between two rows.
-    pub const STEPOVER_SHARE: f64 = 0.7;
+    /// The share of the flat of the cutter a fresh facing steps over: 0.7, so its edge runs inside the row before and a
+    /// spindle a little out of square leaves no ridge between two rows.
+    const STEPOVER_SHARE: f64 = 0.7;
+
+    /// The stepover a fresh facing cut with `tool` takes: 0.7 of the width it cuts a floor level by.
+    #[must_use]
+    pub fn usual_stepover(tool: &CamTool) -> Length {
+        Length::mm(tool.level_width().mm * FaceRecord::STEPOVER_SHARE)
+    }
 
     /// A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of
-    /// their `DEFAULT`, a level half the diameter deep, a stepover of 0.7 of it, rows there and back.
+    /// their `DEFAULT`, a level half the diameter deep, the usual stepover, rows there and back.
     #[must_use]
     pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord {
         FaceRecord {
             curves,
             heights: OpHeights::DEFAULT,
             step_down: tool.radius(),
-            stepover: Length::mm(tool.diameter().mm * FaceRecord::STEPOVER_SHARE),
+            stepover: FaceRecord::usual_stepover(tool),
             rates: OpRates::DEFAULT,
             rows: FaceRows::BothWays,
             run_out: usual_run_out(),

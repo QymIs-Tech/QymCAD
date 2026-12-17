@@ -103,7 +103,9 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
 - `struct PastPart` - A cut that goes into the part.
+- `struct CutAt` - A cut of a sort over the heights of its setup.
 - `impl PastPart`
+  - `fn of(over: Length, at: CutAt<'_>) -> Option<PastPart>` - The cut `at` against a part that stands `over` its chain; `None` for one that stops over it.
   - `fn notice(&self) -> Notice` - WHAT IS SAID OF IT: how far it goes into the part and the depth that stops at it; where the part stands at the top of the stock, with nothing over it to take away, what to cut instead of a contour or a pocket.
 - `impl CutTool`
   - `fn depth_again(&self, op: &CamOperation, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Length>, Refusal>` - THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom.
@@ -173,13 +175,15 @@ A cut of the Machining's section - a 2D contour, a 2D pocket, a facing, a slot -
 - `fn bottom_at(taken: &[TakenOn], section: &CamSection, at: DepthIn) -> Result<HeightAt, Refusal>` - The bottom `at` under the top of the stock of its setup, kept against the curves: the first of a contour, all its curves at one level.
 - `struct CutIn` - A cut of a sort in a setup.
 - `fn bottom_offered(section: &CamSection, cut: CutIn, taken: &[TakenOn]) -> HeightAt` - THE BOTTOM OFFERED TO A CUT along `curves`: the curves themselves, as they lie on the part at the depth they were drawn for; on a sheet, whose curves lie on a face of it, a contour goes through it to its far side, a pocket and a slot to the middle of it, a facing to its near side - by the deepest of several sheets; along the rim of a window, to the foot of its walls, the shallowest of several.
-- `struct Sides` - How high the two sides of a sheet stand over curves in a setup, below zero under them.
-- `fn sheet_sides(section: &CamSection, setup: SetupId, curves: &CurvesTaken) -> Option<Sides>` - The sides of the sheet `curves` lie on, over them in `setup`; `None` for a part that is no sheet, and one not measured.
+- `pub(crate) struct Sides` - How high the upper and the under side of a part stand over curves in a setup, below zero under them.
+- `pub(crate) fn part_sides(section: &CamSection, setup: SetupId, curves: &CurvesTaken) -> Option<Sides>` - THE SIDES OF THE PART `curves` LIE ON, over them in `setup`; `None` for a part not measured.
 - `fn part_at(taken: &TakenOn, sort: CutSort, band: Band) -> Option<Length>` - HOW HIGH THE PART STANDS OVER THE CURVES `taken` where a cut of `sort` and `band` goes into it ([`crate::swept::PartUnder::highest`]), the highest over its regions: a pocket inside them and off their holes, a contour beside their outlines and, on the other side, beside their holes.
-- `struct Band` - How a cut is run along its chains: the side of a contour, the side of the parts its setup cuts from, the diameter of the cutter, how far off the walls it goes, and how high the bottom stands over the chain.
-- `pub(crate) enum CutSort` - The sorts of operation cut along a chain by a flat end mill: one tool each.
+- `struct Band` - How a cut is run along its chains: the side of a contour, the side of the parts its setup cuts from, the cutter, how far off the walls it goes, and how high the bottom stands over the chain.
+- `pub(crate) enum CutSort` - The sorts of operation cut along a chain by an end mill: one tool each.
 - `impl CutSort`
   - `pub(crate) fn operation(self) -> OperationSort` - The sort of the operation it makes.
+  - `pub(crate) fn job(self) -> CutterUse` - The job it asks of its cutter: a wall run along, or a floor cleared ([`qymcad_cam::OperationKind::cutter_use`]).
+  - `pub(crate) fn usual_stepover(self, tool: &CamTool) -> Option<Length>` - The stepover a fresh cut of it by `tool` takes; `None` for one that has none.
   - `fn asks(self, request: &SectionRequest) -> Result<CurvesAsk, Refusal>` - What it asks of its curves, as `request` has it.
 
 ## `qymcad_machining::cutter_card`
@@ -411,6 +415,12 @@ The tool "Find holes": every hole of a copy of a part that is drilled from the t
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
 - `impl FindTool`
   - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block drilled through on its setup, a click on the top of its copy finds its hole and makes a drilling of it - one record more in the section, no side file more, one step named "Find holes"; a click on nothing is a miss.
+
+## `qymcad_machining::foot`
+
+THE FOOT A ROUNDED CUTTER LEAVES along the bottom of a wall it cuts through: a ball and a bull nose reach the wall
+
+- `pub(crate) fn left_by(op: &OperationDraft, section: &CamSection) -> Option<Notice>` - WHAT IS SAID OF THE FOOT the cut `op` leaves in `section`: the highest over its curves, of a wall cut down to the underside of its part or past it by less than the corner of the cutter; with the overcut that takes it away, or of a pocket, which has none, the depth.
 
 ## `qymcad_machining::import_rows`
 
@@ -1573,6 +1583,7 @@ Where a part stands under a cut: the highest of its surface - level, sloped or r
 - `pub(crate) struct OffWalls` - How far off its walls a cut goes beyond the width of its cutter.
 - `pub(crate) struct WaysOver` - The ways of a path onto its walls and off them, held against the part: its leads, the circle of its helix.
 - `struct Standing` - A corner of the part standing over the bottom of a cut: how high over the chain, and where in its plane.
+- `struct Place` - A place the cutter goes over, seen in the plane of the chain, and how high over the bottom of the cut the tip of the cutter passes there: none under its flat.
 - `const MOST_ALONG: u16` - How many places along the chain are asked, one more at most for every edge of it.
 - `const ACROSS: u16` - How many places across the inside of the chain are asked along each axis.
 - `const PER_RADIUS: u32` - How many steps of a way and how many rings of the cutter its radius is laid in: 0.75 mm apart under a cutter of 6.
@@ -1586,16 +1597,18 @@ Where a part stands under a cut: the highest of its surface - level, sloped or r
   - `fn over(&self, bottom: Length) -> f64` - The height over the chain past which the part stands over a bottom `bottom` over it: its triangles stray.
   - `fn height(&self, at: Point3, up: Unit3) -> f64` - How high `at` stands over the chain, `up` the way to the spindle.
   - `fn surfaces(&self, over: f64, up: Unit3) -> Vec<Triangle3>` - The triangles of the part that reach over `over`.
-  - `fn heights(&self, surface: Triangle3, places: &[Point2], up: Unit3) -> impl Iterator<Item = f64>` - How high `surface` stands over the chain at those of `places`, in order along X, it is over.
+  - `fn heights(&self, surface: Triangle3, places: &[Place], up: Unit3) -> impl Iterator<Item = f64>` - How high `surface` stands over the chain at those of `places`, in order along X, it is over, less by how high the tip passes there.
 - `struct SeenFromAbove` - A move of a way seen from above, gone along at every level alike.
 - `impl WaysOver<'_>`
   - `fn centres(&self) -> Vec<Point3>` - Where the centre of the cutter goes along the ways, in the frame of the path.
   - `fn under_cutter(&self, strays: Length) -> impl Iterator<Item = Vec2>` - The places under the cutter about its centre, clear of the wall it cuts by its own radius, by as much as the triangles of the wall stray.
 - `impl CutOver<'_>`
   - `fn wall(&self, strays: Length) -> f64` - How near the chain or an island a place asked may stand: the layer left on the wall and a twentieth of the cutter past `strays`, as far as the triangles of a round wall stray to either side of it.
-  - `fn clears(&self, at: Point2, strays: Length) -> bool` - Whether a pocket takes the place `at` away: inside the chain and outside its islands, clear of their walls.
-  - `fn within(&self, strays: Length) -> Vec<Point2>` - The places a pocket goes over, seen in the plane of the chain, none nearer a wall than [`CutOver::wall`].
-  - `fn beside(&self, side: ContourSide, wall: f64) -> Vec<Point2>` - The places beside the chain on `side` of it, over the width of the cutter, the first `wall` from it.
+  - `fn cleared(&self, at: Point2, strays: Length) -> Option<Place>` - The place `at` as a pocket takes it away - inside the chain and outside its islands, clear of their walls: the flat of the cutter everywhere it comes, the rounding of its tip nearer a wall.
+  - `fn tip_over(&self, off: f64) -> f64` - How high over the bottom the tip passes `off` from a wall, of every way the cutter runs along it: its axis goes no nearer the wall than its radius past the layer left there.
+  - `fn within(&self, strays: Length) -> Vec<Place>` - The places a pocket goes over, seen in the plane of the chain, none nearer a wall than [`CutOver::wall`].
+  - `fn beside(&self, side: ContourSide, wall: f64) -> Vec<Place>` - The places beside the chain on `side` of it, over the width of the cutter, the first `wall` from it.
+  - `fn tip_beside(&self, off: f64) -> f64` - How high over the bottom the tip of the cutter of a contour passes `off` from the chain: its axis goes from its radius past the layer left there to as much farther as the passes before a finishing one go.
   - `fn across_band(&self, wall: f64) -> Vec<f64>` - How far from the chain the places across the width of the cutter stand: from `wall` to the far side of the cutter where it goes farthest out.
 
 ## `qymcad_machining::tab_fields`

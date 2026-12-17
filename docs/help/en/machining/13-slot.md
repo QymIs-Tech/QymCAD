@@ -18,7 +18,8 @@ sheet. Type the **Step down** in the box. The cutter goes down a gentle slope th
 the **Entry angle**, or **Straight down**, in the section **Entry and exit** of the box.
 
 **Cut below the bottom** takes the cutter that far under the depth: to cut a sheet through with no skin left, with a
-spoil board under it.
+spoil board under it. A ball and a bull nose leave the floor of the slot rounded along its sides; in a slot cut through,
+the message names how far under the sheet to take them.
 
 The feeds, the **Setup** and the **Tool** on the bar work as in **Cut contour**. Press Enter to add the slot, as one
 step; a double click on its row in the **Work plan** opens it again.

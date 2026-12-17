@@ -535,30 +535,44 @@ fn choices_searched(ui: &mut Ui, of: &ChoicesSearch, words: &Words) -> String {
         return String::new();
     }
     let kept = of.id.with("search");
-    let frame = ui.ctx().cumulative_pass_nr();
-    let last: Option<SearchTyped> = ui.data(|data| data.get_temp(kept));
-    // a list not drawn in the pass before was closed since
-    let open = last.filter(|last| last.pass.saturating_add(2) >= frame);
+    let open: Option<SearchTyped> = ui.data(|data| data.get_temp(kept));
     let field = kept.with("field");
     if open.is_none() {
         ui.memory_mut(|memory| memory.request_focus(field));
     }
-    let mut typed = open.map(|open| open.typed).unwrap_or_default();
+    let mut typed = open.map(|open| open.text).unwrap_or_default();
     let width = FieldWidth::Points(SEARCH_WIDTH);
     SearchField { id: field, hint: key!("opt-choices-search"), words, width }.draw(ui, &mut typed);
     // the pass that only measures the list lays its widgets disabled, and a disabled field lets the keyboard go: the
     // list is open from the pass after it
     if !ui.is_sizing_pass() {
-        ui.data_mut(|data| data.insert_temp(kept, SearchTyped { pass: frame, typed: typed.clone() }));
+        ui.data_mut(|data| data.insert_temp(kept, SearchTyped { text: typed.clone() }));
     }
     typed
 }
 
-/// What is typed into the search of a drop-down list, and the pass it was drawn in last.
+/// How many times the list `list` was closed with its search in it. A part of the key its popup is kept by: a list
+/// narrowed by its search is laid as short as what it finds, and the toolkit opens a popup again at the size it was
+/// last laid at - a list of forty cutters on two rows, its search without the keyboard.
+fn times_searched(ui: &Ui, list: egui::Id) -> u64 {
+    ui.data(|data| data.get_temp(list.with("searched"))).unwrap_or_default()
+}
+
+/// The list `list` stands closed: what was typed into its search goes, and the list opens next as if never opened.
+fn search_put_away(ui: &Ui, list: egui::Id) {
+    let times = times_searched(ui, list);
+    ui.data_mut(|data| {
+        if data.get_temp::<SearchTyped>(list.with("search")).is_some() {
+            data.remove::<SearchTyped>(list.with("search"));
+            data.insert_temp(list.with("searched"), times.saturating_add(1));
+        }
+    });
+}
+
+/// What is typed into the search of a drop-down list, kept while the list is open ([`search_put_away`]).
 #[derive(Clone)]
 struct SearchTyped {
-    pass: u64,
-    typed: String,
+    text: String,
 }
 
 /// The width of the field of the search of a drop-down list, in points: some thirty letters.
@@ -595,9 +609,10 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         // result of an extrusion, three choices under the same key, had been opened.
         let tall = ui.ctx().content_rect().height();
         let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
-        let list = ComboBox::from_id_salt(id.with(choices.len())).selected_text(shown).height(tall);
+        let salt = id.with(choices.len()).with(times_searched(ui, id));
+        let list = ComboBox::from_id_salt(salt).selected_text(shown).height(tall);
         // a click into the field of the search leaves the list open; a choice closes it
-        let _list = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+        let drawn = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
             let shown: Vec<_> = choices.iter().map(|choice| view.derived.choice_words(&group.key, choice)).collect();
             let typed = choices_searched(ui, &ChoicesSearch { id, count: choices.len() }, words);
             let names =
@@ -615,6 +630,9 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
                 }
             });
         });
+        if drawn.inner.is_none() {
+            search_put_away(ui, id);
+        }
     } else {
         for choice in &choices {
             let shown = view.derived.choice_words(&group.key, choice);

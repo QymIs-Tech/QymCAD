@@ -15,7 +15,7 @@ use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 use crate::machining::cam_section;
 
 /// The choice of the tool in hand of the cutter whose words hold `words`, or of the key `words` is.
-fn tool_named(driver: &Driver, words: &str) -> ModeIs {
+pub(crate) fn tool_named(driver: &Driver, words: &str) -> ModeIs {
     let group = ModeKey::of(code!("tool"));
     let keyed = qymcad_value::Code::new(words).ok();
     let keyed = keyed.map(|key| ModeIs { group: group.clone(), choice: ChoiceKey::of(key) });
@@ -282,5 +282,21 @@ fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_an
     number_tool(&mut driver, second, "2").expect("the number typed");
     crate::write_pressed(&mut driver, &row);
     assert_eq!(driver.harness().os().asked().len(), asked + 1, "the program is not offered once the numbers differ");
+    driver.quit();
+}
+
+/// A LIST IS FOUND WHOLE EVERY TIME IT IS OPENED: one narrowed by its search to a single row is not laid as short as
+/// that row the next time, and what is typed goes into its search.
+#[test]
+fn a_long_list_chosen_from_by_its_search_opens_whole_again_and_takes_what_is_typed() {
+    let mut driver = crate::machining::block_in_hand("machining-tool-list-again", code!("contour"));
+    let group = ModeKey::of(code!("tool"));
+    for name in ["Bull nose 6 mm", "Ball end mill 6 mm", "Flat end mill 10 mm", "Bull nose 6 mm"] {
+        let mode = tool_named(&driver, name);
+        driver.set_mode(&mode).unwrap_or_else(|why| panic!("{name} chosen on the bar: {why:?}"));
+        driver.settle().expect("the program comes to rest");
+        let chosen = driver.harness().held(|tool| tool.state.choice(&group).cloned()).flatten();
+        assert_eq!(chosen, Some(mode.choice), "{name} was not chosen");
+    }
     driver.quit();
 }

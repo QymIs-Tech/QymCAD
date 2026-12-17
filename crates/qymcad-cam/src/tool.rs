@@ -5,8 +5,8 @@
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
-    CutterMaterial, CutterShape, DrillSize, FlatEndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord,
-    TwistDrill, TwistDrillSize,
+    CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord, TwistDrill,
+    TwistDrillSize,
 };
 use serde::{Deserialize, Serialize};
 
@@ -226,6 +226,14 @@ impl CamTool {
         Length::mm(self.diameter().mm / 2.0)
     }
 
+    /// How wide it cuts a floor level in one way: the flat of the tip of an end mill; its diameter for a cutter with
+    /// none, which no floor is cut with.
+    #[must_use]
+    pub fn level_width(&self) -> Length {
+        let flat = self.mill().map_or(Length::mm(0.0), EndMill::flat_radius);
+        if flat.mm > tol::SAME_POINT.mm { Length::mm(2.0 * flat.mm) } else { self.diameter() }
+    }
+
     /// WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a
     /// tool of the table, for a file read and a tool changed alike.
     #[must_use]
@@ -242,13 +250,13 @@ impl CamTool {
         ToolNumber::new(self.number)
     }
 
-    /// The flat end mill a cut of walls takes.
+    /// The end mill a cut of walls and floors takes.
     ///
     /// # Errors
     ///
-    /// The refusal of [`CutterShape::flat_end_mill`].
-    pub fn mill(&self) -> Result<FlatEndMill, InputRefusal> {
-        self.record.shape.flat_end_mill()
+    /// The refusal of [`CutterShape::end_mill`].
+    pub fn mill(&self) -> Result<EndMill, InputRefusal> {
+        self.record.shape.end_mill()
     }
 
     /// The twist drill a drilling takes.

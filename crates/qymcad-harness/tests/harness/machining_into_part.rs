@@ -37,7 +37,7 @@ enum Past {
 }
 
 /// The stock over the part of the fixture, mm.
-const OVER: f64 = 1.0;
+pub(crate) const OVER: f64 = 1.0;
 
 /// What is wrong with the words said of the cuts `cases`, each taken in hand and typed on the setup the driver stands
 /// at.
@@ -210,10 +210,20 @@ fn rail_from(driver: &mut qymcad_harness::Driver, near: f64) {
 
 /// The foot of the boss at its front rounded by 2.
 fn with_a_rounded_foot(driver: &mut qymcad_harness::Driver) {
+    foot_rounded(driver, 2.0);
+}
+
+/// The same foot rounded by 1.
+fn with_a_foot_rounded_by_one(driver: &mut qymcad_harness::Driver) {
+    foot_rounded(driver, 1.0);
+}
+
+/// The foot of the boss at its front rounded by `radius`.
+fn foot_rounded(driver: &mut qymcad_harness::Driver, radius: f64) {
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.clear_selection().expect("nothing selected");
     let foot = vec![Aim::Edge(Point3 { x: 20.0, y: 10.0, z: BLOCK.height })];
-    let radius = vec![qymcad_harness::Typed::number(code!("radius"), 2.0)];
+    let radius = vec![qymcad_harness::Typed::number(code!("radius"), radius)];
     driver.use_tool(&qymcad_harness::ToolUse::of(fillet, foot, radius)).expect("the foot rounded");
 }
 
@@ -231,6 +241,29 @@ fn a_contour_round_a_boss_says_when_it_goes_into_what_stands_round_it() {
     let mut faults = wrongly_said_round_the_boss("machining-into-shelf", |_| {}, &shelf);
     faults.extend(wrongly_said_round_the_boss("machining-into-rail", with_a_rail, &rail));
     faults.extend(wrongly_said_round_the_boss("machining-into-foot", with_a_rounded_foot, &foot));
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A BULL NOSE CUTS THE FOOT OF THE BOSS ROUNDED BY ITS OWN CORNER, and nothing is said of it; a flat end mill goes
+/// into the rounding, and the bull nose past the shelf goes into the shelf.
+#[test]
+fn a_bull_nose_round_a_boss_whose_foot_is_rounded_as_its_corner_goes_into_nothing() {
+    let mut driver = on_the_boss("machining-into-foot-by-bull", with_a_foot_rounded_by_one);
+    let top = boss_top();
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("the contour in hand");
+    let mut faults = Vec::new();
+    let mut held = |cutter: &str, typed: Typed| {
+        let mode = crate::machining_tools::tool_named(&driver, cutter);
+        driver.set_mode(&mode).unwrap_or_else(|why| panic!("{cutter}: {why:?}"));
+        driver.settle().expect("the program comes to rest");
+        faults.extend(wrong_words(&mut driver, typed));
+    };
+    let shelf = SHELF + 3.0;
+    held("Flat end mill 6 mm, 2 flutes", Typed { says: "flat", depth: SHELF, past: Some(Past::Slope) });
+    held("Bull nose 6 mm", Typed { says: "bull nose", depth: SHELF, past: None });
+    held("Bull nose 6 mm", Typed { says: "bull nose past the shelf", depth: shelf, past: Some(Past::Face(SHELF)) });
+    driver.quit();
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 

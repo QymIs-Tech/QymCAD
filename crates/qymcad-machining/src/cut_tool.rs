@@ -11,8 +11,8 @@
 //! the Machining's section, read by [`crate::cuts`].
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, ContourSide, CurvesTaken, HeightAt, HeightFrom, OpHeights, OpRates, OperationId,
-    OperationKind, PartEntry,
+    CamOperation, CamRefusal, ContourSide, CurvesTaken, CutView, HeightAt, HeightFrom, HeightRefs, OpHeights, OpRates,
+    OperationId, OperationKind, PartEntry,
 };
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, Point2, Point3, Unit3, tol};
@@ -35,6 +35,7 @@ use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER, into_part_on_ways};
 use crate::entry_fields;
+use crate::foot;
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
@@ -135,7 +136,23 @@ struct PastPart {
     sort: CutSort,
 }
 
+/// A cut of a sort over the heights of its setup.
+#[derive(Clone, Copy)]
+struct CutAt<'a> {
+    refs: HeightRefs,
+    cut: CutView<'a>,
+    sort: CutSort,
+}
+
 impl PastPart {
+    /// The cut `at` against a part that stands `over` its chain; `None` for one that stops over it.
+    fn of(over: Length, at: CutAt<'_>) -> Option<PastPart> {
+        let CutAt { refs, cut, sort } = at;
+        let face = HeightAt { from: HeightFrom::Chain, offset: over };
+        let into = refs.level(face) - refs.level(cut.under().bottom);
+        (into > tol::HELD.mm).then(|| PastPart { into: Length::mm(into), to_face: refs.depth(face), sort })
+    }
+
     /// WHAT IS SAID OF IT: how far it goes into the part and the depth that stops at it; where the part stands at the
     /// top of the stock, with nothing over it to take away, what to cut instead of a contour or a pocket. Reported
     /// behaviour: a pocket on the whole top face of a part was cut far below it, the part went away layer by layer,
@@ -212,37 +229,20 @@ impl CutTool {
             let curves = cut.curves;
             let plane = curves.plane.moved(placed);
             let centre = middle_of(curves).map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
-            let diameter = op.tool.diameter().mm;
             let depth = refs.depth(asked.bottom.unwrap_or(OpHeights::DEFAULT.bottom)).mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(depth) },
                 FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
             ];
             derived.defaults.extend(entry_fields::offered(self.sort, &op.tool));
-            let share = match self.sort {
-                CutSort::Contour | CutSort::Slot => None,
-                CutSort::Pocket => Some(qymcad_cam::PocketRecord::STEPOVER_SHARE),
-                CutSort::Face => Some(qymcad_cam::FaceRecord::STEPOVER_SHARE),
-            };
-            derived.defaults.extend(
-                share.map(|share| FieldSet {
-                    field: self.stepover.clone(),
-                    input: ValueInput::Literal(diameter * share),
-                }),
-            );
+            let set = |step: Length| FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(step.mm) };
+            derived.defaults.extend(self.sort.usual_stepover(&op.tool).map(set));
             // the arrow of the depth over the middle of the chain, down the Z of the setup
             let bottom = refs.level(cut.heights.bottom);
             let on_ways = path.as_ref().ok().and_then(|path| into_part_on_ways(&asked, path, from));
             let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
-            if let Some(over) = over {
-                let face = HeightAt { from: HeightFrom::Chain, offset: over };
-                let into = refs.level(face) - refs.level(cut.under().bottom);
-                if into > tol::HELD.mm {
-                    derived
-                        .says
-                        .push(PastPart { into: Length::mm(into), to_face: refs.depth(face), sort: self.sort }.notice());
-                }
-            }
+            let past = over.and_then(|over| PastPart::of(over, CutAt { refs, cut, sort: self.sort }));
+            derived.says.extend(past.map(|past| past.notice()));
             derived.handles = vec![HandlePlace {
                 handle: self.depth_arrow.clone(),
                 at: laid.frame.point(Point3 { z: bottom, ..laid.in_setup(centre) }),
@@ -251,6 +251,7 @@ impl CutTool {
                 item: HandleItem::Whole,
             }];
         }
+        derived.says.extend(foot::left_by(&op, &held));
         derived.defaults.extend(Rates::from(&op.kind).offered());
         derived.says.extend(asked.rates_said);
         match path {
@@ -333,7 +334,7 @@ impl CutTool {
         }
         wall_fields::put_on(&mut spec, &chain, sort)?;
         entry_fields::put_on(&mut spec, &chain, sort)?;
-        let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Wall)?;
+        let bar = OpBar::put_on(&mut spec, &diameter, sort.job())?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
         let section = section.clone();

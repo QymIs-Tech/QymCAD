@@ -28,7 +28,7 @@ arrow down at the floor: it counts from the top of the stock and starts down to 
 to the floor under it, on a sheet from a sketch halfway through it. Type another depth, or drag the arrow. Change the
 margins of the setup later, and the floor stays at its place in the part: the depth is counted anew. Type the **Cutter
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
-half the cutter, the stepover at 0.4 of it.
+half the cutter, the stepover at 0.4 of the flat of its tip.
 
 **Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them. **Round windows** on
 the bar takes the cutter round the holes going down from the floor of the pocket, as round islands; off, it passes over
@@ -52,7 +52,8 @@ its section away or open it.
 The **Setup** on the bar is the one the pocket goes into: the active one at first; a pocket opened again stays in its
 own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
 the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under
-the next number. A tool that does not cut what the operation asks is not listed.
+the next number. A tool that does not cut what the operation asks is not listed. A flat end mill and a bull nose cut the
+floor of a pocket; a ball would leave it in ridges and is not listed.
 
 Press Enter to add the pocket to the setup chosen, as one step: **Undo** takes it back. Esc leaves without adding
 it. A double click on the row of the pocket in the **Work plan** opens **Clear pocket** on it again.
@@ -78,6 +79,9 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
 - **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
 - **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
   Select a face parallel to the table.
-- **"A stepover ... leaves ridges between the rings".** Type a stepover of at most half the cutter.
+- **"A stepover ... leaves ridges between the rings".** Type a stepover of at most what the message names: half
+  the flat of the tip of the cutter.
+- **"The tip of the cutter is rounded: it leaves a foot ...".** The pocket goes through the part with a bull nose. Set
+  the **Depth** the message names, or take a cutter with a flat tip.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth
   runs past its flutes: type a smaller cutter or a smaller depth. Enter adds nothing while the path is refused.

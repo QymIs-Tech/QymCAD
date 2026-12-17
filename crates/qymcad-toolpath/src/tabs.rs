@@ -11,7 +11,7 @@ use crate::cut::{Along, Layer, rapid, run};
 use crate::entry::{Descent, plunge, zigzag};
 use crate::input::positive;
 use crate::piece::{Piece, begun_at, far_along, length_of, nearest, place_at};
-use crate::{EntrySlope, FlatEndMill, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
+use crate::{EndMill, EntrySlope, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// Tabs as asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -327,7 +327,7 @@ impl<'a> Held<'a> {
 #[derive(Clone, Copy)]
 pub(crate) struct TabCut {
     /// The cutter.
-    pub(crate) tool: FlatEndMill,
+    pub(crate) tool: EndMill,
     /// The level of their tops.
     pub(crate) top: f64,
 }

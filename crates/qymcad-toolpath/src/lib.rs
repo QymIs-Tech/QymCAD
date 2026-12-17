@@ -10,7 +10,7 @@
 //! - [`Program`] is the steps a post writes into one file: notes, tool changes, the spindle, the coolant, the feeds,
 //!   dwells, moves and drilling cycles; made only by a [`ProgramWriter`], which refuses a cut with no tool or with the
 //!   spindle stopped.
-//! - [`FlatEndMill`] is the cutter of a 2D strategy; [`Heights`] the four Z levels of an operation and
+//! - [`EndMill`] is the cutter of a 2D strategy; [`Heights`] the four Z levels of an operation and
 //!   [`Heights::levels`] the one division of a depth into passes.
 //! - [`ProfileJob::toolpath`] is the 2D profile: chains of exact plane curves offset by the one offset of the program
 //!   ([`qymcad_curve2::Contour::offset_joined`]), cut level by level, entered and left by leads, climb or
@@ -81,4 +81,4 @@ pub use said::class_word;
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tabs::{Tabs, TabsSpec};
-pub use tool::{FlatEndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};
+pub use tool::{EndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};

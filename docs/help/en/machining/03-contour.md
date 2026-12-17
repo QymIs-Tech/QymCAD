@@ -58,6 +58,10 @@ own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one
 the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under
 the next number. A tool that does not cut what the operation asks is not listed.
 
+A flat, a ball and a bull nose end mill cut a wall. The last two have a rounded tip and leave the same rounding along
+the bottom of the wall. To cut a part through, take the cutter under it: the message at the tool names the height of the
+foot and the **Cut below the bottom** that takes it away.
+
 Press Enter to add the contour to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. The cutter you typed comes back the next time.
 
@@ -110,6 +114,8 @@ a message says what to change.
 
 ## When it did not work
 
+- **"The tip of the cutter is rounded: it leaves a foot ...".** Set the **Cut below the bottom** the message names, or
+  take a flat end mill. The spoil board under the part has to be thicker than that.
 - **"The cutter goes ... into the part".** The part stands higher than the bottom where the cutter runs: the shelf round
   a boss, a rail or a rounding beside the outline, or, with **Inside** on, the face selected. Type the depth the message
   names, or select a contour farther from what stands in the way. If a lead or the helix goes into it, make it smaller or

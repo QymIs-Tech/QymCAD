@@ -124,8 +124,9 @@ THE FACING as the document keeps it: the face whose level it goes down to, its h
 - `fn usual_run_out() -> Length` - The run-out a file that does not say it means.
 - `fn is_usual_run_out(run_out: &Length) -> bool` - Whether `run_out` is the one a file does not say.
 - `impl FaceRecord`
-  - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh facing steps over: 0.7, so the edge of the cutter runs inside the row before and a spindle a little out of square leaves no ridge between two rows.
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.7 of it, rows there and back.
+  - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh facing steps over: 0.7, so its edge runs inside the row before and a spindle a little out of square leaves no ridge between two rows.
+  - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh facing cut with `tool` takes: 0.7 of the width it cuts a floor level by.
+  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, rows there and back.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::leaves_no_ridge`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the facing takes with `tool` ([`JobValues`]).
 
@@ -268,23 +269,23 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, which runs along chains of one part or several.
   - `pub fn curves(&self) -> &[CurvesTaken]` - The curves it runs along or clears inside, as taken: every taking of a contour, the one of a pocket or an engraving, none of a drilling.
   - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again.
-  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour, a pocket and a facing walls and floors, an engraving a line, a drilling holes.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a slot walls, a pocket and a facing floors, an engraving a line, a drilling holes.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `impl TakenFrom`
   - `pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool` - Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
-- `pub struct CutView` - What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
+- `pub struct CutView` - What a cut of an end mill along a chain keeps, whatever its kind: what its tool reads of it.
 - `impl<'a> CutView<'a>`
   - `fn to_bottom(curves: &'a CurvesTaken, heights: OpHeights) -> CutView<'a>` - A cut that goes no lower than its bottom.
   - `pub fn under(&self) -> OpHeights` - Its heights with the bottom as low as the cutter goes.
 - `pub struct ToolValues` - The tool an operation is cut with, as a program names it.
 - `impl OperationKind`
-  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level, a slot - or `None` for a drilling and an engraving.
+  - `pub fn cut(&self) -> Option<CutView<'_>>` - The cut of an end mill by curves the operation is - a contour, a pocket, a facing down to their level, a slot - or `None` for a drilling and an engraving.
   - `pub fn tool(&self, tool: &CamTool) -> Result<ToolValues, InputRefusal>` - THE TOOL OF THE OPERATION AS A PROGRAM NAMES IT, cutting with `tool`, whatever its kind: its number, diameter and spindle, each made by its maker.
   - `pub(crate) fn shape_refused(&self, tool: &CamTool, age: ChainAge) -> Option<crate::CamRefusal>` - Why the shape of the operation is not taken, cutting with `tool`, or `None`: a loop of a contour or a pocket that does not close, two that cross, runs of an engraving that do not read, holes of a drilling of no one drill.
   - `pub fn values_refused(&self, tool: &CamTool) -> Option<InputRefusal>` - Why the values of the operation are not taken by the toolpath, cutting with `tool`, or `None`: those of a cut ([`JobValues`]) with the leads of a contour, the way down, and the stepover of a pocket and of a facing against its cutter, those of a drilling.
   - `pub fn stale(&self) -> crate::CamRefusal` - The refusal of an operation taken from an earlier copy of its part than the one held now.
 - `fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal>` - `overcut` as far under the bottom as a cut goes: nothing or more.
-- `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of a flat end mill.
+- `fn end_mill_values(values: JobValues) -> ToolValues` - The tool of the values of a cut of an end mill.
 - `pub enum OperationKind` - What an operation does.
 - `pub struct ContourRecord` - THE 2D CONTOUR as the document keeps it.
 - `pub struct OpTabs` - The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
@@ -308,15 +309,16 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
   - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them.
   - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
-  - `fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
+  - `fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
   - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
 - `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
 - `pub enum WindowsIn` - What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
 - `impl WindowsIn`
   - `pub(crate) fn passed_over(&self) -> bool` - Whether they are passed over, which a file does not say.
 - `impl PocketRecord`
-  - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
+  - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
+  - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
+  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
 - `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
@@ -750,9 +752,10 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
   - `pub fn diameter(&self) -> Length` - The cutting diameter.
   - `pub fn radius(&self) -> Length` - Half the cutting diameter: the step down and the leads of a fresh cut.
+  - `pub fn level_width(&self) -> Length` - How wide it cuts a floor level in one way: the flat of the tip of an end mill; its diameter for a cutter with none, which no floor is cut with.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a tool of the table, for a file read and a tool changed alike.
   - `pub fn tool_number(&self) -> Result<ToolNumber, InputRefusal>` - The number as a program takes it.
-  - `pub fn mill(&self) -> Result<FlatEndMill, InputRefusal>` - The flat end mill a cut of walls takes.
+  - `pub fn mill(&self) -> Result<EndMill, InputRefusal>` - The end mill a cut of walls and floors takes.
   - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - The twist drill a drilling takes.
 - `pub struct TableTool` - One tool of the table of the section with its id.
 

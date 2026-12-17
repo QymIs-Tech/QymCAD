@@ -7,8 +7,8 @@
 use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
-    Coolant, CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InnerCorners, InputRefusal, Leads,
-    RunOut, SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal, Leads, RunOut,
+    SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -140,13 +140,12 @@ impl OperationKind {
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour, a pocket and a facing walls and floors, an engraving a line, a drilling holes.
+    /// contour and a slot walls, a pocket and a facing floors, an engraving a line, a drilling holes.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
-            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Face(_) | OperationKind::Slot(_) => {
-                CutterUse::Wall
-            }
+            OperationKind::Contour(_) | OperationKind::Slot(_) => CutterUse::Wall,
+            OperationKind::Pocket(_) | OperationKind::Face(_) => CutterUse::Floor,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
         }
@@ -171,7 +170,7 @@ impl TakenFrom {
     }
 }
 
-/// What a cut of a flat end mill along a chain keeps, whatever its kind: what its tool reads of it.
+/// What a cut of an end mill along a chain keeps, whatever its kind: what its tool reads of it.
 #[derive(Clone, Copy, Debug)]
 pub struct CutView<'a> {
     /// The curves it runs along - the first of a contour, all its curves at one level - or the outlines it clears
@@ -208,7 +207,7 @@ pub struct ToolValues {
 }
 
 impl OperationKind {
-    /// The cut of a flat end mill by curves the operation is - a contour, a pocket, a facing down to their level, a
+    /// The cut of an end mill by curves the operation is - a contour, a pocket, a facing down to their level, a
     /// slot - or `None` for a drilling and an engraving.
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
@@ -324,7 +323,7 @@ fn overcut_taken(overcut: Length) -> Result<Length, InputRefusal> {
     }
 }
 
-/// The tool of the values of a cut of a flat end mill.
+/// The tool of the values of a cut of an end mill.
 fn end_mill_values(values: JobValues) -> ToolValues {
     ToolValues { number: values.number, diameter: values.tool.diameter(), spindle: values.spindle }
 }
@@ -551,7 +550,7 @@ impl ContourRecord {
     }
 
     /// The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
-    fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal> {
+    fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal> {
         mill.keeps_off(self.stock_to_leave)?;
         self.finishing()?;
         overcut_taken(self.overcut)?;
@@ -585,7 +584,7 @@ pub struct PocketRecord {
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
     pub step_down: Length,
-    /// How far each ring stands from the one before: at most the radius of the cutter.
+    /// How far each ring stands from the one before: at most the radius of the flat of the cutter.
     pub stepover: Length,
     /// The material left on the walls and round the islands.
     pub stock_to_leave: Length,
@@ -620,20 +619,25 @@ impl WindowsIn {
 }
 
 impl PocketRecord {
-    /// The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the
-    /// region, the stepover a router's end mill takes in wood without chatter.
-    pub const STEPOVER_SHARE: f64 = 0.4;
+    /// The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of
+    /// the region, the stepover a router's end mill takes in wood without chatter.
+    const STEPOVER_SHARE: f64 = 0.4;
+
+    /// The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
+    #[must_use]
+    pub fn usual_stepover(tool: &CamTool) -> Length {
+        Length::mm(tool.level_width().mm * PocketRecord::STEPOVER_SHARE)
+    }
 
     /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the
-    /// rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.
+    /// rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
     #[must_use]
     pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord {
-        let diameter = tool.diameter().mm;
         PocketRecord {
             curves,
             heights: OpHeights::DEFAULT,
             step_down: tool.radius(),
-            stepover: Length::mm(diameter * PocketRecord::STEPOVER_SHARE),
+            stepover: PocketRecord::usual_stepover(tool),
             stock_to_leave: Length::mm(0.0),
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
@@ -670,7 +674,7 @@ pub(crate) struct CutAsk<'a> {
     /// The tool.
     pub(crate) tool: &'a CamTool,
     /// Its cutter as the strategy of the record takes it.
-    pub(crate) cutter: FlatEndMill,
+    pub(crate) cutter: EndMill,
     /// The step down.
     pub(crate) step_down: Length,
     /// The rates.
@@ -681,7 +685,7 @@ pub(crate) struct CutAsk<'a> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JobValues {
     /// The cutter.
-    pub tool: FlatEndMill,
+    pub tool: EndMill,
     /// The number the controller knows it by.
     pub number: ToolNumber,
     /// How deep each pass cuts.

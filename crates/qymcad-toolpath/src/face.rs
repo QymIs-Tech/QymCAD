@@ -9,8 +9,8 @@ use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
 use crate::entry::plunge;
 use crate::piece::Piece;
 use crate::{
-    Direction, FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal,
-    SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
+    Direction, EndMill, FeedRef, FeedTable, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn,
+    StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
 /// How far past the edge of the stock the side of the cutter stands where it comes down and turns round. Made only by
@@ -69,12 +69,12 @@ pub struct FaceJob {
     /// The rectangle taken off, in the plane of the cut.
     pub area: Span2,
     /// The cutter.
-    pub tool: FlatEndMill,
+    pub tool: EndMill,
     /// The heights.
     pub heights: Heights,
     /// How deep each pass cuts below the one before.
     pub step_down: StepDown,
-    /// How far each row stands from the one before at most: up to the diameter.
+    /// How far each row stands from the one before at most: up to the width of the flat of the cutter.
     pub stepover: Stepover,
     /// How far past the edge the cutter runs at both ends of a row.
     pub run_out: RunOut,
@@ -94,7 +94,7 @@ impl FaceJob {
     ///
     /// # Errors
     ///
-    /// [`FaceRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] or [`InputRefusal::StepoverPastDiameter`] for
+    /// [`FaceRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] or [`InputRefusal::StepoverPastRow`] for
     /// values the facing cannot take, or for too many passes; [`FaceRefusal::TooManyRows`] for a stepover far too
     /// small; [`FaceRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, FaceRefusal> {
@@ -114,7 +114,7 @@ impl FaceJob {
         let lie = if size.x >= size.y { Lie::AlongX } else { Lie::AlongY };
         let Sides { along, across } = lie.sides(size);
         let step = self.stepover.length().mm;
-        let radius = self.tool.radius().mm;
+        let flat = self.tool.flat_radius().mm;
         let offsets: Vec<f64> = if across <= step + tol::SAME_POINT.mm {
             vec![across / 2.0]
         } else {
@@ -122,9 +122,9 @@ impl FaceJob {
             let count = steps_of(wanted, CountRange { min: 1, max: MOST_ROWS });
             let count = count.ok_or(FaceRefusal::TooManyRows { most: MOST_ROWS })?;
             let even = (across + PAST_EDGE) / f64::from(count);
-            (1..=count).map(|row| f64::from(row) * even - radius).collect()
+            (1..=count).map(|row| f64::from(row) * even - flat).collect()
         };
-        let off = radius + self.run_out.past.mm;
+        let off = self.tool.radius().mm + self.run_out.past.mm;
         let row = |across: f64| {
             let at = |along| min + lie.lay(Sides { along, across });
             Segment2 { from: at(-off), to: at(along + off) }

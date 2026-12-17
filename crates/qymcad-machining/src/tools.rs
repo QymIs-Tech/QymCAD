@@ -16,7 +16,7 @@ use qymcad_toolpath::{CutterUse, ToolNumber, ToolRecord};
 use qymcad_value::CountRange;
 
 use crate::chain::ChainRead;
-use crate::cuts::CutSaid;
+use crate::cuts::{CutSaid, CutSort};
 use crate::section::told;
 use crate::shelved::{Shelved, chosen_of, shelved};
 use crate::tool_parts::FirstChoice;
@@ -145,9 +145,10 @@ pub(crate) fn replaced(id: CamToolId, request: &SectionRequest, read: ChainRead<
 /// The job the tool of the code `tool` asks of the cutter chosen on its bar; `None` for a tool of no operation.
 pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
     match tool {
-        crate::cut_tool::CONTOUR | crate::cut_tool::POCKET | crate::cut_tool::FACE | crate::cut_tool::SLOT => {
-            Some(CutterUse::Wall)
-        }
+        crate::cut_tool::CONTOUR => Some(CutSort::Contour.job()),
+        crate::cut_tool::POCKET => Some(CutSort::Pocket.job()),
+        crate::cut_tool::FACE => Some(CutSort::Face.job()),
+        crate::cut_tool::SLOT => Some(CutSort::Slot.job()),
         crate::engrave_tool::TOOL => Some(CutterUse::Engrave),
         crate::drill_tool::TOOL => Some(CutterUse::Hole),
         _ => None,

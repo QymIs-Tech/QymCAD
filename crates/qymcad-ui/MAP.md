@@ -261,7 +261,9 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `const SEARCHED_PAST: usize` - How many choices a drop-down list shows with no search over it: what is read at a glance.
 - `struct ChoicesSearch` - A drop-down list of choices as its search names it.
 - `fn choices_searched(ui: &mut Ui, of: &ChoicesSearch, words: &Words) -> String` - The field of the search over a long drop-down list ([`SEARCHED_PAST`]), taking the keyboard as the list opens, and what is typed into it; nothing for a short one.
-- `struct SearchTyped` - What is typed into the search of a drop-down list, and the pass it was drawn in last.
+- `fn times_searched(ui: &Ui, list: egui::Id) -> u64` - How many times the list `list` was closed with its search in it.
+- `fn search_put_away(ui: &Ui, list: egui::Id)` - The list `list` stands closed: what was typed into its search goes, and the list opens next as if never opened.
+- `struct SearchTyped` - What is typed into the search of a drop-down list, kept while the list is open ([`search_put_away`]).
 - `const SEARCH_WIDTH: f32` - The width of the field of the search of a drop-down list, in points: some thirty letters.
 - `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden.
 - `fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent>` - A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
