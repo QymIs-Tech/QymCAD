@@ -284,7 +284,9 @@ impl Driver {
             .iter()
             .filter(|node| node.role == LABEL)
             .filter_map(|node| node.bounds)
-            .filter(|rect| inside(*rect) && rect.top() > label.bottom() && rect.left() <= label.left() + 1.0)
+            // a caption of this column: a label of a box under the window stands inside its rectangle too
+            .filter(|rect| inside(*rect) && rect.top() > label.bottom())
+            .filter(|rect| (rect.left() - label.left()).abs() <= 1.0)
             .map(|rect| rect.top())
             .fold(window.bottom(), f32::min);
         // Only the buttons of the languages: a button of another layer that stands inside the window's rectangle (the
