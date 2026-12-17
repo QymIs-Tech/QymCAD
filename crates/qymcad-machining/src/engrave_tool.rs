@@ -297,7 +297,7 @@ impl EngraveTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: Vec::new(),
+            modes: self.bar.cases(&made)?,
             switches: Vec::new(),
             result: made.clone(),
             node: None,

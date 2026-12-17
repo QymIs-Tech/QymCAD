@@ -11,7 +11,8 @@ The language of a toolpath and the strategies that write it, before any controll
 - `ToolpathWriter::new`, `ToolpathWriter::push`, `ToolpathWriter::at`, `ToolpathWriter::finish`, `Toolpath`, `Toolpath::feeds`, `Toolpath::moves`, `Toolpath::legs`, `Leg`, `Start` - the moves of one operation, written move by move with where the cutter stands, read back with where each move starts
 - `PocketJob`, `PocketJob::toolpath`, `PocketRefusal` - THE 2D pocket: regions (each an outline less its islands), one after another, cleared level by
   level along rings of the region shrunk by the cutter's radius and every stepover (`Region::shrunk`), innermost first,
-  entered down a ramp round the ring it begins at and passed from ring to ring across the floor it cleared; a stepover
+  entered down a ramp round each innermost ring and passed from ring to ring across the floor it cleared, one part of the
+  region to its end before the next, round an island along it; a stepover
   up to the radius clears every place the cutter reaches
 - `FaceJob`, `FaceJob::toolpath`, `FaceRows`, `FaceRefusal` - THE facing of a block seen from above, level by level in evenly spaced rows; one row
   along the middle where the block is no wider than the stepover

@@ -48,10 +48,11 @@ pub enum Spindle {
     Off,
 }
 
-/// The coolant.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The coolant. Kept by an operation in the document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum Coolant {
     /// No coolant.
+    #[default]
     Off,
     /// A flood of liquid.
     Flood,

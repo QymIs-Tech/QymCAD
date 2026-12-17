@@ -34,6 +34,7 @@ mod material_card;
 mod menu;
 mod named;
 mod op_bar;
+mod op_coolant;
 mod op_layout;
 mod op_rates;
 mod op_setup;

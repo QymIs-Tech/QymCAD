@@ -62,7 +62,7 @@ pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
     CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpLeads, OpRates,
-    OpTabs, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues,
+    OpTabs, OperationDraft, OperationEntry, OperationKind, PocketRecord, TakenFrom, ToolValues, WindowsIn,
 };
 pub use path::{
     HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, operation_path,

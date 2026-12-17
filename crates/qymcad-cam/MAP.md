@@ -237,10 +237,12 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 The operations of a setup: what it cuts, each a record of its kind with the values it was asked with. The one job
 
 - `pub struct CamOperation` - An operation of a setup.
+- `fn is_off(coolant: &Coolant) -> bool` - Whether `coolant` is off.
 - `pub struct OperationDraft` - AN OPERATION AS IT IS ASKED: the tool it cuts with as a whole, not yet of the table; the operation that adds it finds the tool in the table or puts it in ([`crate::CamSection`]) and keeps the operation naming it by id.
 - `impl OperationDraft`
   - `pub fn operation(self, tool: CamToolId) -> CamOperation` - The operation the draft is, cutting with the tool of the table `tool`.
 - `impl CamOperation`
+  - `pub fn asked_with(&self, tool: CamTool) -> OperationDraft` - The operation as it would be asked, cutting with the whole tool `tool` its id names.
   - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
@@ -291,6 +293,9 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `fn walls_refused(&self, mill: FlatEndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
   - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
 - `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
+- `pub enum WindowsIn` - What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
+- `impl WindowsIn`
+  - `pub(crate) fn passed_over(&self) -> bool` - Whether they are passed over, which a file does not say.
 - `impl PocketRecord`
   - `pub const STEPOVER_SHARE: f64` - The share of the diameter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
   - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, a stepover of 0.4 of it, no stock left, climb.

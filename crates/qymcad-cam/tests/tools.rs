@@ -13,7 +13,7 @@ use qymcad_cam::{
     RecordOp, apply,
 };
 use qymcad_math::Length;
-use qymcad_toolpath::ToolNumber;
+use qymcad_toolpath::{Coolant, ToolNumber};
 
 /// A contour asked with a cutter typed in its bar.
 #[derive(Clone, Copy, Debug)]
@@ -47,7 +47,7 @@ proptest! {
             let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &given);
             let draft = OperationDraft {
                 setup: setups[0],
-                name: None,
+                name: None, coolant: Coolant::Off,
                 tool: given,
                 kind: OperationKind::Contour(record),
             };
@@ -84,7 +84,7 @@ fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_unde
     let cut = |section: &CamSection, tool: CamTool| {
         let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
-        let draft = OperationDraft { setup: setups[0], name: None, tool, kind };
+        let draft = OperationDraft { setup: setups[0], name: None, coolant: Coolant::Off, tool, kind };
         apply(section, &CamOp::Record(RecordOp::AddOperations(vec![draft]))).expect("a contour added").section
     };
     let first = cut(&section, typed.clone());
@@ -106,7 +106,7 @@ fn past_the_highest_number_a_fresh_tool_takes_the_lowest_free() {
     ] {
         let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
-        let draft = OperationDraft { setup: setups[0], name: None, tool, kind };
+        let draft = OperationDraft { setup: setups[0], name: None, coolant: Coolant::Off, tool, kind };
         let op = CamOp::Record(RecordOp::AddOperations(vec![draft]));
         section = apply(&section, &op).expect("a contour added").section;
     }

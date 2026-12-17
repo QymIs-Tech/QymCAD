@@ -11,6 +11,7 @@ use qymcad_cam::{
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
 use qymcad_math::{Bits128, Frame3, Placement, Point2, Point3, Span3, Vec3};
+use qymcad_toolpath::Coolant;
 
 /// The text `text` of a section written now with every field of `fields` taken out wherever it stands (a field that
 /// opens a bracket taken out to its closing line) and the version `version` written in place of this one's.
@@ -130,7 +131,13 @@ impl SetUp {
     pub(crate) fn contour(&self, at: usize) -> OperationDraft {
         let mill = CamTool::fresh_end_mill();
         let record = ContourRecord::of(vec![chain(self.parts[at], 4)], &mill);
-        OperationDraft { setup: self.setups[at], name: None, tool: mill, kind: OperationKind::Contour(record) }
+        OperationDraft {
+            setup: self.setups[at],
+            name: None,
+            coolant: Coolant::Off,
+            tool: mill,
+            kind: OperationKind::Contour(record),
+        }
     }
 
     /// The row `op` adds to the plan, put into it.

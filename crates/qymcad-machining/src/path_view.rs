@@ -130,8 +130,7 @@ impl<'a> PathAt<'a> {
         let make = || -> Arc<dyn Derive> {
             let PathAsked { op, tool } = self.asked;
             let parts = OperationParts::of(self.held, &op.kind);
-            let op =
-                OperationDraft { setup: op.setup, name: op.name.clone(), tool: tool.clone(), kind: op.kind.clone() };
+            let op = op.asked_with(tool.clone());
             Arc::new(PathLaid { op, setup: self.setup, parts })
         };
         seen(facts, &DeriveAsk { key: self.key, make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))

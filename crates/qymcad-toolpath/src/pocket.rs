@@ -5,12 +5,12 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
-use qymcad_math::{Length, Point2, Point3, tol};
+use qymcad_math::{Length, Point2, Point3};
 
 use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
 use crate::entry::{Descent, plunge, ramp};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
-use crate::rings::{Reach, Visit, turns};
+use crate::rings::{Reach, Room, Rooms, Visit};
 use crate::{
     Direction, FeedRef, FeedTable, FlatEndMill, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
@@ -48,8 +48,9 @@ impl<T: Copy> PocketJob<'_, T> {
     /// shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level
     /// from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its
     /// inside, an island with the cutter outside it - the way round the direction asks. The cutter goes down a ramp
-    /// along an innermost loop and crosses from ring to ring on the floor ([`crate::rings::turns`]); it rises to the
-    /// retract plane only to reach a loop it stands apart from. With the stepover at most the radius, every place of
+    /// along an innermost loop and crosses from ring to ring on the floor ([`Rooms::turns`]), one part of the pocket to
+    /// its end before the next; it rises to the retract plane only to go down another ramp, or where the
+    /// floor it stands on does not lead on. With the stepover at most the radius, every place of
     /// the region the cutter can reach is cut.
     ///
     /// # Errors
@@ -71,41 +72,42 @@ impl<T: Copy> PocketJob<'_, T> {
         let mut writer = ToolpathWriter::new(self.feeds);
         for region in self.regions {
             let rings = self.rings(region, keep)?;
-            let visits = turns(rings, self.stepover.length()).ok_or(PocketRefusal::PieceNotLaid)?;
+            let visits = rings.turns(self.stepover.length()).ok_or(PocketRefusal::PieceNotLaid)?;
             self.cut(&mut writer, &visits, &levels).map_err(PocketRefusal::Move)?;
         }
         Ok(writer.finish())
     }
 
-    /// The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every
+    /// The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every
     /// stepover more. A piece of the region the ring round it clears whole has no loop of its own: one so narrow that
     /// no place of it stands further from that ring than the radius - a loop too small to go down a ramp along.
-    fn rings(&self, region: &Region<T>, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal> {
-        let mut by_ring: Vec<Vec<Vec<Piece>>> = Vec::new();
+    fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
+        let mut rooms = Rooms::new();
         let cleared = 2.0 * (self.tool.radius().mm - self.stepover.length().mm);
         for place in 0..=MOST_RINGS {
             let distance = keep + self.stepover.length().mm * f64::from(qymcad_value::count32(place));
             let shrunk = region.shrunk(Length::mm(distance)).map_err(PocketRefusal::Offset)?;
             if shrunk.is_empty() {
-                if by_ring.is_empty() {
+                if rooms.is_empty() {
                     return Err(PocketRefusal::ToolTooBig { diameter: self.tool.diameter().length() });
                 }
-                return Ok(by_ring);
+                return Ok(rooms);
             }
-            let mut loops = Vec::new();
-            for region in &shrunk {
+            let mut ring = Vec::new();
+            for region in shrunk {
                 let across = region.outer.bounds().size();
-                if !by_ring.is_empty() && across.x.min(across.y) < cleared {
+                if !rooms.is_empty() && across.x.min(across.y) < cleared {
                     continue;
                 }
                 // an outline counter-clockwise has the material it bounds on its left; an island, turned the same way,
                 // on its right
-                loops.push(self.ring(&region.outer, Stand::Beside(OffsetSide::Left))?);
+                let mut loops = vec![self.ring(&region.outer, Stand::Beside(OffsetSide::Left))?];
                 for hole in &region.holes {
                     loops.push(self.ring(hole, Stand::Beside(OffsetSide::Right))?);
                 }
+                ring.push(Room { region, loops });
             }
-            by_ring.push(loops);
+            rooms.push_ring(ring);
         }
         Err(PocketRefusal::TooManyRings { most: qymcad_value::count32(MOST_RINGS) })
     }
@@ -140,26 +142,30 @@ impl<T: Copy> PocketJob<'_, T> {
         writer.push(rapid(MoveKind::Retract, Point3::at(over, clearance))?)
     }
 
-    /// The way onto a loop: by a ramp along it, or across the floor from the place it is reached from - where the
-    /// cutter stands already, or comes down through what is cut.
+    /// The way onto a loop: by a ramp along it, over the floor cut already, or from above at a place of that floor.
     fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal> {
         let Entering { visit, start, at, layer } = *ask;
         let retract = self.heights.retract();
-        match visit.reach {
+        let across = |writer: &mut ToolpathWriter, to: Point2| {
+            let line = Motion::Line { to: Point3::at(to, layer.z), feed: FeedRef::Cut };
+            writer.push(Move::new(MoveKind::LeadIn, line)?)
+        };
+        match &visit.reach {
             Reach::Ramp => {
                 self.lift(writer, at)?;
                 writer.push(rapid(MoveKind::Rapid, Point3::at(start, retract))?)?;
                 plunge(writer, Point3::at(start, layer.above))?;
                 ramp(writer, Descent { course: &visit.pieces, above: layer.above, z: layer.z })
             }
-            Reach::Across { from } => {
-                if at.is_none_or(|at| at.distance(from) > tol::SAME_POINT.mm) {
-                    self.lift(writer, at)?;
-                    writer.push(rapid(MoveKind::Rapid, Point3::at(from, retract))?)?;
-                    plunge(writer, Point3::at(from, layer.z))?;
-                }
-                let across = Motion::Line { to: Point3::at(start, layer.z), feed: FeedRef::Cut };
-                writer.push(Move::new(MoveKind::LeadIn, across)?)
+            Reach::Floor { by } => {
+                run(writer, Along { kind: MoveKind::LeadIn, pieces: by, z: layer.z })?;
+                across(writer, start)
+            }
+            Reach::Above { from } => {
+                self.lift(writer, at)?;
+                writer.push(rapid(MoveKind::Rapid, Point3::at(*from, retract))?)?;
+                plunge(writer, Point3::at(*from, layer.z))?;
+                across(writer, start)
             }
         }
     }

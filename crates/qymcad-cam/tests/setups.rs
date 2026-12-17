@@ -23,7 +23,7 @@ use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::SideName;
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
-use qymcad_toolpath::{InputRefusal, TwistDrillSize};
+use qymcad_toolpath::{Coolant, InputRefusal, TwistDrillSize};
 
 fn point(range: std::ops::Range<f64>) -> impl Strategy<Value = Point3> {
     (range.clone(), range.clone(), range).prop_map(|(x, y, z)| Point3 { x, y, z })
@@ -74,7 +74,13 @@ proptest! {
 fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let mill = CamTool::fresh_end_mill();
     let add_with = |tool: &CamTool, kind| {
-        CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft { setup, name: None, tool: tool.clone(), kind })))
+        CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft {
+            setup,
+            name: None,
+            coolant: Coolant::Off,
+            tool: tool.clone(),
+            kind,
+        })))
     };
     let add = |kind| add_with(&mill, kind);
     let drill = CamTool::fresh_drill(Length::mm(3.0));
@@ -202,6 +208,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let contour = |c: CurvesTaken| OperationDraft {
         setup,
         name: None,
+        coolant: Coolant::Off,
         tool: mill.clone(),
         kind: OperationKind::Contour(ContourRecord::of(vec![c], &mill)),
     };
@@ -261,6 +268,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
                 op: OperationDraft {
                     setup,
                     name: None,
+                    coolant: Coolant::Off,
                     tool: mill.clone(),
                     kind: OperationKind::Pocket(PocketRecord::of(chain(one, 4), &mill)),
                 },
@@ -441,12 +449,14 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         OperationDraft {
             setup,
             name: None,
+            coolant: Coolant::Off,
             tool: mill.clone(),
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
         OperationDraft {
             setup,
             name: None,
+            coolant: Coolant::Off,
             tool: mill.clone(),
             kind: OperationKind::Contour(ContourRecord {
                 side: qymcad_cam::ContourSide::Inside,
@@ -456,13 +466,21 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         OperationDraft {
             setup,
             name: None,
+            coolant: Coolant::Off,
             tool: narrow.clone(),
             kind: OperationKind::Pocket(PocketRecord::of(chain(parts[0], 4), &narrow)),
         },
-        OperationDraft { setup, name: None, tool: short, kind: OperationKind::Drill(single_hole(parts[0])) },
         OperationDraft {
             setup,
             name: None,
+            coolant: Coolant::Off,
+            tool: short,
+            kind: OperationKind::Drill(single_hole(parts[0])),
+        },
+        OperationDraft {
+            setup,
+            name: None,
+            coolant: Coolant::Off,
             tool: CamTool::fresh_engraver(),
             kind: OperationKind::Engrave(EngraveRecord::of(line_curves(parts[0]))),
         },
@@ -530,10 +548,17 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
         OperationDraft {
             setup,
             name: None,
+            coolant: Coolant::Off,
             tool: mill.clone(),
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
-        OperationDraft { setup, name: None, tool: drill.clone(), kind: OperationKind::Drill(single_hole(parts[0])) },
+        OperationDraft {
+            setup,
+            name: None,
+            coolant: Coolant::Off,
+            tool: drill.clone(),
+            kind: OperationKind::Drill(single_hole(parts[0])),
+        },
     ];
     let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts))).expect("a contour and a drilling");
     let held = cut.section;
@@ -721,7 +746,7 @@ fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_
         .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
-    let draft = |kind| OperationDraft { setup, name: None, tool: mill.clone(), kind };
+    let draft = |kind| OperationDraft { setup, name: None, coolant: Coolant::Off, tool: mill.clone(), kind };
     // a pocket round an island of half its size in its middle
     let mut round = chain(parts[0], 4);
     let half = |p: Point2| Point2 { x: 5.0 + p.x / 2.0, y: 5.0 + p.y / 2.0 };

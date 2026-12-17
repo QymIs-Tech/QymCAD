@@ -20,7 +20,7 @@ use qymcad_doc::IdAlloc;
 use qymcad_math::work::{WorkDone, WorkKind, counted};
 use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
 use qymcad_mesh::{HeightField, Mesh, Triangle3};
-use qymcad_toolpath::{AxisFeeds, BlockLeft, BlockRefusal, CellAt, Feed, Spent, Sweep3};
+use qymcad_toolpath::{AxisFeeds, BlockLeft, BlockRefusal, CellAt, Coolant, Feed, Spent, Sweep3};
 use qymcad_value::CellSide;
 
 /// The part brought in and its setup.
@@ -47,7 +47,7 @@ impl Bench {
     /// `kind` cut with `tool` as the row `row` of the plan.
     fn operation(&self, row: u64, tool: CamTool, kind: OperationKind) -> SimOperation {
         let parts = OperationParts::of(&self.section, &kind);
-        let asked = OperationDraft { setup: SetupId::of_raw(0), name: None, tool, kind };
+        let asked = OperationDraft { setup: SetupId::of_raw(0), name: None, coolant: Coolant::Off, tool, kind };
         SimOperation { id: OperationId::of_raw(row), asked, parts }
     }
 

@@ -5,7 +5,7 @@
 
 use qymcad_cam::{
     CamOperation, CamRefusal, CamSection, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OperationChangeAsk,
-    OperationId, PartCopyId, PartEntry, SetupId, SketchPick, SketchSource, SourceOf,
+    OperationId, OperationKind, PartCopyId, PartEntry, SetupId, SketchPick, SketchSource, SourceOf, WindowsIn,
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{AnyId, DocView, ElementOf, ItemRef, Refusal, TopoKind, item_owner};
@@ -49,17 +49,37 @@ pub(crate) struct CurvesAsk {
     pub(crate) region: RegionRuns,
     /// Whether runs that do not close are taken.
     pub(crate) open: OpenRuns,
+    /// Whether the holes going down from a face are gone round too.
+    pub(crate) windows: WindowsIn,
 }
 
 impl CurvesAsk {
+    /// An asking that passes over the holes going down from a face.
+    const fn over(region: RegionRuns, open: OpenRuns) -> CurvesAsk {
+        CurvesAsk { region, open, windows: WindowsIn::PassedOver }
+    }
+
     /// A contour runs round the outline of a face or a region, or beside a line of a sketch.
-    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::OfSketch };
+    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::OfSketch);
     /// A facing goes down to the level of a face: its outline says it.
-    pub(crate) const FACE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Refused };
+    pub(crate) const FACE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Refused);
     /// A pocket clears a region round what stands inside it.
-    pub(crate) const POCKET: CurvesAsk = CurvesAsk { region: RegionRuns::WithInside, open: OpenRuns::Refused };
+    pub(crate) const POCKET: CurvesAsk = CurvesAsk::over(RegionRuns::WithInside, OpenRuns::Refused);
     /// An engraving and a slot run along any curve.
-    pub(crate) const LINE: CurvesAsk = CurvesAsk { region: RegionRuns::Outline, open: OpenRuns::Taken };
+    pub(crate) const LINE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Taken);
+
+    /// What the operation `kind` asked: that of its sort, with what it does with windows.
+    fn of_kind(kind: &OperationKind) -> Option<CurvesAsk> {
+        let ask = CurvesAsk::of(OperationSort::of(kind))?;
+        Some(match kind {
+            OperationKind::Pocket(pocket) => CurvesAsk { windows: pocket.windows, ..ask },
+            OperationKind::Contour(_)
+            | OperationKind::Face(_)
+            | OperationKind::Drill(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Engrave(_) => ask,
+        })
+    }
 
     /// What the operations of `sort` ask; `None` for a drilling, which takes holes.
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
@@ -193,7 +213,7 @@ pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<Operat
     let gone = || told(&CamRefusal::NoSuchOperation { operation: id });
     let was = read.section.operation(id).ok_or_else(gone)?;
     let mut op = read.section.draft(was).ok_or_else(gone)?;
-    let ask = CurvesAsk::of(OperationSort::of(&was.kind)).ok_or_else(|| told(&CamRefusal::NoChain))?;
+    let ask = CurvesAsk::of_kind(&was.kind).ok_or_else(|| told(&CamRefusal::NoChain))?;
     for curves in op.kind.curves_mut() {
         let part = PartWanted { kept: &[curves.part], setup: Some(was.setup) };
         let on = TakeRead { chain: read, part };
@@ -232,7 +252,7 @@ fn curves_taken(picks: &[SlotValue], read: TakeRead<'_>, ask: CurvesAsk) -> Resu
     let from = part.setup.and_then(|id| chain.section.setup(id)).map(|setup| setup.side).unwrap_or_default();
     let mut taken = Vec::new();
     for picked in copies_picked(&on_copies(picks), chain.own)? {
-        let asked = LoopsAsk { region: ask.region, open: ask.open, from };
+        let asked = LoopsAsk { curves: ask, from };
         taken.push(closed_as(on_copy(drawn_copy(picked, chain)?, asked)?, ask)?);
     }
     let sketch = SketchRead { doc: chain.doc, facts: chain.facts, evaluation: chain.evaluation };
@@ -306,7 +326,8 @@ fn on_copy(copy: PickedCopy<'_>, ask: LoopsAsk) -> Result<TakenOn, Refusal> {
         [face] if laid.of == LoopsOf::Face => CopyPick::Face(*face),
         _ => CopyPick::Edges(edges()),
     };
-    let runs = laid.loops.iter();
+    // an island is found again from the rim each time: the record names the rim alone
+    let runs = laid.loops.iter().chain(&laid.islands);
     let runs = runs.map(|run| CurveRun { curves: run.edges().iter().map(|edge| edge.curve.clone()).collect() });
     let from = CurvesFrom::Copy(CopyTaken { imports: imported.imports, picked: of });
     let curves = CurvesTaken { part: picked.part, plane: laid.plane, runs: runs.collect(), from };
@@ -467,7 +488,7 @@ pub(crate) fn watched(view: &BenchView<'_>, section: &CamSection) -> Vec<Watched
         .operations()
         .filter_map(|entry| {
             let sort = OperationSort::of(&entry.op.kind);
-            let ask = CurvesAsk::of(sort)?;
+            let ask = CurvesAsk::of_kind(&entry.op.kind)?;
             let key = match entry.op.kind.curves().iter().map(|curves| fresh(curves, ask)).max()? {
                 Freshness::Same => return None,
                 Freshness::Changed => key!("cam-curves-changed"),

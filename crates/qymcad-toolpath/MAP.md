@@ -389,6 +389,7 @@ The pieces a profile pass runs along: the lines and arcs a controller moves by, 
 - `pub(crate) struct Nearest` - The place of a loop of pieces nearest a point.
 - `pub(crate) fn nearest(pieces: &[Piece], p: Point2) -> Option<Nearest>` - The place of the loop of `pieces` nearest `p` ([`Curve::nearest`] on every piece), with its piece and its parameter there: a [`qymcad_curve2::Contour`] answers the distance alone, and the loop is begun at the place.
 - `pub(crate) fn begun_at(pieces: &[Piece], at: Place) -> Option<Vec<Piece>>` - The closed loop of `pieces` begun at the place `at` of it; `None` never for a line or an arc.
+- `pub(crate) fn along_between(pieces: &[Piece], from: Place, to: Point2) -> Option<Vec<Piece>>` - The shorter way along the closed loop of `pieces` from the place `from` of it to the place nearest `to`, run either way round; `None` never for a line or an arc.
 - `pub(crate) fn length_of(pieces: &[Piece]) -> f64` - How long the course `pieces` is.
 - `pub(crate) fn place_at(pieces: &[Piece], far: f64) -> Option<Place>` - The place `far` along the course `pieces`, its end for one past it; `None` for no piece.
 - `pub(crate) fn far_along(pieces: &[Piece], at: Place) -> f64` - How far along the course `pieces` its place `at` stands: [`place_at`] the other way.
@@ -401,10 +402,10 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `pub struct PocketJob` - A 2D pocket asked.
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal>` - THE TOOLPATH OF THE POCKET, region after region, the cutter up at the clearance between them: the region shrunk by the cutter's radius and the stock, then by every stepover more until nothing is left; at every level from the top down, each loop of every ring run from the innermost ring out - an outline with the cutter on its inside, an island with the cutter outside it - the way round the direction asks.
-  - `fn rings(&self, region: &Region<T>, keep: f64) -> Result<Vec<Vec<Vec<Piece>>>, PocketRefusal>` - The loops of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more.
+  - `fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal>` - The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by every stepover more.
   - `fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal>` - The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its longest piece.
   - `fn cut(&self, writer: &mut ToolpathWriter, visits: &[Visit], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
-  - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: by a ramp along it, or across the floor from the place it is reached from - where the cutter stands already, or comes down through what is cut.
+  - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: by a ramp along it, over the floor cut already, or from above at a place of that floor.
   - `fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal>` - Up to the retract plane from where the cutter stands at a level, if it does.
 - `struct Entering` - A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
 - `pub enum PocketRefusal` - Why a pocket was not laid.
@@ -558,9 +559,36 @@ The rings a pocket is cleared by, put in the order they are cut and joined at th
 - `pub(crate) struct Visit` - A loop of the pocket in its turn: closed, begun where the cutter comes onto it.
 - `impl Visit`
   - `pub(crate) fn start(&self) -> Option<Point2>` - Where the loop begins and ends.
-- `pub(crate) fn turns(rings: Vec<Vec<Vec<Piece>>>, stepover: Length) -> Option<Vec<Visit>>` - THE LOOPS OF THE RINGS IN THEIR TURN, `rings` from the outermost in and `stepover` apart: the innermost ring first, within a ring the loop next to the one just cut before the others.
-- `fn within(pieces: &[Piece], p: Point2, stepover: Length) -> bool` - Whether the loop `pieces` passes within `stepover` of `p`, to within what an offset is laid by.
-- `fn visited(pieces: Vec<Piece>, cut: &[Visit], stepover: Length) -> Option<Visit>` - The loop `pieces` with the way onto it from the loops `cut` of the ring inside it, the last of them first: from where one of them begins, else from beside where this loop begins, else by a ramp.
+- `pub(crate) struct Room` - A room of the pocket: one region the centre of the cutter may stand in, so many stepovers in from the walls, and the loops round it.
+- `impl<T: Copy> Room<T>`
+  - `fn holds(&self, p: Point2) -> bool` - Whether the centre may stand at `p`, a wall of the room included.
+  - `fn place(&self, from: Point2, wanted: impl Fn(Point2) -> bool) -> Option<Point2>` - The nearest to `from` of the places of its walls that are `wanted`: of those of each wall nearest to it, and where none of them is, of those its pieces begin at.
+  - `fn way(&self, ends: Segment2) -> Option<Vec<Piece>>` - The way over the room between `ends`, two places of it: straight, and where a wall bars it, along that wall the shorter way round to where the straight way leaves it for the last time.
+  - `fn barred(&self, ends: Segment2) -> Option<Bar<'_>>` - The first wall the straight way between `ends` goes through, with where it meets the wall there and where it meets the same wall last; `None` for a way that stays in the room.
+- `struct Bar` - A wall a straight way goes through, and where it meets it first and last.
+- `pub(crate) struct Rooms` - The rooms of a pocket from the outermost in, each knowing those inside it.
+- `struct Held` - A room with the places of the rooms of the next ring inside it.
+- `impl<T: Copy> Rooms<T>`
+  - `pub(crate) fn new() -> Rooms<T>` - No room yet.
+  - `pub(crate) fn is_empty(&self) -> bool` - Whether no room is in.
+  - `pub(crate) fn push_ring(&mut self, ring: Vec<Room<T>>)` - The rooms of the next ring in, each put inside the room of the ring before that holds it.
+  - `pub(crate) fn turns(&self, stepover: Length) -> Option<Vec<Visit>>` - THE LOOPS OF THE ROOMS IN THEIR TURN, the rings `stepover` apart: everything inside a room before the walls of the room, one room to its end before the next one beside it, and within a room the loop next to the one just cut before the others.
+- `struct Order` - The order being laid.
+- `impl<T: Copy> Order<'_, T>`
+  - `fn clear(&mut self, held: &Held<T>) -> Option<()>` - The loops of `held` after those of every room inside it.
+  - `fn beside(&self, pieces: &[Piece], p: Point2) -> bool` - Whether the loop `pieces` passes within a stepover of `p`, to within what an offset is laid by.
+  - `fn off_above(&self, pieces: Vec<Piece>, inside: &[&Room<T>]) -> Option<Visit>` - The loop `pieces` where the floor the cutter stands on does not lead to it: from above at a place of the rooms `inside` beside it, down a ramp where none of them is.
+  - `fn next(&self, loops: &[Vec<Piece>], inside: &[&Room<T>], own: usize) -> Option<Reached>` - WHICH OF `loops` IS CUT NEXT AND THE WAY ONTO IT over the floor of the rooms `inside`, all cut: every place of their walls stands exactly a stepover from a wall of the room round them, as both are offsets of the same walls, and the way across from there, no longer than the stepover, stays inside that room.
+  - `fn stood_in(&self, inside: &[&Room<T>]) -> Vec<Stood>` - The rooms `inside` the cutter stands in, or came onto the last loop from.
+  - `fn led_on(&self, loops: &[Vec<Piece>], inside: &[&Room<T>], stood: &[Stood]) -> Option<Reached>` - The nearest place of the rooms stood in beside one of `loops`, that loop and the way to it.
+  - `fn another_room(&self, inside: &[&Room<T>], stood: &[Stood], own: usize) -> Option<Stood>` - Into a room of `inside` not `stood` in yet, along a loop of this room cut already that passes beside it: off the loop where the cutter stands on it, or across onto it from a room stood in.
+- `struct OverFloor` - A way over the floor cut already, and the place it ends at.
+- `struct Stood` - A room the cutter can get into over the floor, by its place among the rooms inside one, and the way.
+- `struct Onward` - A place beside a loop yet to be cut, in a room the cutter can get into.
+- `impl<T: Copy> Onward<'_, T>`
+  - `fn far(&self) -> f64` - How far it is, the last of the way seen straight.
+- `struct Reached` - A loop yet to be cut, by its place among them, and the way onto it: over the floor, and where that ends.
+- `fn begun_beside(pieces: &[Piece], floor: Point2, reach: Reach) -> Option<Visit>` - The loop `pieces` begun beside `floor`, the place it is reached from by `reach`.
 
 ## `qymcad_toolpath::said`
 

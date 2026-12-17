@@ -27,6 +27,7 @@ use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
 use qymcad_home::ResourceId;
 use qymcad_math::{Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
+use qymcad_toolpath::Coolant;
 
 /// The sources in the CAD the runs bring in: two bodies and the sheets of two sketches, of two parts.
 struct World {
@@ -334,7 +335,12 @@ fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
     let drill = CamTool::fresh_drill(Length::mm(f64::from(draw.step) + 1.0));
     let unfit = draw.step.is_multiple_of(4);
     let setup = pick_setup(section, draw.setup);
-    let draft = |tool, kind| OperationDraft { setup, name: None, tool, kind };
+    let coolant = match draw.step % 3 {
+        0 => Coolant::Off,
+        1 => Coolant::Flood,
+        _ => Coolant::Mist,
+    };
+    let draft = |tool, kind| OperationDraft { setup, name: None, coolant, tool, kind };
     match draw.kind {
         KindDraw::Contour => {
             let layer = Length::mm(f64::from(draw.step) / 8.0);

@@ -7,8 +7,8 @@
 use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
-    CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InputRefusal, Lead, LeadSize, Leads, SpindleSpeed,
-    StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    Coolant, CutterUse, Direction, Feed, FeedTable, FinishStock, FlatEndMill, InputRefusal, Lead, LeadSize, Leads,
+    SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,6 +27,15 @@ pub struct CamOperation {
     pub tool: CamToolId,
     /// What it does.
     pub kind: OperationKind,
+    /// What cools its cut; written only where it is on, so a file of no coolant reads in a build that knows none.
+    #[serde(default, skip_serializing_if = "is_off")]
+    pub coolant: Coolant,
+}
+
+/// Whether `coolant` is off.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+fn is_off(coolant: &Coolant) -> bool {
+    *coolant == Coolant::Off
 }
 
 /// AN OPERATION AS IT IS ASKED: the tool it cuts with as a whole, not yet of the table; the operation that adds it
@@ -42,17 +51,31 @@ pub struct OperationDraft {
     pub tool: CamTool,
     /// What it does.
     pub kind: OperationKind,
+    /// What cools its cut.
+    pub coolant: Coolant,
 }
 
 impl OperationDraft {
     /// The operation the draft is, cutting with the tool of the table `tool`.
     #[must_use]
     pub fn operation(self, tool: CamToolId) -> CamOperation {
-        CamOperation { setup: self.setup, name: self.name, tool, kind: self.kind }
+        CamOperation { setup: self.setup, name: self.name, tool, kind: self.kind, coolant: self.coolant }
     }
 }
 
 impl CamOperation {
+    /// The operation as it would be asked, cutting with the whole tool `tool` its id names.
+    #[must_use]
+    pub fn asked_with(&self, tool: CamTool) -> OperationDraft {
+        OperationDraft {
+            setup: self.setup,
+            name: self.name.clone(),
+            tool,
+            kind: self.kind.clone(),
+            coolant: self.coolant,
+        }
+    }
+
     /// The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
@@ -566,6 +589,26 @@ pub struct PocketRecord {
     pub rates: OpRates,
     /// Climb or conventional.
     pub direction: Direction,
+    /// What it does with the holes going down through its floor.
+    pub windows: WindowsIn,
+}
+
+/// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WindowsIn {
+    /// It passes over them.
+    #[default]
+    PassedOver,
+    /// It goes round them, as round an island: the cutter comes up to their edges and runs over none.
+    GoneRound,
+}
+
+impl WindowsIn {
+    /// Whether they are passed over, which a file does not say.
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+    pub(crate) fn passed_over(&self) -> bool {
+        *self == WindowsIn::PassedOver
+    }
 }
 
 impl PocketRecord {
@@ -586,6 +629,7 @@ impl PocketRecord {
             stock_to_leave: Length::mm(0.0),
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
+            windows: WindowsIn::PassedOver,
         }
     }
 

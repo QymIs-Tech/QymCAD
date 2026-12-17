@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use qymcad_doc::Name;
 use qymcad_math::Length;
-use qymcad_toolpath::{Direction, FlatEndMillSize, TwistDrillSize};
+use qymcad_toolpath::{Coolant, Direction, FlatEndMillSize, TwistDrillSize};
 use serde::Deserialize;
 
 use crate::id::IdCounter;
@@ -182,6 +182,7 @@ impl KindV4 {
                     stock_to_leave,
                     rates,
                     direction,
+                    windows: crate::WindowsIn::PassedOver,
                 };
                 Raised { kind: OperationKind::Pocket(record), tool }
             }
@@ -214,7 +215,8 @@ impl SectionV4 {
             let OperationV4 { setup, name, kind } = held.op;
             let Raised { kind, tool } = kind.raised(version);
             let tool = section.tool_for(&tool).ok_or(CamRefusal::NoMoreIds)?;
-            section.put_row(held.id, crate::PlanRow::Operation(Box::new(CamOperation { setup, name, tool, kind })));
+            let op = CamOperation { setup, name, tool, kind, coolant: Coolant::Off };
+            section.put_row(held.id, crate::PlanRow::Operation(Box::new(op)));
         }
         Ok(section)
     }

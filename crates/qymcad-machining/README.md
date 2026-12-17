@@ -35,8 +35,8 @@ from there, its program written, deleted; an entry that would be refused stands 
 stays in the plan and is neither cut, simulated nor written. The path of what is selected stands bright in the view, the
 others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
-in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on,
-the moves, the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
+in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, the coolant of the operation on,
+the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
 its setup, offered to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); that
 of a setup writes the programs of all its operations into a folder (`BenchAsk::ExportAll`), or none of them when one is refused, named with why; two cutters of one number, which a file of an older version may hold, are
 not written; the controller is
@@ -65,7 +65,8 @@ its zero three arrows of a constant size with their letters and the word its con
 The tools "Face", "Cut contour", "Clear pocket" and "Cut slot" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their
 curves through one door (`taken.rs`), selected before the tool or clicked: a flat face of a copy - its outer loop, for a
 pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), one edge or
-one wall of a window, of a recess or of the part standing for the whole loop of the level face it bounds (`rim.rs`), or a curve, a text,
+one wall of a window, of a recess or of the part standing for the whole loop of the level face it bounds, with the
+bosses standing in it for a pocket (`rim.rs`), or a curve, a text,
 a region or the whole of a sketch of a part brought in, read by `qymcad_ops::sketch_runs` and carried into the frame
 of the part. Each tool says what it asks (`CurvesAsk`): a contour the outline of a region and closed runs, a pocket the
 region round what stands in it, a facing the outline of the face whose level it goes down to, an engraving and a slot any run; a contour
@@ -101,8 +102,8 @@ drilled from the top of the setup chosen and adds a drilling to each diameter as
 The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
 Every operation and manual step is put into the setup chosen on the bar of its tool - the active one until another is
 chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
-setup are put on the bar of every operation by `op_bar.rs`. The floor of a pocket picked by its face
-gives for islands only the holes round which the part stands up; a hole going down into it is passed over.
+setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) in its box under the speeds. The floor of a pocket picked by its face
+gives for islands only the holes round which the part stands up; a hole going down into it is passed over, or gone round where "Round windows" is on.
 
 The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
 on its bar, the active one first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its

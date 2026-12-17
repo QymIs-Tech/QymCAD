@@ -16,8 +16,8 @@ use qymcad_cam::{
 use qymcad_home::ResourceId;
 use qymcad_math::{Length, Point3, Unit3};
 use qymcad_toolpath::{
-    ChipLoadPoint, CutterClass, CutterMaterial, CuttingRefusal, MachineLimits, MaterialCutting, MaterialFamily,
-    MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
+    ChipLoadPoint, Coolant, CutterClass, CutterMaterial, CuttingRefusal, MachineLimits, MaterialCutting,
+    MaterialFamily, MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
 };
 
 /// The machine every step here is held by: a spindle of 8000 to 24 000 turns, feeds wide enough to hold nothing.
@@ -93,7 +93,7 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
 /// An operation of every kind on `part` in `setup`, its rates those of a fresh one.
 fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
     let mill = CamTool::fresh_end_mill();
-    let draft = |tool: CamTool, kind| OperationDraft { setup, name: None, tool, kind };
+    let draft = |tool: CamTool, kind| OperationDraft { setup, name: None, coolant: Coolant::Off, tool, kind };
     let hole = HoleTaken {
         faces: Vec::new(),
         top: Point3 { x: 5.0, y: 5.0, z: 10.0 },

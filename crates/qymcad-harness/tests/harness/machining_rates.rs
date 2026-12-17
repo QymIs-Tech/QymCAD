@@ -1,11 +1,11 @@
-//! THE FEEDS AND THE SPEED OF AN OPERATION, from the click: typed in the box of its tool, they stand in the program of
-//! the operation and in the fields of the tool reopened on it - for the contour, the pocket, the engraving and the
-//! drilling alike.
+//! THE FEEDS, THE SPEED AND THE COOLANT OF AN OPERATION, from the click: typed in the box of its tool and chosen on
+//! its bar, they stand in the program of the operation and in the tool reopened on it - for the contour, the pocket,
+//! the engraving and the drilling alike.
 
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_math::Point3;
 use qymcad_phrase::{Key, key};
-use qymcad_tool::{Aim, FieldKey, code};
+use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 use qymcad_value::Code;
 
 /// An operation whose rates are typed.
@@ -16,6 +16,15 @@ struct Rated {
     row: Key,
     /// The rates typed, with the word each is in the program.
     rates: &'static [RateTyped],
+    /// The coolant chosen.
+    coolant: Cooled,
+}
+
+/// A coolant chosen on the bar.
+struct Cooled {
+    choice: Code,
+    /// The words of it in the program: on before the cut and off after it, and the off every program of GRBL ends by.
+    words: &'static [&'static str],
 }
 
 /// Where an operation is made.
@@ -56,11 +65,14 @@ fn rated() -> Vec<Rated> {
     };
     let rim = Aim::Edge(Point3 { x: 20.0, y: 5.0, z: height });
     let holes = On::Copy { fixture: Fixture::HoleBlockOnSetup, aim: rim, command: code!("drill") };
+    let flood = || Cooled { choice: code!("flood"), words: &["M8", "M9", "M9"] };
+    let mist = || Cooled { choice: code!("mist"), words: &["M7", "M9", "M9"] };
+    let off = Cooled { choice: code!("off"), words: &["M9"] };
     vec![
-        Rated { on: on_top(code!("contour")), row: key!("cam-plan-contour-row"), rates: CUT },
-        Rated { on: on_top(code!("pocket")), row: key!("cam-plan-pocket-row"), rates: CUT },
-        Rated { on: On::Line, row: key!("cam-plan-engrave-row"), rates: CUT },
-        Rated { on: holes, row: key!("cam-plan-drill-row"), rates: DRILLED },
+        Rated { on: on_top(code!("contour")), row: key!("cam-plan-contour-row"), rates: CUT, coolant: flood() },
+        Rated { on: on_top(code!("pocket")), row: key!("cam-plan-pocket-row"), rates: CUT, coolant: off },
+        Rated { on: On::Line, row: key!("cam-plan-engrave-row"), rates: CUT, coolant: mist() },
+        Rated { on: holes, row: key!("cam-plan-drill-row"), rates: DRILLED, coolant: flood() },
     ]
 }
 
@@ -81,7 +93,7 @@ fn in_hand(driver: &mut Driver, on: &On) {
 }
 
 #[test]
-fn the_feeds_and_the_speed_typed_stand_in_the_program_and_in_the_fields_of_the_operation_reopened() {
+fn the_feeds_the_speed_and_the_coolant_stand_in_the_program_and_in_the_operation_reopened() {
     for (at, one) in rated().into_iter().enumerate() {
         let mut driver = crate::start(&format!("machining-rates-{at}"));
         in_hand(&mut driver, &one.on);
@@ -89,6 +101,9 @@ fn the_feeds_and_the_speed_typed_stand_in_the_program_and_in_the_fields_of_the_o
             let field = FieldKey::new(rate.field).expect("a field");
             driver.type_number(&field, rate.number).unwrap_or_else(|why| panic!("{}: {why:?}", rate.field));
         }
+        let group = ModeKey::of(code!("coolant"));
+        let coolant = ModeIs { group: group.clone(), choice: ChoiceKey::of(one.coolant.choice) };
+        driver.set_mode(&coolant).expect("the coolant chosen on the bar");
         driver.enter().expect("Enter");
         driver.settle().expect("the program comes to rest");
         let row = qymcad_harness::plan_row_words(&driver, one.row, 1);
@@ -101,8 +116,12 @@ fn the_feeds_and_the_speed_typed_stand_in_the_program_and_in_the_fields_of_the_o
             let stands = program.split_whitespace().any(|word| word == rate.word);
             assert!(stands, "{row}: no {} in the program\n{program}", rate.word);
         }
+        let cooled: Vec<&str> = program.split_whitespace().filter(|word| ["M7", "M8", "M9"].contains(word)).collect();
+        assert_eq!(cooled, one.coolant.words, "{row}: the coolant of the program\n{program}");
         driver.double_click_words(&row).expect("the row of the operation double-clicked");
         driver.settle().expect("the program comes to rest");
+        let chosen = driver.harness().held(|tool| tool.state.choice(&group).cloned()).flatten();
+        assert_eq!(chosen, Some(coolant.choice), "{row}: the coolant reopened");
         for rate in one.rates {
             let field = FieldKey::new(rate.field).expect("a field");
             let shown = crate::shown_number(&mut driver, &field);

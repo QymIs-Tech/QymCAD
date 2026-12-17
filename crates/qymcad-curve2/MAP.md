@@ -731,6 +731,8 @@ The offset of a region bounded by an outer loop and holes: every loop laid towar
 - `impl<T: Copy> Region<T>`
   - `pub fn shrunk(&self, distance: Length) -> Result<Vec<Region<T>>, OffsetRefusal>` - THE REGION SHRUNK BY `distance`: every place of it standing at least `distance` from its outer loop and from its holes, as regions - the outer loop offset inwards and every hole outwards ([`Contour::offset_joined`], convex joints rounded, so the shrunk boundary keeps its distance round a corner), the holes taken out of the outers ([`apply`]), each hole of the answer given to the smallest outer that holds it whole.
 - `fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, OffsetRefusal>` - The loops of `contour` offset `by`; none where it collapses.
+- `fn cleared<T: Copy>(sides: Operands<'_, T>) -> Vec<Region<T>>` - What the loops `second` of `sides`, free to overlap each other, leave of its outlines `first`, as regions.
+- `fn shared_area<T: Copy>(sides: Operands<'_, T>) -> f64` - The area the two sides of `sides` both cover.
 - `fn regions_of<T: Copy>(loops: Vec<Contour<T>>) -> Vec<Region<T>>` - The loops of a boolean's answer - its outers counter-clockwise, its holes clockwise - as regions: each hole turned counter-clockwise, as a [`Region`] keeps it, and given to the smallest outer holding it whole.
 - `pub enum LoopsRefusal` - Why loops bound no regions by how deep they stand in each other ([`regions_by_depth`]).
 - `enum Standing` - How two loops stand to each other.

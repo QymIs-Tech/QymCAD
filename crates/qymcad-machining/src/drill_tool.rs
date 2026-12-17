@@ -434,6 +434,7 @@ impl DrillTool {
                     let chosen = ModeIs { group: self.cycle.clone(), choice: ChoiceKey::new(choice.code())? };
                     Ok(ModeCase { mode: chosen, outcome: ModeOutcome::Builds(made.clone()) })
                 })
+                .chain(self.bar.cases(&made)?.into_iter().map(Ok))
                 .collect::<Result<Vec<ModeCase>, KitFault>>()?,
             switches: Vec::new(),
             result: made.clone(),

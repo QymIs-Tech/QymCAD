@@ -239,9 +239,10 @@ fn a_cut_of_a_part_turned_over_is_held_against_it_from_below() {
 }
 
 /// A pin 1 by 1, 3 high, on the top of the block between the columns of places the preview asks (1.25 mm apart in a
-/// part 40 wide), the pocket inside the edges of that top down to its face.
+/// part 40 wide): the pocket inside the edges of that top down to its face goes round the pin, a facing down to that
+/// face goes through it.
 #[test]
-fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
+fn a_facing_through_a_pin_alone_in_the_middle_says_so_and_a_pocket_goes_round_it() {
     const PIN: f64 = 3.0;
     let mut driver = crate::start("machining-into-pin");
     Fixture::Block.build(&mut driver).expect("the block");
@@ -266,10 +267,21 @@ fn a_pocket_through_a_pin_alone_in_the_middle_says_so() {
     let mut using = qymcad_harness::ToolUse::of(pocket, edges, Vec::new());
     using.end = qymcad_harness::End::InHand;
     driver.use_tool(&using).expect("the pocket taken");
-    let through = Typed { says: "down to the face through the pin", depth: OVER + PIN, past: Some(Past::Face(OVER)) };
-    let fault = wrong_words(&mut driver, through);
+    let round = Typed { says: "a pocket down to the face round the pin", depth: OVER + PIN, past: None };
+    let mut faults: Vec<String> = wrong_words(&mut driver, round).into_iter().collect();
+    driver.put_down().expect("nothing in hand");
+    let facing = Case {
+        says: "a facing down to the face through the pin",
+        aim: side,
+        tool: code!("face"),
+        inside: qymcad_tool::Lit::Off,
+        wide: "6",
+        depth: OVER + PIN,
+        past: Some(Past::Face(OVER)),
+    };
+    faults.extend(wrongly_said(&mut driver, vec![facing]));
     driver.quit();
-    assert_eq!(fault, None);
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 #[test]
@@ -315,9 +327,9 @@ fn a_part_with_spline_corners_is_cut_round_by_the_cutter_offered() {
     assert_eq!(after, made + 1, "Enter added no contour");
 }
 
-/// A FACING IS HELD AGAINST EVERY PART OF ITS SETUP: the top of a tab 10 high picked between two uprights 40 high, set up
-/// together - the facing takes the whole stock off, so it goes 30 into the uprights, and says so though the part picked
-/// stands clear of it.
+/// A FACING IS HELD AGAINST EVERY PART OF ITS SETUP: the top of a tab 10 high picked between two uprights 40 high,
+/// set up together - the facing takes the whole stock off, so it goes 30 into the uprights, and says so though the
+/// part picked stands clear of it.
 #[test]
 fn a_facing_down_to_a_low_part_says_how_deep_it_goes_into_a_higher_one_beside_it() {
     let mut driver = crate::start("machining-face-over-two");

@@ -26,6 +26,7 @@ use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::laid::{CopiesRead, copies_alone, hit_meant};
+use crate::op_coolant::CoolantChoice;
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
 use crate::section::CamStep;
@@ -50,6 +51,7 @@ pub(crate) struct FindTool {
     find: OpCode,
     section: OwnSection,
     setup: SetupChoice,
+    coolant: CoolantChoice,
 }
 
 impl FindTool {
@@ -61,12 +63,13 @@ impl FindTool {
     pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<FindTool, KitFault> {
         let copy = SlotKey::new(COPY)?;
         let setup = SetupChoice::new()?;
+        let coolant = CoolantChoice::new()?;
         let find = OpCode::new(CamStep::FindHoles.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: HEAD.tool_head()?,
             flow: Flow::Command,
-            modes: vec![setup.spec()?],
+            modes: vec![setup.spec()?, coolant.spec()?],
             switches: Vec::new(),
             presses: Vec::new(),
             slots: vec![SlotSpec {
@@ -97,7 +100,7 @@ impl FindTool {
             layout: BoxLayout::default(),
         };
         let section = section.clone();
-        Ok(FindTool { spec, bench: bench.clone(), copy, find, section, setup })
+        Ok(FindTool { spec, bench: bench.clone(), copy, find, section, setup, coolant })
     }
 
     /// The command that takes the tool: on the bar of the Machining.
@@ -118,7 +121,7 @@ impl FindTool {
         }
         Draft::Ready(Product::Section(SectionRequest {
             picks,
-            choices: self.setup.asked(state).into_iter().collect(),
+            choices: self.setup.asked(state).into_iter().chain(self.coolant.asked(state)).collect(),
             ..SectionRequest::of(&self.bench, &self.find)
         }))
     }
@@ -260,7 +263,7 @@ impl FindTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: Vec::new(),
+            modes: self.coolant.cases(&made)?,
             switches: Vec::new(),
             result: made.clone(),
             node: None,

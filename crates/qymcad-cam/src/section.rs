@@ -350,8 +350,7 @@ impl CamSection {
     /// its tool.
     #[must_use]
     pub fn draft(&self, op: &CamOperation) -> Option<crate::OperationDraft> {
-        let tool = self.tool(op.tool)?.clone();
-        Some(crate::OperationDraft { setup: op.setup, name: op.name.clone(), tool, kind: op.kind.clone() })
+        self.tool(op.tool).map(|tool| op.asked_with(tool.clone()))
     }
 
     /// The tools of the table, by id.

@@ -1,34 +1,62 @@
 //! A WINDOW OF A PART IS TAKEN BY ONE CLICK, from the click: an edge or a wall of a window through the block gives
 //! its whole rim and the depth down through the part, an edge or a wall of a recess the same down to its floor, and
-//! edges of both give both in one operation, no deeper than the shallower. The operation reopened and changed keeps
+//! edges of both give both in one operation, no deeper than the shallower. A boss in a recess is gone
+//! round, and the windows of a face where that is asked. The operation reopened and changed keeps
 //! the rim. Reported behaviour: the windows of a plate could not be milled, every edge round each had to be clicked.
 
 use qymcad_cam::{CurvesTaken, HeightFrom, OperationKind};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::key;
-use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code, kit::BLOCK};
+use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code, kit::BLOCK};
 
 use crate::machining::cam_operations;
 
 /// How deep the recess is.
 const RECESS: f64 = 4.0;
 
-/// A rectangle cut into the top of the block between `corners`, `depth` deep.
-fn cut_into_the_top(driver: &mut Driver, corners: qymcad_harness::Corners, depth: &str) {
-    qymcad_harness::sketch_on(driver, Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height })).expect("a sketch");
+/// A rectangle drawn on a face of the block and drawn out of it.
+struct Drawn {
+    /// A place of the face.
+    on: Point3,
+    corners: qymcad_harness::Corners,
+    /// How far out of the face, below zero into it.
+    length: &'static str,
+    /// What becomes of the body: `cut` or `add`.
+    combine: qymcad_value::Code,
+}
+
+/// `drawn` made on the block.
+fn extruded(driver: &mut Driver, drawn: Drawn) {
+    let Drawn { on, corners, length, combine } = drawn;
+    qymcad_harness::sketch_on(driver, Aim::Face(on)).expect("a sketch");
     qymcad_harness::rectangle(driver, corners).expect("the rectangle drawn");
     driver.finish_open().expect("the sketch finished");
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch)).expect("the sketch");
     driver.select_row(sketch).expect("the sketch selected");
     driver.run_named("part", code!("extrude")).expect("the extrusion in hand");
     driver.settle().expect("settled");
-    let cut = ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(code!("cut")) };
-    driver.set_mode(&cut).expect("the cut chosen");
-    driver.type_field(&FieldKey::of(code!("length")), depth).expect("the depth typed");
+    let combined = ModeIs { group: ModeKey::of(code!("combine")), choice: ChoiceKey::of(combine) };
+    driver.set_mode(&combined).expect("what becomes of the body chosen");
+    driver.type_field(&FieldKey::of(code!("length")), length).expect("the length typed");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");
     driver.put_down().expect("nothing in hand");
+}
+
+/// A rectangle cut into the top of the block between `corners`, `depth` deep.
+fn cut_into_the_top(driver: &mut Driver, corners: qymcad_harness::Corners, depth: &'static str) {
+    let on = Point3 { x: 20.0, y: 4.0, z: BLOCK.height };
+    extruded(driver, Drawn { on, corners, length: depth, combine: code!("cut") });
+}
+
+/// The block as it stands brought in and set up, pointed at on its top.
+fn set_up(driver: &mut Driver) {
+    qymcad_harness::machining_on(driver).expect("the Machining turned on");
+    let top = Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height });
+    qymcad_harness::bring_in_at(driver, &top).expect("the part brought in");
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+        .expect("the part set up");
 }
 
 /// The block with a window 10 x 14 through it at (5, 8) and a recess 10 x 14 at (25, 8), [`RECESS`] deep and 8 deep in
@@ -41,11 +69,7 @@ fn windowed(name: &str) -> Driver {
     cut_into_the_top(&mut driver, corners(25.0), "-4");
     let quarter = qymcad_harness::Corners { from: Point2 { x: 30.0, y: 8.0 }, to: Point2 { x: 35.0, y: 15.0 } };
     cut_into_the_top(&mut driver, quarter, "-8");
-    qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
-    let top = Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height });
-    qymcad_harness::bring_in_at(&mut driver, &top).expect("the part brought in");
-    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
-        .expect("the part set up");
+    set_up(&mut driver);
     driver
 }
 
@@ -130,6 +154,114 @@ fn one_click_on_an_edge_or_a_wall_of_a_window_takes_the_window_to_its_bottom() {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
+/// The pocket of the plan reopened by its row and its stepover changed.
+fn stepover_changed(driver: &mut Driver) {
+    let row = qymcad_harness::plan_row_words(driver, key!("cam-plan-pocket-row"), 1);
+    driver.double_click_words(&row).expect("the row double-clicked");
+    driver.settle().expect("settled");
+    driver.type_field(&FieldKey::of(code!("stepover")), "1.5").expect("the stepover typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+}
+
+/// A RECESS TAKEN BY ITS RIM GOES ROUND THE BOSS STANDING IN IT, down to the floor and not to the top of the boss,
+/// the boss lower than the rim, whatever is made of the boss - left whole, drilled through, a second step put on it:
+/// nothing of it is cleared; changed, the pocket keeps both.
+#[test]
+fn a_recess_taken_by_its_rim_is_cleared_to_its_floor_round_the_boss_in_it() {
+    let on_the_boss = |length, combine| {
+        let corners = qymcad_harness::Corners { from: Point2 { x: 19.0, y: 14.0 }, to: Point2 { x: 21.0, y: 16.0 } };
+        Some(Drawn { on: Point3 { x: 18.5, y: 13.5, z: BLOCK.height - RECESS + 2.0 }, corners, length, combine })
+    };
+    recess_with_a_boss("machining-window-boss", None);
+    recess_with_a_boss("machining-window-boss-bored", on_the_boss("-20", code!("cut")));
+    recess_with_a_boss("machining-window-boss-stepped", on_the_boss("1", code!("add")));
+}
+
+/// The recess with a boss in it, `then` made on the boss, taken by its rim.
+fn recess_with_a_boss(name: &str, then: Option<Drawn>) {
+    let mut driver = crate::start(name);
+    Fixture::Block.build(&mut driver).expect("the block");
+    let up = BLOCK.height;
+    let recess = qymcad_harness::Corners { from: Point2 { x: 5.0, y: 6.0 }, to: Point2 { x: 35.0, y: 25.0 } };
+    cut_into_the_top(&mut driver, recess, "-4");
+    let boss = Drawn {
+        on: Point3 { x: 10.0, y: 20.0, z: up - RECESS },
+        corners: qymcad_harness::Corners { from: Point2 { x: 18.0, y: 13.0 }, to: Point2 { x: 22.0, y: 17.0 } },
+        length: "2",
+        combine: code!("add"),
+    };
+    extruded(&mut driver, boss);
+    if let Some(then) = then {
+        extruded(&mut driver, then);
+    }
+    set_up(&mut driver);
+    let rim = Aim::Edge(Point3 { x: 20.0, y: 25.0, z: up });
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &rim, command: code!("pocket"), ends: RunEnds::Applied })
+        .expect("a pocket by the rim");
+    let shape = |driver: &Driver| {
+        let found = made(driver);
+        let one = found.first().expect("a pocket");
+        let regions = one.curves.regions().expect("its regions");
+        let holes: Vec<usize> = regions.iter().map(|region| region.holes.len()).collect();
+        assert!((one.bottom + RECESS).abs() < 1e-6, "the bottom stands {} over the rim", one.bottom);
+        holes
+    };
+    assert_eq!(shape(&driver), [1], "{name}: the boss is not the island of the recess");
+    stepover_changed(&mut driver);
+    assert_eq!(shape(&driver), [1], "{name}: the pocket changed lost the boss");
+    driver.quit();
+}
+
+/// A POCKET ON A FACE PASSES OVER ITS WINDOWS, AND GOES ROUND THEM WHERE THE SWITCH SAYS SO, kept through a change.
+#[test]
+fn a_pocket_on_a_face_goes_round_its_windows_where_asked() {
+    let mut driver = windowed("machining-window-round");
+    let top = Aim::Face(Point3 { x: 20.0, y: 4.0, z: BLOCK.height });
+    let runs = |driver: &Driver| made(driver).iter().map(|one| one.curves.runs.len()).collect::<Vec<_>>();
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::Applied })
+        .expect("a pocket on the top");
+    assert_eq!(runs(&driver), [1], "the windows are not passed over");
+    driver.undo().expect("undo");
+    driver.settle().expect("settled");
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("pocket"), ends: RunEnds::InHand })
+        .expect("a pocket in hand");
+    let round = SwitchIs { key: SwitchKey::of(code!("round-windows")), is: Lit::On };
+    driver.set_switch(&round).expect("the windows gone round");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    assert_eq!(runs(&driver), [3], "the window and the recess are not gone round");
+    stepover_changed(&mut driver);
+    assert_eq!(runs(&driver), [3], "the pocket changed passes over the windows");
+    driver.quit();
+}
+
+/// THE WINDOWS ARE GONE ROUND OR PASSED OVER AS THE SWITCH STANDS, A POCKET TAKEN BY AN EDGE OF ITS FACE reopened and
+/// switched either way; it stays at its face, whatever goes down through it.
+#[test]
+fn the_switch_of_the_windows_works_on_a_pocket_reopened_that_was_taken_by_an_edge() {
+    let mut driver = windowed("machining-window-edge");
+    let edge = Aim::Edge(Point3 { x: 20.0, y: 0.0, z: BLOCK.height });
+    let runs = |driver: &Driver| {
+        let found = made(driver);
+        assert!(found.iter().all(|one| one.bottom.abs() < 1e-6), "the pocket left its face");
+        found.iter().map(|one| one.curves.runs.len()).collect::<Vec<_>>()
+    };
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &edge, command: code!("pocket"), ends: RunEnds::Applied })
+        .expect("a pocket by an edge of the top");
+    assert_eq!(runs(&driver), [1], "the windows are not passed over");
+    for (is, loops) in [(Lit::On, 3), (Lit::Off, 1), (Lit::On, 3)] {
+        let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
+        driver.double_click_words(&row).expect("the row double-clicked");
+        driver.settle().expect("settled");
+        driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("round-windows")), is }).expect("the switch pressed");
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        assert_eq!(runs(&driver), [loops], "the switch {is:?}");
+    }
+    driver.quit();
+}
+
 #[test]
 fn edges_of_two_windows_make_one_pocket_of_both_which_reopened_keeps_them() {
     let mut driver = windowed("machining-window-two");
@@ -144,12 +276,7 @@ fn edges_of_two_windows_make_one_pocket_of_both_which_reopened_keeps_them() {
     let runs = |driver: &Driver| made(driver).iter().map(|one| one.curves.runs.len()).collect::<Vec<_>>();
     assert_eq!(runs(&driver), [2], "one pocket of two windows");
     assert!((made(&driver)[0].bottom + RECESS).abs() < 1e-6, "deeper than the recess: {}", made(&driver)[0].bottom);
-    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
-    driver.double_click_words(&row).expect("the row double-clicked");
-    driver.settle().expect("settled");
-    driver.type_field(&FieldKey::of(code!("stepover")), "1.5").expect("the stepover typed");
-    driver.enter().expect("Enter");
-    driver.settle().expect("settled");
+    stepover_changed(&mut driver);
     assert_eq!(runs(&driver), [2], "the pocket changed lost a window");
     assert!((made(&driver)[0].bottom + RECESS).abs() < 1e-6, "the pocket changed moved its bottom");
     let kinds = cam_operations(&driver, |kind| Some(matches!(kind, OperationKind::Pocket(_))));

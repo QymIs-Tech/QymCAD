@@ -229,6 +229,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         setup,
         tool,
         kind: OperationKind::Drill(record),
+        coolant: crate::op_coolant::asked(request),
         part_at: None,
         bottom: None,
         rates_said: Vec::new(),
@@ -268,7 +269,9 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
             let holes = HolesTaken { part: copy.picked.part, imports: copy.imported.imports, holes: holes.collect() };
             let tool = qymcad_cam::CamTool::fresh_drill_of(&holes)?;
             let kind = OperationKind::Drill(DrillRecord::of(holes)?);
-            let drilling = OperationAsked { setup, tool, kind, part_at: None, bottom: None, rates_said: Vec::new() };
+            let coolant = crate::op_coolant::asked(request);
+            let drilling =
+                OperationAsked { setup, tool, kind, coolant, part_at: None, bottom: None, rates_said: Vec::new() };
             Some(crate::op_rates::rated(drilling, request, read))
         })
         .collect::<Result<_, Refusal>>()?;

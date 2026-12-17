@@ -650,7 +650,15 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
         Stage::Waiting { wanted: Wanted::Slot(waiting) } if *waiting == slot.key
     );
     events.extend(slot_items(ui, view, &slot.key, look));
-    let mut text = RichText::new(format!("{} {said}", ph::CROSSHAIR));
+    // the words the tool gives the reset, after the cross, else the cross alone saying it resets
+    let own = view.derived.words_of(&OptionOf::Reset(slot.key.clone()));
+    let cross = (slot.reset == Reset::Offered && !held.is_empty())
+        .then(|| own.as_ref().map_or_else(|| ph::X.to_owned(), |w| glyph_words(ph::X, &look.words.say(&w.word))));
+    let readout = format!("{} {said}", ph::CROSSHAIR);
+    let mark = refused.as_ref().map(|_| ph::WARNING);
+    let row: Vec<&str> = [Some(readout.as_str()), mark, cross.as_deref()].into_iter().flatten().collect();
+    kept_on_one_row(ui, &row);
+    let mut text = RichText::new(readout);
     if aimed {
         text = text.strong().color(role_colour(look.palette, Role::UiAccent));
     } else if held.is_empty() {
@@ -669,10 +677,7 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
             among: Among::Bar,
         },
     );
-    if slot.reset == Reset::Offered && !held.is_empty() {
-        // the words the tool gives the reset, after the cross, else the cross alone saying it resets
-        let own = view.derived.words_of(&OptionOf::Reset(slot.key.clone()));
-        let face = own.as_ref().map_or_else(|| ph::X.to_owned(), |w| glyph_words(ph::X, &look.words.say(&w.word)));
+    if let Some(face) = cross {
         let hint = own.and_then(|w| w.hint).unwrap_or_else(|| Phrase::new(key!("cmd-reset")));
         let reset = ui.small_button(face).on_hover_text(look.words.say(&hint));
         if reset.clicked() {
@@ -682,6 +687,22 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
     events
 }
 
+/// The row of the bar broken before `pieces` - words and the buttons after them - where they would not all fit in what
+/// is left of it, so a cross never stands a row under the words it lets go of.
+fn kept_on_one_row(ui: &mut Ui, pieces: &[&str]) {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let spacing = ui.spacing();
+    let around = spacing.item_spacing.x + spacing.button_padding.x * 2.0;
+    let width = |piece: &&str| {
+        let laid = ui.fonts_mut(|fonts| fonts.layout_no_wrap((*piece).to_owned(), font.clone(), egui::Color32::WHITE));
+        laid.size().x + around
+    };
+    let needs: f32 = pieces.iter().map(width).sum();
+    if ui.layout().main_wrap() && needs > ui.available_size_before_wrap().x {
+        ui.end_row();
+    }
+}
+
 /// THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words,
 /// the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar
 /// listed its sections ("1:Sketch 2", "contour 2/3", the cross).
@@ -689,10 +710,13 @@ fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'
     let mut events = Vec::new();
     for item in view.derived.items.iter().filter(|item| item.at.slot == *slot) {
         // a word on the bar never breaks across two rows: it moves whole to the next, its cross beside it
-        ui.add(egui::Label::new(RichText::new(look.words.say(&item.word)).weak()).extend());
+        let word = look.words.say(&item.word);
+        let pick_words = item.pick.as_ref().map(|pick| glyph_words(ph::CROSSHAIR, &look.words.say(&pick.word)));
+        let row: Vec<&str> = [Some(word.as_str()), pick_words.as_deref(), Some(ph::X)].into_iter().flatten().collect();
+        kept_on_one_row(ui, &row);
+        ui.add(egui::Label::new(RichText::new(word).weak()).extend());
         let does = |does| ToolEvent::Item(ItemEvent { at: item.at.clone(), does });
-        if let Some(pick) = &item.pick {
-            let words = glyph_words(ph::CROSSHAIR, &look.words.say(&pick.word));
+        if let (Some(pick), Some(words)) = (&item.pick, pick_words) {
             let mut button = ui.selectable_label(pick.lit == Lit::On, words);
             if let Some(hint) = &pick.hint {
                 button = button.on_hover_text(look.words.say(hint));

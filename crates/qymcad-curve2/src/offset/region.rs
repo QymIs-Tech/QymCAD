@@ -1,7 +1,7 @@
 //! The offset of a region bounded by an outer loop and holes: every loop laid toward the inside of the region, the
-//! holes taken out of the outers. The one job owned here: loops told apart as regions with their holes - the answer of a
-//! boolean, and loops given in any order by how deep each stands in the others - and a region shrunk by a distance, as
-//! the regions it leaves: the rings a pocket is cleared along.
+//! holes taken out of the outers. The one job owned here: loops told apart as regions with their holes - the answer
+//! of a boolean, and loops given in any order by how deep each stands in the others - and a region shrunk by a
+//! distance, as the regions it leaves: the rings a pocket is cleared along.
 
 use std::cmp::Reverse;
 
@@ -35,12 +35,7 @@ impl<T: Copy> Region<T> {
         for hole in &self.holes {
             grown.extend(laid(&hole.canonical(Winding::CounterClockwise), by(OffsetSide::Right))?);
         }
-        // the holes grown are joined first: grown holes that overlap, taken out as they were, left a piece of one
-        // inside the other on the answer (two islands 1 mm round, 29 mm apart, grown by 15.9); and a subtraction takes
-        // every loop of its first side as a region of its own, so the holes cannot be taken out one by one either
-        let holes = apply(Operands { first: &grown, second: &[] }, Op::Union);
-        let answer = apply(Operands { first: &outers, second: &holes }, Op::Subtract);
-        Ok(regions_of(answer))
+        Ok(cleared(Operands { first: &outers, second: &grown }))
     }
 }
 
@@ -51,6 +46,41 @@ fn laid<T: Copy>(contour: &Contour<T>, by: Offset) -> Result<Vec<Contour<T>>, Of
         Err(OffsetRefusal::CollapsesToNothing | OffsetRefusal::PastRadius { .. }) => Ok(Vec::new()),
         Err(cause @ OffsetRefusal::NotFinite) => Err(cause),
     }
+}
+
+/// What the loops `second` of `sides`, free to overlap each other, leave of its outlines `first`, as regions.
+///
+/// They are joined first: overlapping ones taken out one by one left a piece of one inside the other on the answer (two
+/// islands 1 mm round, 29 mm apart, grown by 15.9). Joined, they may close round a place none of them covers - the
+/// middle of four islands at the corners of a square - and a boolean takes each loop as covered whole, so such a place
+/// is cleared by itself, of the loops that reach into it: a loop joined after the place was closed round may.
+fn cleared<T: Copy>(sides: Operands<'_, T>) -> Vec<Region<T>> {
+    let Operands { first: outers, second: grown } = sides;
+    let joined = apply(Operands { first: grown, second: &[] }, Op::Union);
+    let covered: Vec<Contour<T>> = joined.iter().filter(|one| one.signed_area() > 0.0).cloned().collect();
+    let mut regions = regions_of(apply(Operands { first: outers, second: &covered }, Op::Subtract));
+    for place in joined.iter().filter(|one| one.signed_area() <= 0.0) {
+        let place = std::slice::from_ref(place);
+        // a loop the place is bounded by runs along it and covers none of it: less than a strip as wide as two points
+        // that are one
+        let nothing = tol::WELD.mm * place.iter().map(Contour::length).sum::<f64>();
+        let reaches = |one: &&Contour<T>| {
+            let sides = Operands { first: std::slice::from_ref(*one), second: place };
+            place.iter().any(|place| one.bounds().meets(place.bounds())) && shared_area(sides) > nothing
+        };
+        let reaching: Vec<Contour<T>> = grown.iter().filter(reaches).cloned().collect();
+        // the loops that close round the place do not reach into it, so fewer are left every time
+        if reaching.len() < grown.len() {
+            let within = apply(Operands { first: outers, second: place }, Op::Intersect);
+            regions.extend(cleared(Operands { first: &within, second: &reaching }));
+        }
+    }
+    regions
+}
+
+/// The area the two sides of `sides` both cover.
+fn shared_area<T: Copy>(sides: Operands<'_, T>) -> f64 {
+    apply(sides, Op::Intersect).iter().map(Contour::signed_area).sum()
 }
 
 /// The loops of a boolean's answer - its outers counter-clockwise, its holes clockwise - as regions: each hole turned
@@ -140,7 +170,7 @@ impl<T: Copy> LoopPair<'_, T> {
             return clear;
         }
         let operands = Operands { first: std::slice::from_ref(larger), second: std::slice::from_ref(smaller) };
-        let shared: f64 = apply(operands, Op::Intersect).iter().map(Contour::signed_area).sum();
+        let shared = shared_area(operands);
         // a strip as wide as two points that are one, along the shorter of the two loops
         let nothing = tol::WELD.mm * larger.length().min(smaller.length());
         let whole = |of: &Contour<T>| (of.signed_area().abs() - shared).abs() <= nothing;
@@ -154,11 +184,11 @@ impl<T: Copy> LoopPair<'_, T> {
     }
 }
 
-/// THE REGIONS LOOPS BOUND BY HOW DEEP EACH STANDS IN THE OTHERS, whatever order and way round they come in: a loop in
-/// none or in an even count of the others is the outline of a region, one in an odd count a hole of the loop right round
-/// it - the letters of a text with their holes, an island and a pocket in that island alike. A region standing in
-/// the hole of another comes before it, the deepest first - cut in that order a piece is cut while what it stands in
-/// holds it - and those as deep in the order of their outlines; each loop turned counter-clockwise as a [`Region`]
+/// THE REGIONS LOOPS BOUND BY HOW DEEP EACH STANDS IN THE OTHERS, whatever order and way round they come in: a loop
+/// in none or in an even count of the others is the outline of a region, one in an odd count a hole of the loop right
+/// round it - the letters of a text with their holes, an island and a pocket in that island alike. A region standing
+/// in the hole of another comes before it, the deepest first - cut in that order a piece is cut while what it stands
+/// in holds it - and those as deep in the order of their outlines; each loop turned counter-clockwise as a [`Region`]
 /// keeps it. Two loops that touch are told apart by the area they share; the same loop given twice bounds one region.
 ///
 /// # Errors

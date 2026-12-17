@@ -166,6 +166,11 @@ pub enum DriverError {
         /// The order after the carry.
         carried: Vec<u64>,
     },
+    /// The operations are not cooled as it was chosen on the bar of one of them.
+    NotCooled {
+        /// The coolant of each, in the order of the plan.
+        found: Vec<qymcad_toolpath::Coolant>,
+    },
     /// The folder the programs of a setup were written into holds another count of files than its operations.
     ProgramsWritten {
         /// The files in the folder.
@@ -265,6 +270,7 @@ impl fmt::Display for DriverError {
             DriverError::OrderNotCarried { before, carried } => {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
             }
+            DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
             DriverError::ProgramsWritten { files, operations } => {
                 write!(f, "{files} programs written of {operations} operations")
             }

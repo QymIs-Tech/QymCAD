@@ -14,8 +14,8 @@ islands that stand up in it.
    press **Clear pocket** and click what to clear.
 
 One click takes a window or a recess: click any edge of its rim or any of its walls, and the whole rim is taken, the
-depth going down to the highest place of the floor, or through the part where the window goes through. Where a boss
-stands in the recess, click its floor: the cutter then runs round the boss. Hold Shift and click an edge or a wall
+depth going down to the highest place of the floor, or through the part where the window goes through. The cutter
+runs round a boss that stands in the recess. Hold Shift and click an edge or a wall
 of the next window: one pocket clears them all, no deeper than the shallowest.
 
 The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
@@ -30,12 +30,13 @@ margins of the setup later, and the floor stays at its place in the part: the de
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
 half the cutter, the stepover at 0.4 of it.
 
-**Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them. **Conventional** on
-the bar turns the cut round: for a machine with play in its drives.
+**Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them. **Round windows** on
+the bar takes the cutter round the holes going down from the floor of the pocket, as round islands; off, it passes over
+them. **Conventional** on the bar turns the cut round: for a machine with play in its drives.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box. The cutter does not sink straight down: it goes down a gentle slope along the
-path, lap after lap, to each level.
+path, lap after lap, to each level, and passes from ring to ring over the floor it has cleared without rising.
 
 A number you have not typed is offered by the program, from the material and the machine of the setup and from the
 cutter. Clear a number of your own, and the one offered comes back.

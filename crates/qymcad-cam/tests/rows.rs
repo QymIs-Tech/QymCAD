@@ -7,12 +7,15 @@ use std::sync::Arc;
 
 use common::{SetUp, as_version, set_up};
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, KitBytes, KitPart, Made, ManualStep, OperationId, PlanRow, RecordOp, RenameAsk,
-    Renamed, ResourceText, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupCopyAsk, SetupId,
-    StepWords, StepsAround, apply, check, kit_name, read_section, write_section,
+    CamOp, CamRefusal, CamSection, KitBytes, KitPart, Made, ManualStep, OperationChangeAsk, OperationDraft,
+    OperationId, OperationKind, PlanRow, RecordOp, RenameAsk, Renamed, ResourceText, RowUse, RowsCarryAsk, RowsUseAsk,
+    SECTION_VERSION, Setup, SetupAsk, SetupCopyAsk, SetupId, StepWords, StepsAround, apply, check, kit_name,
+    read_section, write_section,
 };
 use qymcad_doc::Name;
 use qymcad_home::ResourceId;
+use qymcad_math::Length;
+use qymcad_toolpath::Coolant;
 
 /// A plan of an operation, a manual step and another operation on the first setup, and a third setup that holds both
 /// parts.
@@ -194,4 +197,39 @@ fn a_section_of_no_name_and_no_row_left_out_is_written_as_before_either_could_be
     let lines =
         |text: &str| text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect::<Vec<_>>();
     assert_eq!(lines(&without), lines(&plain), "more than the two fields changed");
+}
+
+/// A field of an operation changed, and the operation with that one changed.
+struct FieldChanged {
+    field: &'static str,
+    op: OperationDraft,
+}
+
+#[test]
+fn an_operation_with_any_one_of_its_fields_changed_is_changed_and_asked_as_it_stands_is_not() {
+    let Plan { held, rows, both } = plan();
+    let op = held.section.operation(rows[0]).expect("the operation");
+    let was = held.section.draft(op).expect("its draft");
+    let change = |op: OperationDraft| RecordOp::ChangeOperation(Box::new(OperationChangeAsk { id: rows[0], op }));
+    let as_it_stands = CamOp::Record(change(was.clone()));
+    assert_eq!(check(&held.section, &as_it_stands), Some(CamRefusal::OperationUnchanged { operation: rows[0] }));
+    let tool = was.tool.with_diameter(Length::mm(5.0));
+    let mut kind = was.kind.clone();
+    if let OperationKind::Contour(contour) = &mut kind {
+        contour.step_down = Length::mm(contour.step_down.mm * 0.5);
+    }
+    let cases = [
+        FieldChanged { field: "setup", op: OperationDraft { setup: both, ..was.clone() } },
+        FieldChanged { field: "name", op: OperationDraft { name: Some(given("Slot")), ..was.clone() } },
+        FieldChanged { field: "tool", op: OperationDraft { tool, ..was.clone() } },
+        FieldChanged { field: "kind", op: OperationDraft { kind, ..was.clone() } },
+        FieldChanged { field: "flood", op: OperationDraft { coolant: Coolant::Flood, ..was.clone() } },
+        FieldChanged { field: "mist", op: OperationDraft { coolant: Coolant::Mist, ..was.clone() } },
+    ];
+    for FieldChanged { field, op } in cases {
+        let changed = done(&held.section, change(op.clone()));
+        let now = changed.operation(rows[0]).and_then(|held| changed.draft(held)).expect("the operation");
+        assert!(now.tool.same(&changed.numbered(&op.tool)), "{field}: the tool");
+        assert_eq!(OperationDraft { tool: op.tool.clone(), ..now }, op, "{field}");
+    }
 }

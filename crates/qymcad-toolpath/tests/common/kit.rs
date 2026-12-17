@@ -5,7 +5,7 @@ use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2,
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
     Course, Direction, Entry, Feed, FeedTable, FlatEndMill, FlatEndMillSize, Heights, HeightsSpec, Lead, LeadSize,
-    Leads, Motion, MoveKind, ProfileJob, Side, SidedChain, SpindleTurn, Start, StepDown, Toolpath,
+    Leads, Motion, MoveKind, ProfileJob, Side, SidedChain, SpindleTurn, Start, StepDown, Stepover, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -279,28 +279,33 @@ struct Made {
     z: f64,
 }
 
-/// The first place a cutter of `radius` goes straight down into material: a plunge ending under `top` with a place of
-/// its end, the middle or the rim, where no cut before it passed as deep. `None`: every way into the solid is a ramp.
-pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> Option<Point3> {
+/// Whether a cutter of `radius` standing at `to` touches only what the cuts `made` took away as deep: its middle and
+/// twelve places of its rim each stand within the radius of one of them, to within what an offset is laid by.
+fn stands_clear(made: &[Made], to: Point3, radius: Length) -> bool {
     let radius = radius.mm;
+    let at = to.flat();
+    let rim = (0..12_u32).map(|k| {
+        let turn = Angle::degrees(30.0 * f64::from(k));
+        Point2 { x: at.x + radius * turn.cos(), y: at.y + radius * turn.sin() }
+    });
+    std::iter::once(at).chain(rim).all(|p| {
+        made.iter().any(|one| {
+            one.z <= to.z + tol::SAME_POINT.mm
+                && one.along.nearest(p).point.distance(p) <= radius + tol::OFFSET.mm + tol::SAG_MIN.mm
+        })
+    })
+}
+
+/// The first place a cutter of `radius` goes straight down into material: a plunge ending under `top` where no cut
+/// before it passed as deep. `None`: every way into the solid is a ramp.
+pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> Option<Point3> {
     let mut made: Vec<Made> = Vec::new();
     for leg in path.legs() {
         let to = leg.step.to();
         match leg.step.kind() {
             MoveKind::Cut => made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z })),
             MoveKind::Plunge if to.z < top - tol::SAME_POINT.mm => {
-                let at = to.flat();
-                let cleared = |p: Point2| {
-                    made.iter().any(|one| {
-                        one.z <= to.z + tol::SAME_POINT.mm
-                            && one.along.nearest(p).point.distance(p) <= radius + tol::SAME_POINT.mm
-                    })
-                };
-                let rim = (0..12_u32).map(|k| {
-                    let turn = Angle::degrees(30.0 * f64::from(k));
-                    Point2 { x: at.x + radius * turn.cos(), y: at.y + radius * turn.sin() }
-                });
-                if !(cleared(at) && rim.into_iter().all(cleared)) {
+                if !stands_clear(&made, to, radius) {
                     return Some(to);
                 }
             }
@@ -313,6 +318,38 @@ pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> O
         }
     }
     None
+}
+
+/// The first place a cutter of `radius` meets material on a way onto a cut longer than `stepover`: only the last
+/// stepover of such a way may take any, all before it goes over the floor cut already.
+pub(crate) fn crossed_the_solid(path: &Toolpath, stepover: Stepover, radius: Length) -> Option<Point3> {
+    let mut made: Vec<Made> = Vec::new();
+    for leg in path.legs() {
+        let to = leg.step.to();
+        if leg.step.kind() == MoveKind::Cut {
+            made.extend(seen_from_above(&leg).map(|along| Made { along, z: to.z }));
+            continue;
+        }
+        let Start::At(from) = leg.start else { continue };
+        if leg.step.kind() != MoveKind::LeadIn || from.distance(to) <= stepover.length().mm + 2.0 * tol::OFFSET.mm {
+            continue;
+        }
+        let Some(way) = seen_from_above(&leg) else { continue };
+        let places = (0..=16).map(|k| Point3::at(way.at(f64::from(k) / 16.0), to.z));
+        let met = places.into_iter().find(|p| !stands_clear(&made, *p, radius));
+        if met.is_some() {
+            return met;
+        }
+    }
+    None
+}
+
+/// How many times the cutter rises from the floor of a level and comes back to it with no ramp: a way up where the
+/// floor was no way on.
+pub(crate) fn rises_for_nothing(path: &Toolpath) -> usize {
+    let kinds: Vec<MoveKind> = path.moves().iter().map(qymcad_toolpath::Move::kind).collect();
+    let came_down = |pair: &&[MoveKind]| pair[0] == MoveKind::Plunge && pair[1] != MoveKind::Ramp;
+    kinds.windows(2).filter(came_down).count()
 }
 
 /// The steepest ramp of `path`: how far down a millimetre along it goes; zero with no ramp.

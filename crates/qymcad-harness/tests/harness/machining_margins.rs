@@ -208,8 +208,9 @@ fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     let first = rim(Point2 { x: width * 0.5, y: 0.0 });
     qymcad_harness::run_on(&mut driver, RunOn { aim: &first, command: code!("pocket"), ends: RunEnds::InHand })
         .expect("the command run on an edge of the top");
+    // where the box of the tool and the field at its arrow leave the edges in sight
     let others =
-        [Point2 { x: width, y: depth * 0.5 }, Point2 { x: width * 0.5, y: depth }, Point2 { x: 0.0, y: depth * 0.5 }];
+        [Point2 { x: width, y: depth * 0.9 }, Point2 { x: width * 0.9, y: depth }, Point2 { x: 0.0, y: depth * 0.1 }];
     for edge in others {
         driver.click_aim(&rim(edge)).expect("an edge of the top picked");
     }

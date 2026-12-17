@@ -10,6 +10,7 @@ use qymcad_toolpath::{
     SpindleTurn, StepDown,
 };
 
+#[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
 use kit::{
@@ -236,8 +237,8 @@ fn the_outside_of_the_c_cuts_its_cavity_as_a_hole_of_its_own() {
     assert_eq!(plunges(&path), 2 * 4, "the outer loop and the cavity, four passes each");
 }
 
-/// A LEAD AS LONG AS THE CUTTER IS WIDE STANDS OVER SOLID STOCK beside the course, so no level is entered there: arcs of
-/// the radius and of twice it, and a straight one of 10 mm.
+/// A LEAD AS LONG AS THE CUTTER IS WIDE STANDS OVER SOLID STOCK beside the course, so no level is entered there: arcs
+/// of the radius and of twice it, and a straight one of 10 mm.
 #[test]
 fn a_cutter_with_long_leads_never_comes_straight_down_into_the_stock_beside_its_course() {
     let size = |mm: f64| LeadSize::new(Length::mm(mm)).expect("a lead");

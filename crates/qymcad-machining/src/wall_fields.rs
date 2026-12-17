@@ -1,12 +1,12 @@
 //! How a contour and a pocket take their walls, as their tools show it: the stock left on them and the way the teeth
-//! meet the material; for a contour the finishing pass, how far under the bottom it goes and the arc it leaves by too.
-//! A slot has no walls of its own: of all these it has how far under the bottom it goes.
-//! The one job owned here: those fields and switches, what a request types in them, and an operation reopened put back
-//! in them.
+//! meet the material; for a pocket whether it goes round the windows in its floor; for a contour the finishing pass,
+//! how far under the bottom it goes and the arc it leaves by too. A slot has no walls of its own: of all these it has
+//! how far under the bottom it goes. The one job owned here: those fields and switches, what a request types in them,
+//! and an operation reopened put back in them.
 
 use std::ops::RangeInclusive;
 
-use qymcad_cam::{ContourRecord, OpLeads, OperationKind, PocketRecord, SlotRecord};
+use qymcad_cam::{ContourRecord, OpLeads, OperationKind, PocketRecord, SlotRecord, WindowsIn};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, tol};
 use qymcad_phrase::{Key, key};
@@ -23,6 +23,10 @@ use crate::tool_parts::{BoxField, TickWords, field_range, put_field, tick, with_
 const CONVENTIONAL: &str = "conventional";
 /// Its words.
 const CONVENTIONAL_WORDS: TickWords = TickWords { word: key!("cam-conventional"), hint: key!("cam-conventional-hint") };
+/// The switch of a pocket that goes round the windows in the face it clears; off, it passes over them.
+const WINDOWS: &str = "round-windows";
+/// Its words.
+const WINDOWS_WORDS: TickWords = TickWords { word: key!("cam-round-windows"), hint: key!("cam-round-windows-hint") };
 /// The switch of the finishing pass of a contour.
 const FINISHING: &str = "finishing";
 /// Its words.
@@ -114,7 +118,10 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             spec.switches.push(tick(&SwitchKey::new(FINISHING)?, &FINISHING_WORDS));
             spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
         }
-        CutSort::Pocket => spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS)),
+        CutSort::Pocket => {
+            spec.switches.push(tick(&SwitchKey::new(WINDOWS)?, &WINDOWS_WORDS));
+            spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
+        }
         CutSort::Face | CutSort::Slot => {}
     }
     for WallField { code, caption, takes, default, switch, typical: _ } in fields_of(sort) {
@@ -123,6 +130,14 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         put_field(spec, curves, BoxField { code, caption, value, default, switch })?;
     }
     Ok(())
+}
+
+/// What `request` asks a pocket to do with the windows in the face it clears.
+pub(crate) fn windows_asked(request: &SectionRequest) -> WindowsIn {
+    match switched(request, WINDOWS) {
+        Lit::On => WindowsIn::GoneRound,
+        Lit::Off => WindowsIn::PassedOver,
+    }
 }
 
 /// The way `request` asks the teeth to meet the material.
@@ -165,7 +180,8 @@ pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Res
 /// A value is a formula over names.
 pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Result<PocketRecord, Refusal> {
     let stock_to_leave = length_typed(request, STOCK)?.unwrap_or(record.stock_to_leave);
-    Ok(PocketRecord { stock_to_leave, direction: direction_asked(request), ..record })
+    let windows = windows_asked(request);
+    Ok(PocketRecord { stock_to_leave, direction: direction_asked(request), windows, ..record })
 }
 
 /// HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` TO GO, put in it as [`of_contour`] does.
@@ -204,6 +220,9 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     };
     state = with_number(state, STOCK, stock.mm);
     state = with_switch(state, CONVENTIONAL, if direction == Direction::Conventional { Lit::On } else { Lit::Off });
+    if let OperationKind::Pocket(record) = kind {
+        state = with_switch(state, WINDOWS, if record.windows == WindowsIn::GoneRound { Lit::On } else { Lit::Off });
+    }
     if let OperationKind::Contour(record) = kind {
         state = with_number(state, OVERCUT, record.overcut.mm);
         state = with_number(state, LEAD, radius_of(record.leads).mm);

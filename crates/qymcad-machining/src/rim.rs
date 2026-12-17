@@ -1,17 +1,16 @@
 //! The whole loop one click stands for: an edge or a wall of a window, of a recess or of the part itself gives the loop
 //! of the level face it bounds - the rim of the window, the floor of the recess, the outline of the part - and how far
 //! the walls go down from a loop. The one job owned here: from an edge or a wall of a copy to the edges of its loop and
-//! the depth of its walls.
+//! the depth of its walls, with the bosses that stand in it.
 
-use qymcad_cam::SetupSide;
+use qymcad_cam::WindowsIn;
 use qymcad_curve2::Contour;
 use qymcad_doc::NameId;
 use qymcad_kernel_port::EdgeLine;
-use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point3, tol};
-use qymcad_mesh::Triangle3;
+use qymcad_math::{Angle, Frame3, Length, Placement, Plane, Point2, Point3, tol};
 use qymcad_ops::{BodyDrawn, FaceDrawn, FaceLaidOn, RegionRuns, face_outline, line_named, lines_on};
 
-use crate::chain::{FaceHole, LaidLoops, level, stands_up};
+use crate::chain::{FaceHole, LaidLoops, LoopsAsk, level, stands_up};
 use crate::laid::up_in_copy;
 
 /// A copy whose loops are sought.
@@ -21,14 +20,57 @@ pub(crate) struct RimOn<'a> {
     pub(crate) body: BodyDrawn<'a>,
     /// Where it stands on the table.
     pub(crate) placed: Placement,
-    /// The side its setup cuts from.
-    pub(crate) from: SetupSide,
-    /// What a loop gives: itself, or what stands up inside it too.
-    pub(crate) region: RegionRuns,
+    /// What its loops are asked for.
+    pub(crate) ask: LoopsAsk,
+}
+
+/// What lies under loops taken by their edges or walls.
+pub(crate) struct Under {
+    /// How far down a cut may go: the shallowest of the loops; `None` where nothing goes down.
+    pub(crate) down: Option<Length>,
+    /// What stands up over that level inside them, laid in their plane.
+    pub(crate) islands: Vec<Contour<NameId>>,
+}
+
+/// The side of a loop of the plane `plane` something is sought on.
+#[derive(Clone, Copy)]
+struct Beside {
+    plane: Frame3,
+    side: Within,
+}
+
+/// A side of a loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Within {
+    /// Inside it.
+    Inside,
+    /// Outside it.
+    Outside,
+}
+
+/// A level so far under the plane of loops.
+#[derive(Clone, Copy)]
+struct LevelAt {
+    plane: Frame3,
+    down: f64,
+}
+
+/// A hole of a floor under a loop: the floor, how far under, and the edge of the hole laid in the plane of the loop.
+struct Hole {
+    floor: NameId,
+    down: f64,
+    foot: Contour<NameId>,
+}
+
+/// A level face looking up under a loop, and how far under.
+struct Floor {
+    face: NameId,
+    down: f64,
 }
 
 /// A level face and the loop of it an edge lies on.
 struct LoopOf {
+    face: NameId,
     at: LoopAt,
     edges: Vec<NameId>,
 }
@@ -68,7 +110,7 @@ impl RimOn<'_> {
     /// spindle sees it - the rim of a window rather than its floor. `None` for a wall with none.
     pub(crate) fn rim_of_wall(&self, wall: NameId) -> Option<NameId> {
         let bounds = |line: &&EdgeLine| self.loop_of(line.name).is_some();
-        let up = up_in_copy(self.placed, self.from).get();
+        let up = up_in_copy(self.placed, self.ask.from).get();
         let height = |line: &EdgeLine| line.points.first().map_or(f64::NEG_INFINITY, |p| p.to_vec().dot(up));
         let rims = lines_on(self.body.lines, wall).filter(bounds);
         rims.max_by(|one, other| height(one).total_cmp(&height(other))).map(|line| line.name)
@@ -79,46 +121,154 @@ impl RimOn<'_> {
         self.level_frame(face).is_none()
     }
 
-    /// HOW FAR THE WALLS OF `laid` GO DOWN FROM IT, as the spindle sees it: the shallowest of its loops, so no window
-    /// is cut past its floor. The walls round a face are those of the part itself, which a pocket does not clear:
-    /// counted only where the outline alone is asked. `None` where nothing goes down.
-    pub(crate) fn walls_down(&self, laid: &LaidLoops) -> Option<Length> {
-        let depths = laid.loops.iter().filter_map(|run| self.depth_of(run, laid.plane));
-        depths.reduce(f64::min).map(Length::mm)
+    /// WHAT LIES UNDER `laid`, as the spindle sees it: how far its walls go down - by the shallowest of its loops, so
+    /// no window is cut past its floor - and, where what is inside a loop is asked, the bosses that stand up over
+    /// that level ([`RimOn::islands`]). The walls round a face are those of the part itself, which a pocket does not
+    /// clear: counted only where the outline alone is asked.
+    pub(crate) fn under(&self, laid: &LaidLoops) -> Under {
+        let LaidLoops { plane, loops, .. } = laid;
+        let down = loops.iter().filter_map(|run| self.depth_of(run, *plane)).reduce(f64::min);
+        let islands = match self.ask.curves.region {
+            RegionRuns::Outline => Vec::new(),
+            RegionRuns::WithInside => loops.iter().flat_map(|run| self.inside(run, laid, down)).collect(),
+        };
+        Under { down: down.map(Length::mm), islands }
     }
 
-    /// How far down from the loop `run` of the plane `plane` a cut may go: to the highest of the level faces looking up
-    /// under it - inside a window, outside the part - and with none of them, through to the lowest of the part.
-    /// Whatever the walls are - chamfered, rounded at the floor, a step in them - the floor is what stops it.
+    /// What stands inside the loop `run` of `laid`, a cut going `down` from it: the islands of the face it runs round,
+    /// or of the floors under it round a window. What lies in another of the loops, picked as an island, is its.
+    fn inside(&self, run: &Contour<NameId>, laid: &LaidLoops, down: Option<f64>) -> Vec<Contour<NameId>> {
+        let plane = laid.plane;
+        let Some(found) = run.edges().first().and_then(|edge| self.loop_of(edge.tag)) else { return Vec::new() };
+        let islands = match (found.at, down) {
+            (LoopAt::Round, _) => self.islands_of(found.face, plane),
+            (LoopAt::Window, Some(down)) => {
+                let floors = self.floors(run, Beside { plane, side: Within::Inside });
+                self.islands(&floors, LevelAt { plane, down })
+            }
+            (LoopAt::Window, None) => Vec::new(),
+        };
+        let begins = |one: &Contour<NameId>| one.edges().first().map(|edge| edge.curve.at(0.0));
+        let lies_in = |one: &Contour<NameId>, other: &Contour<NameId>| begins(one).is_some_and(|p| other.contains(p));
+        // a loop begins on itself, which is in it or out of it as it rounds
+        let others = laid.loops.iter().filter(|one| !std::ptr::eq(*one, run));
+        let picked: Vec<&Contour<NameId>> = others.filter(|one| lies_in(one, run)).collect();
+        let taken = |one: &Contour<NameId>| {
+            let same = |other: &Contour<NameId>| one.edges().first().is_some_and(|edge| holds(other, edge.tag));
+            picked.iter().any(|other| same(other) || lies_in(one, other))
+        };
+        islands.into_iter().filter(|one| lies_in(one, run) && !taken(one)).collect()
+    }
+
+    /// The islands of the level face `face` cut down to itself, laid in the plane `plane` of it.
+    pub(crate) fn islands_of(&self, face: NameId, plane: Frame3) -> Vec<Contour<NameId>> {
+        self.islands(&[Floor { face, down: 0.0 }], LevelAt { plane, down: 0.0 })
+    }
+
+    /// How far down from the loop `run` of the plane `plane` a cut may go: to the highest of the level faces looking
+    /// up under it - inside a window, the tops of its bosses left out, outside the part - and with none of them,
+    /// through to the lowest of the part. Whatever the walls are - chamfered, rounded at the floor, a step in them -
+    /// the floor is what stops it.
     fn depth_of(&self, run: &Contour<NameId>, plane: Frame3) -> Option<f64> {
         if !self.falls(run, plane) {
             return None;
         }
-        let inside = match self.loop_of(run.edges().first()?.tag)?.at {
-            LoopAt::Window => true,
-            LoopAt::Round if self.region == RegionRuns::Outline => false,
+        let side = match self.loop_of(run.edges().first()?.tag)?.at {
+            LoopAt::Window => Within::Inside,
+            LoopAt::Round if self.ask.curves.region == RegionRuns::Outline => Within::Outside,
             LoopAt::Round => return None,
         };
-        let up = up_in_copy(self.placed, self.from).get();
+        let floors = self.floors(run, Beside { plane, side });
+        let bosses = match side {
+            Within::Inside => self.bosses(&floors, plane),
+            Within::Outside => Vec::new(),
+        };
+        let is_top = |floor: &&Floor| {
+            let on: Vec<Point2> = self.seen(floor.face, plane).collect();
+            bosses.iter().any(|boss| boss.floor != floor.face && on.iter().any(|p| boss.foot.contains(*p)))
+        };
+        let shallowest = floors.iter().filter(|floor| !is_top(floor)).map(|floor| floor.down).reduce(f64::min);
+        let corners = || self.body.built.mesh().placed_triangles().flat_map(|triangle| triangle.corners);
+        shallowest.or_else(|| corners().map(|corner| self.down_from(plane, corner)).reduce(f64::max))
+    }
+
+    /// How far `corner` stands under the plane `plane`, as the spindle sees it.
+    fn down_from(&self, plane: Frame3, corner: Point3) -> f64 {
+        (plane.origin - corner).dot(up_in_copy(self.placed, self.ask.from).get())
+    }
+
+    /// The middles of the triangles of `face` seen from over the plane `plane`.
+    fn seen(&self, face: NameId, plane: Frame3) -> impl Iterator<Item = Point2> {
         let built = self.body.built;
-        let down = |corner: Point3| (plane.origin - corner).dot(up);
-        let floors = built.faces().iter().filter(|face| {
+        let found = built.faces().iter().find(|one| one.name == face);
+        let triangles = found.into_iter().flat_map(|one| one.face.triangles());
+        triangles.filter_map(|at| built.mesh().placed(*at)).map(move |triangle| plane.project(triangle.centroid()))
+    }
+
+    /// The level faces looking up under the loop `run`, on the side of it `beside` says.
+    fn floors(&self, run: &Contour<NameId>, beside: Beside) -> Vec<Floor> {
+        let Beside { plane, side } = beside;
+        let up = up_in_copy(self.placed, self.ask.from).get();
+        let looking_up = self.body.built.faces().iter().filter_map(|face| {
             let looks_up = face.face.normal().is_some_and(|normal| normal.get().dot(up) > 0.0);
-            looks_up && down(face.face.centroid()) > tol::HELD.mm && !self.is_wall(face.name)
+            let down = self.down_from(plane, face.face.centroid());
+            (looks_up && down > tol::HELD.mm && !self.is_wall(face.name)).then_some(Floor { face: face.name, down })
         });
-        let under = |triangle: &Triangle3| run.contains(plane.project(triangle.centroid())) == inside;
-        let stands = floors.filter(|face| {
-            let triangles = face.face.triangles().iter().filter_map(|at| built.mesh().placed(*at));
-            triangles.into_iter().any(|triangle| under(&triangle))
+        looking_up
+            .filter(|floor| self.seen(floor.face, plane).any(|p| run.contains(p) == (side == Within::Inside)))
+            .collect()
+    }
+
+    /// The holes of `floors`, laid in the plane `plane` of the loop over them, the part standing up in them or not.
+    fn holes_in(&self, floors: &[Floor], plane: Frame3) -> Vec<Hole> {
+        let up = up_in_copy(self.placed, self.ask.from).get();
+        let holes = floors.iter().filter_map(|floor| {
+            let on = FaceLaidOn {
+                frame: Frame3 { origin: plane.origin + up * -floor.down, ..plane },
+                carry: Placement::IDENTITY,
+            };
+            let outline =
+                face_outline(&FaceDrawn { built: self.body.built, lines: self.body.lines, face: floor.face }, on)?;
+            Some(outline.holes.into_iter().map(|foot| Hole { floor: floor.face, down: floor.down, foot }))
         });
-        let shallowest = stands.map(|face| down(face.face.centroid())).reduce(f64::min);
-        let corners = || built.mesh().placed_triangles().flat_map(|triangle| triangle.corners);
-        shallowest.or_else(|| corners().map(down).reduce(f64::max))
+        holes.flatten().collect()
+    }
+
+    /// Whether the part stands up in `hole` over the level `down` under the plane `plane`.
+    fn stands_over(&self, hole: &Hole, level: LevelAt) -> bool {
+        let LevelAt { plane, down } = level;
+        let up = up_in_copy(self.placed, self.ask.from);
+        let over = Plane { origin: plane.origin + up.get() * -down, normal: up };
+        stands_up(self.body, FaceHole { face: hole.floor, frame: plane, over, hole: &hole.foot })
+    }
+
+    /// The bosses standing on `floors`, each where it stands up over its own floor.
+    fn bosses(&self, floors: &[Floor], plane: Frame3) -> Vec<Hole> {
+        let holes = self.holes_in(floors, plane).into_iter();
+        holes.filter(|hole| self.stands_over(hole, LevelAt { plane, down: hole.down })).collect()
+    }
+
+    /// WHAT A CUT OVER `floors` DOWN TO `level` GOES ROUND, the one rule of an island: the holes of them the part
+    /// stands up in over that level, and where windows are gone round those it goes down in from that level; of one
+    /// standing in another - a hole through a boss, the second step of a boss - the outer alone.
+    fn islands(&self, floors: &[Floor], level: LevelAt) -> Vec<Contour<NameId>> {
+        let round = self.ask.curves.windows == WindowsIn::GoneRound;
+        let is_island =
+            |hole: &Hole| round && (hole.down - level.down).abs() <= tol::HELD.mm || self.stands_over(hole, level);
+        let holes = self.holes_in(floors, level.plane).into_iter().filter(is_island);
+        let feet: Vec<Contour<NameId>> = holes.map(|hole| hole.foot).collect();
+        let begins = |foot: &Contour<NameId>| foot.edges().first().map(|edge| edge.curve.at(0.0));
+        let outer = |place: usize| {
+            let begins = feet.get(place).and_then(begins);
+            let mut others = feet.iter().enumerate().filter(|(other, _)| *other != place);
+            !others.any(|(_, other)| begins.is_some_and(|p| other.contains(p)))
+        };
+        feet.iter().enumerate().filter(|(place, _)| outer(*place)).map(|(_, foot)| foot.clone()).collect()
     }
 
     /// Whether the part falls away from the loop `run` of the plane `plane`: a face beyond one of its edges goes down.
     fn falls(&self, run: &Contour<NameId>, plane: Frame3) -> bool {
-        let up = up_in_copy(self.placed, self.from).get();
+        let up = up_in_copy(self.placed, self.ask.from).get();
         let beyond = run.edges().iter().filter_map(|edge| self.line(edge.tag)).flat_map(|line| line.faces.iter());
         let mut corners = beyond.flat_map(|face| self.body.built.face_corners(face));
         corners.any(|corner| (plane.origin - corner).dot(up) > tol::HELD.mm)
@@ -135,29 +285,26 @@ impl RimOn<'_> {
         Some(Frame3::from_normal(plane, Angle::ZERO))
     }
 
-    /// The loop of a level face `edge` lies on: round a hole of it, or round the face - with what stands up inside it
-    /// where that is asked, which is what an edge of an island gives then too.
+    /// The loop of a level face `edge` lies on: round a hole of it, or round the face - which is what an edge of an
+    /// island gives too where what stands inside is asked.
     fn loop_of(&self, edge: NameId) -> Option<LoopOf> {
         let body = self.body;
         self.line(edge)?.faces.iter().find_map(|face| {
             let frame = self.level_frame(*face)?;
             let on = FaceLaidOn { frame, carry: Placement::IDENTITY };
             let outline = face_outline(&FaceDrawn { built: body.built, lines: body.lines, face: *face }, on)?;
-            let island = |hole: &Contour<NameId>| stands_up(body, FaceHole { face: *face, frame, hole });
-            let inside = self.region == RegionRuns::WithInside;
+            let inside = self.ask.curves.region == RegionRuns::WithInside;
+            let hole = outline.holes.iter().find(|hole| holds(hole, edge));
             // a recess is a window whatever stands in it; the foot of a boss goes with the face round it
-            if let Some(hole) = outline.holes.iter().find(|hole| holds(hole, edge)) {
+            if let Some(hole) = hole {
                 let window = self.falls(hole, frame);
                 if window || !inside {
                     let at = if window { LoopAt::Window } else { LoopAt::Round };
-                    return Some(LoopOf { at, edges: tags(hole) });
+                    return Some(LoopOf { face: *face, at, edges: tags(hole) });
                 }
             }
-            let mut edges = tags(&outline.outer);
-            if inside {
-                edges.extend(outline.holes.iter().filter(|hole| island(hole)).flat_map(tags));
-            }
-            edges.contains(&edge).then_some(LoopOf { at: LoopAt::Round, edges })
+            let round = hole.is_some() || holds(&outline.outer, edge);
+            round.then(|| LoopOf { face: *face, at: LoopAt::Round, edges: tags(&outline.outer) })
         })
     }
 }

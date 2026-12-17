@@ -12,7 +12,7 @@ use qymcad_doc::Refusal;
 use qymcad_math::Length;
 use qymcad_phrase::{Notice, Phrase, Said, Tone, key};
 use qymcad_tool::{Lit, SectionRequest};
-use qymcad_toolpath::{Direction, FaceRows};
+use qymcad_toolpath::{Coolant, Direction, FaceRows};
 
 use crate::chain::{ChainRead, copy_drawn};
 use crate::named::OperationSort;
@@ -63,6 +63,8 @@ pub(crate) struct OperationAsked {
     pub(crate) tool: CamTool,
     /// The record of its kind.
     pub(crate) kind: OperationKind,
+    /// What cools its cut ([`crate::op_coolant::asked`]).
+    pub(crate) coolant: Coolant,
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
     pub(crate) part_at: Option<Length>,
@@ -75,7 +77,13 @@ pub(crate) struct OperationAsked {
 impl OperationAsked {
     /// The operation asked, before it is made: unnamed, in its setup, its tool whole.
     pub(crate) fn operation(&self) -> OperationDraft {
-        OperationDraft { setup: self.setup, name: None, tool: self.tool.clone(), kind: self.kind.clone() }
+        OperationDraft {
+            setup: self.setup,
+            name: None,
+            tool: self.tool.clone(),
+            kind: self.kind.clone(),
+            coolant: self.coolant,
+        }
     }
 }
 
@@ -118,7 +126,7 @@ pub(crate) fn operation_asked(
 
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
-    let taken = curves_asked(request, read, sort.asks()?)?;
+    let taken = curves_asked(request, read, sort.asks(request)?)?;
     // a contour runs along the curves of every part picked; a pocket clears in one plane, a facing goes down to one, a
     // slot stands under one
     let taken = match sort {
@@ -155,7 +163,8 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let held = taken.iter().chain(under.iter().flatten());
     let standing = held.filter_map(|one| part_at(one, sort, band));
     let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
-    Ok(OperationAsked { setup, tool, kind, part_at, bottom: Some(offered), rates_said: Vec::new() })
+    let coolant = crate::op_coolant::asked(request);
+    Ok(OperationAsked { setup, tool, kind, coolant, part_at, bottom: Some(offered), rates_said: Vec::new() })
 }
 
 /// The side of a contour by its switch.
@@ -380,8 +389,12 @@ impl CutSort {
         }
     }
 
-    /// What it asks of its curves.
-    fn asks(self) -> Result<CurvesAsk, Refusal> {
-        CurvesAsk::of(self.operation()).ok_or_else(|| told(&CamRefusal::NoChain))
+    /// What it asks of its curves, as `request` has it.
+    fn asks(self, request: &SectionRequest) -> Result<CurvesAsk, Refusal> {
+        let ask = CurvesAsk::of(self.operation()).ok_or_else(|| told(&CamRefusal::NoChain))?;
+        Ok(match self {
+            CutSort::Pocket => CurvesAsk { windows: crate::wall_fields::windows_asked(request), ..ask },
+            CutSort::Contour | CutSort::Face | CutSort::Slot => ask,
+        })
     }
 }

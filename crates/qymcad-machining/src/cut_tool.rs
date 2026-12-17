@@ -599,7 +599,7 @@ impl CutTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: Vec::new(),
+            modes: self.bar.cases(&made)?,
             switches: self
                 .spec
                 .switches

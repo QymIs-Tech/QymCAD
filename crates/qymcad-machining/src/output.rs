@@ -10,7 +10,7 @@ use qymcad_math::{Box3, tol};
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
-use qymcad_toolpath::{Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
+use qymcad_toolpath::{Coolant, Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
 use crate::kit::{KitAt, KitRead, kit_of};
 use crate::named::{operation_name, worked_named};
@@ -97,8 +97,33 @@ fn by_hand(key: Key, words: &StepWords) -> DisplayName {
     DisplayName::Made(Phrase::new(key).with("words", Arg::Text(words.as_str().to_owned())))
 }
 
+/// The work of `path` written into `writer` between the spindle on and off: its moves or its cycles under `coolant`,
+/// which is turned off after them.
+///
+/// # Errors
+///
+/// A step of the program it refuses.
+fn work_in(writer: &mut ProgramWriter, coolant: Coolant, path: &PathOf) -> Result<(), Refusal> {
+    if coolant != Coolant::Off {
+        writer.coolant(coolant);
+    }
+    match &path.work {
+        PathWork::Moves(toolpath) => writer.toolpath(toolpath).map_err(|refusal| told(&refusal))?,
+        PathWork::Cycles(drilled) => {
+            for cycle in &drilled.cycles {
+                writer.drill(cycle.clone(), drilled.feeds).map_err(|refusal| told(&refusal))?;
+            }
+        }
+    }
+    if coolant != Coolant::Off {
+        writer.coolant(Coolant::Off);
+    }
+    Ok(())
+}
+
 /// THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its
-/// speed, the moves, the spindle off, what is done by hand after the last operation of a setup.
+/// speed, the coolant it asks, the moves, the coolant and the spindle off, what is done by hand after the last
+/// operation of a setup.
 ///
 /// # Errors
 ///
@@ -114,14 +139,7 @@ fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result
     writer.tool_change(ToolChange { number: values.number, about, diameter: values.diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
-    match &path.work {
-        PathWork::Moves(toolpath) => writer.toolpath(toolpath).map_err(|refusal| told(&refusal))?,
-        PathWork::Cycles(drilled) => {
-            for cycle in &drilled.cycles {
-                writer.drill(cycle.clone(), drilled.feeds).map_err(|refusal| told(&refusal))?;
-            }
-        }
-    }
+    work_in(&mut writer, op.coolant, path)?;
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
     for words in &steps.after {
         writer.note(by_hand(key!("cam-after-this"), words));

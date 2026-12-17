@@ -1,7 +1,7 @@
-//! A REGION SHRUNK KEEPS ITS DISTANCE, over generated rectangles with round islands and every distance up to past
-//! their middle: every point of every loop of the answer stands the distance from the loops of the region; a place of
-//! the region farther than the distance from its walls lies in the answer, a place nearer lies in none; the answer is
-//! the same asked twice.
+//! A REGION SHRUNK KEEPS ITS DISTANCE, over generated rectangles with a few round islands and with a whole grid of
+//! them, and every distance up to past their middle: every point of every loop of the answer stands the distance from
+//! the loops of the region; a place of the region farther than the distance from its walls lies in the answer, a
+//! place nearer lies in none; the answer is the same asked twice.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
@@ -79,6 +79,28 @@ fn case() -> impl Strategy<Value = Case> {
         .prop_map(|(width, height, islands, distance)| Case { width, height, islands, distance })
 }
 
+/// A rectangle with a grid of islands 10 mm apart, each moved a little and of its own radius, the distance about the
+/// one at which the islands grown close round the places between them.
+fn grid() -> impl Strategy<Value = Case> {
+    (2..6u32, 2..6u32)
+        .prop_flat_map(|(across, up)| {
+            let count = usize::try_from(across * up).expect("a small count");
+            let drawn = prop::collection::vec((-0.8..0.8f64, -0.8..0.8f64, 0.5..2.0f64), count);
+            (Just(across), drawn, Just(up), 2.5..7.0f64)
+        })
+        .prop_map(|(across, drawn, up, distance)| {
+            let place = |k: u32, off: f64| 10.0 + 10.0 * f64::from(k) + off;
+            let islands = (0u32..)
+                .zip(drawn)
+                .map(|(k, (x, y, radius))| Island {
+                    centre: Point2 { x: place(k % across, x), y: place(k / across, y) },
+                    radius,
+                })
+                .collect();
+            Case { width: place(across, 0.0), height: place(up, 0.0), islands, distance }
+        })
+}
+
 /// Every point of the answer at the distance, every place of the grid on its side of it, the answer the same twice.
 fn shrunk_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let region = Region {
@@ -132,6 +154,11 @@ proptest! {
 
     #[test]
     fn a_region_shrunk_keeps_its_distance_from_every_wall(case in case()) {
+        shrunk_as_it_should(&case)?;
+    }
+
+    #[test]
+    fn the_places_a_grid_of_islands_closes_round_are_kept(case in grid()) {
         shrunk_as_it_should(&case)?;
     }
 }

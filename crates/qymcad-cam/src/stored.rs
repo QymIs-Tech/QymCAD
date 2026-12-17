@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::codec::StoredFault;
 use crate::{
     ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpHeights, OpLeads, OpRates,
-    OpTabs, PartCopyId, PocketRecord,
+    OpTabs, PartCopyId, PocketRecord, WindowsIn,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -186,26 +186,38 @@ pub(crate) struct PocketStored {
     stock_to_leave: Length,
     rates: OpRates,
     direction: Direction,
+    #[serde(default, skip_serializing_if = "WindowsIn::passed_over")]
+    windows: WindowsIn,
 }
 
 impl TryFrom<PocketStored> for PocketRecord {
     type Error = StoredFault;
 
     fn try_from(stored: PocketStored) -> Result<PocketRecord, StoredFault> {
-        let PocketStored { curves, outline, islands, heights, step_down, stepover, stock_to_leave, rates, direction } =
-            stored;
+        let PocketStored {
+            curves,
+            outline,
+            islands,
+            heights,
+            step_down,
+            stepover,
+            stock_to_leave,
+            rates,
+            direction,
+            windows,
+        } = stored;
         let curves = match (curves, outline) {
             (Some(curves), None) if islands.is_empty() => curves,
             (None, Some(outline)) => outline.curves(islands),
             (Some(_), _) | (None, None) => return Err(StoredFault::NoChains),
         };
-        Ok(PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction })
+        Ok(PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction, windows })
     }
 }
 
 impl From<PocketRecord> for PocketStored {
     fn from(record: PocketRecord) -> PocketStored {
-        let PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction } = record;
+        let PocketRecord { curves, heights, step_down, stepover, stock_to_leave, rates, direction, windows } = record;
         PocketStored {
             curves: Some(curves),
             outline: None,
@@ -216,6 +228,7 @@ impl From<PocketRecord> for PocketStored {
             stock_to_leave,
             rates,
             direction,
+            windows,
         }
     }
 }

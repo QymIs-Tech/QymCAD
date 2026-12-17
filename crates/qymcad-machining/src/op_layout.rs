@@ -8,6 +8,7 @@ use qymcad_tool::{BoxLayout, BoxRow, BoxSection, FieldAnchor, FieldKey, Opens, T
 
 use crate::cuts::{DEPTH, DIAMETER};
 use crate::drills::DRILL_DIAMETER;
+use crate::op_coolant::coolant_row;
 use crate::op_rates::{FEED, PLUNGE, SPINDLE};
 
 /// A section of the box of an operation.
@@ -45,14 +46,16 @@ impl OpPart {
     }
 }
 
-/// THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order; every
-/// section stands open. A field at its arrow (the depth of a contour) stands there alone and takes no title.
+/// THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order, the
+/// coolant under the speeds of the tool; every section stands open. A field at its arrow (the depth of a contour)
+/// stands there alone and takes no title.
 pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
     let in_box = || spec.fields.iter().filter(|field| field.anchor == FieldAnchor::InBox);
     let rows = |part| in_box().filter(move |field| OpPart::of(&field.key) == part).map(|field| BoxRow::of(&field.key));
+    let coolant = |part| (part == OpPart::Tool).then(|| coolant_row(spec)).flatten();
     let sections = OpPart::ALL
         .into_iter()
-        .map(|part| BoxSection::titled(builtin(part.word()), Opens::Open, rows(part).collect()))
+        .map(|part| BoxSection::titled(builtin(part.word()), Opens::Open, rows(part).chain(coolant(part)).collect()))
         .collect();
     spec.layout = BoxLayout { sections, foot: Vec::new() };
 }

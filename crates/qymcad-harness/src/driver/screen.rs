@@ -1,7 +1,7 @@
 //! THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame with its role, words and place. A
 //! button is found by its words, a field by the caption beside it, never by the toolkit's memory of where it drew
-//! them; a command runs from its button on screen, from the menu of the bar's "more" button, or from the search of the commands; a tool is
-//! taken by the command that takes it.
+//! them; a command runs from its button on screen, from the menu of the bar's "more" button, or from the search of
+//! the commands; a tool is taken by the command that takes it.
 
 use egui::Pos2;
 use qymcad::harness::SeenNode;
@@ -165,16 +165,16 @@ impl Driver {
             .map(|rect| rect.center())
     }
 
-    /// WHETHER THE BAR OF THE COMMAND SHOWS `words`, read by where they stand: the bar lays its ends first and its words
-    /// after them.
+    /// WHETHER THE BAR OF THE COMMAND SHOWS `words`, read by where they stand: the bar lays its ends first and its
+    /// words after them.
     #[must_use]
     pub fn command_bar_shows(&self, words: &str) -> bool {
         !self.on_command_bar(words).is_empty()
     }
 
-    /// WHERE THE BAR OF THE COMMAND SHOWS `words` FIRST: the leftmost widget of those words standing on it, a label too,
-    /// as the name of the tool at its head stands before a choice of the same words in a list; `None` when the bar
-    /// shows no such words.
+    /// WHERE THE BAR OF THE COMMAND SHOWS `words` FIRST: the leftmost widget of those words standing on it, a label
+    /// too, as the name of the tool at its head stands before a choice of the same words in a list; `None` when the
+    /// bar shows no such words.
     pub(crate) fn command_bar_rect(&self, words: &str) -> Option<egui::Rect> {
         self.on_command_bar(words).into_iter().filter_map(|node| node.bounds).min_by(|a, b| a.min.x.total_cmp(&b.min.x))
     }
@@ -313,11 +313,13 @@ impl Driver {
             .filter(|node| words_of(node).is_some_and(|said| said.ends_with(readout)))
             .filter_map(|node| node.bounds)
             .find_map(|words| {
-                crosses.iter().copied().find(|cross| {
+                let after = crosses.iter().copied().filter(|cross| {
                     (cross.center().y - words.center().y).abs() < SAME_LINE
                         && cross.left() >= words.right()
                         && cross.left() - words.right() < RIGHT_AFTER
-                })
+                });
+                // the nearest one: "Cancel" of the ends of the bar starts with a cross too
+                after.min_by(|one, other| one.left().total_cmp(&other.left()))
             })
     }
 

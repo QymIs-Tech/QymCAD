@@ -6,8 +6,9 @@
 
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
-use qymcad_phrase::key;
-use qymcad_tool::{Aim, FieldKey, code};
+use qymcad_phrase::{Said as _, key};
+use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
+use qymcad_toolpath::Coolant;
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
@@ -47,11 +48,10 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     activate_the_first_of_two(driver, watch, &side);
     let faced =
         cut_the_floor(driver, &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None })
-            .and_then(|()| holds(driver, 3))
-            .and_then(|_| driver.undo())
-            .and_then(|()| driver.settle())
-            .and_then(|()| holds(driver, 2));
-    watch.step(driver, "the stock over the housing faced 10 deep, its rows one way, and undone", faced);
+            .and_then(|()| holds(driver, 3));
+    watch.step(driver, "the stock over the housing faced 10 deep, its rows one way", faced);
+    let unfaced = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the facing undone", unfaced.map(|_| StepKind::Undo));
     let contoured =
         cut_the_floor(driver, &Cut { command: code!("contour"), switch: Some(key!("cam-contour-inside")), tool: None })
             .and_then(|()| holds(driver, 3));
@@ -66,7 +66,11 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         cleared,
     );
     let kept = put_the_pocket_in_its_setup(driver);
-    watch.step(driver, "the pocket reopened and put in the setup of the housing, chosen on its bar", kept);
+    watch.step(
+        driver,
+        "the pocket reopened, put in the setup of the housing and cooled by a flood, both chosen at its tool",
+        kept,
+    );
     let carried = carry_the_pocket_first(driver);
     watch.step(driver, "the row of the pocket dragged above the contour: the pocket cut first, one step", carried);
     let named = name_the_pocket(driver);
@@ -84,12 +88,12 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         none_from_top,
     );
     if let Some(housing) = housing {
-        let slotted = run_on_the_sketch(driver, housing, code!("slot"))
-            .and_then(|()| holds(driver, 5))
-            .and_then(|_| driver.undo())
-            .and_then(|()| driver.settle())
-            .and_then(|()| holds(driver, 4));
-        watch.step(driver, "a slot cut along the sketch of the housing, and undone", slotted);
+        let too_deep = slot_out_of_reach(driver, housing);
+        watch.step(
+            driver,
+            "a slot along the sketch under the housing, out of reach of the flutes: said, not made",
+            too_deep,
+        );
         let engraved = run_on_the_sketch(driver, housing, code!("engrave")).and_then(|()| holds(driver, 5));
         watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
     }
@@ -179,15 +183,18 @@ fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
 }
 
 /// THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group
-/// "Setup", Enter - the pocket stands in it, no record more.
+/// "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself.
 fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
     driver.double_click_words(&words)?;
     driver.settle()?;
     choose_setup(driver, 1)?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("coolant")), choice: ChoiceKey::of(code!("flood")) })?;
     driver.enter()?;
     driver.settle()?;
-    holds(driver, 4)
+    let found: Vec<Coolant> = machining_section(driver)
+        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.coolant).collect());
+    if found == [Coolant::Off, Coolant::Flood] { holds(driver, 4) } else { Err(DriverError::NotCooled { found }) }
 }
 
 /// THE ORDER OF THE OPERATIONS CHANGED IN THE PLAN: the row of the pocket, second, dragged onto the top edge of the row
@@ -216,6 +223,8 @@ fn tool_listed(driver: &Driver) -> Result<StepKind, DriverError> {
 
 /// The feed the floor of the housing is cut at, mm/min.
 const CUT_FEED: &str = "650";
+/// How long the flutes of the end mill a slot is offered are, mm.
+const FLUTES: f64 = 22.0;
 /// The number typed on the card of the tool.
 const CHANGER_PLACE: &str = "5";
 
@@ -249,8 +258,8 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
         }
         if let Some(tool) = cut.tool {
             let choice = qymcad_value::Code::new(tool).map_err(|_| DriverError::NotACode { code: "tool" })?;
-            let group = qymcad_tool::ModeKey::of(code!("tool"));
-            driver.set_mode(&qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(choice) })?;
+            let group = ModeKey::of(code!("tool"));
+            driver.set_mode(&ModeIs { group, choice: ChoiceKey::of(choice) })?;
         }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
         driver.type_field(&FieldKey::of(code!("feed")), CUT_FEED)?;
@@ -309,6 +318,20 @@ fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value:
     driver.settle()?;
     driver.clear_selection()?;
     driver.settle()
+}
+
+/// A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands
+/// higher over that bottom than the flutes of the cutter are long - said in words, and Enter makes none.
+fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError> {
+    run_on_the_sketch(driver, housing, code!("slot"))?;
+    // the stock one over the housing, down to 3 under the table
+    let depth = qymcad_math::Length::mm(HOUSING_TALLER + 1.0 + 3.0);
+    let flute_length = qymcad_math::Length::mm(FLUTES);
+    let said = driver.harness().say(&qymcad_toolpath::InputRefusal::DeeperThanFlutes { depth, flute_length }.phrase());
+    let shown = !driver.widgets(&said).is_empty();
+    driver.escape()?;
+    driver.settle()?;
+    if shown { holds(driver, 4).map(|_| StepKind::Look) } else { Err(DriverError::NoSuchWords { words: said }) }
 }
 
 /// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -
@@ -377,8 +400,8 @@ fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, Dri
     driver.double_click_words(&words)?;
     driver.settle()?;
     let router = qymcad_value::Code::new("generic-router").map_err(|_| DriverError::NotACode { code: "machine" })?;
-    let group = qymcad_tool::ModeKey::of(code!("machine"));
-    driver.set_mode(&qymcad_tool::ModeIs { group, choice: qymcad_tool::ChoiceKey::of(router) })?;
+    let group = ModeKey::of(code!("machine"));
+    driver.set_mode(&ModeIs { group, choice: ChoiceKey::of(router) })?;
     driver.enter()?;
     driver.settle()?;
     let kit =

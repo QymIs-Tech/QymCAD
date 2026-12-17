@@ -222,6 +222,20 @@ pub(crate) fn begun_at(pieces: &[Piece], at: Place) -> Option<Vec<Piece>> {
     Some(begun_in(pieces, at.index, pieces.get(at.index)?.parted(at.t)?))
 }
 
+/// The shorter way along the closed loop of `pieces` from the place `from` of it to the place nearest `to`, run either
+/// way round; `None` never for a line or an arc.
+pub(crate) fn along_between(pieces: &[Piece], from: Place, to: Point2) -> Option<Vec<Piece>> {
+    let round = begun_at(pieces, from)?;
+    let far = far_along(&round, nearest(&round, to)?.place);
+    let back = length_of(&round) - far;
+    let round = if back < far { reversed(&round)? } else { round };
+    let end = place_at(&round, far.min(back))?;
+    let mut out = round.get(..end.index)?.to_vec();
+    out.push(round.get(end.index)?.parted(end.t)?.first);
+    out.retain(|piece| piece.length() > tol::SAME_POINT.mm);
+    Some(out)
+}
+
 /// How long the course `pieces` is.
 pub(crate) fn length_of(pieces: &[Piece]) -> f64 {
     pieces.iter().map(|piece| piece.length()).sum()

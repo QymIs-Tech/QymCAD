@@ -15,7 +15,7 @@ use qymcad_cam::{
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{Id, SketchRec};
 use qymcad_math::{Bits128, Length, Point2, Point3, tol};
-use qymcad_toolpath::RunKind;
+use qymcad_toolpath::{Coolant, RunKind};
 
 /// Half the diameter of the fresh end mill, mm.
 const RADIUS: f64 = 3.0;
@@ -158,7 +158,7 @@ fn walls_of_no_sense_are_refused_as_the_operation_is_added() {
         }),
     ];
     for kind in kinds {
-        let op = OperationDraft { setup: held.setups[0], name: None, tool: mill.clone(), kind };
+        let op = OperationDraft { setup: held.setups[0], name: None, coolant: Coolant::Off, tool: mill.clone(), kind };
         let said = format!("{:?}", op.kind);
         let answer = apply(&held.section, &CamOp::Record(RecordOp::AddOperation(Box::new(op)))).map(|_| ());
         assert!(matches!(answer, Err(CamRefusal::Value { .. })), "{answer:?} for {said}");
@@ -170,7 +170,7 @@ fn edges_that_do_not_close_and_a_pocket_on_a_line_are_refused() {
     let held = set_up(1);
     let mill = CamTool::fresh_end_mill();
     let refused = |kind| {
-        let op = OperationDraft { setup: held.setups[0], name: None, tool: mill.clone(), kind };
+        let op = OperationDraft { setup: held.setups[0], name: None, coolant: Coolant::Off, tool: mill.clone(), kind };
         apply(&held.section, &CamOp::Record(RecordOp::AddOperation(Box::new(op)))).map(|_| ())
     };
     let edges = chain(held.parts[0], 3);

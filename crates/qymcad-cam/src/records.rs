@@ -246,11 +246,12 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
 
 /// Why the operation of `ask` may not change: none such, asked as it is, or its record.
 fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal> {
+    // all of the record is compared but the tool, which is the same under another id or number
     let unchanged = |held: &CamOperation| {
-        held.setup == ask.op.setup
-            && held.name == ask.op.name
-            && held.kind == ask.op.kind
-            && section.tool(held.tool).is_some_and(|tool| tool.same(&section.numbered(&ask.op.tool)))
+        section.draft(held).is_some_and(|held| {
+            held.tool.same(&section.numbered(&ask.op.tool))
+                && ask.op == OperationDraft { tool: ask.op.tool.clone(), ..held }
+        })
     };
     match section.operation(ask.id) {
         None => Some(CamRefusal::NoSuchOperation { operation: ask.id }),

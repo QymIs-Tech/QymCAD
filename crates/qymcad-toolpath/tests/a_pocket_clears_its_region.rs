@@ -1,9 +1,10 @@
-//! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles with up to two round islands, every side of
-//! the 6 mm cutter's stepover up to its radius and both directions: every cut keeps the cutter's radius off the walls
-//! and the islands, every cut keeps its nearest wall on the hand its direction asks, every place the cutter can reach
-//! is cut at the bottom, the cutter goes down into the material by a ramp of 3 deg and never straight, no move goes
-//! below the bottom, and the same pocket asked twice is the same path. Every refusal of a pocket is met by its own
-//! input and said by its own key.
+//! A POCKET CLEARS ITS REGION AND NOTHING MORE, over generated rectangles and pairs of rooms joined by a neck, each
+//! with up to two round islands, every stepover of the 6 mm cutter up to its radius and both directions: every cut
+//! keeps the cutter's radius off the walls and the islands, every cut keeps its nearest wall on the hand its
+//! direction asks, every place the cutter can reach is cut at the bottom, the cutter goes down into the material by a
+//! ramp of 3 deg and never straight, it rises from the floor only to go down another ramp, and crosses the floor only
+//! where it is cut, no move goes below the bottom, and the same pocket asked twice is the same path. Every refusal of
+//! a pocket is met by its own input and said by its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
@@ -25,10 +26,34 @@ struct Sided {
     left: Vec2,
 }
 
-/// What is pocketed: the rectangle from the origin, its islands, the stepover as a share of the radius, the way.
+/// The outline pocketed, within a rectangle from the origin.
+#[derive(Clone, Copy, Debug)]
+enum Outline {
+    /// The rectangle itself.
+    Room,
+    /// Two rooms, the left and the right two fifths of it, joined along its middle by a neck this wide: narrower than
+    /// the 6 mm cutter it parts the pocket in two.
+    Rooms { neck: f64 },
+}
+
+impl Outline {
+    /// The outline within the rectangle of `size`, counter-clockwise.
+    fn within(self, size: Vec2) -> Contour<usize> {
+        let Outline::Rooms { neck } = self else { return rectangle(size) };
+        let [left, right] = [0.4 * size.x, 0.6 * size.x];
+        let [low, high] = [0.5 * (size.y - neck), f64::midpoint(size.y, neck)];
+        let lower = [(0.0, 0.0), (left, 0.0), (left, low), (right, low), (right, 0.0), (size.x, 0.0)];
+        let upper = [(size.x, size.y), (right, size.y), (right, high), (left, high), (left, size.y), (0.0, size.y)];
+        let corners: Vec<Point2> = lower.into_iter().chain(upper).map(|(x, y)| Point2 { x, y }).collect();
+        kit::polygon(&corners)
+    }
+}
+
+/// What is pocketed: the outline within the rectangle, its islands, the stepover as a share of the radius, the way.
 #[derive(Clone, Debug)]
 struct Case {
     size: Vec2,
+    outline: Outline,
     islands: Vec<Island>,
     share: f64,
     direction: Direction,
@@ -59,25 +84,25 @@ fn case() -> impl Strategy<Value = Case> {
     (
         30.0..80.0f64,
         30.0..80.0f64,
-        prop::collection::vec((0.25..0.75f64, 0.25..0.75f64, 1.0..5.0f64), 0..3),
+        prop_oneof![Just(Outline::Room), (3.0..25.0f64).prop_map(|neck| Outline::Rooms { neck })],
+        prop::collection::vec((0.15..0.85f64, 0.25..0.75f64, 1.0..5.0f64), 0..3),
         0.2..1.0f64,
+        prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
     )
-        .prop_flat_map(|(x, y, drawn, share)| {
+        .prop_map(|(x, y, outline, drawn, share, direction)| {
             let size = Vec2 { x, y };
-            let mut kept: Vec<Island> = Vec::new();
+            let walls = outline.within(size);
+            let mut islands: Vec<Island> = Vec::new();
             for (u, v, radius) in drawn {
                 let island = Island { centre: Point2 { x: u * x, y: v * y }, radius };
-                let apart = kept.iter().all(|other| other.centre.distance(island.centre) > other.radius + radius + 2.0);
-                if apart {
-                    kept.push(island);
+                let off = |other: &Island| other.centre.distance(island.centre) > other.radius + radius + 2.0;
+                let in_room = walls.contains(island.centre)
+                    && walls.distance_to(island.centre).is_some_and(|wall| wall > radius + 1.0);
+                if in_room && islands.iter().all(off) {
+                    islands.push(island);
                 }
             }
-            prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)].prop_map(move |direction| Case {
-                size,
-                islands: kept.clone(),
-                share,
-                direction,
-            })
+            Case { size, outline, islands, share, direction }
         })
 }
 
@@ -89,7 +114,7 @@ fn to_segment(p: Point2, segment: Segment2) -> f64 {
 /// The pocket of `case` cut as it should be.
 fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
     let holes = case.islands.iter().map(|island| kit::circle(island.centre, island.radius)).collect();
-    let region = Region { outer: rectangle(case.size), holes };
+    let region = Region { outer: case.outline.within(case.size), holes };
     let tool = kit::mill_6();
     let radius = tool.radius().mm;
     let stepover = Stepover::new(Length::mm(radius * case.share))
@@ -113,12 +138,19 @@ fn cleared_as_it_should(case: &Case) -> Result<(), TestCaseError> {
         None,
         "straight down into the material"
     );
-    // past 0.8 of the radius a loop left inside a ring may be a fraction of a millimetre round: its ramp is as steep as
-    // the laps it is given
-    if case.share <= 0.8 {
-        let steep = kit::steepest_ramp(&path);
-        prop_assert!(steep > 0.0 && steep <= kit::GENTLE, "the ramp goes {} down a millimetre", steep);
-    }
+    prop_assert_eq!(
+        kit::crossed_the_solid(&path, stepover, Length::mm(radius)),
+        None,
+        "a way across the floor goes through the material"
+    );
+    prop_assert_eq!(kit::rises_for_nothing(&path), 0, "the cutter rises with the floor open");
+    // thirty laps at most: round a loop too short for them, a nook cut off by an island, the ramp is as steep as they
+    // make it
+    let loops = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
+    let round = loops.map(|run| run.points.windows(2).map(|pair| pair[0].distance(pair[1])).sum::<f64>());
+    let steepest = kit::GENTLE.max(kit::step_2().length().mm / (30.0 * round.fold(f64::INFINITY, f64::min)));
+    let steep = kit::steepest_ramp(&path);
+    prop_assert!(steep > 0.0 && steep <= 1.01 * steepest, "the ramp goes {} down a millimetre", steep);
     let points = kit::samples(&path, &[MoveKind::Cut, MoveKind::Ramp, MoveKind::LeadIn]);
     for p in &points {
         let flat = p.flat();
@@ -189,6 +221,29 @@ proptest! {
     fn a_pocket_clears_every_place_the_cutter_reaches_and_gouges_nothing(case in case()) {
         cleared_as_it_should(&case)?;
     }
+}
+
+/// THE CUTTER CROSSES OVER THE FLOOR IN TWO ROOMS WITH AN ISLAND IN EACH, where the loops of a ring lie beside the
+/// rooms on either side of the neck, and round a grid of islands, whose rings close round the places between them.
+#[test]
+fn two_rooms_with_islands_and_a_room_of_a_grid_are_cleared_without_rising() {
+    let island = |x: f64, y: f64, radius: f64| Island { centre: Point2 { x, y }, radius };
+    for share in [0.2, 0.35, 0.5, 0.7, 0.95] {
+        for neck in [8.0, 14.0, 22.0] {
+            for shift in [-9.0, -3.0, 0.0, 6.0] {
+                let islands = vec![island(16.0, 30.0 + shift, 2.0), island(64.0, 30.0 - shift, 3.0)];
+                let size = Vec2 { x: 80.0, y: 60.0 };
+                let outline = Outline::Rooms { neck };
+                let case = Case { size, outline, islands, share, direction: Direction::Climb };
+                cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} in {case:?}"));
+            }
+        }
+    }
+    let place = |k: u32| 10.0 + 10.0 * f64::from(k);
+    let islands = (0..25).map(|k| island(place(k % 5), place(k / 5), 1.0)).collect();
+    let size = Vec2 { x: 60.0, y: 60.0 };
+    let case = Case { size, outline: Outline::Room, islands, share: 0.5, direction: Direction::Conventional };
+    cleared_as_it_should(&case).unwrap_or_else(|why| panic!("{why} with a grid of islands"));
 }
 
 /// One refusal of the pocket: the job that meets it and the key it is said by.
