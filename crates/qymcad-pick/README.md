@@ -21,7 +21,9 @@ The hit under the pointer:
 - `pick_sheet`, `Hover::on_sheet` - the hit on the sheet of a sketch for the tool's wish; the hover is the same call,
   so what lights is what a click takes
 - `space::pick_space`, `Hover::in_space`, `SpaceScene`, `space::FacesSeen` - the hit in the 3D view over the one scene
-  and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside)
+  and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside);
+  the inside of a window through a body, where no face lies, gives the nearest edge of the tightest rim round the pointer for
+  a wish with `WantKind::Opening`
 - `space::pick_clicked_handle` - the handle that is only clicked under a click, taken before what lies under it
 - `space::faces_under` - every face under the pointer along the ray, nearest first: what "Select other" steps through
 - `space::beyond_context` - what a refused click stood on: the thing of a component beside the one worked in

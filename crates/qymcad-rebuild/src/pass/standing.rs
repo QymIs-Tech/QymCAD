@@ -84,7 +84,7 @@ impl Pass<'_> {
         let live = Live {
             built: &body.built,
             lines: &body.lines,
-            axes: &body.axes,
+            axes: body.kinds.axes(),
             names: &self.names,
             witnessing: None,
             pools: None,

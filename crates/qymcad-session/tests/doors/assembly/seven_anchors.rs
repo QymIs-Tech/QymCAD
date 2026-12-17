@@ -99,7 +99,7 @@ fn anchor_of(bench: &Bench, node: Id<Node>, anchor: Anchor) -> Option<ConnectorA
         Anchor::Origin => ConnectorAnchor::Origin,
         Anchor::BasePlane => ConnectorAnchor::BasePlane(BasePlane::Xy),
         Anchor::FlatFace => bench.face_anchor(key, bench.face_towards(node, UP)),
-        Anchor::RoundFace => bench.face_anchor(key, *bench.body(node).axes.keys().next()?),
+        Anchor::RoundFace => bench.face_anchor(key, *bench.body(node).kinds.axes().keys().next()?),
         Anchor::StraightEdge => ConnectorAnchor::EdgeMiddle { body, edge: edge_ref(straight?.name) },
         Anchor::RoundEdge => ConnectorAnchor::EdgeMiddle { body, edge: edge_ref(round?.name) },
         Anchor::Vertex => ConnectorAnchor::Vertex { body, edge: edge_ref(straight?.name), end: AnchorEnd::Start },

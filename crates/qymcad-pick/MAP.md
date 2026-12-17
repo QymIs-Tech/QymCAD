@@ -420,6 +420,17 @@ The lines of the 3D view a pick takes: the edges of bodies (a straight one also 
 - `pub(crate) fn nearest_on_curve(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<CurveNear>` - The place of `curve` of `sketch` nearest the pointer on the screen: the curve laid as the view draws it (within the sag of its scale), the nearest of its pieces on the screen, and the place of the exact curve nearest the point of that piece.
 - `pub(crate) fn laid_on_screen(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<Vec<ScreenPoint>>` - The pieces of a sketch's curve on the screen, for the boxes: `None` when a point stands behind the eye.
 
+## `qymcad_pick::space::openings`
+
+The empty places of bodies a pick takes: the inside of a window that goes through. The one job owned here: which
+
+- `struct Opening` - A hole of a flat face the pointer stands in: the body it is of, the plane of the face in the frame of the body, the rim in that plane and the place under the pointer.
+- `pub(crate) fn opening(probe: &Probe<'_>) -> Option<Hit>` - THE WINDOW THE POINTER STANDS IN, for a tool that takes one ([`WantKind::Opening`]), as the edge of its rim nearest the pointer: of the nearest body whose flat faces seen from their front have a hole there, the tightest of those holes - in a recess with a window in its floor, the window.
+- `fn holes_of<'a>(probe: &Probe<'_>, item: &'a SceneItem, sight: AxisLine) -> Vec<Opening<'a>>` - The holes of the flat faces of `item` the sight `sight`, in the frame of the body, passes through.
+- `fn hole_round(item: &SceneItem, face: &NamedFace<NameId>, frame: Frame3, at: Point2) -> Option<Vec<Point2>>` - The rim of the hole of `face` the place `at` of its plane `frame` lies in: it stands inside an even number of the loops of the face, and the rim is the tightest of them.
+- `struct OnRim` - A place on an edge of the rim, in its plane.
+- `fn nearest_edge(opening: &Opening<'_>) -> Option<Hit>` - The edge of the rim of `opening` nearest its place: an edge lies on the rim when every point it is drawn by stands within the sag of the drawing from it.
+
 ## `qymcad_pick::space::places`
 
 The places of a point in the 3D view: the vertices of bodies, the datum points, the points of the sketches shown

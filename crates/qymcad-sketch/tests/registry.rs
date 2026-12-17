@@ -97,10 +97,11 @@ fn the_drag_of_the_view_opens_the_article_of_the_arrow() {
 
 /// The kinds of the view that are things of a body: a face, an edge, a vertex, a whole body, a sheet on a face, an
 /// axis (a straight edge or the axis of a round face is one).
-const OF_A_BODY: [WantKind; 8] = [
+const OF_A_BODY: [WantKind; 9] = [
     WantKind::Face,
     WantKind::Edge,
     WantKind::SharpEdge,
+    WantKind::Opening,
     WantKind::Corner,
     WantKind::AnyVertex,
     WantKind::Body,

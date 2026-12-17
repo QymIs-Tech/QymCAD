@@ -317,6 +317,7 @@ Must not:
 | `qymcad_curve2::arrange` | The regions a set of plane curves encloses: THE regions door of the program ([`regions`]). | `LeftCurve`, `LeftReason`, `Pieces`, `Region`, `Regions`, `Step`, `TaggedCurve`, `Walk`, `Walked` | `contains`, `distance_to`, `regions`, `regions_laid`, `tied`, `walked` |
 | `qymcad_curve2::bezier` | Bezier pieces by their control points: what a format of Bezier curves alone draws in (a TrueType glyph, an SVG path, | `CubicBezier`, `QuadraticBezier` | `raised` |
 | `qymcad_curve2::boolean2::along` | A run of spans of an answer put back on the curve it was laid along: the pieces of the exact curves between its ends, |  |  |
+| `qymcad_curve2::boolean2::corner` | The corner two edges of an answer leave where the piece between them came to nothing: a curve in the corner of a |  |  |
 | `qymcad_curve2::boolean2::joint` | The joints of an offset beside an ellipse or a spline. The backend offsets such a curve as straight spans, and the |  |  |
 | `qymcad_curve2::boolean2::tests` | The bounds of an arc run on to the end of the piece beside it ([`super::reswept`], [`super::close_joints`]): an end |  |  |
 | `qymcad_curve2::boolean2` | Plane booleans of closed contours, and the bulge-polyline backend they share with the chain offset. The one job | `Op`, `Operands` | `apply`, `apply_as_laid` |
@@ -556,7 +557,7 @@ Results and refusals:
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
-- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::kept`, `KindsKept` (the kinds kept with a body in a file, read back), `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
   `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount`, `TopologyCount::characteristic` - what
   the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
   (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of
@@ -611,7 +612,7 @@ Must not:
 | `qymcad_kernel_port::ops::solids` | The ask records of the operations that make or carve a solid from numbers: primitives, holes and helical grooves | `BlockSize`, `Hand`, `HelicalAsk`, `HelixKind`, `HelixPitch`, `HelixRun`, `HoleAsk`, `HoleDepth`, `HoleSite`, `HoleTool`, `PrimitiveAsk`, `PrimitiveShape`, `Recess`, `SiteName` |  |
 | `qymcad_kernel_port::ops` | The one build request of the port: [`BodyOperation`], its [`Work`] (every operation the kernel performs, each | `BodyOperation`, `Combine`, `Joining`, `OpKind`, `SourceUse`, `Work` | `joining`, `kind`, `name`, `source`, `source_check` |
 | `qymcad_kernel_port::port` | The doors of the kernel: the factory that opens a session per document, the session with its one method per job, | `Diagnostic`, `DiagnosticSink`, `Diagnostics`, `GeomQuality`, `KernelFactory`, `KernelSession`, `KernelSettings`, `MeshStep`, `NeverStop`, `Parcel`, `ParcelAsk`, `ParcelPlan`, `Stop` | `angle`, `bodies`, `deflection`, `into_session`, `new`, `note`, `session`, `share`, `silent`, `step` |
-| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FaceKinds`, `FirstLeg`, `Junction`, `KindCounts`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RecognisedKinds`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `TopologyCount`, `Validity` | `axes`, `axis`, `characteristic`, `is_sharp`, `of`, `surface`, `surfaces` |
+| `qymcad_kernel_port::questions` | Every question the kernel answers about held bodies, and the answer of each, named per question. The one job owned | `Answer`, `BodyKind`, `BodyMarks`, `BoxReading`, `Clash`, `CurvatureStation`, `EdgeInfo`, `FaceAxis`, `FaceCurvature`, `FaceInfo`, `FaceKinds`, `FirstLeg`, `Junction`, `KindCounts`, `KindsKept`, `Lean`, `MadeFaces`, `Overlap`, `PlacedBody`, `Question`, `RecognisedKinds`, `RibbonSection`, `SolidInfo`, `SurfaceKind`, `TopologyCount`, `Validity` | `axes`, `axis`, `characteristic`, `is_sharp`, `kept`, `of`, `surface`, `surfaces` |
 | `qymcad_kernel_port::refused::said` | How every refusal of the kernel is said: a catalogue key per reason, its numbers as typed arguments, and its tone. |  | `key` |
 | `qymcad_kernel_port::refused` | Every refusal the kernel can give, typed, with the operation it was given for. The one job owned here is "say why | `BlendEdgeFault`, `BlendStage`, `EdgeScope`, `EdgeTakes`, `FilletEdgeIssue`, `HelixStage`, `InputBody`, `KernelRefusal`, `Named`, `OffsetCause`, `PathFault`, `PushStage`, `RecogniseStage`, `RefusalReason`, `ShellStage`, `SizeName`, `TakesNothing` | `edges`, `faces` |
 | `qymcad_kernel_port::roles` | What the faces an operation makes are named after, as the operation hands it to the kernel: the node, the read-only | `ImageNames`, `PickedBy`, `PickedEdge`, `ProfileFrom`, `RoleRecipe`, `RoleSources`, `SideSource` | `bits` |
@@ -2113,7 +2114,7 @@ Doors:
   region of its edges (outer loop and holes, each curve tagged with its edge), read off the body as it is drawn, so a
   body of the rebuild and a copy drawn from its bytes are read alike
 - `sketch_runs`, `RunsAsk`, `RegionRuns`, `sketch_picked` (the sketch a pick is of), `SketchRead`, `SketchRuns`, `SketchRun`, `RunsRefused`, `run_of_curve` - THE curves of a sketch as the CAD reads them now, in runs: a curve picked its run of curves end to end (`run_of_curve`, the one rule of a curve clicked), a contour its outer loop or that with the loops of what stands inside it (`RegionRuns`), a text the loops of its letters, every curve as laid, with where the plane of the sketch stands in the world
-- `holes_along`, `HolesAsk`, `HolesFound`, `HolesFound::by_diameter`, `HoleGroup`, `RoundHole`, `HoleEnd`, `LeftHole`, `LeftOut` - THE round holes of a body drawn along a way: cylindrical faces along it with the material outside, the halves of one wall one hole, the diameter off the kernel's circle of the rim, the mouth and the end (through, flat floor, the point of a drill) read off the faces beyond the rims; the round faces left out with why (tilted, opening only below)
+- `holes_along`, `HolesAsk`, `HolesFound`, `HolesFound::by_diameter`, `HoleGroup`, `RoundHole`, `HoleEnd`, `LeftHole`, `LeftOut` - THE round holes of a body drawn along a way: cylindrical faces along it with the material outside, the halves of one wall one hole, a wall going round no more than half a turn (a notch, the end of a slot, the rounded corner of a pocket) and a bore with a flat in it none, the diameter off the kernel's circle of the rim, the mouth and the end (through, flat floor, the point of a drill) read off the faces beyond the rims; the round faces left out with why (tilted, opening only below)
 - `seen_world`, `seen_pick`, `seen_face`, `seen_line` - where a record of a component is seen in the world (solved, else typed), a picked element as a reference keeps it (its name and place, and the one-element reference of it), and where a line of a sketch is seen in the world; `seen_pattern_line`, `seen_body_axis` - the line an axis of a pattern of components stands on now (a fixed line, a datum axis, a line of a sketch, an edge, a round face or two vertices of a body), what the mirror and the clones of a sub-assembly lay their patterns by
 - `offset_plane`, `OffsetFrom`, `OffsetBy`, `OffsetLaid` - where a datum plane offset and tilted from a base stands
 - `datum_base_refusal`, `DatumBase`, `DatumOn` - whether picked body geometry can carry a datum
@@ -2933,7 +2934,9 @@ The hit under the pointer:
 - `pick_sheet`, `Hover::on_sheet` - the hit on the sheet of a sketch for the tool's wish; the hover is the same call,
   so what lights is what a click takes
 - `space::pick_space`, `Hover::in_space`, `SpaceScene`, `space::FacesSeen` - the hit in the 3D view over the one scene
-  and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside)
+  and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside);
+  the inside of a window through a body, where no face lies, gives the nearest edge of the tightest rim round the pointer for
+  a wish with `WantKind::Opening`
 - `space::pick_clicked_handle` - the handle that is only clicked under a click, taken before what lies under it
 - `space::faces_under` - every face under the pointer along the ray, nearest first: what "Select other" steps through
 - `space::beyond_context` - what a refused click stood on: the thing of a component beside the one worked in
@@ -3047,6 +3050,7 @@ Must not:
 | `qymcad_pick::snap` | Where the cursor snaps on the sheet while drawing. The one job owned here: [`snap_sheet`], the place a click of a | `CrossedWith`, `Inference`, `SnapAsk`, `SnapKind`, `SnapSettings`, `Snapped`, `Ties` | `hit`, `snap_sheet` |
 | `qymcad_pick::space::boxes` | A box drawn over the 3D view and what it takes. The one job owned here: [`in_box`], by the [`BoxRule`] the |  | `in_box` |
 | `qymcad_pick::space::lines` | The lines of the 3D view a pick takes: the edges of bodies (a straight one also as an axis; an edge ranked a point |  |  |
+| `qymcad_pick::space::openings` | The empty places of bodies a pick takes: the inside of a window that goes through. The one job owned here: which |  |  |
 | `qymcad_pick::space::places` | The places of a point in the 3D view: the vertices of bodies, the datum points, the points of the sketches shown |  |  |
 | `qymcad_pick::space::probe` | One pick in the 3D view: the scene, the camera, the pointer and the wish, and the questions every step asks of |  |  |
 | `qymcad_pick::space::regions` | The regions of the sketches shown in the 3D view a pick takes: their texts, by the box their letters take, and their |  |  |
@@ -3239,7 +3243,7 @@ Doors:
 - `AxisGuides`, `AxisGuides::of` - the guide points the axes of a sketch's sheet run through, held as the selection of an axis
 - `Scene::free_contours`, `SceneFreeContour` - the free contours shown, on the XY plane of the world
 - `Scene::datums`, `SceneDatum`, `DatumShape`, `Scene::base_planes`, `SceneBasePlane` - the datums shown with the shape each is drawn as, and the base planes of the component worked in
-- `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
+- `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `plane_met`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
 - `Scene::cast`, `SceneRay`, `RayStart`, `SurfaceHit`, `Cast` - THE nearest surface a ray meets that the caller keeps, one walk of the hierarchies, with what the face hit belongs to - a body of the CAD or what a workbench lays - when its item offers elements (`SurfaceHit::of`)
 - `Scene::edges_near`, `EdgeProbe`, `ConeReach`, `EdgesNear`, `EdgeNear` - every edge segment within a cone of reach round a ray, for the pick to measure on screen
 - `Visited` - how much a ray query looked at: nodes walked, triangles or segments tested
@@ -3267,7 +3271,7 @@ Must not:
 | `qymcad_scene::bvh` | The bounding volume hierarchy the scene answers rays and reaches with: one over the items of a scene, one over the |  |  |
 | `qymcad_scene::cache` | The cache of the scene: the last scene made and the block of every item shown. Owned by the viewport and passed by | `Answer`, `SceneCache`, `SceneKey`, `SceneStats`, `ViewDigest` | `of`, `stats` |
 | `qymcad_scene::cast` | The questions the pick asks of a scene: the nearest surface a ray meets, and the edge segments within reach of a | `Cast`, `ConeReach`, `EdgeNear`, `EdgeProbe`, `EdgesNear`, `RayStart`, `SceneRay`, `SurfaceHit`, `Visited` | `cast`, `edges_near` |
-| `qymcad_scene::datum` | The planes and axes of the view as they are drawn: the datums of the document and the three base planes of the | `DatumShape`, `DrawnPiece`, `DrawnSquare`, `PlaneMet`, `SceneBasePlane` | `corners`, `meet` |
+| `qymcad_scene::datum` | The planes and axes of the view as they are drawn: the datums of the document and the three base planes of the | `DatumShape`, `DrawnPiece`, `DrawnSquare`, `PlaneMet`, `SceneBasePlane` | `corners`, `meet`, `plane_met` |
 | `qymcad_scene::edges` | The edges of the bodies shown, as polylines in the world, and the budget of edge segments a frame draws. The one job | `DrawnEdge`, `EdgeClosure`, `EdgeDraw`, `EdgeKey`, `Emphasis`, `SceneEdge`, `SegmentBudget` | `closure`, `edge_budget`, `is_straight`, `junction`, `key`, `placed`, `points`, `segments` |
 | `qymcad_scene::free` | The free contours shown in the 3D view: each on the XY plane of the world, by its exact curves, in the look of a | `SceneFreeContour` |  |
 | `qymcad_scene::gpu` | The blocks the graphics card takes, as plain data: indexed vertices per item, the table of looks beside them, and | `BlockAsk`, `BlockCache`, `BlockStats`, `BufferLimits`, `ChunkPlace`, `GeometryKey`, `GpuBlocks`, `GpuPiece`, `GpuPoint`, `GpuVertex`, `PieceMade`, `PieceOf` | `gpu_blocks` |

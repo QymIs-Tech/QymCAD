@@ -251,3 +251,121 @@ fn edges_of_two_windows_make_one_pocket_of_both_which_reopened_keeps_them() {
     assert_eq!(kinds, [true], "the operation changed is no pocket");
     driver.quit();
 }
+
+/// THE EMPTY MIDDLE OF A WINDOW CLICKED FROM ABOVE TAKES THE WINDOW: nothing is under the pointer there but the table,
+/// and what the click means is the rim round it; beside the part a click still takes nothing.
+#[test]
+fn the_middle_of_a_window_clicked_from_above_takes_the_window_to_its_bottom() {
+    let mut driver = windowed("machining-window-middle");
+    driver.clear_selection().expect("nothing selected");
+    driver.look_from(qymcad_view::StandardView::Top).expect("seen from above");
+    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("Clear pocket taken");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Space(Point3 { x: -6.0, y: 15.0, z: BLOCK.height })).expect("a click beside the part");
+    driver.settle().expect("settled");
+    driver.click_aim(&Aim::Space(Point3 { x: 9.0, y: 14.0, z: BLOCK.height })).expect("a click in the window");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    let found = made(&driver);
+    let sides: Vec<usize> = found.iter().flat_map(|one| &one.curves.runs).map(|run| run.curves.len()).collect();
+    assert_eq!(sides, [4], "one pocket of the four sides of the window");
+    assert!((found[0].bottom + BLOCK.height).abs() < 1e-6, "its bottom stands {} over the rim", found[0].bottom);
+    driver.quit();
+}
+
+/// Where a click in an empty place is made, and what the cut it makes takes.
+struct InEmpty {
+    says: &'static str,
+    view: qymcad_view::StandardView,
+    at: Point2,
+    command: qymcad_value::Code,
+    /// The size of the run taken along X and Y; `None` where nothing is.
+    takes: Option<qymcad_math::Vec2>,
+}
+
+/// THE WINDOW A CLICK STANDS IN IS THE TIGHTEST ONE, AND ONE THAT IS SEEN: on a block with a window in the floor of a
+/// recess, and beside a hub as high as the rim of another recess whose floor is cut through on one side of it - a click in
+/// the window of the floor takes that window and not the recess round it, one beside the hub the rim of its recess and not
+/// the hub nearer to it; from under the table nothing is taken through it, and "Engrave", which runs along one edge, takes
+/// no window.
+#[test]
+fn a_click_in_the_empty_takes_the_rim_round_it_and_none_hidden_or_of_an_edge_alone() {
+    use qymcad_math::Vec2;
+    use qymcad_view::StandardView::{Bottom, Top};
+    let mut driver = crate::start("machining-window-tightest");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let corners = |from: Point2, to: Point2| qymcad_harness::Corners { from, to };
+    let at = |x: f64, y: f64| Point2 { x, y };
+    let up = BLOCK.height;
+    cut_into_the_top(&mut driver, corners(at(3.0, 8.0), at(17.0, 22.0)), "-4");
+    cut_into_the_top(&mut driver, corners(at(22.0, 8.0), at(36.0, 22.0)), "-4");
+    driver.look_from(Top).expect("seen from above");
+    for (on, corners, length, combine) in [
+        (at(4.0, 9.0), corners(at(8.0, 13.0), at(12.0, 17.0)), "4", code!("add")),
+        (at(4.0, 9.0), corners(at(3.0, 17.0), at(17.0, 22.0)), "-20", code!("cut")),
+        (at(23.0, 9.0), corners(at(26.0, 12.0), at(32.0, 18.0)), "-20", code!("cut")),
+    ] {
+        let on = Point3 { x: on.x, y: on.y, z: up - RECESS };
+        qymcad_harness::extrude_on_face(&mut driver, FaceDrawn { on, corners, length, combine }).expect("worked");
+    }
+    qymcad_harness::part_set_up(&mut driver, &the_top()).expect("the part set up");
+    let in_floor = at(29.0, 15.0);
+    let cases = [
+        InEmpty {
+            says: "the window in the floor of a recess",
+            view: Top,
+            at: in_floor,
+            command: code!("pocket"),
+            takes: Some(Vec2 { x: 6.0, y: 6.0 }),
+        },
+        InEmpty {
+            says: "beside a hub",
+            view: Top,
+            at: at(10.0, 19.3),
+            command: code!("pocket"),
+            takes: Some(Vec2 { x: 14.0, y: 14.0 }),
+        },
+        InEmpty { says: "under the table", view: Bottom, at: in_floor, command: code!("pocket"), takes: None },
+        InEmpty { says: "engraved", view: Top, at: in_floor, command: code!("engrave"), takes: None },
+    ];
+    let mut faults = Vec::new();
+    for InEmpty { says, view, at, command, takes } in cases {
+        driver.clear_selection().expect("nothing selected");
+        driver.look_from(view).expect("turned");
+        driver.run_named(qymcad::harness::MACHINING, command).expect("the command taken");
+        driver.settle().expect("settled");
+        driver.click_aim(&Aim::Space(Point3 { x: at.x, y: at.y, z: up })).expect("a click in the empty");
+        driver.settle().expect("settled");
+        // the gap beside the hub is 5 wide
+        if takes.is_some() {
+            driver.type_field(&FieldKey::of(code!("diameter")), "2").expect("a cutter of 2");
+        }
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        let runs =
+            cam_operations(&driver, |kind| Some(kind.cut().map_or_else(Vec::new, |cut| cut.curves.runs.clone())));
+        let sizes: Vec<Vec2> = runs
+            .iter()
+            .map(|runs| {
+                let places = runs.iter().flat_map(|run| &run.curves).flat_map(|curve| [curve.at(0.0), curve.at(1.0)]);
+                qymcad_math::Box2::of_points(places).size()
+            })
+            .collect();
+        let near = |one: &Vec2, other: Vec2| (*one - other).length() < 1e-6;
+        let right = match takes {
+            Some(size) => sizes.len() == 1 && near(&sizes[0], size),
+            None => sizes.is_empty(),
+        };
+        if !right {
+            faults.push(format!("{says}: {sizes:?}, not {takes:?}"));
+        }
+        driver.put_down().expect("the tool put down");
+        while !cam_operations(&driver, |_| Some(())).is_empty() {
+            driver.undo().expect("undo");
+            driver.settle().expect("settled");
+        }
+    }
+    driver.quit();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

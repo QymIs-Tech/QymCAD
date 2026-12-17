@@ -354,7 +354,7 @@ impl Derived {
         let live = Live {
             built: &derived.built,
             lines: &derived.lines,
-            axes: &derived.axes,
+            axes: derived.kinds.axes(),
             names: self.names(),
             witnessing,
             pools: Some(&pools),

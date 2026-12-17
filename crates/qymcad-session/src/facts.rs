@@ -352,7 +352,7 @@ impl DerivedFacts for Facts {
         let key = BodyKey::from(body);
         let derived = self.derived.body(key)?;
         let name = self.one_name(face, key)?;
-        if derived.surfaces.get(&name).copied() != Some(qymcad_kernel_port::SurfaceKind::Plane) {
+        if derived.kinds.surface(name) != Some(qymcad_kernel_port::SurfaceKind::Plane) {
             return None;
         }
         let local = derived.face_plane(name)?;
@@ -430,13 +430,13 @@ impl DerivedFacts for Facts {
         let key = BodyKey::from(body);
         let derived = self.derived.body(key)?;
         let name = self.one_name(face, key)?;
-        let surface = derived.surfaces.get(&name).copied()?;
+        let surface = derived.kinds.surface(name)?;
         let world = self.world_of_body(key)?;
         let points = face_points(derived, name, world);
         let area = derived.built.faces().iter().filter(|f| f.name == name).map(|f| f.face.area()).sum();
-        let axis = match derived.axes.get(&name) {
+        let axis = match derived.kinds.axis(name) {
             Some(local) => round_face(local.moved(world), &points).map_or(FaceAxis::NoAxis, |round| {
-                FaceAxis::Round(RoundFace { side: side_of_face(&derived.built, &name, *local), ..round })
+                FaceAxis::Round(RoundFace { side: side_of_face(&derived.built, &name, local), ..round })
             }),
             None => FaceAxis::NoAxis,
         };

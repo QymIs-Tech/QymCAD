@@ -59,7 +59,7 @@ pub(crate) fn read_axis(on: &OnBody<'_>, along: &BodyAxis) -> Result<AxisRead, A
     let geometry = Live {
         built: &on.derived.built,
         lines: &on.derived.lines,
-        axes: &on.derived.axes,
+        axes: on.derived.kinds.axes(),
         names: on.names,
         witnessing: on.witnessing,
         pools: None,
@@ -73,7 +73,7 @@ pub(crate) fn read_axis(on: &OnBody<'_>, along: &BodyAxis) -> Result<AxisRead, A
         }
         BodyAxis::Face(face) => {
             let picked = resolve_one(face, &geometry, what(key!("rebuild-what-axis-face"))).map_err(AxisMiss::Lost)?;
-            let line = on.derived.axes.get(&picked.name).copied().ok_or(AxisMiss::FaceNotRound)?;
+            let line = on.derived.kinds.axis(picked.name).ok_or(AxisMiss::FaceNotRound)?;
             Ok(AxisRead { line, found: carried(&picked.resolved) })
         }
         BodyAxis::Vertices(VertexPair { from, to }) => {

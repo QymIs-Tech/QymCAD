@@ -55,7 +55,7 @@ fn anchor_frame(ctx: &OnBodies<'_>, anchor: &ConnectorAnchor, point: AttachPoint
         ConnectorAnchor::BasePlane(base) => Ok(OnPart { frame: base.frame(), part: None }),
         ConnectorAnchor::FaceCentre { body, face } => {
             let OnBody { derived, name } = resolved(ctx, *body, face)?;
-            let plane = match derived.surfaces.get(&name) {
+            let plane = match derived.kinds.surface(name) {
                 Some(SurfaceKind::Cylinder | SurfaceKind::Cone) => on_the_axis(derived, name, point),
                 // a whole sphere has no plane and no axis: it stands at its centre ([`sphere_of`]); a whole torus on
                 // the axis the kernel gives it
@@ -97,7 +97,7 @@ fn anchor_frame(ctx: &OnBodies<'_>, anchor: &ConnectorAnchor, point: AttachPoint
 /// axis, at the middle of the stretch of the axis the face spans, or at its start or its end as `point` asks, as the
 /// released program placed a connector on the wall of a shaft or a hole. `None` for a face with no axis.
 fn on_the_axis(derived: &BodyDerived, name: qymcad_doc::NameId, point: AttachPoint) -> Option<Plane> {
-    let axis = *derived.axes.get(&name)?;
+    let axis = derived.kinds.axis(name)?;
     let span = axis.span_of(derived.built.face_corners(&name))?;
     let origin = match point {
         AttachPoint::Middle => span.from + (span.to - span.from) * 0.5,
@@ -129,7 +129,7 @@ fn resolved<'b>(
     let live = Live {
         built: &derived.built,
         lines: &derived.lines,
-        axes: &derived.axes,
+        axes: derived.kinds.axes(),
         names: ctx.names,
         witnessing: None,
         pools: None,
@@ -198,12 +198,12 @@ fn connector_place(ctx: &AnchorCtx<'_>, connector: &ConnectorRec) -> Result<Plac
 fn surface_place(ctx: &AnchorCtx<'_>, owner: Id<ComponentRec>, anchor: &ConnectorAnchor) -> Option<SurfacePlace> {
     let ConnectorAnchor::FaceCentre { body, face } = anchor else { return None };
     let OnBody { derived, name } = resolved(&ctx.on, *body, face).ok()?;
-    let kind = derived.surfaces.get(&name).copied()?;
+    let kind = derived.kinds.surface(name)?;
     let corner = derived.built.face_corners(&name).next();
     let frame = match kind {
         SurfaceKind::Plane => Frame3::from_normal(derived.face_plane(name)?, Angle::ZERO),
         SurfaceKind::Cylinder => {
-            let axis = derived.axes.get(&name)?;
+            let axis = derived.kinds.axis(name)?;
             Frame3::from_normal(Plane { origin: axis.origin, normal: axis.direction }, Angle::ZERO)
         }
         SurfaceKind::Sphere => Frame3 { origin: sphere_of(derived, name)?.centre(), ..Frame3::WORLD },

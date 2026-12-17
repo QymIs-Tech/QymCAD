@@ -13,11 +13,15 @@ islands that stand up in it.
    and round the islands in it, or a region of a sketch, and press **Clear pocket** on the bar. With nothing selected,
    press **Clear pocket** and click what to clear.
 
-One click takes a window or a recess: click any edge of its rim or any of its walls, and the whole rim is taken, the
-depth going down to the highest place of the floor, or through the part where the window goes through. The cutter
-runs round a boss that stands in the recess. Hold Shift and click an edge or a wall
-of the next window: one pocket clears them all, no deeper than the shallowest. The windows can be of several parts of
-one setup when their rims lie at one height; the parts are cleared in the order you clicked them.
+One click takes a window or a recess: click any edge of its rim, any of its walls, or the empty middle of a window that
+goes through, and the whole rim is taken, the depth going down to the highest place of the floor, or through the part
+where the window goes through. The cutter runs round a boss that stands in the recess. Hold Shift and click the next
+window: one pocket clears them all, no deeper than the shallowest. The windows can be of several parts of one setup when
+their rims lie at one height; the parts are cleared in the order you clicked them.
+
+Where the floor of a recess lies at several heights, or a boss stands against its very wall, a pocket taken by the rim
+stops at the highest of them. To clear a lower place, click its own floor; to clear every height at once, take **Clear
+flat areas**.
 
 The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
 with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its

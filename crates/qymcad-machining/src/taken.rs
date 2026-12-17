@@ -152,6 +152,15 @@ pub(crate) fn curves_slot(key: &SlotKey, ask: Key) -> SlotSpec {
     }
 }
 
+/// THE SLOT OF THE LOOPS OF AN OPERATION that takes a whole rim by one edge of it, asking with `ask`: the empty middle of
+/// a window for its rim, else as [`curves_slot`]. An operation that runs along an edge alone does not take a window:
+/// of a click in the middle of one it would cut a single side.
+pub(crate) fn loops_slot(key: &SlotKey, ask: Key) -> SlotSpec {
+    let mut slot = curves_slot(key, ask);
+    slot.wants.kinds.push(WantKind::Opening);
+    slot
+}
+
 /// THE SLOT OF THE FACES OF AN OPERATION that takes no curve, asking with `ask`: faces of copies, else as
 /// [`curves_slot`].
 pub(crate) fn faces_slot(key: &SlotKey, ask: Key) -> SlotSpec {

@@ -61,6 +61,7 @@ impl BodyPictures for Pictures<'_> {
                 shape: LaidBody {
                     item: LaidRef::new("body-picture", 0),
                     built: Arc::clone(&body.built),
+                    kinds: body.kinds.clone(),
                     lines: Arc::from(body.lines.as_slice()),
                     world: Placement::IDENTITY,
                     look: LaidLook::Part { of: body.owner },

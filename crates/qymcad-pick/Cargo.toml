@@ -20,11 +20,11 @@ qymcad-view.workspace = true
 qymcad-select.workspace = true
 qymcad-rebuild.workspace = true
 qymcad-scene.workspace = true
+qymcad-mesh.workspace = true
 qymcad-settings.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-qymcad-mesh.workspace = true
 qymcad-ops.workspace = true
 qymcad-phrase.workspace = true
 qymcad-scheme.workspace = true

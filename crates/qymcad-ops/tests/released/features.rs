@@ -144,7 +144,7 @@ fn hole_axis(u: f64) -> Option<qymcad_math::AxisLine> {
     });
     let _came = make(&mut bench, spec);
     let body = bench.part_body(bench.part())?;
-    let axes: Vec<qymcad_math::AxisLine> = body.axes.values().copied().collect();
+    let axes: Vec<qymcad_math::AxisLine> = body.kinds.axes().values().copied().collect();
     (axes.len() == 1).then(|| axes[0])
 }
 

@@ -82,7 +82,7 @@ Results and refusals:
 Questions:
 - `KernelSession::ask`, `Question`, `Answer` - every question about held bodies answered on copies, the answer named
   after the question
-- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
+- `PlacedBody`, `Clash`, `Overlap`, `EdgeInfo`, `Junction`, `Junction::is_sharp`, `Lean`, `FaceInfo`, `FaceKinds`, `FaceKinds::of`, `FaceKinds::kept`, `KindsKept` (the kinds kept with a body in a file, read back), `FaceKinds::surface`, `FaceKinds::axis`, `FaceKinds::surfaces`, `FaceKinds::axes`, `SurfaceKind`, `FaceAxis`, `SolidInfo`,
   `BodyKind`, `Validity`, `BoxReading`, `BodyMarks`, `MadeFaces`, `CurvatureStation`, `FaceCurvature`, `FirstLeg`, `RibbonSection`, `TopologyCount`, `TopologyCount::characteristic` - what
   the questions ask and the answers hold, the shells, faces, edges, vertices and free edges of a body counted
   (`Question::Topology`), the curvature of the faces of an edge across it and the face the first leg of

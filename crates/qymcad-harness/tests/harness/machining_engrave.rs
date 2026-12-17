@@ -222,3 +222,113 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
         "the line is kept at {kept:?}, not at {wanted:?} in the frame of the part"
     );
 }
+
+/// A curve drawn on the top of the block: its tool of the sketch, the clicks that draw it, the places the curve drawn
+/// must run through, the first of them clicked to engrave it, and whether the engraving keeps it as that curve.
+struct CurveDrawn {
+    what: &'static str,
+    tool: qymcad_tool::Code,
+    clicks: Vec<Point2>,
+    through: Vec<Point2>,
+    kept: fn(&qymcad_curve2::Curve) -> bool,
+}
+
+/// A curve of every kind, side by side on the top of the block of 40 x 30. The places each runs through are the clicks
+/// its tool draws it by and the places of the formula of its kind.
+fn one_curve_of_each_kind() -> Vec<CurveDrawn> {
+    use qymcad_curve2::Curve;
+    let at = |x: f64, y: f64| Point2 { x, y };
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let nodes = vec![at(28.0, 12.0), at(31.0, 18.0), at(34.0, 12.0), at(37.0, 18.0)];
+    vec![
+        CurveDrawn {
+            what: "a line",
+            tool: code!("line"),
+            clicks: vec![at(3.0, 4.0), at(17.0, 6.0)],
+            through: vec![at(10.0, 5.0), at(3.0, 4.0), at(17.0, 6.0)],
+            kept: |curve| matches!(curve, Curve::Line(_)),
+        },
+        CurveDrawn {
+            what: "an arc",
+            tool: code!("arc"),
+            clicks: vec![at(24.0, 3.0), at(30.0, 3.0), at(24.0, 9.0)],
+            through: vec![at(24.0 + 6.0 * half, 3.0 + 6.0 * half), at(30.0, 3.0), at(24.0, 9.0)],
+            kept: |curve| matches!(curve, Curve::Round(_)),
+        },
+        CurveDrawn {
+            what: "a circle",
+            tool: code!("circle"),
+            clicks: vec![at(8.0, 20.0), at(13.0, 20.0)],
+            through: vec![at(8.0 + 5.0 * half, 20.0 + 5.0 * half), at(3.0, 20.0), at(8.0, 15.0), at(13.0, 20.0)],
+            kept: |curve| matches!(curve, Curve::Round(_)),
+        },
+        CurveDrawn {
+            what: "an ellipse",
+            tool: code!("ellipse"),
+            clicks: vec![at(21.0, 23.0), at(27.0, 23.0), at(21.0, 26.0)],
+            through: vec![at(21.0 + 6.0 * half, 23.0 + 3.0 * half), at(15.0, 23.0), at(21.0, 20.0), at(21.0, 26.0)],
+            kept: |curve| matches!(curve, Curve::Oval(_)),
+        },
+        CurveDrawn {
+            what: "a spline",
+            tool: code!("spline"),
+            clicks: nodes.clone(),
+            through: nodes.into_iter().skip(1).collect(),
+            kept: |curve| matches!(curve, Curve::Spline(_)),
+        },
+    ]
+}
+
+/// A CURVE OF EVERY KIND IS ENGRAVED AS IT IS DRAWN: a line, an arc, a circle, an ellipse and a spline of one sketch on
+/// the top of the block, each clicked with "Engrave" in hand and applied - five engravings, each keeping the curve of
+/// its own kind, its cut passing through every place the curve was drawn through, half a millimetre under the top.
+#[test]
+fn a_curve_of_every_kind_is_engraved_as_it_is_drawn_half_a_millimetre_under_it() {
+    let height = qymcad_tool::kit::BLOCK.height;
+    let drawn = one_curve_of_each_kind();
+    let mut driver = crate::start("machining-engrave-kinds");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    press_machining(&mut driver).expect("the CAD worked in");
+    driver.clear_selection().expect("nothing selected");
+    qymcad_harness::sketch_on(&mut driver, Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a sketch on the top");
+    for curve in &drawn {
+        let tool = driver.tool("sketch", curve.tool.clone()).expect("the tool of the curve");
+        let clicks = curve.clicks.iter().copied().map(Aim::Sheet).collect();
+        driver.use_tool(&qymcad_harness::ToolUse::drawn(tool, clicks)).expect(curve.what);
+    }
+    driver.finish_open().expect("the sketch finished");
+    driver.clear_selection().expect("nothing selected");
+    press_machining(&mut driver).expect("the Machining worked in");
+    driver.settle().expect("the program comes to rest");
+    for curve in &drawn {
+        let on = Point3 { x: curve.through[0].x, y: curve.through[0].y, z: height };
+        qymcad_harness::run_on_line(&mut driver, code!("engrave"), on).expect(curve.what);
+        crate::machining::enter(&mut driver);
+        // "Engrave" stays in hand for the next curve: put down, so each is taken by the command afresh
+        driver.put_down().expect("the tool put down");
+        driver.clear_selection().expect("nothing selected");
+    }
+    let section = crate::machining::cam_section(&driver);
+    let made: Vec<_> = section.operations().collect();
+    assert_eq!(made.len(), drawn.len(), "not one engraving a curve");
+    for (curve, entry) in drawn.iter().zip(made) {
+        let what = curve.what;
+        let OperationKind::Engrave(engrave) = &entry.op.kind else { panic!("{what}: no engraving") };
+        let kept: Vec<_> = engrave.curves.runs.iter().flat_map(|run| &run.curves).collect();
+        assert!(!kept.is_empty() && kept.iter().all(|one| (curve.kept)(one)), "{what} is kept as {kept:?}");
+        let runs = crate::machining::path_in_world(&section, entry).into_iter();
+        let cuts: Vec<_> = runs.filter(|run| run.kind == qymcad_toolpath::RunKind::Cut).collect();
+        for p in cuts.iter().flat_map(|run| &run.points) {
+            assert!((p.z - (height - 0.5)).abs() < 1e-6, "{what}: a cut at {} is not half a millimetre deep", p.z);
+        }
+        for place in &curve.through {
+            let off = cuts.iter().flat_map(|run| run.points.windows(2)).map(|pair| {
+                let flat = |p: Point3| Point2 { x: p.x, y: p.y };
+                qymcad_curve2::Segment2 { from: flat(pair[0]), to: flat(pair[1]) }.distance(*place)
+            });
+            let off = off.fold(f64::INFINITY, f64::min);
+            assert!(off < 0.02, "{what}: the cut passes {off} from {place:?}");
+        }
+    }
+    driver.quit();
+}

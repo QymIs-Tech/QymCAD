@@ -152,7 +152,8 @@ pub(crate) fn flat_face(
     body: &qymcad_rebuild::BodyDerived,
     wanted: impl Fn(&Plane) -> bool,
 ) -> Option<qymcad_doc::NameId> {
-    body.surfaces
+    body.kinds
+        .surfaces()
         .iter()
         .filter(|(_, kind)| **kind == SurfaceKind::Plane)
         .filter_map(|(name, _)| body.face_plane(*name).map(|plane| (*name, plane)))
@@ -180,18 +181,15 @@ fn face_of(bench: &Bench, owner: Id<ComponentRec>, make: Make) -> Face {
     let name = match make {
         Make::Block | Make::Plate => flat_face(body, |plane| plane.normal.get().z > 0.9).expect("the top of the block"),
         Make::Bushing | Make::Post | Make::Shaft => body
-            .surfaces
+            .kinds
+            .surfaces()
             .iter()
             .find(|(_, kind)| **kind == SurfaceKind::Cylinder)
             .map(|(name, _)| *name)
             .expect("a round face"),
     };
     let surface = bench.face_anchor(*key, name);
-    Face {
-        surface: TangentSurface { owner, surface },
-        axis: body.axes.get(&name).copied(),
-        plane: body.face_plane(name),
-    }
+    Face { surface: TangentSurface { owner, surface }, axis: body.kinds.axis(name), plane: body.face_plane(name) }
 }
 
 /// How far the solve came from what the row expects, or what is wrong; `None` when it holds.

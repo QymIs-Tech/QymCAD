@@ -3,7 +3,7 @@
 //! no cutter of 6 mm gets into is told and left. The path keeps the cutter in the recess and off the walls round it.
 //! With "Only the selected" on, the face clicked alone is taken; the operation reopened stands as it was made.
 
-use qymcad_cam::{FlatPasses, FlatsOf, FlatsRecord, OperationInput, OperationKind, OperationParts, operation_path};
+use qymcad_cam::{FlatPasses, FlatsOf, FlatsRecord, OperationKind};
 use qymcad_harness::{Corners, Driver, FaceDrawn, Fixture, RunEnds, RunOn};
 use qymcad_math::{Length, Point2, Point3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -58,13 +58,11 @@ fn one_click_takes_every_level_area_at_its_height_and_the_path_keeps_off_the_wal
 
     let section = cam_section(&driver);
     let entry = section.operations().next().expect("the operation");
-    let laid = section.measured(section.setup(entry.op.setup).expect("its setup")).expect("measured");
     let tool = section.tool(entry.op.tool).expect("its tool");
-    let parts = OperationParts::of(&section, &entry.op.kind);
-    let path = operation_path(OperationInput { kind: &entry.op.kind, tool, setup: laid, parts: &parts }).expect("path");
     let part = section.part(made.areas[0].curves.part).expect("the part").placed.inverse();
-    let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == qymcad_toolpath::RunKind::Cut);
-    let cuts: Vec<Point3> = runs.flat_map(|run| run.points).map(|p| part.point(path.frame.point(p))).collect();
+    let runs = crate::machining::path_in_world(&section, entry).into_iter();
+    let cut = runs.filter(|run| run.kind == qymcad_toolpath::RunKind::Cut);
+    let cuts: Vec<Point3> = cut.flat_map(|run| run.points).map(|p| part.point(p)).collect();
     let radius = tool.radius().mm;
     let under_top: Vec<&Point3> = cuts.iter().filter(|p| p.z < BLOCK.height - tol::HELD.mm).collect();
     assert!(!under_top.is_empty(), "the recess is not cut");

@@ -105,7 +105,8 @@ pub struct SceneBasePlane {
 
 /// Where `line` meets the plane of `frame`; `None` when it runs along it, its direction within [`tol::DIRECTION`] of
 /// the plane.
-pub(crate) fn plane_met(frame: Frame3, line: AxisLine) -> Option<PlaneMet> {
+#[must_use]
+pub fn plane_met(frame: Frame3, line: AxisLine) -> Option<PlaneMet> {
     let normal = frame.normal().get();
     let d = line.direction.get();
     let across = d.dot(normal);

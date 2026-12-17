@@ -1699,6 +1699,7 @@ THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or 
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn curves_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE CURVES OF AN OPERATION, asking with `ask`: a flat face of a copy or its edges, a curve, a text or a contour of a sketch, a sketch by its row; what was selected before the command is taken at once.
+- `pub(crate) fn loops_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE LOOPS OF AN OPERATION that takes a whole rim by one edge of it, asking with `ask`: the empty middle of a window for its rim, else as [`curves_slot`].
 - `pub(crate) fn faces_slot(key: &SlotKey, ask: Key) -> SlotSpec` - THE SLOT OF THE FACES OF AN OPERATION that takes no curve, asking with `ask`: faces of copies, else as [`curves_slot`].
 - `pub(crate) fn curves_missed() -> Refusal` - What a click on nothing is told while a tool of curves is in hand.
 - `pub(crate) fn curve_cases() -> Vec<CurveCase>` - THE CASES OF THE CURVES A TOOL TAKES, for its contract: on the sketch of one curve of each kind of the harness, in a part brought into no machining, the curve clicked is refused in words - its sketch is of no part brought in.

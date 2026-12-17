@@ -65,6 +65,9 @@ pub enum WantKind {
     /// meets its faces along are not offered, as the released fillet and chamfer offered only sharp edges
     /// (`refresh_edges`). A tool that takes [`WantKind::Edge`] takes every edge.
     SharpEdge,
+    /// The inside of a window going through a body, where no face is under the pointer, taken as the edge of its rim
+    /// nearest the pointer: a hit is an edge, as of [`WantKind::Edge`].
+    Opening,
     /// A vertex at a corner: the end of an edge that is neither closed nor smooth. The end of a seam is no corner.
     /// Reported behaviour: the rim of a hole took a "vertex" where its seam starts.
     Corner,

@@ -142,7 +142,7 @@ impl Ctx<'_> {
         Ok(Live {
             built: &derived.built,
             lines: &derived.lines,
-            axes: &derived.axes,
+            axes: derived.kinds.axes(),
             names: self.names,
             witnessing,
             pools: None,

@@ -10,7 +10,8 @@ use qymcad_doc::{
     AnyId, BodySlot, ComponentRec, EntityRec, Id, NameId, NameTable, Node, PlaceHint, ProjectionRec, SketchRec,
 };
 use qymcad_kernel_port::{
-    BodyVertex, EdgeEnds, EdgeLine, EdgeName, GeomQuality, Junction, Lean, MeetingEdge, SurfaceKind,
+    BodyVertex, EdgeEnds, EdgeLine, EdgeName, FaceKinds, GeomQuality, Junction, KindsKept, Lean, MeetingEdge,
+    SurfaceKind,
 };
 use qymcad_math::{AxisLine, Frame3, Length, Point3, Rgb, Unit3};
 use qymcad_mesh::{Built, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge};
@@ -500,11 +501,12 @@ impl CachedBody {
                 Sheetness::Mesh => CachedSheet::Mesh,
             },
             surfaces: body
-                .surfaces
+                .kinds
+                .surfaces()
                 .iter()
                 .map(|(name, kind)| CachedSurface { name: *name, kind: surface_kind(*kind) })
                 .collect(),
-            axes: body.axes.iter().map(|(name, line)| CachedAxis { name: *name, line: *line }).collect(),
+            axes: body.kinds.axes().iter().map(|(name, line)| CachedAxis { name: *name, line: *line }).collect(),
             normals: body.normals.iter().map(|(name, normal)| CachedNormal { name: *name, normal: *normal }).collect(),
             owner: body.owner,
             consumed_by: body.consumed_by,
@@ -573,8 +575,10 @@ impl CachedBody {
                 CachedSheet::Sheet => Sheetness::Sheet,
                 CachedSheet::Mesh => Sheetness::Mesh,
             },
-            surfaces: Arc::new(self.surfaces.into_iter().map(|s| (s.name, kind_of(s.kind))).collect()),
-            axes: Arc::new(self.axes.into_iter().map(|a| (a.name, a.line)).collect()),
+            kinds: FaceKinds::kept(KindsKept {
+                surfaces: self.surfaces.into_iter().map(|s| (s.name, kind_of(s.kind))).collect(),
+                axes: self.axes.into_iter().map(|a| (a.name, a.line)).collect(),
+            }),
             normals: Arc::new(self.normals.into_iter().map(|n| (n.name, n.normal)).collect()),
             owner: self.owner,
             consumed_by: self.consumed_by,

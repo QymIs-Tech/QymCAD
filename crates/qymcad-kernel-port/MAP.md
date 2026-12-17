@@ -373,8 +373,10 @@ Every question the kernel answers about held bodies, and the answer of each, nam
 - `pub struct RecognisedKinds` - What a recognition of a mesh comes to as the kernel builds it ([`crate::KernelSession::recognised_kinds`]): the faces of each kind after the rounds that hand a face the kernel cannot build back to the mesh, and how many triangles the regions left as mesh hold.
 - `pub struct FaceInfo` - One face of a body.
 - `pub struct FaceKinds` - The kind of surface and the axis of every face of a body, as the kernel reads them with its faces in one answer ([`Question::Faces`]): what a reader of a body - drawn or derived - takes a cylinder, a plane, an axis from.
+- `pub struct KindsKept` - The surfaces and the axes of a body as a file keeps them.
 - `impl FaceKinds`
   - `pub fn of(faces: &[FaceInfo]) -> FaceKinds` - THE KINDS OF `faces`: the surface of each, the axis of each round one (a face the kernel finds no axis of is left out).
+  - `pub fn kept(kept: KindsKept) -> FaceKinds` - THE KINDS KEPT with a body in a file, read back as they were.
   - `pub fn surface(&self, name: NameId) -> Option<SurfaceKind>` - The kind of the surface of the face `name`; `None` for a face not read (a body of a bare mesh).
   - `pub fn axis(&self, name: NameId) -> Option<AxisLine>` - The axis of the round face `name`, in the frame of the body.
   - `pub fn surfaces(&self) -> &BTreeMap<NameId, SurfaceKind>` - The surface of every face read, by its name.

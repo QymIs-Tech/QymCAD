@@ -46,7 +46,7 @@ from stands) and `BlockCache` are owned by the viewport and passed by `&mut`. A 
 - `AxisGuides`, `AxisGuides::of` - the guide points the axes of a sketch's sheet run through, held as the selection of an axis
 - `Scene::free_contours`, `SceneFreeContour` - the free contours shown, on the XY plane of the world
 - `Scene::datums`, `SceneDatum`, `DatumShape`, `Scene::base_planes`, `SceneBasePlane` - the datums shown with the shape each is drawn as, and the base planes of the component worked in
-- `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
+- `DrawnSquare`, `DrawnSquare::corners`, `DrawnSquare::meet`, `DrawnPiece`, `PlaneMet`, `plane_met`, `AXIS_HALF` - the one size of a drawn plane or axis, which the pick takes and the drawing lays, and where a line meets it
 - `Scene::cast`, `SceneRay`, `RayStart`, `SurfaceHit`, `Cast` - THE nearest surface a ray meets that the caller keeps, one walk of the hierarchies, with what the face hit belongs to - a body of the CAD or what a workbench lays - when its item offers elements (`SurfaceHit::of`)
 - `Scene::edges_near`, `EdgeProbe`, `ConeReach`, `EdgesNear`, `EdgeNear` - every edge segment within a cone of reach round a ray, for the pick to measure on screen
 - `Visited` - how much a ray query looked at: nodes walked, triangles or segments tested

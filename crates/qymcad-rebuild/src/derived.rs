@@ -14,7 +14,7 @@ use qymcad_doc::{
     AnyId, BodyRef, BodySlot, ComponentRec, DocKey, DocRev, DocState, DocView, EntityRec, Id, ItemRef, NameId,
     NameTable, Node, PlaceHint, ProjectionRec, Refusal, SketchRec, SourceRec,
 };
-use qymcad_kernel_port::{BodyVertex, EdgeLine, GeomQuality, SurfaceKind};
+use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceKinds, GeomQuality};
 use qymcad_math::{AxisLine, Frame3, Plane, Point3, Rgb, Unit3};
 use qymcad_mesh::Built;
 use qymcad_ops::ProjectedEdge;
@@ -303,12 +303,10 @@ pub struct BodyDerived {
     pub built: Arc<Built<NameId>>,
     /// A solid, a sheet or a bare mesh.
     pub sheet: Sheetness,
-    /// The kind of surface of each face, as the kernel read it.
-    pub surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
-    /// The axis of each round face (a cylinder, a cone, a sphere, a torus), as the kernel read it off the exact
-    /// surface, in the frame of the body: what an axis taken from a face stands on, read alike with the kernel at hand
-    /// or not. A face with no axis is not listed.
-    pub axes: Arc<BTreeMap<NameId, AxisLine>>,
+    /// The kind of surface of each face and the axis of each round one (a cylinder, a cone, a sphere, a torus), as the
+    /// kernel read them off the exact surfaces, in the frame of the body: what an axis taken from a face stands on,
+    /// read alike with the kernel at hand or not. Empty for a body no kernel laid.
+    pub kinds: FaceKinds,
     /// The normal of each face's surface at the middle of the surface's own parameter bounds, as the kernel read it
     /// ([`qymcad_kernel_port::FaceInfo::surface_normal`]), in the frame of the body: the normal the card of a face
     /// writes. A face whose surface gives none there, and every face of a body no kernel laid, is not listed.
@@ -504,7 +502,7 @@ impl Derived {
         let live = Live {
             built: &derived.built,
             lines: &derived.lines,
-            axes: &derived.axes,
+            axes: derived.kinds.axes(),
             names: &self.names,
             witnessing: None,
             pools: None,
@@ -575,7 +573,7 @@ impl Derived {
         Live {
             built: &derived.built,
             lines: &derived.lines,
-            axes: &derived.axes,
+            axes: derived.kinds.axes(),
             names: &self.names,
             witnessing: None,
             pools: None,

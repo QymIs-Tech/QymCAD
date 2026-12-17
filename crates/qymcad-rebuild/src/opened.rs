@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_doc::{DocKey, DocView, NameTable};
-use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceName, GeomQuality, NameId, NewName};
+use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceKinds, FaceName, GeomQuality, NameId, NewName};
 use qymcad_mesh::{Built, FaceTriangles, Mesh, MeshRefusal};
 
 use crate::chain::Chain;
@@ -86,8 +86,7 @@ impl Derived {
             let derived = BodyDerived {
                 built: Arc::new(body.built),
                 sheet: Sheetness::Solid,
-                surfaces: Arc::new(BTreeMap::new()),
-                axes: Arc::new(BTreeMap::new()),
+                kinds: FaceKinds::default(),
                 normals: Arc::new(BTreeMap::new()),
                 owner,
                 consumed_by: None,

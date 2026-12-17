@@ -54,7 +54,7 @@ mod vertex;
 pub use block::{BlockTriangle, Clipped};
 pub use cache::{Answer, SceneCache, SceneKey, SceneStats, ViewDigest};
 pub use cast::{Cast, ConeReach, EdgeNear, EdgeProbe, EdgesNear, RayStart, SceneRay, SurfaceHit, Visited};
-pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane};
+pub use datum::{AXIS_HALF, DatumShape, DrawnPiece, DrawnSquare, PlaneMet, SceneBasePlane, plane_met};
 pub use edges::{DrawnEdge, EdgeClosure, EdgeDraw, EdgeKey, Emphasis, SceneEdge, SegmentBudget, edge_budget};
 pub use free::SceneFreeContour;
 pub use gpu::{

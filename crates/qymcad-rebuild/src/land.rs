@@ -10,7 +10,7 @@ use qymcad_doc::{
     FeatureField, FeatureKind, FeatureValue, Id, MeshPieceFeature, NameId, NameTable, Node, Refusal, RefusalCode,
     ValueKey,
 };
-use qymcad_kernel_port::{FaceRole, KernelSession, LandingNote, NameSource, NeverStop, RefusalReason};
+use qymcad_kernel_port::{FaceKinds, FaceRole, KernelSession, LandingNote, NameSource, NeverStop, RefusalReason};
 use qymcad_math::{Affine3, Rgb};
 use qymcad_mesh::Built;
 
@@ -174,8 +174,7 @@ impl Pass<'_> {
                 BodyDerived {
                     built: Arc::new(body.landed.built),
                     sheet: body.sheet,
-                    surfaces: Arc::new(body.surfaces),
-                    axes: Arc::new(body.axes),
+                    kinds: body.kinds,
                     normals: Arc::new(body.normals),
                     owner: part,
                     consumed_by: None,
@@ -269,8 +268,7 @@ impl Pass<'_> {
             BodyDerived {
                 built: Arc::new(body.landed.built),
                 sheet: body.sheet,
-                surfaces: Arc::new(body.surfaces),
-                axes: Arc::new(body.axes),
+                kinds: body.kinds,
                 normals: Arc::new(body.normals),
                 owner: part,
                 consumed_by: None,
@@ -366,8 +364,7 @@ pub(crate) fn mesh_body(
     Ok(BodyDerived {
         built: Arc::new(built),
         sheet: Sheetness::Mesh,
-        surfaces: Arc::new(BTreeMap::new()),
-        axes: Arc::new(BTreeMap::new()),
+        kinds: FaceKinds::default(),
         normals: Arc::new(BTreeMap::new()),
         owner: node.part,
         consumed_by: None,

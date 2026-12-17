@@ -86,6 +86,24 @@ pub(crate) fn cam_operations<T>(driver: &Driver, pick: impl Fn(&qymcad_cam::Oper
     cam_section(driver).operations().filter_map(|entry| pick(&entry.op.kind)).collect()
 }
 
+/// THE PATH OF THE OPERATION `entry` OF `section` as it is drawn, its runs in the world.
+pub(crate) fn path_in_world(
+    section: &qymcad_cam::CamSection,
+    entry: qymcad_cam::OperationEntry<'_>,
+) -> Vec<qymcad_toolpath::DrawnRun> {
+    use qymcad_cam::{OperationInput, OperationParts, operation_path};
+    let kind = &entry.op.kind;
+    let setup = section.measured(section.setup(entry.op.setup).expect("its setup")).expect("the setup measured");
+    let tool = section.tool(entry.op.tool).expect("its tool");
+    let parts = OperationParts::of(section, kind);
+    let path = operation_path(OperationInput { kind, tool, setup, parts: &parts }).expect("its path");
+    let mut runs = path.drawn(qymcad_math::tol::SAG_MIN);
+    for at in runs.iter_mut().flat_map(|run| run.points.iter_mut()) {
+        *at = path.frame.point(*at);
+    }
+    runs
+}
+
 /// The contours the section holds.
 pub(crate) fn contours(driver: &Driver) -> Vec<qymcad_cam::ContourRecord> {
     use qymcad_cam::OperationKind::Contour;

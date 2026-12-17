@@ -139,6 +139,7 @@ pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
                 ShapeDrawn::Drawn(drawn) => now.bodies.push(LaidBody {
                     item: shape.item,
                     built: Arc::clone(&drawn.built),
+                    kinds: drawn.faces.clone(),
                     lines: Arc::clone(&drawn.lines),
                     world: shape.world,
                     look: shape.look,

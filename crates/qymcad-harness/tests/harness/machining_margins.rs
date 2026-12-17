@@ -2,9 +2,8 @@
 //! setup, the floor of a pocket and the bottom of a contour stay where they were in the part - with the depth typed and
 //! with the depth the tool offers - and the cutter goes into nothing of it.
 
-use qymcad_cam::{OperationInput, OperationParts, operation_path};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, laid_volume};
-use qymcad_math::{Length, Point2, Point3, tol};
+use qymcad_math::{Point2, Point3, tol};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::BlockSize;
 use qymcad_tool::{Aim, Code, FieldKey, code};
@@ -14,13 +13,8 @@ use crate::machining::reopened;
 /// The lowest point of the path of the one operation of the section, in the world.
 pub(crate) fn lowest(driver: &Driver) -> f64 {
     let section = crate::machining::cam_section(driver);
-    let one = section.operations().next().expect("the operation");
-    let setup = section.measured(section.setup(one.op.setup).expect("its setup")).expect("the setup measured");
-    let tool = section.tool(one.op.tool).expect("its tool");
-    let parts = OperationParts::of(&section, &one.op.kind);
-    let path = operation_path(OperationInput { kind: &one.op.kind, tool, setup, parts: &parts }).expect("its path");
-    let runs = path.drawn(Length::mm(0.01));
-    runs.iter().flat_map(|run| &run.points).map(|at| path.frame.point(*at).z).fold(f64::INFINITY, f64::min)
+    let runs = crate::machining::path_in_world(&section, section.operations().next().expect("the operation"));
+    runs.iter().flat_map(|run| &run.points).map(|at| at.z).fold(f64::INFINITY, f64::min)
 }
 
 /// The row named by `row` reopened, `text` typed in its field `field` and applied.

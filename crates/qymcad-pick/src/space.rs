@@ -17,7 +17,8 @@
 //!    or the smallest one around the pointer, on the sketch's plane where the ray of sight meets it;
 //! 5. the face under the pointer, the nearest surface seen from its front, as the face, its body, or the axis of a
 //!    round face (a cylinder or a cone, by the kind of surface the scene carries for each face);
-//! 6. a datum plane or a base plane of the component worked in under the pointer where no body is, by the square the
+//! 6. the rim of a window of a body the pointer stands inside where no face is under it, for a tool that takes one;
+//! 7. a datum plane or a base plane of the component worked in under the pointer where no body is, by the square the
 //!    scene draws it as.
 //!
 //! A face hides a point when the ray of sight to the point meets a face seen from its front and drawn solid before it.
@@ -33,6 +34,7 @@
 
 mod boxes;
 mod lines;
+mod openings;
 mod places;
 mod probe;
 mod regions;
@@ -100,6 +102,7 @@ pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &
         .or_else(|| regions::text(&probe))
         .or_else(|| regions::contour(&probe))
         .or_else(|| surfaces::surface(&probe))
+        .or_else(|| openings::opening(&probe))
         .or_else(|| surfaces::plane(&probe))
 }
 

@@ -260,7 +260,7 @@ fn a_datum_on_a_body_deleted_alone_stands_where_it_stood_marked_lost() {
         }),
     );
     bench.settle();
-    let side = *bench.body(tube).axes.keys().next().expect("the round face of the cylinder");
+    let side = *bench.body(tube).kinds.axes().keys().next().expect("the round face of the cylinder");
     let from_face = AxisDef::FromFace {
         face: qymcad_doc::TopoRef::one(bench.pick(tube, side)),
         body: qymcad_doc::DatumBody::OfPart,

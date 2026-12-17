@@ -12,7 +12,8 @@ A contour cuts round the outline of a part, or round a hole in it, pass by pass 
    **Cut contour** and click what to cut along.
 
 One edge or one wall is enough: the whole outline it stands on is taken - the outer one, or the rim of a window - and
-the depth goes at once to the shelf under it, or to the bottom of the part. To cut a window out, tick **Inside** too.
+the depth goes at once to the shelf under it, or to the bottom of the part. A click in the empty middle of a window that
+goes through takes its rim as well. To cut a window out, tick **Inside** too.
 
 One contour can run round several parts of a setup: select the top of each part, holding Shift for every one after
 the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. A part that

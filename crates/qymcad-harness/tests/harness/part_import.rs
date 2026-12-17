@@ -561,7 +561,7 @@ fn kinds_built(driver: &Driver, made: qymcad_doc::AnyId) -> Vec<qymcad_phrase::P
             outputs
                 .iter()
                 .filter_map(|body| derived.body(*body))
-                .flat_map(|body| body.surfaces.values().copied())
+                .flat_map(|body| body.kinds.surfaces().values().copied())
                 .collect()
         })
         .unwrap_or_default();

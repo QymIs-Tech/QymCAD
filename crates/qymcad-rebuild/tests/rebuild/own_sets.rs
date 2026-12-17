@@ -345,9 +345,9 @@ fn span_middle(asked: SpanAsked) -> qymcad_math::Point3 {
         .faces()
         .iter()
         .find(|face| match blend {
-            Blend::Fillet => worked.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Cylinder),
+            Blend::Fillet => worked.kinds.surface(face.name) == Some(qymcad_kernel_port::SurfaceKind::Cylinder),
             Blend::Chamfer => {
-                worked.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Plane)
+                worked.kinds.surface(face.name) == Some(qymcad_kernel_port::SurfaceKind::Plane)
                     && slanted(face.face.normal())
             }
         })

@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{ComponentRec, ElementOf, Id, ItemRef, LaidRef, NameId};
-use qymcad_kernel_port::{EdgeLine, NodeKey};
+use qymcad_kernel_port::{EdgeLine, FaceKinds, NodeKey};
 use qymcad_math::{Length, Placement, Point3, Relative, Span3};
 use qymcad_mesh::Built;
 use qymcad_rebuild::Sheetness;
@@ -27,6 +27,8 @@ pub struct LaidBody {
     pub item: LaidRef,
     /// Its display mesh, faces and edges under their names.
     pub built: Arc<Built<NameId>>,
+    /// The kind of the surface of each of its faces; none for what no kernel laid.
+    pub kinds: FaceKinds,
     /// Its edges as they are drawn, in the order of [`Built::edges`].
     pub lines: Arc<[EdgeLine]>,
     /// Where it stands in the world.
@@ -176,6 +178,7 @@ pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Opti
     Some(LaidBody {
         item: plate.item,
         built: Arc::clone(&held.built),
+        kinds: FaceKinds::default(),
         lines: Arc::clone(&held.lines),
         world: Placement::IDENTITY,
         look: LaidLook::Table,
@@ -258,7 +261,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         look: look_of(tint, Standing::Own, &wanted),
         sheet: Sheetness::Solid,
         built: Arc::clone(&laid.built),
-        surfaces: Arc::default(),
+        kinds: laid.kinds.clone(),
         colours: Arc::new(FaceColours::default()),
         kept: placed_span(block.kept, laid.world),
         whole: placed_span(block.whole, laid.world),

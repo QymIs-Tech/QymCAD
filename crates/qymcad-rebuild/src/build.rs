@@ -13,9 +13,9 @@ use std::collections::BTreeMap;
 use qymcad_doc::{AnyId, BodySlot, Id, NameId, Node, Refusal, RefusalCode, RefusalPlace};
 use qymcad_kernel_port::{
     Answer, BodyKind, BodyOperation, FaceKinds, Intent, KernelSession, Landed, PiecesTaken, Question, RoleRecipe,
-    RoleSources, SolidIndex, SolidInfo, Stop, SurfaceKind, TakeSolidAsk, Work,
+    RoleSources, SolidIndex, SolidInfo, Stop, TakeSolidAsk, Work,
 };
-use qymcad_math::{AxisLine, Unit3};
+use qymcad_math::Unit3;
 
 use crate::translate::Parting;
 use crate::{BodyKey, PieceAt, PieceMemo, Sheetness};
@@ -46,10 +46,8 @@ pub(crate) struct LandedBody {
     pub(crate) landed: Landed,
     /// A solid or a sheet.
     pub(crate) sheet: Sheetness,
-    /// The kind of each face.
-    pub(crate) surfaces: BTreeMap<NameId, SurfaceKind>,
-    /// The axis of each round face.
-    pub(crate) axes: BTreeMap<NameId, AxisLine>,
+    /// The kind of each face and the axis of each round one.
+    pub(crate) kinds: FaceKinds,
     /// The normal of each face's surface at the middle of its own bounds.
     pub(crate) normals: BTreeMap<NameId, Unit3>,
 }
@@ -165,7 +163,7 @@ pub(crate) fn described(session: &dyn KernelSession, key: BodyKey, landed: Lande
     };
     let kinds = FaceKinds::of(&faces);
     let normals = faces.iter().filter_map(|f| Some((f.name, f.surface_normal?))).collect();
-    LandedBody { key, landed, sheet, surfaces: kinds.surfaces().clone(), axes: kinds.axes().clone(), normals }
+    LandedBody { key, landed, sheet, kinds, normals }
 }
 
 /// The slot of every solid: each piece the node had takes the free solid bearing its mark - the nearest of them when

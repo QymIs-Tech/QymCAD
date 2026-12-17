@@ -452,11 +452,21 @@ pub struct FaceInfo {
 
 /// The kind of surface and the axis of every face of a body, as the kernel reads them with its faces in one answer
 /// ([`Question::Faces`]): what a reader of a body - drawn or derived - takes a cylinder, a plane, an axis from. Made
-/// only by [`FaceKinds::of`], the one reading of a list of faces into these maps.
+/// by [`FaceKinds::of`], the one reading of a list of faces into these maps, or read back from where they were kept
+/// ([`FaceKinds::kept`]). Empty for a body no kernel laid.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FaceKinds {
     surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
     axes: Arc<BTreeMap<NameId, AxisLine>>,
+}
+
+/// The surfaces and the axes of a body as a file keeps them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KindsKept {
+    /// The surface of each face.
+    pub surfaces: BTreeMap<NameId, SurfaceKind>,
+    /// The axis of each round face.
+    pub axes: BTreeMap<NameId, AxisLine>,
 }
 
 impl FaceKinds {
@@ -474,6 +484,12 @@ impl FaceKinds {
             })
             .collect();
         FaceKinds { surfaces: Arc::new(surfaces), axes: Arc::new(axes) }
+    }
+
+    /// THE KINDS KEPT with a body in a file, read back as they were.
+    #[must_use]
+    pub fn kept(kept: KindsKept) -> FaceKinds {
+        FaceKinds { surfaces: Arc::new(kept.surfaces), axes: Arc::new(kept.axes) }
     }
 
     /// The kind of the surface of the face `name`; `None` for a face not read (a body of a bare mesh).

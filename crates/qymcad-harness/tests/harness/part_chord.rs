@@ -24,7 +24,7 @@ fn top_of_the_fillet(driver: &mut Driver) -> Option<f64> {
                 body.built
                     .faces()
                     .iter()
-                    .filter(|face| body.surfaces.get(&face.name) == Some(&qymcad_kernel_port::SurfaceKind::Plane))
+                    .filter(|face| body.kinds.surface(face.name) == Some(qymcad_kernel_port::SurfaceKind::Plane))
                     .filter(|face| face.face.normal().is_some_and(|n| n.get().z > 1.0 - 1e-9))
                     .map(|face| face.face.area())
                     .sum::<f64>()

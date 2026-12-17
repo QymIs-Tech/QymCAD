@@ -102,7 +102,7 @@ fn a_round_face_renamed_is_found_by_its_centre_moved_along_its_axis_alone() {
     bench.circle(sketch, Circle { centre: Point2::ORIGIN, radius: 5.0 });
     let post = bench.extrude(sketch, 10.0);
     bench.settle();
-    let sides: Vec<NameId> = bench.body(post).axes.keys().copied().collect();
+    let sides: Vec<NameId> = bench.body(post).kinds.axes().keys().copied().collect();
     assert_eq!(sides.len(), 1, "GUARD: the cylinder has one round face, its side: {sides:?}");
     let key = qymcad_rebuild::BodyKey::own(post);
     let mut faults = Vec::new();
@@ -133,7 +133,7 @@ fn a_wall_of_a_tube_renamed_is_never_taken_for_the_other_wall() {
     let up = qymcad_doc::Extent::Length { value: qymcad_doc::Value::literal(10.0) };
     let tube = bench.prism(bore, up, qymcad_doc::Combine::Cut(qymcad_doc::Target::PartBody));
     bench.settle();
-    let walls = bench.body(tube).axes.len();
+    let walls = bench.body(tube).kinds.axes().len();
     assert_eq!(walls, 2, "GUARD: the tube has two round faces");
     let key = qymcad_rebuild::BodyKey::own(tube);
     for z in [2.5, 5.0, 7.5] {
@@ -184,7 +184,7 @@ fn a_curved_face_with_no_axis_renamed_is_found_where_it_was_picked() {
     let body = bench.body(post);
     let sides: Vec<NameId> =
         body.built.faces().iter().filter(|face| face.face.normal().is_none()).map(|face| face.name).collect();
-    assert!(body.axes.is_empty() && sides.len() == 1, "GUARD: one curved side and no axis: {sides:?}");
+    assert!(body.kinds.axes().is_empty() && sides.len() == 1, "GUARD: one curved side and no axis: {sides:?}");
     let kept = sides.first().and_then(|side| bench.derived().seen_place(key, *side)).expect("GUARD: a place kept");
     let mut faults = Vec::new();
     for seen in [SplineSeen::Kept, SplineSeen::OnTheSide, SplineSeen::Inside, SplineSeen::Outside] {

@@ -11,7 +11,7 @@ use qymcad_cam::{
     StockAt,
 };
 use qymcad_doc::{LaidRef, NameId, Section};
-use qymcad_kernel_port::{FaceName, FaceRole, Junction, NameSource, NodeKey};
+use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, Junction, NameSource, NodeKey};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3, Span3};
 use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
@@ -293,6 +293,7 @@ impl RunShown {
             let body = |tag: &str, built: &Arc<Built<NameId>>, look: LaidLook| LaidBody {
                 item: LaidRef::new(tag, number),
                 built: Arc::clone(built),
+                kinds: FaceKinds::default(),
                 lines: Arc::default(),
                 world: self.frame,
                 look,
@@ -317,6 +318,7 @@ impl RunShown {
         Ok(LaidBody {
             item: LaidRef::new(CUTTER, 0),
             built: Arc::clone(&drawn.built),
+            kinds: drawn.faces.clone(),
             lines: Arc::clone(&drawn.lines),
             world: Placement { rotation: Rotation3::IDENTITY, shift: at.place.to_vec() }.then(self.frame),
             look: LaidLook::Cutter,

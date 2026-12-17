@@ -7,11 +7,11 @@
 //! taken from a parent field, and the outline of a sketch on a moved part stood where the part had been. Bodies (the
 //! copies of a pattern are bodies the rebuild made for them), sketches and datums are placed here by the same door.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, BasePlane, BodyRef, ComponentRec, ElementOf, Id, ItemRef, NameId, SketchRec, world_by};
-use qymcad_kernel_port::SurfaceKind;
+use qymcad_kernel_port::{FaceKinds, SurfaceKind};
 use qymcad_math::{Box3, Frame3, Length, Placement, Span3, tol};
 use qymcad_mesh::Built;
 use qymcad_rebuild::{DatumPlace, Sheetness};
@@ -70,7 +70,7 @@ pub struct SceneItem {
     pub(crate) look: Look,
     pub(crate) sheet: Sheetness,
     pub(crate) built: Arc<Built<NameId>>,
-    pub(crate) surfaces: Arc<BTreeMap<NameId, SurfaceKind>>,
+    pub(crate) kinds: FaceKinds,
     pub(crate) colours: Arc<FaceColours>,
     /// The block, in the frame of the body: where it stands is [`SceneItem::world`].
     pub(crate) block: Arc<BodyBlock>,
@@ -156,7 +156,7 @@ impl SceneItem {
     /// one only on a round face. `None` for a face the kernel was not asked about (a body of a bare mesh).
     #[must_use]
     pub fn surface(&self, face: NameId) -> Option<SurfaceKind> {
-        self.surfaces.get(&face).copied()
+        self.kinds.surface(face)
     }
 
     /// Its vertices in the world, as the section leaves them, each under the name the kernel gives it.
@@ -486,7 +486,7 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
         look,
         sheet: drawn.derived.sheet,
         built: Arc::clone(&drawn.derived.built),
-        surfaces: Arc::clone(&drawn.derived.surfaces),
+        kinds: drawn.derived.kinds.clone(),
         colours: Arc::new(faces),
         kept: placed_span(block.kept, drawn.world),
         whole: placed_span(block.whole, drawn.world),

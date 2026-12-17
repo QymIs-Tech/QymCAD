@@ -329,7 +329,8 @@ impl CutTool {
         };
         let slot = match sort {
             CutSort::Flats => crate::taken::faces_slot(&chain, words.ask),
-            CutSort::Contour | CutSort::Pocket | CutSort::Face | CutSort::Slot => curves_slot(&chain, words.ask),
+            CutSort::Contour | CutSort::Pocket | CutSort::Face => crate::taken::loops_slot(&chain, words.ask),
+            CutSort::Slot => curves_slot(&chain, words.ask),
         };
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, words.head.code)?,

@@ -95,7 +95,7 @@ The planes and axes of the view as they are drawn: the datums of the document an
 - `pub struct DrawnPiece` - A straight piece the scene draws in the world, from one end to the other: the piece a datum axis is drawn as, and the piece of an edge or of a line the pick measures and the picture clips at the near plane.
 - `pub enum DatumShape` - What a datum is drawn as.
 - `pub struct SceneBasePlane` - One base plane of the component worked in, shown in the view: what a sketch, a mirror or a section takes as a plane where no body and no datum is under the pointer.
-- `pub(crate) fn plane_met(frame: Frame3, line: AxisLine) -> Option<PlaneMet>` - Where `line` meets the plane of `frame`; `None` when it runs along it, its direction within [`tol::DIRECTION`] of the plane.
+- `pub fn plane_met(frame: Frame3, line: AxisLine) -> Option<PlaneMet>` - Where `line` meets the plane of `frame`; `None` when it runs along it, its direction within [`tol::DIRECTION`] of the plane.
 - `pub(crate) fn plane_half(bodies: Option<Span3>) -> Length` - The half side of every plane's square in a scene whose bodies span `bodies`: the share of their diagonal, within the least and the largest half side.
 - `pub(crate) fn shape_of(place: DatumPlace, half: Length) -> DatumShape` - The shape a datum standing at `place` in the world is drawn as, its plane's square of half side `half`.
 
