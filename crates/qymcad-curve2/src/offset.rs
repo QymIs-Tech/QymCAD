@@ -16,6 +16,7 @@ use crate::{Approximation, Arc2, BSpline, Closure, Curve, EllipseArc2, Ends2, Me
 
 mod chain;
 mod region;
+pub(crate) use chain::Ray;
 
 pub use region::{LoopsRefusal, regions_by_depth};
 
@@ -126,6 +127,10 @@ const CHORD_INTERIOR: f64 = 1e-12;
 /// The half-width of the chord that stands for the tangent where it is missing (a cusp), as a share of the
 /// parameter: 1e-6 of a curve under 10 m is under 0.01 mm, well inside `tol::OFFSET`.
 const CUSP_STEP: f64 = 1e-6;
+
+/// How many times the stretch between two samples is halved for the place a free end is cut at: 1/2000 of a curve of
+/// 10 m halved 30 times is 5e-9 mm.
+const HALVES: u32 = 30;
 
 /// How many places an ellipse's bends are begun at for the fit: every eighth of a turn.
 const OVAL_BENDS: u32 = 8;
@@ -268,13 +273,7 @@ fn laid_offset(curve: &Curve, signed: f64) -> Result<Vec<Curve>, OffsetRefusal> 
     let distance = signed.abs();
     let mut dense = dense_samples(&source);
     if closure == Closure::Open {
-        // Near a free end bending tighter than the distance the offset turns back towards the curve without crossing
-        // itself: on an S offset by 3 it began 2.981 mm from the curve. What stands nearer than the distance is cut.
-        let near = |sample: &Sample| curve.nearest(sample.at).point.distance(sample.at) < distance - tol::SAME_POINT.mm;
-        let head = dense.iter().take_while(|s| near(s)).count();
-        let tail = dense.iter().skip(head).rev().take_while(|s| near(s)).count();
-        dense.truncate(dense.len() - tail);
-        dense.drain(..head);
+        dense = trimmed(&source, dense);
         if dense.len() < 2 {
             return Err(OffsetRefusal::CollapsesToNothing);
         }
@@ -310,6 +309,53 @@ fn laid_offset(curve: &Curve, signed: f64) -> Result<Vec<Curve>, OffsetRefusal> 
         })
         .collect();
     if fitted.is_empty() { Err(OffsetRefusal::CollapsesToNothing) } else { Ok(fitted) }
+}
+
+/// The samples `dense` of the offset of an open curve, cut where its free ends turn back. Near a free end bending
+/// tighter than the distance the offset turns back towards the curve without crossing itself: on an S offset by 3 it
+/// began 2.981 mm from the curve. What stands nearer than the distance is cut, at the place between the last sample cut
+/// and the first kept where the distance is reached: cut at a sample, the offset of a spline in the corner of a block
+/// stopped 0.002 mm short of the arc about the end of its side.
+fn trimmed(source: &Source<'_>, mut dense: Vec<Sample>) -> Vec<Sample> {
+    let least = source.distance.abs() - tol::SAME_POINT.mm;
+    let near = |sample: &Sample| source.curve.nearest(sample.at).point.distance(sample.at) < least;
+    let head = dense.iter().take_while(|s| near(s)).count();
+    let tail = dense.iter().skip(head).rev().take_while(|s| near(s)).count();
+    let kept = dense.len() - tail;
+    let begins = head
+        .checked_sub(1)
+        .and_then(|cut| reached(source, FreeEnd { cut: *dense.get(cut)?, kept: *dense.get(head)? }, &near));
+    let stops = dense
+        .get(kept)
+        .and_then(|cut| reached(source, FreeEnd { cut: *cut, kept: *dense.get(kept.checked_sub(1)?)? }, &near));
+    dense.truncate(kept);
+    dense.extend(stops);
+    dense.splice(..head, begins);
+    dense
+}
+
+/// The stretch of the offset between a sample cut away by a free end and the kept one next to it.
+#[derive(Clone, Copy)]
+struct FreeEnd {
+    cut: Sample,
+    kept: Sample,
+}
+
+/// The place of `end` where the offset reaches its distance, by halves; `near` tells a place nearer than it. `None`
+/// where that place is the kept sample itself.
+fn reached(source: &Source<'_>, end: FreeEnd, near: &dyn Fn(&Sample) -> bool) -> Option<Sample> {
+    let FreeEnd { mut cut, mut kept } = end;
+    let whole = kept.at;
+    for _ in 0..HALVES {
+        let share = f64::midpoint(cut.share, kept.share);
+        let middle = Sample { share, at: source.true_at(share) };
+        if near(&middle) {
+            cut = middle;
+        } else {
+            kept = middle;
+        }
+    }
+    (kept.at.distance(whole) > tol::SAME_POINT.mm).then_some(kept)
 }
 
 /// The true offset sampled evenly in the parameter, laid finer between samples where it turns sharply.
@@ -458,12 +504,16 @@ fn crossings(samples: &[Sample], closure: Closure) -> Vec<Cut> {
         })
         .collect();
     boxes.sort_by(|one, two| one.low.total_cmp(&two.low));
+    // the two ends of an open layout cut where the arms of the curve come within the distance of each other stand at one
+    // place: they meet there, and do not cross
+    let ends = samples.first().zip(samples.last());
+    let seam = closure == Closure::Closed || ends.is_some_and(|(a, b)| a.at.distance(b.at) <= tol::WELD.mm);
     let inside = |share: f64| share > CHORD_INTERIOR && share < 1.0 - CHORD_INTERIOR;
     let mut cuts = Vec::new();
     for (place, this) in boxes.iter().enumerate() {
         for other in boxes.iter().skip(place + 1).take_while(|other| other.low <= this.high) {
             let (first, last) = (this.index.min(other.index), this.index.max(other.index));
-            let seam_neighbours = closure == Closure::Closed && first == 0 && last + 2 == count;
+            let seam_neighbours = seam && first == 0 && last + 2 == count;
             if last <= first + 1 || seam_neighbours {
                 continue;
             }

@@ -8,7 +8,7 @@
 
 use qymcad_math::{Angle, Point2, tol};
 
-use super::{Origin, Run, Sources, TRACE, Trace};
+use super::{Origin, PIECE_GAP, Run, Sources, TRACE, Trace};
 use crate::{Arc2, Closure, Curve, Ends2, MeetReach, Sweep, Winding};
 
 /// Where the piece put in for a run ends: the ends of the exact offset of its curve, `None` at an end where the run
@@ -81,6 +81,27 @@ impl Answer<'_> {
             Closure::Open => (k.checked_sub(1), (k + 1 < count).then_some(k + 1)),
         };
         Some(Between { before, after, arc })
+    }
+
+    /// The joint where the exact offset beside it is cut short of its own end: the arc runs to where that offset crosses
+    /// the circle of the arc, not to where the laid spans cross it - 0.002 mm away by the corner of a block. `None` where
+    /// neither side has an exact offset, or one does not cross the circle by the end of the arc.
+    fn cut_on(&self, between: Between<'_>) -> Option<Laid> {
+        let laid = Curve::Round(*between.arc).ends()?;
+        let ring = Curve::Round(Arc2 { sweep: Sweep::Whole, ..*between.arc });
+        let crossed = |run: Option<usize>, pick: fn(&[Curve]) -> Option<&Curve>, end: Point2| {
+            let Some(exact) = run.and_then(|r| self.targets.get(r)).and_then(|t| pick(t)) else { return Some(None) };
+            let met = exact.meet(&ring, MeetReach::Stitch).into_iter().map(|m| m.at);
+            let nearest = met.min_by(|a, b| a.distance(end).total_cmp(&b.distance(end)))?;
+            (nearest.distance(end) <= PIECE_GAP.mm).then_some(Some(nearest))
+        };
+        let before = crossed(between.before, <[Curve]>::last, laid.start)?;
+        let after = crossed(between.after, <[Curve]>::first, laid.end)?;
+        if before.is_none() && after.is_none() {
+            return None;
+        }
+        let run = Ends2 { start: before.unwrap_or(laid.start), end: after.unwrap_or(laid.end) };
+        between_exact(between.arc, run).map(|joint| Laid { joint, ends: JointEnds { before, after } })
     }
 
     /// The joint between two offsets that pass each other: they end where they cross; where they do not, each exact
@@ -163,7 +184,7 @@ impl<T: Copy> Sources<T> {
         let after = between.after.and_then(|a| self.own_ends(answer, a, trace).start);
         let laid = Curve::Round(*between.arc).ends()?;
         if before.is_none() && after.is_none() {
-            return None;
+            return answer.cut_on(between);
         }
         let run = Ends2 { start: before.unwrap_or(laid.start), end: after.unwrap_or(laid.end) };
         between_exact(between.arc, run)
@@ -206,10 +227,15 @@ fn between_exact(arc: &Arc2, ends: Ends2) -> Option<Joint> {
     if ends.start.distance(ends.end) <= tol::SAME_POINT.mm {
         return Some(Joint::Met);
     }
+    rerun(arc, ends).map(Joint::Between)
+}
+
+/// `arc` run between `ends` about its centre, turning as it does; `None` where that way round is not the short one.
+pub(super) fn rerun(arc: &Arc2, ends: Ends2) -> Option<Arc2> {
     let Sweep::Part(was) = arc.sweep else { return None };
     let laid = Arc2::from_ends(arc.centre, ends, Winding::of_signed(was.to_radians()))?;
     let Sweep::Part(now) = laid.sweep else { return None };
-    ((now.to_radians() - was.to_radians()).abs() < core::f64::consts::FRAC_PI_2).then_some(Joint::Between(laid))
+    ((now.to_radians() - was.to_radians()).abs() < core::f64::consts::FRAC_PI_2).then_some(laid)
 }
 
 /// A curve of a chain and its exact offset.
@@ -228,7 +254,7 @@ pub(super) fn closing_arcs(aside: Aside<'_>) -> Vec<Curve> {
     let Aside { source, offset } = aside;
     let arcs = || {
         let (corners, ends) = (source.ends()?, offset.ends()?);
-        if ends.start.distance(ends.end) <= tol::SAME_POINT.mm {
+        if ends.start.distance(ends.end) <= tol::WELD.mm {
             return None;
         }
         let ring = |centre: Point2, through: Point2| {

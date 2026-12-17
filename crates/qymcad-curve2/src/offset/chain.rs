@@ -7,7 +7,7 @@ use qymcad_math::{Point2, Vec2, tol};
 
 use super::{LineJoints, Offset, OffsetRefusal};
 use crate::boolean2::{BulgeSpan, LineCorner, Sources, Trace};
-use crate::{Contour, Curve, TaggedEdge};
+use crate::{Contour, Curve, Segment2, TaggedEdge};
 
 /// A share of `1 + distance` within which the centre of a joint arc of the offset stands on a corner of the input:
 /// the library places it to the rounding of the coordinates, about 1e-9 of them; 1e-6 accepts it at every size.
@@ -340,14 +340,19 @@ impl Corner {
 
 /// A line through a point along a way.
 #[derive(Clone, Copy, Debug)]
-struct Ray {
+pub(crate) struct Ray {
     from: Point2,
     way: Vec2,
 }
 
 impl Ray {
+    /// The line the segment `side` runs along.
+    pub(crate) fn of(side: Segment2) -> Ray {
+        Ray { from: side.from, way: side.to - side.from }
+    }
+
     /// Where the two lines cross; `None` where they run along each other.
-    fn meet(&self, other: &Ray) -> Option<Point2> {
+    pub(crate) fn meet(&self, other: &Ray) -> Option<Point2> {
         let cross = self.way.cross(other.way);
         if cross.abs() <= tol::DIRECTION * (1.0 + self.way.length() * other.way.length()) {
             return None;

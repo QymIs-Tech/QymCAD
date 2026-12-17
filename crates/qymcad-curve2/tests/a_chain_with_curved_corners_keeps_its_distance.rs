@@ -235,3 +235,56 @@ fn an_outline_with_slanted_spline_corners_is_offset_by_every_distance() {
         .collect();
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
+
+/// Reported behaviour: the loop of a bulb offset inwards past its neck, and of a plate with one corner a spline and the
+/// next a quarter of an ellipse, was left in the 124 and the 39 spans it was laid by; a plate with a flat quarter of an
+/// ellipse offset inwards by as much as the quarter is long stood 0.0121 mm short of the distance, with a spline so 0.0153.
+#[test]
+fn a_loop_met_at_a_tight_bend_lies_on_the_exact_offsets() {
+    let spline = Corner::Spline { along: 2.0245, up: 2.2529, out: 0.8336, share: 0.6014 };
+    let oval = Corner::Oval { along: 3.7555, up: 3.9470 };
+    let flat = Corner::Oval { along: 2.2102, up: 0.5 };
+    let round = Corner::Spline { along: 1.984, up: 2.3266, out: 0.629, share: 0.607 };
+    let sharp = Corner::Sharp;
+    let mut faults: Vec<String> = Vec::new();
+    let mut held = |named: &str, found: Option<String>| faults.extend(found.map(|fault| format!("{named}: {fault}")));
+    let neck = bulb(Bulb { neck: 1.0, wide: 10.589, tall: 19.905 });
+    held("the bulb", fault(&neck, -(0.5 + 0.894), LineJoints::Rounded));
+    for place in 0..4 {
+        for (named, pair, inwards) in [
+            ("a spline and an oval", [spline, oval], 1.9654),
+            ("an oval", [flat, sharp], 2.2223),
+            ("a spline", [round, sharp], 2.2573),
+        ] {
+            let mut corners = [sharp; 4];
+            corners[place] = pair[0];
+            corners[(place + 1) % 4] = pair[1];
+            held(&format!("{named} at {place}"), fault(&block(corners), -inwards, LineJoints::Rounded));
+            corners.reverse();
+            held(&format!("{named} at {place}, turned"), fault(&block(corners), -inwards, LineJoints::Rounded));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A corner of any angle whose curve the offset swallows is the meeting of its two sides: a wedge of 20 to 150 deg with a
+/// spline from 1 mm along one side to 1 mm along the other in its corner, offset inwards past it.
+#[test]
+fn a_curve_swallowed_in_a_corner_of_any_angle_leaves_the_meeting_of_its_sides() {
+    let mut faults: Vec<String> = Vec::new();
+    for degrees in [20.0, 40.0, 60.0, 90.0, 120.0, 150.0_f64] {
+        let way = Vec2::at_heading(Angle::degrees(degrees));
+        let (near, far) = (Point2::ORIGIN + way, Point2::ORIGIN + way * 40.0);
+        let middle = Point2::ORIGIN + (Vec2 { x: 1.0, y: 0.0 } + way) * 0.3;
+        let line = |from: Point2, to: Point2| TaggedEdge { curve: Curve::Line(Segment2 { from, to }), tag: 0 };
+        let curve = kit::spline(vec![near, middle, p!(1.0, 0.0)], Closure::Open);
+        let sides = [line(p!(1.0, 0.0), p!(40.0, 0.0)), line(p!(40.0, 0.0), far), line(far, near)];
+        let edges = sides.into_iter().chain([TaggedEdge { curve, tag: 1 }]).collect();
+        let outline = Contour::new(edges).expect("a closed wedge");
+        for inwards in [0.8, 1.5, 2.5] {
+            let found = fault(&outline, -inwards, LineJoints::Rounded);
+            faults.extend(found.map(|fault| format!("{degrees} deg, {inwards} inwards: {fault}")));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}

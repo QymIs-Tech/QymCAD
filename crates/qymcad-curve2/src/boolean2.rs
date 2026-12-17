@@ -15,8 +15,10 @@ use qymcad_math::{Angle, Length, Point2, Unit2, Vec2, tol};
 use crate::{Arc2, Closure, Contour, Curve, Ends2, Segment2, Sweep, TaggedEdge, Winding};
 
 mod along;
+mod corner;
 mod joint;
 use along::{Cover, Exact, laid_along};
+use corner::Corner;
 use joint::{Answer, Joint, Settled};
 
 /// The boolean of two sets of regions.
@@ -585,10 +587,11 @@ fn runs_of(origins: &[Origin], seam: Seam<'_>) -> Vec<Run> {
     runs
 }
 
-/// The ends of neighbouring edges brought together where one of them is a line, which can move an end freely, or an
-/// arc beside the piece of an ellipse or a spline, run on to the piece's end ([`reswept`]): the piece put in for a run
-/// ends within the laying sag of where its neighbours end. A line takes the end beside it however far, an arc within
-/// [`PIECE_GAP`], so the copies of a line and a spline meet end to end and not 3.8e-6 apart.
+/// The ends of neighbouring edges brought together: of two lines, and of a line and an arc, to the corner of them
+/// ([`Corner::closed`]), else where one of them is a line, which can move an end freely, or an arc beside the piece of an
+/// ellipse or a spline, run on to the piece's end ([`reswept`]): the piece put in for a run ends within the laying sag of
+/// where its neighbours end. A line takes the end beside it however far, an arc within [`PIECE_GAP`], so the copies of a
+/// line and a spline meet end to end and not 3.8e-6 apart.
 fn close_joints<T: Copy>(edges: &mut [TaggedEdge<T>], closure: Closure) {
     let count = edges.len();
     let joints = match closure {
@@ -604,6 +607,18 @@ fn close_joints<T: Copy>(edges: &mut [TaggedEdge<T>], closure: Closure) {
         let after = edges.get(next).and_then(|e| e.curve.ends());
         let (Some(this), Some(after)) = (this, after) else { continue };
         if this.end == after.start {
+            continue;
+        }
+        let corner = edges
+            .get(k)
+            .zip(edges.get(next))
+            .and_then(|(into, out_of)| Corner { into: into.curve.clone(), out_of: out_of.curve.clone() }.closed());
+        if let Some(Corner { into, out_of }) = corner {
+            for (at, curve) in [(k, into), (next, out_of)] {
+                if let Some(edge) = edges.get_mut(at) {
+                    edge.curve = curve;
+                }
+            }
             continue;
         }
         let piece_after = bent(edges, next);

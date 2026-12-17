@@ -1,12 +1,16 @@
 //! A run of spans of an answer put back on the curve it was laid along: the pieces of the exact curves between its ends,
 //! the arcs that close it where it runs all the way round. The one job owned here: which piece of which curve a run is.
 
-use qymcad_math::Point2;
+use qymcad_math::{Length, Point2, tol};
 
-use super::PIECE_GAP;
 use super::joint::{Aside, OwnEnds, closing_arcs};
 use crate::bulge::arcs_joined;
 use crate::{Curve, Span, TaggedEdge};
+
+/// How far the spans laid for an offset may stand off the exact offset they are of: the sag of the laying grows with the
+/// distance on the outside of a bend, to 0.0107 mm round a bulb offset by 1.4. Another lobe of the offset stands off by
+/// the size of a lobe.
+const LOBE_GAP: Length = Length::mm(0.05);
 
 /// Whether a run of an answer goes all the way round it.
 #[derive(Clone, Copy)]
@@ -34,9 +38,10 @@ pub(super) fn laid_along<T: Copy>(source: &TaggedEdge<T>, spans: &[&Curve], exac
         }
         // the exact offset drops a lobe between two places the curve comes near itself: a loop laid there has no piece
         // of it, and the piece of another lobe is no answer for it
-        let on = |at: Point2| pieces.iter().any(|piece| piece.nearest(at).point.distance(at) <= PIECE_GAP.mm);
+        let on = |at: Point2| pieces.iter().any(|piece| piece.nearest(at).point.distance(at) <= LOBE_GAP.mm);
         if matches!(exact.cover, Cover::Part(_)) || spans.iter().all(|span| on(span.at(0.5))) {
-            return pieces;
+            // a run whose both ends stand by one place of the exact curve has no piece of it: its neighbours meet
+            return pieces.into_iter().filter(|piece| piece.length() > tol::WELD.mm).collect();
         }
     }
     let laid: Vec<Curve> = spans.iter().map(|span| (*span).clone()).collect();

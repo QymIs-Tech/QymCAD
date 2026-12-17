@@ -219,12 +219,25 @@ Bezier pieces by their control points: what a format of Bezier curves alone draw
 
 A run of spans of an answer put back on the curve it was laid along: the pieces of the exact curves between its ends,
 
+- `const LOBE_GAP: Length` - How far the spans laid for an offset may stand off the exact offset they are of: the sag of the laying grows with the distance on the outside of a bend, to 0.0107 mm round a bulb offset by 1.4.
 - `pub(super) enum Cover` - Whether a run of an answer goes all the way round it.
 - `pub(super) struct Exact` - The exact curves a run may go along, and how much of them it takes.
 - `pub(super) fn laid_along<T: Copy>(source: &TaggedEdge<T>, spans: &[&Curve], exact: &Exact<'_>) -> Vec<Curve>` - The curves of the run `spans` of the edge `source`: the pieces of its exact curves, closed where the run goes all the way round ([`closing_arcs`]); with none, the spans as they were laid, the arcs of one circle joined.
 - `struct Stretch` - The stretch of a run along one candidate curve.
 - `fn pieces_along(run: &[&Curve], candidates: &[Curve], cover: Cover) -> Option<Vec<Curve>>` - The pieces of the candidate curves a run of spans goes along, in order: one, or one for every candidate where the offset of the curve is cut into pieces at the corners of its loops, the pieces meeting at those corners.
 - `fn piece_along(stretch: &Stretch<'_, '_>, cover: Cover) -> Option<Curve>` - The piece of the curve of a stretch between the stretch's ends and in its way; the whole curve where the run goes all the way round a closed answer - of an open curve too, whose ends are closed by [`closing_arcs`]: read off the one corner of the run, both ends of the piece were one place and the piece a point.
+
+## `qymcad_curve2::boolean2::corner`
+
+The corner two edges of an answer leave where the piece between them came to nothing: a curve in the corner of a
+
+- `const REACH: f64` - How far from the ends of two edges, by the gap between the ends, their corner is looked for: the sides of a corner of 6 deg run ten gaps to it, and of a flatter one the crossing says nothing.
+- `pub(super) struct Corner` - Two neighbouring edges whose ends stand apart.
+- `impl Corner`
+  - `pub(super) fn closed(&self) -> Option<Corner>` - The two run on to where they cross by the ends, for two lines and for a line beside an arc.
+- `struct Crossing` - A line and an arc beside it, and the place their crossing is looked for by.
+- `impl Crossing<'_>`
+  - `fn nearest(&self) -> Option<Point2>` - Where the line, run on by the reach either way, crosses the circle of the arc nearest the place asked.
 
 ## `qymcad_curve2::boolean2::joint`
 
@@ -239,6 +252,7 @@ The joints of an offset beside an ellipse or a spline. The backend offsets such 
 - `struct Between` - The runs either side of a joint, by their places, and the arc the backend laid between them.
 - `impl Answer<'_>`
   - `fn joint_at(&self, k: usize) -> Option<Between<'_>>` - The runs either side of run `k`, round the seam of a closed answer, where it is one arc put on a joint.
+  - `fn cut_on(&self, between: Between<'_>) -> Option<Laid>` - The joint where the exact offset beside it is cut short of its own end: the arc runs to where that offset crosses the circle of the arc, not to where the laid spans cross it - 0.002 mm away by the corner of a block.
   - `fn passed(&self, between: Between<'_>) -> Option<Laid>` - The joint between two offsets that pass each other: they end where they cross; where they do not, each exact one ends where it crosses the arc the backend laid (a spline that turns in by a hair and at once out again crosses the offset of its side past the side's end); where neither crosses, an end of one that stands on the other within [`tol::PROFILE_WELD`] is the end of both.
 - `struct Two` - Two curves, either the first.
 - `impl Two<'_>`
@@ -248,6 +262,7 @@ The joints of an offset beside an ellipse or a spline. The backend offsets such 
   - `fn joint_between(&self, answer: &Answer<'_>, between: Between<'_>, trace: Trace) -> Option<Laid>` - The joint laid between the exact offsets beside it; `None` where neither side has one that reaches it.
   - `fn own_ends(&self, answer: &Answer<'_>, index: usize, trace: Trace) -> OwnEnds` - The ends of the exact offset of the curve of run `index`, each where the run reaches the end of the spans the backend offset: a run cut short by a neighbour ends at the cut.
 - `fn between_exact(arc: &Arc2, ends: Ends2) -> Option<Joint>` - The joint about the centre of `arc`, the corner of the input, between `ends`, turning as `arc` does; `None` where that way round is not the short one, the two offsets having passed each other.
+- `pub(super) fn rerun(arc: &Arc2, ends: Ends2) -> Option<Arc2>` - `arc` run between `ends` about its centre, turning as it does; `None` where that way round is not the short one.
 - `pub(super) struct Aside` - A curve of a chain and its exact offset.
 - `pub(super) fn closing_arcs(aside: Aside<'_>) -> Vec<Curve>` - THE ARCS THAT CLOSE THE LOOP RUN ON ONE OFFSET CURVE ALONE, from its end round to its start: the side that closed the chain is swallowed, and where the exact offset of the curve `source` stops short of itself the loop runs on about the last corner of the chain and back about the first to where the two meet, as the cutter would.
 
@@ -300,7 +315,7 @@ Plane booleans of closed contours, and the bulge-polyline backend they share wit
 - `fn answer_spans(pline: &Polyline<f64>) -> Vec<Curve>` - The spans of an answer's polyline as exact curves, spans of no length left out.
 - `struct Seam` - Whether an answer closes, and which input edges have the run across its seam made one.
 - `fn runs_of(origins: &[Origin], seam: Seam<'_>) -> Vec<Run>` - The runs of the spans: consecutive spans of one edge together (a line or an arc of the input gives one span a run, an ellipse or a spline many), every joint a run of its own.
-- `fn close_joints<T: Copy>(edges: &mut [TaggedEdge<T>], closure: Closure)` - The ends of neighbouring edges brought together where one of them is a line, which can move an end freely, or an arc beside the piece of an ellipse or a spline, run on to the piece's end ([`reswept`]): the piece put in for a run ends within the laying sag of where its neighbours end.
+- `fn close_joints<T: Copy>(edges: &mut [TaggedEdge<T>], closure: Closure)` - The ends of neighbouring edges brought together: of two lines, and of a line and an arc, to the corner of them ([`Corner::closed`]), else where one of them is a line, which can move an end freely, or an arc beside the piece of an ellipse or a spline, run on to the piece's end ([`reswept`]): the piece put in for a run ends within the laying sag of where its neighbours end.
 - `const PIECE_GAP: Length` - How far the end of a piece of an ellipse or a spline may stand off the arc beside it for the arc to be run on to it: the joint arc of a chain offset met the copy of a spline 4e-3 off, the piece laid within the sag of its run.
 - `fn reswept(arc: &Arc2, ends: Ends2) -> Option<Arc2>` - `arc` run between `ends` the way it ran, its centre moved onto the bisector of the two ends at the foot of the old centre, so both ends stand on the new circle to round-off: the start of the copy of a spline stood 2e-5 off the circle of the joint arc beside it, and the copy cannot be moved.
 - `fn best_of(spans: &[SourceSpan], read: impl Fn(&SourceSpan) -> Option<f64>) -> Option<Candidate>` - The input span `read` finds the answer's span nearest to, by the error it reads.
@@ -718,9 +733,10 @@ The offset of a chain of curves: every edge offset, neighbours trimmed or run on
 - `struct Corner` - How a corner is run on: the signed distance of the offset and how near two points stand to be one.
 - `impl Corner`
   - `fn run_on(self, corner: &LineCorner, beside: &Beside) -> Option<Vec<Sharp>>` - The vertices that take the place of the arc on `corner`: where the span before meets the offset of the line into the corner (where it is not that offset), where the offsets of the two lines meet, and where the offset of the line out of the corner meets the span after (where it is not that offset).
-- `struct Ray` - A line through a point along a way.
+- `pub(crate) struct Ray` - A line through a point along a way.
 - `impl Ray`
-  - `fn meet(&self, other: &Ray) -> Option<Point2>` - Where the two lines cross; `None` where they run along each other.
+  - `pub(crate) fn of(side: Segment2) -> Ray` - The line the segment `side` runs along.
+  - `pub(crate) fn meet(&self, other: &Ray) -> Option<Point2>` - Where the two lines cross; `None` where they run along each other.
 - `struct Unsharp` - A polyline of the offset and the arcs chosen to be sharpened.
 - `fn lay_sharp(unsharp: &Unsharp<'_>) -> Vec<Sharp>` - The vertices of the polyline with the chosen arcs sharpened: an arc's start replaced by the vertices that take its place, its end (the start of the span after) left out.
 
@@ -774,6 +790,7 @@ The offset of a curve and of a chain of curves: THE offset of the program. Sketc
 - `const END_LOOKS: u32` - How many places within one sample step either side are looked at for the place of the true offset nearest an end of a run.
 - `const CHORD_INTERIOR: f64` - A crossing of two pieces of the laid offset counts only strictly inside both: within this share of a piece of its end, two pieces meet at their shared sample, not across a loop.
 - `const CUSP_STEP: f64` - The half-width of the chord that stands for the tangent where it is missing (a cusp), as a share of the parameter: 1e-6 of a curve under 10 m is under 0.01 mm, well inside `tol::OFFSET`.
+- `const HALVES: u32` - How many times the stretch between two samples is halved for the place a free end is cut at: 1/2000 of a curve of 10 m halved 30 times is 5e-9 mm.
 - `const OVAL_BENDS: u32` - How many places an ellipse's bends are begun at for the fit: every eighth of a turn.
 - `impl Curve`
   - `pub fn offset(&self, by: Offset) -> Result<Vec<Curve>, OffsetRefusal>` - The curve laid `by.distance` to `by.side` of itself, looking along it: a line and an arc exactly (one curve of the same kind, an arc about the same centre); an ellipse and a spline as B-splines within `tol::OFFSET` of the true offset.
@@ -785,6 +802,9 @@ The offset of a curve and of a chain of curves: THE offset of the program. Sketc
   - `fn true_at(&self, u: f64) -> Point2` - The point of the true offset at share `u`.
   - `fn miss(&self, q: Point2, u: f64) -> f64` - How far a point stands off the true offset laid from about share `u`: off the distance from the stretch of the curve there, its foot found from the curve's place at `u`.
 - `fn laid_offset(curve: &Curve, signed: f64) -> Result<Vec<Curve>, OffsetRefusal>` - The offset of an ellipse or a spline: laid densely, loops cut away, each run fitted.
+- `fn trimmed(source: &Source<'_>, mut dense: Vec<Sample>) -> Vec<Sample>` - The samples `dense` of the offset of an open curve, cut where its free ends turn back.
+- `struct FreeEnd` - The stretch of the offset between a sample cut away by a free end and the kept one next to it.
+- `fn reached(source: &Source<'_>, end: FreeEnd, near: &dyn Fn(&Sample) -> bool) -> Option<Sample>` - The place of `end` where the offset reaches its distance, by halves; `near` tells a place nearer than it.
 - `fn dense_samples(source: &Source<'_>) -> Vec<Sample>` - The true offset sampled evenly in the parameter, laid finer between samples where it turns sharply.
 - `enum Turned` - Whether the samples have been read again from another place already.
 - `struct Cut` - A crossing of the laid offset with itself: the earlier piece, the later one, and the crossing as a sample of each: one point, two shares of the parameter.
