@@ -209,6 +209,7 @@ impl<T: Copy> VCarveJob<'_, T> {
             heights: self.heights,
             step_down: self.step_down,
             stepover: Stepover::new(Length::mm(reach)).map_err(input)?,
+            clearing: crate::ClearBy::Rings,
             stock_to_leave: Length::mm(0.0),
             finish: None,
             entry: Entry::Plunge,
@@ -220,6 +221,8 @@ impl<T: Copy> VCarveJob<'_, T> {
         job.clear(writer, Clearing { region, keep: flanks.widest, levels }).map_err(|refusal| match refusal {
             PocketRefusal::TooManyRings { most } => CarveRefusal::FloorTooWide { most },
             refusal @ (PocketRefusal::NoRegions
+            | PocketRefusal::TooManySteps { .. }
+            | PocketRefusal::NoRoomToEnter { .. }
             | PocketRefusal::ToolTooBig { .. }
             | PocketRefusal::HelixTooWide { .. }
             | PocketRefusal::Input(_)

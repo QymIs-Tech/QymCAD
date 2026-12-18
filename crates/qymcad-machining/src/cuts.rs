@@ -255,6 +255,7 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
             record.step_down = step_down;
             record.heights.bottom = typed.bottom;
             record.stepover = stepover(record.stepover)?;
+            record.clearing = crate::clear_fields::asked(request);
             OperationKind::Pocket(crate::wall_fields::of_pocket(request, record)?)
         }
         CutSort::Flats => {

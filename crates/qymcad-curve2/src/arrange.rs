@@ -59,6 +59,12 @@ impl<T: Copy> Region<T> {
     pub fn distance_to(&self, p: Point2) -> Option<f64> {
         std::iter::once(&self.outer).chain(self.holes.iter()).filter_map(|wall| wall.distance_to(p)).reduce(f64::min)
     }
+
+    /// THE AREA OF THE REGION: that of its outer loop less those of its holes ([`Contour::signed_area`]).
+    #[must_use]
+    pub fn area(&self) -> f64 {
+        self.outer.signed_area().abs() - self.holes.iter().map(|hole| hole.signed_area().abs()).sum::<f64>()
+    }
 }
 
 /// What [`regions`] found.

@@ -60,7 +60,7 @@ impl BlockLeft {
     }
 
     /// A block of this grid and bottom, `height` over every cell.
-    fn laid(&self, height: impl Fn(CellAt) -> f32) -> BlockLeft {
+    pub(crate) fn laid(&self, height: impl Fn(CellAt) -> f32) -> BlockLeft {
         let across = self.grid.tiles_across();
         let tile = |number: usize| {
             let first = CellAt { column: number % across * TILE, row: number / across * TILE };

@@ -39,7 +39,7 @@ from, `CurvesFrom`; chains and islands of an older file are read into it). The 2
 such takings, one part or several, all at one level of the setup, a hole taken with its outline cut on the other side
 and first, a run of a sketch that does not close beside it, on its left or its right; it keeps its side, heights from their references, step, rates and
 direction (`qymcad_toolpath::Direction`), the stock left on the walls, what a finishing pass takes, how far under the bottom it cuts (`OpHeights::deeper`), the tabs that hold the part (`OpTabs`), and how the cutter gets in and out: its way down (`OpEntry`), its lead-in and its lead-out (`OpLead`), the place it begins at, in the frame of the copy picked on (`OpStart`), what is done at inner corners; a pocket and a slot keep their way down too; the 2D pocket (`PocketRecord`) one taking, the regions its
-loops bound by how deep they stand in each other (`CurvesTaken::regions`), its heights, step down, stepover, stock left, direction and whether it goes round the windows of the face (`WindowsIn`);
+loops bound by how deep they stand in each other (`CurvesTaken::regions`), its heights, step down, stepover, how it clears (`qymcad_toolpath::ClearBy`, rings unwritten), stock left, direction and whether it goes round the windows of the face (`WindowsIn`);
 the facing (`FaceRecord`) one taking, the outline of the face whose level it goes down to - what it takes off is the whole top of the
 stock of its setup - its heights, step down, stepover, rates and the way its rows run;
 the drilling (`DrillRecord`) the holes taken off a copy or at points and circles of a sketch on the part (`HolesTaken`,

@@ -1118,9 +1118,10 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
 - `fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
+- `fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.
 - `fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError>` - Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
-- `fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself.
+- `fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself, still adaptive.
 - `fn carry_the_pocket_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE ORDER OF THE OPERATIONS CHANGED IN THE PLAN: the row of the pocket, second, dragged onto the top edge of the row of the contour - the pocket is cut first, as one step.
 - `fn tool_listed(driver: &Driver) -> Result<StepKind, DriverError>` - THE PANEL "TOOLS" LISTS THE TOOL OF THE TABLE by its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
 - `const CUT_FEED: &str` - The feed the floor of the housing is cut at, mm/min.

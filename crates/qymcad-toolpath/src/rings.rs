@@ -8,6 +8,7 @@ use qymcad_curve2::{Curve, MeetReach, Segment2};
 use qymcad_math::{Length, Point2, tol};
 
 use crate::before::CutBefore;
+use crate::flats::{CoverAsk, covered_from};
 use crate::piece::{Piece, along_between, begun_at, length_of, nearest};
 
 /// How the cutter gets onto a loop at its level.
@@ -60,7 +61,7 @@ pub(crate) struct Room<T: Copy> {
 impl<T: Copy> Room<T> {
     /// Whether the centre may stand at `p`, a wall of the room included.
     fn holds(&self, p: Point2) -> bool {
-        self.region.contains(p) || self.region.distance_to(p).is_some_and(|off| off <= tol::OFFSET.mm)
+        covered_from(std::slice::from_ref(&self.region), CoverAsk { p, reach: tol::OFFSET.mm })
     }
 
     /// The nearest to `from` of the places of its walls that are `wanted`: of those of each wall nearest to it, and

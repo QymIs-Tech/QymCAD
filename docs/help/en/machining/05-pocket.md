@@ -35,6 +35,13 @@ margins of the setup later, and the floor stays at its place in the part: the de
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
 half the cutter, the stepover at 0.4 of the flat of its tip.
 
+**Clearing** in the section **Passes** chooses how the cutter takes the material. **Rings** runs the rings from the
+middle out, as above. **Adaptive** walks the cutter through the material so that its arc in the material is nowhere
+more than the load asked: it goes down by the **Into the material** chosen round a circle at the place of most room,
+takes the material pass after pass, goes from one pass to the next over the floor it has cleared or over the stock,
+and runs round the walls and the islands last. The field **Stepover** is then called **Optimal load**: the widest the
+cutter takes from the side. The load on the cutter stays even, so the **Step down** can be the whole of its flutes.
+
 **Stock to leave** is what stays on the walls and round the islands; a number below 0 cuts past them.
 **Finishing pass** on the bar: the rings by the step down leave the thickness typed in the box, and one last ring at
 the full depth takes it along the walls and round the islands, so the steps leave no marks. Where the cutter could not
@@ -95,6 +102,9 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
   Select a face parallel to the table.
 - **"A stepover ... leaves ridges between the rings".** Type a stepover of at most what the message names: half the flat
   of the tip of the cutter.
+- **"The pocket has no room for the cutter to go down round a circle ...".** The pocket is too narrow for an adaptive
+  clearing to go down in: choose **Rings**.
+- **"An adaptive clearing would take more than ... steps".** Type a larger optimal load.
 - **"The tip of the cutter is rounded: it leaves a foot ...".** The pocket goes through the part with a bull nose. Set
   the **Depth** the message names, or take a cutter with a flat tip.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the pocket, or the depth runs

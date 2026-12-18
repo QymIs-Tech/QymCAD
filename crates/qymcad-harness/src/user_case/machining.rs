@@ -1,8 +1,8 @@
 //! THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 //! bar, the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a
 //! setup made of the copy, its rim chamfered and the chamfer undone, a contour cut inside its floor along its inner
-//! wall, its floor cleared as a pocket, its sketch selected in the CAD, engraved, V-carved and the carving undone, and
-//! the window given back to the CAD.
+//! wall, its floor cleared as an adaptive pocket, its sketch selected in the CAD, engraved, V-carved and the carving
+//! undone, and the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
 use qymcad_cam::{OpLead, OperationKind};
@@ -10,7 +10,7 @@ use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Said as _, key};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
-use qymcad_toolpath::Coolant;
+use qymcad_toolpath::{ClearBy, Coolant};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
@@ -80,12 +80,15 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         contoured,
     );
     let contours = first_tool(driver).map(|id| format!("tool-{}", id.raw()));
-    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref(), choice: None };
-    let cleared =
-        cut_the_floor(driver, &pocket).and_then(|()| holds(driver, 4)).and_then(|kind| one_tool(driver, kind));
+    let adaptive = ModeIs { group: ModeKey::of(code!("clearing")), choice: ChoiceKey::of(code!("adaptive")) };
+    let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref(), choice: Some(adaptive) };
+    let cleared = cut_the_floor(driver, &pocket)
+        .and_then(|()| cleared_adaptive(driver))
+        .and_then(|()| holds(driver, 4))
+        .and_then(|kind| one_tool(driver, kind));
     watch.step(
         driver,
-        "the floor of the housing's copy cleared as a pocket, 10 deep, by the tool of the contour",
+        "the floor of the housing's copy cleared as an adaptive pocket, 10 deep, by the tool of the contour",
         cleared,
     );
     let kept = put_the_pocket_in_its_setup(driver);
@@ -234,6 +237,28 @@ fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
     }
 }
 
+/// Whether the pocket made clears its floor adaptive, as chosen in its box.
+fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError> {
+    let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
+    let found: Vec<ClearBy> = section
+        .operations()
+        .filter_map(|entry| match &entry.op.kind {
+            OperationKind::Pocket(made) => Some(made.clearing),
+            OperationKind::Contour(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => None,
+        })
+        .collect();
+    if found == [ClearBy::Adaptive] { Ok(()) } else { Err(DriverError::NotCleared { found }) }
+}
+
 /// The first tool of the table of the Machining's section.
 fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId> {
     machining_section(driver)?.tools().next().map(|entry| entry.id)
@@ -246,7 +271,8 @@ fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
 }
 
 /// THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group
-/// "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself.
+/// "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself,
+/// still adaptive.
 fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
     driver.double_click_words(&words)?;
@@ -257,7 +283,10 @@ fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverEr
     driver.settle()?;
     let found: Vec<Coolant> = machining_section(driver)
         .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.coolant).collect());
-    if found == [Coolant::Off, Coolant::Flood] { holds(driver, 4) } else { Err(DriverError::NotCooled { found }) }
+    if found != [Coolant::Off, Coolant::Flood] {
+        return Err(DriverError::NotCooled { found });
+    }
+    cleared_adaptive(driver).and_then(|()| holds(driver, 4))
 }
 
 /// THE ORDER OF THE OPERATIONS CHANGED IN THE PLAN: the row of the pocket, second, dragged onto the top edge of the row

@@ -3,7 +3,7 @@
 //! as the toolpath takes them.
 
 use qymcad_math::Length;
-use qymcad_toolpath::{Direction, FinishStock, InnerCorners, InputRefusal, Stepover};
+use qymcad_toolpath::{ClearBy, Direction, FinishStock, InnerCorners, InputRefusal, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::entries::OpEntry;
@@ -23,8 +23,11 @@ pub struct PocketRecord {
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
     pub step_down: Length,
-    /// How far each ring stands from the one before: at most the radius of the flat of the cutter.
+    /// How far each ring stands from the one before: at most the radius of the flat of the cutter. Of an adaptive
+    /// clearing, the widest the cutter takes from the side: its load.
     pub stepover: Length,
+    /// By rings or adaptive.
+    pub clearing: ClearBy,
     /// The material left on the walls and round the islands.
     pub stock_to_leave: Length,
     /// How much more than that the rings by the step down leave for a last one at the full depth to take; `None` for
@@ -87,6 +90,7 @@ impl PocketRecord {
             heights: OpHeights::DEFAULT,
             step_down: tool.radius(),
             stepover: PocketRecord::usual_stepover(tool),
+            clearing: ClearBy::Rings,
             stock_to_leave: Length::mm(0.0),
             finish: None,
             rates: OpRates::DEFAULT,

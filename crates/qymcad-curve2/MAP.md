@@ -188,6 +188,7 @@ The regions a set of plane curves encloses: THE regions door of the program ([`r
 - `impl<T: Copy> Region<T>`
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies in the region: inside its outer loop and inside none of its holes ([`Contour::contains`]).
   - `pub fn distance_to(&self, p: Point2) -> Option<f64>` - HOW FAR `p` STANDS FROM THE WALLS of the region: the nearest of its outer loop and its holes ([`Contour::distance_to`]); `None` for a region of no edge.
+  - `pub fn area(&self) -> f64` - THE AREA OF THE REGION: that of its outer loop less those of its holes ([`Contour::signed_area`]).
 - `pub struct Regions` - What [`regions`] found.
 - `pub struct LeftCurve` - A curve the arrangement left out.
 - `pub enum LeftReason` - Why a curve was left out of the arrangement.

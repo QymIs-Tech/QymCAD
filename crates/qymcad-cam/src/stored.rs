@@ -5,7 +5,7 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::NameId;
 use qymcad_math::{Frame3, Length};
-use qymcad_toolpath::{Direction, InnerCorners};
+use qymcad_toolpath::{ClearBy, Direction, InnerCorners};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
@@ -211,6 +211,8 @@ pub(crate) struct PocketStored {
     heights: OpHeights,
     step_down: Length,
     stepover: Length,
+    #[serde(default, skip_serializing_if = "crate::entries::by_rings")]
+    clearing: ClearBy,
     stock_to_leave: Length,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     finish: Option<Length>,
@@ -236,6 +238,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             heights,
             step_down,
             stepover,
+            clearing,
             stock_to_leave,
             finish,
             rates,
@@ -255,6 +258,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             heights,
             step_down,
             stepover,
+            clearing,
             stock_to_leave,
             finish,
             rates,
@@ -273,6 +277,7 @@ impl From<PocketRecord> for PocketStored {
             heights,
             step_down,
             stepover,
+            clearing,
             stock_to_leave,
             finish,
             rates,
@@ -290,6 +295,7 @@ impl From<PocketRecord> for PocketStored {
             heights,
             step_down,
             stepover,
+            clearing,
             stock_to_leave,
             finish,
             rates,

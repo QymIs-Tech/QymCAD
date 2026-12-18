@@ -88,7 +88,8 @@ a pocket and of a facing in the box; "Inside" and "Tabs" on the bar of a contour
 of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing; the stock left on the walls, the finishing
 pass of a contour and of a pocket, the width of a slot, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds
 the way down, the leads, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
-the place a contour begins at, clicked on its part (`start_pick.rs`). A group of choices kept by a record - the
+the place a contour begins at, clicked on its part (`start_pick.rs`); "Clearing" of a pocket - by rings or adaptive, the
+stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`). A group of choices kept by a record - the
 coolant, the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
 `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at
 rest and the program) and `Toolpath::drawn` lays it, in the four colours of a path (cut, rapid, lead, plunge); a path

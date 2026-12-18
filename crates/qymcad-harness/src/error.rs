@@ -166,6 +166,11 @@ pub enum DriverError {
         /// The order after the carry.
         carried: Vec<u64>,
     },
+    /// The pockets of the plan do not clear as it was chosen in the box of one of them.
+    NotCleared {
+        /// How each pocket clears, in the order of the plan.
+        found: Vec<qymcad_toolpath::ClearBy>,
+    },
     /// The operations are not cooled as it was chosen on the bar of one of them.
     NotCooled {
         /// The coolant of each, in the order of the plan.
@@ -271,6 +276,7 @@ impl fmt::Display for DriverError {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
             }
             DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
+            DriverError::NotCleared { found } => write!(f, "the pockets clear by {found:?}"),
             DriverError::ProgramsWritten { files, operations } => {
                 write!(f, "{files} programs written of {operations} operations")
             }

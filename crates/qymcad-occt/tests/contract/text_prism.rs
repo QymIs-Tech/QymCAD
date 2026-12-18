@@ -51,10 +51,7 @@ fn the_letters_of_a_text_push_into_one_sound_body_their_counters_left_holes() {
         .filter(|(k, region)| region.outer.centroid().is_some_and(|c| !in_a_counter(c, *k, &found.list)))
         .map(|(_, region)| region)
         .collect();
-    let area: f64 = material
-        .iter()
-        .map(|r| r.outer.signed_area().abs() - r.holes.iter().map(|h| h.signed_area().abs()).sum::<f64>())
-        .sum();
+    let area: f64 = material.iter().map(|region| region.area()).sum();
     let wires = material.iter().map(|r| encode(&r.outer, &r.holes, &|_| EdgeRole::Positional)).collect();
     let reach = PrismReach::Span(ToolSpan { start: Length::mm(0.0), length: Length::mm(PUSH), ends: ToolEnds::Kept });
     let work = Work::Prism(PrismAsk {

@@ -15,6 +15,12 @@ The language of a toolpath and the strategies that write it, before any controll
   region to its end before the next, round an island along it; a stepover
   up to the radius of the flat of the tip clears every place the cutter reaches; with a finishing pass the ring along the
   walls is run at the last level alone, at the full depth, where the rings before it cleared the way
+- `ClearBy`, `PocketRefusal::TooManySteps` - how a pocket takes its material: by rings, or adaptive - a walk planned once
+  a region on one layer of material, each step turned so the arc of the leading half of the cutter in the material is
+  at most the angle of its load (the stepover), down by a circle at the place of most room, from pass to pass over the
+  floor cut or over the top, then a ring round every wall; laid at every level alike (`adaptive.rs`); with a finishing
+  pass, the ring along the walls at the last level, led in sideways across its stock from the cleared walls;
+  `PocketRefusal::NoRoomToEnter` where no circle down fits
 - `FlatsJob`, `FlatsJob::toolpath`, `FlatsJob::unreached`, `FlatArea` - the flat areas of a part, each cleared at its own level in the order given:
   the cutter past their open edges and off what the part holds over them, by the rings of the 2D pocket; those it does
   not get over are passed over and counted
@@ -32,7 +38,7 @@ The language of a toolpath and the strategies that write it, before any controll
   of it, read exactly over one point of the plane: the lowest its bottom passes there
 - `CutterShape::swept`, `CutterSwept`, `CutterSwept::over`, `CutterSwept::outline`, `Bottom` - a cutter as the stock sees it: its radius, how its
   bottom rises off the axis, and the outline it is drawn by
-- `BlockLeft::whole`, `BlockAsk`, `BlockLeft::cut`, `BlockLeft::height`, `BlockLeft::tiles`, `BlockGrid`, `CellAt`, `HeightTile`, `CutDone`, `BlockRefusal` - THE
+- `BlockLeft::whole`, `BlockAsk`, `BlockLeft::cut`, `BlockLeft::height`, `BlockLeft::height_over`, `BlockGrid::cell_under`, `BlockLeft::tiles`, `BlockGrid`, `CellAt`, `HeightTile`, `CutDone`, `BlockRefusal` - THE
   material left of a block: a height a cell, its tiles shared by every copy a cut did not lower
 - `BlockLeft::standing`, `BlockLeft::drawn_in`, `BlockLeft::with_cells_of`, `BlockLeft::met` - a body on the grid of a block read off its triangles,
   drawn in from its walls by how far the triangles stray, and how deep a cutter swept goes into it, nothing taken off

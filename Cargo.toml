@@ -194,3 +194,10 @@ opt-level = 3
 # against 0.04 s inside qymcad-solver at level 3.
 [profile.dev.package.qymcad-math]
 opt-level = 3
+# The toolpaths and the curves they read, at the level of the frame: an adaptive pocket 56 x 36 by a 6 mm cutter is
+# planned anew at every value typed into its tool, 3.5 s at level 0 against 1.07 s at level 3, measured in the test
+# build.
+[profile.dev.package.qymcad-toolpath]
+opt-level = 3
+[profile.dev.package.qymcad-curve2]
+opt-level = 3

@@ -358,6 +358,7 @@ impl CutTool {
         }
         wall_fields::put_on(&mut spec, &chain, sort)?;
         entry_fields::put_on(&mut spec, &chain, sort)?;
+        crate::clear_fields::put_on(&mut spec, sort)?;
         let bar = OpBar::put_on(&mut spec, &diameter, sort.job())?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
@@ -385,7 +386,8 @@ impl CutTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices = self.bar.asked(state).chain(entry_fields::chosen(state)).collect();
+        let chosen = entry_fields::chosen(state).chain(crate::clear_fields::chosen(state));
+        let choices = self.bar.asked(state).chain(chosen).collect();
         let also = start_pick::picks(state);
         let switches = self
             .spec
@@ -517,6 +519,7 @@ impl Tool for CutTool {
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let mut derived = self.bar.listed(self.preview(state, read), state, read, &self.section);
         derived.words.extend(entry_fields::words(state));
+        derived.words.extend(crate::clear_fields::words(state));
         derived.words.extend(start_pick::words(&self.spec, state));
         derived
     }
@@ -591,6 +594,7 @@ impl Tool for CutTool {
             }
         };
         let state = entry_fields::reopened(wall_fields::reopened(state, &op.kind), &op.kind);
+        let state = crate::clear_fields::reopened(state, &op.kind);
         let start = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &section));
         let state = start_pick::reopened(state, start);
         let mut state = self.bar.reopened(Rates::from(rates).reopened(state), op);
@@ -665,7 +669,12 @@ impl crate::command::Offered for CutTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: [OpBar::cases(&made)?, entry_fields::cases(self.sort, &made)?].concat(),
+            modes: [
+                OpBar::cases(&made)?,
+                entry_fields::cases(self.sort, &made)?,
+                crate::clear_fields::cases(self.sort, &made)?,
+            ]
+            .concat(),
             switches: self
                 .spec
                 .switches

@@ -157,6 +157,7 @@ HOW AN OPERATION GETS INTO THE MATERIAL AND OUT OF IT, as the document keeps it:
   - `pub fn entry(self) -> Result<Entry, InputRefusal>` - The way down as the toolpath takes it.
   - `pub(crate) fn is_usual(&self) -> bool` - Whether it is the one a file does not say.
 - `pub struct OpStart` - THE PLACE A CONTOUR BEGINS NEAREST TO, picked on a copy: kept in the frame of the copy, so it goes with the part wherever that is laid.
+- `pub(crate) fn by_rings(clearing: &qymcad_toolpath::ClearBy) -> bool` - Whether a pocket is cleared by rings, which a file does not say.
 - `pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool` - Whether what is done at the corners is what a file does not say.
 
 ## `qymcad_cam::face`

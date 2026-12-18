@@ -119,6 +119,12 @@ impl Sweep3 {
         Sweep3 { upto: if share > 0.0 { share.min(1.0) } else { 0.0 }, ..self }
     }
 
+    /// The lowest the tip of the cutter goes on the way, at one of its ends: no place under the sweep is cut deeper.
+    #[must_use]
+    pub(crate) fn lowest(&self) -> f64 {
+        self.course.from().z.min(self.course.height(self.upto))
+    }
+
     /// THE LOWEST THE BOTTOM OF THE CUTTER PASSES OVER `at`; `None` where the cutter never covers it.
     #[must_use]
     pub fn lowest_over(&self, at: Point2) -> Option<f64> {

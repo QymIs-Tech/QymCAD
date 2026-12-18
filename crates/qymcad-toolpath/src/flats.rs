@@ -154,6 +154,7 @@ impl<T: Copy> FlatsJob<'_, T> {
             heights,
             step_down: self.step_down,
             stepover: self.stepover,
+            clearing: crate::ClearBy::Rings,
             stock_to_leave: Length::mm(0.0),
             finish: None,
             entry: self.entry,
@@ -182,24 +183,10 @@ impl<T: Copy> FlatsJob<'_, T> {
         };
         let near = past(PAST_EDGE)?;
         let far = past(PAST_LEDGE)?;
-        let mut places = self.along_edges(&flat.area);
-        Ok(if places.any(|p| !self.covers(&near, p) && self.covers(&far, p)) { far } else { near })
-    }
-
-    /// Whether the flat of the cutter, its centre in `rooms`, comes over `p`.
-    fn covers(&self, rooms: &[Region<T>], p: Point2) -> bool {
         let reach = self.tool.flat_radius().mm + tol::HELD.mm;
-        rooms.iter().any(|room| room.contains(p) || room.distance_to(p).is_some_and(|off| off <= reach))
-    }
-
-    /// The places along the edges of `area` asked whether the cutter covers them, [`ALONG_EDGE`] apart.
-    fn along_edges(&self, area: &Region<T>) -> impl Iterator<Item = Point2> {
-        let step = self.tool.flat_radius().mm * ALONG_EDGE;
-        let edges = std::iter::once(&area.outer).chain(&area.holes).flat_map(Contour::edges);
-        edges.flat_map(move |edge| {
-            let parts = steps_of(Stride { span: edge.curve.length(), step }, PLACES).unwrap_or(PLACES.max);
-            (0..=parts).map(move |place| edge.curve.at(f64::from(place) / f64::from(parts)))
-        })
+        let mut places = along_walls(&flat.area, self.tool.flat_radius().mm * ALONG_EDGE).into_iter();
+        let covers = |rooms: &[Region<T>], p| covered_from(rooms, CoverAsk { p, reach });
+        Ok(if places.any(|p| !covers(&near, p) && covers(&far, p)) { far } else { near })
     }
 
     /// The places the part leaves free just over the level of `flat`, out to past where the cutter goes.
@@ -223,4 +210,32 @@ impl<T: Copy> FlatsJob<'_, T> {
         let loops: Vec<Contour<T>> = std::iter::once(round).chain(flat.over.iter().cloned()).collect();
         regions_by_depth(&loops).map_err(|_| PocketRefusal::PieceNotLaid)
     }
+}
+
+/// A place asked whether a cutter covers it, and how far from its centre the cutter reaches, mm.
+#[derive(Clone, Copy)]
+pub(crate) struct CoverAsk {
+    /// The place.
+    pub(crate) p: Point2,
+    /// How far the cutter reaches from its centre.
+    pub(crate) reach: f64,
+}
+
+/// WHETHER A CUTTER WHOSE CENTRE STAYS IN `rooms` COVERS `ask.p`: the place is in a room, or no farther from one than
+/// the reach.
+pub(crate) fn covered_from<T: Copy>(rooms: &[Region<T>], ask: CoverAsk) -> bool {
+    let CoverAsk { p, reach } = ask;
+    rooms.iter().any(|room| room.contains(p) || room.distance_to(p).is_some_and(|off| off <= reach))
+}
+
+/// THE PLACES ALONG THE WALLS OF `area`, its outline and its holes, `step` apart or closer: every edge cut into even
+/// parts, both ends of each taken; at most [`PLACES`] parts an edge.
+pub(crate) fn along_walls<T: Copy>(area: &Region<T>, step: f64) -> Vec<Point2> {
+    let edges = std::iter::once(&area.outer).chain(&area.holes).flat_map(Contour::edges);
+    edges
+        .flat_map(|edge| {
+            let parts = steps_of(Stride { span: edge.curve.length(), step }, PLACES).unwrap_or(PLACES.max);
+            (0..=parts).map(move |place| edge.curve.at(f64::from(place) / f64::from(parts)))
+        })
+        .collect()
 }

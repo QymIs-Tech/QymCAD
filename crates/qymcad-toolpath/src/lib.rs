@@ -22,6 +22,7 @@
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
 //! itself through [`qymcad_phrase::Said`].
 
+mod adaptive;
 mod before;
 mod bore;
 mod clock;
@@ -80,7 +81,7 @@ pub use moves::{
 };
 pub use offset::WorkOffset;
 pub use order::{shortest_order, way_length};
-pub use pocket::{PocketJob, PocketRefusal};
+pub use pocket::{ClearBy, PocketJob, PocketRefusal};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
 pub use program::{
     Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,

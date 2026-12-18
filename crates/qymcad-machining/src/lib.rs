@@ -8,6 +8,7 @@ mod card_fields;
 mod chain;
 mod chamfer_tool;
 mod chamfers;
+mod clear_fields;
 mod command;
 mod cut_tool;
 mod cuts;

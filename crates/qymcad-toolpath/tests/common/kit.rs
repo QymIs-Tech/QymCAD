@@ -5,9 +5,9 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    ConeSize, Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights, HeightsSpec,
-    InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Start,
-    StepDown, Stepover, Toolpath,
+    ClearBy, ConeSize, Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights,
+    HeightsSpec, InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain,
+    SpindleTurn, Start, StepDown, Stepover, Toolpath,
 };
 
 /// A shape a profile is run round, by name.
@@ -211,6 +211,7 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
         heights: heights(),
         step_down: step_2(),
         stepover,
+        clearing: ClearBy::Rings,
         stock_to_leave: Length::mm(0.0),
         finish: None,
         entry: Entry::Ramp(EntrySlope::DEFAULT),

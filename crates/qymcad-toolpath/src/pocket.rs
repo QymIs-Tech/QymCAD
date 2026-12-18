@@ -23,6 +23,17 @@ use crate::{
 /// table cleared by a cutter of a millimetre; more is a stepover typed far too small.
 const MOST_RINGS: usize = 1000;
 
+/// How a pocket is cleared. Kept by the record of an operation in the document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum ClearBy {
+    /// Rings of the region, each a stepover in from the one before, from the innermost out.
+    #[default]
+    Rings,
+    /// A walk whose every step keeps the arc of the cutter in the material at most the angle of its load, then rings
+    /// along the walls.
+    Adaptive,
+}
+
 /// A 2D pocket asked.
 #[derive(Clone, Copy, Debug)]
 pub struct PocketJob<'a, T: Copy> {
@@ -35,8 +46,10 @@ pub struct PocketJob<'a, T: Copy> {
     /// How deep each pass cuts below the one before.
     pub step_down: StepDown,
     /// How far each ring stands from the one before: at most the radius of the cutter's flat, so the whole region is
-    /// cleared.
+    /// cleared. Of an adaptive clearing, the widest the cutter takes from the side: its load.
     pub stepover: Stepover,
+    /// By rings or adaptive.
+    pub clearing: ClearBy,
     /// How much material is left on the walls and round the islands.
     pub stock_to_leave: Length,
     /// How much more the passes by the step down leave there for one last ring at the full depth to take: at most the
@@ -72,8 +85,11 @@ impl<T: Copy> PocketJob<'_, T> {
     /// [`InputRefusal::StepoverPastRing`], [`InputRefusal::FinishPastRing`] or [`InputRefusal::StockPastTool`] for
     /// values the pocket cannot take;
     /// [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
-    /// [`PocketRefusal::HelixTooWide`] for a helix that does not fit beside an innermost loop;
-    /// [`PocketRefusal::TooManyRings`] for a stepover far too small; [`PocketRefusal::Input`] for too many passes;
+    /// [`PocketRefusal::HelixTooWide`] for a helix that does not fit beside an innermost loop, or an adaptive clearing's
+    /// nowhere in the region; [`PocketRefusal::NoRoomToEnter`] for an adaptive clearing with no room for the circle it
+    /// goes down round by a ramp or straight;
+    /// [`PocketRefusal::TooManyRings`] for a stepover far too small, [`PocketRefusal::TooManySteps`] for an adaptive
+    /// load far too small; [`PocketRefusal::Input`] for too many passes;
     /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
     /// strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
@@ -92,8 +108,16 @@ impl<T: Copy> PocketJob<'_, T> {
         Ok(writer.finish())
     }
 
-    /// The moves that clear one region.
+    /// The moves that clear one region, by rings or adaptive ([`PocketJob::adaptive`]).
     pub(crate) fn clear(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal> {
+        match self.clearing {
+            ClearBy::Rings => self.by_rings(writer, clearing),
+            ClearBy::Adaptive => self.adaptive(writer, clearing),
+        }
+    }
+
+    /// The moves that clear one region by rings.
+    fn by_rings(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal> {
         let Clearing { region, keep, levels } = clearing;
         let rings = self.rings(region, keep)?;
         let mut spurs = self.spurs(region, keep)?;
@@ -211,7 +235,7 @@ impl<T: Copy> PocketJob<'_, T> {
 
     /// The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its
     /// longest piece.
-    fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal> {
+    pub(crate) fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal> {
         let pieces = pieces_of(along).ok_or(PocketRefusal::PieceNotLaid)?;
         let pieces = match way_round(self.direction, self.spindle, stand) {
             Way::Along => pieces,
@@ -284,7 +308,7 @@ impl<T: Copy> PocketJob<'_, T> {
     }
 
     /// Up to the retract plane from where the cutter stands at a level, if it does.
-    fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal> {
+    pub(crate) fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal> {
         match at {
             Some(at) => writer.push(rapid(MoveKind::Retract, Point3::at(at, self.heights.retract()))?),
             None => Ok(()),
@@ -362,6 +386,17 @@ pub enum PocketRefusal {
     },
     /// More rings than a pocket is cleared by: a stepover far too small.
     TooManyRings {
+        /// The most.
+        most: u32,
+    },
+    /// An adaptive clearing finds no place of the region with room for the circle it goes down round, by a ramp or
+    /// straight down.
+    NoRoomToEnter {
+        /// The radius of the circle.
+        radius: Length,
+    },
+    /// More steps than an adaptive clearing of a region takes: a load far too small.
+    TooManySteps {
         /// The most.
         most: u32,
     },

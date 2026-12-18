@@ -110,6 +110,19 @@ A chamfer of the Machining's section as a request names it: the edges picked on 
 - `pub(crate) const TIP_OFFSET: &str` - The field of how far the point of the cone goes under the foot of the chamfer.
 - `pub(crate) fn chamfer_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE CHAMFER `request` ASKS: along the edges its picks make ([`curves_asked`]), of every part picked, cut in the setup chosen, outside them or inside where its switch is on, climb or conventional by its switch, by the cone chosen or the fresh chamfer mill of the diameter typed, as wide as typed (1 mm untyped), its point under it by the offset typed (0.5 mm untyped).
 
+## `qymcad_machining::clear_fields`
+
+How a pocket takes its material, as its tool shows it: by rings or adaptive, chosen in the section of its passes,
+
+- `const CLEARING: OpChoice<ClearBy>` - THE WAY A POCKET TAKES ITS MATERIAL: by rings until adaptive is chosen.
+- `pub(crate) fn put_on(spec: &mut ToolSpec, sort: CutSort) -> Result<(), KitFault>` - The choice put on the spec of a tool of a cut of `sort`: a pocket's alone.
+- `pub(crate) fn row(spec: &ToolSpec) -> Option<BoxRow>` - The row of the choice in the box of the tool of `spec`; `None` for a tool that has no such choice.
+- `pub(crate) fn chosen(state: &ToolState) -> Option<ModeIs>` - What is chosen, as a request carries it.
+- `pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitFault>` - What the contract of a tool of a cut of `sort` chooses, each making what `made` says.
+- `pub(crate) fn asked(request: &SectionRequest) -> ClearBy` - What `request` asks.
+- `pub(crate) fn words(state: &ToolState) -> Option<OptionWords>` - What the field of the stepover is called while adaptive is chosen in `state`: the load.
+- `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` with the choice of the pocket `kind` put back; another operation leaves it as it is.
+
 ## `qymcad_machining::command`
 
 The commands of the Machining on its bar. The one job owned here: the row of a command - one that takes a

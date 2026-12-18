@@ -69,7 +69,8 @@ pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
     let rows = |part: OpPart| -> Vec<BoxRow> {
         match part {
             OpPart::Tool => fields(part).chain(COOLANT.row(spec)).collect(),
-            OpPart::Heights | OpPart::Passes => fields(part).collect(),
+            OpPart::Heights => fields(part).collect(),
+            OpPart::Passes => crate::clear_fields::row(spec).into_iter().chain(fields(part)).collect(),
             OpPart::InAndOut => entry_fields::rows(spec),
         }
     };

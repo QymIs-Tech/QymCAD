@@ -135,6 +135,19 @@ impl BlockGrid {
         corner.lerp(Point2 { x: (corner.x + side).min(self.far.x), y: (corner.y + side).min(self.far.y) }, 0.5)
     }
 
+    /// THE CELL UNDER `at`: the one whose square holds it; `None` off the grid.
+    #[must_use]
+    pub fn cell_under(&self, at: Point2) -> Option<CellAt> {
+        let index = |offset: f64, count: usize| {
+            let cell = usize::try_from(grid_cell(offset, self.cell)?).ok()?;
+            (cell < count).then_some(cell)
+        };
+        Some(CellAt {
+            column: index(at.x - self.corner.x, self.columns)?,
+            row: index(at.y - self.corner.y, self.rows)?,
+        })
+    }
+
     /// How many tiles stand along X.
     #[must_use]
     pub fn tiles_across(&self) -> usize {
@@ -148,9 +161,9 @@ impl BlockGrid {
         })
     }
 
-    /// Every cell whose middle the cutter `swept` covers given to `each` with the lowest its bottom passes there; how
-    /// many were tried.
-    fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, f32)) -> u32 {
+    /// Every cell whose middle the band of the cutter `swept` may cover given to `each` with that middle; how many were
+    /// tried.
+    fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, Point2)) -> u32 {
         let mut count = 0_u32;
         let Box2::Spanned(Span2 { min, max }) = swept.bounds() else { return count };
         let rows = self.run(Reach { from: min.y - self.corner.y, to: max.y - self.corner.y }, self.rows);
@@ -168,9 +181,7 @@ impl BlockGrid {
                 count = count.saturating_add(count32(tried));
                 for column in columns.from..columns.past {
                     let at = CellAt { column, row };
-                    if let Some(lowest) = swept.lowest_over(self.middle_of(at)) {
-                        each(at, single(lowest));
-                    }
+                    each(at, self.middle_of(at));
                 }
             }
         }
@@ -256,12 +267,29 @@ impl BlockLeft {
         self.tiles.get(tile)?.heights.get(place).copied()
     }
 
+    /// The height of what is left over the place `at`, read in the cell under it ([`BlockGrid::cell_under`]); `None`
+    /// off the grid.
+    #[must_use]
+    pub fn height_over(&self, at: Point2) -> Option<f32> {
+        self.height(self.grid.cell_under(at)?)
+    }
+
     /// THE MATERIAL A CUTTER SWEPT TAKES OFF: every cell whose middle it covers lowered to the lowest its bottom passes
     /// there, never under the bottom of the block. The tries are counted as [`work::WorkKind::CellSwept`].
     pub fn cut(&mut self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
         let grid = self.grid;
-        done.tried = grid.covered(swept, |at, level| done.lower(self.lower(at, level)));
+        let floor = single(swept.lowest()).max(self.bottom);
+        // a cell no higher than the lowest the cutter goes keeps its height unread against the sweep: of a step of
+        // an adaptive pass 0.3 mm long, all but the crescent ahead - 3.0 s of 3.5 s of the walk of a pocket 56 x 36
+        // read them
+        done.tried = grid.covered(swept, |at, middle| {
+            if self.height(at).is_some_and(|height| height > floor)
+                && let Some(lowest) = swept.lowest_over(middle)
+            {
+                done.lower(self.lower(at, single(lowest)));
+            }
+        });
         done
     }
 
@@ -269,9 +297,12 @@ impl BlockLeft {
     #[must_use]
     pub fn met(&self, swept: &Sweep3) -> CutDone {
         let mut done = CutDone::default();
-        done.tried = self.grid.covered(swept, |at, level| {
-            let over = self.height(at).map_or(0.0, |height| f64::from(height) - f64::from(level.max(self.bottom)));
-            done.lower(over);
+        let floor = single(swept.lowest()).max(self.bottom);
+        done.tried = self.grid.covered(swept, |at, middle| {
+            let Some(height) = self.height(at).filter(|height| *height > floor) else { return };
+            if let Some(lowest) = swept.lowest_over(middle) {
+                done.lower(f64::from(height) - f64::from(single(lowest).max(self.bottom)));
+            }
         });
         done
     }

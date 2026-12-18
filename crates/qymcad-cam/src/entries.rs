@@ -103,6 +103,12 @@ pub struct OpStart {
     pub at: Point3,
 }
 
+/// Whether a pocket is cleared by rings, which a file does not say.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+pub(crate) fn by_rings(clearing: &qymcad_toolpath::ClearBy) -> bool {
+    *clearing == qymcad_toolpath::ClearBy::default()
+}
+
 /// Whether what is done at the corners is what a file does not say.
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool {

@@ -357,6 +357,10 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::TooManyRings { most } => {
                 Phrase::new(key!("toolpath-pocket-too-many-rings")).with("most", Arg::count(most))
             }
+            PocketRefusal::NoRoomToEnter { radius } => of(key!("toolpath-pocket-no-room-to-enter"), "radius", radius),
+            PocketRefusal::TooManySteps { most } => {
+                Phrase::new(key!("toolpath-pocket-too-many-steps")).with("most", Arg::count(most))
+            }
             PocketRefusal::Input(cause) => cause.phrase(),
             PocketRefusal::Offset(cause) => cause.phrase(),
             PocketRefusal::PieceNotLaid => Phrase::new(key!("toolpath-pocket-piece-not-laid")),
@@ -370,7 +374,9 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::NoRegions
             | PocketRefusal::ToolTooBig { .. }
             | PocketRefusal::HelixTooWide { .. }
-            | PocketRefusal::TooManyRings { .. } => Tone::Refusal,
+            | PocketRefusal::TooManyRings { .. }
+            | PocketRefusal::NoRoomToEnter { .. }
+            | PocketRefusal::TooManySteps { .. } => Tone::Refusal,
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),

@@ -183,6 +183,7 @@ impl KindV4 {
                     heights,
                     step_down,
                     stepover,
+                    clearing: qymcad_toolpath::ClearBy::Rings,
                     stock_to_leave,
                     finish: None,
                     rates,
