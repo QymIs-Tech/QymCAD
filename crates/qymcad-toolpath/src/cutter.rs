@@ -1,14 +1,17 @@
 //! THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a flat end mill, a ball end mill, a bull
-//! nose, a V-bit, a chamfer mill, a twist drill - its class of cutting data and the jobs it serves. The one job owned
-//! here: what a cutter is and the check of its sizes, so a library file, a copy in a document and a strategy hold the
-//! same law. A strategy cuts with the end mill or the drill a cutter is ([`CutterShape::end_mill`],
-//! [`CutterShape::twist_drill`]); the other tips are read by the cutting data until a strategy reads them.
+//! nose, a V-bit, a chamfer mill, a twist drill, a spot drill, a tap, a reamer, a counterbore, a thread mill - its
+//! class of cutting data and the jobs it serves. The one job owned here: what a cutter is and the check of its sizes,
+//! so a library file, a copy in a document and a strategy hold the same law. A strategy cuts with the end mill, the
+//! cone, the cutter of a hole or the thread mill a cutter is ([`CutterShape::end_mill`], [`CutterShape::cone`],
+//! [`CutterShape::hole_cutter`], [`CutterShape::thread_mill`]).
 
+use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length, tol};
 use serde::{Deserialize, Serialize};
 
+use crate::hole_cutter::{HoleCutter, Tap, ThreadMill};
 use crate::sweep::{Bottom, CutterSwept};
-use crate::tool::{cone_rise, flutes_checked, within_straight};
+use crate::tool::{DepthAsked, cone_rise, flutes_checked, within_straight};
 use crate::{EndMill, FlatEndMillSize, InputRefusal, ToolDiameter, TwistDrill, TwistDrillSize};
 
 /// The kind of a cutter with its sizes.
@@ -26,6 +29,60 @@ pub enum CutterShape {
     Chamfer(ConeSize),
     /// A twist drill.
     Drill(DrillSize),
+    /// A spot drill, a countersink: a cone fed down an axis until it is as wide as asked at the mouth of a hole.
+    Spot(ConeSize),
+    /// A tap: the thread it cuts, fed one pitch a turn.
+    Tap(TapSize),
+    /// A reamer: a straight cutter fed into a drilled hole and out of it at the feed, to size it.
+    Reamer(FlatEndMillSize),
+    /// A counterbore: a flat-bottomed cutter fed down an axis to a flat floor.
+    Counterbore(FlatEndMillSize),
+    /// A thread mill: teeth of the profile of a thread round a body narrower than the hole, run round on a helix.
+    ThreadMill(ThreadMillSize),
+}
+
+/// The sizes of a tap.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TapSize {
+    /// The nominal (major) diameter.
+    pub diameter: Length,
+    /// How far it goes down in one turn.
+    pub pitch: Length,
+    /// The hand of its thread: right-hand taps run in clockwise.
+    pub hand: Hand,
+    /// How long its thread runs up from the tip.
+    pub flute_length: Length,
+    /// How many flutes it has.
+    pub flutes: u32,
+}
+
+/// The sizes of a thread mill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ThreadMillSize {
+    /// The diameter over the tips of its teeth.
+    pub diameter: Length,
+    /// The whole angle of a tooth: 60 deg for a metric and a unified thread, 55 deg for a Whitworth one.
+    pub included: Angle,
+    /// One tooth, or rows of teeth of one pitch.
+    pub form: ThreadMillForm,
+    /// How far down from the holder its body reaches: the deepest the lowest tooth goes under the mouth of a hole.
+    pub flute_length: Length,
+    /// How many flutes cut.
+    pub flutes: u32,
+}
+
+/// The teeth of a thread mill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum ThreadMillForm {
+    /// One tooth: any pitch its tooth fits, one turn a pitch.
+    SinglePoint,
+    /// `rows` teeth `pitch` apart: a thread of that pitch alone, `rows` pitches of it in one turn.
+    MultiForm {
+        /// The pitch of its rows.
+        pitch: Length,
+        /// How many rows of teeth.
+        rows: u32,
+    },
 }
 
 /// The sizes of a cutter with a round tip.
@@ -103,11 +160,28 @@ impl ConeSize {
         if let Some(refused) = self.refused() {
             return Err(refused);
         }
-        let flute_length = self.flank();
-        if depth.mm > flute_length.mm + tol::SAME_POINT.mm {
-            return Err(InputRefusal::DeeperThanFlutes { depth, flute_length });
+        DepthAsked { depth, flute_length: self.flank() }.checked()
+    }
+
+    /// HOW DEEP ITS POINT GOES under a level for the cone to stand `across` wide at that level, fed down its own axis:
+    /// a spot drill, a countersink at the mouth of a hole - the flank from the flat of its point to `across`, at its
+    /// rise.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the sizes of the cone; [`InputRefusal::AcrossOutOfCone`] for a width not past the flat of its
+    /// point or past its diameter.
+    pub fn point_under(self, across: Length) -> Result<Length, InputRefusal> {
+        if let Some(refused) = self.refused() {
+            return Err(refused);
         }
-        Ok(())
+        let within = across.mm.is_finite()
+            && across.mm > self.tip.mm + tol::SAME_POINT.mm
+            && across.mm <= self.diameter.mm + tol::SAME_POINT.mm;
+        if !within {
+            return Err(InputRefusal::AcrossOutOfCone { across, diameter: self.diameter });
+        }
+        Ok(Length::mm((across.mm - self.tip.mm) / 2.0 * cone_rise(self.included)))
     }
 
     /// THE CUT OF A CHAMFER `asked` along an edge: the point of the cone `width` x the rise of its flank under the edge
@@ -161,8 +235,14 @@ pub enum CutterClass {
     Ball,
     /// V-bit, chamfer: a cone along a line or an edge.
     Cone,
-    /// Drill: the point down an axis.
+    /// Drill: the point down an axis; a spot drill and a counterbore, fed so too.
     Drill,
+    /// A tap: its speed alone is the material's, its feed is its pitch a turn.
+    Tap,
+    /// A reamer: a slower speed than a drill's and a larger feed a turn.
+    Reamer,
+    /// A thread mill: the teeth of a thread round a helix.
+    ThreadMill,
 }
 
 /// A job a cutter may do: what an operation asks of its cutter.
@@ -178,6 +258,8 @@ pub enum CutterUse {
     Hole,
     /// By the flanks of a cone: a V-carving, a chamfer.
     Flank,
+    /// Round a helix by teeth of a thread: a thread milling.
+    Thread,
 }
 
 impl CutterClass {
@@ -186,8 +268,13 @@ impl CutterClass {
     #[must_use]
     pub fn stands_in(self) -> Option<CutterClass> {
         match self {
-            CutterClass::SingleFlute | CutterClass::Ball => Some(CutterClass::EndMill),
-            CutterClass::EndMill | CutterClass::Compression | CutterClass::Cone | CutterClass::Drill => None,
+            CutterClass::SingleFlute | CutterClass::Ball | CutterClass::ThreadMill => Some(CutterClass::EndMill),
+            CutterClass::Reamer => Some(CutterClass::Drill),
+            CutterClass::EndMill
+            | CutterClass::Compression
+            | CutterClass::Cone
+            | CutterClass::Drill
+            | CutterClass::Tap => None,
         }
     }
 }
@@ -202,13 +289,17 @@ impl CutterShape {
             CutterShape::FlatEnd(_) | CutterShape::BullNose(_) => CutterClass::EndMill,
             CutterShape::BallEnd(_) => CutterClass::Ball,
             CutterShape::VBit(_) | CutterShape::Chamfer(_) => CutterClass::Cone,
-            CutterShape::Drill(_) => CutterClass::Drill,
+            CutterShape::Drill(_) | CutterShape::Spot(_) | CutterShape::Counterbore(_) => CutterClass::Drill,
+            CutterShape::Tap(_) => CutterClass::Tap,
+            CutterShape::Reamer(_) => CutterClass::Reamer,
+            CutterShape::ThreadMill(_) => CutterClass::ThreadMill,
         }
     }
 
     /// WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike. Every
     /// end mill serves a wall; a floor one with a flat at its tip, for a tip round to its centre leaves it in ridges;
-    /// every end mill and cone a line - it runs with its centre on it - a drill a hole, and a cone alone its flanks.
+    /// every end mill and cone a line - it runs with its centre on it - every cutter fed down an axis a hole (a chamfer
+    /// mill as a countersink), a cone alone its flanks and a thread mill alone a thread.
     #[must_use]
     pub fn serves(&self, job: CutterUse) -> bool {
         match job {
@@ -218,24 +309,56 @@ impl CutterShape {
             CutterUse::Floor => match self {
                 CutterShape::FlatEnd(_) => true,
                 CutterShape::BullNose(size) => size.size.diameter.mm / 2.0 - size.corner.mm > tol::SAME_POINT.mm,
-                CutterShape::BallEnd(_) | CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::Drill(_) => {
-                    false
-                }
+                CutterShape::BallEnd(_)
+                | CutterShape::VBit(_)
+                | CutterShape::Chamfer(_)
+                | CutterShape::Drill(_)
+                | CutterShape::Spot(_)
+                | CutterShape::Tap(_)
+                | CutterShape::Reamer(_)
+                | CutterShape::Counterbore(_)
+                | CutterShape::ThreadMill(_) => false,
             },
-            CutterUse::Engrave => !matches!(self, CutterShape::Drill(_)),
-            CutterUse::Hole => matches!(self, CutterShape::Drill(_)),
+            CutterUse::Engrave => matches!(
+                self,
+                CutterShape::FlatEnd(_)
+                    | CutterShape::BallEnd(_)
+                    | CutterShape::BullNose(_)
+                    | CutterShape::VBit(_)
+                    | CutterShape::Chamfer(_)
+            ),
+            CutterUse::Hole => matches!(
+                self,
+                CutterShape::Drill(_)
+                    | CutterShape::Spot(_)
+                    | CutterShape::Chamfer(_)
+                    | CutterShape::Tap(_)
+                    | CutterShape::Reamer(_)
+                    | CutterShape::Counterbore(_)
+            ),
             CutterUse::Flank => matches!(self, CutterShape::VBit(_) | CutterShape::Chamfer(_)),
+            CutterUse::Thread => matches!(self, CutterShape::ThreadMill(_)),
         }
     }
 
     /// WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so
-    /// does a ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of
-    /// theirs tells.
+    /// do a ball and a counterbore (its pilot or its centre teeth); a flat end mill and a bull nose are ground so only
+    /// when their maker says so, which no size of theirs tells; a tap, a reamer and a thread mill go only into a hole
+    /// drilled before them.
     #[must_use]
     pub fn cuts_at_centre(&self) -> bool {
         match self {
-            CutterShape::Drill(_) | CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::BallEnd(_) => true,
-            CutterShape::FlatEnd(_) | CutterShape::BullNose(_) => false,
+            CutterShape::Drill(_)
+            | CutterShape::VBit(_)
+            | CutterShape::Chamfer(_)
+            | CutterShape::BallEnd(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Counterbore(_) => true,
+            CutterShape::FlatEnd(_)
+            | CutterShape::BullNose(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::ThreadMill(_) => false,
         }
     }
 
@@ -243,11 +366,13 @@ impl CutterShape {
     #[must_use]
     pub fn diameter(&self) -> Length {
         match self {
-            CutterShape::FlatEnd(size) => size.diameter,
+            CutterShape::FlatEnd(size) | CutterShape::Reamer(size) | CutterShape::Counterbore(size) => size.diameter,
             CutterShape::BallEnd(size) => size.diameter,
             CutterShape::BullNose(size) => size.size.diameter,
-            CutterShape::VBit(size) | CutterShape::Chamfer(size) => size.diameter,
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => size.diameter,
             CutterShape::Drill(size) => size.size.diameter,
+            CutterShape::Tap(size) => size.diameter,
+            CutterShape::ThreadMill(size) => size.diameter,
         }
     }
 
@@ -258,10 +383,14 @@ impl CutterShape {
         let half = |size: Length| Length::mm(size.mm / 2.0);
         let radius = half(self.diameter());
         let bottom = match self {
-            CutterShape::FlatEnd(_) => Bottom::Flat,
+            CutterShape::FlatEnd(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_)
+            | CutterShape::ThreadMill(_) => Bottom::Flat,
             CutterShape::BallEnd(_) => Bottom::Rounded { corner: radius },
             CutterShape::BullNose(size) => Bottom::Rounded { corner: size.corner },
-            CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => {
                 Bottom::Pointed { tip: half(size.tip), rise: cone_rise(size.included) }
             }
             CutterShape::Drill(size) => Bottom::Pointed { tip: Length::mm(0.0), rise: cone_rise(size.size.tip_angle) },
@@ -273,11 +402,15 @@ impl CutterShape {
     #[must_use]
     pub fn flute_length(&self) -> Option<Length> {
         match self {
-            CutterShape::FlatEnd(size) => Some(size.flute_length),
+            CutterShape::FlatEnd(size) | CutterShape::Reamer(size) | CutterShape::Counterbore(size) => {
+                Some(size.flute_length)
+            }
             CutterShape::BallEnd(size) => Some(size.flute_length),
             CutterShape::BullNose(size) => Some(size.size.flute_length),
             CutterShape::Drill(size) => Some(size.size.flute_length),
-            CutterShape::VBit(_) | CutterShape::Chamfer(_) => None,
+            CutterShape::Tap(size) => Some(size.flute_length),
+            CutterShape::ThreadMill(size) => Some(size.flute_length),
+            CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::Spot(_) => None,
         }
     }
 
@@ -285,23 +418,29 @@ impl CutterShape {
     #[must_use]
     pub fn flutes(&self) -> u32 {
         match self {
-            CutterShape::FlatEnd(size) => size.flutes,
+            CutterShape::FlatEnd(size) | CutterShape::Reamer(size) | CutterShape::Counterbore(size) => size.flutes,
             CutterShape::BallEnd(size) => size.flutes,
             CutterShape::BullNose(size) => size.size.flutes,
-            CutterShape::VBit(size) | CutterShape::Chamfer(size) => size.flutes,
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => size.flutes,
             CutterShape::Drill(size) => size.flutes,
+            CutterShape::Tap(size) => size.flutes,
+            CutterShape::ThreadMill(size) => size.flutes,
         }
     }
 
     /// WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`. An end mill by
     /// [`CutterShape::end_mill`], a drill by [`TwistDrill::new`], a cone by the same rules of diameter and flutes and
-    /// its own.
+    /// its own, a reamer and a counterbore as a flat end mill, a tap by [`Tap::new`], a thread mill by
+    /// [`ThreadMill::new`].
     #[must_use]
     pub fn refused(&self) -> Option<InputRefusal> {
         match self {
             CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) => self.end_mill().err(),
-            CutterShape::VBit(size) | CutterShape::Chamfer(size) => cone_refused(*size),
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => cone_refused(*size),
             CutterShape::Drill(size) => TwistDrill::new(size.size).err().or_else(|| flutes_checked(size.flutes).err()),
+            CutterShape::Tap(size) => Tap::new(*size).err(),
+            CutterShape::Reamer(size) | CutterShape::Counterbore(size) => EndMill::new(*size).err(),
+            CutterShape::ThreadMill(size) => ThreadMill::new(*size).err(),
         }
     }
 
@@ -318,7 +457,14 @@ impl CutterShape {
                 EndMill::new(round_size(*size)).and_then(|mill| mill.with_corner(mill.radius()))
             }
             CutterShape::BullNose(size) => EndMill::new(round_size(size.size))?.with_corner(size.corner),
-            CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::Drill(_) => Err(InputRefusal::NotEndMill),
+            CutterShape::VBit(_)
+            | CutterShape::Chamfer(_)
+            | CutterShape::Drill(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_)
+            | CutterShape::ThreadMill(_) => Err(InputRefusal::NotEndMill),
         }
     }
 
@@ -344,9 +490,15 @@ impl CutterShape {
     pub fn cone(&self) -> Result<ConeSize, InputRefusal> {
         match self {
             CutterShape::VBit(size) | CutterShape::Chamfer(size) => cone_refused(*size).map_or(Ok(*size), Err),
-            CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) | CutterShape::Drill(_) => {
-                Err(InputRefusal::NotCone)
-            }
+            CutterShape::FlatEnd(_)
+            | CutterShape::BallEnd(_)
+            | CutterShape::BullNose(_)
+            | CutterShape::Drill(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_)
+            | CutterShape::ThreadMill(_) => Err(InputRefusal::NotCone),
         }
     }
 
@@ -356,13 +508,51 @@ impl CutterShape {
     ///
     /// [`InputRefusal::NotTwistDrill`] for a cutter of another kind; the refusal of [`TwistDrill::new`].
     pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal> {
+        let CutterShape::Drill(size) = self else { return Err(InputRefusal::NotTwistDrill) };
+        TwistDrill::new(size.size)
+    }
+
+    /// THE CUTTER A DRILLING FEEDS DOWN AN AXIS, its sizes checked: a twist drill, a cone (a spot drill, a chamfer
+    /// mill as a countersink), a tap, a reamer, a counterbore.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotHoleCutter`] for a cutter that goes down no hole; the refusal of its sizes.
+    pub fn hole_cutter(&self) -> Result<HoleCutter, InputRefusal> {
         match self {
-            CutterShape::Drill(size) => TwistDrill::new(size.size),
+            CutterShape::Drill(size) => TwistDrill::new(size.size).map(HoleCutter::Twist),
+            CutterShape::Spot(size) | CutterShape::Chamfer(size) => {
+                cone_refused(*size).map_or(Ok(HoleCutter::Cone(*size)), Err)
+            }
+            CutterShape::Tap(size) => Tap::new(*size).map(HoleCutter::Tap),
+            CutterShape::Reamer(size) => EndMill::new(*size).map(HoleCutter::Reamer),
+            CutterShape::Counterbore(size) => EndMill::new(*size).map(HoleCutter::Counterbore),
             CutterShape::FlatEnd(_)
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
             | CutterShape::VBit(_)
-            | CutterShape::Chamfer(_) => Err(InputRefusal::NotTwistDrill),
+            | CutterShape::ThreadMill(_) => Err(InputRefusal::NotHoleCutter),
+        }
+    }
+
+    /// THE THREAD MILL a thread milling cuts with, its sizes checked.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotThreadMill`] for a cutter of another kind; the refusal of [`ThreadMill::new`].
+    pub fn thread_mill(&self) -> Result<ThreadMill, InputRefusal> {
+        match self {
+            CutterShape::ThreadMill(size) => ThreadMill::new(*size),
+            CutterShape::FlatEnd(_)
+            | CutterShape::BallEnd(_)
+            | CutterShape::BullNose(_)
+            | CutterShape::VBit(_)
+            | CutterShape::Chamfer(_)
+            | CutterShape::Drill(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_) => Err(InputRefusal::NotThreadMill),
         }
     }
 }
@@ -374,7 +564,7 @@ fn round_size(size: RoundTipSize) -> FlatEndMillSize {
 
 /// A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the
 /// diameter.
-fn cone_refused(size: ConeSize) -> Option<InputRefusal> {
+pub(crate) fn cone_refused(size: ConeSize) -> Option<InputRefusal> {
     if let Err(refusal) = ToolDiameter::new(size.diameter) {
         return Some(refusal);
     }

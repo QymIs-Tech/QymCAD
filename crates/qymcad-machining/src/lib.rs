@@ -21,6 +21,8 @@ mod entry_fields;
 mod find_tool;
 mod flats;
 mod foot;
+mod helical_tool;
+mod helicals;
 mod import_rows;
 mod import_window;
 mod kept;
@@ -59,6 +61,7 @@ mod sheet;
 mod shelved;
 mod sim_view;
 mod simulate_tool;
+mod sketch_holes;
 mod sketch_rows;
 mod stage;
 mod start_pick;
@@ -84,7 +87,7 @@ use qymcad_tool::{
     UiEvent, ViewLayout, ViewOver, WindowRoom, Workbench, WorkbenchId,
 };
 
-use crate::command::{BarCommand, CamGroup, action_row};
+use crate::command::{BarCommand, CamGroup, action_row, offer};
 use crate::kept::OwnSection;
 use crate::menu::PlanMenu;
 use crate::picked::{OnePicked, PlanPicked};
@@ -269,47 +272,25 @@ impl MachiningBench {
 
     /// The commands of the Machining in the order of its bar, those of a group together; a tool with its contract.
     fn register_commands(&self, reg: &mut Registrar) -> Result<(), KitFault> {
-        let machine = machine_tool::MachineTool::new(&self.id, &self.section)?;
-        reg.command(machine.command()?);
-        reg.contract(machine.contract()?);
-        reg.tool(Arc::new(machine));
+        let id = &self.id;
+        let section = &self.section;
+        offer(reg, machine_tool::MachineTool::new(id, section)?)?;
         reg.command(self.import.command()?);
-        let setup = setup_tool::SetupTool::new(&self.id, &self.section)?;
-        reg.command(setup.command()?);
-        reg.contract(setup.contract()?);
-        reg.tool(Arc::new(setup));
-        let manual = manual_tool::ManualTool::new(&self.id, &self.section)?;
-        reg.command(manual.command()?);
-        reg.contract(manual.contract()?);
-        reg.tool(Arc::new(manual));
+        offer(reg, setup_tool::SetupTool::new(id, section)?)?;
+        offer(reg, manual_tool::ManualTool::new(id, section)?)?;
         for sort in cut_tool::CutTool::SORTS {
-            let cut = cut_tool::CutTool::new(&self.id, &self.section, sort)?;
-            reg.command(cut.command()?);
-            reg.contract(cut.contract()?);
-            reg.tool(Arc::new(cut));
+            offer(reg, cut_tool::CutTool::new(id, section, sort)?)?;
         }
         for sort in engraves::LineSort::ALL {
-            let engrave = engrave_tool::EngraveTool::new(&self.id, &self.section, sort)?;
-            reg.command(engrave.command()?);
-            reg.contract(engrave.contract()?);
-            reg.tool(Arc::new(engrave));
+            offer(reg, engrave_tool::EngraveTool::new(id, section, sort)?)?;
         }
-        let chamfer = chamfer_tool::ChamferTool::new(&self.id, &self.section)?;
-        reg.command(chamfer.command()?);
-        reg.contract(chamfer.contract()?);
-        reg.tool(Arc::new(chamfer));
-        let drill = drill_tool::DrillTool::new(&self.id, &self.section)?;
-        reg.command(drill.command()?);
-        reg.contract(drill.contract()?);
-        reg.tool(Arc::new(drill));
-        let find = find_tool::FindTool::new(&self.id, &self.section)?;
-        reg.command(find.command()?);
-        reg.contract(find.contract()?);
-        reg.tool(Arc::new(find));
-        let simulate = simulate_tool::SimulateTool::new(&self.id, &self.section)?;
-        reg.command(simulate.command()?);
-        reg.contract(simulate.contract()?);
-        reg.tool(Arc::new(simulate));
+        offer(reg, chamfer_tool::ChamferTool::new(id, section)?)?;
+        offer(reg, drill_tool::DrillTool::new(id, section)?)?;
+        for sort in helicals::HelicalSort::ALL {
+            offer(reg, helical_tool::HelicalTool::new(id, section, sort)?)?;
+        }
+        offer(reg, find_tool::FindTool::new(id, section)?)?;
+        offer(reg, simulate_tool::SimulateTool::new(id, section)?)?;
         let write = BarCommand { head: WRITE_HEAD, hint: key!("cam-write-hint"), group: CamGroup::Output };
         reg.command(action_row(&self.id, &write)?);
         let open = BarCommand { head: KITS_HEAD, hint: key!("cam-kits-hint"), group: CamGroup::Library };

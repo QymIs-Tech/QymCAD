@@ -125,6 +125,8 @@ impl OperationKind {
             OperationKind::Slot(record) => cut(record.rates),
             OperationKind::Engrave(record) | OperationKind::VCarve(record) => cut(record.rates),
             OperationKind::Chamfer(record) => cut(record.rates),
+            OperationKind::Bore(record) => cut(record.rates),
+            OperationKind::Thread(record) => cut(record.rates),
             OperationKind::Drill(record) => SpindleHeld { rpm: record.rates.spindle, by: record.rates.by.spindle },
         }
     }
@@ -141,6 +143,8 @@ impl OperationKind {
             OperationKind::Engrave(record) | OperationKind::VCarve(record) => !record.rates.by.typed(),
             OperationKind::Chamfer(record) => !record.rates.by.typed(),
             OperationKind::Drill(record) => !record.rates.by.typed(),
+            OperationKind::Bore(record) => !record.rates.by.typed(),
+            OperationKind::Thread(record) => !record.rates.by.typed(),
         }
     }
 
@@ -166,6 +170,9 @@ impl OperationKind {
                 Engagement { step_down: deep, step_over: across }
             }
             OperationKind::Drill(_) => Engagement { step_down: across, step_over: across },
+            // a helix takes its pitch a turn round the whole cutter; a thread mill the depth of its teeth
+            OperationKind::Bore(record) => Engagement { step_down: record.pitch, step_over: across },
+            OperationKind::Thread(record) => Engagement { step_down: across, step_over: record.thread.pitch },
         }
     }
 
@@ -191,6 +198,8 @@ impl OperationKind {
             OperationKind::Slot(record) => cut(&mut record.rates),
             OperationKind::Engrave(record) | OperationKind::VCarve(record) => cut(&mut record.rates),
             OperationKind::Chamfer(record) => cut(&mut record.rates),
+            OperationKind::Bore(record) => cut(&mut record.rates),
+            OperationKind::Thread(record) => cut(&mut record.rates),
             OperationKind::Drill(record) => {
                 let by = record.rates.by;
                 put(&mut record.rates.feed, by.feed, plan.feed);

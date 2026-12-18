@@ -17,7 +17,7 @@ use qymcad_ops::{
 };
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
-use qymcad_tool::{SectionCtx, SlotValue, ToolRead};
+use qymcad_tool::{BenchView, SectionCtx, SlotValue, ToolRead};
 
 use crate::kept::OwnSection;
 use crate::laid::{copy_of, copy_side, up_in_copy};
@@ -102,6 +102,18 @@ impl<'a> ChainRead<'a> {
             section: held.section,
             own: held.own,
             shelves: read.shelves,
+        }
+    }
+
+    /// Read against what the workbench sees after a rebuild.
+    pub(crate) fn of_bench(view: &BenchView<'a>, held: SectionHeld<'a>) -> ChainRead<'a> {
+        ChainRead {
+            doc: view.doc,
+            facts: view.facts,
+            evaluation: view.evaluation,
+            section: held.section,
+            own: held.own,
+            shelves: view.shelves,
         }
     }
 

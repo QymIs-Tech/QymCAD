@@ -5,8 +5,8 @@
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
-    ConeSize, CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord,
-    TwistDrill, TwistDrillSize,
+    ConeSize, CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, HoleCutter, InputRefusal, ThreadMill,
+    ThreadMillForm, ThreadMillSize, ToolNumber, ToolRecord, TwistDrillSize,
 };
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +71,15 @@ const FRESH_V_BIT: ConeSize = ConeSize {
     tip: Length::mm(0.0),
     flutes: 2,
 };
+
+/// The flutes of a fresh counterbore and countersink: three, the common count of both.
+/// The share of the hole a fresh thread mill is wide: 0.7, which leaves the arc in from the axis room in a hole drilled
+/// for a metric coarse thread and the tooth reaching the major diameter (an M6 hole of 5 mm takes a cutter of 3.5).
+const THREAD_MILL_SHARE: f64 = 0.7;
+const COUNTERBORE_FLUTES: u32 = 3;
+/// How much wider than the countersink it cuts a fresh countersink is: 2 mm, so its flank stands past the top of the
+/// cone with room for a countersink a hair wider than drawn.
+const COUNTERSINK_ABOVE: Length = Length::mm(2.0);
 
 /// The chamfer mill a fresh chamfer is offered: 6 mm, 90 deg, a sharp point, two flutes - the common deburring cone.
 const FRESH_CHAMFER: ConeSize = ConeSize {
@@ -164,6 +173,45 @@ impl CamTool {
         CamTool { number: 1, record, origin: ToolOrigin::Typed }
     }
 
+    /// THE COUNTERBORE a flat step of `diameter` found is offered: T3, of that diameter, three flutes as long as the
+    /// flutes of a jobber drill of it, high-speed steel.
+    #[must_use]
+    pub fn fresh_counterbore(diameter: Length) -> CamTool {
+        let size = FlatEndMillSize { diameter, flutes: COUNTERBORE_FLUTES, flute_length: jobber_flutes(diameter) };
+        let record = ToolRecord::of(CutterShape::Counterbore(size), CutterMaterial::Hss);
+        CamTool { number: 3, record, origin: ToolOrigin::Typed }
+    }
+
+    /// THE COUNTERSINK a countersink found `across` wide at its top, its flanks `angle` apart, is offered: T4, a cone
+    /// of that angle [`COUNTERSINK_ABOVE`] wider than the countersink, sharp, three flutes, high-speed steel.
+    #[must_use]
+    pub fn fresh_countersink(across: Length, angle: Angle) -> CamTool {
+        let size = ConeSize {
+            diameter: Length::mm(across.mm + COUNTERSINK_ABOVE.mm),
+            included: angle,
+            tip: Length::mm(0.0),
+            flutes: COUNTERBORE_FLUTES,
+        };
+        let record = ToolRecord::of(CutterShape::Spot(size), CutterMaterial::Hss);
+        CamTool { number: 4, record, origin: ToolOrigin::Typed }
+    }
+
+    /// THE THREAD MILL a fresh thread milling of holes `hole` across is offered: T5, one tooth of 60 deg, its diameter
+    /// [`THREAD_MILL_SHARE`] of the hole so it goes in and round, its teeth as long as the flutes of a jobber drill of
+    /// the hole, three flutes, carbide.
+    #[must_use]
+    pub fn fresh_thread_mill(hole: Length) -> CamTool {
+        let size = ThreadMillSize {
+            diameter: Length::mm(hole.mm * THREAD_MILL_SHARE),
+            included: Angle::degrees(60.0),
+            form: ThreadMillForm::SinglePoint,
+            flute_length: jobber_flutes(hole),
+            flutes: COUNTERBORE_FLUTES,
+        };
+        let record = ToolRecord::of(CutterShape::ThreadMill(size), CutterMaterial::Carbide);
+        CamTool { number: 5, record, origin: ToolOrigin::Typed }
+    }
+
     /// The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no
     /// hole.
     #[must_use]
@@ -226,8 +274,8 @@ impl CamTool {
     }
 
     /// The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered. A
-    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it, and a cone wider than the
-    /// flat of its point, its angle kept; the other kinds keep their sizes, which come whole from a library.
+    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it, and a cone wider than
+    /// the flat of its point, its angle kept; the other kinds keep their sizes, which come whole from a library.
     #[must_use]
     pub fn with_diameter(&self, diameter: Length) -> CamTool {
         let shape = match self.record.shape {
@@ -240,10 +288,16 @@ impl CamTool {
             CutterShape::Chamfer(size) if size.tip.mm < diameter.mm => {
                 CutterShape::Chamfer(ConeSize { diameter, ..size })
             }
+            CutterShape::Spot(size) if size.tip.mm < diameter.mm => CutterShape::Spot(ConeSize { diameter, ..size }),
             other @ (CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
             | CutterShape::VBit(_)
-            | CutterShape::Chamfer(_)) => other,
+            | CutterShape::Chamfer(_)
+            | CutterShape::Spot(_)
+            | CutterShape::Tap(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_)
+            | CutterShape::ThreadMill(_)) => other,
         };
         let record = ToolRecord { chips: self.record.chips, ..ToolRecord::of(shape, self.record.made_of) };
         CamTool { record, origin: ToolOrigin::Typed, ..self.clone() }
@@ -294,13 +348,22 @@ impl CamTool {
         self.record.shape.end_mill()
     }
 
-    /// The twist drill a drilling takes.
+    /// The cutter a drilling feeds down its holes.
     ///
     /// # Errors
     ///
-    /// The refusal of [`CutterShape::twist_drill`].
-    pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal> {
-        self.record.shape.twist_drill()
+    /// The refusal of [`CutterShape::hole_cutter`].
+    pub fn hole_cutter(&self) -> Result<HoleCutter, InputRefusal> {
+        self.record.shape.hole_cutter()
+    }
+
+    /// The thread mill a thread milling goes round its holes with.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`CutterShape::thread_mill`].
+    pub fn thread_mill(&self) -> Result<ThreadMill, InputRefusal> {
+        self.record.shape.thread_mill()
     }
 }
 

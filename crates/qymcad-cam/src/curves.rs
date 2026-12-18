@@ -6,7 +6,7 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, Curve, LoopsRefusal, TaggedEdge, regions_by_depth};
-use qymcad_doc::{AnyId, ContourRec, EntityRec, Id, NameId, SketchRec, TextRec};
+use qymcad_doc::{AnyId, ContourRec, EntityRec, Id, NameId, SketchPointRec, SketchRec, TextRec};
 use qymcad_math::{Bits128, Frame3};
 use serde::{Deserialize, Serialize};
 
@@ -85,10 +85,10 @@ impl TryFrom<CurvesStored> for CurvesTaken {
 
     fn try_from(stored: CurvesStored) -> Result<CurvesTaken, StoredFault> {
         let CurvesStored { part, plane, runs, source, copy } = stored;
-        let from = match (source, copy) {
-            (Some(source), None) => CurvesFrom::Sketch(source),
-            (None, Some(copy)) => CurvesFrom::Copy(copy),
-            (Some(_), Some(_)) | (None, None) => return Err(StoredFault::NoSource),
+        let from = match source {
+            Some(source) if copy.is_none() => CurvesFrom::Sketch(source),
+            None => CurvesFrom::Copy(copy.ok_or(StoredFault::NoSource)?),
+            Some(_) => return Err(StoredFault::NoSource),
         };
         Ok(CurvesTaken { part, plane, runs, from })
     }
@@ -97,10 +97,12 @@ impl TryFrom<CurvesStored> for CurvesTaken {
 impl From<CurvesTaken> for CurvesStored {
     fn from(curves: CurvesTaken) -> CurvesStored {
         let CurvesTaken { part, plane, runs, from } = curves;
-        let (source, copy) = match from {
-            CurvesFrom::Sketch(source) => (Some(source), None),
-            CurvesFrom::Copy(copy) => (None, Some(copy)),
-        };
+        let mut source = None;
+        let mut copy = None;
+        match from {
+            CurvesFrom::Sketch(sketch) => source = Some(sketch),
+            CurvesFrom::Copy(taken) => copy = Some(taken),
+        }
         CurvesStored { part, plane, runs, source, copy }
     }
 }
@@ -132,13 +134,16 @@ pub enum SketchPick {
     Text(Id<TextRec>),
     /// A closed contour, a region clicked: its outer loop, and the loops inside it for what goes round them.
     Contour(Id<ContourRec>),
-    /// The sketch, selected by its row: every run of its curves and every text of it.
+    /// The sketch, selected by its row: every run of its curves and every text of it; for holes, every lone point and
+    /// every circle of it.
     Sketch(Id<SketchRec>),
+    /// A point: the place of a hole.
+    Point(Id<SketchPointRec>),
 }
 
 impl SketchPick {
-    /// The pick a record of a sketch is; `None` for a record that is no sketch, nor curve, text
-    /// or contour of one.
+    /// The pick a record of a sketch is; `None` for a record that is no sketch, nor curve, text, contour or point of
+    /// one.
     #[must_use]
     pub fn of(id: AnyId) -> Option<SketchPick> {
         match id {
@@ -146,8 +151,8 @@ impl SketchPick {
             AnyId::Text(text) => Some(SketchPick::Text(text)),
             AnyId::Contour(contour) => Some(SketchPick::Contour(contour)),
             AnyId::Sketch(sketch) => Some(SketchPick::Sketch(sketch)),
+            AnyId::SketchPoint(point) => Some(SketchPick::Point(point)),
             AnyId::Param(_)
-            | AnyId::SketchPoint(_)
             | AnyId::Constraint(_)
             | AnyId::Figure(_)
             | AnyId::Pattern(_)
@@ -178,6 +183,7 @@ impl SketchPick {
             SketchPick::Text(text) => AnyId::Text(text),
             SketchPick::Contour(contour) => AnyId::Contour(contour),
             SketchPick::Sketch(sketch) => AnyId::Sketch(sketch),
+            SketchPick::Point(point) => AnyId::SketchPoint(point),
         }
     }
 }

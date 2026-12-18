@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // PathPilot of Tormach: built on LinuxCNC and described as it, under the name it is looked for by. The numbers in
 // brackets are the sources of linuxcnc.ron.
+// Tapping and reaming as LinuxCNC [36]: G74/G84, G85/G89.
 Controller(
     id: "pathpilot",
     name: "PathPilot",
@@ -39,6 +40,10 @@ Controller(
             (kind: DrillDwell, code: "G82"),
             (kind: Peck, code: "G83"),
             (kind: ChipBreak, code: "G73"),
+            (kind: Tap, code: "G84"),
+            (kind: TapLeft, code: "G74"),
+            (kind: FeedOut, code: "G85"),
+            (kind: FeedOutDwell, code: "G89"),
         ],
         otherwise: Expand,
         back_to: (initial: "G98", retract: "G99"),

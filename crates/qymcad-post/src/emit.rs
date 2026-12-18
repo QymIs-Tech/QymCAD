@@ -173,6 +173,8 @@ pub(crate) struct Run<'a> {
     pub(crate) first_move: FirstMove,
     /// The tool length word on the first block that moves Z after a tool change: the tool number.
     pub(crate) length: Option<u32>,
+    /// The speed the spindle was last started at, rpm: the speed word of a rigid tapping.
+    pub(crate) speed: Option<f64>,
 }
 
 impl<'a> Run<'a> {
@@ -190,6 +192,7 @@ impl<'a> Run<'a> {
             tool: None,
             first_move: FirstMove::AsWritten,
             length: None,
+            speed: None,
         }
     }
 
@@ -264,6 +267,7 @@ impl<'a> Run<'a> {
         let words = &controller.spindle;
         match spindle {
             Spindle::On { speed, turn } => {
+                self.speed = Some(speed.rpm());
                 let speed = format!("S{}", self.number(NumberRole::Spindle, speed.rpm())?);
                 let turn = match turn {
                     SpindleTurn::Clockwise => words.clockwise.clone(),

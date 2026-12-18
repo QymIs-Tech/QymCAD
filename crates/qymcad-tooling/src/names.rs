@@ -61,6 +61,11 @@ pub fn described(tool: &ToolRecord) -> Phrase {
         CutterShape::VBit(_) => key!("cam-cutter-v-bit"),
         CutterShape::Chamfer(_) => key!("cam-cutter-chamfer"),
         CutterShape::Drill(_) => key!("cam-cutter-drill"),
+        CutterShape::Spot(_) => key!("cam-cutter-spot"),
+        CutterShape::Tap(_) => key!("cam-cutter-tap"),
+        CutterShape::Reamer(_) => key!("cam-cutter-reamer"),
+        CutterShape::Counterbore(_) => key!("cam-cutter-counterbore"),
+        CutterShape::ThreadMill(_) => key!("cam-cutter-thread-mill"),
     };
     Phrase::new(key!("cam-cutter-described"))
         .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))

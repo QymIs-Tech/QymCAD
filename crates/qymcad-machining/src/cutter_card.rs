@@ -1,12 +1,13 @@
 //! THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind and the sizes of it, what it is made
 //! of, which way its chips go, its shank and lengths, where it is bought - read off its record and put back into it.
 
+use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::NameEmpty;
 use qymcad_toolpath::{
     Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, RecordName,
-    RoundTipSize, ToolBody, ToolRecord, TwistDrillSize,
+    RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord, TwistDrillSize,
 };
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
@@ -30,6 +31,12 @@ enum Kind {
     VBit,
     Chamfer,
     Drill,
+    Spot,
+    Tap,
+    Reamer,
+    Counterbore,
+    ThreadMill,
+    ThreadMillRows,
 }
 
 /// A choice of the code `code` read as `word`.
@@ -37,13 +44,24 @@ const fn choice(code: &'static str, word: Key) -> Choosable {
     Choosable { code, word }
 }
 
-const KINDS: [Offered<Kind>; 6] = [
+const KINDS: [Offered<Kind>; 12] = [
     Offered::new(Kind::FlatEnd, choice("flat-end", key!("cam-cutter-flat-end"))),
     Offered::new(Kind::BallEnd, choice("ball-end", key!("cam-cutter-ball-end"))),
     Offered::new(Kind::BullNose, choice("bull-nose", key!("cam-cutter-bull-nose"))),
     Offered::new(Kind::VBit, choice("v-bit", key!("cam-cutter-v-bit"))),
     Offered::new(Kind::Chamfer, choice("chamfer", key!("cam-cutter-chamfer"))),
     Offered::new(Kind::Drill, choice("drill", key!("cam-cutter-drill"))),
+    Offered::new(Kind::Spot, choice("spot", key!("cam-cutter-spot"))),
+    Offered::new(Kind::Tap, choice("tap", key!("cam-cutter-tap"))),
+    Offered::new(Kind::Reamer, choice("reamer", key!("cam-cutter-reamer"))),
+    Offered::new(Kind::Counterbore, choice("counterbore", key!("cam-cutter-counterbore"))),
+    Offered::new(Kind::ThreadMill, choice("thread-mill", key!("cam-cutter-thread-mill"))),
+    Offered::new(Kind::ThreadMillRows, choice("thread-mill-rows", key!("cam-cutter-thread-mill-rows"))),
+];
+
+const HANDS: [Offered<Hand>; 2] = [
+    Offered::new(Hand::Right, choice("right", key!("cam-lib-hand-right"))),
+    Offered::new(Hand::Left, choice("left", key!("cam-lib-hand-left"))),
 ];
 
 const MADE_OF: [Offered<CutterMaterial>; 2] = [
@@ -68,6 +86,9 @@ struct Sizes {
     included: f64,
     tip: f64,
     point: f64,
+    pitch: f64,
+    rows: u32,
+    hand: Hand,
 }
 
 /// A size of a cutter.
@@ -80,21 +101,39 @@ enum Size {
     Included,
     Tip,
     Point,
+    Pitch,
+    Rows,
 }
 
+/// The most rows of teeth a thread mill is given.
+const MOST_ROWS: u32 = 50;
+
 impl Size {
-    const ALL: [Size; 7] =
-        [Size::Diameter, Size::Flutes, Size::FluteLength, Size::Corner, Size::Included, Size::Tip, Size::Point];
+    const ALL: [Size; 9] = [
+        Size::Diameter,
+        Size::Flutes,
+        Size::FluteLength,
+        Size::Corner,
+        Size::Included,
+        Size::Tip,
+        Size::Point,
+        Size::Pitch,
+        Size::Rows,
+    ];
 
     /// Whether a cutter of `kind` has it.
     fn of(self, kind: Kind) -> bool {
-        let cone = matches!(kind, Kind::VBit | Kind::Chamfer);
+        let cone = matches!(kind, Kind::VBit | Kind::Chamfer | Kind::Spot);
+        let thread_mill = matches!(kind, Kind::ThreadMill | Kind::ThreadMillRows);
         match self {
             Size::Diameter | Size::Flutes => true,
             Size::FluteLength => !cone,
             Size::Corner => kind == Kind::BullNose,
-            Size::Included | Size::Tip => cone,
+            Size::Included => cone || thread_mill,
+            Size::Tip => cone,
             Size::Point => kind == Kind::Drill,
+            Size::Pitch => matches!(kind, Kind::Tap | Kind::ThreadMillRows),
+            Size::Rows => kind == Kind::ThreadMillRows,
         }
     }
 
@@ -107,6 +146,8 @@ impl Size {
             Size::Included => "included",
             Size::Tip => "tip",
             Size::Point => "point",
+            Size::Pitch => "pitch",
+            Size::Rows => "rows",
         }
     }
 
@@ -119,15 +160,25 @@ impl Size {
             Size::Included => key!("cam-lib-field-included"),
             Size::Tip => key!("cam-lib-field-tip"),
             Size::Point => key!("cam-lib-field-point"),
+            Size::Pitch => key!("cam-lib-field-pitch"),
+            Size::Rows => key!("cam-lib-field-rows"),
         }
     }
 
     fn spec(self) -> ValueSpec {
         match self {
-            Size::Diameter | Size::FluteLength | Size::Corner => bounded_spec(Quantity::Length, MOST_LENGTH),
+            Size::Diameter | Size::FluteLength | Size::Corner | Size::Pitch => {
+                bounded_spec(Quantity::Length, MOST_LENGTH)
+            }
             Size::Flutes => ValueSpec {
                 quantity: Quantity::Count,
                 range: field_range(1.0..=f64::from(MOST_FLUTES)),
+                number: NumberKind::Whole,
+                zero: ZeroRule::Refused,
+            },
+            Size::Rows => ValueSpec {
+                quantity: Quantity::Count,
+                range: field_range(1.0..=f64::from(MOST_ROWS)),
                 number: NumberKind::Whole,
                 zero: ZeroRule::Refused,
             },
@@ -160,14 +211,28 @@ impl Sizes {
             included: 90.0,
             tip: 0.0,
             point: 118.0,
+            pitch: 1.0,
+            rows: 3,
+            hand: Hand::Right,
         };
         match shape {
-            CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) => sizes,
+            CutterShape::FlatEnd(_)
+            | CutterShape::BallEnd(_)
+            | CutterShape::Reamer(_)
+            | CutterShape::Counterbore(_) => sizes,
             CutterShape::BullNose(size) => Sizes { corner: size.corner.mm, ..sizes },
-            CutterShape::VBit(size) | CutterShape::Chamfer(size) => {
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => {
                 Sizes { included: in_degrees(size.included), tip: size.tip.mm, ..sizes }
             }
             CutterShape::Drill(size) => Sizes { point: in_degrees(size.size.tip_angle), ..sizes },
+            CutterShape::Tap(size) => Sizes { pitch: size.pitch.mm, hand: size.hand, ..sizes },
+            CutterShape::ThreadMill(size) => {
+                let included = in_degrees(size.included);
+                match size.form {
+                    ThreadMillForm::SinglePoint => Sizes { included, ..sizes },
+                    ThreadMillForm::MultiForm { pitch, rows } => Sizes { included, pitch: pitch.mm, rows, ..sizes },
+                }
+            }
         }
     }
 
@@ -180,6 +245,8 @@ impl Sizes {
             Size::Included => self.included,
             Size::Tip => self.tip,
             Size::Point => self.point,
+            Size::Pitch => self.pitch,
+            Size::Rows => f64::from(self.rows),
         }
     }
 
@@ -193,6 +260,8 @@ impl Sizes {
             Size::Included => Sizes { included: value, ..self },
             Size::Tip => Sizes { tip: value, ..self },
             Size::Point => Sizes { point: value, ..self },
+            Size::Pitch => Sizes { pitch: value, ..self },
+            Size::Rows => Sizes { rows: count_of(value, CountRange { min: 1, max: MOST_ROWS })?, ..self },
         })
     }
 
@@ -213,6 +282,22 @@ impl Sizes {
                 let size = TwistDrillSize { diameter, tip_angle: Angle::degrees(self.point), flute_length };
                 CutterShape::Drill(DrillSize { size, flutes })
             }
+            Kind::Spot => CutterShape::Spot(cone),
+            Kind::Tap => {
+                let pitch = Length::mm(self.pitch);
+                CutterShape::Tap(TapSize { diameter, pitch, hand: self.hand, flute_length, flutes })
+            }
+            Kind::Reamer => CutterShape::Reamer(FlatEndMillSize { diameter, flutes, flute_length }),
+            Kind::Counterbore => CutterShape::Counterbore(FlatEndMillSize { diameter, flutes, flute_length }),
+            Kind::ThreadMill | Kind::ThreadMillRows => {
+                let form = if kind == Kind::ThreadMillRows {
+                    ThreadMillForm::MultiForm { pitch: Length::mm(self.pitch), rows: self.rows }
+                } else {
+                    ThreadMillForm::SinglePoint
+                };
+                let included = Angle::degrees(self.included);
+                CutterShape::ThreadMill(ThreadMillSize { diameter, included, form, flute_length, flutes })
+            }
         }
     }
 }
@@ -226,6 +311,14 @@ fn kind_of(shape: &CutterShape) -> Kind {
         CutterShape::VBit(_) => Kind::VBit,
         CutterShape::Chamfer(_) => Kind::Chamfer,
         CutterShape::Drill(_) => Kind::Drill,
+        CutterShape::Spot(_) => Kind::Spot,
+        CutterShape::Tap(_) => Kind::Tap,
+        CutterShape::Reamer(_) => Kind::Reamer,
+        CutterShape::Counterbore(_) => Kind::Counterbore,
+        CutterShape::ThreadMill(size) => match size.form {
+            ThreadMillForm::SinglePoint => Kind::ThreadMill,
+            ThreadMillForm::MultiForm { .. } => Kind::ThreadMillRows,
+        },
     }
 }
 
@@ -258,6 +351,9 @@ impl CardRecord for ToolRecord {
         if kind == Kind::FlatEnd {
             parts.push(field("chips", key!("cam-lib-field-chips"), Offered::field(&CHIPS, self.chips)));
         }
+        if kind == Kind::Tap {
+            parts.push(field("hand", key!("cam-lib-field-hand"), Offered::field(&HANDS, sizes.hand)));
+        }
         let ToolBody { shank, length, stickout } = self.body;
         let Bought { maker, article, link, note } = &self.bought;
         parts.extend([
@@ -288,6 +384,7 @@ impl CardRecord for ToolRecord {
             "kind" => record.shape = sizes.shape(Offered::given(&KINDS, given)?),
             "made-of" => record.made_of = Offered::given(&MADE_OF, given)?,
             "chips" => record.chips = Offered::given(&CHIPS, given)?,
+            "hand" => record.shape = Sizes { hand: Offered::given(&HANDS, given)?, ..sizes }.shape(kind),
             "shank" => record.body.shank = known()?,
             "length" => record.body.length = known()?,
             "stickout" => record.body.stickout = known()?,

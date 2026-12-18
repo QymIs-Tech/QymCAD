@@ -1,7 +1,7 @@
 //! The round holes of a body drawn, along one way: every cylindrical face whose axis runs that way and whose material
 //! lies outside it, read with its neighbours at its two rims into a hole drilled from its top - its axis, its exact
-//! diameter, its depth and how it ends. The one job owned here: a body drawn -> its holes along a way, and the round
-//! faces left out with why.
+//! diameter, its depth, how it opens and how it ends. The one job owned here: a body drawn -> its holes along a way,
+//! and the round faces left out with why.
 
 use core::f64::consts::PI;
 
@@ -14,11 +14,12 @@ use qymcad_mesh::cylinders::{CylinderSide, side_of_face};
 use crate::{BodyDrawn, lines_on};
 use qymcad_doc::NameId;
 
-/// How near half a turn a wall is half a turn, radians: the corners of a half stand on its ends to the rounding of a mesh
-/// kept in single precision, 1e-5 of a radius of 4 mm.
+/// How near half a turn a wall is half a turn, radians: the corners of a half stand on its ends to the rounding of a
+/// mesh kept in single precision, 1e-5 of a radius of 4 mm.
 const HALF_TURN_SLACK: f64 = 1e-3;
-/// How far towards the axis a face beside a wall leaves it to come into its circle, as the cosine of the way it leaves by
-/// to the way to the axis: a face tangent to the wall leaves at 0, held to 3 deg for the facets a round one is laid in.
+/// How far towards the axis a face beside a wall leaves it to come into its circle, as the cosine of the way it leaves
+/// by to the way to the axis: a face tangent to the wall leaves at 0, held to 3 deg for the facets a round one is laid
+/// in.
 const COMES_IN: f64 = 0.05;
 
 /// What the holes are found in.
@@ -46,6 +47,37 @@ pub enum HoleEnd {
     },
 }
 
+/// Whether a narrower hole opens in the floor of a hole: the step of a counterbore.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HoleStep {
+    /// No hole opens in its floor, or it has none.
+    Alone,
+    /// Its floor is flat and a narrower hole on its axis opens there ([`HoleMouth::UnderStep`]).
+    OverNarrower,
+}
+
+/// How a hole opens at its mouth.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HoleMouth {
+    /// Straight into the face.
+    Plain,
+    /// Through a cone looking up: a countersink, `across` wide at its top, its flanks `angle` apart, its top `rise`
+    /// above the mouth of the hole.
+    Countersink {
+        /// Its diameter at its top.
+        across: Length,
+        /// The whole angle between its flanks.
+        angle: Angle,
+        /// How far its top stands above the mouth of the hole.
+        rise: Length,
+    },
+    /// On the flat floor of a wider hole on its axis: a counterbore `across` wide.
+    UnderStep {
+        /// The diameter of the wider hole.
+        across: Length,
+    },
+}
+
 /// A round hole of a body, in the frame of the body, drilled along the way asked.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundHole {
@@ -59,6 +91,10 @@ pub struct RoundHole {
     pub depth: Length,
     /// How it ends.
     pub end: HoleEnd,
+    /// How it opens.
+    pub mouth: HoleMouth,
+    /// Whether a narrower hole opens in its floor.
+    pub step: HoleStep,
 }
 
 /// Why a round hole of a body is no hole drilled along the way asked.
@@ -149,16 +185,17 @@ struct Span {
 
 /// THE HOLES OF A BODY along `ask.down`: every cylindrical face of the body ([`FaceKinds::surface`]) whose axis runs
 /// along the way (within [`tol::SAME_WAY`]) and whose material lies outside it ([`side_of_face`]), the halves of one
-/// wall (one axis within [`tol::HELD`], one radius, touching spans) one hole, where the wall goes round by more than half
-/// a turn and no face beside it comes into its circle: less is a rounded corner, a notch, the end of a slot, and a drill
-/// of the circle would cut the flats of a bore away. Its diameter is twice the radius of a
+/// wall (one axis within [`tol::HELD`], one radius, touching spans) one hole, where the wall goes round by more than
+/// half a turn and no face beside it comes into its circle: less is a rounded corner, a notch, the end of a slot, and a
+/// drill of the circle would cut the flats of a bore away. Its diameter is twice the radius of a
 /// circular edge of it, read exactly by the kernel; its mouth the end of its corners highest against the way, its depth
 /// to the other end. At the mouth a flat face beyond the rim looking along the way closes it: it opens only below
 /// ([`LeftOut::FromBelow`]). At the bottom: a face beyond the rim looking along the way is where it comes out
 /// ([`HoleEnd::Through`]), one looking against it a floor ([`HoleEnd::Flat`]), a cone looking up the point a drill
 /// left ([`HoleEnd::Tip`]); any other face there - a ball, a rounding, a slant - is no end a drill leaves
-/// ([`LeftOut::UnreadEnd`]). A counterbore is read as two holes, the narrow one's mouth on the floor of the wide; a
-/// countersink at the mouth as the hole below it.
+/// ([`LeftOut::UnreadEnd`]). A counterbore is read as two holes, the narrow one's mouth on the floor of the wide
+/// ([`HoleMouth::UnderStep`]); a countersink at the mouth as the hole below it, its cone kept
+/// ([`HoleMouth::Countersink`]).
 #[must_use]
 pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
     let mut found = HolesFound::default();
@@ -203,6 +240,7 @@ pub fn holes_along(ask: HolesAsk<'_>) -> HolesFound {
             Err(why) => found.left.push(LeftHole { faces: wall.faces.clone(), why }),
         }
     }
+    under_steps(&mut found.holes, ask.down);
     let aside = merged(tilted).into_iter().filter(round);
     found.left.extend(aside.map(|wall| LeftHole { faces: wall.faces, why: LeftOut::Tilted }));
     found.holes.sort_by_key(|hole| hole.faces.first().map(|face| face.bits()));
@@ -254,8 +292,8 @@ fn turned(body: BodyDrawn<'_>, wall: &Wall) -> f64 {
     round
 }
 
-/// The directions round `axis` the face `face` covers, from within the first turn: all but the widest gap between two of
-/// its corners, so a wall laid in facets goes round as far as the last of them.
+/// The directions round `axis` the face `face` covers, from within the first turn: all but the widest gap between two
+/// of its corners, so a wall laid in facets goes round as far as the last of them.
 fn covered_by(body: BodyDrawn<'_>, face: NameId, axis: AxisLine) -> Option<Covered> {
     let frame = Frame3::from_normal(Plane { origin: axis.origin, normal: axis.direction }, Angle::ZERO);
     let heading = |corner| frame.project(corner).to_vec().heading().to_radians().rem_euclid(2.0 * PI);
@@ -397,14 +435,17 @@ enum Looks {
 fn read_hole(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut> {
     let along = |p: Point3| (p - wall.axis.origin).dot(wall.axis.direction.get());
     let mut ends: Vec<HoleEnd> = Vec::new();
+    let mut mouth = HoleMouth::Plain;
     for face in &wall.faces {
         for rim in rims(ask.body, *face) {
             let at = along(rim.centre);
             for other in rim.faces.iter().copied().filter(|other| !wall.faces.contains(other)) {
                 let looks = looks_of(ask, other);
                 if (at - wall.span.high).abs() <= tol::HELD.mm {
-                    if matches!(looks, Looks::Down | Looks::ConeDown) {
-                        return Err(LeftOut::FromBelow);
+                    match looks {
+                        Looks::Down | Looks::ConeDown => return Err(LeftOut::FromBelow),
+                        Looks::ConeUp => mouth = countersink(ask.body, other, wall).unwrap_or(mouth),
+                        Looks::Up | Looks::Aside => {}
                     }
                 } else if (at - wall.span.low).abs() <= tol::HELD.mm {
                     ends.push(end_of(EndAsk { ask, other, looks, at, wall })?);
@@ -424,7 +465,58 @@ fn read_hole(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut> {
         diameter: Length::mm(2.0 * wall.radius.mm),
         depth: Length::mm(wall.span.low - wall.span.high),
         end,
+        mouth,
+        step: HoleStep::Alone,
     })
+}
+
+/// The countersink the cone `cone` over the top rim of `wall` is: its widest corner off the axis its top, its highest
+/// along the way how far it rises. `None` for a cone that gives no corner or rises by nothing.
+fn countersink(body: BodyDrawn<'_>, cone: NameId, wall: &Wall) -> Option<HoleMouth> {
+    let span = span_along(body, cone, wall.axis)?;
+    let rise = wall.span.high - span.high;
+    let widest = body.built.face_corners(&cone).map(|corner| off_axis(corner, wall.axis)).fold(0.0_f64, f64::max);
+    let flank = widest - wall.radius.mm;
+    (rise > tol::HELD.mm && flank > tol::HELD.mm).then(|| HoleMouth::Countersink {
+        across: Length::mm(2.0 * widest),
+        angle: Angle::radians(2.0 * (flank / rise).atan()),
+        rise: Length::mm(rise),
+    })
+}
+
+/// Every hole of `holes` whose mouth stands on the flat floor of a wider one on its axis, along `down`: opened under
+/// that step ([`HoleMouth::UnderStep`]), the wider one marked as the step over it ([`HoleStep::OverNarrower`]).
+fn under_steps(holes: &mut [RoundHole], down: Unit3) {
+    let floors: Vec<HoleFloor> = (0..holes.len())
+        .filter_map(|index| {
+            let hole = holes.get(index).filter(|hole| hole.end == HoleEnd::Flat)?;
+            Some(HoleFloor { hole: index, at: hole.top + down.get() * hole.depth.mm, across: hole.diameter })
+        })
+        .collect();
+    let mut stepped = Vec::new();
+    for hole in holes.iter_mut() {
+        let wider = floors.iter().find(|floor| {
+            floor.across.mm > hole.diameter.mm + tol::HELD.mm && (floor.at - hole.top).length() <= tol::HELD.mm
+        });
+        if let Some(floor) = wider {
+            hole.mouth = HoleMouth::UnderStep { across: floor.across };
+            stepped.push(floor.hole);
+        }
+    }
+    for index in stepped {
+        if let Some(hole) = holes.get_mut(index) {
+            hole.step = HoleStep::OverNarrower;
+        }
+    }
+}
+
+/// The flat floor of a hole: the hole by its place in the list, the centre of the floor on the axis, and the diameter
+/// of the hole.
+#[derive(Clone, Copy, Debug)]
+struct HoleFloor {
+    hole: usize,
+    at: Point3,
+    across: Length,
 }
 
 /// A face beyond the bottom rim of a wall, read as the end of its hole.

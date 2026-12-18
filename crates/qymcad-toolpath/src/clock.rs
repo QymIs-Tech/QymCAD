@@ -122,11 +122,12 @@ impl DrillCycle {
                             clock.flown(Course::Straight { from, to });
                         }
                     }
-                    CycleMove::Feed { to } => {
+                    CycleMove::Feed { to } | CycleMove::FeedOut { to } => {
                         if let Some(from) = stands.replace(to) {
                             clock.fed(Course::Straight { from, to }, feed);
                         }
                     }
+                    CycleMove::Spindle { .. } => {}
                     CycleMove::Dwell { dwell } => {
                         if let Some(at) = stands {
                             clock.push(Course::Straight { from: at, to: at }, Spent::Pause, dwell.time().as_secs_f64());

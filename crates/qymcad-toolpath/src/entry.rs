@@ -96,8 +96,9 @@ pub struct HelixEntry {
     slope: EntrySlope,
 }
 
-/// The smallest radius of a helix: 0.1 mm; a smaller one is a plunge in all but name.
-const LEAST_HELIX: Length = Length::mm(0.1);
+/// The smallest radius of a helix: 0.1 mm; a smaller one is a plunge in all but name. The narrowest circle a cutter
+/// is taken round, boring or milling a thread.
+pub(crate) const LEAST_HELIX: Length = Length::mm(0.1);
 
 /// The largest: 1000 mm, the reach of a large router table.
 const MOST_HELIX: Length = Length::mm(1000.0);
@@ -188,7 +189,7 @@ fn helix(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRe
 }
 
 /// Whole laps of the loop of `descent`, `fall` down for a millimetre along it, until its level is reached.
-fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal> {
+pub(crate) fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal> {
     let Descent { course, above, z, slope: _ } = descent;
     let mut at = above;
     while at > z + tol::SAME_POINT.mm {

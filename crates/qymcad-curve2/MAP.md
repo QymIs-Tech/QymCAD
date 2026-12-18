@@ -1026,6 +1026,9 @@ Threads and augers from standards: the pitch tables, the diameters of each profi
 - `pub struct ProfileOverflow` - A groove wider than the pitch at its depth, with what to change.
 - `pub struct Blanks` - The blank diameters of a thread and of its counterpart.
 - `pub struct StandardSize` - A nominal diameter of a standard and the pitch the standard gives it: one row of a table.
+- `impl StandardSize`
+  - `pub fn drilled_by(self, hole: Length) -> bool` - WHETHER A HOLE OF `hole` IS DRILLED FOR THIS THREAD: its diameter within half the pitch of the workshop's tap drill, the nominal less the pitch - the one law [`metric_for_hole`] and the check of a tap in its hole share.
+  - `pub fn tap_drill(self) -> Length` - THE TAP DRILL of the workshop: the nominal less the pitch.
 - `struct PitchRun` - The nominal diameters of a table that share one pitch, in millimetres.
 - `const fn run(pitch: f64, nominals: &'static [f64]) -> PitchRun` - A run of a table.
 - `const ISO_261_COARSE: &[PitchRun]` - ISO 261: every nominal diameter that has a coarse pitch, of all three choices.

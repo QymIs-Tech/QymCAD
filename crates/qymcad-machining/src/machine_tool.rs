@@ -149,15 +149,6 @@ impl MachineTool {
         Ok(MachineTool { spec, bench: bench.clone(), machine, controller, choose, section: section.clone() })
     }
 
-    /// The command that takes the tool: on the bar of the Machining, before the part is brought in.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-machine-hint"), group: CamGroup::Prepare })
-    }
-
     /// What is chosen on its bar now.
     fn chosen(&self, state: &ToolState) -> Vec<ModeIs> {
         [&self.machine, &self.controller].into_iter().filter_map(|group| state.chosen(group)).collect()
@@ -299,55 +290,7 @@ impl FrameHooks for MachineTool {
     }
 }
 
-impl MachineTool {
-    /// THE CONTRACT of the tool: over the block brought in, Enter chooses no machine and its usual controller for the
-    /// project - no record more in the section, no side file more - as one step.
-    ///
-    /// # Errors
-    ///
-    /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
-        let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 1 });
-        Ok(ToolContract {
-            tool: self.spec.id.clone(),
-            taken: TakenBy::Command,
-            fixture: qymcad_tool::kit::fixture("block-in-machining")?,
-            fixtures: Vec::new(),
-            picks: Vec::new(),
-            wrong: Vec::new(),
-            typical: Vec::new(),
-            items: Vec::new(),
-            sequences: Vec::new(),
-            reopened: Vec::new(),
-            words: Vec::new(),
-            // a machine is a choice of the shelf, listed live, which a contract cannot name: the window probes of the
-            // shelf and the chain of real use choose it
-            modes: vec![
-                ModeCase {
-                    mode: ModeIs { group: self.machine.clone(), choice: ChoiceKey::new(NO_MACHINE)? },
-                    outcome: ModeOutcome::Builds(made.clone()),
-                },
-                ModeCase {
-                    mode: ModeIs { group: self.controller.clone(), choice: ChoiceKey::new(USUAL)? },
-                    outcome: ModeOutcome::Builds(made.clone()),
-                },
-            ],
-            switches: Vec::new(),
-            result: made.clone(),
-            node: None,
-            undo: Some(builtin(CamStep::ChooseKit.name())),
-            undo_steps: 1,
-            kernel_refusal: None,
-            upstream: None,
-            dependency: None,
-            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
-            curves: Vec::new(),
-            budget: crate::tool_parts::CONTRACT_BUDGET,
-            // the whole table of the machine is framed while the tool is in hand
-            skips: vec![Skip { point: ContractPoint::BarStays, why: SkipWhy::FramesItsPlate }],
-        })
-    }
-}
+impl MachineTool {}
 
 /// The code of the row of the machine in the plan.
 const ROW: &str = "machine";
@@ -396,4 +339,63 @@ fn each_its_own(section: &CamSection) -> bool {
 /// What a double click on the row of the machine asks: its tool; `None` for any other row.
 pub(crate) fn row_opened(picked: &ListPicked) -> Option<BenchAsk> {
     if picked.row.as_str() == PLAN && picked.item.as_str() == ROW { taken() } else { None }
+}
+
+impl crate::command::Offered for MachineTool {
+    /// The command that takes the tool: on the bar of the Machining, before the part is brought in.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-machine-hint"), group: CamGroup::Prepare })
+    }
+
+    /// THE CONTRACT of the tool: over the block brought in, Enter chooses no machine and its usual controller for the
+    /// project - no record more in the section, no side file more - as one step.
+    ///
+    /// # Errors
+    ///
+    /// The code of the fixture is no code.
+    fn contract(&self) -> Result<ToolContract, KitFault> {
+        let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 1 });
+        Ok(ToolContract {
+            tool: self.spec.id.clone(),
+            taken: TakenBy::Command,
+            fixture: qymcad_tool::kit::fixture("block-in-machining")?,
+            fixtures: Vec::new(),
+            picks: Vec::new(),
+            wrong: Vec::new(),
+            typical: Vec::new(),
+            items: Vec::new(),
+            sequences: Vec::new(),
+            reopened: Vec::new(),
+            words: Vec::new(),
+            // a machine is a choice of the shelf, listed live, which a contract cannot name: the window probes of the
+            // shelf and the chain of real use choose it
+            modes: vec![
+                ModeCase {
+                    mode: ModeIs { group: self.machine.clone(), choice: ChoiceKey::new(NO_MACHINE)? },
+                    outcome: ModeOutcome::Builds(made.clone()),
+                },
+                ModeCase {
+                    mode: ModeIs { group: self.controller.clone(), choice: ChoiceKey::new(USUAL)? },
+                    outcome: ModeOutcome::Builds(made.clone()),
+                },
+            ],
+            switches: Vec::new(),
+            result: made.clone(),
+            node: None,
+            undo: Some(builtin(CamStep::ChooseKit.name())),
+            undo_steps: 1,
+            kernel_refusal: None,
+            upstream: None,
+            dependency: None,
+            contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
+            curves: Vec::new(),
+            budget: crate::tool_parts::CONTRACT_BUDGET,
+            // the whole table of the machine is framed while the tool is in hand
+            skips: vec![Skip { point: ContractPoint::BarStays, why: SkipWhy::FramesItsPlate }],
+        })
+    }
 }

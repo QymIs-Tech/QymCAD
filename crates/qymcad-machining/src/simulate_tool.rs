@@ -321,15 +321,6 @@ impl SimulateTool {
         Ok(SimulateTool { spec, section: section.clone(), setup, time, speed, stops, playing })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-simulate-hint"), group: CamGroup::Check })
-    }
-
     /// The section, one setup in it at least: with none there is nothing to play, and the tool says what to do first.
     fn with_setups(&self, read: &ToolRead<'_>) -> Result<Arc<CamSection>, Refusal> {
         let section = self.section.held_in(read.doc)?;
@@ -609,13 +600,24 @@ impl FrameHooks for SimulateTool {
     }
 }
 
-impl SimulateTool {
+impl SimulateTool {}
+
+impl crate::command::Offered for SimulateTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-simulate-hint"), group: CamGroup::Check })
+    }
+
     /// THE CONTRACT of the tool: over a block on its setup it is taken by its command and changes nothing.
     ///
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let mut modes = Vec::new();
         for speed in &SPEEDS {
             let mode = ModeIs { group: self.speed.clone(), choice: ChoiceKey::new(speed.code)? };

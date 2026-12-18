@@ -6,6 +6,7 @@
 //       G98/G99, G80, G154 P1-P99 past G59, G53 G0 Z0. at the end
 // Not checked in a Haas manual: the decimal point on whole numbers (taken as needed, the safe side, as Fanuc),
 // G4 P with a point read as seconds, the highest N.
+// Tapping and reaming [4]: G84/G74 rigid by the setting of the machine, no M29 (a relay there), G85/G89 fed out.
 // Written from these facts; no code or text of another post.
 Controller(
     id: "haas-ngc",
@@ -46,6 +47,10 @@ Controller(
             (kind: DrillDwell, code: "G82"),
             (kind: Peck, code: "G83"),
             (kind: ChipBreak, code: "G73"),
+            (kind: Tap, code: "G84"),
+            (kind: TapLeft, code: "G74"),
+            (kind: FeedOut, code: "G85"),
+            (kind: FeedOutDwell, code: "G89"),
         ],
         otherwise: Expand,
         back_to: (initial: "G98", retract: "G99"),

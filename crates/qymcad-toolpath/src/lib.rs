@@ -23,6 +23,7 @@
 //! itself through [`qymcad_phrase::Said`].
 
 mod before;
+mod bore;
 mod clock;
 mod course;
 mod cut;
@@ -33,6 +34,7 @@ mod drill;
 mod entry;
 mod face;
 mod flats;
+mod hole_cutter;
 mod input;
 mod left;
 mod moves;
@@ -50,13 +52,16 @@ mod said;
 mod spelt;
 mod sweep;
 mod tabs;
+mod thread_mill;
 mod tool;
 mod vcarve;
 
+pub use bore::{BoreClear, BoreJob, BoreRefusal, HoleLevels, RoundAt, RoundEnd};
 pub use clock::{Clocked, Moment, Spent, Stretch};
 pub use course::{Course, Helix};
 pub use cutter::{
     BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize,
+    TapSize, ThreadMillForm, ThreadMillSize,
 };
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,
@@ -67,6 +72,7 @@ pub use drill::{DrillJob, HoleAt};
 pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
 pub use flats::{FlatArea, FlatsJob};
+pub use hole_cutter::{HoleCutter, Tap, ThreadMill};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
 pub use moves::{
@@ -87,5 +93,6 @@ pub use said::class_word;
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tabs::{Tabs, TabsSpec};
+pub use thread_mill::{ThreadAt, ThreadMillJob, ThreadRefusal};
 pub use tool::{EndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};
 pub use vcarve::{CarveRefusal, VCarveJob};

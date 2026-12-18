@@ -81,6 +81,8 @@ pub enum RunsRefused {
     Construction,
     /// A curve picked lies in no run, a contour does not read, or a text has no height.
     Broken,
+    /// A pick for the place of a hole is no point nor whole circle: a curve of another kind, a text or a contour.
+    NotASpot,
 }
 
 impl Said for RunsRefused {
@@ -91,6 +93,7 @@ impl Said for RunsRefused {
             RunsRefused::Unseated => Phrase::new(key!("sketch-runs-unseated")),
             RunsRefused::Construction => Phrase::new(key!("sketch-runs-construction")),
             RunsRefused::Broken => Phrase::new(key!("sketch-runs-broken")),
+            RunsRefused::NotASpot => Phrase::new(key!("sketch-runs-not-a-spot")),
         }
     }
 
@@ -100,7 +103,8 @@ impl Said for RunsRefused {
             RunsRefused::NothingOfSketch
             | RunsRefused::TwoSketches
             | RunsRefused::Construction
-            | RunsRefused::Broken => Tone::Refusal,
+            | RunsRefused::Broken
+            | RunsRefused::NotASpot => Tone::Refusal,
         }
     }
 }
@@ -171,7 +175,7 @@ pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>> {
 }
 
 /// The one sketch every pick lies in.
-fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused> {
+pub(super) fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused> {
     let mut found: Option<Id<SketchRec>> = None;
     for pick in picks {
         let of = sketch_picked(doc, *pick).ok_or(RunsRefused::NothingOfSketch)?;

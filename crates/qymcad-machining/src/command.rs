@@ -1,11 +1,14 @@
 //! The commands of the Machining on its bar. The one job owned here: the row of a command - one that takes a
-//! tool of the Machining, or one that runs an action of it - from what names it and the group it stands in.
+//! tool of the Machining, or one that runs an action of it - from what names it and the group it stands in, and a
+//! tool offered with its command and its contract.
+
+use std::sync::Arc;
 
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    ActionCode, BarGroup, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Runs, Shelf, ToolHead,
-    ToolRun, ToolSpec, WorkbenchId,
+    ActionCode, BarGroup, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Registrar, Runs, Shelf,
+    Tool, ToolContract, ToolHead, ToolRun, ToolSpec, WorkbenchId,
 };
 
 /// THE GROUPS OF THE BAR of the Machining in the order of the work, each under its caption.
@@ -134,4 +137,33 @@ pub(crate) fn picked_row(bench: &WorkbenchId, command: &PickedCommand) -> Result
         runs: Runs::Action(ActionCode::new(command.head.code)?),
         lit_by: LitBy::Tool,
     })
+}
+
+/// A TOOL OF THE MACHINING AS IT IS OFFERED: the row of its command on the bar and its contract.
+pub(crate) trait Offered: Tool + 'static {
+    /// The row of its command.
+    ///
+    /// # Errors
+    ///
+    /// The fault of its spec.
+    fn command(&self) -> Result<CommandRow, KitFault>;
+
+    /// Its contract, run by the contracts of the tools.
+    ///
+    /// # Errors
+    ///
+    /// The fault of its spec.
+    fn contract(&self) -> Result<ToolContract, KitFault>;
+}
+
+/// THE TOOL `tool` OFFERED in `reg`: its command, its contract and the tool itself.
+///
+/// # Errors
+///
+/// The fault of its command or its contract.
+pub(crate) fn offer(reg: &mut Registrar, tool: impl Offered) -> Result<(), KitFault> {
+    reg.command(tool.command()?);
+    reg.contract(tool.contract()?);
+    reg.tool(Arc::new(tool));
+    Ok(())
 }

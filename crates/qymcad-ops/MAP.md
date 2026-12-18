@@ -1252,6 +1252,8 @@ The round holes of a body drawn, along one way: every cylindrical face whose axi
 - `const COMES_IN: f64` - How far towards the axis a face beside a wall leaves it to come into its circle, as the cosine of the way it leaves by to the way to the axis: a face tangent to the wall leaves at 0, held to 3 deg for the facets a round one is laid in.
 - `pub struct HolesAsk` - What the holes are found in.
 - `pub enum HoleEnd` - How a hole ends at its bottom.
+- `pub enum HoleStep` - Whether a narrower hole opens in the floor of a hole: the step of a counterbore.
+- `pub enum HoleMouth` - How a hole opens at its mouth.
 - `pub struct RoundHole` - A round hole of a body, in the frame of the body, drilled along the way asked.
 - `pub enum LeftOut` - Why a round hole of a body is no hole drilled along the way asked.
 - `pub struct LeftHole` - A hole left out - its faces, the least name first - and why.
@@ -1278,6 +1280,9 @@ The round holes of a body drawn, along one way: every cylindrical face whose axi
 - `fn merged(walls: Vec<Wall>) -> Vec<Wall>` - The walls of one hole joined: one axis line within [`tol::HELD`], one radius, spans that touch.
 - `enum Looks` - Which way a face beside a rim looks against the way down, by the mean of its normals.
 - `fn read_hole(ask: HolesAsk<'_>, wall: &Wall) -> Result<RoundHole, LeftOut>` - The hole the wall `wall` is, or why it is left out: a mouth any face beyond it closes (looking down) opens only below; an end any face beyond it does not read leaves the hole out.
+- `fn countersink(body: BodyDrawn<'_>, cone: NameId, wall: &Wall) -> Option<HoleMouth>` - The countersink the cone `cone` over the top rim of `wall` is: its widest corner off the axis its top, its highest along the way how far it rises.
+- `fn under_steps(holes: &mut [RoundHole], down: Unit3)` - Every hole of `holes` whose mouth stands on the flat floor of a wider one on its axis, along `down`: opened under that step ([`HoleMouth::UnderStep`]), the wider one marked as the step over it ([`HoleStep::OverNarrower`]).
+- `struct HoleFloor` - The flat floor of a hole: the hole by its place in the list, the centre of the floor on the axis, and the diameter of the hole.
 - `struct EndAsk` - A face beyond the bottom rim of a wall, read as the end of its hole.
 - `fn end_of(ask: EndAsk<'_>) -> Result<HoleEnd, LeftOut>` - The end of a hole the face `ask.other` beyond its bottom rim makes: a floor, a way out, the point of a drill to its lowest corner; any other face no end a drill leaves.
 - `fn looks_of(ask: HolesAsk<'_>, face: NameId) -> Looks` - Which way the face `face` looks against the way down of `ask`: a plane or a cone by the mean of its normals.
@@ -2949,7 +2954,7 @@ THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands
 - `pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns, RunsRefused>` - THE RUNS THE PICKS OF `ask` MAKE OF ONE SKETCH: a curve its run ([`run_of_curve`]), a contour its outer loop or the loops of its region as asked ([`RegionRuns`]), a text every loop of its letters, the sketch itself every run of its curves drawn and every text of it; each run once, in the order picked - the loops of the regions picked, which are weighed together, where the first of them was - every curve as laid.
 - `fn edges_of_regions(on: PickRead<'_>, picks: &[AnyId]) -> Vec<Id<ContourRec>>` - The contours that bound what the regions picked cover together: of each its own and those directly inside it still usable - the letters of a text among them, not of one that is a construction aid - one met twice, between two regions picked, left out; in the order picked.
 - `pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>>` - THE SKETCH A PICK IS OF: the sketch itself, or the one its curve, text or contour lies in; `None` for anything else.
-- `fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
+- `pub(super) fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
 - `struct PickRead` - What one pick of a sketch is read against.
 - `impl PickRead<'_>`
   - `fn regions(&self) -> &[Region<Id<EntityRec>>]` - The regions its curves bound.
@@ -3181,6 +3186,20 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `struct StandingRead` - What [`standing`] reads a sketch by: the index of its constraints kept, and how its problem is put.
 - `struct Moving` - The copy of a sketch prepared and its problem, to solve.
 - `fn standing(sketch: &SketchRec, read: marks::Read<'_>, by: StandingRead<'_>) -> Standing` - WHETHER `sketch` STANDS SOLVED with what is read beside it: copied, its projections' curves written, prepared as a settle prepares it, its problem put by `problem_of` - it stands where the problem holds nothing, or where the preparing moved nothing and every row stands within rounding.
+
+## `qymcad_ops::sketch::spots`
+
+THE PLACES OF A SKETCH A HOLE IS CUT AT, as the CAD reads them now: a lone point picked, the centre and the
+
+- `pub struct SketchSpots` - The places of holes picks of one sketch make.
+- `pub struct SketchSpot` - One place of a hole in the plane of a sketch.
+- `pub fn sketch_spots(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchSpots, RunsRefused>` - THE PLACES OF HOLES THE PICKS OF ONE SKETCH MAKE: a point its place, a whole circle drawn its centre and diameter, the sketch itself every lone point and every circle drawn of it; each place once - a point at a circle stands for the circle - in the order picked; every circle as laid.
+- `fn put_once(spots: &mut Vec<SketchSpot>, spot: SketchSpot)` - `spot` put in `spots`, once: a place met again keeps the diameter of a circle either of the two had.
+- `struct SpotRead` - A sketch with its curves as laid.
+- `impl SpotRead<'_>`
+  - `fn spots_of(self, pick: AnyId) -> Result<Vec<SketchSpot>, RunsRefused>` - The places one pick makes.
+  - `fn point(self, point: Id<SketchPointRec>) -> Result<SketchSpot, RunsRefused>` - The place of the point `point`.
+  - `fn circle(self, entity: &EntityRec) -> Option<SketchSpot>` - The centre and the diameter of `entity` laid as a whole circle; `None` for any other curve.
 
 ## `qymcad_ops::sketch::standings`
 

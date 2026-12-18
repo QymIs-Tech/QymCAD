@@ -167,6 +167,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
   - `pub fn triangle_indices(&self) -> impl Iterator<Item = TriangleIndex> + '_` - The places of every triangle, in order.
   - `pub fn placed(&self, at: TriangleIndex) -> Option<Triangle3>` - The triangle at `at` placed in space, or `None` when the mesh has no such triangle.
   - `pub fn placed_triangles(&self) -> impl Iterator<Item = Triangle3> + '_` - Every triangle placed in space, in order.
+  - `pub fn crossed(&self, line: AxisLine) -> Option<AxisSpan>` - THE STRETCH OF `line` INSIDE THE MESH: from the first place it crosses a triangle to the last, along its direction; `None` where it meets the mesh at one place or none.
   - `pub(crate) fn place(&self, t: Triangle) -> Triangle3` - A triangle of this mesh placed in space.
   - `pub(crate) fn triangle_at(&self, at: TriangleIndex) -> Triangle` - The triangle at a place known to be in range (a place of [`Mesh::triangle_indices`] or of a checked face).
   - `pub fn volume(&self) -> f64` - The enclosed volume, mm^3: the sum of the signed volumes of the tetrahedra the triangles make with the origin.

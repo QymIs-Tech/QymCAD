@@ -88,7 +88,9 @@ pub use feature::{
 };
 pub use fields::*;
 pub use flat_edge::flat_edge;
-pub use holes::{HoleEnd, HoleGroup, HolesAsk, HolesFound, LeftHole, LeftOut, RoundHole, holes_along};
+pub use holes::{
+    HoleEnd, HoleGroup, HoleMouth, HoleStep, HolesAsk, HolesFound, LeftHole, LeftOut, RoundHole, holes_along,
+};
 pub use named::value_key_of;
 pub use operation::*;
 pub use probe::*;
@@ -110,8 +112,8 @@ pub use sketch::{
     text_place, tie_held, trail_crosses, trim_lines,
 };
 pub use sketch::{
-    PlateContours, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, plate_contours, run_of_curve,
-    sketch_picked, sketch_runs,
+    PlateContours, RegionRuns, RunsAsk, RunsRefused, SketchRead, SketchRun, SketchRuns, SketchSpot, SketchSpots,
+    plate_contours, run_of_curve, sketch_picked, sketch_runs, sketch_spots,
 };
 pub use tree_doors::{
     DropZone, ShownName, SketchLanding, TreeDrop, built_on, delete_request, drop_request, rename_item_request,

@@ -1,23 +1,31 @@
 //! A drilling of the Machining's section as a request names it: the holes picked on a copy - the wall of a hole or the
-//! circle of its rim - the drill's diameter, the peck and the pause in their fields, the cycle chosen. The one job
+//! circle of its rim - the drill's diameter, the peck, the pause and the width at the top in their fields, the cycle
+//! and the bottom chosen. The one job
 //! owned here: a request on a drilling read into the operation it asks ([`qymcad_cam::DrillRecord`]) and the setup it
 //! is drilled in - the one reading the operation of the section and the preview of the tool make.
 
-use qymcad_cam::{DeepHole, DrillCycleKind, DrillRecord, HoleEndKept, HoleTaken, HolesTaken, OperationKind, SetupId};
-use qymcad_doc::{ElementOf, ItemRef, NameId, Refusal, TopoKind};
+use qymcad_cam::{
+    CamOperation, CamTool, DeepHole, DrillBottom, DrillCycleKind, DrillRecord, HoleEndKept, HoleMouthKept, HoleTaken,
+    HolesFrom, HolesTaken, OperationKind, PartCopyId, SetupId,
+};
+use qymcad_doc::{AnyId, ElementOf, ItemRef, NameId, Refusal, TopoKind};
 use qymcad_math::{Length, Unit3, tol};
-use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, RoundHole, holes_along, line_named};
-use qymcad_phrase::{Phrase, Said, Tone, key};
+use qymcad_ops::{BodyDrawn, HoleEnd, HoleMouth, HoleStep, HolesAsk, HolesFound, RoundHole, holes_along, line_named};
+use qymcad_phrase::{Key, Phrase, Said, Tone, key};
+use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_select::{Picked, SubRef};
-use qymcad_tool::{SectionRequest, SlotValue};
+use qymcad_tool::kit::builtin;
+use qymcad_tool::{Need, Reset, RowKind, SectionRequest, Shown, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore};
 
 use crate::card_fields::{Choosable, Offered};
 use crate::chain::{ChainRead, PickedCopy, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
 use crate::laid::copy_item;
-use crate::named::picks_in;
+use crate::named::{operation_named, picks_in};
 use crate::op_choice::OpChoice;
 use crate::section::{told, typed};
+use crate::sketch_holes::{SpotsAsk, spot_holes};
+use crate::taken::{CurvesSaid, record};
 
 /// The slot the holes are put in.
 pub(crate) const HOLES: &str = "holes";
@@ -29,11 +37,15 @@ pub(crate) const DRILL_DIAMETER: &str = "drill-diameter";
 pub(crate) const PECK: &str = "peck";
 /// The field of the pause at the bottom, seconds.
 pub(crate) const DWELL: &str = "dwell";
+/// The field of the width a cone stands at the top of a hole.
+pub(crate) const ACROSS: &str = "across";
+/// The field of the depth a drilling goes to under the mouth of each hole.
+pub(crate) const DEPTH: &str = "depth";
 /// The cycles a drilling is chosen from on the bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CycleChoice {
-    /// The one the depth of the holes asks ([`DrillCycleKind::by_depth`]).
-    ByDepth,
+    /// The one the cutter and the depth of the holes ask ([`DrillCycleKind::by_tool`]).
+    ByTool,
     /// In one stroke.
     Drill,
     /// In one stroke with a pause at the bottom.
@@ -42,6 +54,12 @@ pub(crate) enum CycleChoice {
     Peck,
     /// In pecks backing off a little.
     ChipBreak,
+    /// Tapped.
+    Tap,
+    /// Reamed, fed out.
+    Ream,
+    /// Reamed with a pause at the bottom, fed out.
+    ReamDwell,
 }
 
 impl CycleChoice {
@@ -52,16 +70,19 @@ impl CycleChoice {
             DrillCycleKind::Dwell { .. } => CycleChoice::Dwell,
             DrillCycleKind::Peck { .. } => CycleChoice::Peck,
             DrillCycleKind::ChipBreak { .. } => CycleChoice::ChipBreak,
+            DrillCycleKind::Tap => CycleChoice::Tap,
+            DrillCycleKind::Ream => CycleChoice::Ream,
+            DrillCycleKind::ReamDwell { .. } => CycleChoice::ReamDwell,
         }
     }
 }
 
-/// THE CYCLE OF A DRILLING, by the depth of its holes until chosen.
+/// THE CYCLE OF A DRILLING, by its cutter and the depth of its holes until chosen.
 pub(crate) const CYCLE: OpChoice<CycleChoice> = OpChoice {
     group: "cycle",
     caption: key!("cam-drill-cycle"),
     all: &[
-        Offered::new(CycleChoice::ByDepth, Choosable { code: "by-depth", word: key!("cam-drill-cycle-by-depth") }),
+        Offered::new(CycleChoice::ByTool, Choosable { code: "by-tool", word: key!("cam-drill-cycle-by-tool") }),
         Offered::new(CycleChoice::Drill, Choosable { code: "drill", word: key!("cam-drill-cycle-drill") }),
         Offered::new(CycleChoice::Dwell, Choosable { code: "dwell", word: key!("cam-drill-cycle-dwell") }),
         Offered::new(CycleChoice::Peck, Choosable { code: "peck", word: key!("cam-drill-cycle-peck") }),
@@ -69,9 +90,51 @@ pub(crate) const CYCLE: OpChoice<CycleChoice> = OpChoice {
             CycleChoice::ChipBreak,
             Choosable { code: "chip-break", word: key!("cam-drill-cycle-chip-break") },
         ),
+        Offered::new(CycleChoice::Tap, Choosable { code: "tap", word: key!("cam-drill-cycle-tap") }),
+        Offered::new(CycleChoice::Ream, Choosable { code: "ream", word: key!("cam-drill-cycle-ream") }),
+        Offered::new(
+            CycleChoice::ReamDwell,
+            Choosable { code: "ream-dwell", word: key!("cam-drill-cycle-ream-dwell") },
+        ),
     ],
-    usual: CycleChoice::ByDepth,
+    usual: CycleChoice::ByTool,
 };
+
+/// Where the cutter of a drilling stops.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BottomChoice {
+    /// At the bottom of the hole, past it where the hole comes out.
+    Hole,
+    /// Where a cone stands as wide as typed at the top: a spot, a countersink.
+    Across,
+    /// The depth typed under the mouth of each hole.
+    Depth,
+}
+
+/// THE BOTTOM OF A DRILLING: the bottom of its holes until a width at the top or a depth is chosen.
+pub(crate) const BOTTOM: OpChoice<BottomChoice> = OpChoice {
+    group: "bottom",
+    caption: key!("cam-drill-bottom"),
+    all: &[
+        Offered::new(BottomChoice::Hole, Choosable { code: "hole", word: key!("cam-drill-bottom-hole") }),
+        Offered::new(BottomChoice::Across, Choosable { code: "across", word: key!("cam-drill-bottom-across") }),
+        Offered::new(BottomChoice::Depth, Choosable { code: "depth", word: key!("cam-drill-bottom-depth") }),
+    ],
+    usual: BottomChoice::Hole,
+};
+
+/// How far a spot stands wider than its hole on each side until another width is typed: a chamfer of 0.2 mm, which
+/// takes the burr off the mouth and leads the drill in.
+const SPOT_CHAMFER: Length = Length::mm(0.2);
+
+/// THE WIDTH A CONE IS FED TO AT THE TOP of `hole` until another is typed: the top of its countersink, the hole and a
+/// chamfer of [`SPOT_CHAMFER`] about it else.
+pub(crate) fn fresh_across(hole: &HoleTaken) -> Length {
+    match hole.mouth {
+        HoleMouthKept::Countersink { across, .. } => across,
+        HoleMouthKept::Plain | HoleMouthKept::UnderStep { .. } => Length::mm(hole.diameter.mm + 2.0 * SPOT_CHAMFER.mm),
+    }
+}
 
 /// The pause at the bottom of a cycle that pauses until another is typed, seconds: half a second cleans the floor of a
 /// hole a twist drill left.
@@ -101,10 +164,64 @@ impl Said for HolesSaid {
     }
 }
 
+/// The holes picks name, before the cutter is known, with the setup they are drilled in.
+pub(crate) struct HolesRead {
+    /// The holes picked: a lone point of a sketch at a diameter of its own.
+    pub(crate) taken: HolesTaken,
+    /// The places among them of the lone points of a sketch, drilled at the diameter of the cutter.
+    pub(crate) lone: Vec<usize>,
+    /// The setup they are cut in.
+    pub(crate) setup: SetupId,
+}
+
+impl HolesRead {
+    /// THE HOLES CUT WITH EVERY LONE POINT `lone` ACROSS ([`crate::sketch_holes::point_hole`]), the print of a sketch
+    /// taken over them as cut - so the same places cut by the same cutter print alike.
+    pub(crate) fn drilled_by(self, lone: Length) -> HolesTaken {
+        let HolesRead { mut taken, lone: places, .. } = self;
+        for at in places {
+            if let Some(hole) = taken.holes.get_mut(at) {
+                hole.diameter = lone;
+            }
+        }
+        let print = qymcad_cam::holes_print(&taken.holes);
+        match &mut taken.from {
+            HolesFrom::Sketch(source) => source.print = print,
+            HolesFrom::Copy { .. } => {}
+        }
+        taken
+    }
+}
+
+/// THE HOLES `request` NAMES: walls or rims of holes of a copy ([`copy_read`]), or points and circles of a sketch
+/// ([`crate::sketch_holes::spot_holes`]), in the setup chosen.
+///
+/// # Errors
+///
+/// Picks of a copy beside picks of a sketch; the refusal of the reading of either.
+pub(crate) fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead, Refusal> {
+    let picks = picks_in(request, HOLES);
+    let records: Vec<AnyId> = picks.iter().filter_map(record).collect();
+    if records.is_empty() {
+        let CopyRead { taken, setup, .. } = copy_read(request, read)?;
+        return Ok(HolesRead { taken, lone: Vec::new(), setup });
+    }
+    if records.len() != picks.len() {
+        return Err(told(&CurvesSaid::Mixed));
+    }
+    let kept: Vec<PartCopyId> = operation_named(request, read.section).map(CamOperation::parts).unwrap_or_default();
+    let setup = crate::op_setup::asked(request, read.section)?.of_plan(read.section, None);
+    let ask = SpotsAsk { picks: &records, setup, kept: &kept };
+    spot_holes(ask, |part| crate::op_setup::of_parts(request, read.section, &[part.id]), read)
+}
+
 /// The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
-struct HolesRead {
+struct CopyRead {
+    /// The holes picked.
     taken: HolesTaken,
+    /// Every hole of the copy.
     found: HolesFound,
+    /// The setup they are cut in.
     setup: SetupId,
 }
 
@@ -115,7 +232,7 @@ struct HolesRead {
 /// # Errors
 ///
 /// A pick of no copy or of two, the copy not drawn, no setup of it, a pick of no such hole.
-fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead, Refusal> {
+fn copy_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyRead, Refusal> {
     let copy = picked_copy(&picks_in(request, HOLES), read)?;
     let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
     let PickedCopy { picked, imported, drawn } = copy;
@@ -137,10 +254,10 @@ fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<HolesRead
     let holes = found.holes.iter().filter(|hole| hole.faces.iter().any(|face| faces.contains(face)));
     let taken = HolesTaken {
         part: picked.part,
-        imports: imported.imports,
         holes: holes.map(|hole| taken(hole, down)).collect(),
+        from: HolesFrom::Copy { imports: imported.imports },
     };
-    Ok(HolesRead { taken, found, setup })
+    Ok(CopyRead { taken, found, setup })
 }
 
 /// The holes of a copy drilled from the top of a setup of it, the way down in the frame of the copy, and that setup.
@@ -165,9 +282,9 @@ fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'
 ///
 /// # Errors
 ///
-/// The refusal of [`holes_read`].
+/// The refusal of [`copy_read`].
 pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
-    let HolesRead { taken, found, .. } = holes_read(request, read)?;
+    let CopyRead { taken, found, .. } = copy_read(request, read)?;
     let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let copy = copy_item(read.own, taken.part);
     let alike = found.holes.iter().filter(|hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm);
@@ -176,6 +293,49 @@ pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Re
         SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
     });
     Ok(walls.collect())
+}
+
+/// THE SLOT OF THE HOLES of a drilling, a boring and a thread milling, asking `ask`: the wall of a hole of a copy or a
+/// circle of its rim, or a point, a circle or the row of a sketch; what was selected before the command is taken at
+/// once.
+pub(crate) fn holes_slot(holes: &SlotKey, ask: Key) -> SlotSpec {
+    SlotSpec {
+        key: holes.clone(),
+        ask: builtin(ask),
+        readout: builtin(key!("opt-selected-n")),
+        wants: Wants {
+            kinds: vec![
+                WantKind::Face,
+                WantKind::Edge,
+                WantKind::Laid,
+                WantKind::Sketch(SketchKind::Point),
+                WantKind::Sketch(SketchKind::Curve),
+            ],
+            scope: PickScope::AnyVisible,
+        },
+        // a sketch selected by its row: every lone point and circle of it
+        rows: vec![RowKind::Sketch],
+        takes: Takes::Many { max: None },
+        need: Need::Required,
+        before: TakesBefore::FromSelection,
+        reset: Reset::Offered,
+        shown: Shown::Always,
+        picks: Shown::Always,
+    }
+}
+
+/// THE WALLS OF `holes` AS PICKS on their copy, or what was picked of their sketch: what the tool reopened on an
+/// operation of holes shows picked.
+pub(crate) fn walls_of(own: &crate::kept::OwnSection, holes: &HolesTaken) -> Vec<SlotValue> {
+    if let Some(source) = holes.sketch() {
+        return crate::taken::sketch_picks(source);
+    }
+    let copy = copy_item(own, holes.part);
+    let walls = holes.holes.iter().flat_map(|hole| hole.faces.iter()).map(|face| {
+        let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
+        SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
+    });
+    walls.collect()
 }
 
 /// The hole `hole` found as a drilling keeps it.
@@ -191,36 +351,61 @@ fn taken(hole: &RoundHole, down: Unit3) -> HoleTaken {
             HoleEnd::Flat => HoleEndKept::Flat,
             HoleEnd::Tip { length } => HoleEndKept::Tip { length },
         },
+        mouth: match hole.mouth {
+            HoleMouth::Plain => HoleMouthKept::Plain,
+            HoleMouth::Countersink { across, angle, rise } => HoleMouthKept::Countersink { across, angle, rise },
+            HoleMouth::UnderStep { across } => HoleMouthKept::UnderStep { across },
+        },
     }
 }
 
-/// THE DRILLING `request` ASKS: the holes its picks name ([`holes_read`]), drilled in the setup chosen; the
-/// drill of the diameter typed (the holes' own untyped), the cycle chosen on the bar with its peck (a diameter untyped)
-/// or its pause (half a second untyped); the rest the defaults of a fresh drilling.
+/// THE DRILLING `request` ASKS: the holes its picks name ([`holes_read`]), a lone point of a sketch the hole the cutter
+/// is meant for, drilled in the setup chosen; the cutter chosen or the drill of the diameter typed (the holes' own
+/// untyped), the cycle chosen on the bar with its peck (a diameter untyped) or its pause (half a second untyped), the
+/// bottom chosen with its width at the top ([`fresh_across`] untyped); the rest the defaults of a fresh drilling.
 ///
 /// # Errors
 ///
 /// The picks name no hole of a copy, its part is in no setup, a value is a formula over names.
 pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal> {
-    let HolesRead { taken: holes, setup, .. } = holes_read(request, read)?;
+    let holes = holes_read(request, read)?;
+    let setup = holes.setup;
     let number = |field| typed(request, field, &CutSaid::NotNumber);
-    let fresh = qymcad_cam::CamTool::fresh_drill_of(&holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
+    let fresh = CamTool::fresh_drill_of(&holes.taken).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let tool = match crate::tools::chosen(request, read)? {
         Some(tool) => tool,
         None => fresh.typed(number(DRILL_DIAMETER)?.map(Length::mm)),
     };
-    let across = tool.diameter();
+    let cutter = tool.hole_cutter().map_err(|refused| told(&refused))?;
+    // a lone point of a sketch is the hole the cutter is meant for
+    let holes = holes.drilled_by(crate::sketch_holes::point_hole(&tool));
     let mut record = DrillRecord::of(holes).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    let step = number(PECK)?.map_or(across, Length::mm);
-    let deep = DeepHole { depth: record.holes.deepest(), diameter: across };
-    // by the depth where no cycle is chosen, as the bar offers it
+    let step = number(PECK)?.map_or(tool.diameter(), Length::mm);
+    let deep = DeepHole { depth: record.holes.deepest(), cutter };
+    let pause = || number(DWELL).map(|typed| typed.unwrap_or(FRESH_DWELL));
+    // by the cutter and the depth where no cycle is chosen, as the bar offers it
     record.cycle = match CYCLE.asked(request) {
-        CycleChoice::ByDepth => DrillCycleKind::by_depth(deep),
+        CycleChoice::ByTool => DrillCycleKind::by_tool(deep),
         CycleChoice::Drill => DrillCycleKind::Drill,
-        CycleChoice::Dwell => DrillCycleKind::Dwell { seconds: number(DWELL)?.unwrap_or(FRESH_DWELL) },
+        CycleChoice::Dwell => DrillCycleKind::Dwell { seconds: pause()? },
         CycleChoice::Peck => DrillCycleKind::Peck { step },
         CycleChoice::ChipBreak => DrillCycleKind::ChipBreak { step },
+        CycleChoice::Tap => DrillCycleKind::Tap,
+        CycleChoice::Ream => DrillCycleKind::Ream,
+        CycleChoice::ReamDwell => DrillCycleKind::ReamDwell { seconds: pause()? },
     };
+    match BOTTOM.asked(request) {
+        BottomChoice::Hole => {}
+        BottomChoice::Across => {
+            let first = record.holes.holes.first().ok_or_else(|| told(&HolesSaid::NotAHole))?;
+            let across = number(ACROSS)?.map_or_else(|| fresh_across(first), Length::mm);
+            record.heights.bottom = DrillBottom::AcrossMouth { across };
+        }
+        BottomChoice::Depth => {
+            let depth = number(DEPTH)?.map_or_else(|| record.holes.deepest(), Length::mm);
+            record.heights.bottom = DrillBottom::Depth { depth };
+        }
+    }
     Ok(OperationAsked {
         setup,
         tool,
@@ -236,7 +421,8 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
 /// The drillings of every hole of a copy, as a request asks them: one to a diameter, in one setup.
 #[derive(Clone, Debug)]
 pub(crate) struct FoundAsked {
-    /// A drilling to a diameter, the narrowest first.
+    /// A drilling to a diameter, the narrowest first, each followed by the countersinking of its countersunk holes;
+    /// each says first what it makes ([`FoundSaid::Group`]).
     pub(crate) drillings: Vec<OperationAsked>,
     /// How many round holes of the copy are left out: tilted, opening below, of an end no drill leaves.
     pub(crate) left: usize,
@@ -249,8 +435,17 @@ impl FoundAsked {
     }
 }
 
+/// One drilling found, before it is rated: its cutter, its record and what it is said as.
+struct FoundOne {
+    tool: CamTool,
+    record: DrillRecord,
+    said: FoundSaid,
+}
+
 /// THE DRILLINGS OF THE HOLES OF THE COPY `request` PICKS: every hole of it drilled from the top of its setup
-/// ([`holes_along`]), grouped by diameter, a fresh drilling of each group, in the setup chosen.
+/// ([`holes_along`]), grouped by diameter, a fresh drilling of each group - by a counterbore where the group is the
+/// flat step a narrower hole opens under, by a drill else - and after it the countersinking of its countersunk holes to
+/// the top of their cones, in the setup chosen.
 ///
 /// # Errors
 ///
@@ -258,32 +453,107 @@ impl FoundAsked {
 pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<FoundAsked, Refusal> {
     let copy = picked_copy(&picks_in(request, COPY), read)?;
     let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
-    let drillings: Vec<OperationAsked> = found
-        .by_diameter()
-        .iter()
-        .filter_map(|group| {
-            let holes = group.holes.iter().filter_map(|place| found.holes.get(*place)).map(|hole| taken(hole, down));
-            let holes = HolesTaken { part: copy.picked.part, imports: copy.imported.imports, holes: holes.collect() };
-            let tool = qymcad_cam::CamTool::fresh_drill_of(&holes)?;
-            let kind = OperationKind::Drill(DrillRecord::of(holes)?);
-            let coolant = crate::op_coolant::COOLANT.asked(request);
+    let from = || HolesFrom::Copy { imports: copy.imported.imports };
+    let of = |holes: Vec<HoleTaken>| HolesTaken { part: copy.picked.part, holes, from: from() };
+    let mut ones: Vec<FoundOne> = Vec::new();
+    for group in found.by_diameter() {
+        let round: Vec<&RoundHole> = group.holes.iter().filter_map(|place| found.holes.get(*place)).collect();
+        let stepped = round.iter().all(|hole| hole.step == HoleStep::OverNarrower);
+        let holes: Vec<HoleTaken> = round.into_iter().map(|hole| taken(hole, down)).collect();
+        let kind = if stepped { FoundKind::Counterbore } else { FoundKind::Drill };
+        let tool = match kind {
+            FoundKind::Counterbore => CamTool::fresh_counterbore(group.diameter),
+            FoundKind::Drill | FoundKind::Countersink => CamTool::fresh_drill(group.diameter),
+        };
+        let sunk: Vec<HoleTaken> = holes.iter().filter(|hole| !hole.mouth.plain()).cloned().collect();
+        let count = holes.len();
+        if let Some(record) = fed(&tool, of(holes)) {
+            ones.push(FoundOne { tool, record, said: FoundSaid::Group { kind, diameter: group.diameter, count } });
+        }
+        ones.extend(countersinks(sunk).into_iter().filter_map(|sink| {
+            let tool = CamTool::fresh_countersink(sink.across, sink.angle);
+            let count = sink.holes.len();
+            let mut record = fed(&tool, of(sink.holes))?;
+            record.heights.bottom = DrillBottom::AcrossMouth { across: sink.across };
+            let said = FoundSaid::Group { kind: FoundKind::Countersink, diameter: sink.across, count };
+            Some(FoundOne { tool, record, said })
+        }));
+    }
+    if ones.is_empty() {
+        return Err(told(&HolesSaid::NoneFound));
+    }
+    // a counterbore first: the narrow hole under it is then drilled from its floor, the depth its drill is checked for
+    ones.sort_by_key(|one| match one.said {
+        FoundSaid::Group { kind: FoundKind::Counterbore, .. } => 0,
+        FoundSaid::Group { kind: FoundKind::Drill | FoundKind::Countersink, .. } | FoundSaid::Left { .. } => 1,
+    });
+    let coolant = crate::op_coolant::COOLANT.asked(request);
+    let drillings = ones
+        .into_iter()
+        .map(|FoundOne { tool, record, said }| {
             let drilling = OperationAsked {
                 setup,
                 tool,
-                kind,
+                kind: OperationKind::Drill(record),
                 coolant,
                 part_at: None,
                 beside: Vec::new(),
                 bottom: None,
-                said: Vec::new(),
+                said: vec![qymcad_notice::Notice::of(&said)],
             };
-            Some(crate::op_rates::rated(drilling, request, read))
+            crate::op_rates::rated(drilling, request, read)
         })
         .collect::<Result<_, Refusal>>()?;
-    if drillings.is_empty() {
-        return Err(told(&HolesSaid::NoneFound));
-    }
     Ok(FoundAsked { drillings, left: found.left.len() })
+}
+
+/// A fresh drilling of `holes` by `tool`, in the cycle its cutter and their depth ask; `None` for no hole or a tool
+/// that goes down no hole.
+fn fed(tool: &CamTool, holes: HolesTaken) -> Option<DrillRecord> {
+    let cutter = tool.hole_cutter().ok()?;
+    let mut record = DrillRecord::of(holes)?;
+    record.cycle = DrillCycleKind::by_tool(DeepHole { depth: record.holes.deepest(), cutter });
+    Some(record)
+}
+
+/// Countersunk holes of one countersink: its width at the top and its angle.
+struct Countersunk {
+    across: Length,
+    angle: qymcad_math::Angle,
+    holes: Vec<HoleTaken>,
+}
+
+/// The countersunk holes of `sunk` grouped by their countersinks: one width at the top and one angle each, within
+/// [`tol::HELD`] and a degree.
+fn countersinks(sunk: Vec<HoleTaken>) -> Vec<Countersunk> {
+    let mut groups: Vec<Countersunk> = Vec::new();
+    for hole in sunk {
+        let HoleMouthKept::Countersink { across, angle, .. } = hole.mouth else { continue };
+        let alike = |group: &&mut Countersunk| {
+            (group.across.mm - across.mm).abs() <= tol::HELD.mm
+                && (group.angle.to_degrees() - angle.to_degrees()).abs() <= ONE_DEGREE
+        };
+        match groups.iter_mut().find(alike) {
+            Some(group) => group.holes.push(hole),
+            None => groups.push(Countersunk { across, angle, holes: vec![hole] }),
+        }
+    }
+    groups
+}
+
+/// How near two countersinks stand in angle to be cut by one cone, deg: the angles a mesh reads stand within a tenth
+/// of a degree of the ones drawn; the cones sold step by at least 8 deg (82, 90, 100, 120).
+const ONE_DEGREE: f64 = 1.0;
+
+/// What a group of holes found is made by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FoundKind {
+    /// A twist drill.
+    Drill,
+    /// A counterbore: the flat step a narrower hole opens under.
+    Counterbore,
+    /// A countersink, to the top of the cones.
+    Countersink,
 }
 
 /// What the holes found on a copy are said as, while "Find holes" is in hand.
@@ -291,6 +561,8 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
 pub(crate) enum FoundSaid {
     /// A group of holes of one diameter, drilled by one drilling.
     Group {
+        /// What makes them.
+        kind: FoundKind,
         /// The diameter.
         diameter: Length,
         /// How many holes.
@@ -306,9 +578,17 @@ pub(crate) enum FoundSaid {
 impl Said for FoundSaid {
     fn phrase(&self) -> Phrase {
         match *self {
-            FoundSaid::Group { diameter, count } => Phrase::new(key!("cam-find-holes-group"))
-                .with("diameter", qymcad_phrase::Arg::length_digits(diameter.mm))
-                .with("count", qymcad_phrase::Arg::count(count)),
+            FoundSaid::Group { kind, diameter, count } => match kind {
+                FoundKind::Drill => Phrase::new(key!("cam-find-holes-group"))
+                    .with("diameter", qymcad_phrase::Arg::length_digits(diameter.mm))
+                    .with("count", qymcad_phrase::Arg::count(count)),
+                FoundKind::Counterbore => Phrase::new(key!("cam-find-holes-counterbore"))
+                    .with("diameter", qymcad_phrase::Arg::length_digits(diameter.mm))
+                    .with("count", qymcad_phrase::Arg::count(count)),
+                FoundKind::Countersink => Phrase::new(key!("cam-find-holes-countersink"))
+                    .with("diameter", qymcad_phrase::Arg::length_digits(diameter.mm))
+                    .with("count", qymcad_phrase::Arg::count(count)),
+            },
             FoundSaid::Left { count } => {
                 Phrase::new(key!("cam-find-holes-left")).with("count", qymcad_phrase::Arg::count(count))
             }

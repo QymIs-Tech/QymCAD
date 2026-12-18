@@ -11,9 +11,9 @@ use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
-    EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, OperationDraft, OperationId,
-    OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid, SetupSide, SimAsk,
-    SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
+    EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken,
+    OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid,
+    SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
@@ -84,8 +84,9 @@ impl Bench {
             diameter: Length::mm(6.0),
             depth: Length::mm(10.0),
             end: HoleEndKept::Through,
+            mouth: HoleMouthKept::Plain,
         };
-        let holes = HolesTaken { part: self.part, imports: 1, holes: vec![hole] };
+        let holes = HolesTaken { part: self.part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
         let record = DrillRecord::of(holes).expect("a drilling");
         self.operation(3, CamTool::fresh_drill(Length::mm(6.0)), OperationKind::Drill(record))
     }

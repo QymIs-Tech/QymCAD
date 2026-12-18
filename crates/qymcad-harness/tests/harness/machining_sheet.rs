@@ -241,6 +241,8 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
             OperationKind::Face(face) => face.heights,
             OperationKind::Slot(slot) => slot.heights,
             other @ (OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_)) => panic!("{told} made {other:?}"),

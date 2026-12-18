@@ -165,6 +165,13 @@ pub enum CamRefusal {
         /// The diameter of the hole.
         hole: Length,
     },
+    /// A tap is asked of a hole that is not its tap drill: the thread would be torn or left shallow.
+    TapNotOfHole {
+        /// The nominal diameter of the tap.
+        tap: Length,
+        /// The diameter of the hole.
+        hole: Length,
+    },
     /// The holes were taken from no copy the part was brought in as.
     HolesNotOfCopy,
     /// A hole does not run down the Z of the setup.
@@ -206,6 +213,16 @@ pub enum CamRefusal {
     Carve {
         /// Why, in the toolpath's words.
         carve: qymcad_toolpath::CarveRefusal,
+    },
+    /// The boring did not lay the path.
+    Bore {
+        /// Why, in the toolpath's words.
+        bore: qymcad_toolpath::BoreRefusal,
+    },
+    /// The thread milling did not lay the path.
+    Thread {
+        /// Why, in the toolpath's words.
+        thread: qymcad_toolpath::ThreadRefusal,
     },
     /// The facing did not lay the path.
     Facing {
@@ -283,6 +300,9 @@ impl Said for CamRefusal {
             CamRefusal::DrillWiderThanHole { drill, hole } => Phrase::new(key!("cam-drill-wider-than-hole"))
                 .with("drill", Arg::length(drill.mm))
                 .with("hole", Arg::length(hole.mm)),
+            CamRefusal::TapNotOfHole { tap, hole } => Phrase::new(key!("cam-tap-not-of-hole"))
+                .with("tap", Arg::length(tap.mm))
+                .with("hole", Arg::length(hole.mm)),
             CamRefusal::HolesNotOfCopy => Phrase::new(key!("cam-holes-not-of-copy")),
             CamRefusal::HoleNotAlongZ => Phrase::new(key!("cam-hole-not-along-z")),
             CamRefusal::Moves { moves } => moves.phrase(),
@@ -296,6 +316,8 @@ impl Said for CamRefusal {
                 Phrase::new(key!("cam-chamfer-past-outline")).with("off", Arg::length(off.mm))
             }
             CamRefusal::Carve { carve } => carve.phrase(),
+            CamRefusal::Bore { bore } => bore.phrase(),
+            CamRefusal::Thread { thread } => thread.phrase(),
             CamRefusal::Facing { facing } => facing.phrase(),
             CamRefusal::Block { block } => block.phrase(),
             CamRefusal::Value { value } => value.phrase(),
@@ -349,6 +371,7 @@ impl Said for CamRefusal {
             | CamRefusal::CurvesBroken
             | CamRefusal::HolesOfTwoDiameters
             | CamRefusal::DrillWiderThanHole { .. }
+            | CamRefusal::TapNotOfHole { .. }
             | CamRefusal::HolesNotOfCopy
             | CamRefusal::HoleNotAlongZ
             | CamRefusal::ChainNotOfCopy
@@ -359,6 +382,8 @@ impl Said for CamRefusal {
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),
             CamRefusal::Carve { carve } => carve.tone(),
+            CamRefusal::Bore { bore } => bore.tone(),
+            CamRefusal::Thread { thread } => thread.tone(),
             CamRefusal::Facing { facing } => facing.tone(),
             CamRefusal::Moves { moves } => moves.tone(),
             CamRefusal::Block { block } => block.tone(),

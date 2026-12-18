@@ -18,7 +18,7 @@ use qymcad_tool::{CurveKind, FixtureRef, ToolContract};
 
 pub use steps::{
     Corners, FaceDrawn, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder, extrude,
-    extrude_on_face, lines, plane_xy, plane_xz, plane_yz, rectangle, select_rows, sketch_on,
+    extrude_on_face, lines, plane_xy, plane_xz, plane_yz, point, rectangle, select_rows, sketch_on,
 };
 
 use crate::driver::Driver;
@@ -156,11 +156,14 @@ pub enum Fixture {
     /// [`Fixture::StrokedBlockOnSetup`] with the sketch of its stroke selected by its row in the CAD, and the Machining
     /// chosen again: the selection a person makes before "V-carve".
     StrokeSelectedOnSetup,
+    /// The block brought into the Machining, a sketch on its top holding a circle of radius 3 about (10, 10) and a lone
+    /// point at (30, 20) drawn after in the CAD, and a setup of its copy; nothing selected: places of holes to drill.
+    SpottedBlockOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 56] = [
+    pub const ALL: [Fixture; 57] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -217,6 +220,7 @@ impl Fixture {
         Fixture::LineSelectedOnSetup,
         Fixture::StrokedBlockOnSetup,
         Fixture::StrokeSelectedOnSetup,
+        Fixture::SpottedBlockOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -279,6 +283,7 @@ impl Fixture {
             Fixture::LineSelectedOnSetup => "line-selected-on-setup",
             Fixture::StrokedBlockOnSetup => "stroked-block-on-setup",
             Fixture::StrokeSelectedOnSetup => "stroke-selected-on-setup",
+            Fixture::SpottedBlockOnSetup => "spotted-block-on-setup",
         }
     }
 
@@ -413,6 +418,7 @@ impl Fixture {
             Fixture::StrokeSelectedOnSetup => {
                 machining::sketch_selected_on_setup(driver, setup, machining::Drawn::Stroke)
             }
+            Fixture::SpottedBlockOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Spots),
         }
     }
 

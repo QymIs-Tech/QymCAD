@@ -316,9 +316,12 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
             let run_out = length_typed(request, RUN_OUT)?.unwrap_or(record.run_out);
             OperationKind::Face(FaceRecord { run_out, ..record })
         }
-        OperationKind::Drill(_) | OperationKind::Engrave(_) | OperationKind::VCarve(_) | OperationKind::Chamfer(_) => {
-            kind
-        }
+        OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => kind,
     })
 }
 
@@ -358,9 +361,12 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         OperationKind::Flats(record) => entry_again(state, record.entry),
         OperationKind::Slot(record) => entry_again(state, record.entry),
         OperationKind::Face(record) => with_number(state, RUN_OUT, record.run_out.mm),
-        OperationKind::Drill(_) | OperationKind::Engrave(_) | OperationKind::VCarve(_) | OperationKind::Chamfer(_) => {
-            state
-        }
+        OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => state,
     }
 }
 

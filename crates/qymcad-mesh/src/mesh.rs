@@ -7,7 +7,7 @@
 
 use core::fmt;
 
-use qymcad_math::{Box3, PackedDirection, Placement, Point3, Unit3, Vec3, tol};
+use qymcad_math::{AxisLine, AxisSpan, Box3, PackedDirection, Placement, Point3, Unit3, Vec3, tol};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
@@ -453,6 +453,19 @@ impl Mesh {
     /// Every triangle placed in space, in order.
     pub fn placed_triangles(&self) -> impl Iterator<Item = Triangle3> + '_ {
         self.tris.iter().map(|t| self.place(*t))
+    }
+
+    /// THE STRETCH OF `line` INSIDE THE MESH: from the first place it crosses a triangle to the last, along its
+    /// direction; `None` where it meets the mesh at one place or none. Every triangle is met: a hole or a void the line
+    /// passes on the way lies within the stretch.
+    #[must_use]
+    pub fn crossed(&self, line: AxisLine) -> Option<AxisSpan> {
+        let along = line.direction.get();
+        let met: Vec<f64> = self.placed_triangles().filter_map(|triangle| triangle.meets(line.origin, along)).collect();
+        let first = met.iter().copied().fold(f64::INFINITY, f64::min);
+        let last = met.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        let at = |length: f64| line.origin + along * length;
+        (last - first > tol::SAME_POINT.mm).then(|| AxisSpan { from: at(first), to: at(last) })
     }
 
     /// A triangle of this mesh placed in space. Its corners are in range by [`Mesh::new`].

@@ -188,16 +188,6 @@ impl EngraveTool {
         Ok(EngraveTool { sort, spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let words = words_of(self.sort);
-        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
-    }
-
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
@@ -311,7 +301,19 @@ struct Fixtures {
     pick: qymcad_math::Point3,
 }
 
-impl EngraveTool {
+impl EngraveTool {}
+
+impl crate::command::Offered for EngraveTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        let words = words_of(self.sort);
+        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
+    }
+
     /// THE CONTRACT of the tool: on the block with a sketch on its top, on its setup, its sketch selected in the CAD,
     /// the tool takes its curves at once and makes its operation of them - an engraving along a line, a V-carving of a
     /// stroke - one record more in the section, no side file more, one step named for it; with nothing selected, a
@@ -320,7 +322,7 @@ impl EngraveTool {
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 3 });
         let fixtures = match self.sort {
             LineSort::Engrave => {

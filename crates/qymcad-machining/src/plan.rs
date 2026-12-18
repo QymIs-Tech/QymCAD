@@ -53,7 +53,8 @@ pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn Shape
     let now = sources_now(view.doc, view.facts, &section);
     let part = |entry: PartEntry<'_>| watched_part(view, shapes, entry, now.get(&entry.id).copied());
     let mut watched: Vec<Watched> = section.parts().filter_map(part).collect();
-    watched.extend(crate::taken::watched(view, &section));
+    let held = crate::chain::SectionHeld { section: &section, own };
+    watched.extend(crate::taken::watched(crate::chain::ChainRead::of_bench(view, held)));
     watched
 }
 

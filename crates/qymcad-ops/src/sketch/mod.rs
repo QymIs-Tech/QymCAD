@@ -54,6 +54,8 @@ mod rect;
 mod refusals;
 mod relaid;
 mod runs;
+mod spots;
+pub use spots::{SketchSpot, SketchSpots, sketch_spots};
 mod seat;
 mod shapes;
 mod sizes;

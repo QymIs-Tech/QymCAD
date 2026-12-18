@@ -96,6 +96,8 @@ impl From<&OperationKind> for Rates {
             OperationKind::Slot(record) => Rates::from(record.rates),
             OperationKind::Engrave(record) | OperationKind::VCarve(record) => Rates::from(record.rates),
             OperationKind::Chamfer(record) => Rates::from(record.rates),
+            OperationKind::Bore(record) => Rates::from(record.rates),
+            OperationKind::Thread(record) => Rates::from(record.rates),
             OperationKind::Drill(record) => Rates::from(record.rates),
         }
     }
@@ -202,6 +204,8 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
         OperationKind::Slot(record) => Some(record.rates),
         OperationKind::Engrave(record) | OperationKind::VCarve(record) => Some(record.rates),
         OperationKind::Chamfer(record) => Some(record.rates),
+        OperationKind::Bore(record) => Some(record.rates),
+        OperationKind::Thread(record) => Some(record.rates),
         OperationKind::Drill(_) => None,
     }
 }
@@ -217,7 +221,9 @@ fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
         | OperationKind::Slot(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
-        | OperationKind::Chamfer(_) => None,
+        | OperationKind::Chamfer(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_) => None,
     }
 }
 
@@ -277,6 +283,14 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Chamfer(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Chamfer(record)
+        }
+        OperationKind::Bore(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Bore(record)
+        }
+        OperationKind::Thread(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Thread(record)
         }
         OperationKind::Drill(mut record) => {
             record.rates = drill(record.rates)?;

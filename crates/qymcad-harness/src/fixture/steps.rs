@@ -247,6 +247,15 @@ pub fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), Dr
     driver.use_tool(&ToolUse::drawn(tool, vec![Aim::Sheet(centre), Aim::Sheet(rim)]))
 }
 
+/// PUT A LONE POINT on the open sketch at `at`.
+///
+/// # Errors
+/// What the driver answers a step it could not take.
+pub fn point(driver: &mut Driver, at: Point2) -> Result<(), DriverError> {
+    let tool = driver.tool(SKETCH, code!("point"))?;
+    driver.use_tool(&ToolUse::drawn(tool, vec![Aim::Sheet(at)]))
+}
+
 /// DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
 ///
 /// # Errors

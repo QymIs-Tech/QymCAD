@@ -409,7 +409,7 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("drill"), &rim);
-    let showing = driver.say(key!("cam-drill-cycle-by-depth"));
+    let showing = driver.say(key!("cam-drill-cycle-by-tool"));
     let choice = driver.say(key!("cam-drill-cycle-peck"));
     driver
         .choose_in_list(qymcad_harness::ListChoice { showing: &showing, choice: &choice })

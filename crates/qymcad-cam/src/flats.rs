@@ -7,7 +7,8 @@ use qymcad_toolpath::{Direction, InputRefusal, Stepover};
 use serde::{Deserialize, Serialize};
 
 use crate::curves::{contours_of, regions_bound};
-use crate::operation::{CutAsk, rings_apart};
+use crate::operation::CutAsk;
+use crate::pocket::rings_apart;
 use crate::{CamRefusal, CamTool, CurveRun, CurvesTaken, JobValues, OpEntry, OpHeights, OpRates, PocketRecord};
 
 /// THE FLAT AREAS as the document keeps them, each cleared at its own level.

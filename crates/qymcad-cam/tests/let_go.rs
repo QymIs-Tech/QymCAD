@@ -9,9 +9,9 @@ use common::{SetUp, brought, chain, span};
 
 use qymcad_cam::{
     AskedAt, CamOp, CamTool, ContourRecord, ContourSide, CurveRun, CurvesTaken, CutLoose, DrillRecord, EngraveRecord,
-    FaceRecord, FlatsRecord, HeightAt, HeightFrom, HoleEndKept, HoleTaken, HolesTaken, Made, OpTabs, OperationDraft,
-    OperationId, OperationKind, PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SlotRecord,
-    apply, read_section, write_section,
+    FaceRecord, FlatsRecord, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, Made,
+    OpTabs, OperationDraft, OperationId, OperationKind, PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup,
+    SetupAsk, SlotRecord, apply, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_math::{Length, Point2, Point3, Unit3, Vec3};
@@ -61,8 +61,9 @@ fn every_kind_at(held: &SetUp, low: f64) -> Vec<OperationDraft> {
         diameter: Length::mm(3.0),
         depth: Length::mm(HEIGHT),
         end: HoleEndKept::Through,
+        mouth: HoleMouthKept::Plain,
     };
-    let holes = HolesTaken { part, imports: 1, holes: vec![hole] };
+    let holes = HolesTaken { part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
     // they stop over the underside, so none of them lets go of another
     let mut contour = ContourRecord::of(vec![square(part, low)], &small);
     contour.heights.bottom = over(1.0);

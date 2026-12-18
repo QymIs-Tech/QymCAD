@@ -6,6 +6,7 @@
 //   [36] G-codes - G0-G3 (I J K incremental by default, G91.1), G4 P seconds, G17-G19, G20/G21, G43 H, G54-G59.3,
 //        G73, G80, G81, G82, G83, G90/G91, G94, G98/G99, M2, M3/M4/M5, M6 with T, M7/M8/M9
 //   [4]  FreeCAD linuxcnc_post: T.. M6 then G43 H.., the same safety words
+// Tapping and reaming [36]: G74/G84 tapping cycles, G85/G89 fed out.
 // Written from these facts; no code or text of another post.
 Controller(
     id: "linuxcnc",
@@ -45,6 +46,10 @@ Controller(
             (kind: DrillDwell, code: "G82"),
             (kind: Peck, code: "G83"),
             (kind: ChipBreak, code: "G73"),
+            (kind: Tap, code: "G84"),
+            (kind: TapLeft, code: "G74"),
+            (kind: FeedOut, code: "G85"),
+            (kind: FeedOutDwell, code: "G89"),
         ],
         otherwise: Expand,
         back_to: (initial: "G98", retract: "G99"),

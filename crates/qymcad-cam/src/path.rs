@@ -157,6 +157,18 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
             Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame })
         }
+        OperationKind::Bore(record) => crate::helical::bore_path(crate::helical::HelicalInput {
+            record,
+            tool,
+            setup,
+            part: one(record.holes.part)?,
+        }),
+        OperationKind::Thread(record) => crate::helical::thread_path(crate::helical::HelicalInput {
+            record,
+            tool,
+            setup,
+            part: one(record.holes.part)?,
+        }),
     }
 }
 

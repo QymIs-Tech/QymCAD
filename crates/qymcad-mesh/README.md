@@ -7,6 +7,7 @@ Triangle meshes: what the kernel hands back for a body, what a mesh file brings 
 
 ## Doors
 - `Mesh::new`, `Mesh::with_normals` - the checked constructor (deserialisation goes through the same check), and the surface's own normals at the vertices
+- `Mesh::crossed` - the stretch of a line inside a mesh, from where it first crosses a triangle to where it last does: how deep a part stands under a place
 - `Mesh::cuboid` - a box as a closed mesh, a plate a view lays with no kernel behind it
 - `Mesh::of_heights`, `HeightField` - a field of heights over a bottom as a closed mesh, level places merged: what is left of a block cut from above
 - `Mesh::turned` - a body turned about Z from its outline as a closed mesh: a cutter

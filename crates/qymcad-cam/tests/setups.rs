@@ -14,10 +14,10 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
-    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, KitHeld, KitHome, Made, Margins,
-    MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp,
-    ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock, ToolChangeAsk,
-    ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, KitHeld,
+    KitHome, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent,
+    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource,
+    Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_home::ResourceId;
@@ -164,9 +164,14 @@ fn two_diameters(one: PartCopyId) -> DrillRecord {
         diameter: Length::mm(diameter),
         depth: Length::mm(5.0),
         end: HoleEndKept::Through,
+        mouth: HoleMouthKept::Plain,
     };
-    DrillRecord::of(HolesTaken { part: one, imports: 1, holes: vec![hole(3.0, 4.0), hole(7.0, 6.0)] })
-        .expect("a drilling of holes")
+    DrillRecord::of(HolesTaken {
+        part: one,
+        holes: vec![hole(3.0, 4.0), hole(7.0, 6.0)],
+        from: HolesFrom::Copy { imports: 1 },
+    })
+    .expect("a drilling of holes")
 }
 
 /// An engraving on the part `one` of two sides of the square that do not meet.
@@ -390,6 +395,8 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
             | OperationKind::Face(_)
             | OperationKind::Slot(_)
             | OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => continue,

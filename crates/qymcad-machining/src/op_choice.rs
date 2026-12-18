@@ -25,7 +25,7 @@ pub(crate) struct OpChoice<T: 'static> {
 
 impl<T: Copy + PartialEq> OpChoice<T> {
     /// The key of the choice of `value`.
-    fn key_of(&self, value: T) -> Result<ChoiceKey, KitFault> {
+    pub(crate) fn key_of(&self, value: T) -> Result<ChoiceKey, KitFault> {
         let code = self.all.iter().find(|one| one.value == value).map_or("", |one| one.as_choice.code);
         Ok(ChoiceKey::new(code)?)
     }

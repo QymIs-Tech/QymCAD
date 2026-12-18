@@ -63,6 +63,19 @@ impl Said for InputRefusal {
             InputRefusal::NotEndMill => Phrase::new(key!("toolpath-not-end-mill")),
             InputRefusal::NotTwistDrill => Phrase::new(key!("toolpath-not-twist-drill")),
             InputRefusal::NotCone => Phrase::new(key!("toolpath-not-cone")),
+            InputRefusal::NotHoleCutter => Phrase::new(key!("toolpath-not-hole-cutter")),
+            InputRefusal::NotThreadMill => Phrase::new(key!("toolpath-not-thread-mill")),
+            InputRefusal::CycleNotOfCutter => Phrase::new(key!("toolpath-cycle-not-of-cutter")),
+            InputRefusal::PitchOutOfRange { pitch, diameter } => {
+                of(key!("toolpath-pitch-out-of-range"), "pitch", pitch).with("diameter", Arg::length(diameter.mm))
+            }
+            InputRefusal::NoRows => Phrase::new(key!("toolpath-no-rows")),
+            InputRefusal::AcrossOutOfCone { across, diameter } => {
+                of(key!("toolpath-across-out-of-cone"), "across", across).with("diameter", Arg::length(diameter.mm))
+            }
+            InputRefusal::PitchNotOfCutter { thread, cutter } => {
+                of(key!("toolpath-pitch-not-of-cutter"), "thread", thread).with("cutter", Arg::length(cutter.mm))
+            }
             InputRefusal::ChamferNotPositive { width } => of(key!("toolpath-chamfer-not-positive"), "width", width),
             InputRefusal::TipOffsetBelowZero { offset } => of(key!("toolpath-tip-offset-below-zero"), "offset", offset),
             InputRefusal::CornerPastRadius { corner, radius } => {
@@ -157,6 +170,13 @@ impl Said for InputRefusal {
             | InputRefusal::NotEndMill
             | InputRefusal::NotTwistDrill
             | InputRefusal::NotCone
+            | InputRefusal::NotHoleCutter
+            | InputRefusal::NotThreadMill
+            | InputRefusal::CycleNotOfCutter
+            | InputRefusal::PitchOutOfRange { .. }
+            | InputRefusal::NoRows
+            | InputRefusal::AcrossOutOfCone { .. }
+            | InputRefusal::PitchNotOfCutter { .. }
             | InputRefusal::ChamferNotPositive { .. }
             | InputRefusal::TipOffsetBelowZero { .. }
             | InputRefusal::CornerPastRadius { .. }
@@ -501,5 +521,80 @@ pub fn class_word(class: CutterClass) -> Phrase {
         CutterClass::Ball => Phrase::new(key!("toolpath-class-ball")),
         CutterClass::Cone => Phrase::new(key!("toolpath-class-cone")),
         CutterClass::Drill => Phrase::new(key!("toolpath-class-drill")),
+        CutterClass::Tap => Phrase::new(key!("toolpath-class-tap")),
+        CutterClass::Reamer => Phrase::new(key!("toolpath-class-reamer")),
+        CutterClass::ThreadMill => Phrase::new(key!("toolpath-class-thread-mill")),
+    }
+}
+
+impl Said for crate::BoreRefusal {
+    fn phrase(&self) -> Phrase {
+        use crate::BoreRefusal;
+        match *self {
+            BoreRefusal::NoHoles => Phrase::new(key!("toolpath-bore-no-holes")),
+            BoreRefusal::ToolNotNarrower { tool, hole } => {
+                of(key!("toolpath-bore-tool-not-narrower"), "tool", tool).with("hole", Arg::length(hole.mm))
+            }
+            BoreRefusal::CoreStands { hole } => of(key!("toolpath-bore-core-stands"), "hole", hole),
+            BoreRefusal::TooSteep { pitch, radius } => {
+                of(key!("toolpath-bore-too-steep"), "pitch", pitch).with("radius", Arg::length(radius.mm))
+            }
+            BoreRefusal::TooManyRings { most } => {
+                Phrase::new(key!("toolpath-bore-too-many-rings")).with("most", Arg::count(most))
+            }
+            BoreRefusal::Input(cause) => cause.phrase(),
+            BoreRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        use crate::BoreRefusal;
+        match self {
+            BoreRefusal::NoHoles
+            | BoreRefusal::ToolNotNarrower { .. }
+            | BoreRefusal::CoreStands { .. }
+            | BoreRefusal::TooSteep { .. }
+            | BoreRefusal::TooManyRings { .. } => Tone::Refusal,
+            BoreRefusal::Input(cause) => cause.tone(),
+            BoreRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}
+
+impl Said for crate::ThreadRefusal {
+    fn phrase(&self) -> Phrase {
+        use crate::ThreadRefusal;
+        match *self {
+            ThreadRefusal::NoThreads => Phrase::new(key!("toolpath-thread-no-threads")),
+            ThreadRefusal::CutterTooWide { cutter, hole } => {
+                of(key!("toolpath-thread-cutter-too-wide"), "cutter", cutter).with("hole", Arg::length(hole.mm))
+            }
+            ThreadRefusal::NoDepth { major, hole } => {
+                of(key!("toolpath-thread-no-depth"), "major", major).with("hole", Arg::length(hole.mm))
+            }
+            ThreadRefusal::PassesOutOfRange { passes, most } => {
+                Phrase::new(key!("toolpath-thread-passes-out-of-range"))
+                    .with("passes", Arg::count(passes))
+                    .with("most", Arg::count(most))
+            }
+            ThreadRefusal::TooManyTurns { most } => {
+                Phrase::new(key!("toolpath-thread-too-many-turns")).with("most", Arg::count(most))
+            }
+            ThreadRefusal::Input(cause) => cause.phrase(),
+            ThreadRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        use crate::ThreadRefusal;
+        match self {
+            ThreadRefusal::NoThreads
+            | ThreadRefusal::CutterTooWide { .. }
+            | ThreadRefusal::NoDepth { .. }
+            | ThreadRefusal::PassesOutOfRange { .. }
+            | ThreadRefusal::TooManyTurns { .. } => Tone::Refusal,
+            ThreadRefusal::Input(cause) => cause.tone(),
+            ThreadRefusal::Move(cause) => cause.tone(),
+        }
     }
 }

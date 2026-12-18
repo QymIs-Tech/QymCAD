@@ -12,6 +12,7 @@
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
+mod drilled_holes;
 mod taken_curves;
 
 use common::{bring_of, laid_over};
@@ -19,9 +20,9 @@ use common::{bring_of, laid_over};
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun,
-    CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt,
-    HeightFrom, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLead, OpStart, OperationInput,
-    OperationKind, OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource,
+    CurvesFrom, CurvesTaken, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept,
+    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, ImportedPart, OpLead, OpStart, OperationInput,
+    OperationKind, OperationParts, PartSource, PathInput, PocketInput, PocketRecord, SetupLaid, ShapeSource,
     SketchSource, ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
@@ -398,10 +399,11 @@ fn holes() -> HolesTaken {
         diameter: Length::mm(6.0),
         depth: Length::mm(depth),
         end,
+        mouth: HoleMouthKept::Plain,
     };
     HolesTaken {
         part: qymcad_cam::PartCopyId::of_raw(0),
-        imports: 1,
+        from: HolesFrom::Copy { imports: 1 },
         holes: vec![
             hole(Point2 { x: 5.0, y: 5.0 }, HEIGHT, HoleEndKept::Through),
             hole(Point2 { x: 15.0, y: 12.0 }, 4.0, HoleEndKept::Flat),
@@ -413,97 +415,12 @@ fn holes() -> HolesTaken {
 /// The bottom of a hole of [`holes`] whose mouth stands at `mouth`, written out: 1 mm and the point past a hole that
 /// comes out, the full diameter down to the end of the point a drill left, the floor of a flat one.
 fn bottom_under(mouth: f64, end: HoleEndKept) -> f64 {
-    let tip = drill_of(6.0).twist_drill().expect("a drill").tip_length().mm;
+    let tip = drill_of(6.0).hole_cutter().expect("a drill").tip_length().mm;
     match end {
         HoleEndKept::Through => mouth - HEIGHT - 1.0 - tip,
         HoleEndKept::Tip { .. } => mouth - 3.0 - 1.8,
         HoleEndKept::Flat => mouth - 4.0,
     }
-}
-
-/// Every cycle and return of the drilling of the two holes, on the part turned about Z by `turn`.
-fn every_drilling_of_the_part(turn: f64) -> Result<(), TestCaseError> {
-    let placed = Placement {
-        rotation: Rotation3::about(Unit3::Z, Angle::degrees(turn)),
-        shift: Vec3 { x: 30.0, y: -10.0, z: 0.0 },
-    };
-    let part = part_placed(placed);
-    let setup = setup_of(placed);
-    let cycles = [
-        DrillCycleKind::Drill,
-        DrillCycleKind::Dwell { seconds: 0.5 },
-        DrillCycleKind::Peck { step: Length::mm(2.0) },
-        DrillCycleKind::ChipBreak { step: Length::mm(2.0) },
-    ];
-    for cycle in cycles {
-        for back in [CycleBack::Clearance, CycleBack::Retract] {
-            let record = DrillRecord { cycle, back, ..drilling() };
-            let what = format!("{cycle:?} {back:?} {turn}");
-            let drilled = drill_cycles(DrillInput { drill: &record, tool: &drill_of(6.0), setup, part: &part })
-                .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
-            for hole in &record.holes.holes {
-                let world = placed.point(hole.top);
-                let at = Point2 { x: world.x - setup.zero.x, y: world.y - setup.zero.y };
-                let cycle = drilled
-                    .cycles
-                    .iter()
-                    .find(|cycle| cycle.spec().holes.iter().any(|p| p.distance(at) <= tol::HELD.mm))
-                    .ok_or_else(|| TestCaseError::fail(format!("{what}: a hole not drilled at its place")))?;
-                let mouth = world.z - setup.zero.z;
-                let bottom = bottom_under(mouth, hole.end);
-                let spec = cycle.spec();
-                prop_assert!(
-                    (spec.bottom - bottom).abs() <= tol::HELD.mm,
-                    "{what}: bottom {} not {bottom}",
-                    spec.bottom
-                );
-                // 2 mm over the stock, which stands 5 mm over the holes with its top at the zero
-                prop_assert!((spec.retract - 2.0).abs() <= tol::HELD.mm, "{what}: retract {}", spec.retract);
-            }
-        }
-    }
-    Ok(())
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(24))]
-
-    #[test]
-    fn every_hole_of_a_drilling_is_drilled_at_its_place_to_its_bottom_wherever_the_part_turns(turn in 0.0..360.0f64) {
-        every_drilling_of_the_part(turn)?;
-    }
-}
-
-#[test]
-fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_copy_are_refused() {
-    let part = part_placed(Placement::IDENTITY);
-    let section = section_placed(Placement::IDENTITY);
-    let setup = setup_of(Placement::IDENTITY);
-    let drill_with = |record: &DrillRecord, tool: &CamTool| {
-        drill_cycles(DrillInput { drill: record, tool, setup, part: &part }).err()
-    };
-    let drill = |record: &DrillRecord| drill_with(record, &drill_of(6.0));
-    // a hole along X, along Y, up +Z, or leaning a hair past the sameness of a way
-    let lean = Vec3 { x: 0.02, y: 0.0, z: -1.0 }.unit().expect("a way");
-    for down in [Unit3::X, Unit3::Y, Unit3::Z, lean] {
-        let mut aside = drilling();
-        aside.holes.holes[0].down = down;
-        assert_eq!(drill(&aside), Some(CamRefusal::HoleNotAlongZ), "{down:?}");
-    }
-    let mut two = drilling();
-    two.holes.holes[1].diameter = Length::mm(4.0);
-    assert_eq!(drill(&two), Some(CamRefusal::HolesOfTwoDiameters));
-    let wide = drill_with(&drilling(), &drill_of(8.0));
-    assert_eq!(wide, Some(CamRefusal::DrillWiderThanHole { drill: Length::mm(8.0), hole: Length::mm(6.0) }));
-    let stale = DrillRecord { holes: HolesTaken { imports: 0, ..holes() }, ..drilling() };
-    assert_eq!(drill(&stale), Some(CamRefusal::HolesNotOfCopy));
-    // the one door of the path of an operation takes a drilling and gives its cycles
-    let kind = OperationKind::Drill(drilling());
-    let input =
-        OperationInput { kind: &kind, tool: &drill_of(6.0), setup, parts: &OperationParts::of(&section, &kind) };
-    let path = operation_path(input).expect("the path of the drilling");
-    assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");
-    assert!(!path.drawn(tol::SAG_MIN).is_empty(), "the drilling is not drawn");
 }
 
 /// The curves engraved on the top: a line from (2, 2) to (18, 2) and on from it an arc to (18, 18) bulging out.

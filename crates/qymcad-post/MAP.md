@@ -72,7 +72,7 @@ A drilling cycle of the toolpath as blocks: the controller's own cycle (`G98 G83
   - `fn arrive(&mut self, hole: Point2, level: f64) -> Result<(), PostRefusal>` - Over `hole` at `level`: up first where the tool stands lower, so it never crosses over the work below the level.
   - `fn native(&mut self, run: &NativeRun, holes: &[Point2]) -> Result<(), PostRefusal>` - The controller's own cycle over `holes`, then its cancel word.
   - `fn cycle_words(&mut self, cycle: CycleRun) -> Result<Vec<String>, PostRefusal>` - The words of a full block of a cycle after its place: `Z` its bottom, `R` its retract plane, `Q` its peck, `P` its pause, `F` its feed - each where the cycle has it.
-  - `fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64) -> Result<(), PostRefusal>` - The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per minute; the arrival over the first hole is written already, so its move writes nothing.
+  - `fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64, name: CycleName) -> Result<(), PostRefusal>` - The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per minute; the arrival over the first hole is written already, so its move writes nothing.
 - `struct CycleRun` - One cycle in program units, in either form.
 - `struct NativeRun` - What the controller's own cycle is written with.
 

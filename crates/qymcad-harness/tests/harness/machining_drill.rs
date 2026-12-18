@@ -214,3 +214,92 @@ fn find_holes_from_a_setup_turned_over_drills_the_hole_from_below() {
     let down = made[0].holes.holes.holes.first().map(|hole| hole.down.get().z);
     assert!(down.is_some_and(|z| z > 0.99), "the hole is not drilled up the world from below: {down:?}");
 }
+
+/// THE CIRCLE AND THE LONE POINT OF A SKETCH ON THE TOP OF THE BLOCK ARE DRILLED THROUGH IT: the circle clicked with
+/// "Drill holes" in hand and Enter make a drilling of its diameter, 6 mm, through the 10 mm of the block under it; the
+/// lone point clicked the same way is drilled as wide as the drill typed, 4 mm; "To a depth" chosen with 3 mm typed
+/// stops the tip 3 mm under the top. Each a drilling of a sketch, so no bringing in of the block makes it stale.
+#[test]
+fn the_circle_and_the_lone_point_of_a_sketch_on_the_block_are_drilled_through_it() {
+    let mut driver = crate::start("machining-drill-sketch");
+    Fixture::SpottedBlockOnSetup.build(&mut driver).expect("the block with a sketch of a circle and a point");
+    let height = qymcad_tool::kit::BLOCK.height;
+    // the sketch is shown while a tool that takes it is in hand: the command is taken first, then the click
+    let rim = Point3 { x: 10.0, y: 13.0, z: height };
+    qymcad_harness::run_on_line(&mut driver, code!("drill"), rim).expect("the circle clicked with the command in hand");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    driver.escape().expect("the tool put down");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    driver.run_named(qymcad::harness::MACHINING, code!("drill")).expect("the command taken");
+    driver.settle().expect("the program comes to rest");
+    driver.click_aim(&Aim::Vertex(Point3 { x: 30.0, y: 20.0, z: height })).expect("the point clicked");
+    driver.settle().expect("the program comes to rest");
+    crate::machining::choose_typed(&mut driver);
+    driver.type_field(&FieldKey::of(code!("drill-diameter")), "4").expect("the drill typed");
+    let depth = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("bottom")),
+        choice: qymcad_tool::ChoiceKey::of(code!("depth")),
+    };
+    crate::part_dress::choose(&mut driver, &depth);
+    driver.type_field(&FieldKey::of(code!("depth")), "3").expect("the depth typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let made = drillings(&driver);
+    driver.quit();
+    assert_eq!(made.len(), 2, "a drilling of the circle and one of the point");
+    for one in &made {
+        assert!(one.holes.holes.sketch().is_some(), "a drilling not of the sketch: {:?}", one.holes.holes.from);
+        let [hole] = one.holes.holes.holes.as_slice() else { panic!("{:?}", one.holes.holes.holes) };
+        assert!((hole.depth.mm - height).abs() <= 1e-6, "the hole runs {} through the block", hole.depth.mm);
+        assert!((hole.top.z - height).abs() <= 1e-6, "the hole starts at {} not on the top", hole.top.z);
+        assert!(
+            (hole.diameter.mm - one.drill).abs() <= 1e-6,
+            "a hole of {} by a drill of {}",
+            hole.diameter.mm,
+            one.drill
+        );
+    }
+    assert!((made[0].drill - 6.0).abs() <= 1e-6, "the circle is drilled by a drill of {}", made[0].drill);
+    assert!((made[1].drill - 4.0).abs() <= 1e-6, "the point is drilled by a drill of {}", made[1].drill);
+    assert_eq!(made[1].holes.heights.bottom, qymcad_cam::DrillBottom::Depth { depth: qymcad_math::Length::mm(3.0) });
+}
+
+/// "FIND HOLES" CUTS A COUNTERBORE BEFORE THE HOLE UNDER IT: the block given a counterbored hole on its top (6 across,
+/// its recess 12 across and 4 deep), brought into the Machining and set up, "Find holes" on its top and Enter: the
+/// recess by a counterbore of 12 first, then the hole by a drill of 6, from the floor the counterbore left.
+#[test]
+fn find_holes_cuts_a_counterbore_before_the_hole_under_it() {
+    let mut driver = crate::start("machining-find-counterbore");
+    Fixture::Block.build(&mut driver).expect("the block");
+    let hole = driver.tool("part", code!("hole")).expect("the hole");
+    driver.take(&hole).expect("taken");
+    let height = qymcad_tool::kit::BLOCK.height;
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the top");
+    let counterbore = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(code!("shape")),
+        choice: qymcad_tool::ChoiceKey::of(code!("counterbore")),
+    };
+    crate::part_dress::choose(&mut driver, &counterbore);
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    let top = Aim::Face(Point3 { x: 3.0, y: 3.0, z: height });
+    qymcad_harness::bring_in_at(&mut driver, &top).expect("the block brought in");
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("setup"), ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("the setup");
+    let run = qymcad_harness::RunOn { aim: &top, command: code!("find-holes"), ends: qymcad_harness::RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, run).expect("the holes found");
+    let made = drillings(&driver);
+    let section = cam_section(&driver);
+    driver.quit();
+    let tools: Vec<String> = section
+        .operations()
+        .filter_map(|entry| section.tool(entry.op.tool).map(|tool| format!("{:?}", tool.record.shape)))
+        .collect();
+    assert_eq!(made.len(), 2, "a counterbore and a drilling: {tools:?}");
+    assert!((made[0].drill - 12.0).abs() < 1e-6, "the recess is not cut first: {tools:?}");
+    assert!(tools[0].starts_with("Counterbore"), "the recess is cut by {}", tools[0]);
+    assert!((made[1].drill - 6.0).abs() < 1e-6, "the hole is not drilled after: {tools:?}");
+}

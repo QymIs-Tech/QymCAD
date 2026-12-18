@@ -131,16 +131,18 @@ impl CamSection {
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_)
-            | OperationKind::Drill(_) => {}
+            | OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_) => {}
         }
         (!loops.is_empty()).then_some(LetGo { id: entry.id, loops })
     }
 
     /// Where `kind` cuts, in the plane of its setup: places along each run of its curves, the mouth of each hole.
     fn traces(&self, kind: &OperationKind, laid: SetupLaid) -> Vec<Trace> {
-        if let OperationKind::Drill(drill) = kind {
-            let Some(part) = self.part(drill.holes.part) else { return Vec::new() };
-            let mouths = drill.holes.holes.iter().map(|hole| laid.in_setup(part.placed.point(hole.top)).flat());
+        if let Some(holes) = kind.holes() {
+            let Some(part) = self.part(holes.part) else { return Vec::new() };
+            let mouths = holes.holes.iter().map(|hole| laid.in_setup(part.placed.point(hole.top)).flat());
             return mouths.map(|mouth| Trace::through(vec![mouth])).collect();
         }
         let runs = kind.curves().into_iter().flat_map(|curves| self.runs_in(curves, laid));

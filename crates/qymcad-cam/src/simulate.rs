@@ -11,7 +11,7 @@ use qymcad_math::{Length, Point3, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
     AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle,
-    Spent, Stretch, Sweep3,
+    HoleCutter, Spent, Stretch, Sweep3,
 };
 
 use crate::{
@@ -203,7 +203,8 @@ enum GoesIn {
     /// By what it is for: an engraving, a slot, and a cut along a sketch, go into a part where the drawing asks it - a
     /// pocket drawn on a solid block is meant to go into it.
     Meant,
-    /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like.
+    /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like; a counterbore a
+    /// flat floor.
     ByPoint(Length),
     /// Not at all.
     Never,
@@ -217,15 +218,25 @@ impl GoesIn {
             OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_)
-            | OperationKind::Slot(_) => GoesIn::Meant,
+            | OperationKind::Slot(_)
+            | OperationKind::Thread(_) => GoesIn::Meant,
             OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Pocket(pocket) if pocket.curves.iter().all(drawn) => GoesIn::Meant,
-            OperationKind::Drill(_) => {
-                asked.tool.twist_drill().map_or(GoesIn::Never, |drill| GoesIn::ByPoint(drill.tip_length()))
-            }
-            OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Flats(_) | OperationKind::Face(_) => {
-                GoesIn::Never
-            }
+            // the holes of a sketch go into the part where the drawing asks them
+            OperationKind::Drill(drill) if drill.holes.sketch().is_some() => GoesIn::Meant,
+            OperationKind::Bore(bore) if bore.holes.sketch().is_some() => GoesIn::Meant,
+            // a cone, a tap and a reamer cut past the plain wall of the hole drawn: a countersink, a thread, a size
+            OperationKind::Drill(_) => match asked.tool.hole_cutter() {
+                Ok(HoleCutter::Twist(drill)) => GoesIn::ByPoint(drill.tip_length()),
+                Ok(HoleCutter::Counterbore(_)) => GoesIn::ByPoint(Length::mm(0.0)),
+                Ok(HoleCutter::Cone(_) | HoleCutter::Tap(_) | HoleCutter::Reamer(_)) => GoesIn::Meant,
+                Err(_) => GoesIn::Never,
+            },
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Bore(_) => GoesIn::Never,
         }
     }
 }

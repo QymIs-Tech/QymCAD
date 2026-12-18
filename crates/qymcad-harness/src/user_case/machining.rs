@@ -130,8 +130,9 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the CAD worked in again", back_to_cad);
 }
 
-/// THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the sketch
-/// selected by its row in the CAD and engraved, one record more; selected again and V-carved, one more, and undone.
+/// THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the centre of
+/// its rectangle drilled through the housing and undone; the sketch selected by its row in the CAD and engraved, one
+/// record more; selected again and V-carved, one more, and undone.
 fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId) {
     let too_deep = slot_out_of_reach(driver, housing);
     watch.step(
@@ -139,6 +140,11 @@ fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId) {
         "a slot along the sketch under the housing, out of reach of the flutes: said, not made",
         too_deep,
     );
+    // the lone point of the sketch, the centre of its rectangle, drilled through the housing
+    let drilled = run_on_the_sketch(driver, housing, code!("drill")).and_then(|()| holds(driver, 5));
+    watch.step(driver, "the sketch of the housing drilled at the centre of its rectangle", drilled);
+    let undrilled = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 4));
+    watch.step(driver, "the drilling of the sketch undone", undrilled.map(|_| StepKind::Undo));
     let engraved = run_on_the_sketch(driver, housing, code!("engrave")).and_then(|()| holds(driver, 5));
     watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
     let carved = run_on_the_sketch(driver, housing, code!("v-carve")).and_then(|()| holds(driver, 6));
@@ -214,6 +220,8 @@ fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => false,

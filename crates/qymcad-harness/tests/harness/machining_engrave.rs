@@ -34,6 +34,8 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => None,
     })
@@ -216,6 +218,8 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => None,
     });

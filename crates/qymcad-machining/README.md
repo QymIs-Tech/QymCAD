@@ -104,10 +104,20 @@ material is chosen on the bar of "Set up" from the libraries of the shelf (`shel
 bars). The box
 stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`).
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
-`qymcad_ops::holes_along` (`drills.rs`), drills them with one drill in the cycle chosen on its bar (by depth, drill, dwell,
-peck, chip break), the drill's diameter, the peck and the pause in its box, "Same diameter" on its bar taking every hole of
-the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
-drilled from the top of the setup chosen and adds a drilling to each diameter as one step, the holes left out counted.
+`qymcad_ops::holes_along` (`drills.rs`), or points and circles of a sketch on a part and the row of a sketch, read by
+`qymcad_ops::sketch_spots` and drilled through the part under each (`sketch_holes.rs`, a lone point as wide as the
+cutter; told changed after a rebuild, "Take the holes again" in its menu), feeds one cutter down them - a drill, a spot drill, a countersink, a tap, a reamer, a
+counterbore - in the cycle chosen on its bar (by the tool, drill, dwell, peck, chip break, tap, ream, ream with a pause), to
+the bottom of the holes, to a width at the top or to a depth, the cutter's diameter, the peck, the pause, the width and
+the depth in its box, "Same
+diameter" on its bar taking every hole of the copy of that diameter; its row "Drill 1" reopens it. "Find holes"
+(`find_tool.rs`) takes a copy, finds every hole drilled from the top of the setup chosen and adds a drilling to each
+diameter as one step - a counterbore for the flat step a narrower hole opens under, then the countersinking of the
+countersunk holes - the holes left out counted.
+The tools "Bore" and "Mill a thread" (`helical_tool.rs`, `helicals.rs`, `HelicalSort`) take holes as "Drill holes" does
+and go round them on a helix: a boring with an end mill, the whole hole or its wall, its pitch typed; a thread milling
+with a thread mill, the size, the pitch and the passes typed, the hand chosen; conventional milling switched; their rows
+"Bore 1" and "Thread 1" reopen them.
 The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
 The tool "V-carve" (the same `engrave_tool.rs`, `LineSort::VCarve`) cuts the regions its curves close by a cone, each place as deep as its stroke is wide, no deeper than the depth typed; its row "V-carving 1" reopens it.
 The tool "Chamfer" (`chamfer_tool.rs`, `chamfers.rs`) bevels the top edges taken by a cone in one pass, outside or inside, from the width and the offset of the point typed; its row "Chamfer 1" reopens it.

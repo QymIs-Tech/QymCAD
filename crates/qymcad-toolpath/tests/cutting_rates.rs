@@ -11,8 +11,8 @@ use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
     BullNoseSize, ChipFlow, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CutterUse, CuttingAsk,
     CuttingPlan, CuttingRefusal, CuttingRemark, DrillSize, Engagement, FlatEndMillSize, InputRefusal, MachineFrame,
-    MachineLimits, MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, ToolBody, ToolRecord,
-    TwistDrillSize, cutting_rates,
+    MachineLimits, MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, TapSize,
+    ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord, TwistDrillSize, cutting_rates,
 };
 
 /// A flat end mill of `diameter` with `flutes`.
@@ -274,19 +274,11 @@ struct Kind {
     refused: InputRefusal,
 }
 
-#[test]
-fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked() {
+/// The cutters that mill: end mills, balls, bull noses and cones.
+fn milling_kinds() -> Vec<Kind> {
     let round = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) };
     let cone = ConeSize { diameter: Length::mm(6.0), included: Angle::degrees(60.0), tip: Length::mm(0.2), flutes: 2 };
-    let drill = DrillSize {
-        size: TwistDrillSize {
-            diameter: Length::mm(5.0),
-            tip_angle: Angle::degrees(118.0),
-            flute_length: Length::mm(40.0),
-        },
-        flutes: 2,
-    };
-    let kinds = [
+    vec![
         Kind {
             shape: end_mill(6.0, 2),
             class: CutterClass::EndMill,
@@ -311,17 +303,47 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         Kind {
             shape: CutterShape::VBit(cone),
             class: CutterClass::Cone,
-            serves: vec![CutterUse::Engrave],
+            serves: vec![CutterUse::Engrave, CutterUse::Flank],
             broken: CutterShape::VBit(ConeSize { included: Angle::degrees(180.0), ..cone }),
             refused: InputRefusal::IncludedAngleOutOfRange { angle: Angle::degrees(180.0) },
         },
         Kind {
             shape: CutterShape::Chamfer(cone),
             class: CutterClass::Cone,
-            serves: vec![CutterUse::Engrave],
+            serves: vec![CutterUse::Engrave, CutterUse::Flank, CutterUse::Hole],
             broken: CutterShape::Chamfer(ConeSize { tip: Length::mm(6.0), ..cone }),
             refused: InputRefusal::TipPastDiameter { tip: Length::mm(6.0), diameter: Length::mm(6.0) },
         },
+    ]
+}
+
+/// The cutters that go down a hole or round its wall: drills, spot drills, taps, reamers, counterbores, thread mills.
+fn hole_kinds() -> Vec<Kind> {
+    let drill = DrillSize {
+        size: TwistDrillSize {
+            diameter: Length::mm(5.0),
+            tip_angle: Angle::degrees(118.0),
+            flute_length: Length::mm(40.0),
+        },
+        flutes: 2,
+    };
+    let spot = ConeSize { diameter: Length::mm(10.0), included: Angle::degrees(90.0), tip: Length::mm(0.0), flutes: 3 };
+    let tap = TapSize {
+        diameter: Length::mm(8.0),
+        pitch: Length::mm(1.25),
+        hand: qymcad_curve2::thread::Hand::Right,
+        flute_length: Length::mm(22.0),
+        flutes: 3,
+    };
+    let straight = FlatEndMillSize { diameter: Length::mm(6.0), flutes: 6, flute_length: Length::mm(26.0) };
+    let thread_mill = ThreadMillSize {
+        diameter: Length::mm(6.0),
+        included: Angle::degrees(60.0),
+        form: ThreadMillForm::SinglePoint,
+        flute_length: Length::mm(18.0),
+        flutes: 3,
+    };
+    vec![
         Kind {
             shape: CutterShape::Drill(drill),
             class: CutterClass::Drill,
@@ -329,16 +351,69 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
             broken: CutterShape::Drill(DrillSize { flutes: 0, ..drill }),
             refused: InputRefusal::NoFlutes,
         },
-    ];
+        Kind {
+            shape: CutterShape::Spot(spot),
+            class: CutterClass::Drill,
+            serves: vec![CutterUse::Hole],
+            broken: CutterShape::Spot(ConeSize { included: Angle::degrees(0.0), ..spot }),
+            refused: InputRefusal::IncludedAngleOutOfRange { angle: Angle::degrees(0.0) },
+        },
+        Kind {
+            shape: CutterShape::Tap(tap),
+            class: CutterClass::Tap,
+            serves: vec![CutterUse::Hole],
+            broken: CutterShape::Tap(TapSize { pitch: Length::mm(8.0), ..tap }),
+            refused: InputRefusal::PitchOutOfRange { pitch: Length::mm(8.0), diameter: Length::mm(8.0) },
+        },
+        Kind {
+            shape: CutterShape::Reamer(straight),
+            class: CutterClass::Reamer,
+            serves: vec![CutterUse::Hole],
+            broken: CutterShape::Reamer(FlatEndMillSize { flutes: 0, ..straight }),
+            refused: InputRefusal::NoFlutes,
+        },
+        Kind {
+            shape: CutterShape::Counterbore(straight),
+            class: CutterClass::Drill,
+            serves: vec![CutterUse::Hole],
+            broken: CutterShape::Counterbore(FlatEndMillSize { diameter: Length::mm(-1.0), ..straight }),
+            refused: InputRefusal::DiameterNotPositive { diameter: Length::mm(-1.0) },
+        },
+        Kind {
+            shape: CutterShape::ThreadMill(thread_mill),
+            class: CutterClass::ThreadMill,
+            serves: vec![CutterUse::Thread],
+            broken: CutterShape::ThreadMill(ThreadMillSize {
+                form: ThreadMillForm::MultiForm { pitch: Length::mm(1.0), rows: 0 },
+                ..thread_mill
+            }),
+            refused: InputRefusal::NoRows,
+        },
+    ]
+}
+
+#[test]
+fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked() {
+    let kinds = milling_kinds().into_iter().chain(hole_kinds());
     for kind in kinds {
         assert_eq!(kind.shape.class(), kind.class, "{:?}", kind.shape);
-        for job in [CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave, CutterUse::Hole] {
+        let jobs = [
+            CutterUse::Wall,
+            CutterUse::Floor,
+            CutterUse::Engrave,
+            CutterUse::Hole,
+            CutterUse::Flank,
+            CutterUse::Thread,
+        ];
+        for job in jobs {
             assert_eq!(kind.shape.serves(job), kind.serves.contains(&job), "{:?} for {job:?}", kind.shape);
         }
         assert_eq!(kind.shape.refused(), None, "{:?} refused", kind.shape);
         assert_eq!(kind.broken.refused(), Some(kind.refused), "{:?}", kind.broken);
         assert_eq!(kind.shape.end_mill().is_ok(), kind.serves.contains(&CutterUse::Wall), "{:?}", kind.shape);
-        assert_eq!(kind.shape.twist_drill().is_ok(), kind.serves.contains(&CutterUse::Hole), "{:?}", kind.shape);
+        assert_eq!(kind.shape.hole_cutter().is_ok(), kind.serves.contains(&CutterUse::Hole), "{:?}", kind.shape);
+        assert_eq!(kind.shape.thread_mill().is_ok(), kind.serves.contains(&CutterUse::Thread), "{:?}", kind.shape);
+        assert_eq!(kind.shape.cone().is_ok(), kind.serves.contains(&CutterUse::Flank), "{:?}", kind.shape);
     }
 }
 

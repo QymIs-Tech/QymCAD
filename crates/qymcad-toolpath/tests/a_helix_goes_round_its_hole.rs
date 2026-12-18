@@ -1,0 +1,171 @@
+//! THE CUTS ROUND A HOLE ON A HELIX hold their hole over the whole range of their inputs: a boring ([`BoreJob`]) never
+//! leaves its hole nor goes below its bottom, and reaches both; a thread milling ([`ThreadMillJob`]) never goes past
+//! the major diameter nor below the bottom of its thread, reaches both, rises or falls a pitch a turn the way its hand
+//! and its direction ask, and a mill of several rows turns once a step of as many pitches.
+
+use proptest::prelude::*;
+use qymcad_curve2::thread::Hand;
+use qymcad_math::{Angle, Length, Point2, Point3};
+use qymcad_toolpath::{
+    BoreClear, BoreJob, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt, RoundEnd, Start,
+    ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
+};
+
+#[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
+#[path = "common/kit.rs"]
+mod kit;
+use kit::{FED, feeds, samples};
+
+/// How near a length is taken as reached.
+const NEAR: f64 = 1e-6;
+/// Where the axis of every hole stands.
+const AXIS: Point2 = Point2 { x: 10.0, y: 5.0 };
+
+/// The levels over a hole whose mouth is at zero: across at 10, down fast to 2.
+fn levels() -> HoleLevels {
+    HoleLevels { clearance: 10.0, retract: 2.0, feeds: feeds(), from: Point2 { x: 0.0, y: 0.0 } }
+}
+
+/// Either way round.
+fn directions() -> impl Strategy<Value = Direction> {
+    prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)]
+}
+
+/// Either hand.
+fn hands() -> impl Strategy<Value = Hand> {
+    prop_oneof![Just(Hand::Right), Just(Hand::Left)]
+}
+
+/// The farthest every fed move of `path` goes from the axis and the lowest it goes.
+struct Reach {
+    out: f64,
+    low: f64,
+}
+
+/// How far out and how low the fed moves of `path` go.
+fn reach(path: &Toolpath) -> Reach {
+    let points = samples(path, &FED);
+    let out = points.iter().map(|point| point.flat().distance(AXIS)).fold(0.0, f64::max);
+    let low = points.iter().map(|point| point.z).fold(f64::INFINITY, f64::min);
+    Reach { out, low }
+}
+
+proptest! {
+    #[test]
+    fn a_boring_stays_in_its_hole_above_its_bottom_and_reaches_both(
+        diameter in 8.0..40.0f64,
+        depth in 2.0..20.0f64,
+        pitch in 0.3..1.0f64,
+        whole in any::<bool>(),
+        direction in directions(),
+        finish in any::<bool>(),
+    ) {
+        let tool = EndMill::new(FlatEndMillSize {
+            diameter: Length::mm(6.0),
+            flutes: 2,
+            flute_length: Length::mm(30.0),
+        })
+        .expect("an end mill");
+        let radius = Length::mm(diameter / 2.0);
+        let hole = RoundAt { centre: AXIS, radius, top: 0.0, bottom: -depth, end: RoundEnd::Through };
+        let job = BoreJob {
+            holes: &[hole],
+            tool,
+            pitch: Length::mm(pitch),
+            clear: if whole { BoreClear::Whole } else { BoreClear::Wall },
+            direction,
+            finish: finish.then_some(Length::mm(0.2)),
+            levels: levels(),
+        };
+        let path = job.toolpath().expect("a boring");
+        let Reach { out, low } = reach(&path);
+        let wall = diameter / 2.0 - 3.0;
+        prop_assert!((out - wall).abs() < NEAR, "the centre goes {out} out, the wall asks {wall}");
+        prop_assert!((low + depth).abs() < NEAR, "the lowest is {low}, the bottom {}", -depth);
+    }
+
+    #[test]
+    fn a_thread_milling_stays_in_its_major_above_its_bottom_and_goes_a_pitch_a_turn_as_its_hand_asks(
+        major in 6.0..24.0f64,
+        length in 2.0..15.0f64,
+        passes in 1u32..=4,
+        hand in hands(),
+        direction in directions(),
+    ) {
+        let pitch = 1.0;
+        let blank = major - pitch;
+        let tool = ThreadMill::new(ThreadMillSize {
+            diameter: Length::mm(0.6 * blank),
+            included: Angle::degrees(60.0),
+            form: ThreadMillForm::SinglePoint,
+            flute_length: Length::mm(30.0),
+            flutes: 3,
+        })
+        .expect("a thread mill");
+        let thread =
+            ThreadAt { centre: AXIS, major: Length::mm(major), blank: Length::mm(blank), top: 0.0, bottom: -length };
+        let job = ThreadMillJob {
+            threads: &[thread],
+            tool,
+            pitch: Length::mm(pitch),
+            hand,
+            direction,
+            passes,
+            levels: levels(),
+        };
+        let path = job.toolpath().expect("a thread milling");
+        let Reach { out, low } = reach(&path);
+        let full = major / 2.0 - 0.3 * blank;
+        prop_assert!((out - full).abs() < NEAR, "the centre goes {out} out, the major asks {full}");
+        prop_assert!(low >= -length - NEAR, "the lowest tooth goes to {low} under the bottom {}", -length);
+        prop_assert!(low <= -length + pitch + NEAR, "the lowest tooth stops at {low}, short of the bottom");
+        // a right-hand thread climbed goes up, conventional down; a left-hand one the other way
+        let up = (hand == Hand::Right) == (direction == Direction::Climb);
+        for rise in cut_rises(&path) {
+            let wanted = if up { pitch / 2.0 } else { -pitch / 2.0 };
+            prop_assert!((rise - wanted).abs() < NEAR, "a half turn rises {rise}, not {wanted}");
+        }
+    }
+
+    #[test]
+    fn a_mill_of_rows_turns_once_a_step_of_as_many_pitches(length in 2.0..15.0f64, rows in 1u32..=5) {
+        let tool = ThreadMill::new(ThreadMillSize {
+            diameter: Length::mm(6.0),
+            included: Angle::degrees(60.0),
+            form: ThreadMillForm::MultiForm { pitch: Length::mm(1.0), rows },
+            flute_length: Length::mm(30.0),
+            flutes: 3,
+        })
+        .expect("a thread mill");
+        let major = Length::mm(10.0);
+        let thread = ThreadAt { centre: AXIS, major, blank: Length::mm(8.5), top: 0.0, bottom: -length };
+        let job = ThreadMillJob {
+            threads: &[thread],
+            tool,
+            pitch: Length::mm(1.0),
+            hand: Hand::Right,
+            direction: Direction::Climb,
+            passes: 1,
+            levels: levels(),
+        };
+        let path = job.toolpath().expect("a thread milling");
+        let halves = f64::from(u32::try_from(cut_rises(&path).len()).expect("a count"));
+        let steps = (length / f64::from(rows) - NEAR).ceil();
+        prop_assert!((halves - 2.0 * steps).abs() < NEAR, "{} half turns for {} steps", halves, steps);
+    }
+}
+
+/// How far each cut of `path` goes along the axis.
+fn cut_rises(path: &Toolpath) -> Vec<f64> {
+    path.legs()
+        .filter(|leg| leg.step.kind() == MoveKind::Cut)
+        .filter_map(|leg| {
+            let Start::At(from) = leg.start else { return None };
+            let to: Point3 = match leg.step.motion() {
+                Motion::Rapid { to } | Motion::Line { to, .. } => *to,
+                Motion::Arc { arc, .. } => arc.to,
+            };
+            Some(to.z - from.z)
+        })
+        .collect()
+}

@@ -17,7 +17,7 @@ use qymcad_kernel_port::{
 };
 use qymcad_math::{Length, Placement, Point2, Point3, Unit3, Vec2, Vec3, tol};
 use qymcad_occt::OcctFactory;
-use qymcad_ops::{BodyDrawn, HoleEnd, HolesAsk, HolesFound, LeftOut, holes_along};
+use qymcad_ops::{BodyDrawn, HoleEnd, HoleMouth, HoleStep, HolesAsk, HolesFound, LeftOut, holes_along};
 use qymcad_threads::{ThreadCount, ThreadPool};
 
 /// The plate: its size, mm.
@@ -304,6 +304,10 @@ fn a_countersink_a_counterbore_and_a_ball_floor_are_read_as_a_drill_meets_them()
     assert_eq!(wide.end, HoleEnd::Flat, "the counterbore has a floor");
     let narrow = bored.holes.iter().find(|hole| hole.diameter.mm < 8.0).expect("the hole");
     assert!((narrow.top.z - 7.0).abs() <= tol::HELD.mm, "the hole opens on the floor of the counterbore");
+    assert_eq!(narrow.mouth, HoleMouth::UnderStep { across: wide.diameter }, "the hole opens under the step");
+    assert_eq!(wide.step, HoleStep::OverNarrower, "the counterbore is the step over the hole");
+    assert_eq!(narrow.step, HoleStep::Alone, "nothing opens in the floor of the hole");
+    assert!(sunk.holes.iter().all(|hole| hole.step == HoleStep::Alone), "no step under a countersink");
     // a blind hole whose floor is a ball: no end a drill leaves
     let ball = PrimitiveShape::Sphere { radius: Length::mm(3.0) };
     let balled = found(
@@ -326,10 +330,10 @@ struct Partly {
     holes: usize,
 }
 
-/// A WALL ROUND BY HALF A TURN OR LESS IS NO HOLE: a notch in a side, the rounded corner of the plate cut away, the ends of
-/// a slot and the corners of a pocket; a hole that breaks out through a side by less than half of it is one, and
-/// one with a keyway beside it. A bore with one, two or four flats in it is none, however far its arcs go round: a drill
-/// of its circle would cut the flats away. Looked at from aside, only the two holes are left out.
+/// A WALL ROUND BY HALF A TURN OR LESS IS NO HOLE: a notch in a side, the rounded corner of the plate cut away, the
+/// ends of a slot and the corners of a pocket; a hole that breaks out through a side by less than half of it is one,
+/// and one with a keyway beside it. A bore with one, two or four flats in it is none, however far its arcs go round: a
+/// drill of its circle would cut the flats away. Looked at from aside, only the two holes are left out.
 #[test]
 fn a_notch_the_ends_of_a_slot_and_the_rounded_corners_of_a_pocket_are_no_holes() {
     let at = |x: f64, y: f64| Point2 { x, y };

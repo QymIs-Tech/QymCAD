@@ -37,6 +37,8 @@ pub(crate) fn left_by(op: &OperationDraft, section: &CamSection) -> Option<Notic
         OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => {

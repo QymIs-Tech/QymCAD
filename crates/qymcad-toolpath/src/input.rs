@@ -339,6 +339,35 @@ pub enum InputRefusal {
     NotTwistDrill,
     /// A V-carving or a chamfer is asked to cut with a cutter that is no cone: a V-bit or a chamfer mill.
     NotCone,
+    /// A drilling is asked to cut with a cutter fed down no axis: an end mill, a V-bit, a thread mill.
+    NotHoleCutter,
+    /// A thread milling is asked to cut with a cutter that is no thread mill.
+    NotThreadMill,
+    /// A drilling cycle is asked of a cutter it breaks or marks: a tap fed as a drill, a reamer out at a rapid.
+    CycleNotOfCutter,
+    /// The pitch of a tap or of the rows of a thread mill is not above zero and under its diameter.
+    PitchOutOfRange {
+        /// The pitch asked.
+        pitch: Length,
+        /// The diameter of the cutter.
+        diameter: Length,
+    },
+    /// A thread mill of rows is asked with no row.
+    NoRows,
+    /// A cone fed down its axis is asked to stand wider than it is, or no wider than the flat of its point.
+    AcrossOutOfCone {
+        /// The width asked.
+        across: Length,
+        /// The diameter of the cone.
+        diameter: Length,
+    },
+    /// A thread mill of rows of one pitch is asked to cut a thread of another.
+    PitchNotOfCutter {
+        /// The pitch of the thread.
+        thread: Length,
+        /// The pitch of its rows.
+        cutter: Length,
+    },
     /// A chamfer is not wider than nothing.
     ChamferNotPositive {
         /// The width asked.

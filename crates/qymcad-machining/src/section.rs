@@ -92,7 +92,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 42] = [
+    pub(crate) const ALL: [CamStep; 46] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -119,6 +119,10 @@ impl CamStep {
         CamStep::Change(OperationSort::VCarve),
         CamStep::Add(OperationSort::Chamfer),
         CamStep::Change(OperationSort::Chamfer),
+        CamStep::Add(OperationSort::Bore),
+        CamStep::Change(OperationSort::Bore),
+        CamStep::Add(OperationSort::Thread),
+        CamStep::Change(OperationSort::Thread),
         CamStep::AddManual,
         CamStep::ChangeManual,
         CamStep::TakeAgain,
@@ -166,6 +170,10 @@ impl CamStep {
             CamStep::Change(OperationSort::VCarve) => key!("cam-step-v-carve-change"),
             CamStep::Add(OperationSort::Chamfer) => key!("cam-step-chamfer"),
             CamStep::Change(OperationSort::Chamfer) => key!("cam-step-chamfer-change"),
+            CamStep::Add(OperationSort::Bore) => key!("cam-step-bore"),
+            CamStep::Change(OperationSort::Bore) => key!("cam-step-bore-change"),
+            CamStep::Add(OperationSort::Thread) => key!("cam-step-thread"),
+            CamStep::Change(OperationSort::Thread) => key!("cam-step-thread-change"),
             CamStep::AddManual => key!("cam-step-manual"),
             CamStep::ChangeManual => key!("cam-step-manual-change"),
             CamStep::TakeAgain => key!("cam-step-take-again"),
@@ -214,6 +222,10 @@ impl CamStep {
             CamStep::Change(OperationSort::VCarve) => "v-carve-change",
             CamStep::Add(OperationSort::Chamfer) => "chamfer",
             CamStep::Change(OperationSort::Chamfer) => "chamfer-change",
+            CamStep::Add(OperationSort::Bore) => "bore",
+            CamStep::Change(OperationSort::Bore) => "bore-change",
+            CamStep::Add(OperationSort::Thread) => "thread",
+            CamStep::Change(OperationSort::Thread) => "thread-change",
             CamStep::AddManual => "manual",
             CamStep::ChangeManual => "manual-change",
             CamStep::TakeAgain => "take-again",

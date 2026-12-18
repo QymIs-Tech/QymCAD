@@ -381,16 +381,6 @@ impl CutTool {
         })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        let words = words_of(self.sort);
-        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
-    }
-
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
@@ -569,6 +559,8 @@ impl Tool for CutTool {
                 record.rates
             }
             OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => return Err(target.gone()),
@@ -625,7 +617,19 @@ const TYPICAL: Length = Length::mm(5.0);
 /// A stepover the contract types: 2 mm, under the radius of the cutter of 6 mm and of one of 5 mm.
 const TYPICAL_STEPOVER: Length = Length::mm(2.0);
 
-impl CutTool {
+impl CutTool {}
+
+impl crate::command::Offered for CutTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        let words = words_of(self.sort);
+        bar_row(&self.spec, &BarCommand { head: words.head, hint: words.hint, group: CamGroup::Mill })
+    }
+
     /// THE CONTRACT of the tool: on the block on its setup, a click on the top of its copy makes a cut of its outline -
     /// one record more in the section, no side file more, one step named after the sort; a click on nothing is a miss;
     /// every field typed makes it as well, and so does a contour switched inside.
@@ -633,7 +637,7 @@ impl CutTool {
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 3 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),

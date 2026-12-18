@@ -91,15 +91,6 @@ impl ManualTool {
         let section = section.clone();
         Ok(ManualTool { spec, bench: bench.clone(), words, setup, add, change, section })
     }
-
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-manual-hint"), group: CamGroup::Prepare })
-    }
 }
 
 impl Tool for ManualTool {
@@ -186,14 +177,25 @@ impl Tool for ManualTool {
     }
 }
 
-impl ManualTool {
+impl ManualTool {}
+
+impl crate::command::Offered for ManualTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-manual-hint"), group: CamGroup::Prepare })
+    }
+
     /// THE CONTRACT of the tool: over the block on its setup, words typed make a step - one record more in the section,
     /// no side file more, one step named "Add manual step"; no words, or spaces alone, keep the tool asking for them.
     ///
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 3 });
         let asks = || WordsOutcome::Refused(RefusalKind::Said(builtin(key!("tool-wants-value"))));
         let words = |text: &str, outcome| WordsCase { field: self.words.clone(), text: text.to_owned(), outcome };

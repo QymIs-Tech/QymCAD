@@ -194,6 +194,14 @@ fn on_the_holed_top(driver: &mut Driver, command: qymcad_value::Code) -> Result<
     qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends: RunEnds::InHand }).map_err(said)
 }
 
+/// The block with a hole of 20 on its setup, "Bore" taken and the circle of the rim of the hole clicked: the helix of
+/// the fresh end mill drawn down the hole ring by ring, the cutter and the pitch in the box.
+pub(super) fn bore_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::HoleBlockOnSetup.build(driver).map_err(said)?;
+    let rim = qymcad_tool::Aim::Edge(qymcad_math::Point3 { x: 20.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+    qymcad_harness::run_on(driver, RunOn { aim: &rim, command: code!("bore"), ends: RunEnds::InHand }).map_err(said)
+}
+
 /// The block with holes of two diameters on its setup, its top clicked and "Find holes" taken: the holes drilled from
 /// the top found, one drilling for each diameter drawn, the one into the front passed over.
 pub(super) fn holes_found(driver: &mut Driver) -> Result<(), String> {

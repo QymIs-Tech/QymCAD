@@ -8,10 +8,11 @@ mod common;
 
 use common::{SetUp, set_up};
 use qymcad_cam::{
-    Applied, CamOp, CamSection, CamTool, ChamferRecord, ContourRecord, CutRatesBy, DrillRatesBy, DrillRecord,
-    EngraveRecord, FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, KitAsk, LibraryRecord, Made, OpRates,
-    OperationDraft, OperationId, OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupChangeAsk,
-    SetupId, StockMaterial, ToolChangeAsk, apply, offered_rates, read_section,
+    Applied, BoreRecord, CamOp, CamSection, CamTool, ChamferRecord, ContourRecord, CutRatesBy, DrillRatesBy,
+    DrillRecord, EngraveRecord, FlatsRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, KitAsk,
+    LibraryRecord, Made, OpRates, OperationDraft, OperationId, OperationKind, PartCopyId, PocketRecord, RateBy,
+    RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial, ThreadKept, ThreadRecord, ToolChangeAsk, apply,
+    offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_math::{Length, Point3, Unit3};
@@ -73,6 +74,8 @@ fn rates(kind: &OperationKind) -> Rates {
         OperationKind::Slot(record) => of_cut(record.rates),
         OperationKind::Engrave(record) | OperationKind::VCarve(record) => of_cut(record.rates),
         OperationKind::Chamfer(record) => of_cut(record.rates),
+        OperationKind::Bore(record) => of_cut(record.rates),
+        OperationKind::Thread(record) => of_cut(record.rates),
         OperationKind::Drill(record) => {
             Rates { cut: record.rates.feed, plunge: record.rates.feed, spindle: record.rates.spindle }
         }
@@ -90,6 +93,8 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
         OperationKind::Slot(record) => record.rates.by = by,
         OperationKind::Engrave(record) | OperationKind::VCarve(record) => record.rates.by = by,
         OperationKind::Chamfer(record) => record.rates.by = by,
+        OperationKind::Bore(record) => record.rates.by = by,
+        OperationKind::Thread(record) => record.rates.by = by,
         OperationKind::Drill(record) => record.rates.by = DrillRatesBy { feed: by.cut, spindle: by.spindle },
     }
     kind
@@ -106,13 +111,29 @@ fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
         diameter: Length::mm(5.0),
         depth: Length::mm(5.0),
         end: HoleEndKept::Through,
+        mouth: HoleMouthKept::Plain,
     };
-    let holes = HolesTaken { part, imports: 1, holes: vec![hole] };
+    let wide = HoleTaken { diameter: Length::mm(20.0), ..hole.clone() };
+    let holes = HolesTaken { part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
     let chain = || common::chain(part, 4);
     vec![
         draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![common::flat(chain())], &mill))),
+        draft(
+            mill.clone(),
+            OperationKind::Bore(
+                BoreRecord::of(HolesTaken { part, holes: vec![wide], from: HolesFrom::Copy { imports: 1 } }, &mill)
+                    .expect("a boring of a hole"),
+            ),
+        ),
+        draft(
+            CamTool::fresh_thread_mill(Length::mm(5.0)),
+            OperationKind::Thread(
+                ThreadRecord::of(holes.clone(), ThreadKept::for_hole(Length::mm(5.0)).expect("an M6 hole"))
+                    .expect("a thread milling of a hole"),
+            ),
+        ),
         draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
         draft(CamTool::fresh_v_bit(), OperationKind::VCarve(EngraveRecord::carving(chain()))),
         draft(CamTool::fresh_chamfer(), OperationKind::Chamfer(ChamferRecord::of(vec![chain()]))),
@@ -144,7 +165,9 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
     for (chip, share) in [0.02, 0.05].into_iter().zip([0.5, 1.0]) {
         let material = material(SpindleIntent::ShareOfMax { share }, chip);
         for draft in of_every_kind(parts[0], setups[0]) {
-            let flutes = if matches!(draft.kind, OperationKind::Drill(_)) { 1.0 } else { 2.0 };
+            // a drill feeds by the turn; every other cutter by its own teeth
+            let teeth = f64::from(draft.tool.record.shape.flutes());
+            let flutes = if matches!(draft.kind, OperationKind::Drill(_)) { 1.0 } else { teeth };
             let was = rates(&draft.kind);
             for by in every_mark() {
                 let kind = marked(&draft.kind, by);
@@ -155,9 +178,16 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                 assert_eq!(out.refusal, None, "{what}");
                 let spindle = if by.spindle == RateBy::Offered { share * 24_000.0 } else { was.spindle };
                 assert!((now.spindle - spindle).abs() < 1e-9, "{what}: {now:?}");
-                // a pocket and flat areas step over 0.4 of the cutter: the chip thinned is fed 1.02 times as fast
-                let steps_over = matches!(draft.kind, OperationKind::Pocket(_) | OperationKind::Flats(_));
-                let thinned = if steps_over { 1.0 / (2.0 * 0.24_f64.sqrt()) } else { 1.0 };
+                // a cut narrower than half the cutter thins the chip: 1 / (2 sqrt(s (1 - s))) at a share s of it - a
+                // pocket and flat areas stepping over 0.4 of it, a thread mill taking its pitch
+                let share = if matches!(draft.kind, OperationKind::Pocket(_) | OperationKind::Flats(_)) {
+                    0.4
+                } else if let OperationKind::Thread(record) = &draft.kind {
+                    record.thread.pitch.mm / draft.tool.diameter().mm
+                } else {
+                    1.0
+                };
+                let thinned = if share < 0.5 { 1.0 / (2.0 * (share * (1.0 - share)).sqrt()) } else { 1.0 };
                 let feed = spindle * flutes * chip * thinned;
                 let cut = if by.cut == RateBy::Offered { feed } else { was.cut };
                 assert!((now.cut - cut).abs() < 1.0, "{what}: the feed {} is not {cut}", now.cut);

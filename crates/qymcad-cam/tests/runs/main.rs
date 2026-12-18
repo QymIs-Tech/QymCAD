@@ -8,29 +8,29 @@
 //! steps, and bytes of a later version or no section are refused in words.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
+#[path = "../common/mod.rs"]
 mod common;
+mod kinds;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use common::{OwnKit, kit_of, with_own_kit};
+use kinds::{KindDraw, kind_draw, operation_of};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
-    CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept, HoleTaken,
-    HolesTaken, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome, KitPart, Made, ManualChangeAsk, ManualStep, Margins,
-    MarginsAsked, OpEntry, OpLead, OpStart, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
-    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
-    Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk,
-    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SlotRecord,
-    SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
+    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome, KitPart, Made,
+    ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationMoveAsk, PartCopyId,
+    PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse,
+    RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit,
+    SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name, kit_name,
+    read_section, write_section,
 };
-use qymcad_curve2::{Closure, Curve, Segment2};
-use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
+use qymcad_curve2::Closure;
+use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, Vec3, tol};
-use qymcad_toolpath::{Coolant, InnerCorners};
+use qymcad_math::{Angle, Bits128, Length, Point3, Span3, Vec3, tol};
 
 /// The sources in the CAD the runs bring in: two bodies and the sheets of two sketches, of two parts.
 struct World {
@@ -70,30 +70,6 @@ impl World {
 fn extent_of(which: usize, recipe: u8) -> Span3 {
     let at = f64::from(u8::try_from(which % 8).unwrap_or(0)) * 50.0 + f64::from(recipe);
     Span3 { min: Point3 { x: at, y: -10.0, z: 0.0 }, max: Point3 { x: at + 30.0, y: 10.0 + at / 10.0, z: 12.0 } }
-}
-
-/// The name of the edge `index` of a chain drawn.
-fn edge_name(index: u8) -> NameId {
-    ron::from_str(&format!("(hash: {index})")).expect("a name")
-}
-
-/// A square chain of `size` mm of the part `part`, from its `imports`-th copy; three sides of it when open.
-fn square(chain: ChainDraw, part: PartCopyId) -> CurvesTaken {
-    let size = f64::from(chain.size) + 1.0;
-    let corners = [
-        Point2 { x: 0.0, y: 0.0 },
-        Point2 { x: size, y: 0.0 },
-        Point2 { x: size, y: size },
-        Point2 { x: 0.0, y: size },
-    ];
-    let taken = match chain.closure {
-        Closure::Open => 3,
-        Closure::Closed => 4,
-    };
-    let curves = (0..taken).map(|k| Curve::Line(Segment2 { from: corners[k], to: corners[(k + 1) % 4] })).collect();
-    let edges = (0..taken).map(|k| edge_name(u8::try_from(k).unwrap_or(0))).collect();
-    let from = CurvesFrom::Copy(CopyTaken { imports: u32::from(chain.imports), picked: CopyPick::Edges(edges) });
-    CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], from }
 }
 
 /// One operation drawn: what it is and the numbers it is made of.
@@ -178,24 +154,6 @@ struct OperationDraw {
     step: u8,
 }
 
-/// The kind of an operation drawn.
-#[derive(Clone, Copy, Debug)]
-enum KindDraw {
-    /// A contour along the chain.
-    Contour,
-    /// A pocket inside the chain round one island, closed or not.
-    Pocket(Closure),
-    /// The chain as two flat areas: the floor of a recess of its shape, and one with nothing over it.
-    Flats,
-    /// A facing down to the chain.
-    Face,
-    /// A drilling of a hole at each corner of the chain; none where the chain is open.
-    Drill,
-    /// An engraving along the chain, its curves broken where the chain is open and its last side is put first.
-    Engrave,
-    Slot,
-}
-
 /// A chain drawn: its size, the copy it was taken from (none at 0), open or closed.
 #[derive(Clone, Copy, Debug)]
 struct ChainDraw {
@@ -234,18 +192,6 @@ fn setup_draw() -> impl Strategy<Value = SetupDraw> {
 
 fn closure_draw() -> impl Strategy<Value = Closure> {
     prop_oneof![9 => Just(Closure::Closed), 1 => Just(Closure::Open)]
-}
-
-fn kind_draw() -> impl Strategy<Value = KindDraw> {
-    prop_oneof![
-        Just(KindDraw::Contour),
-        closure_draw().prop_map(KindDraw::Pocket),
-        Just(KindDraw::Face),
-        Just(KindDraw::Flats),
-        Just(KindDraw::Drill),
-        Just(KindDraw::Engrave),
-        Just(KindDraw::Slot),
-    ]
 }
 
 fn operation_draw() -> impl Strategy<Value = OperationDraw> {
@@ -388,118 +334,6 @@ fn raw_margins(asked: MarginsAsked) -> Margins {
     Margins::new(asked).unwrap_or_else(|| {
         ron::from_str(&format!("(side: (mm: {}), top: (mm: {}))", asked.side.mm, asked.top.mm)).expect("margins")
     })
-}
-
-/// A way down of every sort in its turn, now and then one the toolpath does not take.
-fn entry_drawn(step: u8) -> OpEntry {
-    let slope = Angle::degrees(f64::from(step));
-    match step % 4 {
-        0 => OpEntry::default(),
-        1 => OpEntry::Plunge,
-        2 => OpEntry::Ramp { slope },
-        _ => OpEntry::Helix { radius: Length::mm(f64::from(step) / 4.0), slope },
-    }
-}
-
-/// The operation of a draw: its tool the fresh one of its kind - a drill along a wall, an end mill down a hole, where
-/// the step drawn is a multiple of four, as a file could hold it - in a size the step draws.
-fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
-    let part = pick(section, draw.part);
-    let step_down = Length::mm(f64::from(draw.step) / 2.0);
-    let mill = CamTool::fresh_end_mill().with_diameter(Length::mm(f64::from(draw.step) + 2.0));
-    let drill = CamTool::fresh_drill(Length::mm(f64::from(draw.step) + 1.0));
-    let unfit = draw.step.is_multiple_of(4);
-    let setup = pick_setup(section, draw.setup);
-    let coolant = match draw.step % 3 {
-        0 => Coolant::Off,
-        1 => Coolant::Flood,
-        _ => Coolant::Mist,
-    };
-    let draft = |tool, kind| OperationDraft { setup, name: None, coolant, tool, kind };
-    match draw.kind {
-        KindDraw::Contour => {
-            let layer = Length::mm(f64::from(draw.step) / 8.0);
-            let record = ContourRecord {
-                step_down,
-                stock_to_leave: layer,
-                finish: (draw.step % 2 == 1).then_some(layer),
-                overcut: layer,
-                lead_in: OpLead::Straight { length: layer },
-                entry: entry_drawn(draw.step),
-                start: (draw.step % 2 == 1).then_some(OpStart { part, at: Point3::ORIGIN }),
-                corners: if draw.step.is_multiple_of(3) { InnerCorners::Relieved } else { InnerCorners::Rounded },
-                ..ContourRecord::of(vec![square(draw.chain, part)], &mill)
-            };
-            draft(if unfit { drill } else { mill }, OperationKind::Contour(record))
-        }
-        KindDraw::Pocket(closure) => {
-            let island = square(ChainDraw { size: draw.chain.size / 2, closure, ..draw.chain }, part);
-            let mut curves = square(draw.chain, part);
-            curves.runs.extend(island.runs);
-            let entry = entry_drawn(draw.step);
-            let finish = (draw.step % 2 == 1).then_some(Length::mm(0.2));
-            let record = PocketRecord { step_down, finish, entry, ..PocketRecord::of(vec![curves], &mill) };
-            draft(mill, OperationKind::Pocket(record))
-        }
-        KindDraw::Flats => {
-            let passes = if unfit { FlatPasses::Last } else { FlatPasses::FromTop };
-            let strays = Length::mm(f64::from(draw.step) / 100.0);
-            let curves = square(draw.chain, part);
-            let flats = vec![FlatTaken { over: curves.runs.clone(), curves: curves.clone() }, common::flat(curves)];
-            let record = FlatsRecord { step_down, strays, passes, ..FlatsRecord::of(flats, &mill) };
-            draft(mill, OperationKind::Flats(record))
-        }
-        KindDraw::Face => {
-            let run_out = Length::mm(f64::from(draw.step));
-            let record = FaceRecord { step_down, run_out, ..FaceRecord::of(square(draw.chain, part), &mill) };
-            draft(mill, OperationKind::Face(record))
-        }
-        KindDraw::Drill => {
-            let corners = square(draw.chain, part).runs.remove(0).curves;
-            let holes = corners
-                .iter()
-                .zip(0u8..)
-                .map(|(side, place)| HoleTaken {
-                    faces: vec![edge_name(place)],
-                    top: Point3 { x: side.at(0.0).x, y: side.at(0.0).y, z: 0.0 },
-                    down: Unit3::Z.reversed(),
-                    diameter: Length::mm(f64::from(draw.step) + 1.0),
-                    depth: Length::mm(5.0),
-                    end: HoleEndKept::Through,
-                })
-                .collect();
-            let taken = HolesTaken { part, imports: u32::from(draw.chain.imports), holes };
-            let mut record = DrillRecord::of(taken).expect("a drilling of the corners");
-            // an open chain draws a drilling whose holes are gone, as a file could hold it
-            if draw.chain.closure == Closure::Open {
-                record.holes.holes.clear();
-            }
-            draft(if unfit { mill } else { drill }, OperationKind::Drill(record))
-        }
-        KindDraw::Slot => {
-            let overcut = Length::mm(f64::from(draw.step) / 8.0);
-            let entry = entry_drawn(draw.step);
-            let width = (draw.step % 2 == 1).then_some(Length::mm(8.0));
-            let record = SlotRecord::of(square(draw.chain, part), &mill);
-            let record = SlotRecord { step_down, overcut, width, entry, ..record };
-            draft(if unfit { drill } else { mill }, OperationKind::Slot(record))
-        }
-        KindDraw::Engrave => {
-            let mut curves = square(draw.chain, part).runs.remove(0).curves;
-            // an open chain drawn: its last side put first, a gap between it and the next
-            if draw.chain.closure == Closure::Open {
-                curves.rotate_right(1);
-            }
-            let sketch = ron::from_str("1").expect("an id");
-            let source = SketchSource { sketch, picks: Vec::new(), print: Bits128::of(0) };
-            let from = CurvesFrom::Sketch(source);
-            let taken = CurvesTaken { part, plane: Frame3::WORLD, runs: vec![CurveRun { curves }], from };
-            draft(
-                CamTool::fresh_engraver(),
-                OperationKind::Engrave(EngraveRecord { step_down, ..EngraveRecord::of(taken) }),
-            )
-        }
-    }
 }
 
 /// The section as a run left it, with the side files its changes put.
@@ -645,7 +479,8 @@ proptest! {
                 .parts()
                 .map(|entry| copy_name(entry.id, entry.part.imports).expect("a name").as_str().to_owned())
                 .collect();
-            for KitHeld { home, kit } in section.setups().map(|entry| section.kit_in(entry.id)).chain([section.project_kit()]) {
+            let kits = section.setups().map(|entry| section.kit_in(entry.id)).chain([section.project_kit()]);
+            for KitHeld { home, kit } in kits {
                 if let SetupKit::Copied(copy) = kit {
                     for part in [KitPart::Machine, KitPart::Controller] {
                         wanted.insert(kit_name(home, copy.rev, part).expect("a name").as_str().to_owned());
@@ -662,9 +497,11 @@ proptest! {
                     let PartExtent::Measured(extent) = section.part(*part).expect("a part of a setup").extent else {
                         panic!("a part brought in now is measured");
                     };
-                    prop_assert!(grown(common::stock_of(laid)).holds(extent), "the stock {:?} does not hold {:?}", common::stock_of(laid), extent);
+                    let stock = common::stock_of(laid);
+                    prop_assert!(grown(stock).holds(extent), "the stock {:?} does not hold {:?}", stock, extent);
                 }
-                let face = if entry.setup.side == SetupSide::Bottom { common::stock_of(laid).min.z } else { common::stock_of(laid).max.z };
+                let stock = common::stock_of(laid);
+                let face = if entry.setup.side == SetupSide::Bottom { stock.min.z } else { stock.max.z };
                 let off = (laid.zero.z - face).abs();
                 prop_assert!(off <= tol::SAME_POINT.mm, "the zero is off the face toward the spindle by {}", off);
             }

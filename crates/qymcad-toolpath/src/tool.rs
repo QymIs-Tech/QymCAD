@@ -193,9 +193,11 @@ pub(crate) fn cone_rise(included: Angle) -> f64 {
 
 /// How deep a tool of any tip is asked to cut, and how far up its flutes run.
 #[derive(Clone, Copy)]
-struct DepthAsked {
-    depth: Length,
-    flute_length: Length,
+pub(crate) struct DepthAsked {
+    /// How deep the tool is asked to cut.
+    pub(crate) depth: Length,
+    /// How far up its flutes run.
+    pub(crate) flute_length: Length,
 }
 
 impl DepthAsked {
@@ -204,7 +206,7 @@ impl DepthAsked {
     /// # Errors
     ///
     /// [`InputRefusal::DeeperThanFlutes`].
-    fn checked(self) -> Result<(), InputRefusal> {
+    pub(crate) fn checked(self) -> Result<(), InputRefusal> {
         let DepthAsked { depth, flute_length } = self;
         if depth.mm > flute_length.mm + tol::SAME_POINT.mm {
             return Err(InputRefusal::DeeperThanFlutes { depth, flute_length });
@@ -214,7 +216,7 @@ impl DepthAsked {
 }
 
 /// The flute length `length` of a tool of any tip, checked: finite and above zero.
-fn flute_checked(length: Length) -> Result<Length, InputRefusal> {
+pub(crate) fn flute_checked(length: Length) -> Result<Length, InputRefusal> {
     if positive(length.mm) { Ok(length) } else { Err(InputRefusal::FluteLengthNotPositive { flute_length: length }) }
 }
 

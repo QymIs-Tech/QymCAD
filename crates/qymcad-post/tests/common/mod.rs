@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use qymcad_curve2::Winding;
+use qymcad_curve2::thread::Hand;
 use qymcad_home::{Resource, ResourceBytes};
 use qymcad_math::{Length, Point2, Point3};
 use qymcad_phrase::ShownWords;
@@ -113,6 +114,14 @@ pub(crate) enum Operation {
     DrillBackToRetract,
     /// The same holes drilled at the feed of the cut, 400 mm/min, the plunge 100.
     DrillAtTheCut,
+    /// The four holes tapped right-hand.
+    Tap,
+    /// The four holes tapped left-hand.
+    TapLeft,
+    /// The four holes reamed: down and out at the feed.
+    Ream,
+    /// The four holes reamed with a pause of half a second at the bottom.
+    ReamDwell,
     /// A tool, the spindle and a pause of half a second.
     Dwell,
     /// A tool change and nothing after it.
@@ -135,6 +144,13 @@ impl Operation {
             Operation::DrillChipBreak => drill(Peck::ChipBreak { step: Length::mm(3.0) }, CycleReturn::Start),
             Operation::DrillBackToRetract => drill(Peck::Steps { step: Length::mm(3.0) }, CycleReturn::Retract),
             Operation::DrillAtTheCut => drill_at_the_cut(),
+            Operation::Tap => drill(Peck::Tapped { hand: Hand::Right }, CycleReturn::Start),
+            Operation::TapLeft => drill(Peck::Tapped { hand: Hand::Left }, CycleReturn::Start),
+            Operation::Ream => drill(Peck::FedOut { dwell: None }, CycleReturn::Start),
+            Operation::ReamDwell => {
+                let dwell = Dwell::new(Duration::from_millis(500)).expect("a pause");
+                drill(Peck::FedOut { dwell: Some(dwell) }, CycleReturn::Start)
+            }
             Operation::Dwell => dwell(),
             Operation::ToolOnly => {
                 let mut writer = ProgramWriter::new();
@@ -158,7 +174,11 @@ impl Operation {
             | Operation::DrillDwell
             | Operation::DrillChipBreak
             | Operation::DrillBackToRetract
-            | Operation::DrillAtTheCut => "Drill",
+            | Operation::DrillAtTheCut
+            | Operation::Tap
+            | Operation::TapLeft
+            | Operation::Ream
+            | Operation::ReamDwell => "Drill",
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => "Check",
         };
         let number = match self {
@@ -168,7 +188,11 @@ impl Operation {
             | Operation::DrillDwell
             | Operation::DrillChipBreak
             | Operation::DrillBackToRetract
-            | Operation::DrillAtTheCut => 1002,
+            | Operation::DrillAtTheCut
+            | Operation::Tap
+            | Operation::TapLeft
+            | Operation::Ream
+            | Operation::ReamDwell => 1002,
             Operation::Dwell | Operation::ToolOnly | Operation::NoteOnly => 1003,
         };
         ProgramInfo {

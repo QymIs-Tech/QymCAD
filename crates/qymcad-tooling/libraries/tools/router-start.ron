@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The starting set of cutters for 2D and 2.5D work: typical sizes, no maker's article. The shank is what the collet
+// The starting set of cutters for 2D and 2.5D work and the making of holes: typical sizes, no maker's article. The shank is what the collet
 // holds; angles are in radians: 30 deg is 0.5235987755982988, 60 deg 1.0471975511965976, 90 deg 1.5707963267948966,
 // 118 deg 2.059488517353309.
 ToolLibrary(
@@ -51,5 +51,27 @@ ToolLibrary(
         (key: "drill-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 5.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 52.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 5.0))))),
         (key: "drill-6-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 6.8), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 69.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.8))))),
         (key: "drill-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 8.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 75.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
+        // spot drills and countersinks: the start of a hole, the cone under a flat head
+        (key: "spot-6-90", tool: (name: Described, shape: Spot((diameter: (mm: 6.0), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "countersink-10-90", tool: (name: Described, shape: Spot((diameter: (mm: 10.4), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "countersink-16-90", tool: (name: Described, shape: Spot((diameter: (mm: 16.5), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
+        // machine taps, metric coarse (ISO 261), thread lengths of DIN 371: into the holes the drills above make
+        (key: "tap-m3", tool: (name: Described, shape: Tap((diameter: (mm: 3.0), pitch: (mm: 0.5), hand: Right, flute_length: (mm: 9.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 3.5))))),
+        (key: "tap-m4", tool: (name: Described, shape: Tap((diameter: (mm: 4.0), pitch: (mm: 0.7), hand: Right, flute_length: (mm: 13.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 4.5))))),
+        (key: "tap-m5", tool: (name: Described, shape: Tap((diameter: (mm: 5.0), pitch: (mm: 0.8), hand: Right, flute_length: (mm: 16.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "tap-m6", tool: (name: Described, shape: Tap((diameter: (mm: 6.0), pitch: (mm: 1.0), hand: Right, flute_length: (mm: 19.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "tap-m8", tool: (name: Described, shape: Tap((diameter: (mm: 8.0), pitch: (mm: 1.25), hand: Right, flute_length: (mm: 22.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
+        // reamers H7: a drilled hole brought to size
+        (key: "reamer-4", tool: (name: Described, shape: Reamer((diameter: (mm: 4.0), flutes: 6, flute_length: (mm: 19.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 4.0))))),
+        (key: "reamer-6", tool: (name: Described, shape: Reamer((diameter: (mm: 6.0), flutes: 6, flute_length: (mm: 26.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "reamer-8", tool: (name: Described, shape: Reamer((diameter: (mm: 8.0), flutes: 6, flute_length: (mm: 33.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
+        // counterbores for the heads of socket screws (DIN 974): M3, M4, M5, M6
+        (key: "counterbore-6-5", tool: (name: Described, shape: Counterbore((diameter: (mm: 6.5), flutes: 3, flute_length: (mm: 10.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "counterbore-8", tool: (name: Described, shape: Counterbore((diameter: (mm: 8.0), flutes: 3, flute_length: (mm: 12.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
+        (key: "counterbore-10", tool: (name: Described, shape: Counterbore((diameter: (mm: 10.0), flutes: 3, flute_length: (mm: 14.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
+        (key: "counterbore-11", tool: (name: Described, shape: Counterbore((diameter: (mm: 11.0), flutes: 3, flute_length: (mm: 16.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
+        // thread mills of one tooth, 60 deg: any metric pitch their tooth takes, into holes wider than them
+        (key: "thread-mill-3", tool: (name: Described, shape: ThreadMill((diameter: (mm: 3.0), included: (radians: 1.0471975511965976), form: SinglePoint, flute_length: (mm: 10.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 4.0))))),
+        (key: "thread-mill-6", tool: (name: Described, shape: ThreadMill((diameter: (mm: 6.0), included: (radians: 1.0471975511965976), form: SinglePoint, flute_length: (mm: 18.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
     ],
 )

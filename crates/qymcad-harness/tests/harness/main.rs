@@ -117,6 +117,7 @@ mod sheet_box;
 mod sketch;
 mod sketch_anywhere;
 mod sketch_runs;
+mod sketch_spots;
 mod speed;
 mod start_with;
 mod switch_hints;

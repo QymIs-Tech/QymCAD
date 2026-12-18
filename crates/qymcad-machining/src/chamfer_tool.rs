@@ -148,15 +148,6 @@ impl ChamferTool {
         })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-chamfer-hint"), group: CamGroup::Mill })
-    }
-
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
@@ -262,7 +253,18 @@ impl FrameHooks for ChamferTool {
 /// A length the contract types: 0.3 mm, a chamfer and an offset of its point a fresh cone takes.
 const TYPICAL: f64 = 0.3;
 
-impl ChamferTool {
+impl ChamferTool {}
+
+impl crate::command::Offered for ChamferTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-chamfer-hint"), group: CamGroup::Mill })
+    }
+
     /// THE CONTRACT of the tool: on the block on its setup, a click on its top takes the outline of the top and makes
     /// a chamfer along it - one record more in the section, no side file more, one step named "Add chamfer"; a click
     /// on nothing is a miss; every field typed makes it as well, and so does a chamfer switched inside or conventional.
@@ -270,7 +272,7 @@ impl ChamferTool {
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 3 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),

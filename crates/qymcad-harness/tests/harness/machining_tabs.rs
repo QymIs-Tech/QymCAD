@@ -17,6 +17,8 @@ fn tabs(driver: &Driver) -> Option<OpTabs> {
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => None,

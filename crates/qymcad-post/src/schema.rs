@@ -312,8 +312,8 @@ pub(crate) struct Cycles {
     pub(crate) back_to: BackToWords,
     /// The word that ends a cycle (`G80`).
     pub(crate) cancel: String,
-    /// Whether every hole after the first repeats Z, R, Q and F (`Every`, as some controllers want) or only the place that
-    /// changed.
+    /// Whether every hole after the first repeats Z, R, Q and F (`Every`, as some controllers want) or only the place
+    /// that changed.
     pub(crate) points: Repeat,
 }
 
@@ -325,6 +325,10 @@ pub(crate) struct NativeCycle {
     pub(crate) kind: CycleName,
     /// Its word (`G83`).
     pub(crate) code: String,
+    /// The word written with the speed in a block of its own before the cycle, where the controller asks it: `M29` of
+    /// a rigid tapping on Fanuc.
+    #[serde(default)]
+    pub(crate) spindle_word: Option<String>,
 }
 
 /// A drilling cycle by name.
@@ -338,6 +342,14 @@ pub enum CycleName {
     Peck,
     /// Peck, back off a little after each peck to break the chip (`G73`).
     ChipBreak,
+    /// A right-hand tap: feed in at a pitch a turn, the spindle turned back at the bottom, feed out (`G84`).
+    Tap,
+    /// A left-hand tap (`G74`).
+    TapLeft,
+    /// Feed to the bottom, feed out: a reamer (`G85`).
+    FeedOut,
+    /// Feed to the bottom, dwell, feed out (`G89`).
+    FeedOutDwell,
 }
 
 /// What happens to a cycle the controller does not run.

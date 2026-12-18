@@ -1,6 +1,7 @@
 # Drilling
 
-Drilling makes the round holes of a part with one drill, in one cycle, by the shortest way between them.
+Drilling makes the round holes of a part with one cutter fed down them - a drill, a spot drill, a countersink, a tap, a
+reamer or a counterbore - in one cycle, by the shortest way between them.
 
 ## Drilling holes
 
@@ -12,12 +13,21 @@ Drilling makes the round holes of a part with one drill, in one cycle, by the sh
 The path of the drill is drawn at once: the moves through the air in dashed yellow, the strokes down in red. Choose
 the **Cycle** on the bar:
 
-- **By depth**, chosen at first, drills a hole of up to three diameters deep in one stroke and a deeper one in pecks
-  of one diameter.
+- **By tool and depth**, chosen at first, drills a hole of up to three diameters deep in one stroke and a deeper one in
+  pecks of one diameter; a tap taps, a reamer reams, a spot drill, a countersink and a counterbore go down in one
+  stroke.
 - **Drill** goes down each hole in one stroke and out.
 - **Drill and dwell** waits at the bottom - type the **Dwell** in seconds.
 - **Peck** goes down in steps and out to clear the chips after each - type the **Peck**.
 - **Chip break** goes down in steps backing off a little after each - type the **Peck**.
+- **Tap** feeds a tap down at its pitch a turn, turns the spindle back at the bottom and feeds out. A controller with no
+  tapping cycle of its own refuses it when the program is written.
+- **Ream** feeds a reamer down and out again at the feed; **Ream and dwell** waits at the bottom first.
+
+Choose **Down to** on the bar: **The bottom of the hole**, chosen at first; **A width at the top** - a spot drill or
+a countersink goes down until it is as wide at the top as typed in **Width at the top** (the hole and a chamfer of
+0.2 mm about it, or the top of the countersink drawn, at first); or **To a depth** - the tip stops as deep under the
+top of each hole as typed in **Depth from the top** (the deepest hole at first).
 
 The **Drill diameter** starts at the diameter of the holes. A hole that comes out of the part is drilled 1 mm past its
 bottom with the point of the drill below that. Type the **Feed** of the drill down, in mm/min, and the **Spindle
@@ -33,11 +43,23 @@ title to fold its section away or open it.
 The **Setup** on the bar is the one the drilling goes into: the active one at first; a drilling opened again stays in
 its own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a
 tool of the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the
-table under the next number. A tool of another kind than a drill is not listed; a drill wider than the holes is
-refused at Enter.
+table under the next number. A tool of another kind than one fed down a hole is not listed; a drill wider than the
+holes, and a tap whose hole is not drilled for it, are refused at Enter. To make a tap, a reamer or a counterbore,
+choose it from a library.
 
 Press Enter to add the drilling to the setup chosen, as one step: **Undo** takes it back. Esc leaves without
 adding it. A double click on its row in the **Work plan** opens **Drill holes** on it again.
+
+## Drilling at points of a sketch
+
+Draw a sketch on the part in the CAD - on its top, over it or under it - with points and circles where the holes go.
+In the Machining, select a point or a circle of the sketch on the part, or the row of the sketch to take every lone
+point and every circle of it, and press **Drill holes**. A circle is drilled at its diameter, a point at the diameter
+of the drill. Each hole goes through the whole part under it, 1 mm past its bottom; choose **To a depth** and type
+the **Depth from the top** to stop sooner.
+
+When the sketch changes in the CAD, or the part grows under a point, the row of the drilling warns: press **Take the
+holes again** in its menu. **Bore** and **Mill a thread** take circles of a sketch the same way.
 
 ## Finding every hole
 
@@ -48,7 +70,9 @@ holes are found from and whose drillings they become: the active one at first. E
 from the top of its setup is found, grouped by diameter - each group said with its diameter and how many holes it
 holds - and its path drawn. The holes that cannot be drilled from the top (aside, opening below, with a round floor)
 are counted. The rounded corners of pockets, the ends of slots, round notches in an edge and bores with flats are not
-taken: a drill would cut away too much. Press Enter to add a drilling for each diameter, as one step.
+taken: a drill would cut away too much. A hole whose top sits on the flat floor of a wider one is drilled, and the wider
+one is made with a counterbore; the countersunk holes are countersunk after them, to the top of the countersink. Press
+Enter to add a drilling for each diameter, as one step.
 
 ## When it did not work
 
@@ -57,8 +81,21 @@ taken: a drill would cut away too much. Press Enter to add a drilling for each d
 - **"Missed: click a hole of a part on the table".** The click was on empty space. Click a hole, or press Esc.
 - **"What is selected is no hole drilled from the top of the setup".** The face or edge is no round hole, or the hole
   opens only below or runs aside. Select the wall or the rim of a hole that opens on the top.
+- **"The sketch does not lie parallel to the table in this setup".** Draw the points on a sketch parallel to the
+  table, or choose a setup that stands it level.
+- **"Nothing of the part stands under a point of the sketch".** The point lies beside the part: move it over the part.
+- **"A hole stands at a point or at a whole circle".** An arc, a line, a text or a contour is selected: select points,
+  circles or the sketch.
+- **"Take either a sketch or the part itself for one operation".** Holes of the part and points of a sketch are
+  selected together: drill them in two drillings.
 - **"The holes are of two diameters".** One drill makes one diameter: select holes of one diameter.
 - **"The drill ... is wider than the hole ...".** Type a smaller **Drill diameter**.
+- **"A tap of ... does not go into a hole of ...".** The hole is not drilled for the thread of the tap: choose the tap of
+  the hole, or drill the hole for it first.
+- **"This cycle does not suit the tool".** A drill does not tap, a tap does not peck: choose the cycle of the cutter,
+  or **By tool and depth**.
+- **"... cut with a cone".** **A width at the top** is cut by a spot drill or a countersink: choose one, or **The
+  bottom of the hole**.
 - **"A depth of ... runs past the flutes ...".** The flutes of the drill end before the bottom of the hole: choose a
   longer drill of a library.
 - **"The part has no hole to drill from the top of this setup".** Its holes run aside or open only below: make a

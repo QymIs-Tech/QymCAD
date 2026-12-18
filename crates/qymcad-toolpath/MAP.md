@@ -13,6 +13,24 @@ The way cleared before a finishing pass: whether a cutter sent along the walls a
   - `pub(crate) fn beside(&self, p: Point2) -> Option<Point2>` - The place of them nearest `p`, no farther from it than the radius of the cutter.
 - `const EVERY_PLACE: CountRange` - How many stretches a piece is weighed in at most; one longer than that is taken for solid.
 
+## `qymcad_toolpath::bore`
+
+The boring of round holes with an end mill: a helix down from the top of the material to the bottom, a full circle
+
+- `pub struct RoundAt` - A round hole to bore or to thread, in the frame of the setup.
+- `pub enum RoundEnd` - How a round hole ends.
+- `pub enum BoreClear` - What a boring takes out of a hole.
+- `pub struct HoleLevels` - The levels and the feeds a boring and a thread milling run with.
+- `pub struct BoreJob` - What a boring is asked with.
+- `pub enum BoreRefusal` - Why a boring was not laid.
+- `const MOST_RINGS: u32` - The most rings a hole is bored in: a cutter of 0.2 mm in a hole of 200 mm takes a thousand; more is a typing slip.
+- `const RINGS: CountRange` - The rings a hole past the first is bored in.
+- `impl BoreJob<'_>`
+  - `pub fn toolpath(&self) -> Result<Toolpath, BoreRefusal>` - THE MOVES OF THE BORING: the holes in the order of the shortest way from `from`; in each the rings the centre of the cutter goes round - the wall alone, or rings from the middle out at most the flat of the cutter apart, the first no wider than it so no core stands - each down a helix of `pitch` a turn from the top to the bottom, a full circle there, out to the axis along the floor and up; a finishing ring at the size last where asked.
+  - `fn rings(&self, hole: &RoundAt) -> Result<Vec<f64>, BoreRefusal>` - The radii the centre of the cutter goes round in `hole`, the first first.
+- `struct Ring` - One ring of a hole: the circle its centre goes round, the pitch, the way round and the levels.
+- `fn bore_ring(writer: &mut ToolpathWriter, ring: &Ring<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE RING: across at the clearance to over its start, down at a rapid to the retract plane and at the feed to the top, a helix down to the bottom, a full circle there, along the floor to the axis and up to the retract plane.
+
 ## `qymcad_toolpath::clock`
 
 A path against the clock: how long every move of it takes, and where the cutter stands at a time. The one job owned
@@ -70,6 +88,7 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `impl Stand`
   - `pub(crate) fn air(self, way: Way) -> Option<OffsetSide>` - The side of the motion away from the chain, the cutter run `way` of it; `None` for one run on the chain.
 - `pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way` - THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of its motion, so a cutter left of its chain runs along it.
+- `pub(crate) fn round_inside(direction: Direction) -> Winding` - THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning clockwise as every pass of the program turns it ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise.
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
@@ -85,6 +104,9 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a flat end mill, a ball end mill, a bull
 
 - `pub enum CutterShape` - The kind of a cutter with its sizes.
+- `pub struct TapSize` - The sizes of a tap.
+- `pub struct ThreadMillSize` - The sizes of a thread mill.
+- `pub enum ThreadMillForm` - The teeth of a thread mill.
 - `pub struct RoundTipSize` - The sizes of a cutter with a round tip.
 - `pub struct BullNoseSize` - The sizes of a bull nose.
 - `pub struct ConeSize` - The sizes of a cone cutter.
@@ -94,6 +116,7 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn refused(self) -> Option<InputRefusal>` - Why the sizes are no cone - the diameter, the flutes, the angle, the flat of the point - or `None`.
   - `pub fn flank(self) -> Length` - How deep its flanks reach from its point: the height of the cone from the flat of its point to its widest.
   - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - WHETHER ITS FLANKS REACH `depth` under the top from its point: the sizes a cone and the depth no deeper than its flanks.
+  - `pub fn point_under(self, across: Length) -> Result<Length, InputRefusal>` - HOW DEEP ITS POINT GOES under a level for the cone to stand `across` wide at that level, fed down its own axis: a spot drill, a countersink at the mouth of a hole - the flank from the flat of its point to `across`, at its rise.
   - `pub fn chamfer(self, asked: ChamferAsk) -> Result<ChamferCut, InputRefusal>` - THE CUT OF A CHAMFER `asked` along an edge: the point of the cone `width` x the rise of its flank under the edge and `tip_offset` more; its axis off the edge by the flat of its point and by what that offset widens it, so its flank runs from the top `width` in from the edge down to the wall at the foot of the chamfer.
 - `pub struct DrillSize` - The sizes of a drill: what a drilling keeps of it, and its flutes.
 - `pub enum CutterClass` - The class of a cutter a material's cutting data is kept by: kinds of one class cut alike.
@@ -103,7 +126,7 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
 - `impl CutterShape`
   - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by, as its sizes tell it; which way its chips go tells the rest ([`crate::ToolRecord::class`]).
   - `pub fn serves(&self, job: CutterUse) -> bool` - WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike.
-  - `pub fn cuts_at_centre(&self) -> bool` - WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so does a ball; a flat end mill and a bull nose are ground so only when their maker says so, which no size of theirs tells.
+  - `pub fn cuts_at_centre(&self) -> bool` - WHETHER IT CUTS AT ITS CENTRE, so it may be fed straight down into material: a drill and a point do, and so do a ball and a counterbore (its pilot or its centre teeth); a flat end mill and a bull nose are ground so only when their maker says so, which no size of theirs tells; a tap, a reamer and a thread mill go only into a hole drilled before them.
   - `pub fn diameter(&self) -> Length` - The cutting diameter: the D of every rate.
   - `pub fn swept(&self) -> CutterSwept` - THE CUTTER AS THE STOCK SEES IT when it is swept: its radius and its bottom.
   - `pub fn flute_length(&self) -> Option<Length>` - How long its flutes run up from the tip; `None` of a cone, which cuts by its flanks.
@@ -113,8 +136,10 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn on_a_line(&self) -> Result<EndMill, InputRefusal>` - THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the end mill it is; of a cone the flat one it fits in - its diameter, its flutes, and how deep it cuts: the height of the cone.
   - `pub fn cone(&self) -> Result<ConeSize, InputRefusal>` - THE CONE a V-carving and a chamfer cut with by its flanks, its sizes checked.
   - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - THE TWIST DRILL a drilling cuts with.
+  - `pub fn hole_cutter(&self) -> Result<HoleCutter, InputRefusal>` - THE CUTTER A DRILLING FEEDS DOWN AN AXIS, its sizes checked: a twist drill, a cone (a spot drill, a chamfer mill as a countersink), a tap, a reamer, a counterbore.
+  - `pub fn thread_mill(&self) -> Result<ThreadMill, InputRefusal>` - THE THREAD MILL a thread milling cuts with, its sizes checked.
 - `fn round_size(size: RoundTipSize) -> FlatEndMillSize` - The sizes of a cutter with a round tip as those of the flat end mill it fits in.
-- `fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.
+- `pub(crate) fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.
 
 ## `qymcad_toolpath::cutting`
 
@@ -200,7 +225,7 @@ How a cutter gets down into solid material: straight down, down a slope along wh
   - `pub fn angle(self) -> Angle` - The angle from the level.
   - `fn fall(self) -> f64` - How far down it goes for a millimetre along it, seen from above.
 - `pub struct HelixEntry` - A way down a helix: the radius the centre of the cutter goes round by and how steep.
-- `const LEAST_HELIX: Length` - The smallest radius of a helix: 0.1 mm; a smaller one is a plunge in all but name.
+- `pub(crate) const LEAST_HELIX: Length` - The smallest radius of a helix: 0.1 mm; a smaller one is a plunge in all but name.
 - `const MOST_HELIX: Length` - The largest: 1000 mm, the reach of a large router table.
 - `impl HelixEntry`
   - `pub fn new(radius: Length, slope: EntrySlope) -> Result<HelixEntry, InputRefusal>` - The helix whose centre line is `radius` wide, down the slope `slope`.
@@ -211,7 +236,7 @@ How a cutter gets down into solid material: straight down, down a slope along wh
 - `pub(crate) struct Descent` - A ramp: the loop it runs round, begun and ended at the start of its first piece, and the levels it goes between.
 - `fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as its slope lets it - steeper round a loop too short for it ([`MOST_LAPS`]) - level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
 - `fn helix(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A HELIX, the cutter standing over the start of its circle: as many laps as its slope asks, never steeper.
-- `fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal>` - Whole laps of the loop of `descent`, `fall` down for a millimetre along it, until its level is reached.
+- `pub(crate) fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal>` - Whole laps of the loop of `descent`, `fall` down for a millimetre along it, until its level is reached.
 - `pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along it as many times as its slope asks, so it ends over the start again, at the level of the pass, with the whole stretch still to be cut level.
 - `pub(crate) enum RampOn` - The course a ramp goes down along.
 - `pub(crate) struct WayDown` - A way down into the material asked: from over the place `at` to the level `z` there.
@@ -277,6 +302,36 @@ The flat areas of a part, each cleared at its own level: where the centre of the
   - `fn covers(&self, rooms: &[Region<T>], p: Point2) -> bool` - Whether the flat of the cutter, its centre in `rooms`, comes over `p`.
   - `fn along_edges(&self, area: &Region<T>) -> impl Iterator<Item = Point2>` - The places along the edges of `area` asked whether the cutter covers them, [`ALONG_EDGE`] apart.
   - `fn free(&self, flat: &FlatArea<T>) -> Result<Vec<Region<T>>, PocketRefusal>` - The places the part leaves free just over the level of `flat`, out to past where the cutter goes.
+
+## `qymcad_toolpath::hole_cutter`
+
+THE CUTTERS FED DOWN AN AXIS AND ROUND A THREAD, their sizes checked: a twist drill, a cone (a spot drill, a
+
+- `pub enum HoleCutter` - A cutter a drilling feeds down an axis, its sizes checked.
+- `impl HoleCutter`
+  - `pub fn diameter(self) -> Length` - The cutting diameter.
+  - `pub fn hole_meant(self) -> Length` - THE HOLE IT IS MEANT FOR where no hole is drawn - a lone point: a drill, a reamer, a counterbore as wide as itself; a tap the drill of its thread, the nominal less the pitch; a cone half as wide as itself, the spot of a drill that wide, so the chamfer asked over it stays on its flank.
+  - `pub fn tip_length(self) -> Length` - HOW FAR ITS POINT REACHES PAST where its full diameter ends: the point of a twist drill, the whole flank of a cone; none of a flat end.
+  - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - Whether it cuts `depth` deep: within its flutes, of a cone within its flanks.
+  - `pub fn takes(self, peck: Peck) -> Result<(), InputRefusal>` - WHETHER IT IS FED BY `peck`, the one table: a twist drill by every cycle that leaves at a rapid; a cone by one stroke, a pause or none; a tap by the tapping of its own hand alone; a reamer fed out alone; a counterbore by one stroke or fed out.
+- `pub struct Tap` - A tap: a diameter, a pitch above zero and under the diameter, a flute length, at least one flute.
+- `impl Tap`
+  - `pub fn new(size: TapSize) -> Result<Tap, InputRefusal>` - The tap of `size`.
+  - `pub fn size(self) -> TapSize` - Its sizes.
+  - `pub fn peck(self) -> Peck` - The cycle that feeds it: the tapping of its hand.
+  - `pub fn feed(self, speed: SpindleSpeed) -> Result<Feed, InputRefusal>` - THE FEED IT GOES DOWN AT, turning at `speed`: one pitch a turn, so the thread it cuts is its own.
+- `pub struct ThreadMill` - A thread mill: a diameter, a tooth angle above 0 and under 180 deg, rows of a pitch above zero, a reach, at least one flute.
+- `impl ThreadMill`
+  - `pub fn new(size: ThreadMillSize) -> Result<ThreadMill, InputRefusal>` - The thread mill of `size`.
+  - `pub fn size(self) -> ThreadMillSize` - Its sizes.
+  - `pub fn radius(self) -> Length` - The radius over the tips of its teeth.
+  - `pub fn included(self) -> Angle` - The whole angle of a tooth.
+  - `pub fn rows_for(self, pitch: Length) -> Result<u32, InputRefusal>` - HOW MANY PITCHES ONE TURN CUTS of a thread of `pitch`: one for a single tooth, its rows for rows of that pitch.
+  - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - Whether its body reaches `depth` under the mouth of a hole.
+- `struct PitchOn` - A pitch on the diameter it is cut on.
+- `fn pitch_checked(asked: PitchOn) -> Result<Length, InputRefusal>` - The pitch of `asked`: finite, above zero and under the diameter.
+- `pub(crate) fn tap_turns_in(hand: Hand) -> crate::SpindleTurn` - Which way the spindle turns a tap of `hand` into its hole: a right-hand one clockwise.
+- `pub(crate) fn tap_turns_out(hand: Hand) -> crate::SpindleTurn` - Which way the spindle turns a tap of `hand` out of its hole: against the way in.
 
 ## `qymcad_toolpath::input`
 
@@ -751,18 +806,26 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub fn class_word(class: CutterClass) -> Phrase` - THE WORD OF A CLASS OF CUTTERS.
+- `impl Said for crate::BoreRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Said for crate::ThreadRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 
 ## `qymcad_toolpath::spelt`
 
-A drilling cycle spelt out: the rapids, the feeds and the pauses a cycle stands for, hole by hole. The one job owned
+A drilling cycle spelt out: the rapids, the feeds, the pauses and the turns of the spindle a cycle stands for, hole
 
 - `const PECK_REENTRY: Length` - How far above the bottom of the last peck a spelt-out peck cycle comes back down at a rapid before it feeds again: 0.010 inch, the clearance a controller's own peck cycle (`G83`) leaves.
 - `const CHIP_BACK_OFF: Length` - How far a chip-breaking cycle backs off after each peck: 0.010 inch, the back-off a controller's own cycle (`G73`) makes by default (`LinuxCNC`: "a small distance"; Fanuc: parameter 5114).
 - `struct PeckAt` - Where a peck stands when the drill comes back up between two strokes.
 - `fn between(peck: Peck, at: PeckAt) -> impl Iterator<Item = f64>` - The levels the drill rises and comes back down to between two strokes of `peck`: out to the retract plane and back to just over the last reach for [`Peck::Steps`], a back-off for [`Peck::ChipBreak`], none for one stroke.
 - `pub enum CycleMove` - One move of a cycle spelt out: what the machine does for the cycle where the controller runs none.
+- `impl CycleMove`
+  - `pub fn to(&self) -> Option<Point3>` - Where the move ends; `None` for a pause and a turn of the spindle, which stand where the drill is.
 - `impl DrillCycle`
-  - `pub fn spelt_out(&self) -> Vec<CycleMove>` - THE CYCLE SPELT OUT: every hole in order - across to over it at the level the drill stands at (the start level over the first), down to the retract plane at a rapid, the strokes down at the feed (back to the retract plane between pecks of [`Peck::Steps`], back by 0.254 mm between pecks of [`Peck::ChipBreak`], a pause at the bottom of [`Peck::WholeDwell`]), up to the level of [`CycleReturn`].
+  - `pub fn spelt_out(&self) -> Vec<CycleMove>` - THE CYCLE SPELT OUT: every hole in order - across to over it at the level the drill stands at (the start level over the first), down to the retract plane at a rapid, the strokes down at the feed (back to the retract plane between pecks of [`Peck::Steps`], back by 0.254 mm between pecks of [`Peck::ChipBreak`], a pause at the bottom of [`Peck::WholeDwell`] and of [`Peck::FedOut`] where asked), out of the hole - at the feed to the retract plane for [`Peck::FedOut`], so for [`Peck::Tapped`] with the spindle turned back at the bottom and on again at the top, at a rapid for the rest - and up to the level of [`CycleReturn`].
   - `fn depth_of(&self, stroke: u32) -> f64` - The level the stroke `stroke` (from 1) goes down to: a step below the retract plane for each, the last to the bottom itself - the count of strokes allows a hair of slack.
   - `pub fn toolpath(&self, feeds: FeedTable) -> Result<Toolpath, MoveRefusal>` - THE CYCLE AS A TOOLPATH, to be drawn ([`Toolpath::drawn`]): its moves spelt out, the rapids up as retracts, the feeds as plunges, the pauses left out (a pause draws no line).
 
@@ -835,6 +898,28 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
 - `pub(crate) struct Stood` - Where the cutter stands as it comes onto a course, and how steep it goes down from there.
 - `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
 
+## `qymcad_toolpath::thread_mill`
+
+The milling of an inner thread with a thread mill: into each hole along its axis, onto the circle of the thread by
+
+- `pub struct ThreadAt` - An inner thread to mill, in the frame of the setup.
+- `pub struct ThreadMillJob` - What a thread milling is asked with.
+- `pub enum ThreadRefusal` - Why a thread milling was not laid.
+- `const MOST_TURNS: u32` - The most turns of one thread: a thread of 0.2 mm pitch 200 mm long.
+- `const TURNS: CountRange` - The turns or steps a thread is milled in.
+- `enum Along` - Which way along the axis the cutter goes while it goes round.
+- `fn along(hand: Hand, turn: Winding) -> Along` - THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, the spindle turning clockwise: a right-hand thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down; a left-hand one the other way.
+- `impl ThreadMillJob<'_>`
+  - `pub const MOST_PASSES: u32` - The most passes into the wall: ten, past the passes a hard steel asks of a coarse pitch.
+  - `pub fn toolpath(&self) -> Result<Toolpath, ThreadRefusal>` - THE MOVES OF THE THREAD MILLING: the threads in the order of the shortest way from `from`; in each, pass after pass deeper into the wall, the last at the major diameter, the length of the thread in steps of as many pitches as the cutter has rows - each down the axis, an arc onto the circle a quarter of a pitch along the axis, one turn of one pitch along it, which its rows cut all at once, an arc back to the axis a quarter of a pitch further, never below the bottom of the thread - and up out of the hole.
+  - `fn mill_thread(&self, writer: &mut ToolpathWriter, one: &OneThread<'_>) -> Result<(), ThreadRefusal>` - The moves of one thread: in from the clearance over its axis, pass after pass in steps along it, out to the clearance.
+  - `fn full_circle(&self, thread: &ThreadAt) -> Result<f64, ThreadRefusal>` - The radius the centre of the cutter goes round at the full depth of `thread`.
+- `fn rapid_to(writer: &mut ToolpathWriter, kind: MoveKind, to: Point3) -> Result<(), ThreadRefusal>` - A straight move of `kind` at the rapid rate to `to`.
+- `struct OneThread` - One thread to mill, with the rows of the cutter that fit its pitch.
+- `struct Turns` - One step of a thread: the circle the centre goes round, the level of the lowest tooth at the lower end of the step, the pitch, the way round and the way along the axis.
+- `fn mill_step(writer: &mut ToolpathWriter, step: &Turns) -> Result<(), MoveRefusal>` - THE MOVES OF ONE STEP, its lowest tooth never below `low`: from the axis an arc onto the circle, a quarter of a pitch along the axis; one whole turn, half a pitch along it a half turn - the rows of the cutter cut as many pitches at once; an arc back to the axis, a quarter of a pitch further.
+- `fn lead_arc(ends: Ends2, turn: Winding) -> Option<Piece>` - The half circle between `ends` turning `turn`: on the circle whose diameter they are, tangent at the circle of the thread where it meets it.
+
 ## `qymcad_toolpath::tool`
 
 The tools the strategies work with - the end mill and the twist drill - and the number a controller knows a tool by.
@@ -861,10 +946,10 @@ The tools the strategies work with - the end mill and the twist drill - and the 
   - `pub fn flute_length(self) -> Length` - How deep it cuts at most.
   - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - Whether it cuts `depth` deep.
 - `pub(crate) fn cone_rise(included: Angle) -> f64` - How much higher a cone of the whole angle `included` stands for every mm off its axis: one over the tangent of half the angle.
-- `struct DepthAsked` - How deep a tool of any tip is asked to cut, and how far up its flutes run.
+- `pub(crate) struct DepthAsked` - How deep a tool of any tip is asked to cut, and how far up its flutes run.
 - `impl DepthAsked`
-  - `fn checked(self) -> Result<(), InputRefusal>` - Whether the depth stays within the flutes: past them the shank rubs the wall and the chips pack.
-- `fn flute_checked(length: Length) -> Result<Length, InputRefusal>` - The flute length `length` of a tool of any tip, checked: finite and above zero.
+  - `pub(crate) fn checked(self) -> Result<(), InputRefusal>` - Whether the depth stays within the flutes: past them the shank rubs the wall and the chips pack.
+- `pub(crate) fn flute_checked(length: Length) -> Result<Length, InputRefusal>` - The flute length `length` of a tool of any tip, checked: finite and above zero.
 - `pub(crate) fn flutes_checked(flutes: u32) -> Result<u32, InputRefusal>` - The flutes `flutes` of a tool of any tip, checked: at least one.
 - `pub(crate) fn within_straight(angle: Angle) -> bool` - Whether `angle` - the point of a drill, the flanks of a cone - is above 0 and under a straight angle: a point of 180 deg is flat and cuts no centre.
 - `const STRAIGHT_DEGREES: f64` - A straight angle, deg.

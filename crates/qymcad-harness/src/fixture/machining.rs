@@ -199,7 +199,16 @@ pub(super) enum Drawn {
     Line,
     /// A rectangle from (5, 3) to (25, 7): a stroke 4 mm wide a V-carving carves.
     Stroke,
+    /// A circle of radius 3 about (10, 10) and a lone point at (30, 20): places of holes a drilling drills.
+    Spots,
 }
+
+/// The centre of the circle of [`Drawn::Spots`], on the sheet of its sketch.
+pub const SPOT_CIRCLE: qymcad_math::Point2 = qymcad_math::Point2 { x: 10.0, y: 10.0 };
+/// The radius of that circle.
+pub const SPOT_RADIUS: f64 = 3.0;
+/// The lone point of [`Drawn::Spots`], on the sheet of its sketch.
+pub const LONE_SPOT: qymcad_math::Point2 = qymcad_math::Point2 { x: 30.0, y: 20.0 };
 
 /// THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: [`sketched_block_on_setup`] of [`Drawn::Line`].
 pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
@@ -218,6 +227,10 @@ pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: 
         Drawn::Line => super::steps::lines(driver, &[at(5.0, 5.0), at(25.0, 5.0)])?,
         Drawn::Stroke => {
             super::steps::rectangle(driver, super::steps::Corners { from: at(5.0, 3.0), to: at(25.0, 7.0) })?;
+        }
+        Drawn::Spots => {
+            super::steps::circle(driver, SPOT_CIRCLE, SPOT_RADIUS)?;
+            super::steps::point(driver, LONE_SPOT)?;
         }
     }
     driver.finish_open()?;

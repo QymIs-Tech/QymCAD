@@ -188,15 +188,6 @@ impl SetupTool {
         })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-setup-hint"), group: CamGroup::Prepare })
-    }
-
     /// THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of
     /// the document's names worked out here, as the section reads no names), the zero chosen. What Enter asks, and
     /// what the preview reads the setup from, by the one reading of the section ([`crate::setups::asked`]).
@@ -603,14 +594,25 @@ pub(crate) const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
 /// A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
 const TYPICAL_MARGIN: Length = Length::mm(5.0);
 
-impl SetupTool {
+impl SetupTool {}
+
+impl crate::command::Offered for SetupTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-setup-hint"), group: CamGroup::Prepare })
+    }
+
     /// THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one
     /// record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
     ///
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 2 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),

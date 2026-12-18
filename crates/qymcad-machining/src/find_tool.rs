@@ -5,7 +5,6 @@
 //! here: the tool, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::drills::found_asked`].
 
-use qymcad_cam::OperationKind;
 use qymcad_doc::Refusal;
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
@@ -101,15 +100,6 @@ impl FindTool {
         Ok(FindTool { spec, bench: bench.clone(), copy, find, section, setup })
     }
 
-    /// The command that takes the tool: on the bar of the Machining.
-    ///
-    /// # Errors
-    ///
-    /// A code of the command is no code.
-    pub(crate) fn command(&self) -> Result<CommandRow, KitFault> {
-        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-find-holes-hint"), group: CamGroup::Holes })
-    }
-
     /// The request the tool holds now: the copy picked; what Enter asks and the preview reads.
     fn drafted_request(&self, state: &ToolState) -> Draft {
         let picks: Vec<SlotPut> =
@@ -138,18 +128,6 @@ impl FindTool {
             .unwrap_or_default();
         let mut lines = OverlayList::default();
         for (drilling, op) in found.drillings.iter().zip(found.operations()) {
-            let count = match &drilling.kind {
-                OperationKind::Drill(record) => record.holes.holes.len(),
-                OperationKind::Contour(_)
-                | OperationKind::Pocket(_)
-                | OperationKind::Flats(_)
-                | OperationKind::Face(_)
-                | OperationKind::Slot(_)
-                | OperationKind::Engrave(_)
-                | OperationKind::VCarve(_)
-                | OperationKind::Chamfer(_) => 0,
-            };
-            derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));
             derived.says.extend(drilling.said.iter().cloned());
             match path_in_world(&op, &held) {
                 Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
@@ -242,7 +220,18 @@ impl FrameHooks for FindTool {
     }
 }
 
-impl FindTool {
+impl FindTool {}
+
+impl crate::command::Offered for FindTool {
+    /// The command that takes the tool: on the bar of the Machining.
+    ///
+    /// # Errors
+    ///
+    /// A code of the command is no code.
+    fn command(&self) -> Result<CommandRow, KitFault> {
+        bar_row(&self.spec, &BarCommand { head: HEAD, hint: key!("cam-find-holes-hint"), group: CamGroup::Holes })
+    }
+
     /// THE CONTRACT of the tool: on the block drilled through on its setup, a click on the top of its copy finds its
     /// hole and makes a drilling of it - one record more in the section, no side file more, one step named "Find
     /// holes"; a click on nothing is a miss.
@@ -250,7 +239,7 @@ impl FindTool {
     /// # Errors
     ///
     /// The code of the fixture is no code.
-    pub(crate) fn contract(&self) -> Result<ToolContract, KitFault> {
+    fn contract(&self) -> Result<ToolContract, KitFault> {
         let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: 3 });
         Ok(ToolContract {
             tool: self.spec.id.clone(),

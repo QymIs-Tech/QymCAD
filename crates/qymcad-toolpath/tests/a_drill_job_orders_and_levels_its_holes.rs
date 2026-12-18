@@ -7,8 +7,8 @@
 use proptest::prelude::*;
 use qymcad_math::{Angle, Length, Point2, tol};
 use qymcad_toolpath::{
-    CycleMove, CycleReturn, DrillCycle, DrillJob, DrillSpec, Dwell, FeedRef, HoleAt, InputRefusal, Peck, TwistDrill,
-    TwistDrillSize, way_length,
+    CycleMove, CycleReturn, DrillCycle, DrillJob, DrillSpec, Dwell, FeedRef, HoleAt, InputRefusal, Peck, SpindleTurn,
+    TwistDrill, TwistDrillSize, way_length,
 };
 
 /// The levels a hole is drawn on: retract and bottom.
@@ -107,10 +107,21 @@ proptest! {
 
 #[test]
 fn a_cycle_spelt_out_goes_down_every_hole_to_its_bottom_by_its_pecks_and_pauses_where_it_pauses() {
+    use qymcad_curve2::thread::Hand;
     let dwell = Dwell::new(std::time::Duration::from_millis(500)).expect("a pause");
     let step = Length::mm(3.0);
     let holes = vec![Point2 { x: 10.0, y: 10.0 }, Point2 { x: 30.0, y: 10.0 }, Point2 { x: 30.0, y: 20.0 }];
-    for peck in [Peck::Whole, Peck::WholeDwell { dwell }, Peck::Steps { step }, Peck::ChipBreak { step }] {
+    let pecks = [
+        Peck::Whole,
+        Peck::WholeDwell { dwell },
+        Peck::Steps { step },
+        Peck::ChipBreak { step },
+        Peck::Tapped { hand: Hand::Right },
+        Peck::Tapped { hand: Hand::Left },
+        Peck::FedOut { dwell: None },
+        Peck::FedOut { dwell: Some(dwell) },
+    ];
+    for peck in pecks {
         for back in [CycleReturn::Start, CycleReturn::Retract] {
             let spec = DrillSpec {
                 holes: holes.clone(),
@@ -126,12 +137,14 @@ fn a_cycle_spelt_out_goes_down_every_hole_to_its_bottom_by_its_pecks_and_pauses_
             let mut reached = 1.0;
             let mut bottoms = 0;
             let mut pauses = 0;
+            let mut turns: Vec<SpindleTurn> = Vec::new();
             let mut after_bottom = false;
             for (place, step_of) in moves.iter().enumerate() {
                 if let CycleMove::Dwell { .. } = step_of {
                     assert!(after_bottom, "{peck:?}: a pause not at the bottom");
                 }
-                after_bottom = matches!(step_of, CycleMove::Feed { to } if (to.z + 12.5).abs() <= tol::HELD.mm);
+                after_bottom = matches!(step_of, CycleMove::Dwell { .. } | CycleMove::Spindle { .. }) && after_bottom
+                    || matches!(step_of, CycleMove::Feed { to } if (to.z + 12.5).abs() <= tol::HELD.mm);
                 // between two feeds down one hole: out to the retract plane for chips, a back-off to break them
                 if let (Some(CycleMove::Feed { .. }), CycleMove::Rapid { to }) =
                     (place.checked_sub(1).map(|at| moves[at]), step_of)
@@ -152,7 +165,9 @@ fn a_cycle_spelt_out_goes_down_every_hole_to_its_bottom_by_its_pecks_and_pauses_
                                 "{peck:?}: a back-off of {}",
                                 to.z - reached
                             ),
-                            Peck::Whole | Peck::WholeDwell { .. } => panic!("{peck:?}: a stroke after the bottom"),
+                            Peck::Whole | Peck::WholeDwell { .. } | Peck::Tapped { .. } | Peck::FedOut { .. } => {
+                                panic!("{peck:?}: a stroke after the bottom")
+                            }
                         }
                     }
                 }
@@ -171,39 +186,80 @@ fn a_cycle_spelt_out_goes_down_every_hole_to_its_bottom_by_its_pecks_and_pauses_
                         assert!(to.z >= reached - tol::HELD.mm, "{peck:?}: a rapid down into the cut");
                     }
                     CycleMove::Dwell { .. } => pauses += 1,
+                    // a tap and a reamer leave their hole at the feed, up to the retract plane
+                    CycleMove::FeedOut { to } => {
+                        assert!(matches!(peck, Peck::Tapped { .. } | Peck::FedOut { .. }), "{peck:?}: fed out");
+                        assert!((to.z - 1.0).abs() <= tol::HELD.mm, "{peck:?}: fed out to {}", to.z);
+                        reached = to.z;
+                    }
+                    CycleMove::Spindle { turn } => turns.push(turn),
                 }
             }
-            assert_eq!(bottoms, holes.len(), "{peck:?}: every hole to its bottom once");
-            // every hole left at the level of its return
-            let back_to = match back {
-                CycleReturn::Start => 10.0,
-                CycleReturn::Retract => 1.0,
-            };
-            let lefts = moves.windows(2).filter(|pair| matches!(pair[1], CycleMove::Across { .. })).map(|pair| pair[0]);
-            for left in lefts.chain(moves.last().copied()) {
-                let CycleMove::Rapid { to } = left else { panic!("{peck:?}: a hole not left by a rapid") };
-                assert!((to.z - back_to).abs() <= tol::HELD.mm, "{peck:?} {back:?}: left at {}", to.z);
-            }
-            let wanted = if matches!(peck, Peck::WholeDwell { .. }) { holes.len() } else { 0 };
-            assert_eq!(pauses, wanted, "{peck:?}: the pauses");
-            let drawn = cycle.toolpath(qymcad_toolpath::FeedTable {
-                cut: qymcad_toolpath::Feed::new(100.0).expect("a feed"),
-                plunge: qymcad_toolpath::Feed::new(100.0).expect("a feed"),
-            });
-            // the drawing is the cycle spelt out, the pauses left out and a move of no length dropped, each to its end
-            let drawn = drawn.expect("the cycle is drawn");
-            let mut ends: Vec<_> = moves
-                .iter()
-                .filter_map(|step_of| match *step_of {
-                    CycleMove::Across { to } | CycleMove::Rapid { to } | CycleMove::Feed { to } => Some(to),
-                    CycleMove::Dwell { .. } => None,
-                })
-                .collect();
-            ends.dedup_by(|later, earlier| later.distance(*earlier) <= tol::SAME_POINT.mm);
-            let drawn_ends: Vec<_> = drawn.moves().iter().map(qymcad_toolpath::Move::to).collect();
-            assert_eq!(drawn_ends, ends, "{peck:?}: the drawing is not the cycle");
+            let walked = Walked { turns, bottoms, pauses };
+            ends_as_asked(&cycle, &moves, walked, Asked { peck, back, holes: holes.len() });
         }
     }
+}
+
+/// What the walk of the moves of one cycle counted.
+struct Walked {
+    turns: Vec<SpindleTurn>,
+    bottoms: usize,
+    pauses: usize,
+}
+
+/// What one cycle was asked: its peck, its return and how many holes.
+#[derive(Clone, Copy)]
+struct Asked {
+    peck: Peck,
+    back: CycleReturn,
+    holes: usize,
+}
+
+/// The turns of the spindle, the bottoms and the pauses `walked` counted as `asked` wants them, every hole left at the
+/// level of its return, and the drawing of `cycle` its moves `moves`.
+fn ends_as_asked(cycle: &DrillCycle, moves: &[CycleMove], walked: Walked, asked: Asked) {
+    use qymcad_curve2::thread::Hand;
+    let Walked { turns, bottoms, pauses } = walked;
+    let Asked { peck, back, .. } = asked;
+    // a tap is turned back at the bottom and on again at the top, the way its hand turns it in
+    let wanted_turns: Vec<SpindleTurn> = match peck {
+        Peck::Tapped { hand: Hand::Right } => [SpindleTurn::CounterClockwise, SpindleTurn::Clockwise].repeat(3),
+        Peck::Tapped { hand: Hand::Left } => [SpindleTurn::Clockwise, SpindleTurn::CounterClockwise].repeat(3),
+        Peck::Whole | Peck::WholeDwell { .. } | Peck::Steps { .. } | Peck::ChipBreak { .. } | Peck::FedOut { .. } => {
+            Vec::new()
+        }
+    };
+    assert_eq!(turns, wanted_turns, "{peck:?}: the turns of the spindle");
+    assert_eq!(bottoms, asked.holes, "{peck:?}: every hole to its bottom once");
+    // every hole left at the level of its return
+    let back_to = match back {
+        CycleReturn::Start => 10.0,
+        CycleReturn::Retract => 1.0,
+    };
+    let placed: Vec<CycleMove> = moves.iter().copied().filter(|one| one.to().is_some()).collect();
+    let lefts = placed.windows(2).filter(|pair| matches!(pair[1], CycleMove::Across { .. })).map(|pair| pair[0]);
+    for left in lefts.chain(placed.last().copied()) {
+        let to = left.to().expect("a move to a place");
+        assert!(
+            matches!(left, CycleMove::Rapid { .. } | CycleMove::FeedOut { .. }),
+            "{peck:?}: a hole left by {left:?}"
+        );
+        assert!((to.z - back_to).abs() <= tol::HELD.mm, "{peck:?} {back:?}: left at {}", to.z);
+    }
+    let wanted =
+        if matches!(peck, Peck::WholeDwell { .. } | Peck::FedOut { dwell: Some(_) }) { asked.holes } else { 0 };
+    assert_eq!(pauses, wanted, "{peck:?}: the pauses");
+    let drawn = cycle.toolpath(qymcad_toolpath::FeedTable {
+        cut: qymcad_toolpath::Feed::new(100.0).expect("a feed"),
+        plunge: qymcad_toolpath::Feed::new(100.0).expect("a feed"),
+    });
+    // the drawing is the cycle spelt out, the pauses left out and a move of no length dropped, each to its end
+    let drawn = drawn.expect("the cycle is drawn");
+    let mut ends: Vec<_> = moves.iter().filter_map(CycleMove::to).collect();
+    ends.dedup_by(|later, earlier| later.distance(*earlier) <= tol::SAME_POINT.mm);
+    let drawn_ends: Vec<_> = drawn.moves().iter().map(qymcad_toolpath::Move::to).collect();
+    assert_eq!(drawn_ends, ends, "{peck:?}: the drawing is not the cycle");
 }
 
 #[test]

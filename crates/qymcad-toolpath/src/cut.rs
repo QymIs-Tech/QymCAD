@@ -2,7 +2,7 @@
 //! move along a piece at a level, and one pass down, along and up. The one job owned here: what the profile and the
 //! pocket share, laid one way.
 
-use qymcad_curve2::{Closure, OffsetSide};
+use qymcad_curve2::{Closure, OffsetSide, Winding};
 use qymcad_math::{Point2, Point3};
 
 use crate::entry::{Entry, RampOn, WayDown, go_down, plunge};
@@ -62,6 +62,16 @@ pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand
     match (climb_way, turned) {
         (Way::Along, Way::Along) | (Way::Against, Way::Against) => Way::Along,
         (Way::Along, Way::Against) | (Way::Against, Way::Along) => Way::Against,
+    }
+}
+
+/// THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning clockwise as every pass of
+/// the program turns it ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes
+/// counter-clockwise.
+pub(crate) fn round_inside(direction: Direction) -> Winding {
+    match way_round(direction, SpindleTurn::Clockwise, Stand::Beside(OffsetSide::Left)) {
+        Way::Along => Winding::CounterClockwise,
+        Way::Against => Winding::Clockwise,
     }
 }
 

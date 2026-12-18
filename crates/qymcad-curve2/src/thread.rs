@@ -253,6 +253,21 @@ pub struct StandardSize {
     pub pitch: Length,
 }
 
+impl StandardSize {
+    /// WHETHER A HOLE OF `hole` IS DRILLED FOR THIS THREAD: its diameter within half the pitch of the workshop's tap
+    /// drill, the nominal less the pitch - the one law [`metric_for_hole`] and the check of a tap in its hole share.
+    #[must_use]
+    pub fn drilled_by(self, hole: Length) -> bool {
+        (self.tap_drill().mm - hole.mm).abs() <= self.pitch.mm / 2.0
+    }
+
+    /// THE TAP DRILL of the workshop: the nominal less the pitch.
+    #[must_use]
+    pub fn tap_drill(self) -> Length {
+        Length::mm(self.nominal.mm - self.pitch.mm)
+    }
+}
+
 /// The nominal diameters of a table that share one pitch, in millimetres.
 struct PitchRun {
     pitch: f64,
@@ -372,9 +387,9 @@ pub fn metric_coarse_pitch(nominal: Length) -> Length {
 /// the tap drill of M20, not an M17.5.
 #[must_use]
 pub fn metric_for_hole(hole: Length) -> Option<Length> {
-    let off = |row: &StandardSize| (row.nominal.mm - row.pitch.mm - hole.mm).abs();
+    let off = |row: &StandardSize| (row.tap_drill().mm - hole.mm).abs();
     rows(ISO_261_COARSE)
-        .filter(|row| off(row) <= row.pitch.mm / 2.0)
+        .filter(|row| row.drilled_by(hole))
         .min_by(|a, b| off(a).total_cmp(&off(b)))
         .map(|row| row.nominal)
 }

@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use qymcad_curve2::thread::Hand;
 use qymcad_math::{Length, Point2};
 use qymcad_phrase::DisplayName;
 
@@ -103,6 +104,17 @@ pub enum Peck {
         /// How deep each peck goes below the one before.
         step: Length,
     },
+    /// A tap: down at one pitch a turn, the spindle turned back at the bottom, out at the same feed, the spindle turned
+    /// on again (`G84` right-hand, `G74` left-hand).
+    Tapped {
+        /// The hand of the tap.
+        hand: Hand,
+    },
+    /// A reamer, a boring bar: down at the feed, a pause at the bottom where asked, out at the feed (`G85`, `G89`).
+    FedOut {
+        /// The pause at the bottom, if any.
+        dwell: Option<Dwell>,
+    },
 }
 
 impl Peck {
@@ -110,7 +122,7 @@ impl Peck {
     #[must_use]
     pub fn step(self) -> Option<Length> {
         match self {
-            Peck::Whole | Peck::WholeDwell { .. } => None,
+            Peck::Whole | Peck::WholeDwell { .. } | Peck::Tapped { .. } | Peck::FedOut { .. } => None,
             Peck::Steps { step } | Peck::ChipBreak { step } => Some(step),
         }
     }

@@ -275,6 +275,8 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         }
         OperationKind::Face(_)
         | OperationKind::Drill(_)
+        | OperationKind::Bore(_)
+        | OperationKind::Thread(_)
         | OperationKind::Engrave(_)
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => return state,
@@ -307,7 +309,9 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
         OperationKind::Contour(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Pocket(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Flats(record) => of(record.stock_to_leave, None),
+        OperationKind::Bore(record) => of(Length::mm(0.0), record.finish),
         OperationKind::Face(_)
+        | OperationKind::Thread(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)
         | OperationKind::Engrave(_)

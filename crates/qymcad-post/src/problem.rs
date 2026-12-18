@@ -69,6 +69,10 @@ impl CycleName {
             CycleName::DrillDwell => key!("post-cycle-drill-dwell"),
             CycleName::Peck => key!("post-cycle-peck"),
             CycleName::ChipBreak => key!("post-cycle-chip-break"),
+            CycleName::Tap => key!("post-cycle-tap"),
+            CycleName::TapLeft => key!("post-cycle-tap-left"),
+            CycleName::FeedOut => key!("post-cycle-feed-out"),
+            CycleName::FeedOutDwell => key!("post-cycle-feed-out-dwell"),
         }
     }
 }

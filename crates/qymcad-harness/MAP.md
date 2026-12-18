@@ -732,6 +732,9 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn run_on_line(driver: &mut Driver, command: qymcad_value::Code, at: qymcad_math::Point3) -> Result<(), DriverError>` - THE COMMAND `command` TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in hand - the tool left in hand.
 - `pub fn seen_on_last_sketch(driver: &Driver, at: qymcad_math::Point2) -> Result<qymcad_math::Point3, DriverError>` - Where `at` of the sheet of the last sketch of the document stands in the world, as the rebuild seated the sketch.
 - `pub(super) enum Drawn` - What a sketch on the top of the block holds.
+- `pub const SPOT_CIRCLE: qymcad_math::Point2` - The centre of the circle of [`Drawn::Spots`], on the sheet of its sketch.
+- `pub const SPOT_RADIUS: f64` - The radius of that circle.
+- `pub const LONE_SPOT: qymcad_math::Point2` - The lone point of [`Drawn::Spots`], on the sheet of its sketch.
 - `pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: [`sketched_block_on_setup`] of [`Drawn::Line`].
 - `pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError>` - THE BLOCK WITH A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD worked in again to draw a sketch on its top holding `drawn`, the Machining chosen again and a setup made by a click on the top of the copy at (35, 25); nothing selected.
 - `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
@@ -754,7 +757,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 56]` - Every fixture.
+  - `pub const ALL: [Fixture; 57]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -862,6 +865,7 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `pub(crate) fn in_context(driver: &mut Driver) -> Result<(), DriverError>` - THE SWITCH "IN CONTEXT" OF THE PATH BAR PRESSED: on, the other parts are shown to be designed against; pressed again, they are ghosts again.
 - `pub fn rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - DRAW A RECTANGLE on the open sketch by two opposite corners.
 - `pub fn circle(driver: &mut Driver, centre: Point2, radius: f64) -> Result<(), DriverError>` - DRAW A CIRCLE on the open sketch by its centre and a point of its rim.
+- `pub fn point(driver: &mut Driver, at: Point2) -> Result<(), DriverError>` - PUT A LONE POINT on the open sketch at `at`.
 - `pub fn lines(driver: &mut Driver, points: &[Point2]) -> Result<(), DriverError>` - DRAW A CHAIN OF LINES on the open sketch through `points`, ended by Esc.
 - `pub(crate) fn dimension(driver: &mut Driver, on: Point2, side: Side, value: f64) -> Result<(), DriverError>` - A DIMENSION of the curve through `on`, laid beside it on `side`, given `value`.
 - `pub(crate) fn sized_rectangle(driver: &mut Driver, corners: Corners) -> Result<(), DriverError>` - THE SIZED RECTANGLE of the fixtures: two opposite corners, its width along X its first dimension, its height the second.
@@ -1109,7 +1113,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 
 - `const FLOOR: f64` - The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
-- `fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId)` - THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the sketch selected by its row in the CAD and engraved, one record more; selected again and V-carved, one more, and undone.
+- `fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId)` - THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the centre of its rectangle drilled through the housing and undone; the sketch selected by its row in the CAD and engraved, one record more; selected again and V-carved, one more, and undone.
 - `fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the row of the part double-clicked brings the part in as one step, and Esc closes the window.
 - `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.

@@ -1,11 +1,13 @@
-//! A drilling cycle spelt out: the rapids, the feeds and the pauses a cycle stands for, hole by hole. The one job owned
-//! here: what a cycle does, read one way by the post of a controller that runs no cycle and by the drawing of the path
-//! of an operation.
+//! A drilling cycle spelt out: the rapids, the feeds, the pauses and the turns of the spindle a cycle stands for, hole
+//! by hole. The one job owned here: what a cycle does, read one way by the post of a controller that runs no cycle and
+//! by the drawing of the path of an operation.
 
 use qymcad_math::{Length, Point3};
 
+use crate::hole_cutter::{tap_turns_in, tap_turns_out};
 use crate::{
-    CycleReturn, DrillCycle, Dwell, FeedTable, Motion, Move, MoveKind, MoveRefusal, Peck, Toolpath, ToolpathWriter,
+    CycleReturn, DrillCycle, Dwell, FeedTable, Motion, Move, MoveKind, MoveRefusal, Peck, SpindleTurn, Toolpath,
+    ToolpathWriter,
 };
 
 /// How far above the bottom of the last peck a spelt-out peck cycle comes back down at a rapid before it feeds again:
@@ -32,7 +34,7 @@ fn between(peck: Peck, at: PeckAt) -> impl Iterator<Item = f64> {
     let levels = match peck {
         Peck::Steps { .. } => vec![retract, (reached + PECK_REENTRY.mm).min(retract)],
         Peck::ChipBreak { .. } => vec![(reached + CHIP_BACK_OFF.mm).min(retract)],
-        Peck::Whole | Peck::WholeDwell { .. } => Vec::new(),
+        Peck::Whole | Peck::WholeDwell { .. } | Peck::Tapped { .. } | Peck::FedOut { .. } => Vec::new(),
     };
     levels.into_iter()
 }
@@ -55,18 +57,43 @@ pub enum CycleMove {
         /// Where it ends.
         to: Point3,
     },
+    /// Up out of the hole at the feed of the cycle: a tap, a reamer.
+    FeedOut {
+        /// Where it ends.
+        to: Point3,
+    },
     /// A pause where the drill stands.
     Dwell {
         /// How long.
         dwell: Dwell,
     },
+    /// The spindle turned the way `turn`: a tap backed out of its thread and turned on again over it.
+    Spindle {
+        /// The way it turns from here.
+        turn: SpindleTurn,
+    },
+}
+
+impl CycleMove {
+    /// Where the move ends; `None` for a pause and a turn of the spindle, which stand where the drill is.
+    #[must_use]
+    pub fn to(&self) -> Option<Point3> {
+        match self {
+            CycleMove::Across { to } | CycleMove::Rapid { to } | CycleMove::Feed { to } | CycleMove::FeedOut { to } => {
+                Some(*to)
+            }
+            CycleMove::Dwell { .. } | CycleMove::Spindle { .. } => None,
+        }
+    }
 }
 
 impl DrillCycle {
     /// THE CYCLE SPELT OUT: every hole in order - across to over it at the level the drill stands at (the start level
     /// over the first), down to the retract plane at a rapid, the strokes down at the feed (back to the retract plane
     /// between pecks of [`Peck::Steps`], back by 0.254 mm between pecks of [`Peck::ChipBreak`], a pause at the bottom
-    /// of [`Peck::WholeDwell`]), up to the level of [`CycleReturn`].
+    /// of [`Peck::WholeDwell`] and of [`Peck::FedOut`] where asked), out of the hole - at the feed to the retract plane
+    /// for [`Peck::FedOut`], so for [`Peck::Tapped`] with the spindle turned back at the bottom and on again at the
+    /// top, at a rapid for the rest - and up to the level of [`CycleReturn`].
     #[must_use]
     pub fn spelt_out(&self) -> Vec<CycleMove> {
         let spec = self.spec();
@@ -92,10 +119,29 @@ impl DrillCycle {
                 moves.push(CycleMove::Feed { to: at(depth) });
                 reached = depth;
             }
-            if let Peck::WholeDwell { dwell } = spec.peck {
-                moves.push(CycleMove::Dwell { dwell });
+            match spec.peck {
+                Peck::WholeDwell { dwell } | Peck::FedOut { dwell: Some(dwell) } => {
+                    moves.push(CycleMove::Dwell { dwell });
+                }
+                Peck::Whole
+                | Peck::Steps { .. }
+                | Peck::ChipBreak { .. }
+                | Peck::Tapped { .. }
+                | Peck::FedOut { dwell: None } => {}
             }
-            moves.push(CycleMove::Rapid { to: at(back) });
+            match spec.peck {
+                Peck::Tapped { hand } => {
+                    moves.push(CycleMove::Spindle { turn: tap_turns_out(hand) });
+                    moves.push(CycleMove::FeedOut { to: at(spec.retract) });
+                    moves.push(CycleMove::Spindle { turn: tap_turns_in(hand) });
+                }
+                Peck::FedOut { .. } => moves.push(CycleMove::FeedOut { to: at(spec.retract) }),
+                Peck::Whole | Peck::WholeDwell { .. } | Peck::Steps { .. } | Peck::ChipBreak { .. } => {}
+            }
+            let out = moves.last().and_then(CycleMove::to).map_or(f64::NEG_INFINITY, |to| to.z);
+            if back > out {
+                moves.push(CycleMove::Rapid { to: at(back) });
+            }
             level = back;
         }
         moves
@@ -126,12 +172,13 @@ impl DrillCycle {
                 CycleMove::Rapid { to } if to.z > height => MoveKind::Retract,
                 CycleMove::Across { .. } | CycleMove::Rapid { .. } => MoveKind::Rapid,
                 CycleMove::Feed { .. } => MoveKind::Plunge,
-                CycleMove::Dwell { .. } => continue,
+                CycleMove::FeedOut { .. } => MoveKind::Retract,
+                CycleMove::Dwell { .. } | CycleMove::Spindle { .. } => continue,
             };
             let motion = match step {
-                CycleMove::Feed { to } => Motion::Line { to, feed: self.spec().feed },
+                CycleMove::Feed { to } | CycleMove::FeedOut { to } => Motion::Line { to, feed: self.spec().feed },
                 CycleMove::Across { to } | CycleMove::Rapid { to } => Motion::Rapid { to },
-                CycleMove::Dwell { .. } => continue,
+                CycleMove::Dwell { .. } | CycleMove::Spindle { .. } => continue,
             };
             height = motion.to().z;
             writer.push(Move::new(kind, motion)?)?;

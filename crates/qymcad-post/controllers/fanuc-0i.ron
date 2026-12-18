@@ -7,6 +7,8 @@
 //       G91 G28 Z0. / G90 / M30
 // Not checked in a Fanuc manual: the decimal point on whole numbers (taken
 // as needed, the safe side), the highest N (99999) and its wrap, the count of G54.1 offsets (48).
+// Tapping and reaming [4] and the research of the posts: G84/G74 with M29 S.. in a block before them (rigid tapping),
+// G85/G89 fed out.
 // Written from these facts; no code or text of another post.
 Controller(
     id: "fanuc-0i",
@@ -47,6 +49,10 @@ Controller(
             (kind: DrillDwell, code: "G82"),
             (kind: Peck, code: "G83"),
             (kind: ChipBreak, code: "G73"),
+            (kind: Tap, code: "G84", spindle_word: Some("M29")),
+            (kind: TapLeft, code: "G74", spindle_word: Some("M29")),
+            (kind: FeedOut, code: "G85"),
+            (kind: FeedOutDwell, code: "G89"),
         ],
         otherwise: Expand,
         back_to: (initial: "G98", retract: "G99"),

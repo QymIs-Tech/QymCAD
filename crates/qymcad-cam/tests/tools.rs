@@ -65,13 +65,14 @@ proptest! {
     #[test]
     fn a_hole_is_pecked_once_it_is_deeper_than_three_diameters(diameter in 0.5_f64..20.0, share in 0.1_f64..10.0) {
         prop_assume!((share - 3.0).abs() > 1e-6);
-        let hole = DeepHole { depth: Length::mm(diameter * share), diameter: Length::mm(diameter) };
+        let cutter = CamTool::fresh_drill(Length::mm(diameter)).hole_cutter().expect("a fresh drill");
+        let hole = DeepHole { depth: Length::mm(diameter * share), cutter };
         let expected = if share > 3.0 {
             DrillCycleKind::Peck { step: Length::mm(diameter) }
         } else {
             DrillCycleKind::Drill
         };
-        prop_assert_eq!(DrillCycleKind::by_depth(hole), expected);
+        prop_assert_eq!(DrillCycleKind::by_tool(hole), expected);
     }
 }
 

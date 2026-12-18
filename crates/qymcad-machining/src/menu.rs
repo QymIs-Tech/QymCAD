@@ -182,17 +182,19 @@ impl PlanMenu {
         items
     }
 
-    /// The entry that takes the curves of an operation again, while the sketch they are of changed or their part was
-    /// brought in again since.
+    /// The entry that takes the curves of an operation, or the holes of a sketch, again, while the sketch they are of
+    /// changed or their part was brought in again since.
     fn taken_again(&self, over: &MenuOver<'_>, row: Named<OperationId>) -> Option<MenuItem> {
         let op = over.section.operation(row.id)?;
         let old = OperationEntry { id: row.id, op };
-        if op.kind.curves().is_empty() || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none())
-        {
+        let of_sketch = op.kind.holes().is_some_and(|holes| holes.sketch().is_some());
+        let word = if of_sketch { key!("cam-take-holes-again") } else { key!("cam-take-again") };
+        let takes = !op.kind.curves().is_empty() || of_sketch;
+        if !takes || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none()) {
             return None;
         }
         let ask = request_on(&self.bench, CamStep::TakeAgain, vec![put_of(row)?]);
-        asking(key!("cam-take-again"), ask.map(BenchAsk::Section))
+        asking(word, ask.map(BenchAsk::Section))
     }
 
     /// The entries of several things selected: those that work on all of them.

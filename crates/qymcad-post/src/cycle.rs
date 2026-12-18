@@ -5,6 +5,7 @@
 //! form writes its moves through the motion blocks of [`crate::motion`], so its words follow the same modal rules as
 //! every other move.
 
+use qymcad_curve2::thread::Hand;
 use qymcad_math::{Point2, Point3};
 use qymcad_toolpath::{CycleMove, CycleReturn, DrillCycle, Peck};
 
@@ -37,6 +38,10 @@ impl Run<'_> {
             Peck::WholeDwell { .. } => CycleName::DrillDwell,
             Peck::Steps { .. } => CycleName::Peck,
             Peck::ChipBreak { .. } => CycleName::ChipBreak,
+            Peck::Tapped { hand: Hand::Right } => CycleName::Tap,
+            Peck::Tapped { hand: Hand::Left } => CycleName::TapLeft,
+            Peck::FedOut { dwell: None } => CycleName::FeedOut,
+            Peck::FedOut { dwell: Some(_) } => CycleName::FeedOutDwell,
         };
         let feed = self.feed_of(spec.feed)?;
         let levels = Levels {
@@ -55,8 +60,12 @@ impl Run<'_> {
         self.arrive(*first, levels.start)?;
         let step = spec.peck.step().map(|step| self.length_of(step.mm));
         let dwell = match spec.peck {
-            Peck::WholeDwell { dwell } => Some(dwell.time().as_secs_f64()),
-            Peck::Whole | Peck::Steps { .. } | Peck::ChipBreak { .. } => None,
+            Peck::WholeDwell { dwell } | Peck::FedOut { dwell: Some(dwell) } => Some(dwell.time().as_secs_f64()),
+            Peck::Whole
+            | Peck::Steps { .. }
+            | Peck::ChipBreak { .. }
+            | Peck::Tapped { .. }
+            | Peck::FedOut { dwell: None } => None,
         };
         // An incremental controller reads Z and R of its own cycle as steps; the cycle is spelt out instead, which
         // is exact in either distance mode.
@@ -66,13 +75,27 @@ impl Run<'_> {
             Distance::Incremental => None,
         };
         let run = CycleRun { levels, step, dwell, feed };
+        // A tap spelt out in feeds runs with no spindle held to its feed and strips its thread or breaks: refused.
+        let spelt = match spec.peck {
+            Peck::Tapped { .. } => CycleFallback::Refuse,
+            Peck::Whole
+            | Peck::WholeDwell { .. }
+            | Peck::Steps { .. }
+            | Peck::ChipBreak { .. }
+            | Peck::FedOut { .. } => controller.cycles.otherwise,
+        };
         match native {
             Some(native) => {
+                if let Some(word) = &native.spindle_word {
+                    let speed = self.speed.ok_or(PostRefusal::CycleNotWritable { cycle: name })?;
+                    let speed = format!("S{}", self.number(NumberRole::Spindle, speed)?);
+                    self.writer.block(&[word.clone(), speed])?;
+                }
                 let code = native.code.clone();
                 self.native(&NativeRun { code, back: spec.back, cycle: run }, &holes)
             }
-            None => match controller.cycles.otherwise {
-                CycleFallback::Expand => self.spelt_out(cycle, feed),
+            None => match spelt {
+                CycleFallback::Expand => self.spelt_out(cycle, feed, name),
                 CycleFallback::Refuse => Err(PostRefusal::CycleNotWritable { cycle: name }),
             },
         }
@@ -152,13 +175,15 @@ impl Run<'_> {
 
     /// The cycle spelt out in rapids, feeds and pauses ([`DrillCycle::spelt_out`]), at `feed` program units per
     /// minute; the arrival over the first hole is written already, so its move writes nothing.
-    fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64) -> Result<(), PostRefusal> {
+    fn spelt_out(&mut self, cycle: &DrillCycle, feed: f64, name: CycleName) -> Result<(), PostRefusal> {
         for step in cycle.spelt_out() {
             match step {
                 CycleMove::Across { to } => self.rapid_axes(self.point_of(to), AxisRule::PLAN)?,
                 CycleMove::Rapid { to } => self.rapid_axes(self.point_of(to), AxisRule::HEIGHT)?,
-                CycleMove::Feed { to } => self.line(self.point_of(to), feed)?,
+                CycleMove::Feed { to } | CycleMove::FeedOut { to } => self.line(self.point_of(to), feed)?,
                 CycleMove::Dwell { dwell } => self.dwell(dwell.time().as_secs_f64())?,
+                // Only a tap turns the spindle within its cycle, and a tap is never spelt out.
+                CycleMove::Spindle { .. } => return Err(PostRefusal::CycleNotWritable { cycle: name }),
             }
         }
         Ok(())

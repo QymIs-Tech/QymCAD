@@ -8,14 +8,14 @@ use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
     Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal, Leads, RunOut,
-    SpindleSpeed, StepDown, Stepover, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    SpindleSpeed, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::entries::{OpEntry, OpLead, OpStart};
 use crate::records::ChainAge;
-use crate::stored::{ContourStored, PocketStored};
-use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OperationId, PartCopyId, SetupId};
+use crate::stored::ContourStored;
+use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OperationId, PartCopyId, PocketRecord, SetupId};
 
 /// An operation of a setup.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -110,9 +110,45 @@ impl OperationKind {
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => self.curves().into_iter().map(CurvesTaken::taken).collect(),
-            OperationKind::Drill(drill) => {
-                vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
+            OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
+                self.holes().map(crate::HolesTaken::taken).into_iter().collect()
             }
+        }
+    }
+
+    /// The holes it goes down or round, as taken: of a drilling, a boring and a thread milling; `None` of the others.
+    #[must_use]
+    pub fn holes(&self) -> Option<&crate::HolesTaken> {
+        match self {
+            OperationKind::Drill(drill) => Some(&drill.holes),
+            OperationKind::Bore(bore) => Some(&bore.holes),
+            OperationKind::Thread(thread) => Some(&thread.holes),
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => None,
+        }
+    }
+
+    /// The holes it goes down or round, to be taken again; `None` of the others.
+    #[must_use]
+    pub fn holes_mut(&mut self) -> Option<&mut crate::HolesTaken> {
+        match self {
+            OperationKind::Drill(drill) => Some(&mut drill.holes),
+            OperationKind::Bore(bore) => Some(&mut bore.holes),
+            OperationKind::Thread(thread) => Some(&mut thread.holes),
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => None,
         }
     }
 
@@ -128,7 +164,7 @@ impl OperationKind {
             OperationKind::Slot(slot) => vec![&slot.curves],
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => vec![&engrave.curves],
             OperationKind::Chamfer(chamfer) => chamfer.curves.iter().collect(),
-            OperationKind::Drill(_) => Vec::new(),
+            OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => Vec::new(),
         }
     }
 
@@ -144,17 +180,20 @@ impl OperationKind {
                 core::slice::from_mut(&mut engrave.curves)
             }
             OperationKind::Chamfer(chamfer) => &mut chamfer.curves,
-            OperationKind::Flats(_) | OperationKind::Drill(_) => &mut [],
+            OperationKind::Flats(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
+                &mut []
+            }
         }
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes, a
-    /// V-carving and a chamfer the flanks of a cone.
+    /// contour, a slot and a boring walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling
+    /// holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
-            OperationKind::Contour(_) | OperationKind::Slot(_) => CutterUse::Wall,
+            OperationKind::Contour(_) | OperationKind::Slot(_) | OperationKind::Bore(_) => CutterUse::Wall,
+            OperationKind::Thread(_) => CutterUse::Thread,
             OperationKind::Pocket(_) | OperationKind::Flats(_) | OperationKind::Face(_) => CutterUse::Floor,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
@@ -239,6 +278,8 @@ impl OperationKind {
                 Some(CutView { curves: &slot.curves, heights: slot.heights, overcut: slot.overcut })
             }
             OperationKind::Drill(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_)
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => None,
@@ -261,10 +302,20 @@ impl OperationKind {
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
             OperationKind::VCarve(carve) => carve.carve_values(tool).map(end_mill_values),
             OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).map(end_mill_values),
-            OperationKind::Drill(drill) => drill.values(tool).map(|values| ToolValues {
-                number: values.number,
-                diameter: values.drill.diameter(),
-                spindle: values.spindle,
+            OperationKind::Drill(drill) => drill.values(tool).and_then(|values| {
+                Ok(ToolValues {
+                    number: values.number,
+                    diameter: ToolDiameter::new(values.cutter.diameter())?,
+                    spindle: values.spindle,
+                })
+            }),
+            OperationKind::Bore(bore) => bore.job_values(tool).map(end_mill_values),
+            OperationKind::Thread(thread) => thread.values(tool).and_then(|values| {
+                Ok(ToolValues {
+                    number: values.number,
+                    diameter: ToolDiameter::new(values.tool.size().diameter)?,
+                    spindle: values.spindle,
+                })
             }),
         }
     }
@@ -298,6 +349,10 @@ impl OperationKind {
             OperationKind::Face(face) => refused(&face.curves),
             OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
+            OperationKind::Bore(crate::BoreRecord { holes, .. })
+            | OperationKind::Thread(crate::ThreadRecord { holes, .. }) => {
+                holes.holes.is_empty().then_some(crate::CamRefusal::Value { value: InputRefusal::NoHoles })
+            }
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
             OperationKind::VCarve(carve) => refused(&carve.curves),
         }
@@ -330,6 +385,8 @@ impl OperationKind {
                 refused.or_else(|| slot.entry.entry().err())
             }
             OperationKind::Drill(drill) => drill.values(tool).err(),
+            OperationKind::Bore(bore) => bore.job_values(tool).err(),
+            OperationKind::Thread(thread) => thread.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
             OperationKind::VCarve(carve) => carve.carve_values(tool).err(),
             OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).err(),
@@ -348,7 +405,9 @@ impl OperationKind {
             | OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => crate::CamRefusal::ChainNotOfCopy,
-            OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
+            OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
+                crate::CamRefusal::HolesNotOfCopy
+            }
         }
     }
 }
@@ -391,6 +450,10 @@ pub enum OperationKind {
     VCarve(crate::EngraveRecord),
     /// A chamfer along the edges at the top of the walls of a part, cut by the flanks of a cone.
     Chamfer(crate::ChamferRecord),
+    /// Round holes bored with an end mill down a helix: wider than any drill at hand, or to a size.
+    Bore(crate::BoreRecord),
+    /// Inner threads milled in holes with a thread mill round a helix of their pitch.
+    Thread(crate::ThreadRecord),
 }
 
 /// THE 2D CONTOUR as the document keeps it.
@@ -618,123 +681,6 @@ impl ContourRecord {
             Tabs::new(TabsSpec { count, width, height: Length::mm(height.mm + self.overcut.mm) })
         };
         self.tabs.map(of).transpose()
-    }
-}
-
-/// THE 2D POCKET as the document keeps it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "PocketStored", into = "PocketStored")]
-pub struct PocketRecord {
-    /// The loops it clears between: the walls, and the islands the cutter runs round, told apart by how deep each
-    /// stands in the others within one taking ([`CurvesTaken::regions`]); of one part or of several, all at one level
-    /// of the setup, cleared in the order taken; one taking at least.
-    pub curves: Vec<CurvesTaken>,
-    /// The four heights, each from its reference.
-    pub heights: OpHeights,
-    /// How deep each level cuts below the one before.
-    pub step_down: Length,
-    /// How far each ring stands from the one before: at most the radius of the flat of the cutter.
-    pub stepover: Length,
-    /// The material left on the walls and round the islands.
-    pub stock_to_leave: Length,
-    /// How much more than that the rings by the step down leave for a last one at the full depth to take; `None` for
-    /// no such ring.
-    pub finish: Option<Length>,
-    /// The feeds and the speed.
-    pub rates: OpRates,
-    /// Climb or conventional.
-    pub direction: Direction,
-    /// What it does with the holes going down through its floor.
-    pub windows: WindowsIn,
-    /// How the cutter goes down into the material.
-    pub entry: OpEntry,
-    /// What is done at the inner corners of its walls.
-    pub corners: InnerCorners,
-}
-
-/// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum WindowsIn {
-    /// It passes over them.
-    #[default]
-    PassedOver,
-    /// It goes round them, as round an island: the cutter comes up to their edges and runs over none.
-    GoneRound,
-}
-
-impl WindowsIn {
-    /// Whether they are passed over, which a file does not say.
-    #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
-    pub(crate) fn passed_over(&self) -> bool {
-        *self == WindowsIn::PassedOver
-    }
-}
-
-/// How far apart rings laid `stepover` from one another by `tool` stand, checked against it ([`Stepover::fits`]).
-pub(crate) fn rings_apart(stepover: Length, tool: &CamTool) -> Result<Stepover, InputRefusal> {
-    let stepover = Stepover::new(stepover)?;
-    stepover.fits(tool.mill()?)?;
-    Ok(stepover)
-}
-
-impl PocketRecord {
-    /// The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of
-    /// the region, the stepover a router's end mill takes in wood without chatter.
-    const STEPOVER_SHARE: f64 = 0.4;
-
-    /// The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
-    #[must_use]
-    pub fn usual_stepover(tool: &CamTool) -> Length {
-        Length::mm(tool.level_width().mm * PocketRecord::STEPOVER_SHARE)
-    }
-
-    /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the
-    /// rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
-    #[must_use]
-    pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord {
-        PocketRecord {
-            curves,
-            heights: OpHeights::DEFAULT,
-            step_down: tool.radius(),
-            stepover: PocketRecord::usual_stepover(tool),
-            stock_to_leave: Length::mm(0.0),
-            finish: None,
-            rates: OpRates::DEFAULT,
-            direction: Direction::Climb,
-            windows: WindowsIn::PassedOver,
-            entry: OpEntry::default(),
-            corners: InnerCorners::Rounded,
-        }
-    }
-
-    /// The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
-    ///
-    /// # Errors
-    ///
-    /// The refusal of the cutter, of [`Stepover::new`] or of [`Stepover::fits`].
-    pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal> {
-        rings_apart(self.stepover, tool)
-    }
-
-    /// What the record leaves for its finishing pass as the toolpath takes it, checked against `tool`
-    /// ([`FinishStock::fits`]); `None` for no such pass.
-    ///
-    /// # Errors
-    ///
-    /// The refusal of the cutter, of [`FinishStock::new`] or of [`FinishStock::fits`].
-    pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal> {
-        let finish = self.finish.map(FinishStock::new).transpose()?;
-        finish.map_or(Ok(()), |finish| finish.fits(tool.mill()?))?;
-        Ok(finish)
-    }
-
-    /// The values every cut of the pocket takes with `tool` ([`JobValues`]).
-    ///
-    /// # Errors
-    ///
-    /// The refusal of the first maker that refuses.
-    pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal> {
-        JobValues::of(CutAsk { tool, cutter: tool.mill()?, step_down: self.step_down, rates: self.rates })
     }
 }
 

@@ -5,6 +5,7 @@
 //        in milliseconds)
 // Not checked in a Sinumerik manual: G291 switching the dialect in the program, a whole number without a point read
 // as the least increment (the safe side: a point on every coordinate), `( )` comments.
+// Tapping and reaming in the ISO dialect [30]: G84/G74, G85/G89.
 // Written from these facts; no code or text of another post.
 Controller(
     id: "sinumerik-iso",
@@ -45,6 +46,10 @@ Controller(
             (kind: DrillDwell, code: "G82"),
             (kind: Peck, code: "G83"),
             (kind: ChipBreak, code: "G73"),
+            (kind: Tap, code: "G84"),
+            (kind: TapLeft, code: "G74"),
+            (kind: FeedOut, code: "G85"),
+            (kind: FeedOutDwell, code: "G89"),
         ],
         otherwise: Expand,
         back_to: (initial: "G98", retract: "G99"),

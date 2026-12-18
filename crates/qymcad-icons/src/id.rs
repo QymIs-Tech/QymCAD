@@ -287,6 +287,10 @@ icons! {
     MachiningVCarve = "machining/v_carve";
     /// Machining: chamfer, the top edge of a block bevelled by a cone.
     MachiningChamfer = "machining/chamfer";
+    /// Machining: boring, a wide hole cut open, an end mill in it over the helix it went down.
+    MachiningBore = "machining/bore";
+    /// Machining: thread milling, a hole cut open with a thread in its walls, the tooth of a thread mill in one groove.
+    MachiningThread = "machining/thread_mill";
     /// Machining: a step done by hand between the operations, a hand over the table of the machine.
     MachiningManual = "machining/manual_step";
     /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.

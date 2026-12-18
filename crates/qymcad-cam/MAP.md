@@ -61,7 +61,7 @@ THE CURVES AN OPERATION RUNS ALONG as they were taken, whatever they were picked
 - `pub struct SketchSource` - The sketch curves were taken from and what of it was picked: what a reopened operation puts back in its slot.
 - `pub enum SketchPick` - A thing of a sketch picked for an operation.
 - `impl SketchPick`
-  - `pub fn of(id: AnyId) -> Option<SketchPick>` - The pick a record of a sketch is; `None` for a record that is no sketch, nor curve, text or contour of one.
+  - `pub fn of(id: AnyId) -> Option<SketchPick>` - The pick a record of a sketch is; `None` for a record that is no sketch, nor curve, text, contour or point of one.
   - `pub fn id(self) -> AnyId` - The record the pick names.
 - `impl CurvesTaken`
   - `pub fn contours(&self) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs as contours tagged by their place: the one reading of the runs, for their check and for their path.
@@ -83,16 +83,30 @@ THE CURVES AN OPERATION RUNS ALONG as they were taken, whatever they were picked
 The drilling of holes of a part as the document keeps it, and its path. The one job owned here: the record of a
 
 - `pub struct DrillRecord` - THE DRILLING as the document keeps it.
-- `pub struct HolesTaken` - The holes of a drilling as they were taken: their copy, and each hole in the frame of the copy.
+- `pub struct HolesTaken` - The holes of a drilling as they were taken: the part they are of, each hole in the frame of its copy, and where they came from.
+- `pub enum HolesFrom` - Where holes were taken.
+- `struct HolesStored` - Holes as a file keeps them: with the bringing in of their copy, written bare as before sketches were drilled, or with the sketch they came from.
+- `impl TryFrom<HolesStored> for HolesTaken`
+  - `type Error`
+  - `fn try_from(stored: HolesStored) -> Result<HolesTaken, StoredFault>`
+- `impl From<HolesTaken> for HolesStored`
+  - `fn from(taken: HolesTaken) -> HolesStored`
 - `impl HolesTaken`
+  - `pub fn taken(&self) -> TakenFrom` - The copy they were taken from: the bringing in for holes of the copy, none for places of a sketch.
+  - `pub fn sketch(&self) -> Option<&SketchSource>` - The sketch they were taken from; `None` for holes of the copy.
   - `pub fn deepest(&self) -> Length` - The depth of the deepest of them; zero for none.
+- `pub fn holes_print(holes: &[HoleTaken]) -> Bits128` - THE PRINT OF HOLES: the digest of their places, diameters and depths ([`qymcad_doc::record_digest`]) - two takings of the same places of a sketch on the same part print alike, a point moved or the part grown thicker under it prints otherwise.
 - `pub struct HoleTaken` - One hole as taken, in the frame of the copy.
+- `pub enum HoleMouthKept` - How a hole taken opens, as the document keeps it.
+- `impl HoleMouthKept`
+  - `pub fn plain(&self) -> bool` - Whether the hole opens straight into the face.
+  - `pub fn rise(self) -> Length` - How far the face a cone spots stands over the mouth: the top of a countersink, the mouth itself else.
 - `pub enum HoleEndKept` - How a hole taken ends, as the document keeps it.
 - `pub enum DrillCycleKind` - How a drilling goes down each hole, as the document keeps it.
 - `const ONE_STROKE: f64` - The depth a twist drill clears its chips from in one stroke, in diameters: past three they pack in the flutes.
-- `pub struct DeepHole` - A hole to choose the cycle of: how deep it is and how wide the drill.
+- `pub struct DeepHole` - A hole to choose the cycle of: how deep it is and what is fed down it.
 - `impl DrillCycleKind`
-  - `pub fn by_depth(hole: DeepHole) -> DrillCycleKind` - THE CYCLE A HOLE ASKS BY ITS DEPTH: one stroke down to three diameters, deeper in pecks of a diameter out to the retract plane, which clears the chips.
+  - `pub fn by_tool(hole: DeepHole) -> DrillCycleKind` - THE CYCLE A HOLE ASKS BY ITS CUTTER AND DEPTH: a tap its tapping, a reamer fed out, a cone and a counterbore one stroke; a twist drill one stroke down to three diameters, deeper pecks of a diameter out to the retract plane, which clears the chips.
 - `pub struct DrillHeights` - The heights of a drilling.
 - `pub enum DrillBottom` - Where the tip of the drill stops.
 - `pub struct DrillRates` - The rates of a drilling.
@@ -103,15 +117,17 @@ The drilling of holes of a part as the document keeps it, and its path. The one 
 - `const FRESH_CLEARANCE: Length` - The heights of a fresh drilling: clearance 10 over the stock, the retract plane 2 over it.
 - `const FRESH_FEED_ABOVE: Length` - See [`FRESH_CLEARANCE`].
 - `impl DrillRecord`
-  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: by its depth ([`DrillCycleKind::by_depth`]); clearance 10 over the stock, the retract plane 2 over it, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
-  - `pub fn holes_refused(&self, tool: &crate::CamTool) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one drill, or `None`: none taken, of two diameters, a drill wider than a hole.
+  - `pub fn of(holes: HolesTaken) -> Option<DrillRecord>` - A fresh drilling of `holes`: by the depth for the fresh drill ([`DrillCycleKind::by_tool`]); clearance 10 over the stock, the retract plane 2 over it, a hole that comes out drilled 1 mm past its bottom; 300 mm/min at 6000 rpm; back to the clearance between holes.
+  - `pub fn holes_refused(&self, tool: &crate::CamTool) -> Option<CamRefusal>` - Why the holes of the record are no drilling of one cutter, or `None`: none taken, of two diameters, a drill, a reamer or a counterbore wider than a hole, a tap whose tap drill the hole is not.
   - `pub fn values(&self, tool: &crate::CamTool) -> Result<DrillValues, InputRefusal>` - THE VALUES OF THE DRILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
 - `pub struct DrillValues` - The values of a drilling as the toolpath takes them ([`DrillRecord::values`]).
 - `pub struct DrillInput` - What a drilling is computed from: the record, its drill, the setup it is drilled in as measured, the part its holes are of.
 - `pub struct DrillCycles` - The cycles of a drilling in the frame of the setup, in the order drilled, and the feeds they name.
 - `pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal>` - THE CYCLES OF A DRILLING: every hole carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked; the holes ordered and cut into cycles by [`DrillJob::cycles`].
 - `struct HoleAsk` - One hole of a drilling to carry into its setup, with what it is drilled by.
-- `fn hole_at(ask: &HoleAsk<'_>) -> Result<HoleAt, CamRefusal>` - THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked, the full diameter down to the end of a drill point.
+- `fn hole_at(ask: &HoleAsk<'_>) -> Result<HoleAt, CamRefusal>` - THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked, the full diameter down to the end of a drill point, the point of a cone where it stands as wide as asked at the face it spots.
+- `pub(crate) struct HoleLaid` - A hole taken, laid in its setup: where its axis stands, the level of its mouth and of the bottom of its full diameter.
+- `pub(crate) fn hole_laid(hole: &HoleTaken, setup: SetupLaid, part: &ImportedPart) -> Result<HoleLaid, CamRefusal>` - THE HOLE IN ITS SETUP, whatever goes down it: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero.
 
 ## `qymcad_cam::engrave`
 
@@ -172,6 +188,38 @@ The flat areas of a setup as the document keeps them: the level faces of a part 
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the areas takes with `tool` ([`JobValues`]).
   - `pub(crate) fn shape_refused(&self) -> Option<CamRefusal>` - Why the shape of the areas is not taken, their faces aside: no area, loops over one that do not close or cross, a reading of them that strays by less than nothing.
   - `pub(crate) fn refused(&self, tool: &CamTool) -> Option<InputRefusal>` - The first value of the record the toolpath does not take with `tool`; `None` where it takes them all.
+
+## `qymcad_cam::helical`
+
+The boring and the thread milling of holes of a part as the document keeps them, and their paths. The one job owned
+
+- `pub struct HelicalHeights` - The heights of a boring and of a thread milling.
+- `impl HelicalHeights`
+  - `pub const DEFAULT: HelicalHeights` - The heights of a fresh boring and thread milling: clearance 10 over the stock, a rapid down to 2 over it, 1 mm past the bottom of a hole that comes out, into the spoil board.
+- `pub struct BoreRecord` - THE BORING as the document keeps it: holes bored with an end mill down a helix.
+- `const PITCH_SHARE: f64` - The share of the diameter of its end mill a fresh boring goes down a turn: a tenth, the ramp a router's end mill takes in wood without loading its end.
+- `const MOST_FRESH_PITCH: f64` - The most a fresh boring goes down a turn: 1 mm.
+- `impl BoreRecord`
+  - `pub fn of(holes: HolesTaken, tool: &CamTool) -> Option<BoreRecord>` - A fresh boring of `holes` with `tool`: the whole hole cleared, climb, a tenth of the diameter a turn and no more than 1 mm, no finishing, the fresh heights and rates.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the boring takes with `tool` ([`JobValues`]): the pitch as its step down.
+- `pub struct ThreadRecord` - THE THREAD MILLING as the document keeps it: inner threads milled in holes with a thread mill.
+- `pub struct ThreadKept` - A thread as the document keeps it.
+- `impl ThreadKept`
+  - `pub fn for_hole(hole: Length) -> Option<ThreadKept>` - The metric coarse thread a hole of `hole` is drilled for (ISO 261), right hand; `None` for a hole drilled for none.
+- `pub struct ThreadValues` - The values of a thread milling as the toolpath takes them ([`ThreadRecord::values`]).
+- `impl ThreadRecord`
+  - `pub fn of(holes: HolesTaken, thread: ThreadKept) -> Option<ThreadRecord>` - A fresh thread milling of `thread` in `holes`: the whole hole, climb, one pass, the fresh heights and the rates of an engraving.
+  - `pub fn values(&self, tool: &CamTool) -> Result<ThreadValues, InputRefusal>` - THE VALUES OF THE THREAD MILLING AS THE TOOLPATH TAKES THEM, each made by its own maker.
+- `pub(crate) struct HelicalInput` - What a boring or a thread milling is computed from: the record, its tool, the setup as measured, the part its holes are of.
+- `impl<R> Clone for HelicalInput<'_, R>`
+  - `fn clone(&self) -> Self`
+- `fn holes_laid(holes: &HolesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<Vec<RoundLaid>, CamRefusal>` - Each hole of `holes` laid in `setup`, with the level a helix starts at over it - its mouth, or the top of the stock that still stands over it - and how it ends.
+- `struct RoundLaid` - One hole laid in its setup with its diameter and its end.
+- `impl RoundLaid`
+  - `fn bottom(self, past: Length) -> f64` - The lowest the end of a cutter goes in it: its floor, or `past` under its bottom where it comes out.
+- `fn levels_of(heights: HelicalHeights, setup: SetupLaid, laid: &[RoundLaid], feeds: FeedTable) -> HoleLevels` - The levels a cut round holes runs at in `setup`: across at the clearance, down at a rapid to `feed_above` over the highest of the stock and the mouths.
+- `pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, CamRefusal>` - THE PATH OF A BORING: its holes laid in the setup, each bored from the top of the material over it down to its floor or past its bottom where it comes out ([`BoreJob::toolpath`]).
+- `pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathOf, CamRefusal>` - THE PATH OF A THREAD MILLING: its holes laid in the setup, the thread of each from its mouth down its length, to its floor or past its bottom where it comes out ([`ThreadMillJob::toolpath`]).
 
 ## `qymcad_cam::id`
 
@@ -351,9 +399,11 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
   - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
+  - `pub fn holes(&self) -> Option<&crate::HolesTaken>` - The holes it goes down or round, as taken: of a drilling, a boring and a thread milling; `None` of the others.
+  - `pub fn holes_mut(&mut self) -> Option<&mut crate::HolesTaken>` - The holes it goes down or round, to be taken again; `None` of the others.
   - `pub fn curves(&self) -> Vec<&CurvesTaken>` - The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of another, every face of flat areas, none of a drilling.
   - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again one by one; none of flat areas, found anew as a whole.
-  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes, a V-carving and a chamfer the flanks of a cone.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour, a slot and a boring walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `impl TakenFrom`
   - `pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool` - Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
@@ -395,18 +445,6 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
   - `fn walls_refused(&self, mill: EndMill) -> Result<(), InputRefusal>` - The walls of the record weighed for the cutter `mill`: the first value of them the toolpath does not take.
   - `pub fn tabs(&self) -> Result<Option<Tabs>, InputRefusal>` - The tabs of the record as the toolpath takes them, from the lowest the cutter goes: under the bottom by the overcut.
-- `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
-- `pub enum WindowsIn` - What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
-- `impl WindowsIn`
-  - `pub(crate) fn passed_over(&self) -> bool` - Whether they are passed over, which a file does not say.
-- `pub(crate) fn rings_apart(stepover: Length, tool: &CamTool) -> Result<Stepover, InputRefusal>` - How far apart rings laid `stepover` from one another by `tool` stand, checked against it ([`Stepover::fits`]).
-- `impl PocketRecord`
-  - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
-  - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
-  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
-  - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
-  - `pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for its finishing pass as the toolpath takes it, checked against `tool` ([`FinishStock::fits`]); `None` for no such pass.
-  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
 - `pub(crate) struct CutAsk` - What every cut is asked with, read off its record and its tool.
 - `pub struct JobValues` - The values every cut of an operation takes, as the toolpath takes them ([`OperationKind::job_values`]).
 - `impl JobValues`
@@ -473,6 +511,23 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved, each its reference plus its offset.
 - `struct LineCut` - A cut of the centre of the cutter along curves.
 - `fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - the heights resolved as a contour's are, the plane of the curves the chain.
+
+## `qymcad_cam::pocket`
+
+The 2D pocket as the document keeps it: the loops it clears between, its heights, steps and rates, and what it does
+
+- `pub struct PocketRecord` - THE 2D POCKET as the document keeps it.
+- `pub enum WindowsIn` - What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
+- `impl WindowsIn`
+  - `pub(crate) fn passed_over(&self) -> bool` - Whether they are passed over, which a file does not say.
+- `pub(crate) fn rings_apart(stepover: Length, tool: &CamTool) -> Result<Stepover, InputRefusal>` - How far apart rings laid `stepover` from one another by `tool` stand, checked against it ([`Stepover::fits`]).
+- `impl PocketRecord`
+  - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
+  - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
+  - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
+  - `pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for its finishing pass as the toolpath takes it, checked against `tool` ([`FinishStock::fits`]); `None` for no such pass.
+  - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
 
 ## `qymcad_cam::print`
 
@@ -855,6 +910,9 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
 - `const FRESH_END_MILL: FlatEndMillSize` - The flat end mill a fresh cut is offered: 6 mm, two flutes 22 mm long - the common end mill of a router in wood and plastics.
 - `const FRESH_ENGRAVER: FlatEndMillSize` - The engraver a fresh engraving is offered: 1 mm, two flutes 3 mm long - an engraver of a router in wood and plastics.
 - `const FRESH_V_BIT: ConeSize` - The V-bit a fresh V-carving is offered: 6 mm, 60 deg, a sharp point, two flutes - the V-bit of a router for letters in wood and plastics.
+- `const THREAD_MILL_SHARE: f64` - The flutes of a fresh counterbore and countersink: three, the common count of both.
+- `const COUNTERBORE_FLUTES: u32`
+- `const COUNTERSINK_ABOVE: Length` - How much wider than the countersink it cuts a fresh countersink is: 2 mm, so its flank stands past the top of the cone with room for a countersink a hair wider than drawn.
 - `const FRESH_CHAMFER: ConeSize` - The chamfer mill a fresh chamfer is offered: 6 mm, 90 deg, a sharp point, two flutes - the common deburring cone.
 - `struct Jobber` - A row of the jobber drills: the widest diameter of the row and its flutes, mm.
 - `const JOBBER: [Jobber; 41]` - The flutes of the jobber drills by diameter, DIN 338: from a third of a millimetre to 23.6.
@@ -864,6 +922,9 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn fresh_engraver() -> CamTool` - The engraver a fresh engraving is offered: T1, [`FRESH_ENGRAVER`], solid carbide.
   - `pub fn fresh_v_bit() -> CamTool` - The V-bit a fresh V-carving is offered: T1, [`FRESH_V_BIT`], solid carbide.
   - `pub fn fresh_chamfer() -> CamTool` - The chamfer mill a fresh chamfer is offered: T1, [`FRESH_CHAMFER`], solid carbide.
+  - `pub fn fresh_counterbore(diameter: Length) -> CamTool` - THE COUNTERBORE a flat step of `diameter` found is offered: T3, of that diameter, three flutes as long as the flutes of a jobber drill of it, high-speed steel.
+  - `pub fn fresh_countersink(across: Length, angle: Angle) -> CamTool` - THE COUNTERSINK a countersink found `across` wide at its top, its flanks `angle` apart, is offered: T4, a cone of that angle [`COUNTERSINK_ABOVE`] wider than the countersink, sharp, three flutes, high-speed steel.
+  - `pub fn fresh_thread_mill(hole: Length) -> CamTool` - THE THREAD MILL a fresh thread milling of holes `hole` across is offered: T5, one tooth of 60 deg, its diameter [`THREAD_MILL_SHARE`] of the hole so it goes in and round, its teeth as long as the flutes of a jobber drill of the hole, three flutes, carbide.
   - `pub fn fresh_drill_of(holes: &crate::HolesTaken) -> Option<CamTool>` - The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no hole.
   - `pub fn typed(&self, diameter: Option<Length>) -> CamTool` - THE TOOL WITH THE DIAMETER TYPED ON A BAR, if one is: the one door a typed diameter changes the tool offered by.
   - `pub fn fresh_drill(diameter: Length) -> CamTool` - The drill a fresh drilling of holes `diameter` across is offered: T2, a point of 118 deg, the flutes of a drill of its diameter ([`jobber_flutes`]), high speed steel - the common jobber drill.
@@ -879,7 +940,8 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a tool of the table, for a file read and a tool changed alike.
   - `pub fn tool_number(&self) -> Result<ToolNumber, InputRefusal>` - The number as a program takes it.
   - `pub fn mill(&self) -> Result<EndMill, InputRefusal>` - The end mill a cut of walls and floors takes.
-  - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - The twist drill a drilling takes.
+  - `pub fn hole_cutter(&self) -> Result<HoleCutter, InputRefusal>` - The cutter a drilling feeds down its holes.
+  - `pub fn thread_mill(&self) -> Result<ThreadMill, InputRefusal>` - The thread mill a thread milling goes round its holes with.
 - `pub struct TableTool` - One tool of the table of the section with its id.
 
 ## `qymcad_cam::v1`

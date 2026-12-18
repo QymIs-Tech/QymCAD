@@ -1,8 +1,8 @@
 //! A cut of the Machining's section - a 2D contour, a 2D pocket, flat areas, a facing, a slot - as a request names it:
-//! the curves picked on a copy or of a sketch ([`crate::taken`]), the depth from the top of the stock, the cutter's diameter,
-//! the step down and the stepover in their fields, the side in its switch. The one job owned here: a request on a cut
-//! read into the operation it asks ([`qymcad_cam::OperationKind`]) and the setup it is cut in - the one reading the
-//! operation of the section and the preview of the tool make.
+//! the curves picked on a copy or of a sketch ([`crate::taken`]), the depth from the top of the stock, the cutter's
+//! diameter, the step down and the stepover in their fields, the side in its switch. The one job owned here: a request
+//! on a cut read into the operation it asks ([`qymcad_cam::OperationKind`]) and the setup it is cut in - the one
+//! reading the operation of the section and the preview of the tool make.
 
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FlatsRecord, HeightAt,
@@ -127,6 +127,8 @@ pub(crate) fn operation_asked(
         OperationSort::Engrave => crate::engraves::line_asked(request, read, crate::engraves::LineSort::Engrave),
         OperationSort::VCarve => crate::engraves::line_asked(request, read, crate::engraves::LineSort::VCarve),
         OperationSort::Chamfer => crate::chamfers::chamfer_asked(request, read),
+        OperationSort::Bore => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Bore),
+        OperationSort::Thread => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Thread),
     }?;
     crate::op_rates::rated(asked, request, read)
 }
