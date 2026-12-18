@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{ComponentRec, ElementOf, Id, ItemRef, LaidRef, NameId};
-use qymcad_kernel_port::{EdgeLine, FaceKinds, NodeKey};
+use qymcad_kernel_port::{BodyVertex, EdgeLine, FaceKinds, NodeKey};
 use qymcad_math::{Placement, Span3};
 use qymcad_mesh::Built;
 use qymcad_rebuild::Sheetness;
@@ -31,6 +31,9 @@ pub struct LaidBody {
     pub kinds: FaceKinds,
     /// Its edges as they are drawn, in the order of [`Built::edges`].
     pub lines: Arc<[EdgeLine]>,
+    /// Its vertices as the kernel listed them, in its own frame: picked one by one on a body whose look offers its
+    /// elements ([`LaidLook::offers_elements`]); none for the table, a stock, a cutter or a clamp.
+    pub vertices: Arc<[BodyVertex]>,
     /// Where it stands in the world.
     pub world: Placement,
     /// How it looks.
@@ -44,6 +47,7 @@ impl PartialEq for LaidBody {
         self.item == other.item
             && Arc::ptr_eq(&self.built, &other.built)
             && Arc::ptr_eq(&self.lines, &other.lines)
+            && Arc::ptr_eq(&self.vertices, &other.vertices)
             && self.world == other.world
             && self.look == other.look
     }
@@ -110,6 +114,7 @@ pub(crate) fn plate_body(plate: LaidPlate, memo: &mut Option<PlateMemo>) -> Opti
         built: Arc::clone(&held.built),
         kinds: FaceKinds::default(),
         lines: Arc::clone(&held.lines),
+        vertices: Arc::default(),
         world: plate.world,
         look: LaidLook::Table,
     })
@@ -136,8 +141,9 @@ pub enum LaidLook {
 }
 
 impl LaidLook {
-    /// WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose
-    /// faces and edges an operation machines; the table is picked whole only, no geometry of a part.
+    /// WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a
+    /// part, whose faces and edges an operation machines and whose vertex a zero is put on; the table is picked whole
+    /// only, no geometry of a part.
     #[must_use]
     pub fn offers_elements(self) -> bool {
         match self {
@@ -163,6 +169,7 @@ impl LaidBody {
         use std::hash::Hash;
         self.item.hash(hasher);
         std::ptr::hash(Arc::as_ptr(&self.built), hasher);
+        std::ptr::hash(Arc::as_ptr(&self.vertices), hasher);
         for value in self.world.rows().values {
             value.to_bits().hash(hasher);
         }
@@ -179,7 +186,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         item,
         built: &laid.built,
         lines: &laid.lines,
-        vertices: &[],
+        vertices: if laid.look.offers_elements() { &laid.vertices } else { &[] },
         world: laid.world,
         section: input.section,
     });

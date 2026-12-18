@@ -173,6 +173,7 @@ pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::B
                 built: Arc::clone(&drawn.built),
                 kinds: drawn.faces.clone(),
                 lines: Arc::clone(&drawn.lines),
+                vertices: Arc::clone(&drawn.vertices),
                 world: shape.world,
                 look: shape.look,
             }),
@@ -185,12 +186,11 @@ pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::B
 }
 
 /// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no
-/// pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new
-/// copy does not draw is let go too, and a record with no body its add-on names no more. A copy offers no vertex
-/// ([`qymcad_scene::LaidLook::offers_elements`]). A copy whose shape is still being drawn is missing from what is laid,
-/// and its picks wait for it: a copy brought in again keeps the picks of the elements it still has. While the tool in
-/// hand lays its own bodies in place of the workbench's nothing is let go: the copies stand again, selected as they
-/// were, once it is put down.
+/// pick of it standing, invisible and acted on by nothing; a face, an edge or a vertex of a copy brought in again that
+/// the new copy does not draw is let go too, and a record with no body its add-on names no more. A copy whose shape is
+/// still being drawn is missing from what is laid, and its picks wait for it: a copy brought in again keeps the picks
+/// of the elements it still has. While the tool in hand lays its own bodies in place of the workbench's nothing is let
+/// go: the copies stand again, selected as they were, once it is put down.
 pub(crate) fn let_go_unlaid(world: &mut World) {
     if world.laid.by == LaidBy::Tool {
         return;
@@ -207,7 +207,7 @@ pub(crate) fn let_go_unlaid(world: &mut World) {
         picked.sub.is_none_or(|sub| match sub.kind() {
             qymcad_doc::TopoKind::Face => body.built.faces().iter().any(|face| face.name == sub.name()),
             qymcad_doc::TopoKind::Edge => body.built.edges().iter().any(|edge| edge.name == sub.name()),
-            qymcad_doc::TopoKind::Vertex => false,
+            qymcad_doc::TopoKind::Vertex => body.vertices.iter().any(|vertex| vertex.name == sub.name()),
         })
     };
     let gone: Vec<qymcad_select::Picked> = world

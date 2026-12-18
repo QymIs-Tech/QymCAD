@@ -581,6 +581,7 @@ impl DerivedFacts for Facts {
         qymcad_ops::ShapeDrawn::Drawn(Arc::new(qymcad_kernel_port::Drawn {
             built: Arc::clone(&derived.built),
             lines: Arc::from(derived.lines.as_slice()),
+            vertices: Arc::from(derived.vertices.as_slice()),
             faces: derived.kinds.clone(),
             strays,
         }))

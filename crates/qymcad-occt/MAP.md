@@ -1037,6 +1037,7 @@ THE NAMING ENGINE: every face and edge of a result named, by one rule for every 
 - `impl Orders for Given<'_>`
   - `fn face_of(&self, id: NameId) -> Option<FaceName>`
   - `fn edge_of(&self, id: NameId) -> Option<EdgeName>`
+- `pub(crate) fn vertices_of_no_document(meetings: &[Vec<MeetingEdge>]) -> Vec<Option<NameId>>` - THE NAMES OF THE VERTICES OF A SHAPE NO DOCUMENT HOLDS, by their place among the listing's vertices: [`vertices`] with the edges ranked by no table of names ([`NoNames`]) - a copy drawn, the edges a question reads.
 - `pub(crate) fn vertices(meetings: &[Vec<MeetingEdge>], lookup: &dyn NameLookup, after: &mut NamedAfter) -> Vec<Option<NameId>>` - The name of every vertex of a listing, by its place among the listing's vertices: the three smallest names of the edges meeting there (`meetings`, as [`crate::door::land::meetings`] reads them off the listing), smallest by the order of names ([`order`]) as the released program took them, so a vertex with four edges or more is named as a document it saved holds it; a vertex one edge alone ends at by the end of it that stands there ([`VertexEnd`]); `None` for a vertex no named edge meets.
 - `pub(crate) fn site_names(sites: &[qymcad_kernel_port::HoleSite]) -> Vec<SiteName>` - The name a hole site's wall takes its source from.
 

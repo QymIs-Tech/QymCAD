@@ -6,8 +6,7 @@ use std::collections::HashMap;
 
 use qymcad_kernel_port::{
     Answer, BodyKey, BodyKind, BoxReading, Clash, CurvatureStation, EdgeInfo, FaceCurvature, FaceInfo, FirstLeg,
-    GeomQuality, InputBody, MeshStep, NameId, NamedAfter, NoNames, Overlap, PlacedBody, Question, RefusalReason,
-    SolidInfo,
+    GeomQuality, InputBody, MeshStep, NameId, Overlap, PlacedBody, Question, RefusalReason, SolidInfo,
 };
 use qymcad_math::Volume;
 
@@ -149,7 +148,7 @@ fn clashes(asking: &Asking<'_>, bodies: &[PlacedBody]) -> Result<Vec<Clash>, Ref
 /// The edges of a body with all the kernel knows of them; an edge with no name (an edge of no face) is not told.
 fn edges(cx: &Context, shape: &Shape) -> Result<Vec<EdgeInfo>, Refused> {
     let list = bridge::edges(cx, shape)?;
-    let vertices = naming::vertices(&land::meetings(&list), &NoNames, &mut NamedAfter::default());
+    let vertices = naming::vertices_of_no_document(&land::meetings(&list));
     let vertex = |at: Option<u32>| -> Option<NameId> { vertices.get(usize::try_from(at?).ok()?).copied().flatten() };
     Ok(list
         .edges

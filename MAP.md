@@ -508,7 +508,7 @@ Sessions:
   ask
 - `KernelSession::recognised_kinds`, `RecognisedKinds`, `KindCounts` - a recognition of a mesh counted by kind as the
   kernel builds it, nothing landed, with a stop: what the count before Enter reads
-- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, the kind and the axis of every face read with it (`FaceKinds`), mesh and edge lines, how far the mesh strays from the faces (`Drawn::strays`), on a session holding no body
+- `KernelSession::drawn`, `Drawn` - an exact shape no document holds (the copy of a part an add-on keeps) read from its bytes and drawn at the session's quality, the kind and the axis of every face read with it (`FaceKinds`), mesh and edge lines, its vertices named as those of a landed body with no document (the same bytes drawn again give the same names), how far the mesh strays from the faces (`Drawn::strays`), on a session holding no body
 - `KernelSession::drop_body` - forget a body
 - `KernelSession::split`, `KernelSession::join`, `ParcelPlan`, `ParcelAsk`, `Parcel` - the held bodies moved into
   sessions of their own for a parallel wave, and taken back
@@ -3095,7 +3095,7 @@ What the tool in hand takes:
 - `Wants`, `Wants::takes`, `Wants::takes_item`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the
   declared wish of a tool, read by the pick and by the hand-over of what was selected before the tool was taken;
   `Wants::takes_item` is the one rule of which item of the scene a pick may take: one its scope takes, and what a
-  workbench lays (a copy, its faces and edges, its table) only for a wish with `WantKind::Laid`
+  workbench lays (a copy, its faces, edges and vertices, its table) only for a wish with `WantKind::Laid`
 - `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope`, `PickScope::takes` (whether a scope takes a thing standing as it does) - the kinds of things, of sketch items and of
   empty places a tool takes, and where it looks (anything shown, or only the component worked in)
 
@@ -3346,7 +3346,7 @@ Doors:
 - `scene_of`, `Scene`, `SceneCache` - THE ONLY PRODUCER of what is shown: the scene of an input, the last one when every input is the same
 - `part_scene` - the scene of one component cut out of a scene: its bodies alone, for the picture of a part saved into the library
 - `SceneInput`, `Editing`, `SectionPlane`, `ShowRules`, `Neighbours`, `Outlines`, `HelperOutlines`, `CadBodies`, `BasePlaneRule`, `UsedSketches`, `SketchBodies`, `HandShown`, `Carried`, `SceneInput::carried` - what a scene is made from (a body or a sketch a tool in hand drags drawn carried past where it stands among them): the revision, the context, what is edited, the section, the switches of the view (a sketch an operation is made of hidden by the setting, the bodies behind a sketch open put aside by its switch, among them) and the items the person ticked shown or hidden
-- `LaidBody`, `LaidLook`, `LaidLook::offers_elements`, `LaidLook::frames_the_view`, `LaidPlate`, `PlateFramed` - a body a workbench lays in the view beside the CAD, how it looks and whether its faces and edges are offered and whether one more of it frames the view; a plate beside them, a box in a frame of its own - the table of a machine -, and whether the view is framed on it
+- `LaidBody`, `LaidLook`, `LaidLook::offers_elements`, `LaidLook::frames_the_view`, `LaidPlate`, `PlateFramed` - a body a workbench lays in the view beside the CAD, how it looks and whether its faces, edges and vertices are offered and whether one more of it frames the view; a plate beside them, a box in a frame of its own - the table of a machine -, and whether the view is framed on it
 - `SectionPlane::depth`, `SectionPlane::cuts_away` - the signed depth of a point past the section plane, and whether it lies on the side cut away
 - `SketchCurves`, `DocCurves`, `DocCurves::new`, `NoCurves` - the door that reads a sketch's stored geometry as exact curves and contours, and one that reads none
 - `ItemLook`, `LookAsk` - a look a tool asks for one item: hot, ghost, in hand, clash, or a sketch shown beside the CAD while the CAD stands aside

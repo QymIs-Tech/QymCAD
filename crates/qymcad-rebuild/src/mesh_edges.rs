@@ -124,6 +124,7 @@ pub fn drawn_mesh(mesh: Mesh, names: NodeKey) -> Result<Drawn, MeshRefusal> {
     Ok(Drawn {
         built: Arc::new(laid.built),
         lines: laid.lines.into(),
+        vertices: laid.vertices.into(),
         faces: qymcad_kernel_port::FaceKinds::default(),
         strays: qymcad_math::Length::mm(0.0),
     })

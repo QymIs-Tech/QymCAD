@@ -337,8 +337,8 @@ pub(crate) fn one_slot(
 /// A code is no code: a fault of this crate's own data.
 pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault> {
     let with_parts = |condition: Condition| Condition::All(vec![Condition::Filled(parts.clone()), condition]);
-    // a face or an edge of a copy is laid by the Machining: a wish without Laid takes none of them
-    let edge_or_face = vec![WantKind::Edge, WantKind::Face, WantKind::Laid];
+    // a vertex, an edge or a face of a copy is laid by the Machining: a wish without Laid takes none of them
+    let point_on_copy = vec![WantKind::AnyVertex, WantKind::Edge, WantKind::Face, WantKind::Laid];
     Ok(vec![
         one_slot(
             BODY,
@@ -346,7 +346,7 @@ pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault> {
             vec![WantKind::Body, WantKind::Laid],
             with_parts(StockKind::Body.chosen()?),
         )?,
-        one_slot(ZERO_POINT, key!("cam-zero-pick-ask"), edge_or_face, with_parts(zero_on_part()?))?,
+        one_slot(ZERO_POINT, key!("cam-zero-pick-ask"), point_on_copy, with_parts(zero_on_part()?))?,
         one_slot(FACE_DOWN, key!("cam-setup-face-ask"), vec![WantKind::Face, WantKind::Laid], with_parts(on_face()?))?,
     ])
 }
@@ -602,8 +602,10 @@ pub(crate) fn zero_asked(read: StockRead<'_>) -> Result<ZeroAt, Refusal> {
     Ok(plan.map_or(was, |point| ZeroAt::Stock(BoxPoint { z, ..point })))
 }
 
-/// THE POINT `value` PICKS ON A COPY, in the frame of the copy: the centre of a round edge (a hole), the end of another
-/// edge nearest the click, the point clicked on a face. `None` for a point on no copy of the section.
+/// THE POINT `value` PICKS ON A COPY, in the frame of the copy: a vertex where it stands, the centre of a round edge (a
+/// hole), the end of another edge nearest the click, the point clicked on a face - a vertex and a face by the point the
+/// click names. `None` for a point on no copy of the
+/// section.
 fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
     let SlotValue::Space(SpacePoint { at, on: Some(Picked { item: ItemRef::Laid(laid), sub }), .. }) = value else {
         return None;
@@ -611,16 +613,23 @@ fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
     let part = copy_of(*laid, read.own)?;
     let entry = read.section.parts().find(|entry| entry.id == part)?;
     let clicked = entry.part.placed.inverse().point(*at);
-    let on_edge = sub.filter(|sub| sub.kind() == TopoKind::Edge).and_then(|sub| {
+    let on_element = sub.and_then(|sub| {
         let drawn = copy_drawn(entry, read).ok()?;
-        let edge = drawn.built.edges().iter().find(|edge| edge.name == sub.name())?;
-        if edge.is_circular() {
-            return Some(edge.axis().origin);
+        match sub.kind() {
+            TopoKind::Edge => {
+                let edge = drawn.built.edges().iter().find(|edge| edge.name == sub.name())?;
+                if edge.is_circular() {
+                    return Some(edge.axis().origin);
+                }
+                let nearer =
+                    if clicked.distance(edge.start) <= clicked.distance(edge.end) { edge.start } else { edge.end };
+                Some(nearer)
+            }
+            // a vertex is clicked where it stands, and a face where the pointer meets it
+            TopoKind::Vertex | TopoKind::Face => None,
         }
-        let nearer = if clicked.distance(edge.start) <= clicked.distance(edge.end) { edge.start } else { edge.end };
-        Some(nearer)
     });
-    Some(PartPoint { part, at: on_edge.unwrap_or(clicked) })
+    Some(PartPoint { part, at: on_element.unwrap_or(clicked) })
 }
 
 /// THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down; what it does not name as `was`

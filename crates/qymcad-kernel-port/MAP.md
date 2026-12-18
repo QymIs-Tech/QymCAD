@@ -75,7 +75,7 @@ The opaque keys the port receives: a body, the node that made it, a sketch entit
 What a build gives back: the landed body with its display mesh, its naming facts and its yellow notes, all by
 
 - `pub struct Landed` - A body built and landed in the session.
-- `pub struct Drawn` - AN EXACT SHAPE DRAWN WITH NOTHING LANDED: what [`Landed`] carries of a body for the view - its display mesh with faces and edges under the names the shape's bytes carry, and its edges laid as curves - for a shape no document holds as a body (the copy of a part a machining keeps).
+- `pub struct Drawn` - AN EXACT SHAPE DRAWN WITH NOTHING LANDED: what [`Landed`] carries of a body for the view - its display mesh with faces and edges under the names the shape's bytes carry, its edges laid as curves and its vertices - for a shape no document holds as a body (the copy of a part a machining keeps).
 - `pub struct EdgeLine` - An edge of a body as it is drawn: its name, its curve laid as points in the frame of the body (24 on an analytic curve, 8 per span of a B-spline, the kernel's own sampling) and how the faces beside it meet, so a seam is not drawn and a smooth junction is drawn as the tangent line it is.
 - `pub struct BodyVertex` - A vertex of a body as the kernel lists it: its name, where it stands in the frame of the body, and the named edges that end there.
 - `pub struct MeetingEdge` - A named edge that ends at a vertex and how many of its ends stand there.

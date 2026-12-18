@@ -27,8 +27,8 @@ mod roles;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use qymcad_kernel_port::{
-    Absorbed, EdgeName, FaceIndex, FaceName, MeetingEdge, NameId, NameLookup, NamedAfter, NewName, PiecesTaken,
-    ReadFaceName, SiteName, VertexName,
+    Absorbed, EdgeName, FaceIndex, FaceName, MeetingEdge, NameId, NameLookup, NamedAfter, NewName, NoNames,
+    PiecesTaken, ReadFaceName, SiteName, VertexName,
 };
 
 use crate::bridge::{self, Context, Label, NamingFacts, Refused, Relabel, Relabels, Shape};
@@ -293,6 +293,12 @@ impl Orders for Given<'_> {
     fn edge_of(&self, id: NameId) -> Option<EdgeName> {
         self.edges.get(&id).copied().or_else(|| self.lookup.edge(id))
     }
+}
+
+/// THE NAMES OF THE VERTICES OF A SHAPE NO DOCUMENT HOLDS, by their place among the listing's vertices: [`vertices`]
+/// with the edges ranked by no table of names ([`NoNames`]) - a copy drawn, the edges a question reads.
+pub(crate) fn vertices_of_no_document(meetings: &[Vec<MeetingEdge>]) -> Vec<Option<NameId>> {
+    vertices(meetings, &NoNames, &mut NamedAfter::default())
 }
 
 /// The name of every vertex of a listing, by its place among the listing's vertices: the three smallest names of the

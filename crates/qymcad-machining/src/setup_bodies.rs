@@ -191,6 +191,7 @@ impl FixturesHeld {
                 built: Arc::clone(&drawn.drawn.built),
                 kinds: drawn.drawn.faces.clone(),
                 lines: Arc::clone(&drawn.drawn.lines),
+                vertices: Arc::default(),
                 world: drawn.home.then(fixture.frame(laid)).then(laid.frame),
                 look: LaidLook::Fixture,
             })

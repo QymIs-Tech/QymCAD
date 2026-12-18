@@ -231,7 +231,7 @@ What a workbench, or its tool in hand, lays in the view beside the bodies of the
 - `pub(crate) fn plate_body(plate: LaidPlate, memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` made a laid body; from `memo` while its box is the same.
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
 - `impl LaidLook`
-  - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines; the table is picked whole only, no geometry of a part.
+  - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines and whose vertex a zero is put on; the table is picked whole only, no geometry of a part.
   - `pub fn frames_the_view(self) -> bool` - WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
 - `impl LaidBody`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.

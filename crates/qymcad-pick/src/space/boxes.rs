@@ -145,12 +145,10 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
     if wants.takes(WantKind::Edge) {
         taken.extend(edge_hits(&boxed));
     }
-    if wants.takes(WantKind::Corner)
-        && let Some(body) = Probe::vertex_body(item)
-    {
+    if wants.takes(WantKind::Corner) {
         for vertex in vertices_of(item, Vertices::of(probe)) {
             if judge.takes(&[probe.screen_of(vertex.at)], Joined::Points) {
-                let vertex_ref = SubRef::vertex(body, vertex.name);
+                let vertex_ref = SubRef::on(of, TopoKind::Vertex, vertex.name);
                 taken.push(Hit::Corner { item: item.item(), vertex: vertex_ref, at: vertex.at });
             }
         }

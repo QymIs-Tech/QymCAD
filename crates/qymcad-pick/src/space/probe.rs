@@ -69,12 +69,6 @@ impl<'s> Probe<'s> {
         self.items.get(&item).copied()
     }
 
-    /// THE BODY WHOSE VERTICES `item` OFFERS: a body of the CAD offers its vertices; a copy a workbench lays offers its
-    /// faces and edges alone, and the table nothing but itself.
-    pub(crate) fn vertex_body(item: &SceneItem) -> Option<qymcad_doc::BodyRef> {
-        item.body()
-    }
-
     /// Whether the tool takes what an item shows ([`Wants::takes_item`]).
     pub(crate) fn takes_item(&self, item: &SceneItem) -> bool {
         self.wants.takes_item(item)

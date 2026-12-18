@@ -26,6 +26,7 @@ use crate::bridge::{self, Context, Lanes, Refused, Shape};
 use crate::door::{self, Bodies, Run, land};
 use crate::exchange;
 use crate::memo::SharedMemo;
+use crate::naming;
 
 /// What a session holds behind its lock: the shapes, how many times they changed, and the last trial's result.
 #[derive(Default)]
@@ -269,7 +270,17 @@ impl KernelSession for OcctSession {
         // the triangles of a flat face lie on it
         let flat = faces.surfaces().values().all(|kind| *kind == qymcad_kernel_port::SurfaceKind::Plane);
         let strays = if flat { qymcad_math::Length::mm(0.0) } else { step.deflection };
-        Ok(Drawn { built: Arc::new(built), lines: land::lines(&display).into(), faces, strays })
+        // the vertices named as those of a landed body are, the edges ranked with no document: a copy has none
+        let meetings = land::meetings(&display.list);
+        let names = naming::vertices_of_no_document(&meetings);
+        let vertices = land::vertices(&display.list, meetings, &names);
+        Ok(Drawn {
+            built: Arc::new(built),
+            lines: land::lines(&display).into(),
+            vertices: vertices.into(),
+            faces,
+            strays,
+        })
     }
 
     fn drop_body(&mut self, body: BodyKey) {

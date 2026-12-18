@@ -11,7 +11,7 @@
 use std::collections::BTreeSet;
 
 use qymcad_curve2::Curve;
-use qymcad_doc::{AnyId, ItemRef};
+use qymcad_doc::{AnyId, ItemRef, TopoKind};
 use qymcad_scene::{DatumShape, SceneItem, SceneVertex, SketchPointRole, VertexKind};
 use qymcad_select::SubRef;
 
@@ -68,11 +68,16 @@ fn corners(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
     let near = probe.scene.edges_near(probe.edge_probe(Reach::Point));
     let items: BTreeSet<ItemRef> = near.segments.iter().map(|s| s.edge.item).collect();
     for item in items.into_iter().filter_map(|i| probe.item(i)).filter(|i| probe.takes_item(i)) {
-        let Some(body) = Probe::vertex_body(item) else { continue };
+        // what is picked whole only (the table a workbench lays) offers no vertex
+        let Some(of) = item.element_of() else { continue };
         for vertex in vertices_of(item, which) {
             let Some(off) = probe.off(vertex.at) else { continue };
             if off <= within {
-                let hit = Hit::Corner { item: item.item(), vertex: SubRef::vertex(body, vertex.name), at: vertex.at };
+                let hit = Hit::Corner {
+                    item: item.item(),
+                    vertex: SubRef::on(of, TopoKind::Vertex, vertex.name),
+                    at: vertex.at,
+                };
                 out.push(Candidate { off, seen: Seen::Unless(vertex.at), what: hit });
             }
         }

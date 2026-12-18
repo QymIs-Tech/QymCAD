@@ -457,7 +457,6 @@ One pick in the 3D view: the scene, the camera, the pointer and the wish, and th
 - `impl<'s> Probe<'s>`
   - `pub(crate) fn new(scene: &SpaceScene<'s>, at: ScreenPoint, wants: &'s Wants, reach: &'s ReachTable) -> Probe<'s>` - The pick of `scene` at the pointer `at`.
   - `pub(crate) fn item(&self, item: ItemRef) -> Option<&'s SceneItem>` - The item of the scene `item`.
-  - `pub(crate) fn vertex_body(item: &SceneItem) -> Option<qymcad_doc::BodyRef>` - THE BODY WHOSE VERTICES `item` OFFERS: a body of the CAD offers its vertices; a copy a workbench lays offers its faces and edges alone, and the table nothing but itself.
   - `pub(crate) fn takes_item(&self, item: &SceneItem) -> bool` - Whether the tool takes what an item shows ([`Wants::takes_item`]).
   - `pub(crate) fn takes_pass(&self, pass: Pass) -> bool` - Whether the tool's scope takes a thing drawn in `pass`: in the context only what is drawn solid, since what lies outside it is drawn as a ghost.
   - `pub(crate) fn ray(&self, s: ScreenPoint) -> SceneRay` - The ray of sight under the screen point `s`: from the near plane of the eye in perspective, where the drawing starts too, so nothing nearer than what is drawn is picked; the whole line of sight through the plane of the centre in an orthographic view, which reaches parts in front of the centre as well as behind.

@@ -8,7 +8,7 @@ use qymcad_cam::{Along, Margins};
 use crate::machining::{cam_section, copy_item, same_span};
 use crate::selected;
 use qymcad_harness::{Against, Driver, Fixture};
-use qymcad_math::{Point3, Span3, tol};
+use qymcad_math::{Point2, Point3, Span3, tol};
 use qymcad_tool::{Aim, code};
 
 /// The block brought into the Machining, its copy on the table, nothing selected.
@@ -399,4 +399,68 @@ fn a_part_turned_over_lies_bottom_up_in_the_document_opened_again() {
     assert_eq!(lies(&mut driver), Lies::BottomUp, "opened again, the block lies top up");
     assert!(table_on_top(&mut driver), "opened again, the table does not stand against the top of the block");
     driver.quit();
+}
+
+/// A CORNER OF A COPY CLICKED WITH NOTHING IN HAND STAYS SELECTED AS THAT VERTEX OF THE COPY: in the Machining, the
+/// front right corner of the top of the copy clicked - the selection holds the copy with a vertex of it, after the
+/// program came to rest, as a corner of a body of the CAD stays.
+#[test]
+fn a_corner_of_a_copy_clicked_with_nothing_in_hand_stays_selected_as_that_vertex() {
+    let mut driver = block_in_machining("machining-copy-vertex");
+    let block = qymcad_tool::kit::BLOCK;
+    driver.click_aim(&Aim::Vertex(Point3 { x: block.width, y: 0.0, z: block.height })).expect("the corner clicked");
+    driver.settle().expect("the program comes to rest");
+    let copy = copy_item(cam_section(&driver).parts().next().expect("the part").id);
+    let picks = driver.harness().read(|read| read.selection().items().to_vec()).unwrap_or_default();
+    driver.quit();
+    let on_vertex = picks
+        .iter()
+        .any(|picked| picked.item == copy && picked.sub.is_some_and(|sub| sub.kind() == qymcad_doc::TopoKind::Vertex));
+    assert!(on_vertex, "the corner clicked is not held as a vertex of the copy: {picks:?}");
+}
+
+/// THE ZERO PUT ON A VERTEX OF THE PART STANDS ON THAT VERTEX, for every corner of the block the view shows clear of
+/// the bar of the command - the far corner of the top stands under the bar, the far ones of the bottom behind the
+/// block: "Set up" on the copy, the zero "on the part", the corner clicked, Enter - the zero of the setup measured is
+/// that corner, picked as the vertex of the copy; undone between, the section back with no setup.
+#[test]
+fn the_zero_put_on_a_vertex_of_the_part_stands_on_that_vertex() {
+    let mut driver = block_in_machining("machining-setup-zero-vertex");
+    let block = qymcad_tool::kit::BLOCK;
+    let on_part = qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::new("zero").expect("a code"),
+        choice: qymcad_tool::ChoiceKey::new("on-part").expect("a code"),
+    };
+    let near =
+        [Point2 { x: 0.0, y: 0.0 }, Point2 { x: block.width, y: 0.0 }, Point2 { x: block.width, y: block.depth }];
+    let corners = near.iter().flat_map(|at| [Point3::at(*at, block.height), Point3::at(*at, 0.0)]);
+    let mut off = Vec::new();
+    for corner in corners {
+        setup_on_the_copy(&mut driver);
+        driver.set_mode(&on_part).expect("the zero on the part");
+        driver.click_aim(&Aim::Vertex(corner)).expect("the corner clicked");
+        driver.settle().expect("the program comes to rest");
+        let picked =
+            driver.harness().held(|tool| tool.state.values(&qymcad_tool::SlotKey::of(code!("zero-point"))).to_vec());
+        let on_vertex = picked.iter().flatten().any(|value| {
+            matches!(value, qymcad_tool::SlotValue::Space(point)
+                if point.on.and_then(|on| on.sub).is_some_and(|sub| sub.kind() == qymcad_doc::TopoKind::Vertex))
+        });
+        if !on_vertex {
+            off.push(format!("{corner:?}: no vertex picked, {picked:?}"));
+        }
+        driver.enter().expect("Enter");
+        driver.settle().expect("the program comes to rest");
+        let section = cam_section(&driver);
+        let setup = section.setups().next().expect("one setup is made").setup;
+        let laid = section.measured(setup).expect("the setup measures");
+        if laid.zero.distance(corner) > tol::SAME_POINT.mm {
+            off.push(format!("{corner:?} -> {:?} ({:?})", laid.zero, setup.zero));
+        }
+        driver.undo().expect("undo");
+        driver.settle().expect("the program comes to rest");
+        assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: undo takes the setup back");
+    }
+    driver.quit();
+    assert!(off.is_empty(), "the zero stands off the corner clicked: {off:?}");
 }

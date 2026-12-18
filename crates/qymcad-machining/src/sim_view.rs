@@ -342,6 +342,7 @@ impl RunShown {
                 built: Arc::clone(built),
                 kinds: FaceKinds::default(),
                 lines: Arc::default(),
+                vertices: Arc::default(),
                 world: self.frame,
                 look,
             };
@@ -367,6 +368,7 @@ impl RunShown {
             built: Arc::clone(&drawn.built),
             kinds: drawn.faces.clone(),
             lines: Arc::clone(&drawn.lines),
+            vertices: Arc::default(),
             world: Placement { rotation: Rotation3::IDENTITY, shift: at.place.to_vec() }.then(self.frame),
             look: LaidLook::Cutter,
         })

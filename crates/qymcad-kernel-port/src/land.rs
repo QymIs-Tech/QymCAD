@@ -36,9 +36,8 @@ pub struct Landed {
 }
 
 /// AN EXACT SHAPE DRAWN WITH NOTHING LANDED: what [`Landed`] carries of a body for the view - its display mesh with
-/// faces and edges under the names the shape's bytes carry, and its edges laid as curves - for a shape no document
-/// holds as a body (the copy of a part a machining keeps). Its vertices are not listed: a vertex takes its name from the
-/// names of a document, which such a shape has none of.
+/// faces and edges under the names the shape's bytes carry, its edges laid as curves and its vertices - for a shape no
+/// document holds as a body (the copy of a part a machining keeps).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
     /// Its display mesh, faces and edges, each under its name; tessellated by the one rule of
@@ -46,6 +45,10 @@ pub struct Drawn {
     pub built: Arc<Built<NameId>>,
     /// Every named edge as it is drawn, in the order of [`Built::edges`].
     pub lines: Arc<[EdgeLine]>,
+    /// Every vertex where a named edge ends, named as the kernel names a vertex of a landed body
+    /// ([`crate::VertexName::of_meetings`]), the edges meeting there ranked with no document ([`crate::NoNames`]): the
+    /// same bytes drawn again give the same names. A pick of a vertex of a copy names one of these.
+    pub vertices: Arc<[BodyVertex]>,
     /// The kind of surface and the axis of every face, read with the faces; none for a shape of a bare mesh.
     pub faces: crate::FaceKinds,
     /// How far the mesh may stray from the faces of the shape; nothing for a shape of flat faces

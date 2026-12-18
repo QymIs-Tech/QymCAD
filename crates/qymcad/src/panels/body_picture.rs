@@ -70,6 +70,7 @@ impl BodyPictures for Pictures<'_> {
                     built: Arc::clone(&body.built),
                     kinds: body.kinds.clone(),
                     lines: Arc::from(body.lines.as_slice()),
+                    vertices: Arc::default(),
                     world: Placement::IDENTITY,
                     look: LaidLook::Part { of: body.owner },
                 }],

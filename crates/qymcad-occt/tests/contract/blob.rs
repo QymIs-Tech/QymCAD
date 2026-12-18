@@ -123,8 +123,9 @@ fn a_body_built_twice_the_same_way_saves_the_same_bytes() {
 /// SAVED BYTES ARE DRAWN AS THE BODY LOADED FROM THEM IS, AND NOTHING IS HELD: each body of the table saved, then
 /// drawn by a session holding no body (as a copy an add-on keeps is drawn), gives the mesh, the faces and the edges,
 /// under their names, that the body loaded from the same bytes into another session gives, a line for every edge, and
-/// the kind and the axis of every face the kernel reads of that body (the rounds of a fillet with their axes); the
-/// drawing session holds no body after. Damaged bytes are refused as bytes that do not read.
+/// the kind and the axis of every face the kernel reads of that body (the rounds of a fillet with their axes), and its
+/// vertices - each at the end of an edge drawn, under a name of its own, the same names drawn again, the eight corners
+/// of the plain block; the drawing session holds no body after. Damaged bytes are refused as bytes that do not read.
 #[test]
 fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
     let rows = [
@@ -174,6 +175,35 @@ fn saved_bytes_are_drawn_as_the_body_loaded_from_them_and_nothing_is_held() {
         assert_eq!(drawn.faces.surfaces().len(), drawn.built.faces().len(), "{row:?}: a face drawn has no kind");
         let rounds = drawn.faces.axes().len();
         assert_eq!(rounds > 0, row.radius.is_some(), "{row:?}: {rounds} round faces with an axis");
+        let ends: Vec<Point3> = drawn.built.edges().iter().flat_map(|edge| [edge.start, edge.end]).collect();
+        for vertex in drawn.vertices.iter() {
+            let on_end = ends.iter().any(|end| end.distance(vertex.at) <= qymcad_math::tol::SAME_POINT.mm);
+            assert!(on_end, "{row:?}: the vertex at {:?} ends no edge drawn", vertex.at);
+        }
+        assert!(!drawn.vertices.is_empty(), "{row:?}: no vertex drawn");
+        let names: std::collections::BTreeSet<_> = drawn.vertices.iter().map(|vertex| vertex.name).collect();
+        assert_eq!(names.len(), drawn.vertices.len(), "{row:?}: two vertices under one name");
+        // the loaded body names the ends of its edges with no document as well: the same names at the same points
+        let drawn_at = |name: qymcad_kernel_port::NameId, point: Point3| {
+            let at = drawn.vertices.iter().find(|vertex| vertex.name == name).map(|vertex| vertex.at);
+            assert!(
+                at.is_some_and(|at| at.distance(point) <= qymcad_math::tol::SAME_POINT.mm),
+                "{row:?}: the vertex the loaded body names at {point:?} is drawn at {at:?}"
+            );
+        };
+        for edge in loaded.edges(body) {
+            if let Some(name) = edge.start_vertex {
+                drawn_at(name, edge.edge.start);
+            }
+            if let Some(name) = edge.end_vertex {
+                drawn_at(name, edge.edge.end);
+            }
+        }
+        let again = Kernel::new().session().drawn(&blobs.blobs[0].shape).expect("drawn again");
+        assert_eq!(again.vertices, drawn.vertices, "{row:?}: the same bytes drawn again name their vertices otherwise");
+        if row.radius.is_none() {
+            assert_eq!(drawn.vertices.len(), 8, "{row:?}: the block drawn has {} vertices", drawn.vertices.len());
+        }
         assert!(drawing.session().save_bodies(&[key]).is_err(), "{row:?}: the drawing session holds the body");
     }
     let refused = Kernel::new().session().drawn(&ShapeBytes::new(b"QYMB but not".to_vec())).expect_err("damaged");
