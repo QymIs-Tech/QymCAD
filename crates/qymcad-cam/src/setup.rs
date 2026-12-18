@@ -6,14 +6,14 @@
 
 use qymcad_doc::Name;
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Bits128, Box3, FrameAxes, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
+use qymcad_math::{Angle, Bits128, Box3, FrameAxes, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3, tol};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::name_refused;
 use crate::stock::{Laid, PartsBox};
 use crate::{
-    CamRefusal, CamSection, FixtureRefusal, FixtureShape, PartCopyId, PartPoint, SetupId, Stock, StockForm,
+    CamRefusal, CamSection, FixtureRefusal, FixtureShape, PartCopyId, PartPoint, SetupId, Stock, StockFault, StockForm,
     StockMaterial, ZeroAt, codec::StoredFault,
 };
 
@@ -463,7 +463,7 @@ impl CamSection {
         // the parts as the setup sees them, turned over by its side and turned on the table
         let turn = Placement { rotation: setup.turn(), shift: Vec3::ZERO };
         let seen = turn.inverse();
-        let over = self.reached(&setup.parts, setup.place.turn, seen)?;
+        let over = self.reached(&setup.parts, setup.place.turn, seen, Vec3::ZERO)?;
         // the stock there - its top toward the spindle - and its zero placed on it, carried to the world
         let of_parts = setup.stock.over(PartsBox { span: over }).map_err(|fault| CamRefusal::Stock { fault })?;
         let laid = self.grown_by_section(setup, of_parts, StockSeen { seen, depth })?;
@@ -480,26 +480,52 @@ impl CamSection {
         Ok(SetupLaid { block, zero, frame, place: setup.place, form: laid.form })
     }
 
-    /// The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table.
-    fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement) -> Result<Span3, CamRefusal> {
+    /// The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table, each moved
+    /// by `by` on the table first.
+    fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement, by: Vec3) -> Result<Span3, CamRefusal> {
         let mut over = Box3::Empty;
         for part in parts {
             let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
             let reached = held.reach(turn).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
-            over = reached.into_iter().fold(over, |over, at| over.with(seen.point(at)));
+            over = reached.into_iter().fold(over, |over, at| over.with(seen.point(at + by)));
         }
         let Box3::Spanned(over) = over else { return Err(CamRefusal::NoParts) };
         Ok(over)
     }
 
+    /// HOW FAR THE BODY TAKEN AS THE STOCK OF `setup` STANDS FROM ITS COPY on the table: it stands round the parts as
+    /// it stands round them in the CAD, and its copy was laid aside when it was brought in, so it is moved back by
+    /// what tells its landing from that of the first part. Nothing for a stock of another kind.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part or a body gone.
+    pub fn body_stands_by(&self, setup: &Setup) -> Result<Vec3, CamRefusal> {
+        let Stock::Body(body) = setup.stock else { return Ok(Vec3::ZERO) };
+        let laid_by =
+            |id: PartCopyId| self.part(id).map(|part| part.laid_by).ok_or(CamRefusal::NoSuchPart { part: id });
+        let first = setup.parts.first().copied().ok_or(CamRefusal::NoParts)?;
+        Ok(laid_by(first)? - laid_by(body.copy)?)
+    }
+
     /// THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the
-    /// box of the copy of the body, or of the stock of the setup before carried into the axes of this one, so the
+    /// box of the copy of the body as it stands round them in the CAD - refused where it does not hold them - or of the
+    /// stock of the setup before carried into the axes of this one, so the
     /// stock holds the parts as every stock does. The other kinds are laid by the parts alone, as they come.
     fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal> {
         let StockSeen { seen, depth } = asked;
         let other = match setup.stock {
             Stock::AroundParts(_) | Stock::Box(_) | Stock::Bar(_) => return Ok(laid),
-            Stock::Body(body) => self.reached(&[body.copy], setup.place.turn, seen)?,
+            Stock::Body(body) => {
+                let by = self.body_stands_by(setup)?;
+                let reached = self.reached(&[body.copy], setup.place.turn, seen, by)?;
+                // a body the parts stand out of leaves a piece of them in the air: no stock is laid of it; the two
+                // boxes are each measured from their own meshes, and a face they share comes out a hair apart
+                if !reached.grown(tol::HELD).holds(laid.span) {
+                    return Err(CamRefusal::Stock { fault: StockFault::BodyUnderParts });
+                }
+                reached
+            }
             Stock::Rest(rest) => {
                 let before = self.setup(rest.after).ok_or(CamRefusal::NoSuchSetup { setup: rest.after })?;
                 let Some(deeper) = depth.checked_sub(1) else {

@@ -46,7 +46,7 @@ pub(crate) fn untouched(setup: SetupLaid, cell: Length, start: StockStart<'_>) -
         StockStart::OfSetup => BlockLeft::whole(ask).map_err(refused),
         StockStart::Body(triangles) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles)),
         StockStart::Rest(before) => {
-            let reading = RestReading::of(setup, before);
+            let reading = RestReading::of(setup, before, cell);
             BlockLeft::topped(ask, |at| reading.top(at)).map_err(refused)
         }
     }
@@ -82,11 +82,16 @@ struct RestReading<'a> {
     same_way: bool,
     /// The top of the box of this setup.
     top: f64,
+    /// The bottom of the box of this setup.
+    bottom: f64,
+    /// How far down a column is walked a step: the side of a cell, so no wall of the rest a cell thick is stepped
+    /// over.
+    step: f64,
 }
 
 impl<'a> RestReading<'a> {
-    /// The reading of `before` in the axes of `setup`.
-    fn of(setup: SetupLaid, before: RestBefore<'a>) -> RestReading<'a> {
+    /// The reading of `before` in the axes of `setup`, a column walked down by `cell`.
+    fn of(setup: SetupLaid, before: RestBefore<'a>, cell: Length) -> RestReading<'a> {
         let up_here = setup.frame.rotation.apply_unit(Unit3::Z).get();
         let up_before = before.frame.rotation.apply_unit(Unit3::Z).get();
         RestReading {
@@ -94,22 +99,43 @@ impl<'a> RestReading<'a> {
             into_before: setup.frame.then(before.frame.inverse()),
             same_way: up_here.dot(up_before) >= 1.0 - qymcad_math::tol::SAME_WAY,
             top: setup.block.max.z,
+            bottom: setup.block.min.z,
+            step: cell.mm,
         }
     }
 
-    /// THE TOP OF THE REST over `at` of this setup. The middle of the cell is carried into the axes of the setup
-    /// before; where both look down the same way the height left there is carried back. Where the parts were turned
-    /// between them, a column of the setup before that still stands over its bottom is material all through, and
-    /// where it was cut through there is none: a height map sees from above only, so a cut on a side is not seen and
-    /// the stock is taken as more than it is, never less - a cut through air rather than a gouge unseen.
+    /// THE TOP OF THE REST over `at` of this setup. Where both look down the same way the middle of the cell is
+    /// carried into the axes of the setup before and the height left there carried back. Where the parts were turned
+    /// between them, the column is walked down from the top of this box a cell at a time, each point carried into the
+    /// axes of the setup before, and the first that stands in the material left there tops it, a step above: a cut on
+    /// a side the height map does not see is taken for material, never the material for a cut - a cut through air
+    /// rather than a gouge unseen. A column that meets no material is empty.
     fn top(&self, at: Point2) -> Option<f64> {
-        let probe = self.into_before.point(Point3 { x: at.x, y: at.y, z: self.top });
-        let height = f64::from(self.before.left.height_over(probe.flat())?);
         if self.same_way {
+            let probe = self.into_before.point(Point3 { x: at.x, y: at.y, z: self.top });
+            let height = f64::from(self.before.left.height_over(probe.flat())?);
             let at_height = Point3 { z: height, ..probe };
             return Some(self.into_before.inverse().point(at_height).z);
         }
-        let bottom = f64::from(self.before.left.bottom());
-        (height > bottom + super::GOUGED).then_some(self.top)
+        let steps = (self.top - self.bottom) / self.step;
+        let mut z = self.top;
+        let mut walked = 0.0;
+        while walked <= steps {
+            if self.in_material(self.into_before.point(Point3 { x: at.x, y: at.y, z })) {
+                return Some((z + self.step).min(self.top));
+            }
+            z -= self.step;
+            walked += 1.0;
+        }
+        None
+    }
+
+    /// Whether `point`, in the axes of the setup before, stands in the material it left: in a column not cut through,
+    /// over its bottom and under the height left over it.
+    fn in_material(&self, point: Point3) -> bool {
+        let left = self.before.left;
+        let Some(height) = left.height_over(point.flat()).map(f64::from) else { return false };
+        let bottom = f64::from(left.bottom());
+        height > bottom + super::GOUGED && point.z >= bottom - super::GOUGED && point.z <= height + super::GOUGED
     }
 }

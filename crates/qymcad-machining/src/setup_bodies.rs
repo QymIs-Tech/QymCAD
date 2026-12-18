@@ -49,6 +49,14 @@ pub(crate) struct PartDrawn {
     placed: Placement,
 }
 
+impl PartDrawn {
+    /// The same drawing standing `by` further in the world.
+    pub(crate) fn moved(&self, by: Vec3) -> PartDrawn {
+        let placed = Placement { shift: self.placed.shift + by, ..self.placed };
+        PartDrawn { part: self.part, digest: self.digest, drawn: Arc::clone(&self.drawn), placed }
+    }
+}
+
 /// The parts of a setup as the seat of drawings has them.
 pub(crate) enum PartsRead {
     /// Every one drawn.

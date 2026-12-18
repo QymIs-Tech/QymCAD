@@ -64,6 +64,13 @@ impl Span3 {
         Span3 { min: self.min + by, max: self.max + by }
     }
 
+    /// THE SPAN GROWN BY `margin` ON EVERY SIDE.
+    #[must_use]
+    pub fn grown(self, margin: Length) -> Span3 {
+        let grow = Vec3 { x: margin.mm, y: margin.mm, z: margin.mm };
+        Span3 { min: self.min - grow, max: self.max + grow }
+    }
+
     /// How far it and `other` stand apart seen from above, mm: the wider gap along X or Y, below zero for two that
     /// overlap there.
     #[must_use]

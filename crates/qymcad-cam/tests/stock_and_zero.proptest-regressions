@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c4583835e8f9e85ff6aef0ec0d18394562ef3dafb474f87ba2574a9f76e768f0 # shrinks to drawn = Body, side = Top, turn = 0.0, across = Vec3 { x: 0.0, y: 0.0, z: 0.0 }
+cc f7a5cd3aad20492102f44b774dfd28e50d8bde9961c0bd9115e312fa6dcdd7b5 # shrinks to drawn = Body, side = Top, turn = 0.0, point = BoxPoint { x: Least, y: Least, z: Least }
+cc 92ffbd5ca41f93f982de3b95152a35287e506847b7af7b1398647e277311e816 # shrinks to drawn = Body, zero = Stock(BoxPoint { x: Least, y: Least, z: Least }), side = Top, offset = 1

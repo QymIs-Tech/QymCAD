@@ -38,6 +38,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn corners(self) -> [Point3; 8]` - The eight corners of the span, the lower corner first, X changing fastest, then Y, then Z.
   - `pub fn centre(self) -> Point3` - The middle of the span.
   - `pub fn shifted(self, by: Vec3) -> Span3` - The span moved by `by`.
+  - `pub fn grown(self, margin: Length) -> Span3` - THE SPAN GROWN BY `margin` ON EVERY SIDE.
   - `pub fn gap_from_above(self, other: Span3) -> f64` - How far it and `other` stand apart seen from above, mm: the wider gap along X or Y, below zero for two that overlap there.
   - `pub fn corners_off(self, other: Span3) -> f64` - How far the corners of `other` stand from its own, mm: the farther of the two lower corners and the two upper ones; zero for the same span.
   - `pub fn holds(self, inner: Span3) -> bool` - Whether it holds `inner` whole, its faces included, on every axis.

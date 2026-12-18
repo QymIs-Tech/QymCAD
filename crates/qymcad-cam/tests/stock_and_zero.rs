@@ -24,8 +24,14 @@ fn part_box() -> Span3 {
     span(Point3::ORIGIN, Vec3 { x: 40.0, y: 30.0, z: 10.0 })
 }
 
-/// The part brought in beside it that no setup machines: a body a stock is cut from.
+/// The part brought in round it that no setup machines: a body a stock is cut from, 5 mm past the part every way
+/// across and 15 over it.
 fn body_box() -> Span3 {
+    span(Point3 { x: -5.0, y: -5.0, z: 0.0 }, Vec3 { x: 50.0, y: 40.0, z: 25.0 })
+}
+
+/// A body too small to hold the part: 20 x 20 x 25 at its corner.
+fn small_body_box() -> Span3 {
     span(Point3::ORIGIN, Vec3 { x: 20.0, y: 20.0, z: 25.0 })
 }
 
@@ -34,13 +40,14 @@ struct Bench {
     section: CamSection,
     part: PartCopyId,
     body: PartCopyId,
+    small: PartCopyId,
     before: SetupId,
     this: SetupId,
 }
 
 /// The part and the body brought in, the part set up twice with the stock and the zero of a fresh setup.
 fn bench() -> Bench {
-    let Brought { mut section, parts } = brought(&[part_box(), body_box()]);
+    let Brought { mut section, parts } = brought(&[part_box(), body_box(), small_body_box()]);
     let mut made = Vec::new();
     for _ in 0..2 {
         let ask = SetupAsk::plain(Setup::of(vec![parts[0]]));
@@ -49,7 +56,7 @@ fn bench() -> Bench {
         made.push(id);
         section = applied.section;
     }
-    Bench { section, part: parts[0], body: parts[1], before: made[0], this: made[1] }
+    Bench { section, part: parts[0], body: parts[1], small: parts[2], before: made[0], this: made[1] }
 }
 
 /// A kind of stock as drawn, before the section names the body and the setup before.
@@ -86,7 +93,13 @@ impl Bench {
     fn held_corners(&self, stock: Stock) -> Vec<Point3> {
         let mut corners = self.world_box(self.part).corners().to_vec();
         match stock {
-            Stock::Body(body) => corners.extend(self.world_box(body.copy).corners()),
+            Stock::Body(body) => {
+                // the body stands round the part as in the CAD: both were brought in at the identity, so what tells
+                // their places on the table apart is what tells their landings apart
+                let shift = |id| self.section.part(id).expect("a part").placed.shift;
+                let back = shift(self.part) - shift(body.copy);
+                corners.extend(self.world_box(body.copy).shifted(back).corners());
+            }
             Stock::Rest(rest) => {
                 let before = self.section.setup(rest.after).expect("the setup before");
                 corners.extend(common::stock_of(self.section.measured(before).expect("measured")).corners());
@@ -411,7 +424,7 @@ struct Refused {
 #[test]
 fn every_setup_that_cannot_stand_is_refused_where_its_check_says_and_nothing_changes() {
     let bench = bench();
-    let Bench { part, body, this, .. } = bench;
+    let Bench { part, body, small: small_body, this, .. } = bench;
     let section = &bench.section;
     let mm = Length::mm;
     let of = |stock| Setup { stock, ..Setup::of(vec![part]) };
@@ -438,6 +451,11 @@ fn every_setup_that_cannot_stand_is_refused_where_its_check_says_and_nothing_cha
             what: "a bar under the part",
             op: change(this, of(Stock::Bar(thin_bar))),
             refusal: CamRefusal::Stock { fault: StockFault::BarUnderParts },
+        },
+        Refused {
+            what: "a body under the part",
+            op: add(of(Stock::Body(BodyStock { copy: small_body }))),
+            refusal: CamRefusal::Stock { fault: StockFault::BodyUnderParts },
         },
         Refused {
             what: "the part its own stock",
@@ -511,5 +529,49 @@ fn a_chain_of_rests_that_loops_is_refused_at_the_change_that_would_close_it() {
         matches!(looped.as_ref().map(|applied| applied.section.whole()), Err(CamRefusal::RestNotBefore { .. })),
         "two setups each the rest of the other: {:?}",
         looped.map(|applied| applied.made)
+    );
+}
+
+/// A BODY TAKEN AS STOCK STARTS THE RUN ROUND THE PART AS IT STANDS IN THE CAD: the body brought in round the part is
+/// laid beside it on the table; moved back by [`CamSection::body_stands_by`], as the run of the setup moves it, its
+/// triangles stand over every corner of the part up to the top of the body, and nothing of it stands where its copy
+/// lies on the table.
+#[test]
+fn a_body_taken_as_stock_starts_the_run_round_the_part_as_it_stands_in_the_cad() {
+    let bench = bench();
+    let setup = Setup { stock: Stock::Body(BodyStock { copy: bench.body }), ..Setup::of(vec![bench.part]) };
+    let laid = bench.section.measured(&setup).expect("a setup of the body");
+    let by = bench.section.body_stands_by(&setup).expect("the body moved back");
+    let body = bench.world_box(bench.body);
+    let mesh = qymcad_mesh::Mesh::cuboid(body.shifted(by)).expect("the box of the body");
+    let triangles: Vec<qymcad_mesh::Triangle3> = mesh
+        .placed_triangles()
+        .map(|one| qymcad_mesh::Triangle3 { corners: one.corners.map(|corner| laid.in_setup(corner)) })
+        .collect();
+    let run = qymcad_cam::simulate(qymcad_cam::SimAsk {
+        setup: laid,
+        operations: &[],
+        rates: common::rates(),
+        parts: None,
+        start: qymcad_cam::StockStart::Body(&triangles),
+        fixtures: &qymcad_cam::FixturesLaid::default(),
+    })
+    .expect("a run of nothing");
+    let start = run.stock_at(0.0, None);
+    let top = laid.in_setup(Point3 { z: body.shifted(by).max.z, ..body.shifted(by).min }).z;
+    let part = bench.world_box(bench.part);
+    // a hair in from each corner, so the probe lands on a cell of the part and not on the edge of the grid
+    for corner in part.grown(Length::mm(-0.5)).corners() {
+        let height = start.left().height_over(laid.in_setup(corner).flat()).map(f64::from);
+        assert!(
+            height.is_some_and(|height| (height - top).abs() <= 1.0),
+            "over the corner {corner:?} of the part the start stands at {height:?}, the top of the body at {top}"
+        );
+    }
+    let aside = laid.in_setup(body.centre()).flat();
+    let there = start.left().height_over(aside).map(f64::from);
+    assert!(
+        there.is_none_or(|height| height <= laid.in_setup(part.min).z + 1.0),
+        "the start stands where the copy of the body lies on the table, at {there:?}"
     );
 }

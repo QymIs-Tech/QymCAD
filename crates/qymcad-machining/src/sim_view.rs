@@ -145,7 +145,9 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
                 for part in &body {
                     part.key_in(&mut hash);
                 }
-                StartMade::Body(body)
+                // the body stands round the parts as in the CAD, not where its copy lies on the table
+                let by = held.setup(setup).map_or(Ok(qymcad_math::Vec3::ZERO), |kept| held.body_stands_by(kept))?;
+                StartMade::Body(body.iter().map(|part| part.moved(by)).collect())
             }
             PartsRead::Unread => StartMade::OfSetup,
             PartsRead::Waiting => return Ok(None),

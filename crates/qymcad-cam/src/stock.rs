@@ -345,6 +345,8 @@ pub enum StockFault {
     BoxUnderParts,
     /// A bar narrower than the parts across its axis, or shorter than them along it.
     BarUnderParts,
+    /// A body that does not hold the parts: a piece of a part would stand in the air.
+    BodyUnderParts,
 }
 
 impl StockFault {
@@ -353,6 +355,7 @@ impl StockFault {
         match self {
             StockFault::BoxUnderParts => qymcad_phrase::key!("cam-setup-box-under-parts"),
             StockFault::BarUnderParts => qymcad_phrase::key!("cam-setup-bar-under-parts"),
+            StockFault::BodyUnderParts => qymcad_phrase::key!("cam-setup-body-under-parts"),
         }
     }
 }

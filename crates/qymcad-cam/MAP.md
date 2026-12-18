@@ -961,8 +961,9 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `fn held_as_fixture(&self, parts: &[PartCopyId]) -> Option<CamRefusal>` - The refusal of machining a part a clamp is the copy of: it holds the stock, it is not cut.
   - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
   - `fn measured_within(&self, setup: &Setup, depth: usize) -> Result<SetupLaid, CamRefusal>` - The measure of `setup`, a rest of a setup before measured through at most `depth` setups more: the setups a rest is of run back through the section, so a chain that loops is refused, never measured for ever.
-  - `fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement) -> Result<Span3, CamRefusal>` - The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table.
-  - `fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal>` - THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the box of the copy of the body, or of the stock of the setup before carried into the axes of this one, so the stock holds the parts as every stock does.
+  - `fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement, by: Vec3) -> Result<Span3, CamRefusal>` - The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table, each moved by `by` on the table first.
+  - `pub fn body_stands_by(&self, setup: &Setup) -> Result<Vec3, CamRefusal>` - HOW FAR THE BODY TAKEN AS THE STOCK OF `setup` STANDS FROM ITS COPY on the table: it stands round the parts as it stands round them in the CAD, and its copy was laid aside when it was brought in, so it is moved back by what tells its landing from that of the first part.
+  - `fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal>` - THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the box of the copy of the body as it stands round them in the CAD - refused where it does not hold them - or of the stock of the setup before carried into the axes of this one, so the stock holds the parts as every stock does.
 - `struct StockSeen` - What a stock grown from the section is seen through: the turn into the axes of the setup, and how many setups more a rest may run back through.
 
 ## `qymcad_cam::sheet`
@@ -1003,8 +1004,9 @@ THE STOCK A RUN STARTS FROM: the box of the setup whole, a round bar, a body, or
 - `fn bar_top(setup: SetupLaid, axis: BarAxis, at: Point2) -> Option<f64>` - The top of the round bar of `setup` over `at`: the bar fills the box of the stock across its axis.
 - `struct RestReading` - THE REST OF A SETUP BEFORE READ IN THE AXES OF THIS ONE, the carrying worked out once for every cell.
 - `impl<'a> RestReading<'a>`
-  - `fn of(setup: SetupLaid, before: RestBefore<'a>) -> RestReading<'a>` - The reading of `before` in the axes of `setup`.
+  - `fn of(setup: SetupLaid, before: RestBefore<'a>, cell: Length) -> RestReading<'a>` - The reading of `before` in the axes of `setup`, a column walked down by `cell`.
   - `fn top(&self, at: Point2) -> Option<f64>` - THE TOP OF THE REST over `at` of this setup.
+  - `fn in_material(&self, point: Point3) -> bool` - Whether `point`, in the axes of the setup before, stands in the material it left: in a column not cut through, over its bottom and under the height left over it.
 
 ## `qymcad_cam::simulate`
 
