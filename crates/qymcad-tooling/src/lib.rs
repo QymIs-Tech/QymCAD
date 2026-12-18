@@ -13,8 +13,8 @@
 mod library;
 mod names;
 
-pub use library::{Library, LibraryEntry, LibraryFile, Shelvable};
-pub use names::{described, made_of, shown_material, shown_tool};
+pub use library::{Library, LibraryEntry, LibraryFile, Shelvable, of_ron, to_ron};
+pub use names::{described, made_of, shown_material, shown_or_key, shown_tool};
 
 use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, ResourceKind};
@@ -95,6 +95,13 @@ pub enum LibraryProblem {
         /// Why.
         problem: MaterialProblem,
     },
+    /// A record of another kind (a template of operations) is refused by its own law.
+    Record {
+        /// The key of the record.
+        key: String,
+        /// Why, in the words of its law.
+        why: Phrase,
+    },
     /// The library could not be written as text.
     NotWritten,
 }
@@ -120,6 +127,9 @@ impl Said for LibraryProblem {
             LibraryProblem::Material { key, problem } => Phrase::new(key!("tooling-material-unread"))
                 .with("key", Arg::Text(key.clone()))
                 .with("why", Arg::Phrase(Box::new(problem.phrase()))),
+            LibraryProblem::Record { key, why } => Phrase::new(key!("tooling-record-refused"))
+                .with("key", Arg::Text(key.clone()))
+                .with("why", Arg::Phrase(Box::new(why.clone()))),
             LibraryProblem::NotWritten => Phrase::new(key!("tooling-not-written")),
         }
     }
@@ -136,6 +146,7 @@ impl Said for LibraryProblem {
             | LibraryProblem::KeyTwice { .. }
             | LibraryProblem::Cutter { .. }
             | LibraryProblem::Material { .. }
+            | LibraryProblem::Record { .. }
             | LibraryProblem::NotWritten => Tone::Error,
         }
     }

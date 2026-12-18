@@ -536,7 +536,6 @@ session-exported = { $count ->
     [one] Бір дене не қисық
    *[other] { $count } дене не қисық
 } { $file } файлына жазылды
-session-file-written = { $kind } жазылды: { $file }
 session-files-written = Жазылған файлдар: { $count } -> { $folder }
 session-files-not-all = { $why } Оған дейін жазылған файлдар: { $count } ішінен { $written }.
 session-export-left-out = { $count ->
@@ -1516,6 +1515,11 @@ toolpath-motion-arc = доға
 toolpath-move-not-finite = Жолдың қозғалысы координатасы сан емес нүктеге апарады. Осы қате туралы хабарлаңыз.
 toolpath-move-kind-and-motion = «{ $kind }» қозғалысы «{ $motion }» ретінде салынған. Осы қате туралы хабарлаңыз.
 toolpath-move-fed-from-nowhere = «{ $kind }» қозғалысы фреза орнына қойылмай тұрып салынған. Осы қате туралы хабарлаңыз.
+toolpath-move-compensation-off-straight = Радиус түзетуі түзу емес «{ $kind }» қозғалысында қосылды не өшірілді. Осы қате туралы хабарлаңыз.
+toolpath-move-rapid-compensated = Радиус түзетуі қосулы кезде бос жүріс салынды. Осы қате туралы хабарлаңыз.
+toolpath-move-compensation-twice = Радиус түзетуі қосулы тұрғанда қайта қосылды. Осы қате туралы хабарлаңыз.
+toolpath-move-compensation-not-on = Радиус түзетуі қосылмаған кезде өшірілді. Осы қате туралы хабарлаңыз.
+toolpath-move-told-off-span = Тірекке арналған бөлшек сызығы өз түзету бөлігінен тыс салынды. Осы қате туралы хабарлаңыз.
 toolpath-move-whole-turn = Тұтас шеңбер бір қозғалыспен салынған. Осы қате туралы хабарлаңыз.
 toolpath-move-arc-off-circle = Жолдың доғасы өз центрінен { $start } қашықтықта басталып, { $end } қашықтықта аяқталады. Осы қате туралы хабарлаңыз.
 toolpath-program-no-tool = Бағдарлама құрал қойылмай тұрып кеседі. Алдымен құрал ауыстыруды қосыңыз.
@@ -1535,6 +1539,7 @@ cam-setup-no-parts = Баптауға кемінде бір бөлшек кер�
 cam-setup-part-twice = Бөлшек баптауда екі рет аталған.
 cam-no-such-setup = Бұл баптау өңдеуде енді жоқ.
 cam-setup-unchanged = Баптау сұралғандай: өзгертетін ештеңе жоқ.
+cam-order-unchanged = Баптау операциялары фрезалар бойынша тұр.
 cam-kit-empty = Станоктың немесе оның тірегінің көшірмесі бос. Станокты қайта таңдаңыз.
 cam-kit-unchanged = Жоба осы станок пен осы тірекке жазылып жатыр.
 cam-setup-place-out-of-range = Үстелдегі орын оның ортасынан 10 м-ден алыс болмауы керек.
@@ -1546,6 +1551,12 @@ cam-part-unmeasured = Бөлшекті бұрынғы нұсқа енгізге�
 cam-part-in-setup = Бөлшек баптауда өңделеді: алдымен баптауды алып тастаңыз.
 cam-setup-part-cut = Баптаудың операциясы осы бөлшекті кеседі: алдымен операцияны алып тастаңыз немесе бөлшекті баптауда қалдырыңыз.
 cam-setup-margin-out-of-range = Дайындаманың әдібі 0-ден 1000 мм-ге дейін болуы керек.
+cam-setup-box-under-parts = Дайындаманың білеушесі бөлшектерден кіші. Оны үлкейтіңіз немесе «Бөлшектердің айналасында» таңдаңыз.
+cam-setup-bar-under-parts = Шыбық бөлшектерден жіңішке немесе қысқа. Оны үлкейтіңіз немесе өлшемдерін енгізбеңіз.
+cam-setup-stock-is-part = Дайындаманың денесі — өңделетін бөлшектердің бірі. Басқа денені таңдаңыз.
+cam-setup-rest-not-before = Қалдық тек осы баптаудан бұрын жасалған баптаудан алынады.
+cam-setup-zero-off-parts = Нөл осы баптауда жоқ бөлшекте тұр. Нөлді қайта таңдаңыз.
+cam-setup-face-off-parts = Жақ осы баптауда жоқ бөлшекке тиесілі. Баптау бөлшегінің жағын таңдаңыз.
 cam-sheet-thickness-out-of-range = Табақтың қалыңдығы 0,01-ден 1000 мм-ге дейін болуы керек.
 cam-sheet-no-outline = Эскизден табақ кесілмейді: онда тұйық контур жоқ.
 cam-sheet-gone = Бұл табақтың эскизі CAD-та жойылған.
@@ -1642,6 +1653,7 @@ cam-op-setup-gone = Таңдалған баптау енді жоқ: жолақ�
 cam-op-setup-not-of-part = Таңдалған баптауда бұл бөлшек жоқ: жолақтан ол бар баптауды таңдаңыз.
 cam-lack-part = Алдымен бөлшекті енгізіңіз: «Бөлшекті енгізу» батырмасын басыңыз.
 cam-step-setup-activate = Баптауды белсенді ету
+cam-step-order-by-tools = Операцияларды фрезалар бойынша реттеу
 cam-step-rows-carry = Басқа баптауға ауыстыру
 cam-step-rename = Жұмыс жоспарында атын өзгерту
 cam-step-leave-out = Жұмыс жоспарында уақытша өшіру
@@ -1744,6 +1756,11 @@ toolpath-overcut-below-zero = Фреза түбінен төмен 0-ге не �
 toolpath-tabs-of-nothing = Дәнекерлерге 1-ден бастап сан, 0-ден үлкен ені мен биіктігі керек.
 toolpath-tabs-past-depth = Биіктігі { $height } дәнекерлер { $depth } тереңдікті кесуге бермейді. Кішірек биіктік енгізіңіз.
 toolpath-profile-tabs-too-many = Дәнекерлер контурдың жартысынан көбін алады. Аз не жіңішке дәнекер енгізіңіз немесе жіңішкерек фреза алыңыз.
+toolpath-profile-compensation-on-centreline = Радиус түзетуіне фреза контурдың бүйірінде тұруы керек. Сырттан, іштен, солдан не оңнан таңдаңыз немесе түзетуді CAM-да таңдаңыз.
+toolpath-profile-compensation-needs-lead = Радиус түзетуі кірісте қосылып, шығыста өшеді. Түзу не доға кіріс пен шығысты таңдаңыз.
+toolpath-profile-compensation-with-relief = Радиус түзетуімен ішкі бұрыштарды кесіп тастауға болмайды. Дөңгеленген бұрыштарды не CAM-дағы түзетуді таңдаңыз.
+toolpath-profile-compensation-with-tabs = Тіректегі түзетумен дәнекер қалдыруға болмайды. Дәнекерлерді алып тастаңыз не түзетуді CAM-да немесе тозуға таңдаңыз.
+toolpath-profile-compensation-gouges = Тірек { $chain } контурын { $diameter } фреза радиусына жылжыта алмайды: ішкі доға не бұрыш фрезадан тар. Кішірек фреза не CAM-дағы түзетуді алыңыз.
 
 tooling-not-a-file = Фрезалар немесе материалдар кітапханасы — бір файл, бума емес.
 tooling-too-big = Кітапхана { $limit } байттан үлкен: ол оқылмады.
@@ -1807,6 +1824,7 @@ post-refused-line-numbers-exhausted = Бағдарламада { $max } дейі
 post-refused-program-number = Бағдарлама нөмірі { $number } тіректің ең үлкен нөмірі { $max } мәнінен жоғары. { $max } аспайтын нөмірді таңдаңыз.
 post-refused-coolant-not-writable = Тіректе «{ $coolant }» үшін сөз жоқ. Салқындатуды өшіріңіз немесе ондай сөзі бар тіректі таңдаңыз.
 post-refused-offset-not-writable = Тіректе { $index } нөмірлі ығысу жоқ. Тіректе бар ығысуды таңдаңыз.
+post-refused-compensation-not-read = Тірек радиус түзетуін (G41, G42) оқымайды. Контурға CAM-дағы түзетуді не оны оқитын тіректі таңдаңыз.
 post-refused-no-tool = { $block } құралды атайды, ал бағдарлама құралды ауыстырмайды. Құрал ауыстыруды қосыңыз немесе оны блоктан алып тастаңыз.
 post-refused-no-spindle-speed = { $block } шпиндель айналымын атайды, ал бағдарлама шпиндельді қоспайды. Шпиндельді қосыңыз немесе айналымды блоктан алып тастаңыз.
 post-controller-bad-offsets = Нөмірленген ығысуларға нөлден үлкен сан және 65535-тен аспайтын нөмірлер керек. Оларды файлда түзетіңіз.
@@ -1845,3 +1863,104 @@ cam-feed-past-machine = { $way } бойымен { $feed } мм/мин беруі
 cam-tool-past-pockets = { $number } құралы ауыстырғыштың { $pockets } ұясынан тыс. { $pockets } дейінгі нөмірді таңдаңыз.
 cam-tool-not-of-library = Құрал кітапханадан алынбаған: оны операция жолағында өзгертіңіз.
 cam-tool-library-gone = Құрал алынған кітапхана немесе оның фрезасы енді сөреде жоқ.
+
+## Clamps, holders and collisions of the Machining
+
+cam-no-such-fixture = Бұл қысқыш өңдеуде енді жоқ.
+cam-fixture-unchanged = Қысқыш сұралғандай: өзгертетін ештеңе жоқ.
+cam-part-is-fixture = Бұл бөлшек дайындаманы қысқыш ретінде ұстайды. Алдымен қысқышты алыңыз.
+cam-fixture-size-out-of-range = { $size } өлшемі жарамайды: ол нөлден үлкен және { $most } мәнінен аспауы керек.
+cam-fixture-too-far = Қысқыш дайындамадан { $off } қашықтықта тұр — кез келген үстелден алыс. Оны жақынырақ қойыңыз.
+cam-fixture-inside-stock = Қысқыш дайындаманың ішінде тұр. Тақтайшаны дайындаманың үстіне, ернеу мен болтты оның жанына қойыңыз.
+cam-fixture-copy-machined = Бұл бөлшек баптауда өңделеді, сондықтан қысқыш бола алмайды. Қысқыш денесін бөлек әкеліңіз.
+cam-step-fixture-add = Қысқыш қою
+cam-step-fixture-change = Қысқышты өзгерту
+cam-step-fixture-remove = Қысқыштарды алу
+toolpath-holder-empty = Ұстағыштың сатылары жоқ.
+toolpath-holder-too-many-steps = Ұстағыштың { $count } сатысы бар, ең көбі { $most } рұқсат.
+toolpath-holder-step-not-positive = Ұстағыштың { $size } өлшемі нөлден үлкен болуы керек.
+
+## Өңдеу бағдарламалары
+
+cam-program-number-range = { $number } нөмірі сәйкес емес: бағдарлама нөмірі 1-ден 99999-ға дейін.
+cam-program-empty = Бағдарламада бірде-бір операция жоқ: кемінде біреуін белгілеңіз немесе бағдарламаны жойыңыз.
+cam-program-not-of-setup = Бұл операция басқа баптаудан: бағдарлама тек өз баптауының операцияларын ұстайды.
+cam-program-gone = Бұл бағдарлама өңдеуде енді жоқ.
+cam-program-unchanged = Бағдарлама сұралғандай: өзгертетін ештеңе жоқ.
+cam-program-setup-changed = Бағдарлама өз баптауында қалады: басқа баптауда бағдарлама қосыңыз.
+cam-programs-folder-not-beside = Бағдарламалар қалтасы жоба файлының қасында, одан сегіз қалтадан жоғары емес жерде болуы керек.
+cam-programs-folder-unchanged = Бағдарламалар онсыз да осы қалтаға жазылады.
+cam-step-program-add = Бағдарлама қосу
+cam-step-program-change = Бағдарламаны өзгерту
+cam-step-program-remove = Бағдарламаларды жою
+cam-step-programs-folder = Бағдарламалар қалтасын таңдау
+
+## Баптау картасы
+
+cam-sheet-file = Баптау картасы
+cam-sheet-title = { $setup } - баптау картасы
+cam-sheet-language = kk
+cam-sheet-paths-computing = Траекториялар әлі есептелуде: баптау картасын сәлден кейін жазуға болады
+cam-sheet-picture-drawing = Баптаудың суреттері салынуда: баптау картасын сәлден кейін жазуға болады
+cam-sheet-picture-refused = Баптаудың суреті салынбады: { $why }
+cam-sheet-stock-zero = Дайындама және нөл
+cam-sheet-stock-size = Дайындама
+cam-sheet-size = { $x } x { $y } x { $z }
+cam-sheet-length = { $value }
+cam-sheet-material = Материал
+cam-sheet-material-none = Таңдалмаған
+cam-sheet-zero = Бөлшектің нөлі
+cam-sheet-offset = Нөлдің ығысуы
+cam-sheet-side = Өңдеу
+cam-sheet-side-top = Бөлшектің үстінен
+cam-sheet-side-bottom = Бөлшектің астынан, аударылған
+cam-sheet-picture-corner = Үстелдегі дайындама, алдыңғы бұрыштан
+cam-sheet-picture-top = Үстелдегі дайындама, жоғарыдан
+cam-sheet-operations = Операциялар
+cam-sheet-tools = Құралдар
+cam-sheet-operation-count = Операциялар саны
+cam-sheet-tool-count = Құралдар саны
+cam-sheet-time-total = Есептік уақыт
+cam-sheet-time-cutting = Кесу
+cam-sheet-time-rapids = Бос жүрістер
+cam-sheet-time-not-counted = Есепке кірмейді
+cam-sheet-col-number = №
+cam-sheet-col-operation = Операция
+cam-sheet-col-tool = Құрал
+cam-sheet-col-spindle = Шпиндель
+cam-sheet-col-feed = Беріліс
+cam-sheet-col-plunge = Ену
+cam-sheet-col-bottom = Төменгі Z
+cam-sheet-col-coolant = Салқындату
+cam-sheet-col-time = Уақыт
+cam-sheet-col-tool-number = №
+cam-sheet-col-cutter = Фреза
+cam-sheet-col-reach = Үстінен тереңдігі
+cam-sheet-col-stickout = Шығыңқылығы
+cam-sheet-col-operations = Операциялар
+cam-sheet-rpm = { $value } айн/мин
+cam-sheet-feed = { $value } мм/мин
+cam-sheet-tool-number = T{ $number }
+cam-sheet-stickout-untold = Берілмеген
+cam-sheet-stickout-short = T{ $number } { $told } шығып тұр, ал дайындаманың үстінен { $reach } төмен кеседі: оны цангадан әрі шығарыңыз
+cam-sheet-before = { $number }-операция алдында: { $words }
+cam-sheet-checked-by = Баптаған
+cam-sheet-count = { $count }
+cam-sheet-setup = Баптау
+cam-sheet-side-face = Бөлшектің таңдалған беті
+cam-sheet-stock-kind = Дайындама түрі
+cam-sheet-nothing-worked = Баптауда өңдейтін операция жоқ: баптау картасы бос болар еді. Операция қосыңыз немесе оны жұмысқа қайтарыңыз.
+cam-sheet-path-missing = Баптаудың бір операциясының траекториясы әлі дайын емес: баптау картасы оны күтеді.
+
+## Операциялар үлгілері
+tooling-record-refused = «{ $key }» жазбасы: { $why }
+cam-template-no-operation = Үлгіде кемінде бір операция болуы керек: жоспардың операцияларын белгілеңіз.
+cam-template-too-many = Үлгіде ең көбі { $most } қадам болады.
+cam-template-holds-geometry = Үлгінің { $step }-қадамы бөлшектің геометриясын сақтайды.
+cam-template-step-refused = Үлгінің { $step }-қадамы: { $why }
+cam-step-lay-template = Үлгіні қолдану
+
+## Операциялардың көшірмелері
+cam-copies-bad = Операция көшірмелері — 2-ден { $most }-ге дейін, нөлдік емес қадаммен немесе бұрышпен.
+cam-step-change-copies = Массив
+toolpath-moved-mirrored = Траектория көшірмесін айналы бейнелеуге болмайды: ілеспе фрезерлеу қарсы фрезерлеуге айналар еді.

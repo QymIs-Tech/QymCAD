@@ -119,6 +119,11 @@ impl<K> IdCounter<K> {
         Some(id)
     }
 
+    /// Whether it gave no id yet: what a section writes no field for.
+    pub(crate) fn untouched(&self) -> bool {
+        self.next == 0
+    }
+
     /// Whether `id` is one the counter gave: below the next.
     pub(crate) fn gave(&self, id: CamId<K>) -> bool {
         id.raw < self.next

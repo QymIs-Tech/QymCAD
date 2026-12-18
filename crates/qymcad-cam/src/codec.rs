@@ -142,6 +142,8 @@ pub(crate) enum StoredFault {
     NoRow,
     /// The words of a manual step are none a person could give it.
     BadWords,
+    /// A face a setup sets its parts down on whose way out lays no frame.
+    NoFace,
 }
 
 impl std::fmt::Display for StoredFault {
@@ -155,6 +157,7 @@ impl std::fmt::Display for StoredFault {
             StoredFault::NoShape => f.write_str("a part names neither a body nor a sheet, both, or no thickness"),
             StoredFault::NoRow => f.write_str("a row of the plan is neither an operation nor a manual step, or both"),
             StoredFault::BadWords => f.write_str("the words of a manual step are blank or too long"),
+            StoredFault::NoFace => f.write_str("a setup sets its parts down on a face of no direction"),
         }
     }
 }

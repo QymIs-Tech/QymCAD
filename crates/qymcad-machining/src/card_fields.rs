@@ -198,6 +198,7 @@ impl FieldGiven {
             | UiEvent::ListPressed(_)
             | UiEvent::ListChosen(_)
             | UiEvent::TextGiven(_)
+            | UiEvent::FolderChosen(_)
             | UiEvent::ListCarried(_)
             | UiEvent::ListCarriedOut(_)
             | UiEvent::ListTicked(_) => None,

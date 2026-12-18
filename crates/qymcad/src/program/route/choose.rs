@@ -13,7 +13,7 @@ use qymcad_session::{Choice, ChooserFor, ChosenFile, FileRequest, ImportFrom, Im
 use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
 use qymcad_tool::{FieldKey, FileChosen, FileKinds, FileWanted, ToolEvent};
 
-use super::{Program, clip, filters};
+use super::{Program, filters};
 use crate::ask::{ChooseFor, ExportChoice};
 
 /// What a path being chosen is for.
@@ -23,10 +23,8 @@ pub(crate) enum ChosenFor {
     File(ChooseFor),
     /// The field of words of the tool in hand.
     Tool(FieldKey),
-    /// Bytes a workbench made, written into the file chosen.
-    Written(qymcad_tool::BenchFile),
-    /// Files a workbench made, written into the folder chosen.
-    WrittenAll(Vec<qymcad_tool::BenchFile>),
+    /// A folder a row of a workbench asked for: told back to the workbench.
+    BenchFolder(qymcad_tool::FolderAsk),
 }
 
 /// A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
@@ -74,19 +72,15 @@ impl Program {
                 (Chooser::Open, crate::program::said::profile_filter(), ChooserFor::Open)
             }
             ChosenFor::Tool(_) => (Chooser::Open, Vec::new(), ChooserFor::Open),
-            ChosenFor::Written(file) => {
-                let filter = clip::file_filter(Phrase::new(file.kind), &[file.extension.as_str()]);
-                let wanted = ChooserFor::Export { extension: file.extension.clone(), stem: Some(file.stem.clone()) };
-                (Chooser::Save, vec![filter], wanted)
-            }
-            ChosenFor::WrittenAll(_) => (Chooser::Folder, Vec::new(), ChooserFor::ExportFolder),
+            ChosenFor::BenchFolder(_) => (Chooser::Folder, Vec::new(), ChooserFor::ExportFolder),
         };
-        let start = self.world.session.read().chooser_start(wanted);
+        let mut start = self.world.session.read().chooser_start(wanted);
+        if let ChosenFor::BenchFolder(qymcad_tool::FolderAsk { start: Some(folder), .. }) = purpose {
+            start.folder = Some(folder.clone());
+        }
         let file_name = match purpose {
             ChosenFor::File(ChooseFor::ProfileExport) => Some(crate::program::said::PROFILE_NAME.to_owned()),
-            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::Written(_) | ChosenFor::WrittenAll(_) => {
-                start.file_name
-            }
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) => start.file_name,
         };
         self.open_chooser(qymcad_home::FileAsk { chooser, folder: start.folder, file_name, filters }, purpose.clone());
     }
@@ -145,7 +139,7 @@ impl Program {
         let choice = match purpose {
             ChosenFor::File(ChooseFor::Open) => Some(Choice::Open),
             ChosenFor::File(ChooseFor::Template) => Some(Choice::Template),
-            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::Written(_) | ChosenFor::WrittenAll(_) => None,
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) => None,
         };
         if let Some(choice) = choice {
             let path = match chosen {
@@ -184,16 +178,11 @@ impl Program {
                 Err(refusal) => self.say(crate::program::said::profile_failed(&refusal), Source::Window),
             },
             ChosenFor::Tool(into) => self.tool_event(ToolEvent::FileChosen(FileChosen { into, path })),
-            ChosenFor::Written(file) => {
-                let ask = qymcad_session::BytesExportAsk {
-                    bytes: file.bytes,
-                    extension: file.extension,
-                    kind: file.kind,
-                    to: path,
-                };
-                self.file(FileRequest::ExportFile(ask));
+            ChosenFor::BenchFolder(ask) => {
+                let event =
+                    qymcad_tool::UiEvent::FolderChosen(qymcad_tool::FolderChosen { row: ask.row, folder: path });
+                self.bench_event(crate::ask::BenchEvent { bench: ask.bench, event });
             }
-            ChosenFor::WrittenAll(files) => crate::program::held::written_into(self, files, path),
         }
     }
 }

@@ -27,6 +27,7 @@
 //! - [`MoveGizmo`]: the one move gizmo - three arrows and three rings at a frame, snapped to the workbench's steps;
 //!   a tool declares only what its numbers move ([`GizmoMoves`]).
 //! - [`ToolContract`] and [`contract_points`]: the contract a tool passes, its points generated from the spec.
+//! - [`LaidPictures`]: the picture of what a workbench lays, drawn by the program off the window's thread.
 //!
 //! No egui, no words: the frame is drawn by the interface crates from [`ToolView`].
 
@@ -47,6 +48,7 @@ mod item_rows;
 mod items;
 mod kinds;
 pub mod kit;
+mod laid_picture;
 mod layout;
 mod live;
 mod pick;
@@ -80,6 +82,7 @@ pub use host::*;
 pub use item_rows::{ItemCell, ItemPlace, ItemState, ItemTick, ItemUnder, PictureRow, TickCount, WorkState};
 pub use items::{ItemAt, ItemDoes, ItemEvent, ItemPick, SlotItem};
 pub use kinds::*;
+pub use laid_picture::{LaidPictureAsk, LaidPictureSeen, LaidPictures};
 pub use layout::*;
 pub use live::{LiveChoice, LiveChoices};
 pub use pick::*;

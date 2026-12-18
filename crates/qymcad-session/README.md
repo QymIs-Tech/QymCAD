@@ -57,7 +57,6 @@ read.
 - `ImportUnits::from_codes`, `ImportUnits::codes`, `ImportUnits::of`, `Session::import_units_known`, `SessionView::import_units` - the unit last chosen for each format whose files name none, kept between runs
 - `ExportAsk`, `MeshDetail`, `MeshDeflection::new`, `MeshPreset`, `MESH_PRESETS`, `ShownNames::of` - an export of bodies to an exact or a mesh file: which bodies, how finely (the four details a mesh file is offered at), named as the tree names them
 - the seat of the values the add-ons derive (`DerivedFacts::derived` of the facts): asked by key, computed by a job of the next tick, kept for the life of the document or until another of its name is asked (`Keeps`)
-- `BytesExportAsk` (`FileRequest::ExportFile`) - bytes a workbench made written into a file as an export is: the same job, folder of exports and words
 - `FilesExportAsk`, `NamedBytes` (`FileRequest::ExportFiles`) - several files a workbench made written into one folder by one such job, each over a file of its name
 - `SketchExportAsk`, `SessionView::drawing_curves` - an export of a sketch's curves to a drawing file; the curves it writes
 - `SavePartAsk`, `InsertPartAsk` - a component saved into the person's library as a part; a library part put into an assembly
@@ -79,6 +78,7 @@ read.
 - `SessionView::run`, `SessionView::general`, `SessionView::home` - this run, the general settings the session works by, the home of the person's files
 - `SessionView::facts`, `Facts` - the facts of the derived data a check and a tool's hooks read (placements, faces, edges, clashes, the free place beside a component)
 - `SessionView::facts`, `Facts` (its `DerivedFacts::drawn_shape`) - the drawing of an exact shape an add-on keeps in a side file, from the seat of drawings by its digest, the same for the view and a tool's hooks: drawn once by a job of the tick on a kernel session of its own, the frame never waiting
+- `SessionView::facts`, `Facts` (its `DerivedFacts::body_drawn`) - a body of the CAD drawn as a copy taken of it now would be: its mesh, its edges and the kinds of its faces under the names a copy carries, at the quality the kernel meshes at, read off the last rebuild with no kernel and no wait; nothing for a body not built or a bare mesh
 - `SessionView::trials`, `Trials`, `DEBOUNCE` - the kernel trials and sketch solves a tool reads before Apply (a trial names the faces the node adds; a command that lays no node is refused in words); the pause after typing before a trial runs
 - `OpDoor` impl for `Session` - the check of a request against the head and its preview by the kernel's trial, for tools
 - `ClipDoor` impl for `SessionView` - the clipboard as a tool's paste reads it

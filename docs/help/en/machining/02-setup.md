@@ -12,15 +12,57 @@ A setup says how the parts lie on the machine: the stock they are cut from and t
 
 The stock stands around the parts at once, see-through: the box of the parts grown by the **Side margin** on the four
 sides and by the **Top margin** over the top, which is offered as none over a sheet from a sketch. Type a margin in its
-field beside its arrow, or drag the arrow. Choose where the **Zero** stands on the bar: a corner of the top of the stock
-or the middle of it; its three axes are drawn there, and once the setup is made the work offset that holds it, by the
-word of the controller: **G54**.
+field beside its arrow, or drag the arrow. Choose where the **Zero** stands on the bar (see below); its three axes are
+drawn there, and once the setup is made the work offset that holds it, by the word of the controller: **G54**.
 
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
 zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.
 
 The side margin you typed comes back the next time you make a setup; the top margin is that of the last setup of this
 project with a body in it, and none over a sheet.
+
+## The stock
+
+Choose what the parts are cut from in **Stock** on the bar:
+
+- **Around the parts** - the box of the parts grown by the **Side margin**, the **Top margin** and the **Bottom
+  margin**. It follows the parts when one is brought in again.
+- **Box** - a block of its own sizes, as you bought it: type **Length X**, **Width Y** and **Height Z** at their arrows
+  on the stock. The parts stand in its middle; **Under the parts** says how far the bottom of the stock is under them.
+  Until you type a size, the box of the parts with the usual margins is offered.
+- **Round bar** - choose its **Axis**: **Standing** (a disc, a bar cut on its end), **Along X** or **Along Y**. Its
+  **Diameter** and **Length** are offered round the parts; type them to set the bar you have.
+- **Body** - a blank of its own shape (a casting, a part cut before): bring its body in with **Bring part in**, then
+  choose **Body** and click it on the table. It is not machined as a part.
+- **Rest of a setup** - what an earlier setup leaves: choose the setup in **Rest of**. The simulation starts from what
+  that setup cut, seen from the side this setup works from.
+
+If the parts do not fit in the box or the bar you typed, the tool says so and the setup is not made: make the stock
+larger.
+
+## The work zero
+
+Choose where the **Zero** stands across the stock - a corner, the middle of an edge, or the middle - and its **Height**:
+the top of the stock, its middle or its bottom.
+
+Choose **On the part** to put the zero on a part, then click the part: on the rim of a hole the zero goes to its centre,
+on another edge to the end of it nearest the click, on a face to the point clicked. The zero stays on that point when
+the part is moved or turned on the table. To pick another point, clear the choice and click again.
+
+## The work offset
+
+Choose the offset that holds the zero on the machine in **Offset** on the bar: **G54** for the first setup, **G55**,
+**G56** ... for the next ones when several setups stand on the table at once. The list shows the words of the
+controller the setup is written for. The programs of the setup start with that word.
+
+If you change the machine and its controller has fewer offsets, the program is not written and says which offset is
+missing: choose another one.
+
+## A part set on a face
+
+To set the parts on the table on another face, choose **Part: On a face** and click the flat face that will lie on the
+table. The parts turn so that face is down; the stock, the zero and the cutter are laid as on the machine. A face that
+is not flat is refused: click a flat one.
 
 ## The place on the table
 
@@ -75,6 +117,13 @@ button; its parts stay brought in. **Undo** takes either back.
 - **"Missed: click a part on the table".** The click was on empty space. Click a part brought in, or press Esc.
 - **"Select a part on the table".** What was picked is not a part brought into the machining: the table, for one.
 - **"A margin of the stock must be from 0 to 1000 mm".** Type a smaller margin.
+- **"The box of the stock is smaller than the parts"**, **"The bar is narrower or shorter than the parts"**. Type
+  larger sizes, or clear them to take the sizes offered.
+- **"The body of the stock is one of the parts to machine".** Select a body that is not in the setup's parts.
+- **"No setup stands before this one, so there is no rest to take".** Make the earlier setup first, or choose another
+  stock.
+- **"The face is not flat".** Click a flat face of a part.
+- **"Select the zero on a part of this setup".** Click a hole, an edge or a face of a part the setup machines.
 - **"The path runs ... past the ... the axis travels".** Split the work into setups, or choose a larger machine.
 - **"The stock reaches ... past the table".** Move or turn it on the table, or choose a larger machine.
 - **"The part was brought in by an older version".** Bring the part in again from its row in the **Work plan**, then

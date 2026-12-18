@@ -5,10 +5,10 @@
 //! undone, and the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
-use qymcad_cam::{OpLead, OperationKind};
+use qymcad_cam::{OpCopies, OpLead, OperationKind};
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
-use qymcad_phrase::{Said as _, key};
+use qymcad_phrase::{Arg, Phrase, Said as _, key};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 use qymcad_toolpath::{ClearBy, Coolant};
 
@@ -20,9 +20,9 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_machine, choose_setup,
-    laid_volume, machining_on, machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on,
-    tool_row_words,
+    ProgramsInto, RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_machine,
+    choose_setup, laid_volume, machining_on, machining_section, manual_step, number_tool, plan_row_words,
+    press_machining, programs_written, run_on, tool_row_words,
 };
 use crate::person::RowEntry;
 
@@ -48,6 +48,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "a setup made of the copy of the housing", set_up);
     let changed = change_the_setup(driver);
     watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
+    compare_and_clamp(driver, watch, &side);
     activate_the_first_of_two(driver, watch, &side);
     let faced = cut_the_floor(
         driver,
@@ -79,6 +80,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         "the inner wall of the housing's copy cut as a contour inside its floor, 10 deep, led in by an arc",
         contoured,
     );
+    pattern_and_undo(driver, watch);
     let contours = first_tool(driver).map(|id| format!("tool-{}", id.raw()));
     let adaptive = ModeIs { group: ModeKey::of(code!("clearing")), choice: ChoiceKey::of(code!("adaptive")) };
     let pocket = Cut { command: code!("pocket"), switch: None, tool: contours.as_deref(), choice: Some(adaptive) };
@@ -103,10 +105,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the pocket named over its row of the plan, one step", named);
     let unnamed = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 4));
     watch.step(driver, "the name undone", unnamed.map(|_| StepKind::Undo));
-    let listed = tool_listed(driver);
-    watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
-    let numbered = number_the_tool(driver);
-    watch.step(driver, "the number of the tool typed 5 on its card: its place in the changer", numbered);
+    number_and_template(driver, watch);
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
     watch.step(
         driver,
@@ -476,11 +475,126 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.settle()?;
     let side = machining_section(driver).and_then(|section| {
         let entry = section.setups().next()?;
-        let qymcad_cam::Stock::AroundParts(margins) = entry.setup.stock;
-        Some(margins.side().mm)
+        Some(entry.setup.stock.margins()?.side().mm)
     });
     let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
     if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
+}
+
+/// "COMPARE WITH THE CAD" ON THE HOUSING AS IT CAME IN: taken on its copy, the bar says the part has not changed; Esc
+/// puts the tool down and the section holds what it held.
+fn compare_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError> {
+    run_on(driver, RunOn { aim: side, command: code!("compare"), ends: RunEnds::InHand })?;
+    let same = driver.say(key!("cam-compare-same"));
+    if driver.widget(&same).is_none() {
+        return Err(DriverError::NoSuchWords { words: same });
+    }
+    driver.escape()?;
+    driver.settle()?;
+    holds(driver, 2).map(|_| StepKind::Look)
+}
+
+/// A STRAP PUT BY THE STOCK OF THE ACTIVE SETUP: "Clamp" taken with nothing selected, "Strap" chosen on its bar, Enter.
+fn put_a_strap(driver: &mut Driver) -> Result<(), DriverError> {
+    driver.clear_selection()?;
+    driver.run_named(qymcad::harness::MACHINING, code!("fixture"))?;
+    driver.settle()?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("fixture-kind")), choice: ChoiceKey::of(code!("strap")) })?;
+    driver.enter()?;
+    driver.settle()
+}
+
+/// How far the second copy of the contour stands from the first along X, mm: clear of the housing.
+const COPY_STEP: f64 = HOUSING_WIDTH + 10.0;
+
+/// THE CONTOUR CUT AGAIN AT A SECOND COPY: its row selected, "Pattern" taken - the contour in hand at once - "In a
+/// row" chosen, 2 typed as the count and [`COPY_STEP`] as the step along X, Enter - the contour is cut at two copies.
+fn pattern_the_contour(driver: &mut Driver) -> Result<(), DriverError> {
+    let row = plan_row_words(driver, key!("cam-plan-contour-row"), 1);
+    driver.press_words(&row)?;
+    driver.settle()?;
+    driver.run_named(qymcad::harness::MACHINING, code!("pattern"))?;
+    driver.settle()?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("copies")), choice: ChoiceKey::of(code!("row")) })?;
+    driver.type_field(&FieldKey::of(code!("count")), "2")?;
+    driver.type_field(&FieldKey::of(code!("step-x")), &format!("{COPY_STEP}"))?;
+    driver.type_field(&FieldKey::of(code!("step-y")), "0")?;
+    driver.enter()?;
+    driver.settle()?;
+    let found: Vec<OpCopies> = machining_section(driver)
+        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.copies).collect());
+    let two = OpCopies::Laid(qymcad_doc::PatternNumbers::Linear {
+        first: qymcad_doc::RowNumbers { count: 2, step: qymcad_math::Vec2 { x: COPY_STEP, y: 0.0 } },
+        second: None,
+    });
+    let copied = found.iter().filter(|copies| **copies == two).count() == 1;
+    if copied { Ok(()) } else { Err(DriverError::NotCopied { found }) }
+}
+
+/// THE CONTOUR KEPT AS A TEMPLATE AND LAID AGAIN: "Save as template" of the menu of its row, then, looking down into
+/// the housing, its floor clicked, "Apply template" taken and the template chosen on its bar by its name, Enter.
+fn lay_the_contour_as_a_template(driver: &mut Driver) -> Result<(), DriverError> {
+    let contour = plan_row_words(driver, key!("cam-plan-contour-row"), 2);
+    driver.row_menu(RowEntry { words: &contour, entry: key!("cam-menu-save-template") })?;
+    let name =
+        Phrase::new(key!("cam-template-named")).with("first", Arg::Text(contour)).with("count", Arg::count(1_u32));
+    let name = driver.harness().say(&name);
+    driver.looking_from(qymcad_view::StandardView::Top, |driver| {
+        driver.clear_selection()?;
+        let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: FLOOR });
+        driver.click_aim(&floor)?;
+        driver.settle()?;
+        driver.run_named(qymcad::harness::MACHINING, code!("apply-template"))?;
+        driver.settle()?;
+        let template = driver
+            .mode_named(&ModeKey::of(code!("template")), &name)
+            .ok_or_else(|| DriverError::NoSuchWords { words: name.clone() })?;
+        driver.set_mode(&template)?;
+        driver.enter()?;
+        driver.settle()
+    })
+}
+
+/// The housing as it came in compared with the CAD, then a strap put by its stock and undone.
+fn compare_and_clamp(driver: &mut Driver, watch: &mut Watch, side: &Aim) {
+    let compared = compare_the_housing(driver, side);
+    watch.step(
+        driver,
+        "Compare with the CAD taken on the copy of the housing: unchanged said, Esc changes nothing",
+        compared,
+    );
+    let clamped = put_a_strap(driver).and_then(|()| holds(driver, 3));
+    watch.step(driver, "a strap put by the stock of the setup of the housing, one record more", clamped);
+    let unclamped = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the strap undone", unclamped.map(|_| StepKind::Undo));
+}
+
+/// The contour cut again at a second copy by the pattern, and undone.
+fn pattern_and_undo(driver: &mut Driver, watch: &mut Watch) {
+    let patterned = pattern_the_contour(driver).and_then(|()| holds(driver, 3));
+    watch.step(
+        driver,
+        "the contour cut again at a second copy beside the housing by the pattern, no record more",
+        patterned,
+    );
+    let unpatterned = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 3));
+    watch.step(driver, "the copy of the contour undone", unpatterned.map(|_| StepKind::Undo));
+}
+
+/// The tool of the contour listed and numbered, the contour kept as a template and laid again, and undone.
+fn number_and_template(driver: &mut Driver, watch: &mut Watch) {
+    let listed = tool_listed(driver);
+    watch.step(driver, "the panel of the tools lists the tool of the contour and the pocket", listed);
+    let numbered = number_the_tool(driver);
+    watch.step(driver, "the number of the tool typed 5 on its card: its place in the changer", numbered);
+    let templated = lay_the_contour_as_a_template(driver).and_then(|()| holds(driver, 5));
+    watch.step(
+        driver,
+        "the contour kept as a template and laid again on the floor of the housing, one record more",
+        templated,
+    );
+    let untemplated = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 4));
+    watch.step(driver, "the contour laid by the template undone", untemplated.map(|_| StepKind::Undo));
 }
 
 /// THE FIRST OF TWO SETUPS MADE ACTIVE BY THE MENU OF ITS ROW: a second setup of the copy under `side` made, which new
@@ -566,28 +680,28 @@ fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     if left > 0.0 && left < whole { Ok(StepKind::Look) } else { Err(DriverError::NothingCut { whole, left }) }
 }
 
-/// THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row pressed, a folder chosen - a file
-/// for every operation, the first with the tool under the number typed and the feed typed.
+/// THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row opens the window "Programs", "Write"
+/// asks for a folder beside the saved project - kept in it as one step - and writes there: a file for every operation,
+/// the first with the tool under the number typed and the feed typed.
 fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
-    driver.row_menu(RowEntry { words: &words, entry: key!("cam-menu-write") })?;
-    let folder = driver.home().file("programs of the housing");
-    driver.answer_file(&folder)?;
-    let files = std::fs::read_dir(&folder).map_or(0, Iterator::count);
+    let folder = driver.home().file("programs");
+    // the chooser of folders offers folders that stand: the person makes one beside the project first
+    std::fs::create_dir_all(&folder)
+        .map_err(|error| DriverError::Folder { path: folder.clone(), kind: error.kind() })?;
+    let names = programs_written(driver, ProgramsInto { setup: 1, folder: &folder })?;
     let operations = machining_section(driver).map_or(0, |section| section.operations().count());
-    if files != operations || files == 0 {
-        return Err(DriverError::ProgramsWritten { files, operations });
+    if names.len() != operations {
+        return Err(DriverError::ProgramsWritten { files: names.len(), operations });
     }
-    let mut paths: Vec<_> =
-        std::fs::read_dir(&folder).into_iter().flatten().filter_map(Result::ok).map(|file| file.path()).collect();
-    paths.sort();
+    let paths: Vec<std::path::PathBuf> = names.iter().map(|name| folder.join(name)).collect();
     let first = paths.first().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
     let missing = [format!("T{CHANGER_PLACE}"), format!("F{CUT_FEED}")]
         .into_iter()
         .find(|word| !first.split_whitespace().any(|said| said == word));
     match missing {
         Some(words) => Err(DriverError::NoSuchWords { words }),
-        None => Ok(StepKind::Look),
+        // the folder chosen is kept in the project: one step of undo
+        None => Ok(StepKind::Edit),
     }
 }
 

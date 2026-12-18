@@ -4,17 +4,18 @@
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
-    CurvesTaken, FlatTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made, OperationDraft, OperationId,
-    OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf, RecordOp, ResourceText,
-    SECTION_VERSION, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide, ShapeSource, TablePlace, apply,
-    kit_name, operation_path, read_section, write_section,
+    BoreRecord, Bring, CamOp, CamRefusal, CamSection, CamTool, ChamferRecord, ContourRecord, CopyHeld, CopyPick,
+    CopyTaken, CurveRun, CurvesFrom, CurvesTaken, DrillRecord, EngraveRecord, FlatTaken, FlatsRecord, HoleEndKept,
+    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made,
+    OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf,
+    PocketRecord, RecordOp, ResourceText, SECTION_VERSION, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide,
+    ShapeSource, StockForm, TablePlace, ThreadKept, ThreadRecord, apply, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SectionChange, SideFile, SidePut};
 use qymcad_home::ResourceId;
-use qymcad_math::{Bits128, Box3, Frame3, Placement, Point2, Point3, Span3, Vec3, tol};
-use qymcad_toolpath::{Coolant, RunKind};
+use qymcad_math::{Bits128, Box3, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec3, tol};
+use qymcad_toolpath::{AxisFeeds, Coolant, Feed, RunKind};
 
 /// The text `text` of a section written now with every field of `fields` taken out wherever it stands (a field that
 /// opens a bracket taken out to its closing line) and the version `version` written in place of this one's.
@@ -95,7 +96,7 @@ pub(crate) fn stock_of(laid: SetupLaid) -> Span3 {
 /// The setup whose stock fills the box `stock` of the world, its axes those of `frame`, its zero where `frame` stands.
 pub(crate) fn laid_over(stock: Span3, frame: Placement) -> SetupLaid {
     let Box3::Spanned(block) = Box3::Spanned(stock).placed(frame.inverse()) else { panic!("a stock of no size") };
-    SetupLaid { block, zero: frame.point(Point3::ORIGIN), frame, place: TablePlace::default() }
+    SetupLaid { block, zero: frame.point(Point3::ORIGIN), frame, place: TablePlace::default(), form: StockForm::Block }
 }
 
 /// The bytes of a machine and of its controller told apart by `mark`.
@@ -182,7 +183,7 @@ pub(crate) fn set_up(count: usize) -> SetUp {
     let mut setups = Vec::new();
     for part in &parts {
         let ask = SetupAsk::plain(Setup::of(vec![*part]));
-        let applied = apply(&section, &CamOp::Record(RecordOp::AddSetup(ask))).expect("a setup");
+        let applied = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(ask)))).expect("a setup");
         let Made::Setup(id) = applied.made else { panic!("a setup made") };
         setups.push(id);
         section = applied.section;
@@ -196,6 +197,7 @@ impl SetUp {
         let mill = CamTool::fresh_end_mill();
         let record = ContourRecord::of(vec![chain(self.parts[at], 4)], &mill);
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup: self.setups[at],
             name: None,
             coolant: Coolant::Off,
@@ -231,11 +233,16 @@ pub(crate) struct Cut<'a> {
 
 /// The path of `cut` as it is computed, or why it is not.
 pub(crate) fn path_by(held: &SetUp, cut: Cut<'_>) -> Result<PathOf, CamRefusal> {
+    laid_by(held, cut, &qymcad_cam::OpCopies::One)
+}
+
+/// The path of `cut` on the first setup of `held` laid at `copies`, or why it is not.
+pub(crate) fn laid_by(held: &SetUp, cut: Cut<'_>, copies: &qymcad_cam::OpCopies) -> Result<PathOf, CamRefusal> {
     let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
     setup.side = cut.side;
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, cut.kind);
-    operation_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts })
+    qymcad_cam::laid_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts }, copies)
 }
 
 /// The places the cutter is at along the runs of `kind`, in the frame of the part.
@@ -247,4 +254,60 @@ pub(crate) fn places(path: &PathOf, kind: RunKind) -> Vec<Point3> {
 /// `curves` as a flat area with nothing over it.
 pub(crate) fn flat(curves: CurvesTaken) -> FlatTaken {
     FlatTaken { curves, over: Vec::new() }
+}
+
+/// Flights of 5000 mm/min across and 2000 up and down: the rates every run and check of a path is clocked at.
+pub(crate) fn rates() -> AxisFeeds {
+    AxisFeeds { xy: Feed::new(5000.0).expect("a feed"), z: Feed::new(2000.0).expect("a feed") }
+}
+
+/// An operation of every kind on `part` in `setup`, its rates those of a fresh one.
+pub(crate) fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
+    let mill = CamTool::fresh_end_mill();
+    let draft = |tool: CamTool, kind| OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup,
+        name: None,
+        coolant: Coolant::Off,
+        tool,
+        kind,
+    };
+    let hole = HoleTaken {
+        faces: Vec::new(),
+        top: Point3 { x: 5.0, y: 5.0, z: 10.0 },
+        down: Unit3::Z.reversed(),
+        diameter: Length::mm(5.0),
+        depth: Length::mm(5.0),
+        end: HoleEndKept::Through,
+        mouth: HoleMouthKept::Plain,
+    };
+    let wide = HoleTaken { diameter: Length::mm(20.0), ..hole.clone() };
+    let holes = HolesTaken { part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
+    let chain = || chain(part, 4);
+    vec![
+        draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
+        draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
+        draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![flat(chain())], &mill))),
+        draft(
+            mill.clone(),
+            OperationKind::Bore(
+                BoreRecord::of(HolesTaken { part, holes: vec![wide], from: HolesFrom::Copy { imports: 1 } }, &mill)
+                    .expect("a boring of a hole"),
+            ),
+        ),
+        draft(
+            CamTool::fresh_thread_mill(Length::mm(5.0)),
+            OperationKind::Thread(
+                ThreadRecord::of(holes.clone(), ThreadKept::for_hole(Length::mm(5.0)).expect("an M6 hole"))
+                    .expect("a thread milling of a hole"),
+            ),
+        ),
+        draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
+        draft(CamTool::fresh_v_bit(), OperationKind::VCarve(EngraveRecord::carving(chain()))),
+        draft(CamTool::fresh_chamfer(), OperationKind::Chamfer(ChamferRecord::of(vec![chain()]))),
+        draft(
+            CamTool::fresh_drill(Length::mm(5.0)),
+            OperationKind::Drill(DrillRecord::of(holes).expect("a drilling of a hole")),
+        ),
+    ]
 }

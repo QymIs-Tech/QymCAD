@@ -30,6 +30,11 @@ impl<T: Copy + PartialEq> OpChoice<T> {
         Ok(ChoiceKey::new(code)?)
     }
 
+    /// The word `value` is offered by; `None` for a value not offered.
+    pub(crate) fn word_of(&self, value: T) -> Option<Key> {
+        self.all.iter().find(|one| one.value == value).map(|one| one.as_choice.word)
+    }
+
     /// The group as the spec of a tool holds it.
     ///
     /// # Errors

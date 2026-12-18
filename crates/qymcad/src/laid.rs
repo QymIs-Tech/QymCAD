@@ -94,12 +94,14 @@ pub(crate) fn fit_due(world: &World) -> bool {
         && (!world.laid.bodies.is_empty() || world.laid.stand.is_some())
 }
 
-/// WHAT IS LAID NOW becomes `laid`. A shape more than the frame before while the add-on worked in stays the same - a
-/// part brought in - has the view framed again, so what came in is seen; a shape gone moves no camera while another stands; a plate looked at
+/// WHAT IS LAID NOW becomes `laid`. A copy of a part more than the frame before while the add-on worked in stays the
+/// same - a part brought in - has the view framed again, so what came in is seen; a clamp, a stock or a cutter laid
+/// moves no camera, nor does a shape gone while another stands; a plate looked at
 /// ([`PlateFramed`]) that comes, changes for another or is looked at no more has it framed again too. The view of the
 /// add-on is seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
 pub(crate) fn lay(world: &mut World, laid: LaidNow) {
     let count = |now: &LaidNow| now.bodies.len() + now.waiting.len();
+    let parts = |now: &LaidNow| now.bodies.iter().filter(|body| body.look.frames_the_view()).count();
     let by_bench = world.laid.by == LaidBy::Workbench && laid.by == LaidBy::Workbench;
     // what of the plate is looked at: the table of the machine being chosen, or standing before a part is on it
     let plate = |now: &LaidNow| {
@@ -107,7 +109,7 @@ pub(crate) fn lay(world: &mut World, laid: LaidNow) {
         now.stand.map(|stand| stand.plate).filter(looked_at).map(|plate| plate.span)
     };
     let another_plate = plate(&laid) != plate(&world.laid);
-    if world.add_on.is_some() && (another_plate || by_bench && count(&laid) > count(&world.laid)) {
+    if world.add_on.is_some() && (another_plate || by_bench && parts(&laid) > parts(&world.laid)) {
         world.laid_fit = LaidFit::Wanted;
     }
     if world.add_on.is_some() {
@@ -142,25 +144,44 @@ pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow {
     let facts = world.session.read().facts();
     let mut now = LaidNow { stand, ..LaidNow::default() };
     for laid in asked {
-        for shape in laid.shapes {
-            match qymcad_ops::DerivedFacts::drawn_shape(&facts, &shape.shape) {
-                ShapeDrawn::Drawn(drawn) => now.bodies.push(LaidBody {
-                    item: shape.item,
-                    built: Arc::clone(&drawn.built),
-                    kinds: drawn.faces.clone(),
-                    lines: Arc::clone(&drawn.lines),
-                    world: shape.world,
-                    look: shape.look,
-                }),
-                ShapeDrawn::Waiting => now.waiting.push(shape.item),
-                ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => {}
-            }
-        }
+        let turned = turned(&facts, &laid);
+        now.bodies.extend(turned.bodies);
+        now.waiting.extend(turned.waiting);
         now.stand = now.stand.or(laid.stand);
         now.records.extend(laid.records);
         now.carried.extend(laid.carried);
     }
     now
+}
+
+/// What a workbench lays, turned into the bodies a scene lays.
+pub(crate) struct Turned {
+    /// The bodies drawn, each where it stands: the shapes drawn, then the bodies laid as they are.
+    pub(crate) bodies: Vec<LaidBody>,
+    /// The items whose shape is not drawn yet.
+    pub(crate) waiting: Vec<qymcad_doc::LaidRef>,
+}
+
+/// THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left
+/// out; the one turning of what a workbench lays, for the view and for a picture of it.
+pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned {
+    let mut turned = Turned { bodies: Vec::new(), waiting: Vec::new() };
+    for shape in &laid.shapes {
+        match facts.drawn_shape(&shape.shape) {
+            ShapeDrawn::Drawn(drawn) => turned.bodies.push(LaidBody {
+                item: shape.item,
+                built: Arc::clone(&drawn.built),
+                kinds: drawn.faces.clone(),
+                lines: Arc::clone(&drawn.lines),
+                world: shape.world,
+                look: shape.look,
+            }),
+            ShapeDrawn::Waiting => turned.waiting.push(shape.item),
+            ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => {}
+        }
+    }
+    turned.bodies.extend(laid.bodies.iter().cloned());
+    turned
 }
 
 /// THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no

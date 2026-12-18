@@ -3,7 +3,7 @@
 //! margins offered; then the stock and the zero stand in the view at rest, and a click on the stock reaches the copy
 //! inside it. Esc with the tool in hand leaves the section as it was.
 
-use qymcad_cam::{Margins, Stock};
+use qymcad_cam::{Along, Margins};
 
 use crate::machining::{cam_section, copy_item, same_span};
 use crate::selected;
@@ -40,7 +40,7 @@ fn the_copy_selected_before_setup_is_taken_at_once_and_enter_makes_one_setup_of_
     let setup = setups[0].setup;
     let part = section.parts().next().expect("the part brought in");
     assert_eq!(setup.parts, vec![part.id], "the setup is of the copy selected");
-    let Stock::AroundParts(margins) = setup.stock;
+    let margins = setup.stock.margins().expect("a stock grown by margins");
     assert_eq!(margins, Margins::DEFAULT, "the margins offered on a first setup");
     let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
     let laid = section.measured(setup).expect("the setup measures");
@@ -156,17 +156,18 @@ fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
     driver.type_field(&top, "3").expect("the top margin typed");
     let middle = qymcad_tool::ModeIs {
         group: qymcad_tool::ModeKey::new("zero").expect("a code"),
-        choice: qymcad_tool::ChoiceKey::new("top-centre").expect("a code"),
+        choice: qymcad_tool::ChoiceKey::new("centre").expect("a code"),
     };
     driver.set_mode(&middle).expect("the zero at the middle of the top");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let section = cam_section(&driver);
     let setup = section.setups().next().expect("one setup is made").setup;
-    let Stock::AroundParts(margins) = setup.stock;
+    let margins = setup.stock.margins().expect("a stock grown by margins");
     assert!((margins.side().mm - 5.0).abs() <= tol::SAME_POINT.mm, "the side margin typed: {margins:?}");
     assert!((margins.top().mm - 3.0).abs() <= tol::SAME_POINT.mm, "the top margin typed: {margins:?}");
-    assert_eq!(setup.zero, qymcad_cam::ZeroAt::TopCentre, "the zero chosen");
+    let middle_of_top = qymcad_cam::BoxPoint { x: Along::Middle, y: Along::Middle, z: Along::Most };
+    assert_eq!(setup.zero, qymcad_cam::ZeroAt::Stock(middle_of_top), "the zero chosen");
     let part = section.parts().next().expect("the part");
     let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
     let laid = section.measured(setup).expect("the setup measures");
@@ -206,8 +207,8 @@ fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_men
     let setup = cam_section(&driver).setups().next().expect("GUARD: the setup is made").id;
     let side_of = |driver: &Driver| {
         let section = cam_section(driver);
-        let Stock::AroundParts(margins) = section.setup(setup).expect("the setup stands").stock;
-        margins.side().mm
+        let stock = section.setup(setup).expect("the setup stands").stock;
+        stock.margins().expect("a stock grown by margins").side().mm
     };
     let words = qymcad_harness::plan_row_words(&driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     let row = plan_row(&driver, &words);

@@ -17,12 +17,12 @@ use qymcad_tool::IconId;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
-    Condition, ContextCase, ContextKind, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault,
-    FieldEntry, FieldKey, FieldOrigin, FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer,
-    ItemGlyph, Lit, Made, Memo, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome,
-    Pick, PressAnswer, PressKey, PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, Stand, SwitchCase,
-    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, TakenBy, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart,
-    ToolState, Track, TrackMark, WorkbenchId, usual,
+    Condition, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
+    FieldSpec, FieldValue, Flow, Follow, Found, FrameHooks, Gesture, HitAnswer, ItemGlyph, Lit, Made, Memo, ModeCase,
+    ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Moved, Naming, Outcome, Pick, PressAnswer, PressKey,
+    PressSpec, PreviewKind, ProductKind, Remember, ReopenTarget, Shown, Stand, SwitchCase, SwitchIs, SwitchKey,
+    SwitchLook, SwitchSpec, Tool, ToolContract, ToolLaid, ToolRead, ToolSpec, ToolStart, ToolState, Track, TrackMark,
+    WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
@@ -39,6 +39,7 @@ use crate::section::told;
 use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
 use crate::stage::nothing_worked;
 use crate::table::stand_in;
+use crate::tool_parts::ContractOn;
 use crate::tool_parts::field_range;
 
 /// The code of the tool and of its command.
@@ -153,13 +154,19 @@ impl Said for SimulateSaid {
     }
 }
 
-/// What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, a plunge of a
-/// cutter that does not cut at its centre may break it.
+/// What goes wrong, in words: a flight through material breaks the cutter, a gouge spoils the part, the shank or the
+/// holder in the material and anything of the tool in a clamp break the tool or the clamp; a plunge of a cutter that
+/// does not cut at its centre may break it.
 fn event_said(kind: SimEventKind) -> Notice {
     let (tone, phrase) = match kind {
         SimEventKind::RapidInStock => (Tone::Error, key!("cam-sim-rapid-in-stock")),
         SimEventKind::Gouge => (Tone::Error, key!("cam-sim-gouge")),
         SimEventKind::PlungeInStock => (Tone::Warning, key!("cam-sim-plunge-in-stock")),
+        SimEventKind::ShankInStock => (Tone::Error, key!("cam-sim-shank-in-stock")),
+        SimEventKind::HolderInStock => (Tone::Error, key!("cam-sim-holder-in-stock")),
+        SimEventKind::CutterInFixture => (Tone::Error, key!("cam-sim-cutter-in-fixture")),
+        SimEventKind::RapidInFixture => (Tone::Error, key!("cam-sim-rapid-in-fixture")),
+        SimEventKind::HolderInFixture => (Tone::Error, key!("cam-sim-holder-in-fixture")),
     };
     Notice { tone, phrase: Phrase::new(phrase) }
 }
@@ -623,38 +630,13 @@ impl crate::command::Offered for SimulateTool {
             let mode = ModeIs { group: self.speed.clone(), choice: ChoiceKey::new(speed.code)? };
             modes.push(ModeCase { mode, outcome: ModeOutcome::Builds(Outcome::Unchanged) });
         }
-        Ok(ToolContract {
-            tool: self.spec.id.clone(),
-            taken: TakenBy::Command,
-            fixture: qymcad_tool::kit::fixture("block-on-setup")?,
-            fixtures: Vec::new(),
-            picks: Vec::new(),
-            wrong: Vec::new(),
-            typical: vec![FieldCase { field: self.time.clone(), typical: 5.0, outcome: Outcome::Unchanged }],
-            items: Vec::new(),
-            sequences: Vec::new(),
-            reopened: Vec::new(),
-            words: Vec::new(),
-            modes,
-            switches: vec![SwitchCase {
-                switch: SwitchIs { key: self.stops.clone(), is: Lit::Off },
-                mode: None,
-                outcome: ModeOutcome::Builds(Outcome::Unchanged),
-            }],
-            result: Outcome::Unchanged,
-            node: None,
-            undo: None,
-            undo_steps: 0,
-            kernel_refusal: None,
-            upstream: None,
-            dependency: None,
-            contexts: vec![ContextCase {
-                context: ContextKind::RootPart,
-                outcome: ModeOutcome::Builds(Outcome::Unchanged),
-            }],
-            curves: Vec::new(),
-            budget: crate::tool_parts::CONTRACT_BUDGET,
-            skips: Vec::new(),
-        })
+        let switches = vec![SwitchCase {
+            switch: SwitchIs { key: self.stops.clone(), is: Lit::Off },
+            mode: None,
+            outcome: ModeOutcome::Builds(Outcome::Unchanged),
+        }];
+        let typical = vec![FieldCase { field: self.time.clone(), typical: 5.0, outcome: Outcome::Unchanged }];
+        let on = ContractOn { fixture: "block-on-setup", picks: Vec::new() };
+        Ok(ToolContract { typical, modes, switches, ..crate::tool_parts::unchanged_contract(&self.spec, on)? })
     }
 }

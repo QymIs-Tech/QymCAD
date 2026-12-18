@@ -208,6 +208,11 @@ pub trait DerivedFacts {
     /// nothing: [`ShapeDrawn::Unfinished`].
     fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> ShapeDrawn;
 
+    /// THE BODY `body` DRAWN AS A COPY TAKEN OF IT NOW WOULD BE: its mesh, its edges and the kinds of its faces under
+    /// the names a copy carries, read off the last rebuild with no kernel and no wait. [`ShapeDrawn::Unfinished`] for a
+    /// body not built, a bare mesh, and the facts of a check.
+    fn body_drawn(&self, body: BodyRef) -> ShapeDrawn;
+
     /// THE VALUE AN ADD-ON DERIVES under `ask.key` (the path of an operation laid for the view, the run of a setup):
     /// what landed, or [`DerivedAnswer::Waiting`] while a job of the next tick computes it once - a frame never
     /// computes it. The facts a check of an operation reads derive nothing: [`DerivedAnswer::Unfinished`].
@@ -726,6 +731,10 @@ impl DerivedFacts for NothingDerived {
     }
 
     fn drawn_shape(&self, _side: &qymcad_doc::SideFile) -> ShapeDrawn {
+        ShapeDrawn::Unfinished
+    }
+
+    fn body_drawn(&self, _body: BodyRef) -> ShapeDrawn {
         ShapeDrawn::Unfinished
     }
 

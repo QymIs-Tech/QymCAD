@@ -1,0 +1,378 @@
+//! TEMPLATES OF OPERATIONS: an operation of every kind with its geometry taken out holds none and keeps its values,
+//! given its own geometry back it is the operation it was, and given geometry of another shape or count it is refused;
+//! a template made of the rows of a plan and laid back on their geometry is the same rows, added in one step that a
+//! second step takes out again; a step that finds nothing is left out and named; the law of a template refuses by
+//! table, at its maker and at the door of its library; a library of templates written and read back is the same.
+
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
+mod common;
+
+use std::cell::Cell;
+
+use common::{SetUp, chain, of_every_kind, set_up};
+use qymcad_cam::{
+    CamOp, CamRefusal, CamSection, CamTool, ContourRecord, FaceRecord, GeometryMisfit, GeometryRule, HolesTaken, Made,
+    ManualStep, OpGeometry, OpTemplate, OperationDraft, OperationId, OperationKind, PlanRow, RecordOp, RowDraft,
+    SlotRecord, StepWords, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep, apply, check,
+    read_section,
+};
+use qymcad_home::ResourceId;
+use qymcad_math::Length;
+use qymcad_phrase::Said;
+use qymcad_tooling::{LibraryEntry, LibraryProblem};
+use qymcad_toolpath::{Coolant, RecordName};
+
+/// The most steps a template holds, as its law says it (`MOST_STEPS` of `src/template.rs`).
+const MOST_STEPS: usize = 200;
+
+/// An operation of every kind on the first part of `held`: those of [`of_every_kind`], and a facing and a slot.
+fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
+    let mill = CamTool::fresh_end_mill();
+    let mut drafts = of_every_kind(held.parts[0], held.setups[0]);
+    let draft = |kind| OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup: held.setups[0],
+        name: None,
+        coolant: Coolant::Off,
+        tool: mill.clone(),
+        kind,
+    };
+    drafts.push(draft(OperationKind::Face(FaceRecord::of(chain(held.parts[0], 4), &mill))));
+    drafts.push(draft(OperationKind::Slot(SlotRecord::of(chain(held.parts[0], 4), &mill))));
+    drafts
+}
+
+/// The shape of the geometry a kind takes, by a match with no catch-all: a kind added breaks the build here until
+/// the table says what it takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Takes {
+    /// Curves, any number of takings.
+    SeveralCurves,
+    /// Curves, exactly one taking.
+    OneCurves,
+    /// Flat areas.
+    Areas,
+    /// Holes.
+    Holes,
+}
+
+/// What `kind` takes.
+fn takes(kind: &OperationKind) -> Takes {
+    match kind {
+        OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Chamfer(_) => Takes::SeveralCurves,
+        OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Engrave(_) | OperationKind::VCarve(_) => {
+            Takes::OneCurves
+        }
+        OperationKind::Flats(_) => Takes::Areas,
+        OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => Takes::Holes,
+    }
+}
+
+/// Whether `geometry` holds nothing of a part: no curve, no area, no hole.
+fn holds_nothing(geometry: &OpGeometry) -> bool {
+    match geometry {
+        OpGeometry::Curves(curves) => curves.iter().all(|taken| taken.runs.is_empty()),
+        OpGeometry::Areas(areas) => areas.is_empty(),
+        OpGeometry::Holes(holes) => holes.holes.is_empty(),
+    }
+}
+
+/// The template the text of `steps` reads as, named "Plate": what a file of a library holds, checked by no one yet.
+fn template_of(steps: &[TemplateStep]) -> OpTemplate {
+    let name = ron::to_string(&RecordName::Typed("Plate".to_owned())).expect("a name written");
+    let steps = ron::to_string(steps).expect("steps written");
+    ron::from_str(&format!("(name: {name}, steps: {steps})")).expect("a template read")
+}
+
+/// A step of a template: `kind` blanked, cut with `tool`, its geometry picked.
+fn step_of(kind: &OperationKind, tool: CamTool) -> TemplateStep {
+    TemplateStep::Operation(Box::new(TemplateOperation {
+        name: None,
+        tool,
+        kind: kind.blanked(),
+        coolant: Coolant::Off,
+        takes: GeometryRule::Picked,
+    }))
+}
+
+/// A manual step of a template.
+fn words_step() -> TemplateStep {
+    TemplateStep::Manual(StepWords::new("turn the clamp").expect("words"))
+}
+
+/// A plan of an operation of every kind of [`of_every_kind`] with a manual step among them, added as one step.
+struct Planned {
+    /// The section.
+    section: CamSection,
+    /// The rows added, in their order.
+    ids: Vec<OperationId>,
+    /// The setup they stand in.
+    setup: qymcad_cam::SetupId,
+}
+
+/// The rows of [`Planned`].
+fn planned() -> Planned {
+    let held = set_up(1);
+    let words = StepWords::new("turn the clamp").expect("words");
+    let drafts = of_every_kind(held.parts[0], held.setups[0]);
+    let mut rows: Vec<RowDraft> = drafts.into_iter().map(RowDraft::from).collect();
+    rows.insert(3, RowDraft::Manual(ManualStep { setup: held.setups[0], words }));
+    let applied = apply(&held.section, &CamOp::Record(RecordOp::AddRows(rows))).expect("the rows added");
+    let Made::Operations(ids) = applied.made else { panic!("rows made") };
+    Planned { section: applied.section, ids, setup: held.setups[0] }
+}
+
+/// The rows `ids` of `section` as rows to be added again: each operation as its draft, each manual step as it is.
+fn drafts_of(section: &CamSection, ids: &[OperationId]) -> Vec<RowDraft> {
+    let rows = section.rows().filter(|entry| ids.contains(&entry.id));
+    rows.map(|entry| match entry.row {
+        PlanRow::Operation(op) => RowDraft::from(section.draft(op).expect("the draft of an operation held")),
+        PlanRow::Manual(step) => RowDraft::Manual(step.clone()),
+    })
+    .collect()
+}
+
+#[test]
+fn every_kind_blanked_holds_no_geometry_keeps_its_values_and_takes_its_own_geometry_back() {
+    let held = set_up(1);
+    for draft in every_kind(&held) {
+        let what = format!("{:?}", draft.kind);
+        let blank = draft.kind.blanked();
+        assert!(!draft.kind.is_blank(), "{what}: an operation on a part reads as blank");
+        assert!(blank.is_blank(), "{what}: blanked is not blank");
+        assert!(holds_nothing(&blank.geometry()), "{what}: blanked still holds {:?}", blank.geometry());
+        assert_eq!(blank.blanked(), blank, "{what}: blanked twice is not blanked once");
+        assert_eq!(takes(&blank), takes(&draft.kind), "{what}: blanked became another kind");
+        assert_eq!(blank.values_refused(&draft.tool), draft.kind.values_refused(&draft.tool), "{what}: its values");
+        assert_eq!(blank.taking(draft.kind.geometry()), Ok(draft.kind.clone()), "{what}: its geometry given back");
+        assert_eq!(draft.kind.taking(draft.kind.geometry()), Ok(draft.kind.clone()), "{what}: its geometry again");
+    }
+}
+
+#[test]
+fn geometry_of_another_shape_or_a_count_a_kind_does_not_take_is_refused_for_every_kind() {
+    let held = set_up(1);
+    let one = || chain(held.parts[0], 4);
+    let curves = |count: usize| OpGeometry::Curves((0..count).map(|_| one()).collect());
+    let holes = || OpGeometry::Holes(HolesTaken::blank());
+    let areas = || OpGeometry::Areas(vec![common::flat(one())]);
+    for draft in every_kind(&held) {
+        let what = format!("{:?}", draft.kind);
+        let blank = draft.kind.blanked();
+        let misfit = |geometry: OpGeometry| blank.taking(geometry).err();
+        let other = Some(GeometryMisfit::OtherShape);
+        match takes(&draft.kind) {
+            Takes::SeveralCurves => {
+                assert_eq!(misfit(holes()), other, "{what}");
+                assert_eq!(misfit(areas()), other, "{what}");
+                assert_eq!(misfit(curves(2)), None, "{what}: two takings");
+                assert_eq!(misfit(curves(0)), None, "{what}: no taking");
+            }
+            Takes::OneCurves => {
+                assert_eq!(misfit(holes()), other, "{what}");
+                assert_eq!(misfit(areas()), other, "{what}");
+                assert_eq!(misfit(curves(0)), Some(GeometryMisfit::NotOne { given: 0 }), "{what}");
+                assert_eq!(misfit(curves(2)), Some(GeometryMisfit::NotOne { given: 2 }), "{what}");
+                assert_eq!(misfit(curves(1)), None, "{what}: one taking");
+            }
+            Takes::Areas => {
+                assert_eq!(misfit(holes()), other, "{what}");
+                assert_eq!(misfit(curves(1)), other, "{what}");
+                assert_eq!(misfit(areas()), None, "{what}: areas");
+            }
+            Takes::Holes => {
+                assert_eq!(misfit(curves(1)), other, "{what}");
+                assert_eq!(misfit(areas()), other, "{what}");
+                assert_eq!(misfit(holes()), None, "{what}: holes");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_template_of_the_rows_of_a_plan_laid_back_on_their_geometry_adds_the_same_rows_in_one_step() {
+    let Planned { section, ids, setup } = planned();
+    let template = OpTemplate::of_rows(&section, &ids, RecordName::Typed("Plate".to_owned())).expect("a template");
+    assert_eq!(template.problem(), None);
+    assert_eq!(template.steps().len(), ids.len(), "a step for every row");
+    // the rule each step finds its geometry by: holes of one diameter by it, flat areas of the whole part anew
+    for (step, id) in template.steps().iter().zip(&ids) {
+        let Some(op) = section.operation(*id) else {
+            assert!(matches!(step, TemplateStep::Manual(_)), "{id:?}: a manual step kept as another step");
+            continue;
+        };
+        let TemplateStep::Operation(kept) = step else { panic!("{id:?}: an operation kept as a manual step") };
+        assert!(kept.kind.is_blank(), "{id:?}: a step holds geometry");
+        let rule = match &op.kind {
+            OperationKind::Drill(_) | OperationKind::Thread(_) => GeometryRule::HolesOf { diameter: Length::mm(5.0) },
+            OperationKind::Bore(_) => GeometryRule::HolesOf { diameter: Length::mm(20.0) },
+            OperationKind::Flats(_) => GeometryRule::FoundFlats,
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Face(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => GeometryRule::Picked,
+        };
+        assert_eq!(kept.takes, rule, "{:?}", op.kind);
+        assert_eq!(Some(&kept.tool), section.tool(op.tool), "{id:?}: the cutter kept whole");
+    }
+    // laid with the geometry of the rows it was made of, in the order of its steps
+    let geometries: Vec<OpGeometry> =
+        ids.iter().filter_map(|id| section.operation(*id)).map(|op| op.kind.geometry()).collect();
+    let next = Cell::new(0);
+    let found = |step: &TemplateOperation| {
+        let at = next.get();
+        next.set(at + 1);
+        geometries.get(at).and_then(|geometry| step.kind.taking(geometry.clone()).ok())
+    };
+    let laid = template.laid(setup, &found);
+    assert_eq!(laid.missed, Vec::<usize>::new());
+    assert_eq!(laid.rows, drafts_of(&section, &ids), "the rows laid are not the rows the template was made of");
+    // added as one step: as many rows, the same records, the cutters found in the table
+    let added = apply(&section, &CamOp::Record(RecordOp::AddRows(laid.rows))).expect("the template laid");
+    let Made::Operations(again) = added.made.clone() else { panic!("rows made") };
+    assert_eq!(again.len(), ids.len());
+    assert_eq!(drafts_of(&added.section, &again), drafts_of(&section, &ids));
+    assert_eq!(added.section.tools().count(), section.tools().count(), "a cutter of the table put in twice");
+    assert_eq!(read_section(&added.change.main).as_ref(), Ok(&added.section), "the change is not the section after");
+    // taken out again by one step: the plan as it was
+    let removed = apply(&added.section, &CamOp::Record(RecordOp::RemoveRows(again))).expect("the rows taken out");
+    let plan = |of: &CamSection| of.rows().map(|entry| entry.row.clone()).collect::<Vec<PlanRow>>();
+    let order = |of: &CamSection| of.rows().map(|entry| entry.id).collect::<Vec<OperationId>>();
+    assert_eq!(plan(&removed.section), plan(&section));
+    assert_eq!(order(&removed.section), order(&section));
+}
+
+#[test]
+fn a_step_that_finds_no_geometry_is_left_out_and_named_and_the_manual_steps_stay() {
+    let Planned { section, ids, setup } = planned();
+    let template = OpTemplate::of_rows(&section, &ids, RecordName::Typed("Plate".to_owned())).expect("a template");
+    let laid = template.laid(setup, &|_| None);
+    let operations: Vec<usize> = template
+        .steps()
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| matches!(step, TemplateStep::Operation(_)))
+        .map(|(at, _)| at + 1)
+        .collect();
+    assert_eq!(laid.missed, operations, "every operation step is named, from 1");
+    let manual: Vec<RowDraft> =
+        drafts_of(&section, &ids).into_iter().filter(|row| matches!(row, RowDraft::Manual(_))).collect();
+    assert_eq!(laid.rows, manual);
+    // only manual steps laid: refused nothing, they are rows like any other
+    assert_eq!(check(&section, &CamOp::Record(RecordOp::AddRows(laid.rows))), None);
+}
+
+#[test]
+fn rows_added_as_none_or_with_one_refused_are_refused_whole_as_that_row_alone() {
+    let mut held = set_up(1);
+    let words = StepWords::new("turn the clamp").expect("words");
+    held.add_row(RecordOp::AddManual(ManualStep { setup: held.setups[0], words: words.clone() }));
+    let add = |rows: Vec<RowDraft>| check(&held.section, &CamOp::Record(RecordOp::AddRows(rows)));
+    assert_eq!(add(Vec::new()), Some(CamRefusal::NothingToAdd));
+    // a contour cut with a drill: refused as an operation added alone is
+    let bad = OperationDraft { tool: CamTool::fresh_drill(Length::mm(5.0)), ..held.contour(0) };
+    let alone = check(&held.section, &CamOp::Record(RecordOp::AddOperation(Box::new(bad.clone()))));
+    assert!(alone.is_some(), "a contour cut with a drill is taken");
+    let good = RowDraft::from(held.contour(0));
+    let step = RowDraft::Manual(ManualStep { setup: held.setups[0], words });
+    let bad = RowDraft::from(bad);
+    let asked = [vec![bad.clone()], vec![good.clone(), bad.clone()], vec![step, good, bad]];
+    for rows in asked {
+        assert_eq!(add(rows), alone);
+    }
+}
+
+/// A law of a template broken, and the problem said of it.
+struct Broken {
+    /// What is broken.
+    what: &'static str,
+    /// The template.
+    template: OpTemplate,
+    /// The problem.
+    problem: TemplateProblem,
+}
+
+#[test]
+fn the_law_of_a_template_refuses_by_table_and_its_library_refuses_the_same_in_words() {
+    let held = set_up(1);
+    let mill = CamTool::fresh_end_mill();
+    let contour = held.contour(0).kind;
+    let OperationKind::Contour(record) = &contour else { panic!("a contour") };
+    let sunk = OperationKind::Contour(ContourRecord { step_down: Length::mm(-1.0), ..record.clone() });
+    let with_geometry = TemplateStep::Operation(Box::new(TemplateOperation {
+        name: None,
+        tool: mill.clone(),
+        kind: contour.clone(),
+        coolant: Coolant::Off,
+        takes: GeometryRule::Picked,
+    }));
+    let good = || step_of(&contour, mill.clone());
+    let many = |count: usize| {
+        let mut steps = vec![good()];
+        steps.extend((1..count).map(|_| words_step()));
+        template_of(&steps)
+    };
+    // the law holds at its edge
+    assert_eq!(many(MOST_STEPS).problem(), None, "{MOST_STEPS} steps");
+    assert_eq!(template_of(&[words_step(), good()]).problem(), None);
+    let broken = [
+        Broken { what: "no step", template: template_of(&[]), problem: TemplateProblem::NoOperation },
+        Broken { what: "manual only", template: template_of(&[words_step()]), problem: TemplateProblem::NoOperation },
+        Broken { what: "too many", template: many(MOST_STEPS + 1), problem: TemplateProblem::TooMany { most: 200 } },
+        Broken {
+            what: "geometry",
+            template: template_of(&[words_step(), with_geometry]),
+            problem: TemplateProblem::HoldsGeometry { step: 2 },
+        },
+        Broken {
+            what: "a contour cut with a drill",
+            template: template_of(&[words_step(), step_of(&contour, CamTool::fresh_drill(Length::mm(5.0)))]),
+            problem: TemplateProblem::Step { step: 2, refusal: CamRefusal::ToolNotFit },
+        },
+    ];
+    let library = TemplateLibrary::new(ResourceId::declared("my-templates"), RecordName::Typed("Mine".to_owned()));
+    for case in broken {
+        assert_eq!(case.template.problem(), Some(case.problem.clone()), "{}", case.what);
+        let entry = LibraryEntry { key: "bad".to_owned(), record: case.template.clone() };
+        let refused = LibraryProblem::Record { key: "bad".to_owned(), why: case.problem.phrase() };
+        assert_eq!(library.with(entry).err(), Some(refused.clone()), "{}: put in a library", case.what);
+        let text = ron::to_string(&case.template).expect("a template written");
+        let row = format!("(key: \"bad\", template: {text})");
+        let file = format!("(format: 1, id: \"my-templates\", name: Typed(\"Mine\"), templates: [{row}])");
+        assert_eq!(TemplateLibrary::parse(file.as_bytes()).err(), Some(refused), "{}: read from a file", case.what);
+    }
+    // a value the toolpath does not take, at the step it stands at
+    let refused = template_of(&[words_step(), good(), step_of(&sunk, mill)]).problem();
+    assert!(
+        matches!(refused, Some(TemplateProblem::Step { step: 3, refusal: CamRefusal::Value { .. } })),
+        "a step down below zero: {refused:?}"
+    );
+    // rows of no operation make none
+    let Planned { section, ids, .. } = planned();
+    let name = || RecordName::Typed("Plate".to_owned());
+    let manual: Vec<OperationId> = ids.iter().copied().filter(|id| section.operation(*id).is_none()).collect();
+    assert_eq!(OpTemplate::of_rows(&section, &manual, name()).err(), Some(TemplateProblem::NoOperation));
+    assert_eq!(OpTemplate::of_rows(&section, &[], name()).err(), Some(TemplateProblem::NoOperation));
+}
+
+#[test]
+fn a_library_of_templates_written_and_read_back_is_the_same_library_and_writes_the_same_text() {
+    let Planned { section, ids, .. } = planned();
+    let whole = OpTemplate::of_rows(&section, &ids, RecordName::Typed("Plate".to_owned())).expect("a template");
+    let half = OpTemplate::of_rows(&section, &ids[..ids.len() / 2], RecordName::Described).expect("a template");
+    let library = TemplateLibrary::new(ResourceId::declared("my-templates"), RecordName::Typed("Mine".to_owned()))
+        .with(LibraryEntry { key: "plate".to_owned(), record: whole.clone() })
+        .and_then(|library| library.with(LibraryEntry { key: "half".to_owned(), record: half }))
+        .expect("two templates put in");
+    let text = library.written().expect("the library written");
+    let read = TemplateLibrary::parse(text.as_bytes()).expect("the library read back");
+    assert_eq!(read, library);
+    assert_eq!(read.written().expect("written again"), text, "written twice, two texts");
+    assert_eq!(read.record("plate").map(|entry| &entry.record), Some(&whole));
+    // a template put again under its key takes its place, not a second one
+    let again = read.with(LibraryEntry { key: "plate".to_owned(), record: whole }).expect("put again");
+    assert_eq!(again, read);
+}

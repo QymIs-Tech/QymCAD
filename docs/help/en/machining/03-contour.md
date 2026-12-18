@@ -89,6 +89,30 @@ aside.
   puts them. Click another place to move it. The point belongs to the part and goes with it. Until you click, and with
   the tick off, the program chooses the place.
 
+## Cutter compensation
+
+**Compensation**, under the leads, says who moves the cutter off the line of the part by its radius.
+
+- **In computer** - the program computes the path of the centre of the cutter and writes it. Nothing is entered in the
+  controller. This fits any controller.
+- **In control** - the program writes the line of the part itself (with the stock left on it), `G41` or `G42` with `D`
+  and the tool number where the cutter comes onto the wall, and `G40` where it leaves it. Enter the radius of the cutter
+  in the tool table of the controller, in register `D` of the tool number. A cutter reground a little smaller cuts the
+  same part once its new radius is entered.
+- **Wear** - the program writes the path of the centre, as **In computer** does, with `G41` or `G42`. Enter 0 in the
+  register; when the cutter wears and the walls come out thick, enter how much as a number below zero (-0.02): the
+  controller brings the cutter that much nearer the wall.
+- **Inverse wear** - as **Wear**, with `G42` where **Wear** writes `G41`: the same wear is then entered above zero.
+
+With any choice but **In computer**, the contour needs a lead-in and a lead-out: the controller turns compensation on
+along a straight move onto the wall and off along a straight move away from it. A straight lead is that move; in front of
+an arc lead the program puts a straight move as long as the radius of the cutter. The passes before a finishing pass are
+always computed in the program: only the passes along the walls are compensated.
+
+The drawn path and the simulation always show where the centre of the cutter goes, whatever the file carries.
+
+GRBL and grblHAL do not read `G41` and `G42`: for a machine with them, keep **In computer**.
+
 ## Stock and finishing pass
 
 - **Stock to leave** is what stays on the walls for another operation, or for sanding. A number below 0 cuts past the
@@ -141,3 +165,13 @@ a message says what to change.
 - **A click on the edge of the part sets no entry point.** The box of the tool covers that place: drag it aside.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead
   out of a pass runs into the part: type a smaller cutter. Enter adds nothing while the path is refused.
+- **"The controller does not read cutter compensation".** The machine's controller has no `G41`/`G42` (GRBL). Choose
+  **In computer** for the contour, or a machine whose controller reads it.
+- **"Cutter compensation goes on along the lead-in and off along the lead-out".** Choose a straight or arc lead-in and
+  lead-out.
+- **"The control cannot offset contour ... by the radius".** An inner corner or arc of the part is tighter than the
+  cutter, and the controller would stop with an alarm there. Take a smaller cutter, or choose **In computer**: the
+  program then leaves that corner round as the cutter leaves it.
+- **"Cutter compensation cannot cut relieved inner corners".** Untick the relief of inner corners, or choose
+  **In computer**.
+- **"Compensation in control cannot cut tabs".** Remove the tabs, or choose **In computer** or **Wear**.

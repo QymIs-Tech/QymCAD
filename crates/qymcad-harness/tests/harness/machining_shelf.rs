@@ -1,6 +1,6 @@
 //! THE PERSON'S OWN CONTROLLER, from the click: a controller put in the folder of the controllers before the start is
 //! listed on the bar of "Choose machine" by the name its author gave it, beside the built-in ones; chosen there and
-//! applied, the project is written for it, and the program of a contour of that setup is offered with its extension.
+//! applied, the project is written for it, and the program of a contour of that setup is written with its extension.
 
 use std::path::Path;
 
@@ -21,11 +21,14 @@ fn own_controller() -> String {
         .replacen("standard: [\"G54\", \"G55\", \"G56\", ", "standard: [", 1)
 }
 
-/// The chooser of the file of the program of the row `row` of the plan, opened by the button of the row: the name it
-/// offered.
-fn offered_for(driver: &mut Driver, row: &str) -> String {
-    crate::write_pressed(driver, row);
-    driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("the chooser offered no name")
+/// THE NAME OF THE ONE FILE THE PROGRAMS OF THE FIRST SETUP ARE WRITTEN AS, the folder of programs emptied first so
+/// the file of a controller chosen before is not taken for it.
+fn written_name(driver: &mut Driver) -> String {
+    let folder = driver.home().file("project").join(crate::machining_programs::NC);
+    std::fs::remove_dir_all(&folder).ok();
+    let files = crate::machining_programs::setup_written(driver, 1);
+    let [file] = files.as_slice() else { panic!("one file for the one contour: {files:?}") };
+    file.file_name().and_then(|name| name.to_str()).expect("the name of the file").to_owned()
 }
 
 #[test]
@@ -45,18 +48,17 @@ fn a_controller_of_the_persons_folder_is_chosen_for_the_project_and_its_program_
     let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
     let own_word = laid(&driver, "G57") && !laid(&driver, "G54");
     crate::applied_on_top(&mut driver, code!("contour"));
-    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
-    let offered = offered_for(&mut driver, &contour);
+    let name = written_name(&mut driver);
     driver.quit();
     assert!(built_in, "the zero of a setup for GRBL is not labelled G54");
     assert!(own_word, "the zero is not labelled by the word of the controller chosen");
     assert_eq!(written_for, "my-router", "the project is not written for the controller chosen");
-    let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
-    assert_eq!(extension, Some("tap"), "the program is offered as {offered}, not with the extension of My router");
+    let extension = Path::new(&name).extension().and_then(|extension| extension.to_str());
+    assert_eq!(extension, Some("tap"), "the program is written as {name}, not with the extension of My router");
 }
 
 /// EVERY BUILT-IN CONTROLLER IS CHOSEN ON THE BAR OF "CHOOSE MACHINE" AND WRITES THE CONTOUR, from the click: the
-/// controller chosen, Enter; the program of the contour offered with the extension of the controller. The one a
+/// controller chosen, Enter; the program of the contour written with the extension of the controller. The one a
 /// project is written for with none chosen, GRBL, is chosen last, as the usual one.
 #[test]
 fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its_extension() {
@@ -80,7 +82,6 @@ fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its
     let mut driver = crate::start("machining-built-in-controllers");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
-    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let mut faults = Vec::new();
     for case in cases {
         let code = qymcad_value::Code::new(&choice_of(case.id)).expect("an id is a code");
@@ -88,14 +89,11 @@ fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its
         qymcad_harness::choose_machine(&mut driver, &chosen)
             .unwrap_or_else(|why| panic!("{} chosen on the bar: {why:?}", case.id));
         let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
-        let offered = offered_for(&mut driver, &contour);
-        // the chooser answered, so the next click reaches the plan
-        let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&offered);
-        driver.answer_file(&file).expect("the chooser answered");
-        let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str()).map(str::to_owned);
+        let name = written_name(&mut driver);
+        let extension = Path::new(&name).extension().and_then(|extension| extension.to_str()).map(str::to_owned);
         if written_for != case.id || extension.as_deref() != Some(case.extension) {
             faults.push(format!(
-                "{}: the project is written for {written_for:?}, the program offered as {offered}",
+                "{}: the project is written for {written_for:?}, the program written as {name}",
                 case.id
             ));
         }
@@ -163,7 +161,7 @@ fn block_on_own_machine(home: CheckHome, machine: &str) -> Driver {
 /// THE MACHINE CHOSEN IS KEPT IN THE PROJECT AND WRITES AFTER ITS FILES ARE GONE, from the click: the person's
 /// machine and its controller chosen over the setup of the block - undo takes the copy and its two files back, redo
 /// brings them - the document saved; started again with both files taken away, the document opened, the row of the
-/// machine double-clicked stands on it, and the program of its contour is offered with the extension of the
+/// machine double-clicked stands on it, and the program of its contour is written with the extension of the
 /// controller the copy keeps.
 #[test]
 fn the_machine_chosen_is_kept_in_the_project_and_writes_after_its_files_are_gone() {
@@ -203,8 +201,7 @@ fn the_machine_chosen_is_kept_in_the_project_and_writes_after_its_files_are_gone
     let stands = driver.harness().held(|tool| tool.state.choice(&machine).cloned()).flatten();
     driver.escape().expect("the machine let be");
     driver.settle().expect("the program comes to rest");
-    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
-    let offered = offered_for(&mut driver, &contour);
+    let name = written_name(&mut driver);
     driver.quit();
     assert!(
         matches!(&kit, Some(qymcad_cam::SetupKit::Copied(copy)) if copy.machine.as_str() == "my-router"),
@@ -221,33 +218,40 @@ fn the_machine_chosen_is_kept_in_the_project_and_writes_after_its_files_are_gone
         Some(ChoiceKey::of(code!("my-router"))),
         "the tool taken does not stand on the machine of the project"
     );
-    let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
-    assert_eq!(extension, Some("mrt"), "the program is offered as {offered}, not by the copy of the controller");
+    let extension = Path::new(&name).extension().and_then(|extension| extension.to_str());
+    assert_eq!(extension, Some("mrt"), "the program is written as {name}, not by the copy of the controller");
 }
 
-/// A PATH LONGER THAN THE TRAVEL OF THE MACHINE IS REFUSED IN WORDS AND NO FILE IS OFFERED, from the click: the
-/// person's machine travelling 20 mm along X chosen, the button of the row of its contour
-/// pressed, then the button of the row of the setup - the refusal of the travel said each time, by the setup with the
-/// operation it is of, no chooser put up.
+/// A PATH LONGER THAN THE TRAVEL OF THE MACHINE IS REFUSED IN WORDS AND NO FOLDER IS ASKED FOR, from the click: the
+/// person's machine travelling 20 mm along X chosen, "Write the program" of the row of its contour opens the window
+/// "Programs" on its file; that of the row of the setup opens it on the program, and "Write" there is refused by the
+/// travel, naming the operation, before any folder is asked for - no chooser put up either time.
 #[test]
-fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_file_is_offered() {
+fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_folder_is_asked_for() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-past-travel").expect("a home");
     let mut driver = block_on_own_machine(home, &own_machine(20.0));
     let asked = driver.harness().os().asked().len();
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    let mut refusals = Vec::new();
-    for row in [&contour, &setup] {
-        let before = driver.harness().told_count();
-        crate::write_pressed(&mut driver, row);
-        refusals.push(driver.harness().words_since(before).join(" "));
-    }
+    let title = driver.say(key!("cam-programs-title"));
+    let travel = |words: &str| words.contains("20 mm") && words.contains('X');
+
+    crate::write_pressed(&mut driver, &contour);
+    driver.settle().expect("the program comes to rest");
+    let opened = driver.window(&title).is_some();
+    crate::machining_programs::programs_closed(&mut driver);
+
+    crate::write_pressed(&mut driver, &setup);
+    driver.settle().expect("the program comes to rest");
+    let before = driver.harness().told_count();
+    driver.press(key!("cam-program-write")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let refused = driver.harness().words_since(before).join(" ");
     let asked_after = driver.harness().os().asked().len();
     driver.quit();
-    for said in &refusals {
-        assert!(said.contains("20 mm") && said.contains('X'), "the travel is not said: {said:?}");
-    }
-    assert!(refusals[1].contains(&contour), "the operation refused is not named by its setup: {refusals:?}");
+    assert!(opened, "\"Write the program\" of the row of the contour opens no window");
+    assert!(travel(&refused), "Write does not say the travel: {refused:?}");
+    assert!(refused.contains(&contour), "the operation refused is not named: {refused:?}");
     assert_eq!(asked_after, asked, "a chooser was put up for a program the machine cannot run");
 }
 

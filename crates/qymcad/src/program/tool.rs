@@ -323,9 +323,21 @@ impl Program {
                 BenchAsk::Switch(set) => {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
                 }
-                BenchAsk::Export(file) => self.choose(&super::route::ChosenFor::Written(file)),
                 BenchAsk::Shelf(ask) => super::held::shelf_asked(self, ask),
-                BenchAsk::ExportAll(files) => self.choose(&super::route::ChosenFor::WrittenAll(files)),
+                BenchAsk::WriteInto(into) => match into.replace {
+                    qymcad_tool::Replace::Asked => super::held::written_into(self, into.files, into.folder),
+                    qymcad_tool::Replace::Shown => self.file(qymcad_session::FileRequest::ExportFiles(
+                        super::held::files_into(into.files, into.folder),
+                    )),
+                },
+                BenchAsk::ChooseFolder(ask) => self.choose(&super::route::ChosenFor::BenchFolder(ask)),
+                BenchAsk::ShowFolder(path) => {
+                    let shown = qymcad_home::made_folder(&path)
+                        .and_then(|()| self.world.os.open(&qymcad_home::OsTarget::Folder { path }));
+                    if let Err(refusal) = shown {
+                        self.world.session.say(Notice::of(&refusal), Source::Program);
+                    }
+                }
             }
         }
     }
@@ -479,6 +491,7 @@ pub(crate) fn with_views<R>(
             qymcad_view::View::Space(_) => qymcad_view::SheetTurn::Square,
         },
     };
+    let pictured = crate::panels::LaidPictured { world };
     let bench = BenchView {
         doc: read.doc(),
         document: read.replaced(),
@@ -504,6 +517,8 @@ pub(crate) fn with_views<R>(
         settings: &world.tool_settings,
         words: &world.words,
         eyes: world,
+        file: read.file().path.as_deref(),
+        pictures: &pictured,
     };
     act(&host, &bench)
 }

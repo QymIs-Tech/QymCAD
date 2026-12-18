@@ -15,9 +15,10 @@ use crate::id::IdCounter;
 use crate::id::ToolKind;
 use crate::manual::HeldRow;
 use crate::{
-    CamOperation, CamTool, CamToolId, CurvesTaken, Fingerprint, HeightFrom, OperationEntry, OperationId, OperationKind,
-    OperationRecord, PartCopyId, PartRecord, PartSource, PlanRow, RowEntry, RowUse, Setup, SetupEntry, SetupId,
-    SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
+    CamOperation, CamTool, CamToolId, CurvesTaken, Fingerprint, Fixture, FixtureEntry, FixtureId, FixtureRecord,
+    HeightFrom, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord,
+    PartSource, PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup,
+    SetupEntry, SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -157,6 +158,19 @@ pub struct CamSection {
     next_operation: IdCounter<OperationRecord>,
     tools: BTreeMap<CamToolId, CamTool>,
     next_tool: IdCounter<ToolKind>,
+    /// The clamps of the setups; a section of none writes no field, as a file before clamps.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    fixtures: BTreeMap<FixtureId, Fixture>,
+    #[serde(default, skip_serializing_if = "IdCounter::untouched")]
+    next_fixture: IdCounter<FixtureRecord>,
+    /// The programs made; a section of none writes no field, as a file before programs.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    programs: BTreeMap<ProgramId, NcProgram>,
+    #[serde(default, skip_serializing_if = "IdCounter::untouched")]
+    next_program: IdCounter<ProgramRecord>,
+    /// The folder the programs are written into, beside the project file; none while none was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder: Option<ProgramsFolder>,
 }
 
 /// Whether `taken` is the count a file does not say.
@@ -339,6 +353,12 @@ impl CamSection {
         self.row(id)?.operation()
     }
 
+    /// The operation `id` with its id, as the rows of the plan read it; `None` for an id that is no operation.
+    #[must_use]
+    pub fn operation_entry(&self, id: OperationId) -> Option<OperationEntry<'_>> {
+        self.operation(id).map(|op| OperationEntry { id, op })
+    }
+
     /// The operations of the setup `setup`, in the order they are cut.
     pub fn operations_of(&self, setup: SetupId) -> impl Iterator<Item = OperationEntry<'_>> {
         self.operations().filter(move |entry| entry.op.setup == setup)
@@ -410,7 +430,93 @@ impl CamSection {
                 && self.setup_refused(entry.setup).is_none()
                 && *entry.setup == entry.setup.kept()
         });
-        parts && setups && self.kit_whole() && self.rows_whole() && self.tools_whole()
+        let held = self.kit_whole() && self.rows_whole() && self.tools_whole();
+        parts && setups && held && self.fixtures_whole() && self.programs_whole()
+    }
+
+    /// Whether every program is whole: its id given by its counter, the program as the section takes it.
+    fn programs_whole(&self) -> bool {
+        self.programs().all(|entry| self.next_program.gave(entry.id) && self.program_refused(entry.program).is_none())
+    }
+
+    /// The programs made, by id.
+    pub fn programs(&self) -> impl Iterator<Item = ProgramEntry<'_>> {
+        self.programs.iter().map(|(id, program)| ProgramEntry { id: *id, program })
+    }
+
+    /// The program of `id`.
+    #[must_use]
+    pub fn program(&self, id: ProgramId) -> Option<&NcProgram> {
+        self.programs.get(&id)
+    }
+
+    /// A fresh id of a program, the next one moved past it; `None` when every id was given.
+    pub(crate) fn fresh_program(&mut self) -> Option<ProgramId> {
+        self.next_program.fresh()
+    }
+
+    /// Puts `program` under `id`.
+    pub(crate) fn put_program(&mut self, id: ProgramId, program: NcProgram) {
+        self.programs.insert(id, program);
+    }
+
+    /// Takes the program of `id` out.
+    pub(crate) fn take_program(&mut self, id: ProgramId) -> Option<NcProgram> {
+        self.programs.remove(&id)
+    }
+
+    /// The folder of programs, when one was chosen.
+    #[must_use]
+    pub fn programs_folder(&self) -> Option<&ProgramsFolder> {
+        self.folder.as_ref()
+    }
+
+    /// Makes `folder` the folder of programs.
+    pub(crate) fn put_folder(&mut self, folder: ProgramsFolder) {
+        self.folder = Some(folder);
+    }
+
+    /// THE ROWS `ids` TAKEN OUT OF THE PROGRAMS that chose them, as they leave their setup: a program left with none
+    /// goes, and its setup is written whole again.
+    pub(crate) fn unchoose(&mut self, ids: &[OperationId]) {
+        for program in self.programs.values_mut() {
+            if let ProgramOps::Chosen(chosen) = &mut program.ops {
+                chosen.retain(|id| !ids.contains(id));
+            }
+        }
+        self.programs.retain(|_, program| program.ops != ProgramOps::Chosen(Vec::new()));
+    }
+
+    /// Whether every clamp is whole: its id given by its counter, the clamp as a section keeps it.
+    fn fixtures_whole(&self) -> bool {
+        self.fixtures()
+            .all(|entry| self.next_fixture.gave(entry.id) && self.fixture_kept_refused(entry.fixture).is_none())
+    }
+
+    /// The clamps of every setup, by id.
+    pub fn fixtures(&self) -> impl Iterator<Item = FixtureEntry<'_>> {
+        self.fixtures.iter().map(|(id, fixture)| FixtureEntry { id: *id, fixture })
+    }
+
+    /// The clamp of `id`.
+    #[must_use]
+    pub fn fixture(&self, id: FixtureId) -> Option<&Fixture> {
+        self.fixtures.get(&id)
+    }
+
+    /// A fresh id of a clamp, the next one moved past it; `None` when every id was given.
+    pub(crate) fn fresh_fixture(&mut self) -> Option<FixtureId> {
+        self.next_fixture.fresh()
+    }
+
+    /// Puts `fixture` under `id`.
+    pub(crate) fn put_fixture(&mut self, id: FixtureId, fixture: Fixture) {
+        self.fixtures.insert(id, fixture);
+    }
+
+    /// Takes the clamp of `id` out.
+    pub(crate) fn take_fixture(&mut self, id: FixtureId) -> Option<Fixture> {
+        self.fixtures.remove(&id)
     }
 
     /// Whether the copy of the machine of the project, when it keeps one, is one its counter gave.
@@ -539,6 +645,8 @@ impl CamSection {
     /// Takes the setup of `id` out, and the rows of the plan that stand in it.
     pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup> {
         self.operations.retain(|held| held.row.setup() != id);
+        self.fixtures.retain(|_, fixture| fixture.setup != id);
+        self.programs.retain(|_, program| program.setup != id);
         self.active = self.active.filter(|active| *active != id);
         self.setups.remove(&id)
     }
@@ -574,16 +682,41 @@ impl CamSection {
     }
 
     /// The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on;
-    /// nothing where it has none.
+    /// nothing where it has none. Carried into another setup, it leaves the programs that chose it.
     pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk) {
         let Some(at) = self.carried_to(ask) else { return };
         let Some(from) = self.operations.iter().position(|held| held.id == ask.id) else { return };
         let setup = self.row(ask.onto).map(PlanRow::setup);
         let mut carried = self.operations.remove(from);
+        let left = setup.filter(|setup| *setup != carried.row.setup());
         if let Some(setup) = setup {
             carried.row.put_into(setup);
         }
         self.operations.insert(at, carried);
+        // a program writes its own setup: a row moved into another leaves the programs that chose it
+        if left.is_some() {
+            self.unchoose(&[ask.id]);
+        }
+    }
+
+    /// THE ROWS OF THE SETUP `setup` PUT IN THE ORDER OF `rows`, into the places its rows hold in the plan: the rows of
+    /// the other setups keep theirs. A row of the setup `rows` does not name keeps its place after those it names.
+    pub(crate) fn put_order(&mut self, setup: SetupId, rows: &[OperationId]) {
+        let places: Vec<usize> =
+            self.operations.iter().enumerate().filter(|held| held.1.row.setup() == setup).map(|held| held.0).collect();
+        let mut taken: Vec<HeldRow> = places.iter().filter_map(|at| self.operations.get(*at).cloned()).collect();
+        let mut order: Vec<HeldRow> = Vec::with_capacity(taken.len());
+        for id in rows {
+            if let Some(at) = taken.iter().position(|held| held.id == *id) {
+                order.push(taken.remove(at));
+            }
+        }
+        order.append(&mut taken);
+        for (at, held) in places.into_iter().zip(order) {
+            if let Some(slot) = self.operations.get_mut(at) {
+                *slot = held;
+            }
+        }
     }
 
     /// The row of `id` put last in the plan, in the setup `setup`.
@@ -619,14 +752,19 @@ impl CamSection {
             let over = match side {
                 SetupSide::Top => -1.0,
                 SetupSide::Bottom => 1.0,
+                // a sheet set down on a face is cut across, not through its sides
+                SetupSide::OnFace(_) => continue,
             };
             let bottom = match (&mut op.kind, side) {
                 (OperationKind::Contour(contour), SetupSide::Top) => &mut contour.heights.bottom,
                 (OperationKind::Pocket(pocket), SetupSide::Top) => &mut pocket.heights.bottom,
                 (OperationKind::Slot(slot), SetupSide::Top) => &mut slot.heights.bottom,
                 (OperationKind::Face(face), SetupSide::Bottom) => &mut face.heights.bottom,
-                (OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Slot(_), SetupSide::Bottom)
-                | (OperationKind::Face(_), SetupSide::Top)
+                (
+                    OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Slot(_),
+                    SetupSide::Bottom | SetupSide::OnFace(_),
+                )
+                | (OperationKind::Face(_), SetupSide::Top | SetupSide::OnFace(_))
                 | (
                     OperationKind::Flats(_)
                     | OperationKind::Engrave(_)
@@ -635,7 +773,7 @@ impl CamSection {
                     | OperationKind::Drill(_)
                     | OperationKind::Bore(_)
                     | OperationKind::Thread(_),
-                    SetupSide::Top | SetupSide::Bottom,
+                    SetupSide::Top | SetupSide::Bottom | SetupSide::OnFace(_),
                 ) => continue,
             };
             let at_side = (bottom.offset.mm - over * was.mm).abs() <= tol::SAME_POINT.mm;

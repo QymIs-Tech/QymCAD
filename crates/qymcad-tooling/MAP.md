@@ -62,8 +62,8 @@ A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a
   - `fn shown(&self, key: &str) -> DisplayName`
   - `fn read(text: &str) -> Result<LibraryFile<MaterialRecord>, LibraryProblem>`
   - `fn write(file: LibraryFile<MaterialRecord>) -> Result<String, LibraryProblem>`
-- `fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem>` - The file `text` read as RON.
-- `fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - The text of `file` in RON, every record on lines of its own.
+- `pub fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem>` - THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
+- `pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.
 
 ## `qymcad_tooling::names`
 
@@ -75,5 +75,6 @@ THE NAMES OF THE RECORDS OF A LIBRARY as a person reads them: a name typed as ty
 - `pub fn made_of(material: CutterMaterial) -> Phrase` - WHAT A CUTTER IS MADE OF, in words ("Solid carbide").
 - `pub fn shown_tool(tool: &ToolRecord) -> DisplayName` - THE NAME OF A CUTTER AS SHOWN: its own, else described by its kind and sizes ([`described`]) - the one name of a cutter, for a library, the table of a section and a program alike.
 - `pub fn shown_material(material: &MaterialRecord, key: &str) -> DisplayName` - THE NAME OF A MATERIAL AS SHOWN: its own, else its key `key` - for a library and a copy a setup keeps alike.
+- `pub fn shown_or_key(name: &RecordName, key: &str) -> DisplayName` - THE NAME OF A RECORD AS SHOWN: `name`, else its key `key` - a material, a template of operations.
 - `impl<R: Shelvable> Library<R>`
   - `pub fn shown(&self) -> DisplayName` - The name of the library as shown: its own, else its id.

@@ -358,6 +358,7 @@ impl KitWindow {
             }
             UiEvent::Button(code) => self.pressed(&mut desk, code, view),
             UiEvent::TextGiven(_)
+            | UiEvent::FolderChosen(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListDeleted(_)

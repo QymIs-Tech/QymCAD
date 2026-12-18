@@ -293,6 +293,8 @@ icons! {
     MachiningThread = "machining/thread_mill";
     /// Machining: a step done by hand between the operations, a hand over the table of the machine.
     MachiningManual = "machining/manual_step";
+    /// Machining: a clamp, a strap over the edge of a stock on the table with its bolt standing out of it.
+    MachiningFixture = "machining/fixture";
     /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.
     MachiningSimulate = "machining/simulate";
     /// Machining: the machine the project is written for, a spindle in its gantry over a table.
@@ -303,6 +305,12 @@ icons! {
     MachiningFindHoles = "machining/find_holes";
     /// Machining: the programs written, a page of a program with an arrow down out of it.
     MachiningProgram = "machining/program";
+    /// Machining: a template of operations, a stack of pages of steps drawn dashed, a mark of laying beside them.
+    MachiningTemplate = "machining/template";
+    /// Machining: copies of an operation, a part outlined on a sheet and the same outline dashed in a grid beside it.
+    MachiningPattern = "machining/pattern";
+    /// Machining: a copy against its body in the CAD, a solid box beside the same box dashed with a corner changed.
+    MachiningCompare = "machining/compare";
 }
 
 impl IconId {

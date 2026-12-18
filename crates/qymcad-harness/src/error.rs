@@ -176,6 +176,11 @@ pub enum DriverError {
         /// The coolant of each, in the order of the plan.
         found: Vec<qymcad_toolpath::Coolant>,
     },
+    /// The operations are not cut at the copies the pattern asked.
+    NotCopied {
+        /// Where each is cut, in the order of the plan.
+        found: Vec<qymcad_cam::OpCopies>,
+    },
     /// The folder the programs of a setup were written into holds another count of files than its operations.
     ProgramsWritten {
         /// The files in the folder.
@@ -276,6 +281,7 @@ impl fmt::Display for DriverError {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
             }
             DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
+            DriverError::NotCopied { found } => write!(f, "the operations are cut at {found:?}"),
             DriverError::NotCleared { found } => write!(f, "the pockets clear by {found:?}"),
             DriverError::ProgramsWritten { files, operations } => {
                 write!(f, "{files} programs written of {operations} operations")

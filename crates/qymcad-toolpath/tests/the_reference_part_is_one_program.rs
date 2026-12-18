@@ -30,7 +30,8 @@ fn the_reference_program_holds_every_step_of_the_language() {
             | Step::Feeds(_)
             | Step::Dwell(_)
             | Step::Move(_)
-            | Step::Drill(_) => None,
+            | Step::Drill(_)
+            | Step::Compensation(_) => None,
         })
         .collect();
     assert_eq!(diameters, vec![5.0, 6.0], "each tool change carries the diameter of its tool");
@@ -49,7 +50,8 @@ fn the_reference_program_holds_every_step_of_the_language() {
             | Step::Coolant(_)
             | Step::Feeds(_)
             | Step::Dwell(_)
-            | Step::Drill(_) => None,
+            | Step::Drill(_)
+            | Step::Compensation(_) => None,
         })
         .collect();
     for kind in

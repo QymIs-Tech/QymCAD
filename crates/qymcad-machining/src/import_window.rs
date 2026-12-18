@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU8;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 
 use qymcad_cam::{CamSection, PartCopyId, SheetSource, SourceOf};
 use qymcad_doc::{BodyRef, Refusal, RefusalPlace, ValueInput};
@@ -138,11 +138,7 @@ impl ImportWindow {
 
     /// The desk of the document of `view`; one a panic left is read as it stands.
     fn desk(&self, view: &BenchView<'_>) -> MutexGuard<'_, Desk> {
-        let mut desk = self.desk.lock().unwrap_or_else(PoisonError::into_inner);
-        if desk.document != view.document {
-            *desk = Desk { document: view.document, ..Desk::default() };
-        }
-        desk
+        crate::doc_desk::desk_of(&self.desk, view.document)
     }
 
     /// WHAT THE COMMAND ASKS: the bodies selected brought in at once; the window opened with nothing selected to bring
@@ -297,7 +293,8 @@ impl ImportWindow {
             | UiEvent::Toggled(_)
             | UiEvent::Renamed(_)
             | UiEvent::Numbered(_)
-            | UiEvent::TextGiven(_) => return None,
+            | UiEvent::TextGiven(_)
+            | UiEvent::FolderChosen(_) => return None,
         };
         Some(ask.into_iter().collect())
     }
@@ -495,5 +492,15 @@ impl<'a> Project<'a> {
             .with("y", long(span.max.y - span.min.y, UnitWritten::Left))
             .with("z", long(span.max.z - span.min.z, UnitWritten::After));
         Some(sides)
+    }
+}
+
+impl crate::doc_desk::OfDocument for Desk {
+    fn document(&self) -> u64 {
+        self.document
+    }
+
+    fn fresh(document: u64) -> Desk {
+        Desk { document, ..Desk::default() }
     }
 }

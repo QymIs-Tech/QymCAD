@@ -23,17 +23,29 @@
 //! - [`CamId`]: the id of a part, a setup or an operation, given once.
 //! - [`read_section`], [`write_section`]: the bytes of the section, with a version of their own, so a change of the
 //!   CAM's data never raises the schema of the document.
+//! - [`NcProgram`], [`ProgramsFolder`], [`CamSection::program_plans`]: the programs of a setup, the folder they are
+//!   written into beside the project, and which file holds which operation under which number.
+//! - [`OpGeometry`], [`OperationKind::blanked`], [`OperationKind::taking`]: an operation told apart from what it was
+//!   taken on.
+//! - [`OpTemplate`], [`TemplateLibrary`]: a template of operations, a record of a library of the person's, laid on
+//!   new geometry as rows of the plan ([`RowDraft`]).
+//! - [`OpCopies`], [`laid_path`]: an operation cut again at copies in a row, a grid or a turn, and its path at every
+//!   copy.
 //! - [`CamRefusal`]: why, in words.
 
 mod carve;
 mod chamfer;
+mod clash;
 mod codec;
+mod copies;
 mod curves;
 mod drill;
 mod engrave;
 mod entries;
 mod face;
+mod fixture;
 mod flats;
+mod geometry;
 mod helical;
 mod id;
 mod kit;
@@ -44,32 +56,45 @@ mod operation;
 mod path;
 mod pocket;
 mod print;
+mod program;
 mod rates;
 mod records;
 mod refusal;
 mod rows;
 mod section;
 mod setup;
+mod sheet;
 mod simulate;
 mod slot;
 mod source;
+mod stock;
 mod stored;
+mod template;
 mod tool;
+mod tool_order;
 mod v1;
 mod v2;
 mod v4;
+mod zero;
 
 pub use chamfer::{ChamferRecord, ChamferRun, FIRST_CHAMFER, FIRST_TIP_OFFSET};
+pub use clash::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, path_clashes};
 pub use codec::{SECTION_VERSION, read_section, write_section};
+pub use copies::{OpCopies, laid_path};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
 pub use drill::{
     CycleBack, DeepHole, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, drill_cycles, holes_print,
 };
 pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
-pub use entries::{OpEntry, OpLead, OpStart};
+pub use entries::{OpEntry, OpLead};
 pub use face::FaceRecord;
+pub use fixture::{
+    BlockSize, BoltSize, Fixture, FixtureAt, FixtureChangeAsk, FixtureEntry, FixtureId, FixtureRecord, FixtureRefusal,
+    FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize, fixtures_laid,
+};
 pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
+pub use geometry::{GeometryMisfit, OpGeometry};
 pub use helical::{BoreRecord, HelicalHeights, ThreadKept, ThreadRecord, ThreadValues};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_name};
@@ -86,19 +111,35 @@ pub use path::{
 };
 pub use pocket::{PocketRecord, WindowsIn};
 pub use print::{Drift, Fingerprint, Seen, drift};
+pub use program::{
+    FolderChosen, NcProgram, ProgramChangeAsk, ProgramEntry, ProgramFile, ProgramId, ProgramNumber, ProgramOf,
+    ProgramOps, ProgramPlan, ProgramRecord, ProgramUnread, ProgramsFolder,
+};
 pub use rates::{CutRatesBy, DrillRatesBy, RateBy, RatesAsk, RatesOffered, StockMaterial, offered_rates};
-pub use records::{ManualChangeAsk, OperationChangeAsk, RecordOp, SetupAsk, SetupChangeAsk, ToolChangeAsk};
+pub use records::{
+    CopiesAsk, ManualChangeAsk, OperationChangeAsk, RecordOp, RowDraft, SetupAsk, SetupChangeAsk, ToolChangeAsk,
+};
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, SetupFor, copy_name};
-pub use setup::{
-    KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TablePlace, TopCorner,
-    ZeroAt,
+pub use setup::{FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace};
+pub use sheet::{
+    CutHeights, SetupSheet, SheetAsk, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes, SheetTool,
+    SheetZero, StandsOut,
 };
 pub use simulate::{
-    CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep, Simulation, StockAt,
-    simulate,
+    CutterAt, RestBefore, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep,
+    Simulation, StockAt, StockStart, simulate,
 };
 pub use slot::SlotRecord;
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};
+pub use stock::{
+    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, FixedBox, Margins, MarginsAsked, PartsAt, RestStock, RoundBar,
+    Stock, StockFault, StockForm,
+};
+pub use template::{
+    GeometryRule, OpTemplate, TemplateDrafts, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep,
+};
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};
+pub use tool_order::ToolOrderMade;
+pub use zero::{Along, BoxPoint, PartPoint, ZeroAt};

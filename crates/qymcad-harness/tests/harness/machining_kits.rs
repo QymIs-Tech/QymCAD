@@ -3,9 +3,7 @@
 //! no restart, deleted after one question; a text that does not read said and not written; what is not written kept
 //! while the window is closed.
 
-use std::path::Path;
-
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::Driver;
 use qymcad_home::{Folder, Home, ResourceKind};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, code};
@@ -20,9 +18,7 @@ fn text_in(driver: &Driver, kind: ResourceKind, name: &str) -> String {
 
 /// The program with a contour of the block, the window of the machines and the controllers open over it.
 fn window_over_a_contour(name: &str) -> Driver {
-    let mut driver = crate::start(name);
-    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    crate::applied_on_top(&mut driver, code!("contour"));
+    let mut driver = crate::contour_on_the_block(name);
     open(&mut driver);
     driver
 }
@@ -91,11 +87,10 @@ fn a_built_in_controller_is_copied_edited_written_and_offered_for_the_project_wi
     qymcad_harness::choose_machine(&mut driver, &own).expect("the copy chosen on the bar of the machine");
     let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
     assert_eq!(written_for, "grbl-copy", "the project is not written for the copy");
-    let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
-    crate::write_pressed(&mut driver, &contour);
-    let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("a name offered");
+    let files = crate::machining_programs::setup_written(&mut driver, 1);
     driver.quit();
-    assert_eq!(Path::new(&offered).extension().and_then(|end| end.to_str()), Some("own"), "offered as {offered}");
+    let [file] = files.as_slice() else { panic!("one file for the one contour: {files:?}") };
+    assert_eq!(file.extension().and_then(|end| end.to_str()), Some("own"), "written as {}", file.display());
 }
 
 #[test]

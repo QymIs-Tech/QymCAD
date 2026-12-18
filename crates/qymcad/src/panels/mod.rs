@@ -11,6 +11,7 @@ mod bar_buttons;
 pub(crate) mod bars;
 pub(crate) mod bench;
 mod body_picture;
+pub(crate) use body_picture::LaidPictured;
 pub(crate) mod delete;
 pub(crate) mod dialogs;
 pub(crate) mod doc_window;

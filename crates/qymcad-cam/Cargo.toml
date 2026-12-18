@@ -21,6 +21,8 @@ qymcad-curve2.workspace = true
 qymcad-mesh.workspace = true
 # a setup names its controller by the id of its resource
 qymcad-home.workspace = true
+# a template of operations is a record of a library of the person's (`cam/templates`)
+qymcad-tooling.workspace = true
 serde.workspace = true
 ron.workspace = true
 

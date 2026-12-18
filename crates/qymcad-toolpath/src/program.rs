@@ -12,6 +12,7 @@ use qymcad_curve2::thread::Hand;
 use qymcad_math::{Length, Point2};
 use qymcad_phrase::DisplayName;
 
+use crate::compensation::{CompSide, ToldStep};
 use crate::input::{Cut, passes, positive};
 use crate::{FeedRef, FeedTable, InputRefusal, Move, SpindleSpeed, ToolDiameter, ToolNumber, Toolpath};
 
@@ -236,6 +237,23 @@ pub enum Step {
     Move(Move),
     /// A drilling cycle.
     Drill(DrillCycle),
+    /// Cutter compensation going on or off along the next move.
+    Compensation(CompWord),
+}
+
+/// Cutter compensation going on or off along the next move, a straight fed one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompWord {
+    /// On, to `side` of the motion, by the radius the controller holds under `register` - the number of the tool in the
+    /// spindle.
+    On {
+        /// The side.
+        side: CompSide,
+        /// The register of the radius.
+        register: ToolNumber,
+    },
+    /// Off.
+    Off,
 }
 
 /// The steps of one file, in the order the machine runs them. Made only by a [`ProgramWriter`].
@@ -319,7 +337,8 @@ impl ProgramWriter {
         self.steps.push(Step::Dwell(dwell));
     }
 
-    /// The moves of `toolpath`, after its feeds.
+    /// The moves of `toolpath`, after its feeds: what it tells the controller ([`Toolpath::told`]), compensation going
+    /// on by the register of the tool in the spindle.
     ///
     /// # Errors
     ///
@@ -331,7 +350,17 @@ impl ProgramWriter {
             self.ready_to_cut()?;
         }
         self.steps.push(Step::Feeds(toolpath.feeds()));
-        self.steps.extend(toolpath.moves().iter().map(|step| Step::Move(*step)));
+        for told in toolpath.told() {
+            let step = match told {
+                ToldStep::Move(step) => Step::Move(*step),
+                ToldStep::Off => Step::Compensation(CompWord::Off),
+                ToldStep::On(side) => match self.loaded {
+                    Loaded::Tool(register) => Step::Compensation(CompWord::On { side, register }),
+                    Loaded::Nothing => return Err(ProgramRefusal::NoTool),
+                },
+            };
+            self.steps.push(step);
+        }
         Ok(())
     }
 

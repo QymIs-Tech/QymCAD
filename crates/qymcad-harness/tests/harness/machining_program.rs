@@ -1,33 +1,20 @@
-//! THE PROGRAMS OF A WHOLE SETUP, from the click: the button of the row of the setup puts up the chooser of a folder, and
-//! every operation of the setup is written into it, numbered by its place in the setup; files of those names there
-//! already are replaced only after one question, and nothing is written of a setup with nothing to write.
+//! THE PROGRAMS OF A WHOLE SETUP, from the click: "Write the program" of the row of the setup opens the window
+//! "Programs" on it, and "Write" there writes every operation of the setup into the folder of programs, numbered by
+//! its place in the setup; a file of the folder changed since is written again, a file of another name is never
+//! touched, and nothing is written of a setup with nothing to write.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use qymcad_harness::{Driver, Fixture, plan_row_words};
-use qymcad_home::{Answered, Chooser, Chosen};
-use qymcad_phrase::{Key, key};
+use qymcad_phrase::key;
 use qymcad_tool::code;
 
-/// An answer to the question before files are replaced, and what the file changed holds after it.
-struct AnswerGiven<'a> {
-    answer: Key,
-    want: &'a str,
-}
-
-/// An empty folder of the home of the check.
-fn empty_folder(driver: &Driver, name: &str) -> PathBuf {
-    let folder = driver.home().file(name);
-    std::fs::create_dir_all(&folder).expect("a folder");
-    folder
-}
-
 /// EVERY OPERATION OF A SETUP IS WRITTEN ONCE, NUMBERED BY ITS PLACE IN THE SETUP: two contours in the first setup and
-/// one in the second - the first folder gets `01` and `02`, the second `01` of the third contour of the plan, each
-/// file the bytes its operation is written with alone. Written again over a file the person changed, the program asks
-/// once: No leaves the file as it is, Yes writes every one again; a file of another name is never touched.
+/// one in the second - the first setup writes `01` and `02`, the second `01` of the third contour of the plan, into
+/// the one folder of programs. A file changed in the folder since is written again with the program's bytes; a file
+/// of another name is never touched.
 #[test]
-fn every_operation_of_a_setup_is_written_once_numbered_by_its_place_and_over_files_only_after_one_question() {
+fn every_operation_of_a_setup_is_written_once_numbered_by_its_place_and_a_file_changed_since_is_written_again() {
     let mut driver = crate::start("machining-setup-written");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
@@ -35,63 +22,33 @@ fn every_operation_of_a_setup_is_written_once_numbered_by_its_place_and_over_fil
     crate::applied_on_top(&mut driver, code!("setup"));
     crate::applied_on_top(&mut driver, code!("contour"));
     let contour = |driver: &Driver, place| plan_row_words(driver, key!("cam-plan-contour-row"), place);
-    let first = empty_folder(&driver, "first");
-    let second = empty_folder(&driver, "second");
+    let stem = |file: &Path| file.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default().to_owned();
 
-    crate::write_the_setup(&mut driver, 1);
-    let asked = driver.harness().os().asked().last().map(|ask| ask.chooser);
-    assert_eq!(asked, Some(Chooser::Folder), "the button of the setup does not ask for a folder");
-    let said = driver.harness().told_count();
-    driver.answer_file(&first).expect("the folder chosen");
-    let written = crate::names_in(&first);
-    let stems: Vec<&str> = written.iter().filter_map(|name| Path::new(name).file_stem()?.to_str()).collect();
+    let first = crate::machining_programs::setup_written(&mut driver, 1);
+    let stems: Vec<String> = first.iter().map(|file| stem(file)).collect();
     let want = [format!("01_{}", contour(&driver, 1)), format!("02_{}", contour(&driver, 2))];
     assert_eq!(stems, want, "the programs of the first setup");
-    let folder_said = first.display().to_string();
-    assert!(
-        driver.harness().words_since(said).iter().any(|words| words.contains(&folder_said) && words.contains('2')),
-        "the two files written are not said"
-    );
 
-    crate::write_the_setup(&mut driver, 2);
-    driver.answer_file(&second).expect("the folder chosen");
-    let of_second = crate::names_in(&second);
-    assert_eq!(of_second.len(), 1, "the second setup has one operation: {of_second:?}");
-    assert!(of_second[0].starts_with(&format!("01_{}.", contour(&driver, 3))), "numbered by its setup: {of_second:?}");
+    let both = crate::machining_programs::setup_written(&mut driver, 2);
+    let third = format!("01_{}", contour(&driver, 3));
+    let of_second: Vec<&std::path::PathBuf> = both.iter().filter(|file| !first.contains(file)).collect();
+    assert_eq!(of_second.len(), 1, "the second setup has one operation: {both:?}");
+    assert_eq!(stem(of_second[0]), third, "numbered by its setup: {both:?}");
 
-    // the program of the second contour written alone is the one the setup wrote
-    let words = contour(&driver, 2);
-    crate::write_pressed(&mut driver, &words);
-    let alone = driver.home().file(&format!("alone/{}", written[1]));
-    driver.answer_file(&alone).expect("the file chosen");
     let read = |path: &Path| std::fs::read_to_string(path).expect("a program");
-    assert_eq!(read(&alone), read(&first.join(&written[1])), "the setup wrote another program than the operation");
-
-    let changed = first.join(&written[0]);
-    let program = read(&changed);
-    std::fs::write(&changed, "mine").expect("the file changed");
-    std::fs::write(first.join("notes.txt"), "kept").expect("a file beside");
-    // the chooser closed with no folder chosen writes nothing and asks nothing
-    crate::write_the_setup(&mut driver, 1);
-    assert_eq!(driver.harness().os().answer(Chosen::Nothing), Answered::Sent, "the chooser of the folder is up");
-    driver.settle().expect("the program comes to rest");
-    assert!(driver.widgets(&driver.say(key!("win-replace-q"))).is_empty(), "a question with no folder chosen");
-    assert_eq!(read(&changed), "mine", "a file written with no folder chosen");
-    let no = AnswerGiven { answer: key!("confirm-no"), want: "mine" };
-    let yes = AnswerGiven { answer: key!("confirm-yes"), want: program.as_str() };
-    for AnswerGiven { answer, want } in [no, yes] {
-        crate::write_the_setup(&mut driver, 1);
-        driver.answer_file(&first).expect("the folder chosen");
-        assert_eq!(read(&changed), "mine", "the file is replaced before the question is answered");
-        driver.press(answer).expect("the question before files are replaced");
-        driver.settle().expect("the program comes to rest");
-        assert_eq!(read(&changed), want, "{}", driver.say(answer));
-    }
-    assert_eq!(read(&first.join("notes.txt")), "kept", "a file of another name is touched");
+    let changed = &first[0];
+    let program = read(changed);
+    std::fs::write(changed, "mine").expect("the file changed");
+    let folder = changed.parent().expect("the folder of programs");
+    std::fs::write(folder.join("notes.txt"), "kept").expect("a file beside");
+    crate::machining_programs::setup_written(&mut driver, 1);
+    assert_eq!(read(changed), program, "the file changed since is not written again");
+    assert_eq!(read(&folder.join("notes.txt")), "kept", "a file of another name is touched");
     driver.quit();
 }
 
-/// A SETUP WITH NO OPERATION IS SAID AND NO CHOOSER IS PUT UP.
+/// A SETUP WITH NO OPERATION IS SAID AND NO CHOOSER IS PUT UP: "Write the program" of its row is refused in words and
+/// opens no window.
 #[test]
 fn a_setup_with_no_operation_is_said_and_no_folder_is_asked_for() {
     let mut driver = crate::start("machining-setup-empty");
@@ -100,8 +57,10 @@ fn a_setup_with_no_operation_is_said_and_no_folder_is_asked_for() {
     crate::write_the_setup(&mut driver, 1);
     let said = driver.say(key!("cam-setup-no-operations"));
     let told = driver.harness().told().iter().any(|told| told.words == said);
+    let opened = driver.window(&driver.say(key!("cam-programs-title"))).is_some();
     let asked_after = driver.harness().os().asked().len();
     driver.quit();
     assert!(told, "the empty setup is not said");
+    assert!(!opened, "the window of the programs opens on a setup with nothing to write");
     assert_eq!(asked_after, asked, "a folder is asked for with nothing to write into it");
 }

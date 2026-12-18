@@ -221,6 +221,8 @@ What a scene is made from: the revision of the document and its derived data, an
 What a workbench, or its tool in hand, lays in the view beside the bodies of the CAD: the copy of a part a machining
 
 - `pub struct LaidBody` - A BODY A WORKBENCH LAYS IN THE VIEW: its mesh, faces and edges in its own frame, its edges as they are drawn, where it stands in the world and how it looks.
+- `impl PartialEq for LaidBody`
+  - `fn eq(&self, other: &LaidBody) -> bool` - The same item of the very same mesh and lines, standing and looking alike: what keys the scene ([`LaidBody::hash_into`]), so two bodies equal are drawn as one.
 - `pub struct LaidPlate` - A PLATE BESIDE WHAT IS LAID: a box in a frame of its own - the table a machining's parts stand on, in the axes of the machine.
 - `pub enum PlateFramed` - WHAT OF A PLATE THE VIEW IS FRAMED ON: a block of 40 mm framed with a table of a metre is a speck on it.
 - `impl LaidPlate`
@@ -230,6 +232,7 @@ What a workbench, or its tool in hand, lays in the view beside the bodies of the
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
 - `impl LaidLook`
   - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines; the table is picked whole only, no geometry of a part.
+  - `pub fn frames_the_view(self) -> bool` - WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen; a clamp put, a stock or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
 - `impl LaidBody`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item, the very mesh, where it stands and how it looks.
 - `pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem>` - THE SCENE ITEM of `laid`: its block from `cache`, standing in the world of the document beside the root; `None` when the section leaves nothing of it.

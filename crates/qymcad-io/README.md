@@ -16,7 +16,10 @@ written (`FormatId`, `Lands`, `Writes`, `Keeps`): STL, OBJ, PLY, glTF, 3MF and A
 (an OBJ material library, glTF buffers) through `SideFiles`, and keeps them so an embedded original reads again from
 the document alone. Every reader checks what it reads at the border - numbers finite, indices in range, nesting,
 count and size within `ReadLimits` - and refuses with a `FileRefusal`, never a panic. The unit a file is written in
-(`FileUnit`) is read where the format says it. Exact formats (STEP, IGES solids) belong to the kernel session.
+(`FileUnit`) is read where the format says it. A printable page (`Page`: a title, facts, tables and pictures) is
+written as one HTML file with its pictures inside, every text escaped, A4 when printed with the heads of its tables
+repeated (`write_page`); base64 as a `data:` address carries it is the crate's one, both ways (`data_uri`). Exact
+formats (STEP, IGES solids) belong to the kernel session.
 
 ## Doors
 - `read_bundle`, `write_bundle` - the one reader and the one writer of the container's bytes
@@ -36,6 +39,8 @@ count and size within `ReadLimits` - and refuses with a `FileRefusal`, never a p
 - `MeshTree::numbered_pieces`, `MeshTree::world_places`, `MeshTree::flattened`, `MeshTree::pieces_in_groups` - the
   pieces of a mesh file numbered, placed in the world, or in the frames of their groups
 - `read_drawing`, `write_drawing` - bytes <-> `DrawingCurves`, with the `LeftOutCount`s of what did not come in
+- `write_page`, `Page`, `PageBlock`, `PageFact`, `PageTable`, `PageCell`, `CellAlign`, `PagePicture` - a page for a person to read and print (the setup sheet of a machining): one UTF-8 HTML file with its pictures inside
+- `data_uri::base64_of`, `data_uri::bytes_of_base64` - base64 as a `data:` address carries it: a buffer read out of a glTF, a picture written into a page
 - `SideFiles`, `FolderSide`, `EmbeddedSide`, `KeptSide`, `NoSideFiles`, `RelativeName` - where a reader finds the
   files a file names beside itself, and the record of what it read
 - `FileUnit`, `FileUnitSeen` - the unit of length of a file, whether it said one, and the units a person is offered

@@ -2,7 +2,7 @@
 //! The one job owned here: the stage of a section, and why a command is too early at it - for its button, its run and
 //! the plan that leads the person on ([`crate::lead`]) alike.
 
-use qymcad_cam::{CamSection, SetupId};
+use qymcad_cam::{CamSection, OperationId, SetupId};
 use qymcad_doc::Refusal;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
@@ -74,13 +74,30 @@ pub(crate) fn nothing_worked(section: &CamSection, setup: SetupId) -> Option<Ref
     all_left.then(|| told(&StageSaid::NothingWorked))
 }
 
+/// WHY THE SETUP `setup` HAS NO PROGRAM TO WRITE: every operation of it left out, or none at all; `None` when one is
+/// worked.
+pub(crate) fn setup_unwritten(section: &CamSection, setup: SetupId) -> Option<Refusal> {
+    if section.worked_in(setup).next().is_some() {
+        return None;
+    }
+    Some(nothing_worked(section, setup).unwrap_or_else(|| told(&OutputSaid::EmptySetup)))
+}
+
+/// WHY THE OPERATION `operation` HAS NO FILE TO WRITE: it is gone, or left out of the work; `None` when it is worked.
+pub(crate) fn operation_unwritten(section: &CamSection, operation: OperationId) -> Option<Refusal> {
+    if section.operation(operation).is_none() {
+        return Some(told(&OutputSaid::NoOperation));
+    }
+    let worked = section.worked().any(|entry| entry.id == operation);
+    (!worked).then(|| told(&OutputSaid::LeftOut))
+}
+
 /// WHY THE COMMAND `command` IS TOO EARLY over `section`, in the words its tool refuses with; `None` when it may run. A
 /// command not named here works on a part in a setup, as every operation does. "Write programs" writes the active
 /// setup, so it waits for an operation there; "Simulate" runs on a setup with none: in hand it says what to do.
 pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
     let stage = Stage::of(section);
     let active = section.active_setup().map(|active| active.id);
-    let empty = || active.is_none_or(|active| section.worked_in(active).next().is_none());
     let no_setup = stage < Stage::SetUp;
     let lacks: &dyn Said = match command {
         crate::import_window::BRING_IN | crate::KITS | crate::machine_tool::TOOL => return None,
@@ -89,9 +106,11 @@ pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
         crate::manual_tool::TOOL if no_setup => &ManualSaid::NoSetup,
         crate::simulate_tool::TOOL if no_setup => &SimulateSaid::NoSetup,
         _ if no_setup => &SetupChoiceSaid::NoSetup,
-        crate::WRITE if empty() => {
-            let left = active.and_then(|active| nothing_worked(section, active));
-            return Some(left.unwrap_or_else(|| told(&OutputSaid::EmptySetup)));
+        crate::WRITE => {
+            return match active {
+                Some(active) => setup_unwritten(section, active),
+                None => Some(told(&OutputSaid::EmptySetup)),
+            };
         }
         _ => return None,
     };

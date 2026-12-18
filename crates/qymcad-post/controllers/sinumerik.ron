@@ -47,4 +47,6 @@ Controller(
         tool_change: [Code("T{tool.number} M6"), Code("D1")],
         end: [Code("M5"), Code("M9"), Code("SUPA G0 Z0 D0"), Code("M30")],
     ),
+    // axis 17: cutter compensation, the radius taken from the cutting edge D1 the tool change chose
+    compensation: Words(left: "G41", right: "G42", off: "G40", register: WithTool),
 )

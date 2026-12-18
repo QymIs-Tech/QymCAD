@@ -35,6 +35,8 @@ mod machining;
 mod machining_active;
 mod machining_arrows;
 mod machining_bar;
+mod machining_clamps;
+mod machining_compare;
 mod machining_contour;
 mod machining_cutters;
 mod machining_drill;
@@ -52,18 +54,23 @@ mod machining_margins;
 mod machining_menu;
 mod machining_op_setup;
 mod machining_outline;
+mod machining_pattern;
 mod machining_pick;
 mod machining_pocket;
 mod machining_program;
+mod machining_programs;
 mod machining_rates;
 mod machining_rows;
 mod machining_setup;
+mod machining_setup_sheet;
 mod machining_sheet;
 mod machining_shelf;
 mod machining_simulate;
 mod machining_sketch;
 mod machining_slot;
+mod machining_stock;
 mod machining_tabs;
+mod machining_templates;
 mod machining_tools;
 mod machining_tree;
 mod machining_walls;
@@ -389,6 +396,19 @@ pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::
 /// comparison's.
 pub(crate) const SAME_SHARE: f64 = 0.002;
 
+/// The picture of the view as it stands, the program come to rest.
+pub(crate) fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
+    driver.settle().expect("the program comes to rest");
+    driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view")
+}
+
+/// The block on its setup with a contour applied round the top of its copy.
+pub(crate) fn contour_on_the_block(name: &str) -> Driver {
+    let mut driver = start(name);
+    qymcad_harness::Fixture::ContourOnSetup.build(&mut driver).expect("the block on its setup with a contour");
+    driver
+}
+
 /// `command` run on the top of the block ([`qymcad_tool::kit::BLOCK`]) and applied.
 pub(crate) fn applied_on_top(driver: &mut Driver, command: qymcad_tool::Code) {
     let aim = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
@@ -411,19 +431,11 @@ pub(crate) fn of_the_row(driver: &mut Driver, words: &str, entry: qymcad_phrase:
     driver.row_menu(qymcad_harness::RowEntry { words, entry }).expect("the entry of the menu of the row");
 }
 
-/// The programs of the setup standing `place`-th in the plan from 1 asked for by the menu of its row.
+/// "Write the program" of the menu of the row of the setup standing `place`-th in the plan from 1 pressed: the window
+/// "Programs" opens on it, or why not is said.
 pub(crate) fn write_the_setup(driver: &mut Driver, place: u32) {
     let words = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), place);
     write_pressed(driver, &words);
-}
-
-/// The names of the files of `folder`, in order.
-pub(crate) fn names_in(folder: &Path) -> Vec<String> {
-    let entries = std::fs::read_dir(folder).expect("the folder of the files");
-    let mut names: Vec<String> =
-        entries.map(|entry| entry.expect("a file").file_name().to_string_lossy().into_owned()).collect();
-    names.sort();
-    names
 }
 
 /// A file of a resource of the person's: its kind, its name in the folder of that kind and its text.
@@ -439,7 +451,7 @@ pub(crate) struct ResourceFile<'a> {
 /// The files of `kind` in the person's folder of `driver`, by name; none while nothing made the folder.
 pub(crate) fn resource_files(driver: &Driver, kind: ResourceKind) -> Vec<String> {
     let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
-    if folder.is_dir() { names_in(&folder) } else { Vec::new() }
+    qymcad_harness::files_in(&folder)
 }
 
 /// THE FILE `file` PUT IN THE FOLDER OF THE RESOURCES OF ITS KIND of `home`, before the program starts on it: the

@@ -59,7 +59,7 @@ impl Said for SetupChoiceSaid {
 }
 
 /// The key of the choice of the setup `id`.
-fn setup_key(id: SetupId) -> Option<ChoiceKey> {
+pub(crate) fn setup_key(id: SetupId) -> Option<ChoiceKey> {
     ChoiceKey::new(&format!("{}{}", SetupId::row(SetupSort::Setup), id.raw())).ok()
 }
 

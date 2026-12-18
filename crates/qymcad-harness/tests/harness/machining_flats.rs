@@ -163,20 +163,20 @@ fn a_part_hanging_beside_an_area_is_told_before_enter() {
     driver.quit();
 }
 
+/// THE PART GROWN IN THE CAD AND BROUGHT IN AGAIN CARRIES ITS FLAT AREAS: the operation is taken again on the part as
+/// it stands now by the bringing in itself - its area is the top of the part grown, its other values the same.
 #[test]
-fn the_areas_taken_again_are_those_of_the_part_grown_since() {
+fn the_areas_carried_by_bringing_the_part_in_again_are_those_of_the_part_grown_since() {
     let mut driver = crate::start("machining-flats-again");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     clear(&mut driver, BLOCK.top(), RunEnds::Applied);
     let was = crate::machining::the_one(flats(&driver));
     assert_eq!(levels(&was), [BLOCK.height]);
     changed_and_brought_again(&mut driver, made_higher);
-    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-flats-row"), 1);
-    crate::of_the_row(&mut driver, &row, key!("cam-take-again"));
     let now = crate::machining::the_one(flats(&driver));
     driver.quit();
     assert_eq!(levels(&now), [GROWN], "the top of the part grown is not the area");
-    assert_eq!(FlatsRecord { areas: was.areas.clone(), strays: was.strays, ..now }, was, "taken again it is another");
+    assert_eq!(FlatsRecord { areas: was.areas.clone(), strays: was.strays, ..now }, was, "carried it is another");
 }
 
 #[test]

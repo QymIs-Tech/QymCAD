@@ -28,10 +28,13 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
 - `pub struct ActOutcome` - What an action or a row event of a workbench asks the program to do.
 - `pub enum BenchAsk` - One ask of a workbench.
+- `pub struct WriteInto` - FILES A WORKBENCH MADE, written into a folder it names, each under the name it is offered under.
+- `pub enum Replace` - What a write does with a file of the same name in its folder.
+- `pub struct FolderAsk` - A FOLDER ASKED OF THE PERSON for a row of a workbench's panel.
 - `pub enum ShelfAsk` - A CHANGE OF THE PERSON'S FOLDER OF RESOURCES: a built-in one is never changed.
 - `pub struct ShelfFile` - A file of the person's to write.
 - `pub struct ShelfRef` - A resource of the shelf named.
-- `pub struct BenchFile` - BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.
+- `pub struct BenchFile` - BYTES A WORKBENCH WRITES INTO A FILE, offered under a name and an extension.
 - `pub struct SwitchSet` - A switch set from a panel.
 - `pub struct MakeAsk` - A change of the document asked with what follows what it made.
 - `pub enum AfterMade` - What follows what a change asked by a workbench made.
@@ -357,6 +360,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `impl Fold`
   - `pub fn flipped(self) -> Fold` - The other of the two: what a press of its arrow leaves.
 - `pub enum UiEvent` - What the person did in a declared row.
+- `pub struct FolderChosen` - A folder chosen for a row.
 - `pub struct ListCarried` - An item of a list carried and let go.
 - `pub struct Numbered` - A number given in a number row: another than it held, judged by its spec.
 - `pub struct Renamed` - A name given in a name row.
@@ -953,6 +957,16 @@ The kit every workbench builds its tools, its contracts and its declarations wit
 - `pub const BLOCK: BlockSize` - THE BLOCK OF THE CONTRACT FIXTURES: a 40 x 30 rectangle on XY from the origin, its first dimension the width along X, extruded 10 - the one place its size is written; the harness builds it, the contracts of the workbenches click it and state what the tools make of it.
 - `pub const WIDER: f64` - The width the first dimension of the fixtures' rectangle takes in the contracts' change upstream, mm (40 as built).
 - `pub const NOWHERE: qymcad_math::Point3` - A point of empty space above every fixture and inside the view the fixtures are seen in (the window's view shows some 130 mm about the origin at the 2.5 points per mm it opens at): a click there hits nothing.
+
+## `qymcad_tool::laid_picture`
+
+A PICTURE OF WHAT A WORKBENCH LAYS, asked of the program: the shapes and bodies it keeps, the plate they stand on
+
+- `pub struct LaidPictureAsk` - WHAT A PICTURE IS DRAWN OF: what is laid, the marks over it, how it is framed and its size.
+- `pub enum LaidPictureSeen` - A picture asked: drawn, being drawn, or why not.
+- `pub trait LaidPictures` - THE DOOR A WORKBENCH ASKS A PICTURE OF WHAT IT LAYS THROUGH: the first ask starts its drawing off the window's thread and answers [`LaidPictureSeen::Waiting`]; an ask of the same key once drawn answers the picture.
+- `impl BenchView<'_>`
+  - `pub fn picture(&self, ask: &LaidPictureAsk) -> LaidPictureSeen` - The picture `ask` names ([`LaidPictures`]).
 
 ## `qymcad_tool::layout`
 

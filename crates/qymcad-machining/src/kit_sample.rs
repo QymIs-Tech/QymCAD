@@ -8,7 +8,6 @@ use std::sync::Arc;
 
 use qymcad_cam::{CamSection, OperationId};
 use qymcad_doc::Refusal;
-use qymcad_home::ResourceBytes;
 use qymcad_math::Fnv128;
 use qymcad_notice::Notice;
 use qymcad_ops::{Derive, DeriveAsk, Keeps};
@@ -18,7 +17,7 @@ use qymcad_tool::BenchView;
 use crate::derived::{Seen, seen};
 use crate::kit::KitRead;
 use crate::kit_text::{KitFile, KitKind};
-use crate::output::{FileFrom, file_from};
+use crate::output::{FileFrom, OutputSaid, file_from, numbered_of};
 use crate::path_view::{PathFound, path_seen};
 
 /// What tells a sample apart from another value the Machining derives under its digest; one is kept at a time.
@@ -55,12 +54,7 @@ pub(crate) fn sample_seen(ask: &SampleAsk<'_>, view: &BenchView<'_>) -> Seen<Arc
     hash.bytes(view.words.say(&Phrase::new(key!("cam-kit-sample-no-operation"))).as_bytes());
     if matches!(ask.file, KitFile::Machine(_)) {
         // a machine is written with the controller of the shelf it names
-        for item in view.shelves.items(KitKind::Controller.resource()) {
-            hash.bytes(item.id.as_str().as_bytes());
-            if let ResourceBytes::File(bytes) = &item.bytes {
-                hash.bytes(bytes);
-            }
-        }
+        crate::kit::shelf_in(&mut hash, view.shelves, &[KitKind::Controller]);
     }
     let make = || -> Arc<dyn Derive> {
         Arc::new(SampleMade {
@@ -90,7 +84,11 @@ impl Derive for SampleMade {
         let said = |refusal: &Refusal| Notice::of(refusal).phrase;
         let kit = self.kit.as_ref().map_err(said)?;
         let from = FileFrom { path: &self.path.path, kit, words: self.words.as_ref() };
-        let written = file_from(&self.section, self.operation, from).map_err(|refusal| said(&refusal))?;
+        // the operation numbered as its program writes it: the sample and the file written are the same bytes
+        let at = numbered_of(&self.section, self.operation)
+            .ok_or_else(|| crate::section::told(&OutputSaid::LeftOut))
+            .map_err(|refusal| said(&refusal))?;
+        let written = file_from(&self.section, self.operation, at, from).map_err(|refusal| said(&refusal))?;
         let lines: Arc<[String]> = String::from_utf8_lossy(&written.bytes).lines().map(str::to_owned).collect();
         Ok(Arc::new(lines))
     }

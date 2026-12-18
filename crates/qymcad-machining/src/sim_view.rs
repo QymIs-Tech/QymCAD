@@ -7,23 +7,23 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CutterAt, OperationParts, SetupId, SetupLaid, SimAsk, SimOperation, SimParts, Simulation,
-    StockAt,
+    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid, SimAsk,
+    SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
 };
 use qymcad_doc::{LaidRef, NameId, Section};
-use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, Junction, NameSource, NodeKey};
+use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3};
-use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal};
-use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
+use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal, Triangle3};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Phrase, Said, key};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
+use qymcad_raster::Overlay;
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_toolpath::{AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE};
 
 use crate::derived::{Seen, seen};
-use crate::laid::copy_side;
 use crate::path_view::{PathAsked, operation_in, setup_in, setup_measured};
+use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
 const RUN_TAG: &str = "machining-run";
@@ -31,10 +31,11 @@ const RUN_TAG: &str = "machining-run";
 const STOCK: &str = "machining-stock";
 /// The tag the places of a tile cut into a part are laid under, by the number of the tile.
 const GOUGE: &str = "machining-gouge";
+/// The tag the clamps of a run are laid under, each by its id: a tag of its own, so a clamp of the run is no record
+/// of the plan the view selects.
+const FIXTURE: &str = "machining-run-fixture";
 /// The tag the cutter is laid under.
 const CUTTER: &str = "machining-cutter";
-/// The width of the edges of a part seen through the stock, points: thinner than a path, which is drawn at 1.5.
-const PART_LINE: f64 = 1.0;
 /// How far the cutter drawn stands over the top of the stock at its deepest, in its diameters.
 const CUTTER_OVER: f64 = 2.0;
 /// How many flats the cutter drawn has round it: one of 20 mm is 0.005 mm off round between.
@@ -59,6 +60,58 @@ pub(crate) struct RunAsked<'a> {
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
 pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RunShown>>, CamRefusal> {
+    let Some(planned) = run_planned(asked, facts)? else { return Ok(Seen::Waiting) };
+    let key = planned.key;
+    // the operations are drafted only when the run is not held already
+    let make = || -> Arc<dyn Derive> { Arc::new(planned.clone().made(asked.held)) };
+    // one setup is shown at once, and a run holds its stock at many times and its meshes: the one before is let go
+    let ask = DeriveAsk { key, make: &make, keeps: Keeps::Last(RUN_TAG) };
+    Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
+}
+
+/// A run ready to be made: the key of what it is made from, and all of it but its operations.
+#[derive(Clone)]
+struct Planned {
+    key: u128,
+    setup: SetupId,
+    laid: SetupLaid,
+    rates: AxisFeeds,
+    parts: Option<Vec<PartDrawn>>,
+    start: StartMade,
+    fixtures: FixturesHeld,
+}
+
+impl Planned {
+    /// The run, its operations drafted off `held`.
+    fn made(self, held: &CamSection) -> RunMade {
+        let operations = held
+            .worked_in(self.setup)
+            .filter_map(|entry| {
+                let parts = OperationParts::of(held, &entry.op.kind);
+                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts })
+            })
+            .collect();
+        let fixtures = self.fixtures.laid(self.laid);
+        RunMade {
+            setup: self.laid,
+            operations,
+            rates: self.rates,
+            parts: self.parts,
+            start: self.start,
+            fixtures,
+            held_fixtures: self.fixtures,
+        }
+    }
+}
+
+/// THE RUN OF THE SETUP `asked` AS IT IS TO BE MADE: what it is run from, its key, and the stock it starts from - the
+/// copy of a body drawn, or the run of the setup whose rest it takes, planned the same way. `None` while a copy is
+/// being drawn.
+///
+/// # Errors
+///
+/// The setup is gone or does not measure, the tool of one of its operations is gone.
+fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal> {
     let RunAsked { setup, held, rates, .. } = asked;
     let laid = setup_measured(setup, held)?;
     let mut hash = Fnv128::new();
@@ -72,47 +125,38 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
     for rate in [rates.xy, rates.z] {
         hash.bytes(&rate.mm_per_min().to_le_bytes());
     }
-    let parts = match parts_read(asked, facts) {
+    let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
+    let of = BodiesOf { held, sides: asked.sides };
+    let Some(fixtures) = fixtures_held(of, facts, setup) else { return Ok(None) };
+    fixtures.key_in(&mut hash);
+    let parts = match drawn_of(of, facts, &on) {
         PartsRead::Drawn(parts) => Some(parts),
         PartsRead::Unread => None,
-        PartsRead::Waiting => return Ok(Seen::Waiting),
+        PartsRead::Waiting => return Ok(None),
     };
     for part in parts.iter().flatten() {
         part.key_in(&mut hash);
     }
-    let make = || -> Arc<dyn Derive> {
-        let operations = held
-            .worked_in(setup)
-            .filter_map(|entry| {
-                let parts = OperationParts::of(held, &entry.op.kind);
-                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts })
-            })
-            .collect();
-        Arc::new(RunMade { setup: laid, operations, rates, parts: parts.clone() })
+    let start = match laid.form {
+        StockForm::Block | StockForm::Bar(_) => StartMade::OfSetup,
+        // a body not drawn starts the run from its box: more stock than there is, never less
+        StockForm::Body(copy) => match drawn_of(of, facts, &[copy]) {
+            PartsRead::Drawn(body) => {
+                for part in &body {
+                    part.key_in(&mut hash);
+                }
+                StartMade::Body(body)
+            }
+            PartsRead::Unread => StartMade::OfSetup,
+            PartsRead::Waiting => return Ok(None),
+        },
+        StockForm::Rest(after) => {
+            let Some(before) = run_planned(RunAsked { setup: after, ..asked }, facts)? else { return Ok(None) };
+            hash.bytes(&before.key.to_le_bytes());
+            StartMade::Rest(Box::new(before.made(held)))
+        }
     };
-    // one setup is shown at once, and a run holds its stock at many times and its meshes: the one before is let go
-    let ask = DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Last(RUN_TAG) };
-    Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
-}
-
-/// A part of a setup as the view draws its copy.
-#[derive(Clone)]
-struct PartDrawn {
-    /// What tells its shape from another.
-    digest: u128,
-    drawn: Arc<qymcad_kernel_port::Drawn>,
-    /// Where it stands in the world.
-    placed: Placement,
-}
-
-/// The parts of a setup as the seat of drawings has them.
-enum PartsRead {
-    /// Every one drawn.
-    Drawn(Vec<PartDrawn>),
-    /// One is being drawn.
-    Waiting,
-    /// One has no shape to be drawn.
-    Unread,
+    Ok(Some(Planned { key: hash.value(), setup, laid, rates, parts, start, fixtures }))
 }
 
 /// Whether the cuts of a run are held against its parts.
@@ -124,64 +168,66 @@ pub(crate) enum PartsSeen {
     Unread,
 }
 
-/// The parts of the setup `asked`, drawn.
-fn parts_read(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> PartsRead {
-    let Some(setup) = asked.held.setup(asked.setup) else { return PartsRead::Unread };
-    let mut parts = Vec::new();
-    for entry in asked.held.parts().filter(|entry| setup.parts.contains(&entry.id)) {
-        let Some(side) = asked.sides.and_then(|sides| copy_side(sides, entry)) else { return PartsRead::Unread };
-        match facts.drawn_shape(side) {
-            ShapeDrawn::Drawn(drawn) => {
-                parts.push(PartDrawn { digest: side.digest(), drawn, placed: entry.part.placed });
-            }
-            ShapeDrawn::Waiting => return PartsRead::Waiting,
-            ShapeDrawn::Refused(_) | ShapeDrawn::Unfinished => return PartsRead::Unread,
-        }
-    }
-    PartsRead::Drawn(parts)
-}
-
-impl PartDrawn {
-    /// What the run depends on of the part put into its key: its shape, how finely it is drawn and where it stands.
-    fn key_in(&self, hash: &mut Fnv128) {
-        hash.bytes(&self.digest.to_le_bytes());
-        hash.bytes(&self.drawn.strays.mm.to_le_bytes());
-        for value in self.placed.rows().values {
-            hash.bytes(&value.to_le_bytes());
-        }
-    }
-
-    /// Its edges as lines of the world, the seams of its round faces left out: they are no corner of it.
-    fn outline(&self) -> impl Iterator<Item = Overlay> + '_ {
-        let stroke = Stroke { width: PART_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
-        self.drawn.lines.iter().filter(|line| line.junction != Junction::Seam).map(move |line| Overlay::Lines {
-            space: Space::World,
-            points: line.points.iter().map(|point| self.placed.point(*point)).collect(),
-            role: OverlayRole::PartInStock,
-            stroke,
-        })
-    }
-}
-
-/// The triangles of the parts `drawn`, carried to the axes `frame` of their setup.
-fn parts_of(drawn: &[PartDrawn], frame: Placement) -> SimParts {
-    let to_setup = frame.inverse();
-    let mut parts = SimParts { triangles: Vec::new(), strays: Length::mm(0.0) };
-    for PartDrawn { drawn, placed, .. } in drawn {
-        let stands = placed.then(to_setup);
-        parts.strays = Length::mm(parts.strays.mm.max(drawn.strays.mm));
-        parts.triangles.extend(drawn.built.mesh().placed_triangles().map(|triangle| triangle.moved(stands)));
-    }
-    parts
-}
-
 /// The run of a setup, computed off the window's thread.
+#[derive(Clone)]
 struct RunMade {
     setup: SetupLaid,
     operations: Vec<SimOperation>,
     rates: AxisFeeds,
     /// Its parts; `None` for parts with no shape to read.
     parts: Option<Vec<PartDrawn>>,
+    /// What its stock starts from beside its box.
+    start: StartMade,
+    /// Its clamps, laid in its axes.
+    fixtures: FixturesLaid,
+    /// Its clamps as the view draws them.
+    held_fixtures: FixturesHeld,
+}
+
+/// What the stock of a run starts from beside its box.
+#[derive(Clone)]
+enum StartMade {
+    /// The box or the bar of the setup.
+    OfSetup,
+    /// The copy of a body, drawn.
+    Body(Vec<PartDrawn>),
+    /// The run of the setup whose rest it takes, made first.
+    Rest(Box<RunMade>),
+}
+
+impl RunMade {
+    /// THE RUN, from its stock as it starts: the box or the bar, the body laid from its triangles, or what the run of
+    /// the setup before leaves at its end.
+    ///
+    /// # Errors
+    ///
+    /// The stock lays no grid.
+    fn simulated(&self, parts: Option<&SimParts>) -> Result<Simulation, CamRefusal> {
+        let frame = self.setup.frame;
+        let body: Vec<Triangle3>;
+        let left: StockAt;
+        let start = match &self.start {
+            StartMade::OfSetup => StockStart::OfSetup,
+            StartMade::Body(drawn) => {
+                body = parts_of(drawn, frame).triangles;
+                StockStart::Body(&body)
+            }
+            StartMade::Rest(before) => {
+                let run = before.simulated(None)?;
+                left = run.stock_at(run.total(), None);
+                StockStart::Rest(RestBefore { left: left.left(), frame: before.setup.frame })
+            }
+        };
+        let ask = SimAsk {
+            setup: self.setup,
+            operations: &self.operations,
+            rates: self.rates,
+            parts,
+            start,
+            fixtures: &self.fixtures,
+        };
+        qymcad_cam::simulate(ask)
+    }
 }
 
 impl Derive for RunMade {
@@ -189,10 +235,12 @@ impl Derive for RunMade {
         let SetupLaid { frame, .. } = self.setup;
         let parts = self.parts.as_deref().map(|parts| parts_of(parts, frame));
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
-        let ask = SimAsk { setup: self.setup, operations: &self.operations, rates: self.rates, parts: parts.as_ref() };
-        let run = qymcad_cam::simulate(ask).map_err(|refusal| refusal.phrase())?;
+        let run = self.simulated(parts.as_ref()).map_err(|refusal| refusal.phrase())?;
         let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
-        let shown = RunShown { run, parts: seen, outline, frame, drawn: Mutex::default() };
+        let height = self.setup.block.max.z - self.setup.block.min.z;
+        let item = |id: FixtureId| LaidRef::new(FIXTURE, id.raw());
+        let fixtures = self.held_fixtures.bodies(self.setup, &item);
+        let shown = RunShown { run, parts: seen, outline, frame, height, fixtures, drawn: Mutex::default() };
         Ok(Arc::new(Arc::new(shown)))
     }
 }
@@ -206,6 +254,10 @@ pub(crate) struct RunShown {
     outline: Vec<Overlay>,
     /// Where the axes of the setup stand in the world.
     frame: Placement,
+    /// How tall the box of the stock is, mm.
+    height: f64,
+    /// Its clamps, standing in the world.
+    fixtures: Vec<LaidBody>,
     drawn: Mutex<Kept>,
 }
 
@@ -279,7 +331,7 @@ impl RunShown {
         let Kept { stock, tiles, cutter } = &mut *drawn;
         let now = self.run.stock_at(time, stock.as_ref());
         self.retile(now.left(), tiles);
-        let mut laid = RunLaid { bodies: Vec::new(), refused: None };
+        let mut laid = RunLaid { bodies: self.fixtures.clone(), refused: None };
         for (number, tile) in tiles.iter().enumerate() {
             let number = u64::from(qymcad_value::count32(number));
             // no lines of its edges: the steps of a surface cut in cells are no edges
@@ -320,9 +372,8 @@ impl RunShown {
 
     /// How tall the cutter `shape` is drawn: over the top of the stock even at its bottom.
     fn tall(&self, shape: CutterShape) -> Length {
-        let whole = self.run.stock_at(0.0, None);
-        let top = whole.left().height(CellAt { column: 0, row: 0 }).unwrap_or_default();
-        Length::mm(f64::from(top - whole.left().bottom()) + CUTTER_OVER * shape.diameter().mm)
+        // the height of the box, not of a cell: a bar or a body may stand at the bottom over the first one
+        Length::mm(self.height + CUTTER_OVER * shape.diameter().mm)
     }
 }
 

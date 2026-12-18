@@ -8,9 +8,9 @@ mod common;
 use common::{Brought, SetUp, bring_of, brought, places, set_up, span};
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, ImportAsk, Margins, MarginsAsked, OperationInput, OperationParts, PartExtent,
-    RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, Stock, TablePlace, ZeroAt, apply, check,
-    operation_path, read_section, write_section,
+    BoxPoint, CamOp, CamRefusal, CamSection, ImportAsk, Margins, MarginsAsked, OperationInput, OperationParts,
+    PartExtent, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, Stock, TablePlace, ZeroAt,
+    apply, check, operation_path, read_section, write_section,
 };
 use qymcad_math::{Angle, Length, Point2, Point3, Span3, Unit3, Vec3, hull, tol};
 use qymcad_toolpath::RunKind;
@@ -38,11 +38,16 @@ proptest! {
         y in -900.0_f64..900.0,
         turn in -360.0_f64..360.0,
         side in prop_oneof![Just(SetupSide::Top), Just(SetupSide::Bottom)],
-        zero in prop::sample::select(ZeroAt::ALL.to_vec()),
+        zero in prop::sample::select(BoxPoint::all().map(ZeroAt::Stock).collect::<Vec<ZeroAt>>()),
         margin in 0.0_f64..20.0,
     ) {
         let Brought { section, parts } = brought(&[part]);
-        let margins = Margins::new(MarginsAsked { side: Length::mm(margin), top: Length::mm(1.0) }).expect("margins");
+        let margins = Margins::new(MarginsAsked {
+            side: Length::mm(margin),
+            top: Length::mm(1.0),
+            bottom: Length::mm(0.0),
+        })
+        .expect("margins");
         let plain = Setup { stock: Stock::AroundParts(margins), zero, side, ..Setup::of(parts) };
         let place = TablePlace { x: Length::mm(x), y: Length::mm(y), turn: Angle::degrees(turn) };
         let asked = laid(&section, &Setup { place, ..plain.clone() });
@@ -133,7 +138,10 @@ fn a_round_part_turned_takes_no_more_stock_and_one_of_no_outline_takes_the_box_o
 
 /// A stock of no margin.
 fn none_over() -> Stock {
-    Stock::AroundParts(Margins::new(MarginsAsked { side: Length::mm(0.0), top: Length::mm(0.0) }).expect("margins"))
+    Stock::AroundParts(
+        Margins::new(MarginsAsked { side: Length::mm(0.0), top: Length::mm(0.0), bottom: Length::mm(0.0) })
+            .expect("margins"),
+    )
 }
 
 #[test]
@@ -160,7 +168,9 @@ fn a_contour_of_a_part_turned_on_the_table_stays_on_the_part() {
 #[test]
 fn a_place_out_of_reach_is_refused_and_one_kept_is_read_back() {
     let SetUp { section, parts, .. } = set_up(1);
-    let add = |place| CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup { place, ..Setup::of(parts.clone()) })));
+    let add = |place| {
+        CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup { place, ..Setup::of(parts.clone()) }))))
+    };
     let middle = TablePlace::default();
     let far = Length::mm(TablePlace::MOST.mm + 1.0);
     let none = Length::mm(f64::NAN);

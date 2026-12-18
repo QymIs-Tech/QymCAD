@@ -190,20 +190,8 @@ pub(crate) fn package(entries: &[Entry<'_>]) -> Vec<u8> {
     z.finish().expect("closed").into_inner()
 }
 
-/// Bytes as base64, for a data URI.
-pub(crate) fn base64(bytes: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::new();
-    for c in bytes.chunks(3) {
-        let at = |k: usize| u32::from(c.get(k).copied().unwrap_or(0));
-        let n = (at(0) << 16) | (at(1) << 8) | at(2);
-        for k in 0..4 {
-            let six = usize::try_from((n >> (18 - 6 * k)) & 63).expect("six bits");
-            s.push(if k <= c.len() { char::from(A[six]) } else { '=' });
-        }
-    }
-    s
-}
+/// Bytes as base64, for a data URI: the door of the crate.
+pub(crate) use qymcad_io::data_uri::base64_of as base64;
 
 /// Floats as their little-endian bytes.
 pub(crate) fn floats(v: &[f32]) -> Vec<u8> {

@@ -267,6 +267,9 @@ roles! {
     /// The edges of a part in the stock of a simulation, seen through it: the light of a blueprint, read over the stock
     /// and over the places cut into the part.
     MachinePart = "machine_part", "scheme-color-machine-part", Body, (150, 220, 255);
+    /// A clamp of a setup - a strap, a jaw, a block, a bolt: the blue of a painted fixture, apart from the grey table,
+    /// the warm stock and the bright cutter.
+    MachineFixture = "machine_fixture", "scheme-color-machine-fixture", Body, (70, 110, 180);
     /// The cuts of a toolpath, along the wall and the floor: a clear blue, the colour pro-CAM draws its cuts in.
     ToolpathCut = "toolpath_cut", "scheme-color-toolpath-cut", Body, (80, 150, 255);
     /// The rapids of a toolpath, through the air: a yellow, drawn dashed.
@@ -275,6 +278,9 @@ roles! {
     ToolpathLead = "toolpath_lead", "scheme-color-toolpath-lead", Body, (90, 210, 120);
     /// The plunges down into the material: a red.
     ToolpathPlunge = "toolpath_plunge", "scheme-color-toolpath-plunge", Body, (240, 90, 80);
+    /// The moves of a toolpath that strike a clamp or rub a part with the holder: a magenta, apart from the red of a
+    /// plunge, which reads as one red with an error.
+    ToolpathClash = "toolpath_clash", "scheme-color-toolpath-clash", Body, (225, 60, 200);
     /// The paths set aside while another is selected: a grey that reads over the parts and under the path looked at.
     ToolpathAside = "toolpath_aside", "scheme-color-toolpath-aside", Body, (126, 132, 142);
 

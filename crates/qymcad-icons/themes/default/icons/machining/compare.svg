@@ -1,0 +1,2 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg"><g id="machining / compare">
+<path id="Copy" d="M3 12L9 8H17V22L11 26H3V12Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/><path id="Body" d="M15 10L21 6H29V20L23 24H15V10Z" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round" stroke-dasharray="2 1.5"/><path id="Changed" d="M23 13H29V20L23 24V13Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/></g></svg>

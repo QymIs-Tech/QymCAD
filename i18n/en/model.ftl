@@ -544,7 +544,6 @@ session-exported = { $count ->
     [one] One body or curve
    *[other] { $count } bodies or curves
 } written to { $file }
-session-file-written = { $kind } written: { $file }
 session-files-written = Files written: { $count } -> { $folder }
 session-files-not-all = { $why } Files written before it: { $written } of { $count }.
 session-export-left-out = { $count ->
@@ -1525,6 +1524,11 @@ toolpath-motion-arc = an arc
 toolpath-move-not-finite = The toolpath laid a move to a place that is not a number. Report this fault.
 toolpath-move-kind-and-motion = The toolpath laid a { $kind } as { $motion }. Report this fault.
 toolpath-move-fed-from-nowhere = The toolpath laid a { $kind } before the cutter was placed. Report this fault.
+toolpath-move-compensation-off-straight = The toolpath turned cutter compensation on or off along a { $kind } that is not a straight move. Report this fault.
+toolpath-move-rapid-compensated = The toolpath laid a rapid move while cutter compensation is on. Report this fault.
+toolpath-move-compensation-twice = The toolpath turned cutter compensation on while it was on. Report this fault.
+toolpath-move-compensation-not-on = The toolpath turned cutter compensation off while it was off. Report this fault.
+toolpath-move-told-off-span = The toolpath laid the line of the part off its compensated stretch. Report this fault.
 toolpath-move-whole-turn = The toolpath laid a whole circle as one move. Report this fault.
 toolpath-move-arc-off-circle = The toolpath laid an arc that starts { $start } and ends { $end } from its centre. Report this fault.
 toolpath-program-no-tool = The program cuts before a tool is put in. Add a tool change first.
@@ -1603,6 +1607,11 @@ toolpath-overcut-below-zero = A cut goes 0 or more below its bottom. { $overcut 
 toolpath-tabs-of-nothing = Tabs need a count of 1 or more, a width and a height above 0.
 toolpath-tabs-past-depth = Tabs { $height } high leave nothing cut in a depth of { $depth }. Enter a smaller height.
 toolpath-profile-tabs-too-many = The tabs take more than half of the contour. Enter fewer or narrower tabs, or choose a thinner cutter.
+toolpath-profile-compensation-on-centreline = Cutter compensation needs the cutter beside the contour. Choose outside, inside, left or right, or choose compensation in computer.
+toolpath-profile-compensation-needs-lead = Cutter compensation goes on along the lead-in and off along the lead-out. Choose a straight or arc lead-in and lead-out.
+toolpath-profile-compensation-with-relief = Cutter compensation cannot cut relieved inner corners. Choose rounded corners, or compensation in computer.
+toolpath-profile-compensation-with-tabs = Compensation in control cannot cut tabs. Remove the tabs, or choose compensation in computer or by wear.
+toolpath-profile-compensation-gouges = The control cannot offset contour { $chain } by the radius of a { $diameter } cutter: an inner arc or corner is tighter than the cutter. Choose a smaller cutter, or compensation in computer.
 
 # The writing of G-code (qymcad-post): the names of what a controller file holds, why a file was not read and why
 # a program was not written.
@@ -1693,6 +1702,7 @@ post-refused-line-numbers-exhausted = The program has more blocks than line numb
 post-refused-program-number = Program number { $number } is above the highest the controller takes, { $max }. Choose a program number up to { $max }.
 post-refused-coolant-not-writable = The controller has no word for { $coolant }. Turn the coolant off, or choose a controller that has a word for it.
 post-refused-offset-not-writable = The controller has no work offset number { $index }. Choose a work offset the controller has.
+post-refused-compensation-not-read = The controller does not read cutter compensation (G41, G42). Choose compensation in computer for the contour, or a controller that reads it.
 post-refused-no-tool = The { $block } names the tool, and the program changes no tool. Add a tool change, or take the tool out of the { $block }.
 post-refused-no-spindle-speed = The { $block } names the spindle speed, and the program does not start the spindle. Start the spindle, or take the speed out of the { $block }.
 
@@ -1709,6 +1719,7 @@ cam-setup-no-parts = A setup needs at least one part: select the parts to machin
 cam-setup-part-twice = A part is named twice in the setup.
 cam-no-such-setup = This setup is no longer in the machining.
 cam-setup-unchanged = The setup is as asked: there is nothing to change.
+cam-order-unchanged = The operations of the setup already stand in the order of their tools.
 cam-kit-empty = The copy of the machine or of its controller is empty. Choose the machine again.
 cam-kit-unchanged = The project is written for this machine and controller already.
 cam-setup-place-out-of-range = A place on the table must be within 10 m of its middle.
@@ -1720,6 +1731,12 @@ cam-part-unmeasured = The part was brought in by an older version and holds no s
 cam-part-in-setup = The part is machined in a setup: remove the setup first.
 cam-setup-part-cut = An operation of the setup cuts this part: remove the operation first, or keep the part in the setup.
 cam-setup-margin-out-of-range = A margin of the stock must be from 0 to 1000 mm.
+cam-setup-box-under-parts = The box of the stock is smaller than the parts. Make it larger, or choose Around the parts.
+cam-setup-bar-under-parts = The bar is narrower or shorter than the parts. Make it larger, or leave its sizes untyped.
+cam-setup-stock-is-part = The body of the stock is one of the parts to machine. Select another body.
+cam-setup-rest-not-before = The rest must be of a setup made before this one.
+cam-setup-zero-off-parts = The zero is on a part that is not in this setup. Select the zero again.
+cam-setup-face-off-parts = The face is on a part that is not in this setup. Select a face of a part of the setup.
 cam-sheet-thickness-out-of-range = A sheet must be from 0.01 to 1000 mm thick.
 cam-sheet-no-outline = The sketch cuts no sheet: no contour of it is closed.
 cam-sheet-gone = The sketch of this sheet is deleted in the CAD.
@@ -1816,6 +1833,7 @@ cam-op-setup-gone = The setup chosen is gone: choose another on the bar.
 cam-op-setup-not-of-part = The setup chosen does not hold this part: choose a setup with it on the bar.
 cam-lack-part = Bring a part in first: press "Bring part in".
 cam-step-setup-activate = Activate setup
+cam-step-order-by-tools = Order operations by tools
 cam-step-rows-carry = Move to another setup
 cam-step-rename = Rename in the work plan
 cam-step-leave-out = Suppress in the work plan
@@ -1867,3 +1885,104 @@ tooling-material-unread = The material "{ $key }": { $why }
 cam-tool-gone = The tool chosen is no longer in the table or on the shelf: choose another.
 cam-tool-not-of-library = The tool was not taken from a library: change it on the bar of an operation instead.
 cam-tool-library-gone = The library this tool came from, or its cutter, is no longer on the shelf.
+
+## Clamps, holders and collisions of the Machining
+
+cam-no-such-fixture = This clamp is no longer in the machining.
+cam-fixture-unchanged = The clamp is as asked: there is nothing to change.
+cam-part-is-fixture = This part holds the stock as a clamp. Remove the clamp first.
+cam-fixture-size-out-of-range = The size { $size } does not fit: it must be above zero and at most { $most }.
+cam-fixture-too-far = The clamp stands { $off } from the stock: farther than any table. Move it closer.
+cam-fixture-inside-stock = The clamp stands inside the stock. Put a strap on the stock, a jaw or a bolt beside it.
+cam-fixture-copy-machined = This part is machined in a setup, so it cannot be a clamp. Bring the clamp body in separately.
+cam-step-fixture-add = Add clamp
+cam-step-fixture-change = Change clamp
+cam-step-fixture-remove = Remove clamps
+toolpath-holder-empty = The holder has no steps.
+toolpath-holder-too-many-steps = The holder has { $count } steps; at most { $most } are allowed.
+toolpath-holder-step-not-positive = A size of the holder, { $size }, must be above zero.
+
+## Programs of the Machining
+
+cam-program-number-range = The number { $number } does not fit: a program number is from 1 to 99999.
+cam-program-empty = The program has no operation: tick at least one, or remove the program.
+cam-program-not-of-setup = This operation belongs to another setup: a program holds the operations of its own setup only.
+cam-program-gone = This program is no longer in the machining.
+cam-program-unchanged = The program is as asked: there is nothing to change.
+cam-program-setup-changed = A program stays with its setup: add a program in the other setup instead.
+cam-programs-folder-not-beside = The folder of the programs must lie beside the project file, at most eight folders up from it.
+cam-programs-folder-unchanged = The programs are already written into this folder.
+cam-step-program-add = Add program
+cam-step-program-change = Change program
+cam-step-program-remove = Remove programs
+cam-step-programs-folder = Choose folder of programs
+
+## The setup sheet of the Machining
+
+cam-sheet-file = Setup sheet
+cam-sheet-title = { $setup } - setup sheet
+cam-sheet-language = en
+cam-sheet-paths-computing = The paths are still being computed: the setup sheet can be written in a moment
+cam-sheet-picture-drawing = The pictures of the setup are being drawn: the setup sheet can be written in a moment
+cam-sheet-picture-refused = The picture of the setup could not be drawn: { $why }
+cam-sheet-stock-zero = Stock and zero
+cam-sheet-stock-size = Stock
+cam-sheet-size = { $x } x { $y } x { $z }
+cam-sheet-length = { $value }
+cam-sheet-material = Material
+cam-sheet-material-none = Not chosen
+cam-sheet-zero = Work zero
+cam-sheet-offset = Work offset
+cam-sheet-side = Cut from
+cam-sheet-side-top = The top of the part
+cam-sheet-side-bottom = The bottom of the part, turned over
+cam-sheet-picture-corner = The stock on the table, from the front corner
+cam-sheet-picture-top = The stock on the table, from above
+cam-sheet-operations = Operations
+cam-sheet-tools = Tools
+cam-sheet-operation-count = Operations
+cam-sheet-tool-count = Tools
+cam-sheet-time-total = Estimated time
+cam-sheet-time-cutting = Cutting
+cam-sheet-time-rapids = Rapids
+cam-sheet-time-not-counted = Not counted
+cam-sheet-col-number = No.
+cam-sheet-col-operation = Operation
+cam-sheet-col-tool = Tool
+cam-sheet-col-spindle = Spindle
+cam-sheet-col-feed = Feed
+cam-sheet-col-plunge = Plunge
+cam-sheet-col-bottom = Lowest Z
+cam-sheet-col-coolant = Coolant
+cam-sheet-col-time = Time
+cam-sheet-col-tool-number = No.
+cam-sheet-col-cutter = Cutter
+cam-sheet-col-reach = Reach below the top
+cam-sheet-col-stickout = Stick-out
+cam-sheet-col-operations = Operations
+cam-sheet-rpm = { $value } rpm
+cam-sheet-feed = { $value } mm/min
+cam-sheet-tool-number = T{ $number }
+cam-sheet-stickout-untold = Not given
+cam-sheet-stickout-short = T{ $number } stands out { $told } and cuts { $reach } below the top of the stock: set it further out of the collet
+cam-sheet-before = Before operation { $number }: { $words }
+cam-sheet-checked-by = Set up by
+cam-sheet-count = { $count }
+cam-sheet-setup = Setup
+cam-sheet-side-face = A face of the part picked
+cam-sheet-stock-kind = Kind of stock
+cam-sheet-nothing-worked = The setup has no operation to cut: the setup sheet would be empty. Add an operation, or take one back into the work.
+cam-sheet-path-missing = The path of an operation of the setup is not made yet: the setup sheet waits for it.
+
+## Templates of operations
+tooling-record-refused = The record "{ $key }": { $why }
+cam-template-no-operation = A template holds one operation at least: select operations of the plan.
+cam-template-too-many = A template holds { $most } steps at most.
+cam-template-holds-geometry = Step { $step } of the template holds the geometry of a part.
+cam-template-step-refused = Step { $step } of the template: { $why }
+cam-step-lay-template = Apply template
+
+## Copies of operations
+cam-copies-bad = Copies of an operation: from 2 to { $most }, with a step or an angle of some size.
+cam-step-change-copies = Pattern
+toolpath-moved-mirrored = A copy of a path cannot be mirrored: climb would turn into conventional.

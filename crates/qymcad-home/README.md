@@ -8,11 +8,14 @@ folder of the program with typed sub-folders (`Folder`: config, data, cache, cra
 the settings and machine files inside them, the settings file an earlier version left, and the portable layout where the
 parts library lives beside the executable. `ResourceShelf` is the one engine for built-in, personal and portable
 resources of every `ResourceKind` (schemes, icon themes, templates, library parts and categories, fonts, settings
-profiles, dictionaries, controllers, machines, libraries of cutters and of materials): each file that does not read
+profiles, dictionaries, controllers, machines, libraries of cutters and of materials, libraries of templates of
+operations): each file that does not read
 becomes a `Rejected` with its words, an id met twice is marked with a `Conflict`. The crate also owns the safe file
 name, the atomic write (with or without the previous file kept as a backup), the watcher of resource folders, the name
 of one run of the program (`RunId`), a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the
-one door to the operating system: open a file or a page, show a folder, choose a file, put up a message box.
+one door to the operating system: open a file or a page, show a folder, choose a file, put up a message box. It tells
+a file on the disk from the bytes the program would write into it by content (`OnDisk`), and reads the cheap mark a
+frame tells a change by - length and time changed, no byte read (`FileMark`).
 
 ## Doors
 - `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked` - the program's folder of
@@ -34,6 +37,7 @@ one door to the operating system: open a file or a page, show a folder, choose a
 - `write_atomically`, `write_folder_atomically` - the one write of a person's file or folder: whole new or the old one
 - `write_keeping_previous`, `Kept` - the same write, the file it replaces kept as a backup
 - `made_folder` - a folder of the person's made where it is missing, so the system can show it
+- `OnDisk::of`, `OnDisk`, `FileMark::of`, `FileMark::key_bytes`, `FileMark` - how a file stands against the bytes it should hold (the same, other, missing), read whole off the window's thread; the mark a frame reads to tell it changed since, and its bytes for the key of a value made from the file
 - `Watcher::start`, `Watcher::start_waking`, `Wake`, `Watcher::drain`, `Watcher::stop`, `Survey`, `ResourceEvent` - the one watcher of resource
   folders on a service thread; a change is decided by content, not by a clock
 - `Os`, `OsTarget`, `FileAsk`, `FileFilter`, `Chosen` - open, reveal, browse, choose a file, a message box; the

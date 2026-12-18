@@ -575,36 +575,11 @@ fn load_buffers(doc: &Value, bin: Option<&[u8]>, beside: &dyn SideFiles) -> Resu
             None => bin.take().ok_or(FileRefusal::IndexOutOfRange { format: FormatId::Glb, at })?.to_vec(),
             Some(uri) if uri.starts_with("data:") => {
                 let payload = uri.split_once(',').map_or("", |(_, d)| d);
-                base64(payload).ok_or(FileRefusal::Broken { format: FormatId::Glb, at })?
+                crate::data_uri::bytes_of_base64(payload).ok_or(FileRefusal::Broken { format: FormatId::Glb, at })?
             }
             Some(uri) => beside.read(&RelativeName::new(uri)?)?,
         };
         out.push(data);
     }
     Ok(out)
-}
-
-/// Base64 as a data URI carries it.
-fn base64(s: &str) -> Option<Vec<u8>> {
-    let val = |c: u8| -> Option<u32> {
-        Some(u32::from(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' | b'-' => 62,
-            b'/' | b'_' => 63,
-            _ => return None,
-        }))
-    };
-    let clean: Vec<u8> = s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=').collect();
-    let mut out = Vec::with_capacity(clean.len() / 4 * 3 + 3);
-    for chunk in clean.chunks(4) {
-        let mut acc = 0u32;
-        for (k, c) in chunk.iter().enumerate() {
-            acc |= val(*c)? << (18 - 6 * k);
-        }
-        let bytes = acc.to_be_bytes();
-        out.extend_from_slice(bytes.get(1..chunk.len())?);
-    }
-    Some(out)
 }

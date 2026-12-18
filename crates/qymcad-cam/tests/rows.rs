@@ -31,7 +31,7 @@ fn plan() -> Plan {
     let step = RecordOp::AddManual(ManualStep { setup: held.setups[0], words });
     let cut = RecordOp::AddOperation(Box::new(held.contour(0)));
     let rows = [cut.clone(), step, cut].into_iter().map(|row| held.add_row(row)).collect();
-    let add = CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(held.parts.clone()))));
+    let add = CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(held.parts.clone())))));
     let applied = apply(&held.section, &add).expect("a setup of both parts");
     held.section = applied.section;
     let Made::Setup(both) = applied.made else { panic!("a setup made") };
@@ -177,7 +177,11 @@ fn a_name_is_never_blank_and_a_manual_step_is_named_by_its_words() {
     let mut lines = held.section.setup(both).cloned().expect("a setup");
     lines.name = Some(given("Top\nG0 X0"));
     let lines = SetupAsk::plain(lines);
-    assert_eq!(refused(RecordOp::AddSetup(lines)), Some(CamRefusal::NameBlank), "a name of two lines is kept");
+    assert_eq!(
+        refused(RecordOp::AddSetup(Box::new(lines))),
+        Some(CamRefusal::NameBlank),
+        "a name of two lines is kept"
+    );
     let step = CamRefusal::NoSuchOperation { operation: rows[1] };
     assert_eq!(refused(rename(Renamed::Operation(rows[1]), "Slot")), Some(step));
     let named = done(&held.section, rename(Renamed::Setup(both), "Top"));

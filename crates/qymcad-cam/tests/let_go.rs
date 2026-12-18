@@ -25,7 +25,7 @@ fn plate() -> SetUp {
     let size = Vec3 { x: 20.0, y: 20.0, z: HEIGHT };
     let held = brought(&[span(Point3::ORIGIN, size)]);
     let ask = SetupAsk::plain(Setup::of(held.parts.clone()));
-    let applied = apply(&held.section, &CamOp::Record(RecordOp::AddSetup(ask))).expect("a setup");
+    let applied = apply(&held.section, &CamOp::Record(RecordOp::AddSetup(Box::new(ask)))).expect("a setup");
     let Made::Setup(setup) = applied.made else { panic!("a setup made") };
     SetUp { section: applied.section, parts: held.parts, setups: vec![setup] }
 }
@@ -40,7 +40,14 @@ fn square(part: PartCopyId, low: f64) -> CurvesTaken {
 
 /// An operation of the kind `kind` of the one setup of `held`.
 fn draft(held: &SetUp, tool: &CamTool, kind: OperationKind) -> OperationDraft {
-    OperationDraft { setup: held.setups[0], name: None, coolant: Coolant::Off, tool: tool.clone(), kind }
+    OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup: held.setups[0],
+        name: None,
+        coolant: Coolant::Off,
+        tool: tool.clone(),
+        kind,
+    }
 }
 
 /// How high a bottom stands over the underside of the part.

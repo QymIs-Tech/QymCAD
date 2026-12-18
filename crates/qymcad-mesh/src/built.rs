@@ -7,7 +7,7 @@
 use qymcad_math::{Affine3, AxisLine, Length, Plane, Point3, Unit3, tol};
 
 use crate::faces::MeshFace;
-use crate::mesh::{Mesh, MeshRefusal, TriangleIndex};
+use crate::mesh::{Mesh, MeshRefusal, Triangle3, TriangleIndex};
 use crate::transform::NormalMap;
 
 /// A face as the kernel gives it: its name and the triangles laid for it.
@@ -184,12 +184,20 @@ impl<T> Built<T> {
     where
         T: PartialEq,
     {
+        self.face_triangles(name).flat_map(|t| t.corners)
+    }
+
+    /// THE TRIANGLES OF THE FACES NAMED `name`, placed as built: what a fill of a named face is laid of, and the walk
+    /// [`Built::face_corners`] reads. Empty for a name no face holds.
+    pub fn face_triangles<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Triangle3> + 'a
+    where
+        T: PartialEq,
+    {
         self.faces
             .iter()
             .filter(move |face| face.name == *name)
             .flat_map(|face| face.face.triangles().iter())
             .filter_map(|t| self.mesh.placed(*t))
-            .flat_map(|t| t.corners)
     }
 
     /// THE PLACE OF A FLAT FACE named `name`, in the frame of the body: its centre (the area-weighted centre of its

@@ -13,11 +13,12 @@ use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
-use qymcad_tool::{BenchView, ChoiceKey, ModeIs, ModeKey, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
+use qymcad_tool::{BenchView, ModeIs, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
 use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits};
 
 use crate::kept::OwnSection;
 use crate::section::told;
+use crate::tool_parts::ChoiceOf;
 
 /// The mode group of the machine: its choices are the machines of the shelf, each by its id, and none.
 pub(crate) const MACHINE: &str = "machine";
@@ -261,9 +262,7 @@ impl KitPicked {
         [ChoiceOf { group: MACHINE, code: code(&self.machine, NO_MACHINE) }]
             .into_iter()
             .chain([ChoiceOf { group: CONTROLLER, code: code(&self.controller, USUAL) }])
-            .filter_map(|ChoiceOf { group, code }| {
-                Some(ModeIs { group: ModeKey::new(group).ok()?, choice: ChoiceKey::new(&code).ok()? })
-            })
+            .filter_map(|one| one.mode().ok())
             .collect()
     }
 
@@ -288,12 +287,6 @@ impl KitPicked {
         };
         (there(KitPart::Machine, &picked.machine) && there(KitPart::Controller, &picked.controller)).then_some(picked)
     }
-}
-
-/// A choice by its code.
-struct ChoiceOf {
-    group: &'static str,
-    code: String,
 }
 
 /// The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made. What a
@@ -427,4 +420,17 @@ impl Driven {
 pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
     let controller = Driven::of(shelf_bytes(shelves, ResourceKind::Controller, machine.controller()))?.controller;
     Ok(KitRead { machine: Some(machine), controller })
+}
+
+/// WHAT THE FILES OF `kinds` ON THE SHELF ARE, put into the key `hash`: their ids and the bytes of the person's own - a
+/// program written with a kit of the shelf changes with them.
+pub(crate) fn shelf_in(hash: &mut qymcad_math::Fnv128, shelves: &dyn ShelfDoor, kinds: &[crate::kit_text::KitKind]) {
+    for kind in kinds {
+        for item in shelves.items(kind.resource()) {
+            hash.bytes(item.id.as_str().as_bytes());
+            if let ResourceBytes::File(bytes) = &item.bytes {
+                hash.bytes(bytes);
+            }
+        }
+    }
 }

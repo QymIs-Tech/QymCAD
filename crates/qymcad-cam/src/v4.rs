@@ -162,6 +162,7 @@ impl KindV4 {
                     stock_to_leave: Length::mm(0.0),
                     finish: None,
                     overcut: Length::mm(0.0),
+                    compensation: qymcad_toolpath::Compensation::InComputer,
                 };
                 Raised { kind: OperationKind::Contour(record), tool }
             }
@@ -223,7 +224,7 @@ impl SectionV4 {
             let OperationV4 { setup, name, kind } = held.op;
             let Raised { kind, tool } = kind.raised(version);
             let tool = section.tool_for(&tool).ok_or(CamRefusal::NoMoreIds)?;
-            let op = CamOperation { setup, name, tool, kind, coolant: Coolant::Off };
+            let op = CamOperation { setup, name, tool, kind, coolant: Coolant::Off, copies: crate::OpCopies::One };
             section.put_row(held.id, crate::PlanRow::Operation(Box::new(op)));
         }
         Ok(section)

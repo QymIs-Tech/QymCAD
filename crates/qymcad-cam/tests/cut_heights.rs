@@ -16,14 +16,15 @@ use qymcad_math::{Length, Point3, Vec3, tol};
 /// The margins over the part, mm.
 fn margins() -> impl Strategy<Value = Margins> {
     (0.0..20.0f64, 0.0..20.0f64).prop_map(|(side, top)| {
-        Margins::new(MarginsAsked { side: Length::mm(side), top: Length::mm(top) }).expect("margins")
+        Margins::new(MarginsAsked { side: Length::mm(side), top: Length::mm(top), bottom: Length::mm(0.0) })
+            .expect("margins")
     })
 }
 
 /// The section with the part `part` set up under `margins`, cut from `side`.
 fn set_up(section: &CamSection, part: PartCopyId, side: SetupSide, margins: Margins) -> CamSection {
     let setup = Setup { side, stock: Stock::AroundParts(margins), ..Setup::of(vec![part]) };
-    apply(section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)))).expect("a setup").section
+    apply(section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(setup))))).expect("a setup").section
 }
 
 /// The height of the part, in the world, `height` of a cut along its top stands at in the one setup of `section`.

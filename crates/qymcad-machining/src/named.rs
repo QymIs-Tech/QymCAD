@@ -4,7 +4,8 @@
 //! operation stand in, with the manual steps between them.
 
 use qymcad_cam::{
-    CamOperation, CamSection, CamToolId, OperationEntry, OperationId, OperationKind, PlanRow, RowPlace, Setup, SetupId,
+    CamOperation, CamSection, CamToolId, FixtureId, OperationEntry, OperationId, OperationKind, PlanRow, ProgramId,
+    RowPlace, Setup, SetupId,
 };
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Name, Refusal, shown_name};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
@@ -63,6 +64,20 @@ pub(crate) struct Named<R: SectionRecord> {
 pub(crate) enum SetupSort {
     /// A setup.
     Setup,
+}
+
+/// The sorts of a clamp: one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FixtureSort {
+    /// A clamp.
+    Fixture,
+}
+
+/// The sorts of a program: one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProgramSort {
+    /// A program.
+    Program,
 }
 
 /// The sorts of a tool of the table: one.
@@ -280,6 +295,68 @@ impl SectionRecord for CamToolId {
     }
 }
 
+impl SectionRecord for FixtureId {
+    type Sort = FixtureSort;
+    const SORTS: &'static [FixtureSort] = &[FixtureSort::Fixture];
+    const SLOT: &'static str = "fixture";
+    const ROWS: &'static str = PLAN;
+    const REMOVE: CamStep = CamStep::RemoveFixtures;
+    fn tag(sort: FixtureSort) -> &'static str {
+        match sort {
+            FixtureSort::Fixture => "machining-fixture",
+        }
+    }
+    fn row(sort: FixtureSort) -> &'static str {
+        match sort {
+            FixtureSort::Fixture => "fixture-",
+        }
+    }
+    fn raw(self) -> u64 {
+        FixtureId::raw(self)
+    }
+    fn of_raw(raw: u64) -> Self {
+        FixtureId::of_raw(raw)
+    }
+    fn unnamed() -> RecordSaid {
+        RecordSaid::Fixture
+    }
+}
+
+impl SectionRecord for ProgramId {
+    type Sort = ProgramSort;
+    const SORTS: &'static [ProgramSort] = &[ProgramSort::Program];
+    const SLOT: &'static str = "program";
+    const ROWS: &'static str = crate::program_asks::TREE;
+    const REMOVE: CamStep = CamStep::RemoveProgram;
+    fn tag(sort: ProgramSort) -> &'static str {
+        match sort {
+            ProgramSort::Program => "machining-program",
+        }
+    }
+    fn row(sort: ProgramSort) -> &'static str {
+        match sort {
+            ProgramSort::Program => "program-",
+        }
+    }
+    fn raw(self) -> u64 {
+        ProgramId::raw(self)
+    }
+    fn of_raw(raw: u64) -> Self {
+        ProgramId::of_raw(raw)
+    }
+    fn unnamed() -> RecordSaid {
+        RecordSaid::Program
+    }
+}
+
+impl PlanRecord for FixtureId {
+    fn icon(sort: FixtureSort) -> IconId {
+        match sort {
+            FixtureSort::Fixture => crate::fixture_tool::HEAD.icon,
+        }
+    }
+}
+
 /// Why a request names no record: the kind of the record it does not name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RecordSaid {
@@ -289,6 +366,10 @@ pub(crate) enum RecordSaid {
     Operation,
     /// No tool of the table is named to update or remove.
     Tool,
+    /// No clamp is named to change or remove.
+    Fixture,
+    /// No program is named to change or remove.
+    Program,
     /// No place a carried row takes is chosen.
     Place,
 }
@@ -299,13 +380,20 @@ impl Said for RecordSaid {
             RecordSaid::Setup => Phrase::new(key!("cam-no-setup-picked")),
             RecordSaid::Operation => Phrase::new(key!("cam-no-operation-picked")),
             RecordSaid::Tool => Phrase::new(key!("cam-no-tool-picked")),
+            RecordSaid::Fixture => Phrase::new(key!("cam-no-fixture-picked")),
+            RecordSaid::Program => Phrase::new(key!("cam-no-program-picked")),
             RecordSaid::Place => Phrase::new(key!("cam-move-no-place")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            RecordSaid::Setup | RecordSaid::Operation | RecordSaid::Tool | RecordSaid::Place => Tone::Refusal,
+            RecordSaid::Setup
+            | RecordSaid::Operation
+            | RecordSaid::Tool
+            | RecordSaid::Fixture
+            | RecordSaid::Program
+            | RecordSaid::Place => Tone::Refusal,
         }
     }
 }
@@ -385,11 +473,14 @@ pub(crate) fn every_named<R: SectionRecord>(request: &SectionRequest) -> Vec<R> 
 
 /// Every record of `R` `request` names in the slot `slot`.
 fn every_named_in<R: SectionRecord>(request: &SectionRequest, slot: &str) -> Vec<R> {
-    let named = |value: &SlotValue| {
-        let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
-        record_of::<R>(*laid).map(|named| named.id)
-    };
-    picks_in(request, slot).iter().filter_map(named).collect()
+    picks_in(request, slot).iter().filter_map(record_in::<R>).map(|named| named.id).collect()
+}
+
+/// THE RECORD OF `R` A VALUE OF A SLOT NAMES: a pick of its row or of what the Machining lays of it; `None` for any
+/// other value.
+pub(crate) fn record_in<R: SectionRecord>(value: &SlotValue) -> Option<Named<R>> {
+    let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
+    record_of::<R>(*laid)
 }
 
 /// The row of the record `named` saying `text`, selected by a click and opened by a double one: what is done with it
@@ -572,10 +663,7 @@ struct Onto {
 /// The row `moved` put beside another.
 fn carried_onto(bench: &WorkbenchId, moved: Named<OperationId>, onto: Onto) -> Option<BenchAsk> {
     let onto_put = SlotPut { slot: SlotKey::new(ONTO).ok()?, ..put_of(onto.row)? };
-    let choice = qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::new(PLACE).ok()?,
-        choice: qymcad_tool::ChoiceKey::new(place_code(onto.place)).ok()?,
-    };
+    let choice = crate::tool_parts::ChoiceOf::of(PLACE, place_code(onto.place)).mode().ok()?;
     Some(BenchAsk::Section(SectionRequest {
         choices: vec![choice],
         ..request_on(bench, CamStep::MoveOperation, vec![put_of(moved)?, onto_put])?

@@ -148,6 +148,32 @@ A path against the clock: how long every move of it takes, and where the cutter 
   - `pub fn total(&self) -> f64` - HOW LONG THE PATH TAKES, seconds.
   - `pub fn at(&self, time: f64) -> Option<Moment>` - WHERE THE WORK STANDS at `time`: on the last stretch started by then, the start of the path before it, its end past it.
 
+## `qymcad_toolpath::compensation`
+
+The radius of the cutter as the controller is told it. The one job owned here: which of the ways of compensating a
+
+- `pub enum Compensation` - How the radius of the cutter is taken into the program of the walls of a contour.
+- `pub enum Told` - What the controller is told of the radius under a way of compensating.
+- `impl Compensation`
+  - `pub const ALL: [Compensation; 4]` - Every way, in the order offered.
+  - `pub fn told(self) -> Told` - What the controller is told of the radius.
+  - `pub fn side_told(self, side: CompSide) -> CompSide` - The side the controller is told for a course whose cutter stands on `side` of its motion.
+- `pub enum CompSide` - The side of the motion the controller puts the cutter on.
+- `impl CompSide`
+  - `pub fn of_air(air: OffsetSide) -> CompSide` - The side of a course whose air - where the cutter stands - is on `air` of the motion.
+  - `pub fn other(self) -> CompSide` - The other side.
+- `pub struct CompSpan` - A stretch of a toolpath the controller compensates: from the straight move compensation goes on along to the straight move it goes off along, both within it, and the line the controller is told there when the radius is left to it.
+- `impl CompSpan`
+  - `pub(crate) fn new(places: SpanPlaces, side: CompSide) -> CompSpan` - A span of the moves `places.first..=places.last`, told on `side`.
+  - `pub(crate) fn carried(&self, map: qymcad_curve2::Map2, shift: usize) -> CompSpan` - The span carried by `map` with its line told, its places `shift` further on: the span of a copy of its path.
+  - `pub(crate) fn told_along(self, told: Vec<Move>) -> CompSpan` - It told along `told` in place of its moves.
+  - `pub fn first(&self) -> usize` - The place of the move compensation goes on along.
+  - `pub fn last(&self) -> usize` - The place of the move it goes off along.
+  - `pub fn side(&self) -> CompSide` - The side told.
+  - `pub fn told(&self) -> &[Move]` - The moves told in place of those of the span; empty where the centre itself is told.
+- `pub(crate) struct SpanPlaces` - The places in the moves of a toolpath a span runs over: the move compensation goes on along and the one it goes off along.
+- `pub enum ToldStep` - One step of what a program tells the controller of a toolpath.
+
 ## `qymcad_toolpath::course`
 
 The way a move goes through space: a straight run or a turn about a centre with its Z run evenly. The one job owned
@@ -166,6 +192,7 @@ The way a move goes through space: a straight run or a turn about a centre with 
   - `pub fn to(self) -> Point3` - Where it ends.
   - `pub fn at(self, share: f64) -> Point3` - WHERE THE CUTTER STANDS `share` of the way along, 0 at the start and 1 at the end.
   - `pub fn height(self, share: f64) -> f64` - The Z `share` of the way along: it runs evenly.
+  - `pub fn raised(self, by: f64) -> Course` - THE SAME WAY `by` mm higher: the way a band of the tool `by` over its tip goes.
   - `pub fn length(self) -> f64` - How long the way is, mm: a helix by its true length, its rise counted.
 - `impl Leg<'_>`
   - `pub fn course(&self) -> Option<Course>` - THE WAY THE MOVE GOES; `None` for a move from where nobody knows: the first of a path.
@@ -183,7 +210,10 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
+- `pub(crate) struct PassTold` - What the controller is told along the leads and the course of a pass: the side it compensates on, and the line of the part where the radius is left to it.
+- `pub(crate) struct ToldLine` - The line of the part a controller is told in place of the centre: its lead in, beginning where the centre's does, its course, and its lead out, ending where the centre's does.
 - `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut level, the rise to the retract plane over its end.
+- `fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal>` - The moves of the line `line` told at the level `z`.
 - `fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
 - `pub(crate) fn run(writer: &mut ToolpathWriter, along: Along<'_>) -> Result<(), MoveRefusal>` - The fed moves of `along`, piece after piece.
@@ -285,7 +315,9 @@ A toolpath laid as runs of points for the picture: each run one kind of motion (
   - `pub fn of(kind: MoveKind) -> RunKind` - The run a move of `kind` is drawn in.
 - `pub struct DrawnRun` - One run of a drawn toolpath: the points of moves of one kind in a row, the first where the move before ended.
 - `impl Leg<'_>`
-  - `pub fn laid(&self, sag: Length) -> Option<Vec<Point3>>` - THE MOVE LAID AS POINTS from where it starts: a straight move or a rapid by its two ends, an arc by the points of its circle within `sag`, its Z run from the start to the end with the share of the turn each point stands at ([`qymcad_curve2::Arc2::share_of`], as the post spells an arc in lines), its ends the move's own.
+  - `pub fn laid(&self, sag: Length) -> Option<Vec<Point3>>` - THE MOVE LAID AS POINTS from where it starts, its way laid by [`Course::laid`].
+- `impl Course`
+  - `pub fn laid(self, sag: Length) -> Vec<Point3>` - THE WAY LAID AS POINTS from where it starts: a straight way by its two ends, a turn by the points of its circle within `sag`, its Z run from the start to the end with the share of the turn each point stands at ([`qymcad_curve2::Arc2::share_of`], as the post spells an arc in lines), its ends the way's own.
 - `impl Toolpath`
   - `pub fn drawn(&self, sag: Length) -> Vec<DrawnRun>` - THE TOOLPATH DRAWN: its moves in runs of one [`RunKind`], each move laid by [`Leg::laid`] within `sag`.
 
@@ -395,6 +427,19 @@ The flat areas of a part, each cleared at its own level: where the centre of the
 - `pub(crate) fn covered_from<T: Copy>(rooms: &[Region<T>], ask: CoverAsk) -> bool` - WHETHER A CUTTER WHOSE CENTRE STAYS IN `rooms` COVERS `ask.p`: the place is in a room, or no farther from one than the reach.
 - `pub(crate) fn along_walls<T: Copy>(area: &Region<T>, step: f64) -> Vec<Point2>` - THE PLACES ALONG THE WALLS OF `area`, its outline and its holes, `step` apart or closer: every edge cut into even parts, both ends of each taken; at most [`PLACES`] parts an edge.
 
+## `qymcad_toolpath::holder`
+
+The holder of a cutter as a library and a document keep it: a body turned about the axis of the spindle, told in
+
+- `const MOST_STEPS: usize` - The most steps a holder is told in: a collet chuck of a nut, a body, a taper and a flange is four; sixteen holds a shrink-fit holder drawn finely.
+- `pub struct HolderStep` - One step of a holder: a cone from the diameter at its bottom to that at its top over its height; a cylinder where the two are one.
+- `pub struct Holder` - A HOLDER: its name and its steps from the face the cutter stands out of, up to the spindle.
+- `pub struct StepOver` - A step of a holder as it stands over the tip of the cutter: how high its bottom is and the step.
+- `impl Holder`
+  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY IT IS NO HOLDER, or `None`: no step, more than sixteen, or a size of a step that is not above zero.
+  - `pub fn over_tip(&self, stickout: Length) -> Vec<StepOver>` - EVERY STEP AS IT STANDS OVER THE TIP of a cutter that stands `stickout` out of it, the lowest first.
+  - `pub fn height(&self) -> Length` - How tall it is, all its steps.
+
 ## `qymcad_toolpath::hole_cutter`
 
 THE CUTTERS FED DOWN AN AXIS AND ROUND A THREAD, their sizes checked: a twist drill, a cone (a spot drill, a
@@ -475,6 +520,7 @@ A body that stands on the grid of a block: the height of its top over every cell
 - `const UP: Vec3` - Straight up: a line along it from the plane of zero height meets a triangle at its height.
 - `impl BlockLeft`
   - `pub fn standing(&self, triangles: &[Triangle3]) -> BlockLeft` - THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to the bottom of the block; at the bottom where none is.
+  - `pub fn topped(ask: BlockAsk, top: impl Fn(Point2) -> Option<f64>) -> Result<BlockLeft, BlockRefusal>` - A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held between the bottom and the top of the box; the bottom where `top` gives none.
   - `pub fn drawn_in(&self, by: Length) -> BlockLeft` - THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far along X and Y, the bottom where the grid ends.
   - `pub fn with_cells_of(&self, other: &BlockLeft, takes: impl Fn(CellAt) -> bool) -> BlockLeft` - This block with the cells `takes` names as `other` of its grid has them.
   - `fn lowest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32` - The lowest cell of those `cell` names from `middle - reach` to `middle + reach`; the bottom where one is off the grid.
@@ -524,6 +570,22 @@ What is left of a block of material as a cutter passes over it: one height for e
 - `impl CutDone`
   - `fn lower(&mut self, by: f64)` - A cell lowered by `by`.
 
+## `qymcad_toolpath::moved`
+
+A TOOLPATH AND A DRILLING CYCLE MOVED IN THE PLANE OF THE SETUP by a rigid map that keeps the way round (a shift, a
+
+- `pub enum MovedRefusal` - Why a toolpath or a cycle is not moved.
+- `impl Said for MovedRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn carried(map: Map2, p: Point3) -> Point3` - `p` carried by `map` in XY, its Z kept.
+- `fn mirrored(map: Map2) -> Result<(), MovedRefusal>` - Why `map` does not move a path: a mirror.
+- `impl Toolpath`
+  - `pub fn moved(&self, map: Map2) -> Result<Toolpath, MovedRefusal>` - THE TOOLPATH MOVED BY `map`: every end and every centre carried, Z kept, each arc turning as before, the feeds and the spans of compensation kept.
+  - `pub fn joined(paths: Vec<Toolpath>) -> Option<Toolpath>` - THE PATHS `paths` ONE AFTER ANOTHER as one toolpath: the copies of one operation, each beginning with its rapid, the feeds of the first.
+- `impl DrillCycle`
+  - `pub fn moved(&self, map: Map2) -> Result<DrillCycle, MovedRefusal>` - THE CYCLE MOVED BY `map`: every hole carried in XY, its levels, peck, return and feed kept.
+
 ## `qymcad_toolpath::moves`
 
 The moves of one cutter and the toolpath of one operation: where the cutter goes, what that move does for the
@@ -546,6 +608,7 @@ The moves of one cutter and the toolpath of one operation: where the cutter goes
 - `pub struct Move` - One move of the cutter: what it does for the cut and how it goes.
 - `impl Move`
   - `pub fn new(kind: MoveKind, motion: Motion) -> Result<Move, MoveRefusal>` - The move of `kind` going by `motion`.
+  - `pub(crate) fn carried(self, map: qymcad_curve2::Map2) -> Move` - The move carried by `map` in XY, its Z, its kind, its feed and its way round kept.
   - `pub fn kind(&self) -> MoveKind` - What the move does for the cut.
   - `pub fn motion(&self) -> &Motion` - How the move goes.
   - `pub fn to(&self) -> Point3` - Where the move ends.
@@ -555,13 +618,23 @@ The moves of one cutter and the toolpath of one operation: where the cutter goes
 - `impl Toolpath`
   - `pub fn feeds(&self) -> FeedTable` - The feeds the moves name.
   - `pub fn moves(&self) -> &[Move]` - The moves in order.
+  - `pub fn spans(&self) -> &[CompSpan]` - The spans the controller compensates, in order; none for a path told as the centre.
+  - `pub(crate) fn carried_by(&self, map: qymcad_curve2::Map2) -> Toolpath` - Every move and every span carried by `map`, a rigid map that keeps the way round ([`crate::moved`]).
+  - `pub(crate) fn followed_by(mut self, next: Toolpath) -> Toolpath` - The path with `next` after it: its moves after these, its spans told by their places among all of them.
+  - `pub fn told(&self) -> Vec<ToldStep<'_>>` - WHAT THE PROGRAM TELLS THE CONTROLLER: the moves, compensation going on before the first move of each span and off before its last, and the line of the part told in place of the moves of a span that holds one.
   - `pub fn legs(&self) -> impl Iterator<Item = Leg<'_>>` - Every move with where it starts: the first from an unknown place, each next from where the one before ended.
+- `enum Mark` - Where compensation stands as a toolpath is written.
 - `pub struct ToolpathWriter` - Writes a toolpath move by move, holding where the cutter stands.
 - `impl ToolpathWriter`
   - `pub fn new(feeds: FeedTable) -> ToolpathWriter` - An empty toolpath whose moves will name `feeds`; the cutter stands where nobody knows.
   - `pub fn at(&self) -> Start` - Where the cutter stands after the moves written so far.
   - `pub fn push(&mut self, step: Move) -> Result<(), MoveRefusal>` - The move `step` written next.
-  - `pub fn finish(self) -> Toolpath` - The toolpath written.
+  - `fn mark_refused(&self, step: Move) -> Result<(), MoveRefusal>` - Why `step` may not be written where compensation stands: a move it goes on or off along that is no straight fed move, a rapid while it is on.
+  - `fn marked(&mut self) -> Mark` - Where compensation stands once the next move is written: on along it when asked, off along it when asked off, the span closed then.
+  - `pub fn compensate(&mut self, side: CompSide) -> Result<(), MoveRefusal>` - Compensation on `side` asked to go on along the next move written, a straight fed move.
+  - `pub fn cancel(&mut self) -> Result<(), MoveRefusal>` - Compensation asked to go off along the next move written, a straight fed move.
+  - `pub fn tell(&mut self, told: Vec<Move>) -> Result<(), MoveRefusal>` - The line `told` told in place of the moves of the span closed last: beginning with a straight fed move, holding no rapid, ending where the span ends.
+  - `pub fn finish(self) -> Toolpath` - The toolpath written; a span compensation went on for and never off along is dropped, its moves the centre.
 - `pub enum MoveRefusal` - Why a move was not taken into a toolpath.
 
 ## `qymcad_toolpath::offset`
@@ -653,6 +726,26 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `struct Entering` - A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
 - `pub enum PocketRefusal` - Why a pocket was not laid.
 
+## `qymcad_toolpath::profile::compensated`
+
+The compensation of a profile: the checks of a job told to the controller, the straight run-up an arc lead gets,
+
+- `const PLACES_ALONG: u32` - How many stretches each piece of the centre is checked in against the controller's run: the middle of a corner arc rounded by 2.74 in place of 3 stands 0.26 off, caught at the middle of the arc, where 8 stretches put a place.
+- `pub(super) struct ToldPieces` - The line of the part a wall course is told by, with its leads.
+- `pub(super) fn checked<T: Copy>(job: &ProfileJob<'_, T>) -> Result<(), ProfileRefusal>` - THE CHECKS OF A JOB TOLD TO THE CONTROLLER, before anything is laid: a side (a cutter on the chain has none), a lead in and out (compensation goes on along a move onto the course and off along one off it), corners left round (a relief runs back on itself), and no tabs where the line is told (over a tab the cutter rises off its level).
+- `pub(super) fn run_up(lead: Vec<Piece>, radius: Length) -> Option<Vec<Piece>>` - The lead in `lead` with a straight run-up of `radius` in front of an arc, square to the arc's way at its start; a straight lead as it is.
+- `pub(super) fn run_out(mut lead: Vec<Piece>, radius: Length) -> Option<Vec<Piece>>` - The lead out `lead` with a straight run-out of `radius` after an arc, along the arc's way at its end; a straight lead as it is.
+- `pub(super) fn side_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Option<CompSide>` - The side the controller is told for `course` under the compensation of `job`; `None` for a course run on the chain or a job told nothing.
+- `pub(super) fn told_of<T: Copy>(job: &ProfileJob<'_, T>, laid: CentreLaid<'_>) -> Result<ToldPieces, ProfileRefusal>` - THE LINE OF THE PART THE WALL COURSE `course` IS TOLD BY, with its leads `lead_in` and `lead_out` as the centre's run: the chain of the course offset by the stock alone, run the way the course runs, begun at the foot of its start.
+- `pub(super) struct CentreLaid` - A wall course with the leads of its centre, as laid.
+- `fn line_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Result<Vec<Piece>, ProfileRefusal>` - The chain of `course` offset by the stock alone, run the way the course runs and begun at the foot of its start: the loop or the run of it nearest that start.
+- `fn controller_run(line: &[Piece], by: Offset, closure: Closure) -> Option<Vec<Piece>>` - THE CENTRE A CONTROLLER RUNS told the line `line`: the line offset `by` as a controller offsets it, its convex joints rounded; `None` where it loses a piece of the line - a concave arc or a nook tighter than the cutter, where a controller stops in alarm.
+- `struct RunAndCentre` - The run a controller lays from the told line, and the centre the program lays.
+- `fn runs_the_centre(told: RunAndCentre<'_>) -> bool` - WHETHER THE CONTROLLER'S RUN IS THE CENTRE the program lays: every one of [`PLACES_ALONG`] places along each piece of `told.centre` within an offset of `told.run`.
+- `fn told_lead_in(lead: &[Piece], onto: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead in told in place of the centre's `lead`, onto the line at `onto`: a straight lead from where the centre's begins; an arc lead grown about its centre by `radius`, its run-up from where the centre's begins.
+- `fn told_lead_out(lead: &[Piece], from: Point2, radius: Length) -> Option<Vec<Piece>>` - The lead out told in place of the centre's `lead`, off the line at `from`: a straight lead to where the centre's ends; an arc lead grown about its centre by `radius`, its run-out to where the centre's ends.
+- `fn grown(arc: Arc2, radius: Length) -> Option<Arc2>` - The arc `arc` grown by `radius` about its centre, its ends pushed out along their radii.
+
 ## `qymcad_toolpath::profile::lead`
 
 The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again,
@@ -741,6 +834,7 @@ The program a post writes into one file: the toolpaths of the operations and the
   - `pub fn spec(&self) -> &DrillSpec` - What the cycle was made of.
 - `fn strokes_of(spec: &DrillSpec) -> Result<u32, InputRefusal>` - How many strokes the drill of `spec` goes down each hole in: one in one stroke, as many as its pecks take.
 - `pub enum Step` - One step of a program.
+- `pub enum CompWord` - Cutter compensation going on or off along the next move, a straight fed one.
 - `pub struct Program` - The steps of one file, in the order the machine runs them.
 - `impl Program`
   - `pub fn steps(&self) -> &[Step]` - The steps in order.
@@ -755,7 +849,7 @@ The program a post writes into one file: the toolpaths of the operations and the
   - `pub fn spindle(&mut self, spindle: Spindle) -> Result<(), ProgramRefusal>` - The spindle started or stopped.
   - `pub fn coolant(&mut self, coolant: Coolant)` - The coolant.
   - `pub fn dwell(&mut self, dwell: Dwell)` - A pause.
-  - `pub fn toolpath(&mut self, toolpath: &Toolpath) -> Result<(), ProgramRefusal>` - The moves of `toolpath`, after its feeds.
+  - `pub fn toolpath(&mut self, toolpath: &Toolpath) -> Result<(), ProgramRefusal>` - The moves of `toolpath`, after its feeds: what it tells the controller ([`Toolpath::told`]), compensation going on by the register of the tool in the spindle.
   - `pub fn drill(&mut self, cycle: DrillCycle, feeds: FeedTable) -> Result<(), ProgramRefusal>` - A drilling cycle, after the feeds it names.
   - `pub fn finish(self) -> Program` - The program written.
   - `fn ready_to_cut(&self) -> Result<(), ProgramRefusal>` - Whether a cut may be written now: a tool in the spindle, the spindle turning.
@@ -775,6 +869,34 @@ The rates a program names: how fast the cutter goes along its path and how fast 
   - `pub fn rpm(self) -> f64` - The speed in turns per minute.
 - `pub struct AxisFeeds` - How fast the axes of a machine go: the rapids, or the fastest feed.
 
+## `qymcad_toolpath::reach`
+
+The whole tool as what it passes sees it: the cutter, its shank over the flutes and the steps of its holder over the
+
+- `pub const TOUCHED: f64` - How deep a piece may meet a body and say nothing, mm, under it and at its side: a surface cut before is met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a hair more than that - one value for the simulation, whose cutter flies this much narrower than it cuts, and the check of a path.
+- `pub enum ToolPiece` - A piece of the tool.
+- `struct Band` - One band of the tool: a piece, how high its bottom stands over the tip, and its shape turned about the axis.
+- `pub struct ToolReach` - THE WHOLE TOOL, its pieces from the tip up.
+- `pub enum Known` - What of the tool past its flutes is known.
+- `pub struct Reached` - A piece of the tool gone into a body on a move: which, and how deep, mm.
+- `pub struct BodyHeld` - A BODY THE TOOL MUST NOT GO INTO, read from above on a grid, with the box it stands in seen from above and its highest top: a move that passes outside the box, or over the top, walks no cell.
+- `pub struct Ground` - A BODY AS A CHECK READS IT, borrowed: its cells, the box it stands in seen from above and its highest top - the stock a run is cutting is read so with no copy of its cells.
+- `impl BodyHeld`
+  - `pub fn of(left: BlockLeft, plan: Box2, top: f64) -> BodyHeld` - The body `left`, standing in `plan` and no higher than `top`.
+  - `pub fn ground(&self) -> Ground<'_>` - The body as a check reads it.
+- `impl ToolReach`
+  - `pub fn of(shape: &CutterShape, body: ToolBody, holder: Option<&Holder>) -> ToolReach` - THE TOOL OF `shape` with the body `body` in the holder `holder`.
+  - `pub fn known(&self) -> Known` - What of it is known.
+  - `pub fn widest(&self) -> Length` - The widest it is: how far from its axis any piece reaches.
+  - `pub fn met(&self, course: Course, body: Ground<'_>, pieces: Pieces) -> Option<Reached>` - THE LOWEST PIECE THAT GOES INTO `body` ON THE WAY `course`, of those `pieces` names, and how deep; `None` where none goes in past [`TOUCHED`].
+  - `pub fn outline(&self, tall: Length) -> Vec<Point2>` - THE OUTLINE THE TOOL IS DRAWN BY, turned about its axis: how far from the axis and how high over the tip, from the tip up to `tall` over it, every piece known - what the simulation draws, so the holder the check meets is the one the person sees.
+- `pub enum Pieces` - Which pieces of the tool a check asks about.
+- `impl Pieces`
+  - `fn holds(self, piece: ToolPiece) -> bool` - Whether it names `piece`.
+- `pub enum BodyIs` - What a body is to the tool.
+- `pub enum Wrong` - What goes wrong when a piece of the tool goes into a body.
+- `pub fn wrong_in(spent: Spent, reached: Reached, into: BodyIs) -> Option<Wrong>` - WHAT A MOVE THROUGH A BODY IS, by what it spends its time on and the piece that goes in; `None`: nothing wrong - the flutes fed into what they cut.
+
 ## `qymcad_toolpath::records`
 
 THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with its name and what it is made of, a
@@ -788,12 +910,14 @@ THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with
 - `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of, and what else is known of it.
 - `impl ToolRecord`
   - `pub fn of(shape: CutterShape, made_of: CutterMaterial) -> ToolRecord` - A cutter of `shape` made of `made_of`, described by its sizes, nothing else known of it.
-  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body not above zero, or a whole length shorter than its flutes.
+  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body not above zero, a whole length shorter than its flutes, or the refusal of its holder ([`Holder::refused`]).
+  - `pub fn reach(&self) -> ToolReach` - The tool whole as its record tells it: the cutter, its shank and its holder ([`ToolReach::of`]).
   - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by: that of its sizes ([`CutterShape::class`]), a compression cutter of a class of its own.
 - `pub enum MaterialFamily` - A family of materials of the stock: what the cautions of a material follow (the dust of fibreboard, a plastic that melts, aluminium that sticks).
 - `pub struct MaterialRecord` - A MATERIAL AS A LIBRARY KEEPS IT: its name, its family, its cutting data by class of cutter.
 - `impl MaterialRecord`
   - `pub fn problem(&self) -> Option<MaterialProblem>` - WHY THE RECORD DOES NOT READ, or `None`: no cutting data, data that do not read ([`MaterialCutting::problem`]), two for one class of cutter made of one material.
+- `pub(crate) fn not_above_zero(size: Length) -> bool` - Whether a size is not a finite length above zero: what a size of a tool or of its holder must be.
 
 ## `qymcad_toolpath::relief`
 
@@ -993,7 +1117,8 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
   - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
 - `pub(crate) struct TabCut` - What tabs are left by.
 - `pub(crate) struct Stood` - Where the cutter stands as it comes onto a course, and how steep it goes down from there.
-- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
+- `pub(crate) enum Rise` - How the cutter rises from the level of a pass onto the top of a tab.
+- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead - at the rapid, or fed where compensation is on ([`Rise`]) - and level across it.
 
 ## `qymcad_toolpath::thread_mill`
 

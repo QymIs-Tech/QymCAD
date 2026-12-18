@@ -316,6 +316,20 @@ pub enum InputRefusal {
         /// How long its flutes are.
         flute_length: Length,
     },
+    /// A holder of no step.
+    HolderEmpty,
+    /// A holder of more steps than are told.
+    HolderTooManySteps {
+        /// How many it has.
+        count: u32,
+        /// The most told.
+        most: u32,
+    },
+    /// A size of a step of a holder is not above zero.
+    HolderStepNotPositive {
+        /// The size.
+        size: Length,
+    },
     /// A tool number of zero.
     ToolNumberZero,
     /// A tool number higher than a tool takes.

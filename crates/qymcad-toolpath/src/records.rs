@@ -7,7 +7,9 @@ use qymcad_math::Length;
 use qymcad_phrase::{DisplayName, Key, Phrase};
 use serde::{Deserialize, Serialize};
 
-use crate::{CutterClass, CutterMaterial, CutterShape, InputRefusal, MaterialCutting, MaterialProblem};
+use crate::{
+    CutterClass, CutterMaterial, CutterShape, Holder, InputRefusal, MaterialCutting, MaterialProblem, ToolReach,
+};
 
 /// The name of a record of a library.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +95,9 @@ pub struct ToolRecord {
     /// Where it is bought.
     #[serde(default)]
     pub bought: Bought,
+    /// The holder it stands in, where one is told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<Holder>,
 }
 
 impl ToolRecord {
@@ -106,19 +111,19 @@ impl ToolRecord {
             chips: ChipFlow::default(),
             body: ToolBody::default(),
             bought: Bought::default(),
+            holder: None,
         }
     }
 
     /// WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body
-    /// not above zero, or a whole length shorter than its flutes.
+    /// not above zero, a whole length shorter than its flutes, or the refusal of its holder ([`Holder::refused`]).
     #[must_use]
     pub fn refused(&self) -> Option<InputRefusal> {
         let ToolBody { shank, length, stickout } = self.body;
-        let bad = |size: &Length| !(size.mm.is_finite() && size.mm > 0.0);
         self.shape
             .refused()
             .or_else(|| {
-                let wrong = [shank, length, stickout].into_iter().flatten().find(bad);
+                let wrong = [shank, length, stickout].into_iter().flatten().find(|size| not_above_zero(*size));
                 wrong.map(|size| InputRefusal::BodyNotPositive { size })
             })
             .or_else(|| {
@@ -126,6 +131,13 @@ impl ToolRecord {
                 let flutes = self.shape.flute_length()?;
                 (length.mm < flutes.mm).then_some(InputRefusal::ShorterThanFlutes { length, flute_length: flutes })
             })
+            .or_else(|| self.holder.as_ref().and_then(Holder::refused))
+    }
+
+    /// The tool whole as its record tells it: the cutter, its shank and its holder ([`ToolReach::of`]).
+    #[must_use]
+    pub fn reach(&self) -> ToolReach {
+        ToolReach::of(&self.shape, self.body, self.holder.as_ref())
     }
 
     /// The class its cutting data is kept by: that of its sizes ([`CutterShape::class`]), a compression cutter of a
@@ -203,4 +215,9 @@ impl MaterialRecord {
         });
         twice.map(|(_, data)| MaterialProblem::Twice { class: data.class })
     }
+}
+
+/// Whether a size is not a finite length above zero: what a size of a tool or of its holder must be.
+pub(crate) fn not_above_zero(size: Length) -> bool {
+    !(size.mm.is_finite() && size.mm > 0.0)
 }

@@ -26,6 +26,7 @@ mod picks;
 mod places;
 mod points;
 mod preview;
+mod reveal;
 mod values;
 mod window;
 mod wrong;

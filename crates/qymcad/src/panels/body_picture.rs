@@ -1,7 +1,9 @@
 //! THE PICTURES OF THE BODIES OF THE CAD beside the rows that name them: each drawn off the window's thread from the
-//! body as it was last built, whether the view shows it or not, and kept as a texture under what it was drawn from. The
-//! one job owned here: the picture a row asks ([`qymcad_ui::BodyPictures`]), by the one door of a thumbnail
-//! ([`qymcad_raster::thumbnail`]) and the seat of derived values of the session.
+//! body as it was last built, whether the view shows it or not, and kept as a texture under what it was drawn from;
+//! and the pictures of what a workbench lays, for a document it writes. The one job owned here: a picture of laid
+//! bodies drawn off the window's thread - the one a row asks ([`qymcad_ui::BodyPictures`]) and the one a workbench asks
+//! ([`qymcad_tool::LaidPictures`]) - by the one door of a framed picture ([`qymcad_raster::framed_picture`]) and the
+//! seat of derived values of the session.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -12,12 +14,17 @@ use qymcad_doc::{BodyRef, DocState, LaidRef};
 use qymcad_math::Placement;
 use qymcad_ops::{ContextPath, Derive, DeriveAsk, DerivedAnswer, DerivedFacts as _, Keeps};
 use qymcad_phrase::{Phrase, Said as _};
-use qymcad_raster::{CpuRenderer, Picture, PixelSize};
+use qymcad_raster::{CpuRenderer, EdgeLook, FramedPicture, Framing, OverlayList, Picture, PictureRefused, PixelSize};
 use qymcad_rebuild::{BodyKey, Derived};
-use qymcad_scene::{CadBodies, DocCurves, Editing, LaidBody, LaidLook, SceneCache, SceneInput, ShowRules, scene_of};
+use qymcad_scene::{
+    CadBodies, DocCurves, Editing, LaidBody, LaidLook, LaidPlate, SceneCache, SceneInput, SegmentBudget, ShowRules,
+    scene_of,
+};
 use qymcad_scheme::Palette;
 use qymcad_threads::ThreadBudget;
+use qymcad_tool::{LaidPictureAsk, LaidPictureSeen, LaidPictures};
 use qymcad_ui::{BodyPictures, PictureAsk, PictureSide};
+use qymcad_view::StandardView;
 
 use crate::program::World;
 
@@ -58,17 +65,21 @@ impl BodyPictures for Pictures<'_> {
         let make = || -> Arc<dyn Derive> {
             Arc::new(Draw {
                 state: read.state().clone(),
-                shape: LaidBody {
+                shapes: vec![LaidBody {
                     item: LaidRef::new("body-picture", 0),
                     built: Arc::clone(&body.built),
                     kinds: body.kinds.clone(),
                     lines: Arc::from(body.lines.as_slice()),
                     world: Placement::IDENTITY,
                     look: LaidLook::Part { of: body.owner },
-                },
+                }],
+                plate: None,
+                overlays: OverlayList::new(),
+                framing: Framing { frame: Placement::IDENTITY, view: StandardView::Home },
+                edges: Edges::Off,
                 palette: self.world.looks.palette.clone(),
                 budget: self.world.pool.budget(),
-                side,
+                size: PixelSize { width: side, height: side },
             })
         };
         let answer = facts.derived(&DeriveAsk { key, make: &make, keeps: Keeps::Once });
@@ -146,13 +157,68 @@ fn key_of(of: &KeyOf<'_>) -> u128 {
     of.recipe ^ u128::from(hasher.finish())
 }
 
-/// The drawing of one picture, off the window's thread: the body alone, in its own frame and the colour of its part.
+/// THE PICTURES OF WHAT A WORKBENCH LAYS, drawn for the program `world` ([`qymcad_tool::LaidPictures`]): the shapes
+/// turned into bodies by the one turning the view lays them by ([`crate::laid::turned`]), drawn by the same job as the
+/// picture of a body, framed whole with the edges of their faces.
+pub(crate) struct LaidPictured<'a> {
+    /// The program.
+    pub(crate) world: &'a World,
+}
+
+impl LaidPictures for LaidPictured<'_> {
+    fn picture(&self, ask: &LaidPictureAsk) -> LaidPictureSeen {
+        let read = self.world.session.read();
+        let facts = read.facts();
+        let turned = crate::laid::turned(&facts, &ask.laid);
+        if !turned.waiting.is_empty() {
+            return LaidPictureSeen::Waiting;
+        }
+        let make = || -> Arc<dyn Derive> {
+            Arc::new(Draw {
+                state: read.state().clone(),
+                shapes: turned.bodies.clone(),
+                plate: ask.laid.stand.map(|stand| stand.plate),
+                overlays: ask.overlays.clone(),
+                framing: ask.framing,
+                edges: Edges::On,
+                palette: self.world.looks.palette.clone(),
+                budget: self.world.pool.budget(),
+                size: ask.size,
+            })
+        };
+        // the palette is a part of what the picture is drawn from: another palette, another picture
+        let key = ask.key ^ u128::from(self.world.looks.palette.fingerprint());
+        match facts.derived(&DeriveAsk { key, make: &make, keeps: Keeps::Once }) {
+            DerivedAnswer::Ready(value) => match value.downcast::<Picture>() {
+                Ok(picture) => LaidPictureSeen::Ready(picture),
+                Err(_) => LaidPictureSeen::Refused(PictureRefused::NotDrawn { size: ask.size }.phrase()),
+            },
+            DerivedAnswer::Refused(why) => LaidPictureSeen::Refused(why),
+            DerivedAnswer::Waiting | DerivedAnswer::Unfinished => LaidPictureSeen::Waiting,
+        }
+    }
+}
+
+/// Whether the edges of the faces of a picture are drawn.
+#[derive(Clone, Copy)]
+enum Edges {
+    /// Not: the picture of a body on its row.
+    Off,
+    /// Every one, as the view draws them.
+    On,
+}
+
+/// The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them.
 struct Draw {
     state: DocState,
-    shape: LaidBody,
+    shapes: Vec<LaidBody>,
+    plate: Option<LaidPlate>,
+    overlays: OverlayList,
+    framing: Framing,
+    edges: Edges,
     palette: Palette,
     budget: ThreadBudget,
-    side: u32,
+    size: PixelSize,
 }
 
 impl Derive for Draw {
@@ -173,14 +239,25 @@ impl Derive for Draw {
                 palette: &self.palette,
                 curves: &curves,
                 carried: &[],
-                laid: std::slice::from_ref(&self.shape),
-                plate: None,
+                laid: &self.shapes,
+                plate: self.plate,
             },
             &mut SceneCache::default(),
         );
-        let size = PixelSize { width: self.side, height: self.side };
+        let edges = match self.edges {
+            Edges::Off => EdgeLook::Off,
+            Edges::On => EdgeLook::On { picked: &[], budget: SegmentBudget::FRAME },
+        };
         let mut renderer = CpuRenderer::new(self.budget.clone());
-        let picture = qymcad_raster::thumbnail(&mut renderer, &scene, &self.palette, size);
+        let asked = FramedPicture {
+            scene: &scene,
+            palette: &self.palette,
+            overlays: &self.overlays,
+            framing: self.framing,
+            edges,
+            size: self.size,
+        };
+        let picture = qymcad_raster::framed_picture(&mut renderer, &asked);
         let picture: Arc<dyn Any + Send + Sync> = Arc::new(picture.map_err(|refused| refused.phrase())?);
         Ok(picture)
     }

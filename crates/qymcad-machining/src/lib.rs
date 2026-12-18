@@ -5,21 +5,28 @@
 //! "Tools", its window the parts are brought in from and its window of the libraries.
 
 mod card_fields;
+mod carry;
 mod chain;
 mod chamfer_tool;
 mod chamfers;
+mod clash_view;
 mod clear_fields;
 mod command;
+mod compare;
+mod compare_tool;
 mod cut_tool;
 mod cuts;
 mod cutter_card;
 mod derived;
+mod doc_desk;
 mod drill_tool;
 mod drills;
 mod engrave_tool;
 mod engraves;
 mod entry_fields;
 mod find_tool;
+mod fixture_tool;
+mod fixtures;
 mod flats;
 mod foot;
 mod helical_tool;
@@ -45,17 +52,28 @@ mod menu;
 mod named;
 mod op_bar;
 mod op_choice;
+mod op_compensation;
 mod op_coolant;
 mod op_layout;
 mod op_rates;
 mod op_setup;
 mod output;
 mod path_view;
+mod pattern_tool;
+mod patterns;
 mod picked;
 mod plan;
+mod program_asks;
+mod program_records;
+mod programs;
+mod programs_window;
 mod rim;
 mod row_state;
 mod section;
+mod setup_bodies;
+mod setup_sheet;
+mod setup_sizes;
+mod setup_stock;
 mod setup_tool;
 mod setups;
 mod sheet;
@@ -70,6 +88,8 @@ mod swept;
 mod tab_fields;
 mod table;
 mod taken;
+mod template_tool;
+mod templates;
 mod tool_parts;
 mod tool_table;
 mod tools;
@@ -78,7 +98,6 @@ mod window_rows;
 
 use std::sync::Arc;
 
-use qymcad_cam::{OperationEntry, SetupId};
 use qymcad_help::{SectionId, WorkbenchHelp};
 use qymcad_phrase::{Notice, Phrase, key};
 use qymcad_tool::kit::{KitFault, bench_id, builtin};
@@ -133,28 +152,9 @@ pub struct MachiningBench {
     tools: PanelCode,
     import: import_window::ImportWindow,
     libraries: library_window::LibraryWindow,
+    programs: programs_window::ProgramsWindow,
     menu: PlanMenu,
     section: OwnSection,
-}
-
-/// What a program cut over an old copy of its part does: a command alone never writes one, only the entry of the menu
-/// that says so.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OldCopy {
-    /// It is refused, saying where it is asked for.
-    Refused,
-    /// It is written.
-    Written,
-}
-
-impl OldCopy {
-    /// Whether a program over the copy `old` says is old may be written.
-    fn held(self, old: Option<Notice>) -> Result<(), qymcad_doc::Refusal> {
-        match (self, old) {
-            (OldCopy::Refused, Some(old)) => Err(section::told(&output::OutputSaid::OldCopy { why: old.phrase })),
-            (OldCopy::Refused, None) | (OldCopy::Written, _) => Ok(()),
-        }
-    }
 }
 
 impl MachiningBench {
@@ -172,22 +172,9 @@ impl MachiningBench {
         let section = OwnSection::new()?;
         let import = import_window::ImportWindow::new(&id)?;
         let libraries = library_window::LibraryWindow::new(&id)?;
+        let programs = programs_window::ProgramsWindow::new(&id)?;
         let menu = PlanMenu::new(&id)?;
-        Ok(MachiningBench { id, help, plan, tools, import, libraries, menu, section })
-    }
-
-    /// What a command writes, read off the section by `make`: its files offered to a chooser, or
-    /// why nothing is written, said.
-    fn written(
-        &self,
-        view: &BenchView<'_>,
-        make: impl FnOnce(&qymcad_cam::CamSection, output::Writing<'_>) -> Result<BenchAsk, qymcad_doc::Refusal>,
-    ) -> BenchAsk {
-        let asked = self.section.held_in(view.doc).and_then(|section| {
-            let sides = view.doc.section(self.section.code());
-            make(&section, output::Writing { words: view.words, sides, shelves: view.shelves })
-        });
-        asked.unwrap_or_else(|refusal| BenchAsk::Say(Notice::of(&refusal)))
+        Ok(MachiningBench { id, help, plan, tools, import, libraries, programs, menu, section })
     }
 
     /// Whose rows the plan shows.
@@ -200,41 +187,67 @@ impl MachiningBench {
         PlanPicked::of(view.selection.items(), &self.section)
     }
 
-    /// What writes the program of the one thing selected: that of an operation into a file, those of a setup into a
-    /// folder; `None` for nothing that is cut.
-    fn picked_written(&self, view: &BenchView<'_>, old: OldCopy) -> Option<BenchAsk> {
-        match self.picked(view).one()? {
-            OnePicked::Part(_) => None,
-            OnePicked::Setup(setup) => Some(self.setup_written(view, setup, old)),
-            OnePicked::Row(row) => {
-                let operation = menu::is_cut(row)?;
-                Some(self.written(view, |section, writing| {
-                    let file = output::file_of(section, operation, writing)?;
-                    let op = section.operation(operation).map(|op| OperationEntry { id: operation, op });
-                    let read = RowsRead::of(view, &self.rows_of(), section);
-                    old.held(op.and_then(|op| read.old_copy(op))).map(|()| BenchAsk::Export(file))
-                }))
-            }
-        }
+    /// WHAT OPENS THE WINDOW OF THE PROGRAMS on the one thing selected: the program of a setup, the file of an
+    /// operation, a program over an old copy written as `old` says; `None` for nothing that is cut.
+    fn picked_opened(&self, view: &BenchView<'_>, old: programs_window::OldCopy) -> Option<BenchAsk> {
+        let on = match self.picked(view).one()? {
+            OnePicked::Part(_) => return None,
+            OnePicked::Setup(setup) => programs_window::OpenedOn::Setup(setup),
+            OnePicked::Row(row) => programs_window::OpenedOn::Operation(menu::is_cut(row)?),
+        };
+        Some(self.programs_opened(view, on, old))
     }
 
-    /// What writes the programs of `setup` into a folder.
-    fn setup_written(&self, view: &BenchView<'_>, setup: SetupId, old: OldCopy) -> BenchAsk {
-        self.written(view, |section, writing| {
-            let files = output::files_of(section, setup, writing)?;
-            let read = RowsRead::of(view, &self.rows_of(), section);
-            old.held(read.old_copy_in(setup)).map(|()| BenchAsk::ExportAll(files))
+    /// WHAT WRITES THE SETUP SHEET of the one setup selected; `None` for anything else selected.
+    fn picked_sheet(&self, view: &BenchView<'_>) -> Option<BenchAsk> {
+        let OnePicked::Setup(setup) = self.picked(view).one()? else { return None };
+        Some(match self.section.held_in(view.doc) {
+            Ok(section) => self.programs.sheet_written(
+                view,
+                programs_window::WindowOf { section: &section, own: &self.section },
+                setup,
+            ),
+            Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
         })
     }
 
-    /// What "Write programs" writes: the programs of the active setup into a folder.
-    fn active_written(&self, view: &BenchView<'_>) -> BenchAsk {
+    /// THE ROWS SELECTED KEPT AS A TEMPLATE of operations in the person's library of templates
+    /// ([`templates::saved`]), or why not, said.
+    fn template_saved(&self, view: &BenchView<'_>) -> BenchAsk {
+        let section = match self.section.held_in(view.doc) {
+            Ok(section) => section,
+            Err(refusal) => return BenchAsk::Say(Notice::of(&refusal)),
+        };
+        let rows: Vec<_> = self.picked(view).rows_of(&section).iter().map(|row| row.id).collect();
+        templates::saved(view, &section, &rows).unwrap_or_else(BenchAsk::Say)
+    }
+
+    /// The window of the programs opened on `on`.
+    fn programs_opened(
+        &self,
+        view: &BenchView<'_>,
+        on: programs_window::OpenedOn,
+        old: programs_window::OldCopy,
+    ) -> BenchAsk {
+        match self.section.held_in(view.doc) {
+            Ok(section) => self.programs.opened(view, &section, on, old),
+            Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
+        }
+    }
+
+    /// What "Write programs" opens: the window of the programs, on the program of the active setup.
+    fn active_opened(&self, view: &BenchView<'_>) -> BenchAsk {
         let section = match self.section.held_in(view.doc) {
             Ok(section) => section,
             Err(refusal) => return BenchAsk::Say(Notice::of(&refusal)),
         };
         match section.active_setup() {
-            Some(active) => self.setup_written(view, active.id, OldCopy::Refused),
+            Some(active) => self.programs.opened(
+                view,
+                &section,
+                programs_window::OpenedOn::Setup(active.id),
+                programs_window::OldCopy::Refused,
+            ),
             None => BenchAsk::Say(Notice::of(&section::told(&output::OutputSaid::EmptySetup))),
         }
     }
@@ -259,6 +272,11 @@ impl MachiningBench {
             title: builtin(key!("cam-kits-title")),
         });
         reg.panel(PanelSpec {
+            key: self.programs.panel.clone(),
+            slot: PanelSlot::Window(WindowRoom::Wide),
+            title: builtin(key!("cam-programs-title")),
+        });
+        reg.panel(PanelSpec {
             key: self.import.panel.clone(),
             slot: PanelSlot::Window(WindowRoom::BesideView),
             title: builtin(key!("cam-import-title")),
@@ -279,6 +297,9 @@ impl MachiningBench {
         reg.command(self.import.command()?);
         offer(reg, setup_tool::SetupTool::new(id, section)?)?;
         offer(reg, manual_tool::ManualTool::new(id, section)?)?;
+        offer(reg, fixture_tool::FixtureTool::new(id, section)?)?;
+        offer(reg, pattern_tool::PatternTool::new(id, section)?)?;
+        offer(reg, compare_tool::CompareTool::new(id, section)?)?;
         for sort in cut_tool::CutTool::SORTS {
             offer(reg, cut_tool::CutTool::new(id, section, sort)?)?;
         }
@@ -296,6 +317,7 @@ impl MachiningBench {
         reg.command(action_row(&self.id, &write)?);
         let open = BarCommand { head: KITS_HEAD, hint: key!("cam-kits-hint"), group: CamGroup::Library };
         reg.command(action_row(&self.id, &open)?);
+        offer(reg, template_tool::TemplateTool::new(id, section)?)?;
         for command in menu::commands(&self.id)? {
             reg.command(command);
         }
@@ -341,9 +363,11 @@ impl Workbench for MachiningBench {
                 Err(refusal) => Some(BenchAsk::Say(Notice::of(&refusal))),
             },
             KITS => Some(self.libraries.opened()),
-            WRITE => Some(self.active_written(view)),
-            menu::WRITE_PICKED => self.picked_written(view, OldCopy::Refused),
-            menu::WRITE_COPIED => self.picked_written(view, OldCopy::Written),
+            WRITE => Some(self.active_opened(view)),
+            menu::WRITE_PICKED => self.picked_opened(view, programs_window::OldCopy::Refused),
+            menu::WRITE_COPIED => self.picked_opened(view, programs_window::OldCopy::Written),
+            menu::WRITE_SHEET => self.picked_sheet(view),
+            menu::SAVE_TEMPLATE => Some(self.template_saved(view)),
             menu::DUPLICATE => self.menu.duplicated(&self.picked(view)),
             _ => None,
         };
@@ -359,8 +383,10 @@ impl Workbench for MachiningBench {
         if known { Vec::new() } else { machine_tool::taken().into_iter().collect() }
     }
 
-    /// Why a command is too early: no part brought in, no setup made, no operation to write ([`stage::early`]); a
-    /// section that does not read is said by every command but the one of the files of the machines.
+    /// Why a command is too early: no part brought in, no setup made, no operation to write ([`stage::early`]); the
+    /// programs of a picked setup or row refused when nothing of it is worked ([`stage::setup_unwritten`],
+    /// [`stage::operation_unwritten`]); a section that does not read is said by every command but the one of the files
+    /// of the machines.
     fn lacks(&self, command: &qymcad_value::Code, view: &BenchView<'_>) -> Option<qymcad_doc::Refusal> {
         if command.as_str() == KITS {
             return None;
@@ -370,16 +396,22 @@ impl Workbench for MachiningBench {
             Err(refusal) => return Some(refusal),
         };
         let one = self.picked(view).one();
-        let takes = match command.as_str() {
-            menu::DUPLICATE => matches!(one, Some(OnePicked::Setup(_) | OnePicked::Row(_))),
-            menu::WRITE_PICKED | menu::WRITE_COPIED => match one {
-                Some(OnePicked::Row(row)) => menu::is_cut(row).is_some(),
-                Some(OnePicked::Setup(_)) => true,
-                Some(OnePicked::Part(_)) | None => false,
+        let not_picked = || Some(section::told(&stage::StageSaid::NotPicked));
+        match command.as_str() {
+            menu::DUPLICATE => match one {
+                Some(OnePicked::Setup(_) | OnePicked::Row(_)) => None,
+                Some(OnePicked::Part(_)) | None => not_picked(),
             },
-            other => return stage::early(other, &section),
-        };
-        (!takes).then(|| section::told(&stage::StageSaid::NotPicked))
+            menu::WRITE_PICKED | menu::WRITE_COPIED => match one {
+                Some(OnePicked::Row(row)) => match menu::is_cut(row) {
+                    Some(operation) => stage::operation_unwritten(&section, operation),
+                    None => not_picked(),
+                },
+                Some(OnePicked::Setup(setup)) => stage::setup_unwritten(&section, setup),
+                Some(OnePicked::Part(_)) | None => not_picked(),
+            },
+            other => stage::early(other, &section),
+        }
     }
 
     /// The menu of what is selected in the plan ([`PlanMenu::over`]).
@@ -415,6 +447,14 @@ impl Workbench for MachiningBench {
             DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
+        } else if *panel == self.programs.panel {
+            let rows = match self.section.held_in(view.doc) {
+                Ok(section) => {
+                    self.programs.rows(view, programs_window::WindowOf { section: &section, own: &self.section })
+                }
+                Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
+            };
+            DeclaredPanel { rows }
         } else if *panel == self.libraries.panel || *panel == self.import.panel {
             let rows = match self.section.held_in(view.doc) {
                 Ok(section) if *panel == self.import.panel => self.import.rows(view, &section),
@@ -441,6 +481,12 @@ impl Workbench for MachiningBench {
         if let Some(asks) = held().and_then(|section| self.import.event(event, view, &section)) {
             return ActOutcome { asks };
         }
+        let window = |section: &qymcad_cam::CamSection| {
+            self.programs.event(event, view, programs_window::WindowOf { section, own: &self.section })
+        };
+        if let Some(asks) = held().and_then(|section| window(&section)) {
+            return ActOutcome { asks };
+        }
         let ask = match event {
             UiEvent::ListPressed(picked) => tool_table::update_asked(&self.id, picked)
                 .or_else(|| plan::setup_activated(&*held()?, &self.id, picked)),
@@ -455,7 +501,8 @@ impl Workbench for MachiningBench {
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::Renamed(_)
-            | UiEvent::TextGiven(_) => None,
+            | UiEvent::TextGiven(_)
+            | UiEvent::FolderChosen(_) => None,
             UiEvent::Numbered(numbered) => tool_table::number_asked(&self.id, numbered),
         };
         ActOutcome { asks: ask.into_iter().collect() }
@@ -504,11 +551,12 @@ impl Workbench for MachiningBench {
         SectionUse::Own(self.section.key().clone())
     }
 
-    /// The parts brought in, the setups, the operations and the manual steps the section holds; none for bytes that do
-    /// not read.
+    /// The parts brought in, the setups, the clamps, the programs made, the operations and the manual steps the section
+    /// holds; none for bytes that do not read.
     fn section_records(&self, section: &qymcad_doc::Section) -> u32 {
         self.section.held(section).map_or(0, |held| {
-            let count = held.parts().count() + held.setups().count() + held.rows().count();
+            let records = held.parts().count() + held.setups().count() + held.fixtures().count();
+            let count = records + held.programs().count() + held.rows().count();
             qymcad_value::count32(count)
         })
     }

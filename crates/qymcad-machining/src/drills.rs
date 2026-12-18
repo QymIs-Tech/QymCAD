@@ -271,10 +271,43 @@ struct CopyHoles {
 /// setup the operation `request` asks goes into ([`crate::op_setup::of_parts`]), turned by its side.
 fn copy_holes(copy: &PickedCopy<'_>, request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyHoles, Refusal> {
     let setup = crate::op_setup::of_parts(request, read.section, &[copy.picked.part])?;
+    Ok(holes_found(copy, setup, read))
+}
+
+/// The holes of the copy `copy` along the way down the Z of the setup `setup` carried into the copy, turned by its
+/// side.
+fn holes_found(copy: &PickedCopy<'_>, setup: SetupId, read: ChainRead<'_>) -> CopyHoles {
     let side = read.section.side_of(setup);
     let down = crate::laid::up_in_copy(copy.imported.placed, side).reversed();
     let body = BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };
-    Ok(CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down, setup })
+    CopyHoles { found: holes_along(HolesAsk { body, kinds: &copy.drawn.faces, down }), down, setup }
+}
+
+/// THE HOLES `was` HOLDS, TAKEN AGAIN on the copy of its part as it stands for the setup `setup`: every hole of it a
+/// wall of `walls` belongs to - the walls of `was` carried onto that copy ([`crate::carry::walls_carried`]).
+///
+/// # Errors
+///
+/// The copy not drawn, or none of the walls a hole of it.
+pub(crate) fn holes_on(
+    walls: Vec<NameId>,
+    was: &HolesTaken,
+    setup: SetupId,
+    read: ChainRead<'_>,
+) -> Result<HolesTaken, Refusal> {
+    let copy =
+        crate::chain::drawn_copy(crate::chain::CopyPicked { part: was.part, faces: walls, edges: Vec::new() }, read)?;
+    let CopyHoles { found, down, .. } = holes_found(&copy, setup, read);
+    let holes: Vec<HoleTaken> = found
+        .holes
+        .iter()
+        .filter(|hole| hole.faces.iter().any(|face| copy.picked.faces.contains(face)))
+        .map(|hole| taken(hole, down))
+        .collect();
+    if holes.is_empty() {
+        return Err(told(&HolesSaid::NotAHole));
+    }
+    Ok(HolesTaken { part: was.part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
 
 /// EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `request` NAMES, each by the first face of its wall, on the copy
@@ -287,12 +320,37 @@ pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Re
     let CopyRead { taken, found, .. } = copy_read(request, read)?;
     let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let copy = copy_item(read.own, taken.part);
-    let alike = found.holes.iter().filter(|hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm);
-    let walls = alike.filter_map(|hole| hole.faces.first()).map(|face| {
+    let walls = across_of(&found, across).filter_map(|hole| hole.faces.first()).map(|face| {
         let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
         SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
     });
     Ok(walls.collect())
+}
+
+/// The holes of `found` of the diameter `across`, within the weld of holes held alike ([`tol::HELD`]).
+fn across_of(found: &HolesFound, across: Length) -> impl Iterator<Item = &RoundHole> {
+    found.holes.iter().filter(move |hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm)
+}
+
+/// EVERY HOLE OF THE DIAMETER `across` OF THE COPY OF THE PART `part`, drilled from the top of the setup `setup`: what
+/// a step of a template of the holes of one diameter takes on the part it is laid on.
+///
+/// # Errors
+///
+/// The copy not drawn; no hole of it of that diameter.
+pub(crate) fn holes_across(
+    part: PartCopyId,
+    across: Length,
+    setup: SetupId,
+    read: ChainRead<'_>,
+) -> Result<HolesTaken, Refusal> {
+    let copy = crate::chain::drawn_copy(crate::chain::CopyPicked { part, faces: Vec::new(), edges: Vec::new() }, read)?;
+    let CopyHoles { found, down, .. } = holes_found(&copy, setup, read);
+    let holes: Vec<HoleTaken> = across_of(&found, across).map(|hole| taken(hole, down)).collect();
+    if holes.is_empty() {
+        return Err(told(&HolesSaid::NotAHole));
+    }
+    Ok(HolesTaken { part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
 
 /// THE SLOT OF THE HOLES of a drilling, a boring and a thread milling, asking `ask`: the wall of a hole of a copy or a
@@ -432,6 +490,11 @@ impl FoundAsked {
     /// The operations the drillings found are, before they are made: unnamed, in their setup, each with its drill.
     pub(crate) fn operations(&self) -> Vec<qymcad_cam::OperationDraft> {
         self.drillings.iter().map(OperationAsked::operation).collect()
+    }
+
+    /// The operations found as the rows of the plan they are added as.
+    pub(crate) fn rows(&self) -> Vec<qymcad_cam::RowDraft> {
+        self.operations().into_iter().map(qymcad_cam::RowDraft::from).collect()
     }
 }
 

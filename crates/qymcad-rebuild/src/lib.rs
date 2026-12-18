@@ -93,5 +93,6 @@ pub use plan::{RebuildPlan, Wave, plan};
 pub use rebuilder::{BodyAsk, Moved, RebuildLanding, Rebuilder, Rebuilt, RunHolds, StopOutcome, Wanted};
 pub use refusal::RebuildRefusal;
 pub use report::{NodeFailure, Rebound, RebuildEnd, RebuildReport};
+pub use resolve::on_shape::{NameOn, ShapeNames, name_on};
 pub use saved::{BodyChange, Otherwise, SavedBodies};
 pub use translate::{body_operation, plate_operation, values_read};

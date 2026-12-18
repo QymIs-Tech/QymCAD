@@ -62,4 +62,6 @@ Controller(
         tool_change: [Code("T{tool.number} M6"), Code("G43 H{tool.number}")],
         end: [Code("M5"), Code("M9"), Code("M30")],
     ),
+    // axis 17: cutter compensation, the register of the radius named by D and the tool number
+    compensation: Words(left: "G41", right: "G42", off: "G40", register: Letter("D")),
 )

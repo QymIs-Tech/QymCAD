@@ -37,6 +37,18 @@ pub struct LaidBody {
     pub look: LaidLook,
 }
 
+impl PartialEq for LaidBody {
+    /// The same item of the very same mesh and lines, standing and looking alike: what keys the scene
+    /// ([`LaidBody::hash_into`]), so two bodies equal are drawn as one.
+    fn eq(&self, other: &LaidBody) -> bool {
+        self.item == other.item
+            && Arc::ptr_eq(&self.built, &other.built)
+            && Arc::ptr_eq(&self.lines, &other.lines)
+            && self.world == other.world
+            && self.look == other.look
+    }
+}
+
 /// A PLATE BESIDE WHAT IS LAID: a box in a frame of its own - the table a machining's parts stand on, in the axes of
 /// the machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -119,6 +131,8 @@ pub enum LaidLook {
     Cutter,
     /// The stock where it is cut into a part: [`Role::MachineGouge`].
     Gouge,
+    /// A clamp of a setup: [`Role::MachineFixture`].
+    Fixture,
 }
 
 impl LaidLook {
@@ -128,7 +142,17 @@ impl LaidLook {
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
-            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge => false,
+            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => false,
+        }
+    }
+
+    /// WHETHER ONE MORE OF IT FRAMES THE VIEW AGAIN: a copy of a part brought in is to be seen; a clamp put, a stock
+    /// or a cutter of a simulation laid moves no camera - a clamp put and taken back by undo left the view zoomed out.
+    #[must_use]
+    pub fn frames_the_view(self) -> bool {
+        match self {
+            LaidLook::Part { .. } => true,
+            LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => false,
         }
     }
 }
@@ -166,6 +190,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         LaidLook::Stock => input.palette.colour(Role::MachineStock),
         LaidLook::Cutter => input.palette.colour(Role::MachineCutter),
         LaidLook::Gouge => input.palette.colour(Role::MachineGouge),
+        LaidLook::Fixture => input.palette.colour(Role::MachineFixture),
     };
     let wanted = asked(input.tool_looks, &|asked| asked == item);
     Some(SceneItem {

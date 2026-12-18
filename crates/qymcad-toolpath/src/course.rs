@@ -103,6 +103,16 @@ impl Course {
         }
     }
 
+    /// THE SAME WAY `by` mm higher: the way a band of the tool `by` over its tip goes.
+    #[must_use]
+    pub fn raised(self, by: f64) -> Course {
+        let up = |at: Point3| Point3 { z: at.z + by, ..at };
+        match self {
+            Course::Straight { from, to } => Course::Straight { from: up(from), to: up(to) },
+            Course::Round(helix) => Course::Round(Helix { from: up(helix.from), to: up(helix.to), round: helix.round }),
+        }
+    }
+
     /// How long the way is, mm: a helix by its true length, its rise counted.
     #[must_use]
     pub fn length(self) -> f64 {

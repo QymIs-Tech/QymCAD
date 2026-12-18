@@ -13,13 +13,10 @@ fn plan(driver: &Driver) -> Vec<String> {
     section.rows().map(|entry| entry.row.manual().map_or("-", |step| step.words.as_str()).to_owned()).collect()
 }
 
-/// The programs of the setup written into an empty folder, in the order of their names.
-fn programs(driver: &mut Driver, folder: &str) -> Vec<String> {
-    crate::write_the_setup(driver, 1);
-    let folder = driver.home().file(folder);
-    driver.answer_file(&folder).expect("the folder chosen");
-    let read = |name: &String| std::fs::read_to_string(folder.join(name)).expect("a program");
-    crate::names_in(&folder).iter().map(read).collect()
+/// The texts of the programs of the setup written through the window "Programs", in the order of their names.
+fn programs(driver: &mut Driver) -> Vec<String> {
+    let files = crate::machining_programs::setup_written(driver, 1);
+    files.iter().map(|file| std::fs::read_to_string(file).expect("a program")).collect()
 }
 
 /// A STEP STANDS LAST IN THE PLAN, IS DRAGGED BETWEEN THE OPERATIONS AND IS SAID WHERE IT STANDS: after the second
@@ -42,7 +39,7 @@ fn a_manual_step_is_dragged_among_the_operations_and_said_in_the_program_it_stan
     let said = |key| driver.harness().say(&Phrase::new(key).with("words", Arg::Text(read.to_owned())));
     let (before, after) = (said(key!("cam-before-this")), said(key!("cam-after-this")));
 
-    let written = programs(&mut driver, "last");
+    let written = programs(&mut driver);
     assert_eq!(written.len(), 2, "a step writes no file of its own");
     assert!(!written[0].contains(read), "the first program says a step after the second:\n{}", written[0]);
     assert!(written[1].contains(&after), "`{after}` is not in\n{}", written[1]);
@@ -51,7 +48,7 @@ fn a_manual_step_is_dragged_among_the_operations_and_said_in_the_program_it_stan
     carry_plan_row(&mut driver, RowCarried { row: typed, above: &second }).expect("the step dragged");
     assert_eq!(plan(&driver), vec!["-", typed, "-"], "the step is not between the contours");
     assert!(driver.widget(&second).is_some(), "the step took the number of an operation");
-    let written = programs(&mut driver, "between");
+    let written = programs(&mut driver);
     assert!(!written[0].contains(read), "the first program says a step after it:\n{}", written[0]);
     let note = written[1].find(&before).unwrap_or_else(|| panic!("`{before}` is not in\n{}", written[1]));
     let cut = written[1].find("\nG1 ").expect("a cut");

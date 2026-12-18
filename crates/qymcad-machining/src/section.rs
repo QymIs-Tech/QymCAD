@@ -15,14 +15,14 @@ use crate::kit::{
     machine_of,
 };
 use crate::named::{OperationSort, every_named, named, named_in};
-use crate::setups::{MaterialPicked, asked, material_asked};
+use crate::setups::{MaterialPicked, SetupRead, asked, material_asked};
 use crate::sheet::{SheetSaid, SheetSeen};
 use crate::tools::{renumbered, replaced, updated};
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitHome, ManualChangeAsk, OperationChangeAsk,
-    OperationDraft, OperationId, OperationMoveAsk, PartCopyId, PartSource, PlanRow, RecordOp, ReimportAsk, RemoveAsk,
-    RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
-    ShapeSource, SheetSource, SourceOf,
+    Bring, CamOp, CamRefusal, CamSection, CopyHeld, FixtureChangeAsk, ImportAsk, KitAsk, KitHome, ManualChangeAsk,
+    OperationChangeAsk, OperationDraft, OperationId, OperationMoveAsk, PartCopyId, PartSource, PlanRow,
+    ProgramChangeAsk, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk, Setup,
+    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource, SheetSource, SourceOf,
 };
 use qymcad_doc::{AnyId, BodyRef, Id, Refusal, RefusalPlace, Section, SectionChange, SketchRec, part_of_body};
 use qymcad_math::{Box3, Length};
@@ -51,6 +51,8 @@ pub(crate) enum CamStep {
     RemoveSetup,
     /// Make the setup named the active one: new operations go into it.
     ActivateSetup,
+    /// Put the operations of the setup named in the order of their cutters, every rule of the work kept.
+    OrderByTools,
     /// Make an operation of the sort of what is picked on a copy, in the setup of its part.
     Add(OperationSort),
     /// Change the operation of the sort named to what the request asks.
@@ -79,6 +81,10 @@ pub(crate) enum CamStep {
     DuplicateSetup,
     /// Find every hole of the copy picked and add a drilling to each diameter, as one step.
     FindHoles,
+    /// Lay the template chosen on the part picked: its rows added in the setup asked, as one step.
+    LayTemplate,
+    /// Lay the operations named at copies, or cut them once again, as one step.
+    ChangeCopies,
     /// Take the tool of the table named out: one no operation cuts with.
     RemoveTool,
     /// Copy the cutter of the library the tool of the table named came from again, as the library holds it now.
@@ -88,11 +94,25 @@ pub(crate) enum CamStep {
     ReplaceTool,
     /// Give the tool of the table named another number.
     NumberTool,
+    /// Put a clamp into a setup.
+    AddFixture,
+    /// Change the clamp named to what the request asks.
+    ChangeFixture,
+    /// Take the clamps named out.
+    RemoveFixtures,
+    /// Make a program of a setup.
+    AddProgram,
+    /// Change a program.
+    ChangeProgram,
+    /// Remove a program.
+    RemoveProgram,
+    /// Choose the folder of programs.
+    ChooseFolder,
 }
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 46] = [
+    pub(crate) const ALL: [CamStep; 56] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -101,6 +121,7 @@ impl CamStep {
         CamStep::ChangeSetup,
         CamStep::RemoveSetup,
         CamStep::ActivateSetup,
+        CamStep::OrderByTools,
         CamStep::Add(OperationSort::Contour),
         CamStep::Change(OperationSort::Contour),
         CamStep::Add(OperationSort::Pocket),
@@ -135,10 +156,19 @@ impl CamStep {
         CamStep::DuplicateRow,
         CamStep::DuplicateSetup,
         CamStep::FindHoles,
+        CamStep::LayTemplate,
+        CamStep::ChangeCopies,
         CamStep::RemoveTool,
         CamStep::UpdateTool,
         CamStep::ReplaceTool,
         CamStep::NumberTool,
+        CamStep::AddFixture,
+        CamStep::ChangeFixture,
+        CamStep::RemoveFixtures,
+        CamStep::AddProgram,
+        CamStep::ChangeProgram,
+        CamStep::RemoveProgram,
+        CamStep::ChooseFolder,
     ];
 
     /// The name of the step of the document it makes.
@@ -152,6 +182,7 @@ impl CamStep {
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
             CamStep::RemoveSetup => key!("cam-step-setup-remove"),
             CamStep::ActivateSetup => key!("cam-step-setup-activate"),
+            CamStep::OrderByTools => key!("cam-step-order-by-tools"),
             CamStep::Add(OperationSort::Contour) => key!("cam-step-contour"),
             CamStep::Change(OperationSort::Contour) => key!("cam-step-contour-change"),
             CamStep::Add(OperationSort::Pocket) => key!("cam-step-pocket"),
@@ -186,10 +217,19 @@ impl CamStep {
             CamStep::DuplicateRow => key!("cam-step-operation-copy"),
             CamStep::DuplicateSetup => key!("cam-step-setup-copy"),
             CamStep::FindHoles => key!("cam-step-find-holes"),
+            CamStep::LayTemplate => key!("cam-step-lay-template"),
+            CamStep::ChangeCopies => key!("cam-step-change-copies"),
             CamStep::RemoveTool => key!("cam-step-tool-remove"),
             CamStep::UpdateTool => key!("cam-step-tool-update"),
             CamStep::ReplaceTool => key!("cam-step-tool-replace"),
             CamStep::NumberTool => key!("cam-step-tool-number"),
+            CamStep::AddFixture => key!("cam-step-fixture-add"),
+            CamStep::ChangeFixture => key!("cam-step-fixture-change"),
+            CamStep::RemoveFixtures => key!("cam-step-fixture-remove"),
+            CamStep::AddProgram => key!("cam-step-program-add"),
+            CamStep::ChangeProgram => key!("cam-step-program-change"),
+            CamStep::RemoveProgram => key!("cam-step-program-remove"),
+            CamStep::ChooseFolder => key!("cam-step-programs-folder"),
         }
     }
 
@@ -204,6 +244,7 @@ impl CamStep {
             CamStep::ChangeSetup => "setup-change",
             CamStep::RemoveSetup => "setup-remove",
             CamStep::ActivateSetup => "setup-activate",
+            CamStep::OrderByTools => "order-by-tools",
             CamStep::Add(OperationSort::Contour) => "contour",
             CamStep::Change(OperationSort::Contour) => "contour-change",
             CamStep::Add(OperationSort::Pocket) => "pocket",
@@ -238,10 +279,19 @@ impl CamStep {
             CamStep::DuplicateRow => "operation-copy",
             CamStep::DuplicateSetup => "setup-copy",
             CamStep::FindHoles => "find-holes",
+            CamStep::LayTemplate => "lay-template",
+            CamStep::ChangeCopies => "change-copies",
             CamStep::RemoveTool => "tool-remove",
             CamStep::UpdateTool => "tool-update",
             CamStep::ReplaceTool => "tool-replace",
             CamStep::NumberTool => "tool-number",
+            CamStep::AddFixture => "fixture-add",
+            CamStep::ChangeFixture => "fixture-change",
+            CamStep::RemoveFixtures => "fixture-remove",
+            CamStep::AddProgram => "program-add",
+            CamStep::ChangeProgram => "program-change",
+            CamStep::RemoveProgram => "program-remove",
+            CamStep::ChooseFolder => "programs-folder",
         }
     }
 }
@@ -413,6 +463,13 @@ struct PickedPart {
     now: Option<ShapeSource>,
 }
 
+/// The setup a request on a setup changes, by its id - `None` for one being made - and the section that holds it.
+#[derive(Clone, Copy)]
+struct SetupOf<'a> {
+    held: &'a CamSection,
+    id: Option<SetupId>,
+}
+
 /// A setup of the section held, whose machine is read.
 #[derive(Clone, Copy)]
 struct KitOf<'a> {
@@ -426,10 +483,18 @@ impl CamSectionOp {
         KitFrom { sides: ctx.doc.section(self.section.code()), shelves: ctx.shelves }
     }
 
-    /// The setup `request` asks, changing `was`.
-    fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<Setup, Refusal> {
-        let setup = asked(request, &self.section, was)?;
-        let material = material_asked(MaterialPicked { request, was }, ctx.shelves)?;
+    /// The setup `request` asks of `held`, changing the setup `changing` - a fresh one where it is `None`.
+    fn setup_asked(
+        &self,
+        request: &SectionRequest,
+        changing: SetupOf<'_>,
+        ctx: &SectionCtx<'_>,
+    ) -> Result<Setup, Refusal> {
+        let SetupOf { held, id } = changing;
+        let was = id.and_then(|id| held.setup(id)).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
+        let chain = ChainRead::of_section(ctx, SectionHeld { section: held, own: &self.section });
+        let setup = asked(request, SetupRead { chain, was: &was, changing: id })?;
+        let material = material_asked(MaterialPicked { request, was: &was }, ctx.shelves)?;
         Ok(Setup { material, ..setup })
     }
 
@@ -459,20 +524,21 @@ impl CamSectionOp {
         ctx: &SectionCtx<'_>,
     ) -> Result<SetupChangeAsk, Refusal> {
         let id: SetupId = named(request)?;
-        let was = held.setup(id).cloned().unwrap_or_else(|| Setup::of(Vec::new()));
-        Ok(SetupChangeAsk { id, setup: self.setup_asked(request, &was, ctx)? })
+        Ok(SetupChangeAsk { id, setup: self.setup_asked(request, SetupOf { held, id: Some(id) }, ctx)? })
     }
 
     /// What the machine of the setup `of` holds its rates by once `op` is applied: the machine `op` chooses for the
     /// project, else the one the setup is written for.
     fn limits_in(&self, op: &CamOp, of: KitOf<'_>, ctx: &SectionCtx<'_>) -> MachineLimits {
         let projects = || of.held.kit_in(of.setup).home == KitHome::Project;
-        let machine = match op {
-            CamOp::Record(RecordOp::ChooseKit(ask)) => machine_asked_of(ask),
-            CamOp::Record(RecordOp::AddSetup(SetupAsk { first: Some(ask), .. })) if projects() => machine_asked_of(ask),
-            CamOp::Import(_) | CamOp::Reimport(_) | CamOp::Remove(_) | CamOp::Record(_) => {
-                machine_of(of.held, KitAt { setup: of.setup, from: self.kits(ctx) })
-            }
+        let asked = match op {
+            CamOp::Record(RecordOp::ChooseKit(ask)) => Some(ask),
+            CamOp::Record(RecordOp::AddSetup(ask)) if projects() => ask.first.as_ref(),
+            CamOp::Import(_) | CamOp::Reimport(_) | CamOp::Remove(_) | CamOp::Record(_) => None,
+        };
+        let machine = match asked {
+            Some(ask) => machine_asked_of(ask),
+            None => machine_of(of.held, KitAt { setup: of.setup, from: self.kits(ctx) }),
         };
         limits_of(machine.as_ref())
     }
@@ -504,13 +570,16 @@ impl CamSectionOp {
                 Ok(CamOp::Record(RecordOp::ChooseKit(ask)))
             }
             CamStep::AddSetup => {
-                let setup = self.setup_asked(request, &Setup::of(Vec::new()), ctx)?;
+                let setup = self.setup_asked(request, SetupOf { held, id: None }, ctx)?;
                 let first = self.first_kit(request, held, ctx)?;
-                Ok(CamOp::Record(RecordOp::AddSetup(SetupAsk { setup, first })))
+                Ok(CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk { setup, first }))))
             }
-            CamStep::ChangeSetup => Ok(CamOp::Record(RecordOp::ChangeSetup(self.setup_changed(request, held, ctx)?))),
+            CamStep::ChangeSetup => {
+                Ok(CamOp::Record(RecordOp::ChangeSetup(Box::new(self.setup_changed(request, held, ctx)?))))
+            }
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::ActivateSetup => Ok(CamOp::Record(RecordOp::ActivateSetup(named(request)?))),
+            CamStep::OrderByTools => Ok(CamOp::Record(RecordOp::OrderByTools(named(request)?))),
             CamStep::Add(sort) => {
                 Ok(CamOp::Record(RecordOp::AddOperation(Box::new(operation_asked(request, read, sort)?.operation()))))
             }
@@ -542,11 +611,38 @@ impl CamSectionOp {
                 let kit = own.and_then(|own| kept_bytes(&own, self.kits(ctx)));
                 Ok(CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id, kit })))
             }
-            CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddOperations(found_asked(request, read)?.operations()))),
+            CamStep::FindHoles => Ok(CamOp::Record(RecordOp::AddRows(found_asked(request, read)?.rows()))),
+            CamStep::LayTemplate => {
+                Ok(CamOp::Record(RecordOp::AddRows(crate::templates::template_asked(request, read)?.drafts.rows)))
+            }
+            CamStep::ChangeCopies => Ok(CamOp::Record(RecordOp::ChangeCopies(crate::patterns::copies_asked(request)?))),
             CamStep::RemoveTool => Ok(CamOp::Record(RecordOp::RemoveTool(named(request)?))),
-            CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(updated(named(request)?, read)?))),
-            CamStep::ReplaceTool => Ok(CamOp::Record(RecordOp::ChangeTool(replaced(named(request)?, request, read)?))),
-            CamStep::NumberTool => Ok(CamOp::Record(RecordOp::ChangeTool(renumbered(named(request)?, request, held)?))),
+            CamStep::UpdateTool => Ok(CamOp::Record(RecordOp::ChangeTool(Box::new(updated(named(request)?, read)?)))),
+            CamStep::ReplaceTool => {
+                Ok(CamOp::Record(RecordOp::ChangeTool(Box::new(replaced(named(request)?, request, read)?))))
+            }
+            CamStep::NumberTool => {
+                Ok(CamOp::Record(RecordOp::ChangeTool(Box::new(renumbered(named(request)?, request, held)?))))
+            }
+            CamStep::AddFixture => {
+                Ok(CamOp::Record(RecordOp::AddFixture(crate::fixtures::asked(request, held, &self.section)?)))
+            }
+            CamStep::ChangeFixture => {
+                let fixture = crate::fixtures::asked(request, held, &self.section)?;
+                Ok(CamOp::Record(RecordOp::ChangeFixture(FixtureChangeAsk { id: named(request)?, fixture })))
+            }
+            CamStep::RemoveFixtures => Ok(CamOp::Record(RecordOp::RemoveFixtures(every_named(request)))),
+            CamStep::AddProgram => {
+                Ok(CamOp::Record(RecordOp::AddProgram(crate::program_asks::program_asked(request, held)?)))
+            }
+            CamStep::ChangeProgram => {
+                let program = crate::program_asks::program_asked(request, held)?;
+                Ok(CamOp::Record(RecordOp::ChangeProgram(ProgramChangeAsk { id: named(request)?, program })))
+            }
+            CamStep::RemoveProgram => Ok(CamOp::Record(RecordOp::RemoveProgram(named(request)?))),
+            CamStep::ChooseFolder => {
+                Ok(CamOp::Record(RecordOp::ChooseFolder(crate::program_asks::folder_asked(request)?)))
+            }
         }
     }
 }
@@ -617,6 +713,7 @@ impl SectionOp for CamSectionOp {
             | CamStep::ChangeSetup
             | CamStep::RemoveSetup
             | CamStep::ActivateSetup
+            | CamStep::OrderByTools
             | CamStep::Add(_)
             | CamStep::Change(_)
             | CamStep::AddManual
@@ -631,10 +728,19 @@ impl SectionOp for CamSectionOp {
             | CamStep::DuplicateRow
             | CamStep::DuplicateSetup
             | CamStep::FindHoles
+            | CamStep::LayTemplate
+            | CamStep::ChangeCopies
             | CamStep::RemoveTool
             | CamStep::UpdateTool
             | CamStep::ReplaceTool
-            | CamStep::NumberTool => Vec::new(),
+            | CamStep::NumberTool
+            | CamStep::AddFixture
+            | CamStep::ChangeFixture
+            | CamStep::RemoveFixtures
+            | CamStep::AddProgram
+            | CamStep::ChangeProgram
+            | CamStep::RemoveProgram
+            | CamStep::ChooseFolder => Vec::new(),
         }
     }
 
@@ -659,7 +765,16 @@ impl SectionOp for CamSectionOp {
         let op = self.cam_op(request, &held, ctx)?;
         // the rates a material offers follow the machine, the material and the cutter the step changed
         let limits = |setup: SetupId| self.limits_in(&op, KitOf { setup, held: &held }, ctx);
-        let applied = qymcad_cam::apply(&held, &op).and_then(|applied| applied.rated(&held, &limits));
+        // a part brought in again carries its operations onto the new copy in the same step
+        let applied = qymcad_cam::apply(&held, &op).and_then(|applied| match &op {
+            CamOp::Reimport(ask) => {
+                let carry =
+                    crate::carry::CarryIn { part: ask.part, source: &ask.body.source.shape, ctx, own: &self.section };
+                crate::carry::carried_in(applied, carry)
+            }
+            CamOp::Import(_) | CamOp::Remove(_) | CamOp::Record(_) => Ok(applied),
+        });
+        let applied = applied.and_then(|applied| applied.rated(&held, &limits));
         applied.map(|applied| self.section.changed(applied)).map_err(|refusal| told(&refusal))
     }
 }

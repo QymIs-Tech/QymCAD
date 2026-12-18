@@ -1,13 +1,15 @@
 //! THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program implements over the shelves it
 //! loads from the home at the start - the controllers a setup writes its programs for, the machines it is cut on, the
-//! libraries of cutters and of materials - the built-in ones and the person's own from their folder. The one job owned
-//! here: each resource read by its kind's own reader when the shelf is loaded and kept with its name and its bytes, a
-//! file that does not read said and left off, one whose id was met before left off; and a change a workbench asks of
-//! the person's folder, after which its kind is read again. A workbench reads the bytes again
-//! by its own reader of the kind: the shelf knows no kind's shape.
+//! libraries of cutters, of materials and of templates of operations - the built-in ones and the person's own from
+//! their folder (no template is built in: each is the person's own). The one job owned here: each resource read by
+//! its kind's own reader when the shelf is loaded and kept with its name and its bytes, a file that does not read said
+//! and left off, one whose id was met before left off; and a change a workbench asks of the person's folder, after
+//! which its kind is read again. A workbench reads the bytes again by its own reader of the kind: the shelf knows no
+//! kind's shape.
 
 use std::marker::PhantomData;
 
+use qymcad_cam::TemplateLibrary;
 use qymcad_home::{
     BuiltIn, Conflict, Home, Limits, Refusal, Rejected, Resource, ResourceBytes, ResourceId, ResourceKind,
     ResourceName, ResourceShelf, Source,
@@ -15,7 +17,7 @@ use qymcad_home::{
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
 use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem};
-use qymcad_tooling::{MaterialLibrary, ToolLibrary};
+use qymcad_tooling::{Library, MaterialLibrary, Shelvable, ToolLibrary};
 
 /// The shelves of the person's resources a workbench reads.
 pub(crate) struct ResourceShelves {
@@ -27,6 +29,8 @@ pub(crate) struct ResourceShelves {
     tools: Vec<ShelfItem>,
     /// The libraries of materials.
     materials: Vec<ShelfItem>,
+    /// The libraries of templates of operations.
+    templates: Vec<ShelfItem>,
     /// The files of the person's that did not read, each said with its file and why.
     told: Vec<Notice>,
 }
@@ -39,7 +43,8 @@ impl ResourceShelves {
         let machines = loaded::<Machine>(home, &qymcad_post::built_in_machines(), &mut told);
         let tools = loaded::<ToolLibrary>(home, &qymcad_tooling::built_in_tool_libraries(), &mut told);
         let materials = loaded::<MaterialLibrary>(home, &qymcad_tooling::built_in_material_libraries(), &mut told);
-        ResourceShelves { controllers, machines, tools, materials, told }
+        let templates = loaded::<TemplateLibrary>(home, &[], &mut told);
+        ResourceShelves { controllers, machines, tools, materials, templates, told }
     }
 
     /// THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not
@@ -75,6 +80,7 @@ impl ResourceShelves {
             ResourceKind::MaterialLibrary => {
                 change.made::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries(), &mut self.materials)
             }
+            ResourceKind::OpTemplate => change.made::<TemplateLibrary>(&[], &mut self.templates),
             ResourceKind::Scheme
             | ResourceKind::IconTheme
             | ResourceKind::Template
@@ -173,6 +179,7 @@ impl ShelfDoor for ResourceShelves {
             ResourceKind::Machine => &self.machines,
             ResourceKind::ToolLibrary => &self.tools,
             ResourceKind::MaterialLibrary => &self.materials,
+            ResourceKind::OpTemplate => &self.templates,
             ResourceKind::Scheme
             | ResourceKind::IconTheme
             | ResourceKind::Template
@@ -210,19 +217,11 @@ impl Shown for Machine {
     }
 }
 
-impl Shown for ToolLibrary {
+impl<R: Shelvable> Shown for Library<R> {
     const UNREAD: Key = key!("tooling-load-failed");
 
     fn shown(&self) -> DisplayName {
-        ToolLibrary::shown(self)
-    }
-}
-
-impl Shown for MaterialLibrary {
-    const UNREAD: Key = key!("tooling-load-failed");
-
-    fn shown(&self) -> DisplayName {
-        MaterialLibrary::shown(self)
+        Library::shown(self)
     }
 }
 

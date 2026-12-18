@@ -11,7 +11,7 @@ use crate::cut::{Along, Layer, rapid, run};
 use crate::entry::{Descent, plunge, zigzag};
 use crate::input::positive;
 use crate::piece::{Piece, begun_at, far_along, length_of, nearest, place_at};
-use crate::{EndMill, EntrySlope, Heights, InputRefusal, MoveKind, MoveRefusal, ToolpathWriter};
+use crate::{EndMill, EntrySlope, FeedRef, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, ToolpathWriter};
 
 /// Tabs as asked.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -339,11 +339,23 @@ pub(crate) struct Stood {
     pub(crate) level: f64,
     /// The slope.
     pub(crate) slope: EntrySlope,
+    /// How it rises onto a tab.
+    pub(crate) rise: Rise,
+}
+
+/// How the cutter rises from the level of a pass onto the top of a tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rise {
+    /// At the rapid: no compensation is on.
+    Rapid,
+    /// At the cutting feed: compensation is on, and a controller takes no rapid while it is.
+    Fed,
 }
 
 /// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch
 /// between two tabs there and back down a slope from the level of the pass before - where the material not cut yet
-/// begins - to the level of this one, then level along it; up to the top of the tab ahead and level across it.
+/// begins - to the level of this one, then level along it; up to the top of the tab ahead - at the rapid, or fed
+/// where compensation is on ([`Rise`]) - and level across it.
 pub(crate) fn over_tabs(
     writer: &mut ToolpathWriter,
     tabbed: &Tabbed,
@@ -351,13 +363,18 @@ pub(crate) fn over_tabs(
     stood: Stood,
 ) -> Result<(), MoveRefusal> {
     let Layer { above, z } = layer;
-    let Stood { level: mut stood, slope } = stood;
+    let Stood { level: mut stood, slope, rise } = stood;
     for Part { lies, pieces } in &tabbed.parts {
         let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
         match lies {
             Lies::OnTab => {
                 if stood < tabbed.top - tol::SAME_POINT.mm {
-                    writer.push(rapid(MoveKind::Retract, Point3::at(start, tabbed.top))?)?;
+                    let up = Point3::at(start, tabbed.top);
+                    let step = match rise {
+                        Rise::Rapid => rapid(MoveKind::Retract, up)?,
+                        Rise::Fed => Move::new(MoveKind::Cut, Motion::Line { to: up, feed: FeedRef::Cut })?,
+                    };
+                    writer.push(step)?;
                 }
                 run(writer, Along { kind: MoveKind::Cut, pieces, z: tabbed.top })?;
                 stood = tabbed.top;

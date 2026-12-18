@@ -72,6 +72,40 @@ pub(crate) struct ControllerFile {
     pub(crate) offsets: Offsets,
     /// The block templates (axes 1, 7, 16).
     pub(crate) blocks: BlocksFile,
+    /// Whether and by what words the controller offsets the path by the radius of the tool (axis 17); a file that does
+    /// not say is one that does not.
+    #[serde(default)]
+    pub(crate) compensation: CompensationFile,
+}
+
+/// Whether and by what words a controller offsets the path by the radius of the tool (`G41`/`G42` ... `G40`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) enum CompensationFile {
+    /// It does not: a program that asks it is refused.
+    #[default]
+    NotRead,
+    /// It does, by these words.
+    Words {
+        /// The word of compensation to the left of the motion (`G41`).
+        left: String,
+        /// The word of compensation to the right (`G42`).
+        right: String,
+        /// The word that turns it off (`G40`).
+        off: String,
+        /// How the register of the radius is named.
+        register: RegisterWord,
+    },
+}
+
+/// How the register of the radius of a tool is named on the block compensation goes on in.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) enum RegisterWord {
+    /// By a letter and the number of the tool (`D3`).
+    Letter(String),
+    /// Not at all: the tool change chose it with the tool (`T3 D1`).
+    WithTool,
 }
 
 /// The frame of a file.
@@ -579,6 +613,11 @@ impl OffsetRun {
     fn number(self, past: u16) -> Option<u16> {
         let within = past >= 1 && past <= self.count;
         within.then(|| self.first.checked_add(past - 1)).flatten()
+    }
+
+    /// How many there are.
+    pub(crate) fn count(self) -> u16 {
+        self.count
     }
 
     /// The number of the last; `None` for a run of none, or one past the numbers a word holds.

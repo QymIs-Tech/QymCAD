@@ -45,13 +45,13 @@ proptest! {
                 prop_assert_eq!(given.number, one.number, "the number typed is not kept");
             }
             let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &given);
-            let draft = OperationDraft {
+            let draft = OperationDraft { copies: qymcad_cam::OpCopies::One,
                 setup: setups[0],
                 name: None, coolant: Coolant::Off,
                 tool: given,
                 kind: OperationKind::Contour(record),
             };
-            let op = CamOp::Record(RecordOp::AddOperations(vec![draft]));
+            let op = CamOp::Record(RecordOp::AddRows(vec![draft.into()]));
             section = apply(&section, &op).expect("a contour added").section;
             for held in section.tools() {
                 prop_assert_eq!(section.holder_of(held.tool.number), Some(held.id), "two cutters of one number");
@@ -85,8 +85,15 @@ fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_unde
     let cut = |section: &CamSection, tool: CamTool| {
         let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
-        let draft = OperationDraft { setup: setups[0], name: None, coolant: Coolant::Off, tool, kind };
-        apply(section, &CamOp::Record(RecordOp::AddOperations(vec![draft]))).expect("a contour added").section
+        let draft = OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
+            setup: setups[0],
+            name: None,
+            coolant: Coolant::Off,
+            tool,
+            kind,
+        };
+        apply(section, &CamOp::Record(RecordOp::AddRows(vec![draft.into()]))).expect("a contour added").section
     };
     let first = cut(&section, typed.clone());
     let second = cut(&first, of_library(typed.number + 1));
@@ -107,8 +114,15 @@ fn past_the_highest_number_a_fresh_tool_takes_the_lowest_free() {
     ] {
         let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
-        let draft = OperationDraft { setup: setups[0], name: None, coolant: Coolant::Off, tool, kind };
-        let op = CamOp::Record(RecordOp::AddOperations(vec![draft]));
+        let draft = OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
+            setup: setups[0],
+            name: None,
+            coolant: Coolant::Off,
+            tool,
+            kind,
+        };
+        let op = CamOp::Record(RecordOp::AddRows(vec![draft.into()]));
         section = apply(&section, &op).expect("a contour added").section;
     }
     assert_eq!(section.next_tool_number(), 2);

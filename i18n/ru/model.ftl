@@ -571,7 +571,6 @@ session-exported = Записано в { $file }: { $count ->
     [few] { $count } тела или кривые
    *[many] { $count } тел или кривых
 }
-session-file-written = { $kind } записана: { $file }
 session-files-written = Записано файлов: { $count } -> { $folder }
 session-files-not-all = { $why } До него записано файлов: { $written } из { $count }.
 session-export-left-out = { $count ->
@@ -1616,6 +1615,11 @@ toolpath-motion-arc = дуга
 toolpath-move-not-finite = Движение пути ведёт в точку, координата которой — не число. Сообщите об этой ошибке.
 toolpath-move-kind-and-motion = Движение «{ $kind }» построено как «{ $motion }». Сообщите об этой ошибке.
 toolpath-move-fed-from-nowhere = Движение «{ $kind }» построено раньше, чем фреза поставлена на место. Сообщите об этой ошибке.
+toolpath-move-compensation-off-straight = Коррекция на радиус включена или выключена на движении «{ $kind }», а не на прямом. Сообщите об этой ошибке.
+toolpath-move-rapid-compensated = При включённой коррекции на радиус построен холостой ход. Сообщите об этой ошибке.
+toolpath-move-compensation-twice = Коррекция на радиус включена, когда она уже включена. Сообщите об этой ошибке.
+toolpath-move-compensation-not-on = Коррекция на радиус выключена, когда она не включена. Сообщите об этой ошибке.
+toolpath-move-told-off-span = Линия детали для стойки построена не на своём участке коррекции. Сообщите об этой ошибке.
 toolpath-move-whole-turn = Целая окружность построена одним движением. Сообщите об этой ошибке.
 toolpath-move-arc-off-circle = Дуга пути начинается в { $start } от своего центра, а кончается в { $end }. Сообщите об этой ошибке.
 toolpath-program-no-tool = Программа режет раньше, чем поставлен инструмент. Сначала добавьте смену инструмента.
@@ -1635,6 +1639,7 @@ cam-setup-no-parts = Наладке нужна хотя бы одна детал
 cam-setup-part-twice = Деталь названа в наладке дважды.
 cam-no-such-setup = Этой наладки в обработке уже нет.
 cam-setup-unchanged = Наладка уже такая: менять нечего.
+cam-order-unchanged = Операции наладки уже стоят по фрезам.
 cam-kit-empty = Копия станка или его стойки пуста. Выберите станок заново.
 cam-kit-unchanged = Проект уже пишется для этого станка и этой стойки.
 cam-setup-place-out-of-range = Место на столе — не дальше 10 м от его середины.
@@ -1646,6 +1651,12 @@ cam-part-unmeasured = Деталь ввезена прежней версией,
 cam-part-in-setup = Деталь обрабатывается в наладке: сначала уберите наладку.
 cam-setup-part-cut = Операция наладки режет эту деталь: сначала уберите операцию или оставьте деталь в наладке.
 cam-setup-margin-out-of-range = Припуск заготовки — от 0 до 1000 мм.
+cam-setup-box-under-parts = Брусок заготовки меньше деталей. Увеличьте его или выберите «Вокруг деталей».
+cam-setup-bar-under-parts = Пруток уже или короче деталей. Увеличьте его или оставьте размеры не введёнными.
+cam-setup-stock-is-part = Тело заготовки — одна из обрабатываемых деталей. Выберите другое тело.
+cam-setup-rest-not-before = Остаток берётся только от наладки, сделанной раньше этой.
+cam-setup-zero-off-parts = Ноль стоит на детали не из этой наладки. Выберите ноль заново.
+cam-setup-face-off-parts = Грань принадлежит детали не из этой наладки. Выберите грань детали наладки.
 cam-sheet-thickness-out-of-range = Толщина листа — от 0,01 до 1000 мм.
 cam-sheet-no-outline = Лист из эскиза не вырезать: в нём нет ни одного замкнутого контура.
 cam-sheet-gone = Эскиз этого листа удалён в CAD.
@@ -1742,6 +1753,7 @@ cam-op-setup-gone = Выбранной наладки уже нет: выбер�
 cam-op-setup-not-of-part = В выбранной наладке нет этой детали: выберите на полосе наладку с ней.
 cam-lack-part = Сначала ввезите деталь: нажмите «Ввезти деталь».
 cam-step-setup-activate = Сделать наладку активной
+cam-step-order-by-tools = Упорядочить операции по фрезам
 cam-step-rows-carry = Перенести в другую наладку
 cam-step-rename = Переименовать в плане работ
 cam-step-leave-out = Подавить в плане работ
@@ -1844,6 +1856,11 @@ toolpath-overcut-below-zero = Ниже дна фреза уходит на 0 и�
 toolpath-tabs-of-nothing = Перемычкам нужны число от 1, ширина и высота больше 0.
 toolpath-tabs-past-depth = Перемычки высотой { $height } не дадут прорезать глубину { $depth }. Введите высоту меньше.
 toolpath-profile-tabs-too-many = Перемычки занимают больше половины контура. Введите их меньше или уже либо возьмите фрезу тоньше.
+toolpath-profile-compensation-on-centreline = Коррекции на радиус нужна фреза сбоку от контура. Выберите снаружи, внутри, слева или справа либо коррекцию в САМ.
+toolpath-profile-compensation-needs-lead = Коррекция на радиус включается на подводе и выключается на отводе. Выберите подвод и отвод прямой или дугой.
+toolpath-profile-compensation-with-relief = С коррекцией на радиус нельзя резать подрезку внутренних углов. Выберите скруглённые углы либо коррекцию в САМ.
+toolpath-profile-compensation-with-tabs = С коррекцией в стойке нельзя оставлять перемычки. Уберите перемычки либо выберите коррекцию в САМ или на износ.
+toolpath-profile-compensation-gouges = Стойка не сможет сместить контур { $chain } на радиус фрезы { $diameter }: внутренняя дуга или угол теснее фрезы. Возьмите фрезу меньше либо коррекцию в САМ.
 
 tooling-not-a-file = Библиотека фрез или материалов — один файл, не папка.
 tooling-too-big = Библиотека больше { $limit } байт: она не прочитана.
@@ -1907,6 +1924,7 @@ post-refused-line-numbers-exhausted = В программе больше кад�
 post-refused-program-number = Номер программы { $number } выше наибольшего для стойки, { $max }. Выберите номер не выше { $max }.
 post-refused-coolant-not-writable = У стойки нет слова для «{ $coolant }». Выключите охлаждение или выберите стойку, в которой это слово есть.
 post-refused-offset-not-writable = У стойки нет смещения с номером { $index }. Выберите смещение, которое у стойки есть.
+post-refused-compensation-not-read = Стойка не читает коррекцию на радиус (G41, G42). Выберите для контура коррекцию в САМ либо стойку, которая её читает.
 post-refused-no-tool = { $block } называет инструмент, а программа инструмент не меняет. Добавьте смену инструмента или уберите его из блока.
 post-refused-no-spindle-speed = { $block } называет обороты шпинделя, а программа шпиндель не включает. Включите шпиндель или уберите обороты из блока.
 post-controller-bad-offsets = Нумерованным смещениям нужно число больше нуля и номера не выше 65535. Исправьте их в файле.
@@ -1949,3 +1967,104 @@ cam-tool-past-pockets = Инструмент { $number } за пределами
 }. Выберите номер до { $pockets }.
 cam-tool-not-of-library = Инструмент взят не из библиотеки: измените его на полосе операции.
 cam-tool-library-gone = Библиотеки, из которой взят инструмент, или её фрезы больше нет на полке.
+
+## Clamps, holders and collisions of the Machining
+
+cam-no-such-fixture = Этого прижима в обработке уже нет.
+cam-fixture-unchanged = Прижим уже такой: менять нечего.
+cam-part-is-fixture = Эта деталь держит заготовку как прижим. Сначала уберите прижим.
+cam-fixture-size-out-of-range = Размер { $size } не подходит: он должен быть больше нуля и не больше { $most }.
+cam-fixture-too-far = Прижим стоит в { $off } от заготовки — дальше любого стола. Поставьте его ближе.
+cam-fixture-inside-stock = Прижим стоит внутри заготовки. Планку ставят на заготовку, губку и болт — рядом с ней.
+cam-fixture-copy-machined = Эта деталь обрабатывается в наладке, прижимом она быть не может. Ввезите тело прижима отдельно.
+cam-step-fixture-add = Поставить прижим
+cam-step-fixture-change = Изменить прижим
+cam-step-fixture-remove = Убрать прижимы
+toolpath-holder-empty = У державки нет ступеней.
+toolpath-holder-too-many-steps = У державки { $count } ступеней, допустимо не больше { $most }.
+toolpath-holder-step-not-positive = Размер державки { $size } должен быть больше нуля.
+
+## Программы обработки
+
+cam-program-number-range = Номер { $number } не подходит: номер программы — от 1 до 99999.
+cam-program-empty = В программе нет ни одной операции: отметьте хотя бы одну или удалите программу.
+cam-program-not-of-setup = Эта операция из другой наладки: программа держит только операции своей наладки.
+cam-program-gone = Этой программы в обработке больше нет.
+cam-program-unchanged = Программа уже такая: менять нечего.
+cam-program-setup-changed = Программа остаётся в своей наладке: добавьте программу в другой наладке.
+cam-programs-folder-not-beside = Папка программ должна лежать рядом с файлом проекта, не выше восьми папок от него.
+cam-programs-folder-unchanged = Программы и так пишутся в эту папку.
+cam-step-program-add = Добавить программу
+cam-step-program-change = Изменить программу
+cam-step-program-remove = Удалить программы
+cam-step-programs-folder = Выбрать папку программ
+
+## Карта наладки
+
+cam-sheet-file = Карта наладки
+cam-sheet-title = { $setup } - карта наладки
+cam-sheet-language = ru
+cam-sheet-paths-computing = Траектории ещё считаются: карту наладки можно будет записать через мгновение
+cam-sheet-picture-drawing = Рисунки наладки рисуются: карту наладки можно будет записать через мгновение
+cam-sheet-picture-refused = Рисунок наладки не нарисован: { $why }
+cam-sheet-stock-zero = Заготовка и ноль
+cam-sheet-stock-size = Заготовка
+cam-sheet-size = { $x } x { $y } x { $z }
+cam-sheet-length = { $value }
+cam-sheet-material = Материал
+cam-sheet-material-none = Не выбран
+cam-sheet-zero = Ноль детали
+cam-sheet-offset = Смещение нуля
+cam-sheet-side = Обработка
+cam-sheet-side-top = Сверху детали
+cam-sheet-side-bottom = Снизу детали, перевёрнутой
+cam-sheet-picture-corner = Заготовка на столе, с переднего угла
+cam-sheet-picture-top = Заготовка на столе, сверху
+cam-sheet-operations = Операции
+cam-sheet-tools = Инструменты
+cam-sheet-operation-count = Операций
+cam-sheet-tool-count = Инструментов
+cam-sheet-time-total = Расчётное время
+cam-sheet-time-cutting = Резание
+cam-sheet-time-rapids = Холостые ходы
+cam-sheet-time-not-counted = Не в счёт
+cam-sheet-col-number = №
+cam-sheet-col-operation = Операция
+cam-sheet-col-tool = Инструмент
+cam-sheet-col-spindle = Шпиндель
+cam-sheet-col-feed = Подача
+cam-sheet-col-plunge = Врезание
+cam-sheet-col-bottom = Нижняя Z
+cam-sheet-col-coolant = Охлаждение
+cam-sheet-col-time = Время
+cam-sheet-col-tool-number = №
+cam-sheet-col-cutter = Фреза
+cam-sheet-col-reach = Глубина от верха
+cam-sheet-col-stickout = Вылет
+cam-sheet-col-operations = Операции
+cam-sheet-rpm = { $value } об/мин
+cam-sheet-feed = { $value } мм/мин
+cam-sheet-tool-number = T{ $number }
+cam-sheet-stickout-untold = Не задан
+cam-sheet-stickout-short = T{ $number } выступает на { $told }, а режет на { $reach } ниже верха заготовки: выдвиньте её из цанги дальше
+cam-sheet-before = Перед операцией { $number }: { $words }
+cam-sheet-checked-by = Наладил
+cam-sheet-count = { $count }
+cam-sheet-setup = Наладка
+cam-sheet-side-face = Выбранная грань детали
+cam-sheet-stock-kind = Вид заготовки
+cam-sheet-nothing-worked = В наладке нет операций для обработки: карта наладки была бы пустой. Добавьте операцию или верните её в работу.
+cam-sheet-path-missing = Траектория одной из операций наладки ещё не готова: карта наладки ждёт её.
+
+## Шаблоны операций
+tooling-record-refused = Запись «{ $key }»: { $why }
+cam-template-no-operation = В шаблоне должна быть хотя бы одна операция: выделите операции плана.
+cam-template-too-many = В шаблоне не больше { $most } шагов.
+cam-template-holds-geometry = Шаг { $step } шаблона хранит геометрию детали.
+cam-template-step-refused = Шаг { $step } шаблона: { $why }
+cam-step-lay-template = Применить шаблон
+
+## Копии операций
+cam-copies-bad = Копий операции — от 2 до { $most }, с ненулевым шагом или углом.
+cam-step-change-copies = Массив
+toolpath-moved-mirrored = Копию траектории нельзя отразить: попутное фрезерование стало бы встречным.

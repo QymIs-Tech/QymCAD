@@ -32,7 +32,7 @@ mod schema;
 mod template;
 mod writer;
 
-pub use controller::{Controller, built_in_controllers};
+pub use controller::{CompensationRead, Controller, OffsetWord, built_in_controllers};
 pub use copy::CopyAs;
 pub use emit::{Axis, GCode, emit};
 pub use file::RonWrong;

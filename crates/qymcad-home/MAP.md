@@ -72,7 +72,7 @@ The kinds of resource a person brings, and how each lies in its folder: which fi
 - `pub enum EntryRule` - Which entries of a kind's folder are resources of that kind.
 - `pub enum Depth` - Whether sub-folders of a kind's folder are categories to descend into.
 - `impl ResourceKind`
-  - `pub const ALL: [ResourceKind; 12]` - Every kind, in the order the program lists them.
+  - `pub const ALL: [ResourceKind; 13]` - Every kind, in the order the program lists them.
   - `pub const fn subfolder(self) -> &'static str` - The folder of this kind under the program's folder, `/`-separated.
   - `pub const fn entries(self) -> EntryRule` - Which entries of the folder are resources of this kind.
   - `pub const fn depth(self) -> Depth` - Whether sub-folders are categories.
@@ -83,6 +83,18 @@ The kinds of resource a person brings, and how each lies in its folder: which fi
   - `pub(crate) fn mistakes_file(self, file_name: &str) -> bool` - Whether a file name carries an extension the rule names as a mistake for its own.
   - `pub const fn takes_folder(self) -> bool` - Whether a folder is itself a resource under this rule.
 - `fn has_extension(file_name: &str, extensions: &[&str]) -> bool` - Whether a file name has a stem and one of `extensions` (compared without case) after its last dot.
+
+## `qymcad_home::on_disk`
+
+HOW A FILE STANDS ON THE DISK against the bytes the program would write into it: the mark a frame reads cheaply -
+
+- `pub enum FileMark` - What a frame reads of a file to tell it changed since it was compared.
+- `impl FileMark`
+  - `pub fn of(path: &Path) -> FileMark` - The mark of the file at `path`.
+  - `pub fn key_bytes(self) -> Vec<u8>` - Its bytes for the key of a value made from the file: none for a file missing.
+- `pub enum OnDisk` - How a file stands against the bytes it should hold.
+- `impl OnDisk`
+  - `pub fn of(path: &Path, bytes: &[u8]) -> OnDisk` - THE FILE AT `path` AGAINST `bytes`, read whole - off the window's thread, as a program runs to megabytes.
 
 ## `qymcad_home::os`
 

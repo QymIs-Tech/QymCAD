@@ -2,11 +2,9 @@
 //! contour, the place it begins at. The one job owned here: those shapes, what a file that does not say them means, and
 //! each made the checked input of the toolpath.
 
-use qymcad_math::{Angle, Length, Point3};
+use qymcad_math::{Angle, Length};
 use qymcad_toolpath::{Entry, EntrySlope, HelixEntry, InputRefusal, Lead, LeadSize};
 use serde::{Deserialize, Serialize};
-
-use crate::PartCopyId;
 
 /// How a pass comes onto its course or goes off it, on the side away from the wall.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -92,17 +90,6 @@ impl OpEntry {
     }
 }
 
-/// THE PLACE A CONTOUR BEGINS NEAREST TO, picked on a copy: kept in the frame of the copy, so it goes with the part
-/// wherever that is laid.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OpStart {
-    /// The part it was picked on.
-    pub part: PartCopyId,
-    /// Where, in the frame of its copy.
-    pub at: Point3,
-}
-
 /// Whether a pocket is cleared by rings, which a file does not say.
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 pub(crate) fn by_rings(clearing: &qymcad_toolpath::ClearBy) -> bool {
@@ -113,4 +100,10 @@ pub(crate) fn by_rings(clearing: &qymcad_toolpath::ClearBy) -> bool {
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool {
     *corners == qymcad_toolpath::InnerCorners::default()
+}
+
+/// Whether the compensation is what a file does not say: the centre told.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+pub(crate) fn in_computer(compensation: &qymcad_toolpath::Compensation) -> bool {
+    *compensation == qymcad_toolpath::Compensation::InComputer
 }

@@ -128,8 +128,9 @@ pub struct SameLayerSight {
 /// The allowed dependencies inside one layer: the math refuses in phrases, curves and meshes read values, the mesh fit
 /// answers in kernel types, the rebuild translates the operations and runs on the job runner, the bundle reader brings
 /// an older document to the current schema through the compatibility steps, the data of the machining names the
-/// controller of a setup by the id of its resource, icons are coloured by the scheme, the
-/// plugin host adapts plugins to the tool contract. No other edge inside a layer is allowed.
+/// controller of a setup by the id of its resource and keeps its templates of operations as a library of records,
+/// icons are coloured by the scheme, the plugin host adapts plugins to the tool contract. No other edge inside a layer
+/// is allowed.
 pub const SAME_LAYER_SIGHT: [SameLayerSight; 13] = [
     SameLayerSight { name: "qymcad-math", sees: &["qymcad-phrase"] },
     SameLayerSight { name: "qymcad-threads", sees: &["qymcad-phrase"] },
@@ -141,7 +142,7 @@ pub const SAME_LAYER_SIGHT: [SameLayerSight; 13] = [
     SameLayerSight { name: "qymcad-pick", sees: &["qymcad-select", "qymcad-view", "qymcad-scene"] },
     SameLayerSight { name: "qymcad-raster", sees: &["qymcad-scene", "qymcad-view"] },
     SameLayerSight { name: "qymcad-io", sees: &["qymcad-home", "qymcad-compat"] },
-    SameLayerSight { name: "qymcad-cam", sees: &["qymcad-home"] },
+    SameLayerSight { name: "qymcad-cam", sees: &["qymcad-home", "qymcad-tooling"] },
     SameLayerSight { name: "qymcad-viewport", sees: &["qymcad-ui"] },
     SameLayerSight { name: "qymcad-plugin-host", sees: &["qymcad-tool"] },
 ];

@@ -172,6 +172,27 @@ pub struct Applied {
 }
 
 impl Applied {
+    /// THIS STEP AND `op` AFTER IT, AS ONE STEP: `op` applied to the section after this one ([`apply`]), the main
+    /// bytes those after it, the side files of both put and dropped - a file this step put and `op` dropped is neither,
+    /// a file dropped and put again is put. What this step made stays what the step made.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`apply`] for `op`; nothing of either changes.
+    pub fn then(self, op: &CamOp) -> Result<Applied, CamRefusal> {
+        let next = apply(&self.section, op)?;
+        let SectionChange { put: first_put, drop: first_drop, .. } = self.change;
+        let SectionChange { main, put: next_put, drop: next_drop } = next.change;
+        let put_next = |name: &SideName| next_put.iter().any(|one| one.name == *name);
+        let mut put: Vec<SidePut> = first_put.into_iter().filter(|one| !next_drop.contains(&one.name)).collect();
+        let first_names: Vec<SideName> = put.iter().map(|one| one.name.clone()).collect();
+        let mut drop: Vec<SideName> = first_drop.into_iter().filter(|name| !put_next(name)).collect();
+        drop.extend(next_drop.into_iter().filter(|name| !first_names.contains(name)));
+        put.retain(|one| !put_next(&one.name));
+        put.extend(next_put);
+        Ok(Applied { section: next.section, change: SectionChange { main, put, drop }, made: self.made })
+    }
+
     /// THE OPERATION APPLIED WITH THE RATES THAT FOLLOW FROM IT: the rates the program offers worked out again for
     /// every operation of `before` whose material, machine or cutter it changed ([`crate::offered_rates`]), in the same
     /// step; `limits` gives what the machine of a setup holds the rates by.
@@ -207,6 +228,10 @@ pub enum Made {
     Operations(Vec<OperationId>),
     /// A tool of the table changed.
     Tool(crate::CamToolId),
+    /// A clamp put or changed.
+    Fixture(crate::FixtureId),
+    /// The program made or changed.
+    Program(crate::ProgramId),
     /// Nothing: a record was taken out.
     Nothing,
 }
@@ -222,13 +247,16 @@ pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
     }
 }
 
-/// Why the part of `ask` may not be taken out: none such, or a setup machines it - the setup would be left with a part
-/// no longer there, so the setup goes first.
+/// Why the part of `ask` may not be taken out: none such, a setup machines it or a clamp is its copy - the setup or the
+/// clamp would be left with a part no longer there, so it goes first.
 fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal> {
     if section.part(ask.part).is_none() {
         return Some(CamRefusal::NoSuchPart { part: ask.part });
     }
-    section.setups_of(ask.part).next().map(|setup| CamRefusal::PartInSetup { part: ask.part, setup })
+    section.setups_of(ask.part).next().map(|setup| CamRefusal::PartInSetup { part: ask.part, setup }).or_else(|| {
+        let holds = section.fixtures().find(|entry| entry.fixture.shape == crate::FixtureShape::Copy(ask.part));
+        holds.map(|entry| CamRefusal::PartIsFixture { part: ask.part, fixture: entry.id })
+    })
 }
 
 /// Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one

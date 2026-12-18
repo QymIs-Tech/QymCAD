@@ -23,7 +23,14 @@ fn every_way_of_clearing_a_pocket_is_cut_as_asked_kept_and_read_back() {
         let PathWork::Moves(moves) = path.work else { panic!("{clearing:?}: the moves of a pocket") };
         assert!(!moves.moves().is_empty(), "{clearing:?}: no moves");
         paths.push(moves);
-        let draft = OperationDraft { setup: held.setups[0], name: None, coolant: Coolant::Off, tool: mill, kind };
+        let draft = OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
+            setup: held.setups[0],
+            name: None,
+            coolant: Coolant::Off,
+            tool: mill,
+            kind,
+        };
         held.add_row(RecordOp::AddOperation(Box::new(draft)));
         let bytes = write_section(&held.section).expect("written");
         assert_eq!(read_section(&bytes).expect("read"), held.section, "{clearing:?}: what was kept comes back");

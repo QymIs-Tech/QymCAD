@@ -648,6 +648,17 @@ pub enum UiEvent {
     ListCarriedOut(ListPicked),
     /// The tick of an item of a list pressed ([`ItemExtras::tick`]).
     ListTicked(ListPicked),
+    /// The folder the person chose for a row that asked one ([`crate::BenchAsk::ChooseFolder`]).
+    FolderChosen(FolderChosen),
+}
+
+/// A folder chosen for a row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderChosen {
+    /// The row that asked.
+    pub row: RowCode,
+    /// The folder.
+    pub folder: std::path::PathBuf,
 }
 
 /// An item of a list carried and let go.

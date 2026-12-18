@@ -1,22 +1,27 @@
 //! THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the plan, each cutting what the ones
 //! before it left of the stock. The one job owned here: where the cutter stands at a time, what is left of the stock
 //! then, how long the work takes and what goes wrong on the way. The moves are those the program is written from
-//! ([`operation_path`]). A cut is held against the parts of the setup, so a cutter that goes into one is named. Every
+//! ([`crate::laid_path`]). A cut is held against the parts of the setup, so a cutter that goes into one is named. Every
 //! operation is a program of its own, and where the machine stands between two of them nobody here knows: a change of
 //! tool and the way to the first place of a path are neither timed nor checked.
 
+mod start;
+
 use std::sync::Arc;
 
-use qymcad_math::{Length, Point3, tol};
+use qymcad_math::{Box2, Length, Point3, Span3, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
-    AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle,
-    HoleCutter, Spent, Stretch, Sweep3,
+    AxisFeeds, BlockLeft, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Ground, HoleCutter, Pieces,
+    Spent, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
 };
 
+pub use start::{RestBefore, StockStart};
+
+use crate::clash::{self, ClashGrounds, ClashKind, GroundsAsk};
 use crate::{
-    CamRefusal, CurvesTaken, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts, PathOf,
-    PathWork, SetupLaid, operation_path,
+    CamRefusal, CurvesTaken, FixturesLaid, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts,
+    PathOf, PathWork, SetupLaid,
 };
 
 /// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
@@ -26,13 +31,11 @@ const FINEST_CELL: f64 = 0.05;
 /// How many cells are tried between two places the stock is kept whole at: a jump to any time cuts as many again at
 /// most, and one move - 0.11 s in a release build.
 const CELLS_BETWEEN: u64 = 1_000_000;
-/// How much material a flight may touch and say nothing, mm, under the cutter and at its side: a surface cut before is
-/// met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a
-/// cutter flies a hair narrower than it cuts.
-const TOUCHED: f64 = 1e-3;
 /// How deep a cut may go into a part and say nothing, mm: a floor is cut at the very height of its face, so all that is
-/// left under it is rounding; a hundredth is what a mill is set to.
-const GOUGED: f64 = 0.01;
+/// left under it is rounding; a hundredth is what a mill is set to. The same hundredth over the bottom makes a column
+/// of
+/// the stock a setup before left material: a cell cut through stands at the bottom to the rounding of f32.
+pub(crate) const GOUGED: f64 = 0.01;
 
 /// An operation to run: the row it is, what it asks and the parts it cuts.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,6 +68,10 @@ pub struct SimAsk<'a> {
     pub rates: AxisFeeds,
     /// The parts its cuts are held against; `None` for parts with no shape to read, whose gouges are not told.
     pub parts: Option<&'a SimParts>,
+    /// What its stock starts from beside its box: the shape of a body, the run of a setup before.
+    pub start: StockStart<'a>,
+    /// Its clamps, laid in its axes ([`crate::fixtures_laid`]).
+    pub fixtures: &'a FixturesLaid,
 }
 
 /// An operation run: when it starts and its path against the clock.
@@ -74,6 +81,8 @@ pub struct SimRun {
     pub operation: OperationId,
     /// The cutter.
     pub cutter: CutterShape,
+    /// The tool whole: the cutter, its shank and its holder - what the run checks and the view draws.
+    pub reach: ToolReach,
     /// When it starts, seconds from the start of the setup.
     pub start: f64,
     /// Its path against the clock of the setup.
@@ -98,6 +107,30 @@ pub enum SimEventKind {
     PlungeInStock,
     /// The cutter is fed into a part.
     Gouge,
+    /// The shank over the flutes goes into the stock: the cut is deeper than the flutes are long.
+    ShankInStock,
+    /// The holder strikes the stock or the part in it.
+    HolderInStock,
+    /// The cutter is fed into a clamp.
+    CutterInFixture,
+    /// The cutter flies into a clamp.
+    RapidInFixture,
+    /// The shank or the holder strikes a clamp.
+    HolderInFixture,
+}
+
+impl SimEventKind {
+    /// Every one, in the order they are told.
+    pub const ALL: [SimEventKind; 8] = [
+        SimEventKind::RapidInStock,
+        SimEventKind::PlungeInStock,
+        SimEventKind::Gouge,
+        SimEventKind::ShankInStock,
+        SimEventKind::HolderInStock,
+        SimEventKind::CutterInFixture,
+        SimEventKind::RapidInFixture,
+        SimEventKind::HolderInFixture,
+    ];
 }
 
 /// One thing gone wrong: what, in which operation, and the moves in a row it goes wrong on.
@@ -155,6 +188,8 @@ pub struct Simulation {
 /// A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells
 /// tried since the stock was last kept.
 struct Running {
+    /// The box of the stock: no piece over its top meets it.
+    block: Span3,
     now: StockAt,
     parts: Option<PartsHeld>,
     tried: u64,
@@ -169,18 +204,29 @@ struct Running {
 ///
 /// [`CamRefusal::Block`] for a stock that lays no grid.
 pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
-    let whole = whole_stock(ask.setup)?;
+    let whole = whole_stock(ask.setup, ask.start)?;
     let parts = ask.parts.map(|parts| {
         let engraved = whole.left.standing(&parts.triangles).drawn_in(parts.strays);
         PartsHeld { allowed: engraved.clone(), engraved }
     });
-    let mut running = Running { now: whole.clone(), parts, tried: 0, kept: Vec::new(), events: Vec::new() };
+    // the clamps on a ground of their own, past the stock by the widest tool; the parts stand in the stock, so the
+    // holder over a part is the holder over the stock
+    let reaches: Vec<ToolReach> = ask.operations.iter().map(|one| one.asked.tool.record.reach()).collect();
+    let widest = reaches.iter().map(|reach| reach.widest().mm).fold(0.0, f64::max);
+    let grounds = ClashGrounds::of(GroundsAsk {
+        laid: ask.setup,
+        parts: None,
+        fixtures: ask.fixtures,
+        widest: Length::mm(widest),
+    })?;
+    let mut running =
+        Running { block: ask.setup.block, now: whole.clone(), parts, tried: 0, kept: Vec::new(), events: Vec::new() };
     let mut runs: Vec<SimRun> = Vec::new();
     let mut left_out = Vec::new();
     let mut total = 0.0;
-    for one in ask.operations {
-        let OperationDraft { kind, tool, .. } = &one.asked;
-        let path = match operation_path(OperationInput { kind, tool, setup: ask.setup, parts: &one.parts }) {
+    for (one, reach) in ask.operations.iter().zip(reaches) {
+        let OperationDraft { kind, tool, copies, .. } = &one.asked;
+        let path = match crate::laid_path(OperationInput { kind, tool, setup: ask.setup, parts: &one.parts }, copies) {
             Ok(path) => path,
             Err(refusal) => {
                 left_out.push(SimLeftOut { operation: one.id, refusal });
@@ -188,8 +234,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
             }
         };
         let clocked = path.clocked(ask.rates).starting(total);
-        let run = SimRun { operation: one.id, cutter: tool.record.shape, start: total, clocked };
-        running.run(&run, GoesIn::of(&one.asked));
+        let run = SimRun { operation: one.id, cutter: tool.record.shape, reach, start: total, clocked };
+        running.run(&run, GoesIn::of(&one.asked), &grounds);
         total += run.clocked.total();
         runs.push(run);
     }
@@ -252,13 +298,16 @@ impl PathOf {
     }
 }
 
-/// The stock of `setup` untouched.
-fn whole_stock(setup: SetupLaid) -> Result<StockAt, CamRefusal> {
-    let refused = |block: BlockRefusal| CamRefusal::Block { block };
-    let span = setup.block;
+/// The side of a cell of a grid over `span`: fine enough for its longer side, as the stock of a run and the ground of
+/// the check of a path are laid alike, so both say the same of one move.
+pub(crate) fn cell_of(span: Span3) -> Length {
     let longest = (span.max.x - span.min.x).max(span.max.y - span.min.y);
-    let cell = Length::mm((longest / CELLS_ALONG).max(FINEST_CELL));
-    let left = BlockLeft::whole(BlockAsk { span, cell }).map_err(refused)?;
+    Length::mm((longest / CELLS_ALONG).max(FINEST_CELL))
+}
+
+/// The stock of `setup` untouched, laid from `start` in cells fine enough for its longer side.
+fn whole_stock(setup: SetupLaid, start: StockStart<'_>) -> Result<StockAt, CamRefusal> {
+    let left = start::untouched(setup, cell_of(setup.block), start)?;
     Ok(StockAt { time: 0.0, left, of: Arc::new(RunMark) })
 }
 
@@ -299,14 +348,15 @@ impl StockAt {
 
 impl Running {
     /// One operation cut, its events noted: one for moves in a row that go wrong alike.
-    fn run(&mut self, run: &SimRun, into: GoesIn) {
+    fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds) {
         let mut last: Option<SimEventKind> = None;
         let before = self.parts.clone();
         let stock = self.now.left.clone();
         for stretch in run.clocked.stretches() {
+            let struck = self.struck(run, stretch, grounds);
             let swept = run.swept(stretch);
             let done = self.now.left.cut(&swept);
-            let wrong = match stretch.spent {
+            let wrong = struck.or_else(|| match stretch.spent {
                 Spent::Feed
                     if done.deepest > TOUCHED
                         && self.parts.as_mut().is_some_and(|parts| parts.gouged(&swept, into)) =>
@@ -314,7 +364,7 @@ impl Running {
                     Some(SimEventKind::Gouge)
                 }
                 Spent::Feed | Spent::Air | Spent::Pause => wrong_with(stretch, run.cutter, done),
-            };
+            });
             let until = stretch.start + stretch.takes;
             match (wrong, self.events.last_mut()) {
                 (Some(kind), Some(event)) if last == Some(kind) => event.until = until,
@@ -334,6 +384,30 @@ impl Running {
         if let (GoesIn::Meant | GoesIn::ByPoint(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
             parts.after(before, &stock);
         }
+    }
+}
+
+impl Running {
+    /// What goes wrong on `stretch` of `run` before it cuts: the tool against the clamps, then its pieces past the
+    /// flutes against the stock as the operations before left it - the part in it with it.
+    fn struck(&self, run: &SimRun, stretch: &Stretch, grounds: &ClashGrounds) -> Option<SimEventKind> {
+        let clamps = clash::struck(&run.reach, grounds, stretch).map(|struck| match struck.kind {
+            ClashKind::CutterInFixture => SimEventKind::CutterInFixture,
+            ClashKind::RapidInFixture => SimEventKind::RapidInFixture,
+            ClashKind::HolderInFixture | ClashKind::HolderInPart | ClashKind::ShankInPart => {
+                SimEventKind::HolderInFixture
+            }
+        });
+        clamps.or_else(|| {
+            let block = self.block;
+            let plan = Box2::of_points([block.min.flat(), block.max.flat()]);
+            let stock = Ground { left: &self.now.left, plan, top: block.max.z };
+            let reached = run.reach.met(stretch.course, stock, Pieces::PastFlutes)?;
+            Some(match reached.piece {
+                ToolPiece::Holder => SimEventKind::HolderInStock,
+                ToolPiece::Shank | ToolPiece::Flutes => SimEventKind::ShankInStock,
+            })
+        })
     }
 }
 

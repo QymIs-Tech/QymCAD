@@ -74,7 +74,7 @@ proptest! {
             let op = match &draw {
                 Draw::Add(places) => {
                     let of = places.iter().map(|place| parts[*place]).collect();
-                    RecordOp::AddSetup(SetupAsk::plain(Setup::of(of)))
+                    RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(of))))
                 }
                 Draw::Remove(place) => match at(*place) {
                     Some(id) => RecordOp::RemoveSetup(id),
@@ -131,7 +131,7 @@ fn a_file_naming_an_active_setup_it_does_not_hold_opens_on_the_last_made() {
     let Brought { mut section, parts } = three_parts();
     let mut made = Vec::new();
     for _ in 0..2 {
-        let setup = RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())));
+        let setup = RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone()))));
         let applied = apply(&section, &CamOp::Record(setup)).expect("a setup made");
         let Made::Setup(id) = applied.made else { panic!("a setup made") };
         made.push(id);

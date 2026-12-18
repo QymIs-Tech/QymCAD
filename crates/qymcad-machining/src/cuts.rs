@@ -87,6 +87,7 @@ impl OperationAsked {
             tool: self.tool.clone(),
             kind: self.kind.clone(),
             coolant: self.coolant,
+            copies: qymcad_cam::OpCopies::One,
         }
     }
 }

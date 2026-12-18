@@ -15,9 +15,9 @@ use crate::copy::{CopyAs, Put, quoted, with_values};
 use crate::number::{NumberFormat, NumberSpec};
 use crate::problem::{ControllerProblem, NumberRole};
 use crate::schema::{
-    ArcCentre, ArcFallbackFile, ArcPlane, BlockName, Charset, CommentCase, CommentStyle, CommentsFile, ControllerFile,
-    CoolantWords, Cycles, Distance, DwellWord, LineFile, LineNumbersFile, Modal, MotionWords, Offsets, ProgramNumber,
-    ProgramShape, SpindleWords, ToolChangeRule, UnitWords,
+    ArcCentre, ArcFallbackFile, ArcPlane, BlockName, Charset, CommentCase, CommentStyle, CommentsFile,
+    CompensationFile, ControllerFile, CoolantWords, Cycles, Distance, DwellWord, LineFile, LineNumbersFile, Modal,
+    MotionWords, OffsetRun, Offsets, ProgramNumber, ProgramShape, SpindleWords, ToolChangeRule, UnitWords,
 };
 use crate::template::Template;
 
@@ -126,6 +126,16 @@ pub struct Controller {
     pub(crate) comments: CommentsFile,
     pub(crate) offsets: Offsets,
     pub(crate) blocks: Blocks,
+    pub(crate) compensation: CompensationFile,
+}
+
+/// Whether a controller offsets the path by the radius of the tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CompensationRead {
+    /// It does: a contour may leave the radius or the wear to it.
+    Reads,
+    /// It does not: a contour is written as the path of the centre.
+    NotRead,
 }
 
 impl Controller {
@@ -168,6 +178,7 @@ impl Controller {
             dwell: file.dwell,
             comments: file.comments,
             offsets: file.offsets,
+            compensation: file.compensation,
             blocks: Blocks {
                 start: lines_of(&file.blocks.start, BlockName::Start)?,
                 safe_start: lines_of(&file.blocks.safe_start, BlockName::SafeStart)?,
@@ -189,6 +200,15 @@ impl Controller {
         Controller::parse(copy.as_bytes()).map(|_| copy)
     }
 
+    /// Whether the controller offsets the path by the radius of the tool (`G41`/`G42`).
+    #[must_use]
+    pub fn compensates(&self) -> CompensationRead {
+        match self.compensation {
+            CompensationFile::NotRead => CompensationRead::NotRead,
+            CompensationFile::Words { .. } => CompensationRead::Reads,
+        }
+    }
+
     /// The stable id a machine names the controller by.
     #[must_use]
     pub fn id(&self) -> &ResourceId {
@@ -205,6 +225,20 @@ impl Controller {
     #[must_use]
     pub fn extension(&self) -> &str {
         &self.extension
+    }
+
+    /// EVERY WORK OFFSET OF THE CONTROLLER with its word, the first first: its standard ones (`G54` ... `G59`) and
+    /// those
+    /// past them (`G54.1 P1` ... on a Fanuc, `G505` ... on a Sinumerik) - what a tool lists for a setup to choose.
+    /// [`Controller::offset_word`] names each of them and none past the last.
+    #[must_use]
+    pub fn offsets(&self) -> Vec<OffsetWord> {
+        let standard = u16::try_from(self.offsets.standard.len()).unwrap_or(u16::MAX);
+        let extended = self.offsets.extended.run().map_or(0, OffsetRun::count);
+        (1..=standard.saturating_add(extended))
+            .filter_map(WorkOffset::new)
+            .filter_map(|offset| Some(OffsetWord { word: self.offset_word(offset)?, offset }))
+            .collect()
     }
 
     /// THE WORD OF THE WORK OFFSET `offset` as a program of this controller calls it (`G54`, `G54.1 P1`, `G505`);
@@ -378,4 +412,13 @@ impl Resource for Controller {
     fn id(&self) -> ResourceId {
         self.id.clone()
     }
+}
+
+/// A work offset and the word a program of its controller calls it by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OffsetWord {
+    /// The offset.
+    pub offset: WorkOffset,
+    /// Its word: `G54`, `G54.1 P1`, `G505`.
+    pub word: String,
 }

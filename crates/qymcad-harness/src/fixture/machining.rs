@@ -143,6 +143,76 @@ pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), Dr
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
 }
 
+/// How much taller the block is made in the CAD after it was brought in, mm: the change "Compare with the CAD" finds.
+pub const TALLER: f64 = 5.0;
+
+/// THE BLOCK MADE TALLER IN THE CAD after it was brought in: the CAD worked in, the extrusion of the block reopened
+/// from its row, its length typed [`TALLER`] more, Enter, and the Machining worked in again.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn made_taller(driver: &mut Driver) -> Result<(), DriverError> {
+    press_machining(driver)?;
+    let node = driver.last_node(Some(qymcad_doc::FeatureCode::Prism))?;
+    driver.open_row(node)?;
+    let height = qymcad_tool::kit::BLOCK.height + TALLER;
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("length")), &format!("{height}"))?;
+    driver.enter()?;
+    press_machining(driver)
+}
+
+/// THE BLOCK ON A SETUP, MADE TALLER IN THE CAD after: [`block_on_setup`], then [`made_taller`]; nothing selected.
+pub(super) fn changed_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_on_setup(driver, setup)?;
+    made_taller(driver)?;
+    driver.clear_selection()
+}
+
+/// THE BLOCK ON A SETUP WITH A CONTOUR: [`block_on_setup`], then "Contour" run on the top of its copy and applied - the
+/// first operation of the plan, "Contour 1"; nothing selected.
+pub(super) fn contour_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_on_setup(driver, setup)?;
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
+}
+
+/// THE BLOCK ON A SETUP WITH ITS CONTOUR KEPT AS A TEMPLATE AND CHOSEN: [`contour_on_setup`]; the row of the contour
+/// kept by "Save as template" of its menu unless the person's library lists that template already, so a second build
+/// over the same folder adds none; "Apply template" taken on the top, the template chosen on its bar by its name and
+/// the tool let go by Esc - it keeps the choice for its next take, as it does for a person; nothing selected.
+pub(super) fn template_chosen_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    contour_on_setup(driver, setup)?;
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let apply = RunOn { aim: &top, command: code!("apply-template"), ends: RunEnds::InHand };
+    run_on(driver, apply.clone())?;
+    let template = kept_template(driver, apply)?;
+    driver.set_mode(&template)?;
+    driver.settle()?;
+    driver.escape()?;
+    driver.settle()?;
+    driver.clear_selection()
+}
+
+/// THE TEMPLATE OF THE FIRST CONTOUR on the bar of "Apply template" in hand: the one the library lists already, else
+/// the row of the contour kept by "Save as template" of its menu and the tool taken again by `apply`.
+fn kept_template(driver: &mut Driver, apply: RunOn<'_>) -> Result<ModeIs, DriverError> {
+    let contour = plan_row_words(driver, key!("cam-plan-contour-row"), 1);
+    let name = Phrase::new(key!("cam-template-named"))
+        .with("first", Arg::Text(contour.clone()))
+        .with("count", Arg::count(1_u32));
+    let name = driver.harness().say(&name);
+    let group = qymcad_tool::ModeKey::of(code!("template"));
+    if let Some(template) = driver.mode_named(&group, &name) {
+        return Ok(template);
+    }
+    driver.escape()?;
+    driver.settle()?;
+    driver.row_menu(crate::RowEntry { words: &contour, entry: key!("cam-menu-save-template") })?;
+    driver.settle()?;
+    run_on(driver, apply)?;
+    driver.mode_named(&group, &name).ok_or(DriverError::NoSuchWords { words: name })
+}
+
 /// THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and
 /// set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
 pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
@@ -287,6 +357,85 @@ pub fn active_setup_place(driver: &Driver) -> Option<usize> {
 #[must_use]
 pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String {
     driver.harness().say(&Phrase::new(row).with("number", Arg::count(place)))
+}
+
+/// The presses of "Write" the files still being made are waited for by, at most: a press while they are made says so
+/// and writes nothing, and each press comes after the program came to rest - the setup sheet, made the same way, took
+/// two presses at most in the runs its probe was measured on.
+const WRITE_TRIES: usize = 5;
+
+/// The setup whose programs are written, by its place in the "Work plan" from 1, and the folder of programs beside the
+/// saved project the person chooses for them.
+#[derive(Clone, Copy, Debug)]
+pub struct ProgramsInto<'a> {
+    /// The place of the setup in the plan, from 1.
+    pub setup: u32,
+    /// The folder of programs, beside the saved project.
+    pub folder: &'a std::path::Path,
+}
+
+/// THE PROGRAMS OF A SETUP WRITTEN AS A PERSON WRITES THEM: "Write the program" of the menu of its row opens the window
+/// "Programs" on it; "Write" with no folder asks for one - answered with the folder - and is pressed again, as again
+/// while the files are still being made; the window is closed by its cross so the plan stands uncovered. The names of
+/// the files of the folder, in order.
+///
+/// # Errors
+///
+/// The first gesture that could not be made; [`DriverError::ProgramsWritten`] when no file stands in the folder after
+/// every press.
+pub fn programs_written(driver: &mut Driver, into: ProgramsInto<'_>) -> Result<Vec<String>, DriverError> {
+    let row = plan_row_words(driver, key!("cam-plan-setup-row"), into.setup);
+    driver.row_menu(crate::RowEntry { words: &row, entry: key!("cam-menu-write") })?;
+    driver.settle()?;
+    let title = driver.say(key!("cam-programs-title"));
+    let making = driver.say(key!("cam-programs-making"));
+    for _ in 0..WRITE_TRIES {
+        if write_pressed(driver, into.folder, &making)? == Pressed::Done {
+            break;
+        }
+    }
+    let names = files_in(into.folder);
+    driver.close_window(&title)?;
+    driver.settle()?;
+    if names.is_empty() {
+        let operations = machining_section(driver).map_or(0, |section| section.operations().count());
+        return Err(DriverError::ProgramsWritten { files: 0, operations });
+    }
+    Ok(names)
+}
+
+/// What a press of "Write" asks next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pressed {
+    /// The press is made again: the folder was asked for, or the files were still being made.
+    Again,
+    /// It wrote, or was refused in words.
+    Done,
+}
+
+/// "WRITE" PRESSED IN THE WINDOW "PROGRAMS" ONCE: a folder asked for is answered with `folder`; whether the press is
+/// made again - the folder was asked for, or the files were still being made (`making` said).
+fn write_pressed(driver: &mut Driver, folder: &std::path::Path, making: &str) -> Result<Pressed, DriverError> {
+    let asked = driver.harness().os().asked().len();
+    let said = driver.harness().told_count();
+    driver.press(key!("cam-program-write"))?;
+    driver.settle()?;
+    if driver.harness().os().asked().len() > asked {
+        driver.answer_file(folder)?;
+        driver.settle()?;
+        return Ok(Pressed::Again);
+    }
+    let made = driver.harness().words_since(said).iter().all(|words| words != making);
+    Ok(if made { Pressed::Done } else { Pressed::Again })
+}
+
+/// THE NAMES OF THE FILES OF `folder`, in order; none for a folder that does not read.
+#[must_use]
+pub fn files_in(folder: &std::path::Path) -> Vec<String> {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().filter_map(Result::ok);
+    let mut names: Vec<String> = entries.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    names
 }
 
 /// THE SETUP STANDING `place`-th (from 1) IN THE "WORK PLAN" CHOSEN in the group "Setup" of the bar of the operation or

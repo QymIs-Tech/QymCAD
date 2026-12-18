@@ -519,6 +519,7 @@ Numbers that carry their meaning: a length in millimetres, an angle, a share of 
 - `impl Volume`
   - `pub const ZERO: Volume` - No volume.
   - `pub const fn mm3(mm3: f64) -> Volume` - A volume of `mm3` cubic millimetres.
+  - `pub fn stands_within(self, other: Volume, within: Relative) -> bool` - WHETHER THIS VOLUME STANDS WITHIN `within` OF `other`, the share taken of `other`: the one test of two volumes held the same - a body rebuilt as the file kept it, the copy of a part against its body now.
 - `pub struct Relative` - A share of a whole: 0.02 is two per cent.
 - `impl Length`
   - `pub const fn mm(mm: f64) -> Length` - A length of `mm` millimetres.

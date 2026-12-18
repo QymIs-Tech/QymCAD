@@ -296,7 +296,7 @@ pub(crate) struct QueuedSave {
 }
 
 /// The kernel's quality of the program's mesh density.
-fn kernel_quality(density: MeshDensity) -> GeomQuality {
+pub(crate) fn kernel_quality(density: MeshDensity) -> GeomQuality {
     match density {
         MeshDensity::Draft => GeomQuality::Draft,
         MeshDensity::Normal => GeomQuality::Normal,

@@ -28,6 +28,10 @@ pub(crate) const DUPLICATE: &str = "duplicate";
 pub(crate) const WRITE_PICKED: &str = "write-picked";
 /// The code of the command that writes it by the copy as it was brought in.
 pub(crate) const WRITE_COPIED: &str = "write-as-copied";
+/// The code of the command that writes the setup sheet of the setup selected.
+pub(crate) const WRITE_SHEET: &str = "write-sheet";
+/// The code of the command that keeps the rows selected as a template of operations.
+pub(crate) const SAVE_TEMPLATE: &str = "save-template";
 /// The article of the help the commands of the rows are told in.
 const ARTICLE: &str = "machining/index";
 
@@ -54,6 +58,19 @@ pub(crate) fn commands(bench: &WorkbenchId) -> Result<Vec<CommandRow>, KitFault>
         PickedCommand {
             head: head(WRITE_COPIED, key!("cam-write-as-copied"), program),
             hint: key!("cam-write-as-copied-hint"),
+            key: Binding::Unbound,
+        },
+        PickedCommand {
+            head: head(WRITE_SHEET, key!("cam-menu-write-sheet"), program),
+            hint: key!("cam-menu-write-sheet-hint"),
+            key: Binding::Unbound,
+        },
+        PickedCommand {
+            head: CommandHead {
+                icon: IconId::MachiningTemplate,
+                ..head(SAVE_TEMPLATE, key!("cam-menu-save-template"), crate::template_tool::HEAD.article)
+            },
+            hint: key!("cam-menu-save-template-hint"),
             key: Binding::Unbound,
         },
     ];
@@ -126,7 +143,8 @@ impl PlanMenu {
         let mut items = match over.picked.one() {
             Some(OnePicked::Part(part)) => {
                 let again = part_request(over.section, &self.bench, CamStep::Reimport, part);
-                asking(key!("cam-reimport-hint"), again).into_iter().collect()
+                let compared = self.command(crate::compare_tool::TOOL).map(|does| entry(key!("cam-compare"), does));
+                asking(key!("cam-reimport-hint"), again).into_iter().chain(compared).collect()
             }
             Some(OnePicked::Setup(setup)) => self.setup(over, setup),
             Some(OnePicked::Row(row)) => self.row(over, row),
@@ -162,10 +180,38 @@ impl PlanMenu {
             items.extend(asking(key!("cam-menu-activate"), ask.map(BenchAsk::Section)));
         }
         items.extend(self.used(over, SuppressWords::Setup));
+        items.push(self.by_tools(over, named));
+        items.extend(self.templates());
         items.push(MenuItem::Line);
         items.extend(self.command(crate::simulate_tool::TOOL).map(|does| entry(key!("cam-simulate"), does)));
         items.extend(self.written(over.read.old_copy_in(setup).map(|old| old.phrase)));
+        items.extend(self.command(WRITE_SHEET).map(|does| entry(key!("cam-menu-write-sheet"), does)));
         items
+    }
+
+    /// THE ENTRY THAT PUTS THE OPERATIONS OF A SETUP IN THE ORDER OF THEIR CUTTERS, saying the changes of the cutter
+    /// before and after; greyed, saying why, when they stand so already.
+    fn by_tools(&self, over: &MenuOver<'_>, setup: Named<SetupId>) -> MenuItem {
+        let order = over.section.tool_order(setup.id);
+        let ask = put_of(setup).and_then(|put| request_on(&self.bench, CamStep::OrderByTools, vec![put]));
+        let refused = qymcad_cam::check(over.section, &CamOp::Record(RecordOp::OrderByTools(setup.id)));
+        match (order, ask, refused) {
+            (Some(made), Some(ask), None) => {
+                let words = Phrase::new(key!("cam-menu-order-by-tools-changes"))
+                    .with("before", Arg::count(u64::from(made.before)))
+                    .with("after", Arg::count(u64::from(made.after)));
+                MenuItem::Entry(MenuEntry {
+                    words,
+                    tip: None,
+                    live: Live::Yes,
+                    does: MenuDoes::Asks(vec![BenchAsk::Section(ask)]),
+                })
+            }
+            (_, _, refused) => greyed(Greyed {
+                words: Phrase::new(key!("cam-menu-order-by-tools")),
+                why: refused.map_or_else(|| Phrase::new(key!("cam-order-unchanged")), |refused| refused.phrase()),
+            }),
+        }
     }
 
     /// The entries of an operation or of a manual step.
@@ -174,6 +220,8 @@ impl PlanMenu {
         items.extend(self.taken_again(over, row));
         items.push(self.elsewhere(over));
         items.extend(self.used(over, SuppressWords::Rows));
+        items.extend(self.command(SAVE_TEMPLATE).map(|does| entry(key!("cam-menu-save-template"), does)));
+        items.extend(self.command(crate::pattern_tool::TOOL).map(|does| entry(key!("cam-pattern"), does)));
         let Some(op) = over.section.operation(row.id) else { return items };
         items.push(MenuItem::Line);
         items.extend(self.command(crate::simulate_tool::TOOL).map(|does| entry(key!("cam-menu-simulate-from"), does)));
@@ -187,9 +235,10 @@ impl PlanMenu {
     fn taken_again(&self, over: &MenuOver<'_>, row: Named<OperationId>) -> Option<MenuItem> {
         let op = over.section.operation(row.id)?;
         let old = OperationEntry { id: row.id, op };
-        let of_sketch = op.kind.holes().is_some_and(|holes| holes.sketch().is_some());
-        let word = if of_sketch { key!("cam-take-holes-again") } else { key!("cam-take-again") };
-        let takes = !op.kind.curves().is_empty() || of_sketch;
+        // holes are taken again whether of a sketch or of a copy: the walls of the copy carried onto the one held
+        let of_holes = op.kind.holes().is_some();
+        let word = if of_holes { key!("cam-take-holes-again") } else { key!("cam-take-again") };
+        let takes = !op.kind.curves().is_empty() || of_holes;
         if !takes || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none()) {
             return None;
         }
@@ -207,7 +256,16 @@ impl PlanMenu {
             items.push(self.elsewhere(over));
         }
         items.extend(self.used(over, SuppressWords::Rows));
+        items.extend(self.command(SAVE_TEMPLATE).map(|does| entry(key!("cam-menu-save-template"), does)));
+        items.extend(self.command(crate::pattern_tool::TOOL).map(|does| entry(key!("cam-pattern"), does)));
         items
+    }
+
+    /// The entries of the templates of a setup: its rows kept as one, one laid in it.
+    fn templates(&self) -> Vec<MenuItem> {
+        let saved = self.command(SAVE_TEMPLATE).map(|does| entry(key!("cam-menu-save-template"), does));
+        let laid = self.command(crate::template_tool::TOOL).map(|does| entry(key!("cam-apply-template"), does));
+        saved.into_iter().chain(laid).collect()
     }
 
     /// The entry that writes the program: over an old copy, `old`, the one that says it writes by it.

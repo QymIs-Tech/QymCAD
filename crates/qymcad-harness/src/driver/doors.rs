@@ -394,7 +394,10 @@ impl Driver {
 
     /// THE WINDOW TITLED `title` CLOSED by the cross of its title: the button standing rightmost on the window's top
     /// line, wholly inside the window.
-    fn close_window(&mut self, title: &str) -> Result<(), DriverError> {
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when the window or its cross is not on screen; what the click answers.
+    pub fn close_window(&mut self, title: &str) -> Result<(), DriverError> {
         let window = self.window(title).ok_or_else(|| DriverError::NoSuchWords { words: title.to_owned() })?;
         let top = Rect::from_min_max(window.min, egui::pos2(window.max.x, window.min.y + TITLE_HEIGHT));
         let cross = self

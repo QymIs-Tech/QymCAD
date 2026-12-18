@@ -131,40 +131,31 @@ fn a_contour_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_m
     driver.quit();
 }
 
-/// THE PROGRAM OF A CONTOUR IS WRITTEN FROM ITS ROW: the contour of the top made, "Write the program" of the menu of
-/// its row "Contour 1" pressed - the chooser offers `01_Contour 1` with the extension of the setup's controller - and
-/// the file chosen answered: the file holds a program of G-code that changes the cutter in, starts the spindle and
-/// cuts, and it is said written.
+/// THE PROGRAM OF A CONTOUR IS WRITTEN NAMED BY ITS ROW: the contour of the top made, the project saved and the
+/// programs of its setup written through the window "Programs" into the folder beside it - one file, named
+/// `01_Contour 1` with the extension of the setup's controller, a program of G-code that changes the cutter in, starts
+/// the spindle and cuts.
 #[test]
-fn the_program_of_a_contour_is_written_from_its_row_into_the_file_chosen() {
+fn the_program_of_a_contour_is_written_into_the_folder_of_programs_named_by_its_row() {
     let mut driver = crate::start("machining-contour-written");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     contour_on_the_top(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
-    crate::write_pressed(&mut driver, &row);
-    let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone());
-    let offered = offered.expect("the chooser offered no name");
-    assert!(offered.starts_with(&format!("01_{row}.")), "the chooser offered {offered}");
-    let to = driver.home().file(&format!("programs/{offered}"));
-    std::fs::create_dir_all(to.parent().expect("a folder")).expect("the folder of the programs");
-    let said = driver.harness().told_count();
-    driver.answer_file(&to).expect("the chooser answered");
-    let program = std::fs::read_to_string(&to).expect("the program is written");
+    let files = crate::machining_programs::setup_written(&mut driver, 1);
+    let [to] = files.as_slice() else { panic!("one file for the one contour: {files:?}") };
+    let name = to.file_name().and_then(|name| name.to_str()).unwrap_or_default();
+    assert!(name.starts_with(&format!("01_{row}.")), "the file of the contour is named {name}");
+    let program = std::fs::read_to_string(to).expect("the program is written");
     for word in ["T1", "M3", "G1"] {
         assert!(program.contains(word), "the program has no {word}:\n{program}");
     }
-    let kind = driver.say(key!("cam-gcode-file"));
-    assert!(
-        driver.harness().words_since(said).iter().any(|words| words.contains(&kind)),
-        "the program is not said written"
-    );
     driver.quit();
 }
 
-/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path and the
-/// time its row says are derived by a job once each, and the path stands in the view; ten frames more draw it and
+/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path, the
+/// time its row says and the clashes of the path with the clamps are derived by a job once each, and the path stands in the view; ten frames more draw it and
 /// compute nothing.
 #[test]
 fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
@@ -176,7 +167,7 @@ fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let derived = |since| qymcad_math::work::done_here().since(since).of(qymcad_math::work::WorkKind::Derived);
-    assert_eq!(derived(made), 2, "the path at rest and its time are not derived once each after Enter");
+    assert_eq!(derived(made), 3, "the path at rest, its time and its clashes are not derived once each after Enter");
     let rest = qymcad_math::work::done_here();
     driver.frames_seen(10, |_| {});
     assert_eq!(derived(rest), 0, "the path at rest is derived again over ten frames");

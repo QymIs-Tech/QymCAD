@@ -20,12 +20,12 @@ use kinds::{KindDraw, kind_draw, operation_of};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome, KitPart, Made,
-    ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationId, OperationMoveAsk, PartCopyId,
-    PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace, RowUse,
-    RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit,
-    SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name, kit_name,
-    read_section, write_section,
+    Along, BoxPoint, Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome,
+    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationId,
+    OperationMoveAsk, PartCopyId, PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed,
+    ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk,
+    SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt,
+    apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
@@ -249,8 +249,9 @@ fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
         stock: qymcad_cam::Stock::AroundParts(raw_margins(MarginsAsked {
             side: margin(draw.side),
             top: margin(draw.top),
+            bottom: Length::mm(0.0),
         })),
-        zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
+        zero: BoxPoint::all().map(ZeroAt::Stock).cycle().nth(draw.zero).unwrap_or(ZeroAt::DEFAULT),
         side: draw.from,
         material: material_of(draw.material),
         place: place_of(draw.place),
@@ -317,8 +318,8 @@ fn begun(world: &World, older: u8) -> Begun {
     let body = world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 });
     let brought = apply(&nothing.section, &CamOp::Import(ImportAsk { bodies: vec![body] })).expect("brought in");
     let setup = Setup::of(vec![pick(&brought.section, 0)]);
-    let made =
-        apply(&brought.section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)))).expect("a setup of it");
+    let made = apply(&brought.section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(setup)))))
+        .expect("a setup of it");
     let OwnKit { section, change } = with_own_kit(&made.section, 0, older);
     Begun { section, files: nothing.files.changed(&brought.change).changed(&change) }
 }
@@ -366,11 +367,11 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
         OpDraw::Import(bodies) => CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect() }),
         OpDraw::Reimport { id, body } => CamOp::Reimport(ReimportAsk { part: pick(section, *id), body: bring(body) }),
         OpDraw::Remove { id } => CamOp::Remove(RemoveAsk { part: pick(section, *id) }),
-        OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(ask_of(section, setup))),
-        OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
+        OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(Box::new(ask_of(section, setup)))),
+        OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(Box::new(SetupChangeAsk {
             id: pick_setup(section, *id),
             setup: kept_kit(section, pick_setup(section, *id), setup_of(section, setup)),
-        })),
+        }))),
         OpDraw::ChooseKit(draw) => {
             let held = || section.project_kit().kit.controller().clone();
             CamOp::Record(RecordOp::ChooseKit(kit_drawn(*draw).unwrap_or_else(|| KitAsk::Controller(held()))))
@@ -378,7 +379,7 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
         OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
         OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(Box::new(operation_of(section, *op)))),
         OpDraw::AddOperations(ops) => {
-            CamOp::Record(RecordOp::AddOperations(ops.iter().map(|op| operation_of(section, *op)).collect()))
+            CamOp::Record(RecordOp::AddRows(ops.iter().map(|op| operation_of(section, *op).into()).collect()))
         }
         OpDraw::ChangeOperation { id, op } => CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
             id: pick_operation(section, *id),
@@ -500,10 +501,17 @@ proptest! {
                     let stock = common::stock_of(laid);
                     prop_assert!(grown(stock).holds(extent), "the stock {:?} does not hold {:?}", stock, extent);
                 }
-                let stock = common::stock_of(laid);
-                let face = if entry.setup.side == SetupSide::Bottom { stock.min.z } else { stock.max.z };
-                let off = (laid.zero.z - face).abs();
-                prop_assert!(off <= tol::SAME_POINT.mm, "the zero is off the face toward the spindle by {}", off);
+                // the zero stands at the level of its point of the box in the setup's own axes: its top the face
+                // toward the spindle on any side
+                if let ZeroAt::Stock(point) = entry.setup.zero {
+                    let level = match point.z {
+                        Along::Least => laid.block.min.z,
+                        Along::Middle => f64::midpoint(laid.block.min.z, laid.block.max.z),
+                        Along::Most => laid.block.max.z,
+                    };
+                    let off = (laid.in_setup(laid.zero).z - level).abs();
+                    prop_assert!(off <= tol::SAME_POINT.mm, "the zero is off its level {:?} by {}", point.z, off);
+                }
             }
             for entry in section.operations() {
                 let setup = section.setup(entry.op.setup).expect("an operation of a setup held");

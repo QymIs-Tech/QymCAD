@@ -474,6 +474,8 @@ pub enum OverlayRole {
     Stock,
     /// An edge of a part in the stock of a simulation, seen through it.
     PartInStock,
+    /// A clamp of a setup being placed, drawn see-through over the parts and the stock.
+    Fixture,
     /// A cut of a toolpath.
     PathCut,
     /// A rapid of a toolpath.
@@ -482,6 +484,8 @@ pub enum OverlayRole {
     PathLead,
     /// A plunge of a toolpath.
     PathPlunge,
+    /// A move of a toolpath that strikes a clamp or rubs a part with the holder.
+    PathClash,
     /// Any run of a toolpath set aside: another path is selected.
     PathAside,
     /// A joint on its own.
@@ -740,25 +744,12 @@ pub struct VeilLook {
 #[must_use]
 pub fn box_veil(span: Span3, stands: Placement, look: VeilLook) -> Vec<Overlay> {
     let Ok(mesh) = qymcad_mesh::Mesh::cuboid(span) else { return Vec::new() };
-    let triangles: Arc<[Triangle3]> = mesh.placed_triangles().map(|triangle| triangle.moved(stands)).collect();
-    let stroke = Stroke { width: look.width, dash: Dash::Solid, depth: OverDepth::Hidden };
-    let lines = |points: Vec<Point3>| Overlay::Lines { space: Space::World, points, role: look.outline, stroke };
     // the corners as [`Span3::corners`] gives them: bit 1 takes the far x, bit 2 the far y, bit 4 the far z - the
     // bottom and the top run round, and four risers join them
-    let c = span.corners().map(|corner| stands.point(corner));
-    let mut overlays = vec![
-        Overlay::Triangles {
-            space: Space::World,
-            triangles,
-            role: look.fill,
-            cover: look.cover,
-            depth: OverDepth::Hidden,
-        },
-        lines(vec![c[0], c[1], c[3], c[2], c[0]]),
-        lines(vec![c[4], c[5], c[7], c[6], c[4]]),
-    ];
-    overlays.extend((0..4).map(|corner| lines(vec![c[corner], c[corner + 4]])));
-    overlays
+    let c = span.corners();
+    let mut outline = vec![vec![c[0], c[1], c[3], c[2], c[0]], vec![c[4], c[5], c[7], c[6], c[4]]];
+    outline.extend((0..4).map(|corner| vec![c[corner], c[corner + 4]]));
+    crate::veil::mesh_veil(&mesh, stands, &outline, look)
 }
 
 /// `triangles` each laid both ways round: a sheet with no inside reads from behind as well, where a fill lays only a

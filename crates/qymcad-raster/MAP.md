@@ -423,6 +423,12 @@ THE REGION OF A CONTOUR OF A SKETCH, in triangles: a closed contour of a sketch 
 - `pub(crate) struct RegionOf` - A closed contour of a sketch, the region a fill lays.
 - `pub(crate) fn region_triangles(scene: &Scene, region: RegionOf, sag: qymcad_math::Length) -> Vec<RegionTriangle>` - THE TRIANGLES OF THE REGION of `contour` of `sketch` in the world; none when the sketch or the contour is not shown, or when the rings of the region cross or touch (the triangulation refuses them, and a fill of crossing rings would say a region that is not there).
 
+## `qymcad_raster::veil`
+
+A CLOSED MESH LAID OVER THE VIEW AS A VEIL the model reads through, with the lines of its outline: the one way a
+
+- `pub fn mesh_veil(mesh: &Mesh, stands: Placement, outline: &[Vec<Point3>], look: VeilLook) -> Vec<Overlay>` - `mesh` LAID OVER THE VIEW in the frame `stands`: its triangles a veil hidden where the model stands in front - those facing the eye, as every fill lays them - and the lines `outline`, points of that frame, over them.
+
 ## `qymcad_raster::view`
 
 THE PICTURE OF A VIEW AND THE THUMBNAIL OF A PART: the two doors that make a picture of the 3D view, used by the
@@ -431,4 +437,7 @@ THE PICTURE OF A VIEW AND THE THUMBNAIL OF A PART: the two doors that make a pic
 - `pub fn picture_of_view(renderer: &mut dyn Renderer, input: &FrameInput<'_>, size: PixelSize) -> Result<Picture, PictureRefused>` - THE PICTURE OF A VIEW: `input` drawn by `renderer` at `size`, twice as large on each side and brought down by the one downscale rule when that fits within a picture's limit.
 - `pub fn whole_scene(scene: &Scene) -> Option<Box3>` - THE WHOLE SCENE as the 3D view frames it: the box of everything `scene` shows; none for an empty scene.
 - `pub fn fit_whole(scene: &Scene) -> Option<CameraChange>` - THE CAMERA CHANGE that frames the whole scene with the margin of the 3D view: the first framing of a model, the command that shows everything, the thumbnail; none for an empty scene.
-- `pub fn thumbnail(renderer: &mut CpuRenderer, scene: &Scene, palette: &Palette, size: PixelSize) -> Result<Picture, PictureRefused>` - THE THUMBNAIL of what `scene` shows: the home view of the program, orthographic, framed on the whole scene, on the thumbnail's background, without the floor, the edges or any overlay.
+- `pub struct Framing` - HOW A PICTURE OF A SCENE IS FRAMED: the frame the view is seated in - its Z up on the picture - and the standard view looked from in it.
+- `pub struct FramedPicture` - A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it, how it is framed, whether its edges are drawn and its size.
+- `pub fn framed_picture(renderer: &mut CpuRenderer, asked: &FramedPicture<'_>) -> Result<Picture, PictureRefused>` - THE PICTURE OF A SCENE FRAMED WHOLE, orthographic, from `asked.framing`, on the thumbnail's background, without the floor: the same renderer and the same camera as the view, so a picture looks like what a person saw.
+- `pub fn thumbnail(renderer: &mut CpuRenderer, scene: &Scene, palette: &Palette, size: PixelSize) -> Result<Picture, PictureRefused>` - THE THUMBNAIL of what `scene` shows: the home view of the program framed on the whole scene ([`framed_picture`]), without the edges or any overlay.

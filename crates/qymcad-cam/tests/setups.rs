@@ -13,11 +13,11 @@ use std::sync::Arc;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
-    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, KitHeld,
-    KitHome, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent,
-    PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource,
-    Stock, ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    Along, BoxPoint, Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom,
+    CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken,
+    KitHeld, KitHome, Made, Margins, MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId,
+    PartExtent, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit,
+    SketchSource, Stock, ToolChangeAsk, ToolOrigin, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_home::ResourceId;
@@ -47,9 +47,10 @@ proptest! {
             PartExtent::Unmeasured => None,
         });
         let over = laid.reduce(Span3::union).expect("one box at least");
-        let asked = MarginsAsked { side: Length::mm(side), top: Length::mm(top) };
+        let asked = MarginsAsked { side: Length::mm(side), top: Length::mm(top), bottom: Length::mm(0.0) };
         let margins = Margins::new(asked).expect("margins in range");
-        for zero in ZeroAt::ALL {
+        for point in BoxPoint::all() {
+            let zero = ZeroAt::Stock(point);
             let setup = Setup { stock: Stock::AroundParts(margins), zero, ..Setup::of(parts.clone()) };
             let laid = section.measured(&setup).expect("measured");
             let wanted = Span3 {
@@ -59,16 +60,19 @@ proptest! {
             let s = common::stock_of(laid);
             let off = s.corners_off(wanted);
             prop_assert!(off <= tol::SAME_POINT.mm, "{s:?} is not {wanted:?}");
-            let at = match zero {
-                ZeroAt::TopCorner(TopCorner::FrontLeft) => s.min.flat(),
-                ZeroAt::TopCorner(TopCorner::FrontRight) => Point2 { x: s.max.x, y: s.min.y },
-                ZeroAt::TopCorner(TopCorner::BackLeft) => Point2 { x: s.min.x, y: s.max.y },
-                ZeroAt::TopCorner(TopCorner::BackRight) => s.max.flat(),
-                ZeroAt::TopCentre => Point2 { x: f64::midpoint(s.min.x, s.max.x), y: f64::midpoint(s.min.y, s.max.y) },
+            // each place along each axis: the least side, the middle, the most side of the stock
+            let along = |place: Along, least: f64, most: f64| match place {
+                Along::Least => least,
+                Along::Middle => f64::midpoint(least, most),
+                Along::Most => most,
             };
-            let off = laid.zero.flat().distance(at);
+            let at = Point3 {
+                x: along(point.x, s.min.x, s.max.x),
+                y: along(point.y, s.min.y, s.max.y),
+                z: along(point.z, s.min.z, s.max.z),
+            };
+            let off = laid.zero.distance(at);
             prop_assert!(off <= tol::SAME_POINT.mm, "{zero:?}: {:?}", laid.zero);
-            prop_assert!((laid.zero.z - s.max.z).abs() <= tol::SAME_POINT.mm, "the zero is off the top");
         }
     }
 }
@@ -80,6 +84,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let mill = CamTool::fresh_end_mill();
     let add_with = |tool: &CamTool, kind| {
         CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -150,7 +155,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
             op: add_with(&ball, OperationKind::Face(FaceRecord::of(chain(one, 4), &ball))),
             refused: CamRefusal::ToolNotFit,
         },
-        Row { op: CamOp::Record(RecordOp::AddOperations(Vec::new())), refused: CamRefusal::NothingToAdd },
+        Row { op: CamOp::Record(RecordOp::AddRows(Vec::new())), refused: CamRefusal::NothingToAdd },
         Row { op: add(OperationKind::Engrave(broken_curves(one))), refused: CamRefusal::CurvesBroken },
     ]
 }
@@ -223,11 +228,12 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let Brought { section, parts } = brought(&[unit, unit]);
     let one = parts[0];
     let two = parts[1];
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(vec![one])))))
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(vec![one]))))))
         .expect("a setup of one part");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let contour = |c: CurvesTaken| OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,
         coolant: Coolant::Off,
@@ -240,8 +246,8 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let held = cut.section;
     let far_setup = SetupId::of_raw(99);
     let wide: Margins = ron::from_str("(side: (mm: 1001.0), top: (mm: 1.0))").expect("margins");
-    let add = |setup| CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)));
-    let change = |id, setup| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup }));
+    let add = |setup| CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(setup))));
+    let change = |id, setup| CamOp::Record(RecordOp::ChangeSetup(Box::new(SetupChangeAsk { id, setup })));
     let rows: Vec<Row> = vec![
         Row { op: add(Setup::of(Vec::new())), refused: CamRefusal::NoParts },
         Row { op: add(Setup::of(vec![two, two])), refused: CamRefusal::PartTwiceInSetup { part: two } },
@@ -288,6 +294,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
             op: CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
                 id: operation,
                 op: OperationDraft {
+                    copies: qymcad_cam::OpCopies::One,
                     setup,
                     name: None,
                     coolant: Coolant::Off,
@@ -332,7 +339,7 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
     assert_eq!(read.part(parts[0]).map(|part| part.extent), Some(PartExtent::Unmeasured));
     assert_eq!(read.setups().count(), 0);
     assert_eq!(
-        check(&read, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone()))))),
+        check(&read, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone())))))),
         Some(CamRefusal::PartUnmeasured { part: parts[0] })
     );
 }
@@ -465,7 +472,7 @@ fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
 fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_table_of_tools() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone()))))))
         .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
@@ -476,6 +483,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
     let short = CamTool::drill(2, size, ToolOrigin::Typed);
     let drafts = [
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -483,6 +491,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -493,6 +502,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             }),
         },
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -500,6 +510,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             kind: OperationKind::Pocket(PocketRecord::of(vec![chain(parts[0], 4)], &narrow)),
         },
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -507,6 +518,7 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             kind: OperationKind::Drill(single_hole(parts[0])),
         },
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -514,7 +526,11 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
             kind: OperationKind::Engrave(EngraveRecord::of(line_curves(parts[0]))),
         },
     ];
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");
+    let cut = apply(
+        &made.section,
+        &CamOp::Record(RecordOp::AddRows(drafts.iter().cloned().map(qymcad_cam::RowDraft::from).collect())),
+    )
+    .expect("three cuts");
     let text = String::from_utf8(write_section(&cut.section).expect("written")).expect("text");
     let six = "(number: 1, size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0)))";
     let four = "(number: 1, size: (diameter: (mm: 4.0), flutes: 2, flute_length: (mm: 22.0)))";
@@ -568,13 +584,14 @@ struct ToolRow {
 fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_only_once_none_names_it() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone()))))))
         .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let drill = CamTool::fresh_drill(Length::mm(3.0));
     let drafts = vec![
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -582,6 +599,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
         OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
             coolant: Coolant::Off,
@@ -589,7 +607,11 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
             kind: OperationKind::Drill(single_hole(parts[0])),
         },
     ];
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts))).expect("a contour and a drilling");
+    let cut = apply(
+        &made.section,
+        &CamOp::Record(RecordOp::AddRows(drafts.into_iter().map(qymcad_cam::RowDraft::from).collect())),
+    )
+    .expect("a contour and a drilling");
     let held = cut.section;
     assert_eq!(held.next_tool_number(), 3, "one past T2");
     let id_of = |tool: &CamTool| held.tools().find(|entry| entry.tool.same(tool)).map(|entry| entry.id);
@@ -598,7 +620,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
     let contour = held.operations().next().expect("the contour").id;
     let drilling = held.operations().nth(1).expect("the drilling").id;
     let far = qymcad_cam::CamToolId::of_raw(99);
-    let change = |id, tool: CamTool| RecordOp::ChangeTool(ToolChangeAsk { id, tool });
+    let change = |id, tool: CamTool| RecordOp::ChangeTool(Box::new(ToolChangeAsk { id, tool }));
     let rows = [
         ToolRow { op: RecordOp::RemoveTool(far), refused: CamRefusal::NoSuchTool { tool: far } },
         ToolRow {
@@ -655,7 +677,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
 fn a_section_of_version_five_reads_with_each_setup_written_for_its_controller_and_no_machine() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone()))))))
         .expect("a setup");
     let text = String::from_utf8(write_section(&made.section).expect("written")).expect("text");
     // version 5 kept the id of the controller in the place of the kit
@@ -692,11 +714,18 @@ fn a_section_of_version_five_reads_with_each_setup_written_for_its_controller_an
 fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_is_refused() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit, unit]);
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(Setup::of(parts.clone()))))))
         .expect("a setup");
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
-    let draft = |kind| OperationDraft { setup, name: None, coolant: Coolant::Off, tool: mill.clone(), kind };
+    let draft = |kind| OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup,
+        name: None,
+        coolant: Coolant::Off,
+        tool: mill.clone(),
+        kind,
+    };
     // a pocket round an island of half its size in its middle
     let mut round = chain(parts[0], 4);
     let half = |p: Point2| Point2 { x: 5.0 + p.x / 2.0, y: 5.0 + p.y / 2.0 };
@@ -717,7 +746,11 @@ fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_
         draft(OperationKind::Pocket(PocketRecord::of(vec![round], &mill))),
         draft(contour(&parts)),
     ];
-    let cut = apply(&made.section, &CamOp::Record(RecordOp::AddOperations(drafts.to_vec()))).expect("three cuts");
+    let cut = apply(
+        &made.section,
+        &CamOp::Record(RecordOp::AddRows(drafts.iter().cloned().map(qymcad_cam::RowDraft::from).collect())),
+    )
+    .expect("three cuts");
     let text = String::from_utf8(write_section(&cut.section).expect("written")).expect("text");
     // a file of version 6 kept one chain a contour, of version 7 a list of them
     let old = with_chains(&text, &cut.section);

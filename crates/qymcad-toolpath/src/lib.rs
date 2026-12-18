@@ -17,6 +17,8 @@
 //!   conventional.
 //! - [`Course`] is the way a move goes; [`Sweep3`] a cutter swept along it, [`BlockLeft`] what is left of a block as
 //!   cutters pass over it, [`Clocked`] a path against the clock: what a simulation reads.
+//! - [`Toolpath::moved`], [`Toolpath::joined`], [`DrillCycle::moved`]: the copies of a path laid by a shift or a turn,
+//!   one after another ([`MovedRefusal`] for a mirror).
 //! - [`WorkOffset`] is the offset of the controller (`G54`, ...) that holds the zero of a setup.
 //!
 //! Coordinates are absolute millimetres in the frame of the setup. Nothing here holds words: every refusal says
@@ -26,6 +28,7 @@ mod adaptive;
 mod before;
 mod bore;
 mod clock;
+mod compensation;
 mod course;
 mod cut;
 mod cutter;
@@ -35,9 +38,11 @@ mod drill;
 mod entry;
 mod face;
 mod flats;
+mod holder;
 mod hole_cutter;
 mod input;
 mod left;
+mod moved;
 mod moves;
 mod offset;
 mod order;
@@ -46,6 +51,7 @@ mod pocket;
 mod profile;
 mod program;
 mod rate;
+mod reach;
 mod records;
 mod relief;
 mod rings;
@@ -59,6 +65,7 @@ mod vcarve;
 
 pub use bore::{BoreClear, BoreJob, BoreRefusal, HoleLevels, RoundAt, RoundEnd};
 pub use clock::{Clocked, Moment, Spent, Stretch};
+pub use compensation::{CompSide, CompSpan, Compensation, Told, ToldStep};
 pub use course::{Course, Helix};
 pub use cutter::{
     BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize,
@@ -73,9 +80,11 @@ pub use drill::{DrillJob, HoleAt};
 pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
 pub use flats::{FlatArea, FlatsJob};
+pub use holder::{Holder, HolderStep, StepOver};
 pub use hole_cutter::{HoleCutter, Tap, ThreadMill};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
+pub use moved::MovedRefusal;
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,
 };
@@ -84,10 +93,11 @@ pub use order::{shortest_order, way_length};
 pub use pocket::{ClearBy, PocketJob, PocketRefusal};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
 pub use program::{
-    Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter, Spindle,
-    SpindleTurn, Step, ToolChange,
+    CompWord, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter,
+    Spindle, SpindleTurn, Step, ToolChange,
 };
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
+pub use reach::{BodyHeld, BodyIs, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in};
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
 pub use relief::InnerCorners;
 pub use said::class_word;

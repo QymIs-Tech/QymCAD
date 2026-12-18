@@ -45,10 +45,14 @@ impl Run<'_> {
     /// picks, as a person reaches it.
     fn set_reachable(&mut self, case: &Setting) -> Result<Later, DriverError> {
         match case {
-            Setting::Mode(mode) => match self.driver.set_mode_if_shown(mode)? {
-                Reached::Set => self.watched("a mode chosen", StepKind::Edit, Ok(())).map(|()| Later::Nothing),
-                Reached::NotShown => Ok(Later::Mode(mode.clone())),
-            },
+            Setting::Mode(mode) => {
+                // a group hidden until another choice shows it: that choice made first, as a person makes it
+                self.reveal_group(&mode.group)?;
+                match self.driver.set_mode_if_shown(mode)? {
+                    Reached::Set => self.watched("a mode chosen", StepKind::Edit, Ok(())).map(|()| Later::Nothing),
+                    Reached::NotShown => Ok(Later::Mode(mode.clone())),
+                }
+            }
             Setting::Switch(switch) => self.switch_reachable(switch),
             Setting::None => Ok(Later::Nothing),
         }
@@ -685,27 +689,43 @@ impl Run<'_> {
                 !spec.slots.is_empty() && spec.slots.iter().all(|slot| slot.before == qymcad_tool::TakesBefore::Never)
             })
         };
-        let other = harness
+        let others: Vec<qymcad_tool::ToolId> = harness
             .contracts()
             .into_iter()
             .filter(|contract| contract.taken == TakenBy::Command)
             .map(|contract| contract.tool)
-            .find(|tool| {
+            .filter(|tool| {
                 *tool != self.contract.tool
                     && tool.bench == self.contract.tool.bench
                     && takes_nothing(tool)
                     && self.driver.commands_take(tool)
-            });
+            })
+            .collect();
         let before = self.ordinary_kept()?;
-        let Some(other) = other else {
+        if self.take_first_not_refused(&others)?.is_none() {
             self.down()?;
             return Ok(Done::of(Vec::new()));
-        };
-        self.take_other(&other)?;
+        }
         let mut faults = unless(self.in_hand().then_some(PointFault::NotExclusive));
         faults.extend(self.unchanged(&before).err());
         self.down()?;
         Ok(Done::of(faults))
+    }
+
+    /// THE FIRST OF `tools` WHOSE TAKE IS NOT REFUSED, taken: a tool that refuses its take in words on this document (a
+    /// clamp before any setup is made) is passed over for the next, as a person who reads why takes another; `None`
+    /// when every one refuses.
+    fn take_first_not_refused(
+        &mut self,
+        tools: &[qymcad_tool::ToolId],
+    ) -> Result<Option<qymcad_tool::ToolId>, DriverError> {
+        for tool in tools {
+            match self.take_other(tool) {
+                Err(DriverError::NotTaken { .. }) => {}
+                done => return done.map(|()| Some(tool.clone())),
+            }
+        }
+        Ok(None)
     }
 }
 

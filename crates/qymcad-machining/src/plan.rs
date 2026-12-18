@@ -5,8 +5,8 @@
 //! the plan read off the Machining's section, and the requests on the section a part and the button of a setup make.
 
 use qymcad_cam::{
-    CamOperation, CamSection, CamTool, Drift, Fingerprint, ImportedPart, OperationEntry, OperationId, PartCopyId,
-    PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, ShapeSource, drift,
+    CamOperation, CamSection, CamTool, Drift, Fingerprint, FixtureId, FixtureShape, ImportedPart, OperationEntry,
+    OperationId, PartCopyId, PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, ShapeSource, drift,
 };
 use qymcad_doc::{AnyId, SideFile, display_name, shown_name};
 use qymcad_math::Bits128;
@@ -15,18 +15,19 @@ use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, Unit
 use qymcad_pick::WantKind;
 use qymcad_tool::{
     BenchAsk, BenchView, Fold, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemState,
-    ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, ShapeDoor, SlotKey, SlotPut, UiRow, Watched,
-    WorkState, WorkbenchId,
+    ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, SectionRequest, ShapeDoor, SlotKey, SlotPut, UiRow,
+    Watched, WorkState, WorkbenchId,
 };
 
+use crate::fixtures::FixtureKind;
 use crate::import_rows::{source_put, sources_now};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
 use crate::laid::copy_item;
 use crate::marks::offset_said;
 use crate::named::{
-    Named, PLAN, RowSort, SetupSort, opened, operations_named, record_picked, record_request, record_row, request_on,
-    setup_name,
+    FixtureSort, Named, PLAN, RowSort, SetupSort, opened, operations_named, record_picked, record_request, record_row,
+    request_on, setup_name,
 };
 use crate::row_state::{RowsOf, RowsRead, SeenNamed, SetupTime, time_of, worst_of};
 use crate::section::{CamStep, shape_of};
@@ -228,7 +229,12 @@ impl PlanRows<'_> {
         let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, self.own) };
         // read once for the setup: the file of its machine is parsed for it
         let rates = rapid_rates(machine_of(self.section, at).as_ref()).ok().map(|rapids| rapids.rates);
-        let mut under = Vec::new();
+        let mut under: Vec<ListItem> = self
+            .section
+            .fixtures_of(entry.id)
+            .enumerate()
+            .filter_map(|(number, fixture)| fixture_row(fixture.id, fixture.fixture.shape, number + 1))
+            .collect();
         let mut seen: Vec<SeenNamed> = Vec::new();
         let mut called = operations_named(self.section, entry.id).map(|named| named.name);
         for row in self.section.rows().filter(|row| row.row.setup() == entry.id) {
@@ -291,6 +297,17 @@ fn manual_row(named: Named<OperationId>, words: &str, used: RowUse) -> Option<Li
     Some(row)
 }
 
+/// The row of the clamp `id` of the shape `shape`, the `number`-th of its setup from 1: its kind and its number.
+fn fixture_row(id: FixtureId, shape: FixtureShape, number: usize) -> Option<ListItem> {
+    let kind = Phrase::new(FixtureKind::of(shape).word());
+    let words = Phrase::new(key!("cam-plan-fixture-row"))
+        .with("kind", Arg::Phrase(Box::new(kind)))
+        .with("number", Arg::count(number));
+    let mut row = record_row(Named { id, sort: FixtureSort::Fixture }, words)?;
+    row.extras.place = ItemPlace::at(1);
+    Some(row)
+}
+
 /// A cell that says nothing, holding its column.
 fn no_cell() -> ItemCell {
     ItemCell { words: Phrase::new(key!("cam-cell-none")), hint: None }
@@ -298,9 +315,13 @@ fn no_cell() -> ItemCell {
 
 /// The cell of the tool `tool`: its number and its diameter, its name under the pointer.
 fn tool_cell(tool: &CamTool) -> ItemCell {
-    let width = Arg::Length(LengthArg { mm: tool.diameter().mm, unit: UnitWritten::Left });
-    let words = Phrase::new(key!("cam-cell-tool")).with("number", Arg::count(tool.number)).with("width", width);
-    ItemCell { words, hint: Some(tool_name(tool)) }
+    ItemCell { words: tool_words(tool.number, tool.diameter()), hint: Some(tool_name(tool)) }
+}
+
+/// THE WORDS OF A TOOL IN A CELL: its number and its diameter ("T1 6 mm across"), in the plan and on a setup sheet.
+pub(crate) fn tool_words(number: u32, diameter: qymcad_math::Length) -> Phrase {
+    let width = Arg::Length(LengthArg { mm: diameter.mm, unit: UnitWritten::Left });
+    Phrase::new(key!("cam-cell-tool")).with("number", Arg::count(number)).with("width", width)
 }
 
 /// The cell of the time `time`.
@@ -313,9 +334,10 @@ fn time_cell(time: Option<SetupTime>) -> ItemCell {
     ItemCell { words, hint: Some(Phrase::new(key!("cam-cell-time-hint"))) }
 }
 
-/// What a double click on the row of a setup, of an operation or of the machine asks: its tool.
+/// What a double click on the row of a setup, of an operation, of a clamp or of the machine asks: its tool.
 pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk> {
-    let record = opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked));
+    let record =
+        opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked)).or_else(|| opened::<FixtureId>(picked));
     record.or_else(|| crate::machine_tool::row_opened(picked))
 }
 
@@ -335,7 +357,17 @@ pub(crate) fn part_request(
     step: CamStep,
     part: PartCopyId,
 ) -> Option<BenchAsk> {
+    part_asked(section, bench, step, part).map(BenchAsk::Section)
+}
+
+/// The request [`part_request`] makes, as a tool sends it on Enter.
+pub(crate) fn part_asked(
+    section: &CamSection,
+    bench: &WorkbenchId,
+    step: CamStep,
+    part: PartCopyId,
+) -> Option<SectionRequest> {
     let value = source_put(section.part(part)?.source.shape.of());
     let put = SlotPut { slot: SlotKey::new(PART_SLOT).ok()?, value };
-    request_on(bench, step, vec![put]).map(BenchAsk::Section)
+    request_on(bench, step, vec![put])
 }

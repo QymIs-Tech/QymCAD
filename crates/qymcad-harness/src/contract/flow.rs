@@ -360,29 +360,6 @@ impl Run<'_> {
         self.watched("a value typed", StepKind::Edit, done)
     }
 
-    /// A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the switches and the modes its condition names set
-    /// through the bar ([`qymcad_tool::Condition::reveal`]), the switches first - a group of modes of a second
-    /// direction stands only once its switch is on; nothing for a field shown, or one no mode or switch shows.
-    pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError> {
-        let reveal = self
-            .driver
-            .harness()
-            .held(|tool| match tool.spec.field(field).map(|spec| &spec.shown) {
-                Some(qymcad_tool::Shown::When(condition)) => condition.reveal(tool.state),
-                Some(qymcad_tool::Shown::Always | qymcad_tool::Shown::ByCommand) | None => None,
-            })
-            .flatten();
-        let Some(reveal) = reveal.filter(|r| !r.modes.is_empty() || !r.switches.is_empty()) else { return Ok(()) };
-        for switch in &reveal.switches {
-            self.switch(switch)?;
-        }
-        for mode in &reveal.modes {
-            self.mode(mode)?;
-        }
-        let settled = self.driver.settle();
-        self.watched("a hidden field shown", StepKind::Edit, settled)
-    }
-
     /// THE ORDINARY USE up to Apply: the fixture fresh, the tool taken, the ordinary clicks made - and, when the
     /// values the tool stands on are refused after them, its typical values typed, as a person types the value a
     /// tool cannot build without: a split stands on its plane with no shift, which cuts nothing, and the released

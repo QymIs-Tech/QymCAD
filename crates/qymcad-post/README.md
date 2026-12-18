@@ -8,7 +8,9 @@ RON file: the number formats of the words, the words of the motions, units, spin
 a switch for each way controllers differ - tape marks and the O-word, line numbers, comments, arcs (centre by I J K
 from the start or as a place, or R; the planes; the widest arc of one block; arcs spelt out in lines), drilling
 cycles (the controller's own - G81, G82 with its pause, G83, G73, a tap G84 or G74 behind its rigid-tapping word where the controller asks one, a reamer G85 or G89 - or spelt out as `DrillCycle::spelt_out` spells them, a tap never: a controller of no tapping cycle refuses it), the first rapid after a tool change (as the program has it, XY then Z, or Z first where a cutter is changed by hand low over the part), the tool length
-word, modal words, spacing, line end and line length - and the block templates of the start, the known state, the
+word, cutter compensation (the words of left, right and off - `G41`, `G42`, `G40` - and how the register of the
+radius is named: a letter and the tool number, or none beside the tool change; or none read, and a program that asks it
+of such a controller is refused), modal words, spacing, line end and line length - and the block templates of the start, the known state, the
 tool change and the end, with closed placeholders (`{program.name}`, `{tool.number}`, `{tool.diameter}`, `{spindle.rpm}`, ...). A
 controller is a resource: the built-in ones (GRBL, LinuxCNC, Fanuc 0i, Mach3, Mach4, Haas NGC, Sinumerik in its ISO
 dialect and in its own language) are the same files baked in. The work offsets past the standard ones are numbered
@@ -25,7 +27,8 @@ alone, and a comment on a line of its own longer than the line takes is broken b
 ## Doors
 - `Controller::parse`, `Controller::id`, `Controller::name`, `Controller::extension` - the one reader of a controller
   file, checked whole at the boundary, and what a list shows of it
-- `Controller::offset_word` - the word of a work offset (`G54`, `G505`), for a program and for the view alike
+- `Controller::offset_word`, `Controller::offsets`, `OffsetWord` - the word of a work offset (`G54`, `G505`), for a program and for the view alike; every work offset of the controller with its word, what a setup chooses from
+- `Controller::compensates`, `CompensationRead` - whether the controller offsets the path by the radius of the tool (`G41`/`G42`): what a contour may leave to it
 - `Controller::copied`, `Machine::copied`, `CopyAs` - the text of a file under another id and name, everything else in
   it left as it stands, the comments with it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them

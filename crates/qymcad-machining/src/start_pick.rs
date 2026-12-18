@@ -3,7 +3,7 @@
 //! contour is reopened. The place is kept in the frame of the copy it was picked on, so it goes with the part; the
 //! contour begins at the place of its course nearest to it.
 
-use qymcad_cam::{CamSection, CurvesTaken, OpStart, OperationKind};
+use qymcad_cam::{CamSection, CurvesTaken, OperationKind, PartPoint};
 use qymcad_doc::ItemRef;
 use qymcad_math::Point3;
 use qymcad_phrase::{Phrase, key};
@@ -71,7 +71,23 @@ pub(crate) fn words(spec: &ToolSpec, state: &ToolState) -> Option<OptionWords> {
 
 /// THE PLACE THE CLICK `pick` NAMES while the tool of `spec` in `state` asks for one; `None` while it does not.
 pub(crate) fn hit(spec: &ToolSpec, state: &ToolState, pick: &Pick) -> Option<HitAnswer> {
-    let slot = spec.slots.iter().find(|slot| slot.key.as_str() == START)?;
+    space_hit(spec, state, PointHit { pick, slot: START })
+}
+
+/// A click and the slot of a point it may fill.
+#[derive(Clone, Copy)]
+pub(crate) struct PointHit<'a> {
+    /// The click.
+    pub(crate) pick: &'a Pick,
+    /// The code of the slot.
+    pub(crate) slot: &'a str,
+}
+
+/// THE POINT A CLICK NAMES IN THE SLOT `hit.slot` of the tool of `spec` while it takes clicks: where the click landed
+/// and what it landed on, a face or an edge of a copy; `None` while the slot takes none.
+pub(crate) fn space_hit(spec: &ToolSpec, state: &ToolState, hit: PointHit<'_>) -> Option<HitAnswer> {
+    let PointHit { pick, slot } = hit;
+    let slot = spec.slots.iter().find(|one| one.key.as_str() == slot)?;
     let PointerPlace::Space(at) = pick.at else { return None };
     slot.takes_clicks(state).then(|| {
         let value = SlotValue::Space(SpacePoint { at, on: pick.on.picked(), frame: None });
@@ -89,7 +105,7 @@ pub(crate) fn picks(state: &ToolState) -> Vec<SlotPut> {
 /// THE PLACE `request` ASKS A CONTOUR OF `curves` TO BEGIN AT, in the frame of the copy it was picked on; picked on
 /// anything else - a curve of a sketch - in that of the part the place kept was on, else of the first of the curves.
 /// `None` where none is asked.
-pub(crate) fn asked(request: &SectionRequest, read: ChainRead<'_>, curves: &[CurvesTaken]) -> Option<OpStart> {
+pub(crate) fn asked(request: &SectionRequest, read: ChainRead<'_>, curves: &[CurvesTaken]) -> Option<PartPoint> {
     if switched(request, PLACED) == Lit::Off {
         return None;
     }
@@ -108,16 +124,16 @@ pub(crate) fn asked(request: &SectionRequest, read: ChainRead<'_>, curves: &[Cur
     let cut = |part| curves.iter().any(|taken| taken.part == part);
     let part = on.filter(|part| cut(*part)).or_else(|| curves.first().map(|taken| taken.part))?;
     let placed = read.section.part(part)?.placed;
-    Some(OpStart { part, at: placed.inverse().point(point.at) })
+    Some(PartPoint { part, at: placed.inverse().point(point.at) })
 }
 
 /// Where `start` stands in the world, its part where its copy stands now; `None` for a part not in the section.
-pub(crate) fn in_world(start: OpStart, section: &CamSection) -> Option<Point3> {
+pub(crate) fn in_world(start: PartPoint, section: &CamSection) -> Option<Point3> {
     Some(section.part(start.part)?.placed.point(start.at))
 }
 
 /// The place the operation `kind` begins at, where the person picked one.
-pub(crate) fn start_of(kind: &OperationKind) -> Option<OpStart> {
+pub(crate) fn start_of(kind: &OperationKind) -> Option<PartPoint> {
     match kind {
         OperationKind::Contour(record) => record.start,
         OperationKind::Pocket(_)

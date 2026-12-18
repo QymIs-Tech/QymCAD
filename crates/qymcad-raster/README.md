@@ -13,8 +13,10 @@ contour, glyphs, captions as phrases, layouts the pick hits too), each coloured 
 processor, the card and the window's painter put a mark on the same pixel; the numbers of the floor, the shading and
 the lines both renderers draw with (`VIEW_NUMBERS`); the two lights carried with the camera (`Lights`); how the pixels
 of a picture lie over the camera's viewport (`PixelGrid`); the picture itself (`Picture`: premultiplied pixels, PNG
-both ways, the one downscale rule in linear light); the picture of a view drawn twice as large and brought down, and
-the thumbnail of a part; and why a picture was not made (`PictureRefused`), said as a phrase with its tone.
+both ways, the one downscale rule in linear light); the picture of a view drawn twice as large and brought down, a
+scene framed whole from a standard view with its marks and edges (the pictures of a setup sheet), and the thumbnail of
+a part; a closed mesh laid over the view as a veil with its outline (a round bar of stock, a clamp); and why a picture
+was not made (`PictureRefused`), said as a phrase with its tone.
 
 ## Doors
 Drawing a frame:
@@ -40,6 +42,7 @@ Pictures of the view:
   report's screenshot, the help pictures, the checks
 - `thumbnail` - the home view of a scene, orthographic, framed on the whole scene, without floor, edges or overlays:
   the thumbnail kept in a part file
+- `framed_picture`, `FramedPicture`, `Framing` - a scene framed whole, orthographic, from a standard view in a frame of its own, on the thumbnail's background without the floor, its marks over it and its edges drawn or not: the same renderer and camera as the view, so a picture looks like what a person saw; `thumbnail` is its home view
 - `whole_scene`, `fit_whole` - the box of everything a scene shows, and the camera change that frames it with the
   margin of the 3D view: the first framing of a model, the command that shows everything, the thumbnail
 
@@ -48,6 +51,7 @@ The display list over the view:
   scene
 - `box_veil` - a box laid over the view where a placement stands it: its sides a veil the model reads through and its twelve edges, hidden where
   the model stands in front (the stock of a setup, which a click passes through); `VeilLook` its look and a plane's
+- `mesh_veil` - a closed mesh laid over the view in a frame: its triangles a veil hidden where the model stands in front, the lines of its outline over them (a round bar of stock, a clamp being placed)
 - `plane_sheet`, `VeilLook` - a plane laid over the view at the four corners of its square: its fill on both sides
   and its outline, over everything - a plane a pick lights, the plane cutting the view
 - `Overlay`, `Overlay::words`, `Overlay::number`, `Overlay::Triangles`, `Overlay::snap_mark` - one thing drawn over the scene (the dot in a ring of a place a click took; triangles of no item filled: the faces a node adds in a preview); the number of a point of a sketch; a person's own words as typed, never looked up in the

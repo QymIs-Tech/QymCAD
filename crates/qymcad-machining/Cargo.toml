@@ -36,6 +36,7 @@ qymcad-notice.workspace = true
 qymcad-post.workspace = true
 qymcad-tooling.workspace = true
 qymcad-home.workspace = true
+qymcad-io.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

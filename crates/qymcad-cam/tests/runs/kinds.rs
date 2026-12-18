@@ -5,8 +5,8 @@ use proptest::prelude::*;
 use qymcad_cam::{
     BoreRecord, CamSection, CamTool, ContourRecord, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken,
     DrillBottom, DrillRecord, EngraveRecord, FaceRecord, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept,
-    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, OpEntry, OpLead, OpStart, OperationDraft, OperationKind,
-    PartCopyId, PocketRecord, SketchPick, SketchSource, SlotRecord, ThreadKept, ThreadRecord,
+    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, OpEntry, OpLead, OperationDraft, OperationKind, PartCopyId,
+    PartPoint, PocketRecord, SketchPick, SketchSource, SlotRecord, ThreadKept, ThreadRecord,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::NameId;
@@ -100,7 +100,8 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
         1 => Coolant::Flood,
         _ => Coolant::Mist,
     };
-    let draft = |tool, kind| OperationDraft { setup, name: None, coolant, tool, kind };
+    let draft =
+        |tool, kind| OperationDraft { copies: qymcad_cam::OpCopies::One, setup, name: None, coolant, tool, kind };
     match draw.kind {
         KindDraw::Contour => {
             let layer = Length::mm(f64::from(draw.step) / 8.0);
@@ -111,7 +112,7 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
                 overcut: layer,
                 lead_in: OpLead::Straight { length: layer },
                 entry: entry_drawn(draw.step),
-                start: (draw.step % 2 == 1).then_some(OpStart { part, at: Point3::ORIGIN }),
+                start: (draw.step % 2 == 1).then_some(PartPoint { part, at: Point3::ORIGIN }),
                 corners: if draw.step.is_multiple_of(3) { InnerCorners::Relieved } else { InnerCorners::Rounded },
                 ..ContourRecord::of(vec![square(draw.chain, part)], &mill)
             };

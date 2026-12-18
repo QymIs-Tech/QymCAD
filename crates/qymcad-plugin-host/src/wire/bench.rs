@@ -355,6 +355,7 @@ pub(crate) fn ui_event_out(event: &UiEvent) -> wit_uit::UiEvent {
         UiEvent::Renamed(renamed) => wit_uit::UiEvent::Button(renamed.row.as_str().to_owned()),
         UiEvent::Numbered(numbered) => wit_uit::UiEvent::Button(numbered.row.as_str().to_owned()),
         UiEvent::TextGiven(given) => wit_uit::UiEvent::Button(given.row.as_str().to_owned()),
+        UiEvent::FolderChosen(chosen) => wit_uit::UiEvent::Button(chosen.row.as_str().to_owned()),
     }
 }
 

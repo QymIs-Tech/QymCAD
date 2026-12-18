@@ -195,13 +195,11 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 
 ## `qymcad_session::export_files`
 
-FILES WHOSE BYTES ARE MADE ALREADY, written as an export is - the same job, folder of exports and words: one into
+FILES WHOSE BYTES ARE MADE ALREADY, written as an export is - the same job, folder of exports and words - into one
 
-- `pub struct BytesExportAsk` - BYTES A WORKBENCH MADE, written into a file the person chose: a program of a machine, written by the same job, into the same folder of exports and said in the same words as an export of bodies.
-- `pub struct FilesExportAsk` - FILES A WORKBENCH MADE, written into a folder the person chose (the programs of a setup), each over a file of its name: whether the person agreed to that is the window's question, asked before.
+- `pub struct FilesExportAsk` - FILES A WORKBENCH MADE, written into a folder (the programs of a machining), each over a file of its name: whether the person agreed to that is asked before.
 - `pub struct NamedBytes` - A file of an export into a folder.
 - `impl Session`
-  - `pub(crate) fn export_file(&mut self, ask: BytesExportAsk) -> FileOutcome` - Starts the writing of bytes a workbench made, as an export: the same job, the same folder kept.
   - `pub(crate) fn export_files(&mut self, ask: FilesExportAsk) -> FileOutcome` - SEVERAL FILES MADE ALREADY written into one folder, by one job.
 
 ## `qymcad_session::facts`
@@ -267,6 +265,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn surface_kinds(&self, ask: KindsAsk) -> KindFacts` - The count of the session's seat of counts: what landed for the body, its derived revision and the settings, or the count noted for the next tick to start.
   - `fn derived(&self, ask: &qymcad_ops::DeriveAsk<'_>) -> qymcad_ops::DerivedAnswer`
   - `fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn`
+  - `fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn`
   - `fn freedom(&self, component: Id<ComponentRec>) -> Option<u32>` - The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a check, with no seat, count it afresh.
   - `fn rule_state(&self, rule: AnyId) -> RuleState`
   - `fn datum_at(&self, datum: AnyId) -> Option<DatumAt>`
@@ -371,7 +370,7 @@ The host of one open document: everything that belongs to it and to nothing else
   - `pub(crate) fn kernel_settings(&self) -> KernelSettings` - What every kernel session of the program is opened with: the quality of the mesh density, the threads, where the kernel's developer detail goes, the cache folder.
 - `pub(crate) struct DocHost` - The host of one open document.
 - `pub(crate) struct QueuedSave` - A save waiting for the save before it.
-- `fn kernel_quality(density: MeshDensity) -> GeomQuality` - The kernel's quality of the program's mesh density.
+- `pub(crate) fn kernel_quality(density: MeshDensity) -> GeomQuality` - The kernel's quality of the program's mesh density.
 - `impl DocHost`
   - `pub(crate) fn cache_work(&self) -> crate::filejobs::CacheWork` - What the cache section of a save or an autosave of the head is written from.
   - `pub(crate) fn new(made: Made, env: &HostEnv<'_>) -> DocHost` - A host for `made`: a kernel session of its own, an empty memo, nothing selected, the opening view; the scheduler follows the head at once.
@@ -863,7 +862,6 @@ Why a job of the files service did not do what it was asked: a file that does no
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn named_file(path: &Path, format: FormatId) -> Result<PathBuf, FileTrouble>` - THE FILE A PERSON'S NAME FOR A FILE OF `format` IS WRITTEN UNDER ([`qymcad_io::named_for`]), or the refusal where the name typed lacked the extension and the file of the name with it is there already: the chooser confirmed writing over the name typed, not over that file.
-- `pub(crate) fn named_written(path: &Path, extensions: &[&str]) -> Result<PathBuf, FileTrouble>` - The file a person's name for a file of the extensions `extensions` is written under ([`qymcad_io::named_with`]), refused as [`named_file`] refuses.
 
 ## `qymcad_session::undo`
 

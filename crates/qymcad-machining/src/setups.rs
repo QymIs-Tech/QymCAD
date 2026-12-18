@@ -1,13 +1,10 @@
-//! A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its
-//! stock and where it lies on the table in its fields, the place of its zero in its mode. The one job owned here: a
+//! A setup of the Machining's section as a request names it: the copies picked for its parts, its stock, where it lies
+//! on the table in its fields, its zero, its side and its work offset. The one job owned here: a
 //! request on a setup read into the setup it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the
 //! section and the preview of the tool "Set up" make; the setup a request changes or removes is named by
 //! [`crate::named`].
 
-use qymcad_cam::{
-    CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupSide, Stock, StockMaterial, TablePlace, TopCorner,
-    ZeroAt,
-};
+use qymcad_cam::{CamRefusal, PartCopyId, Setup, SetupId, StockMaterial, TablePlace};
 use qymcad_doc::{Axis3, ItemRef, Refusal};
 use qymcad_math::{Angle, Length};
 use qymcad_ops::PlacementField;
@@ -15,10 +12,12 @@ use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{SectionRequest, ShelfDoor, SlotValue};
 
+use crate::chain::ChainRead;
 use crate::kept::OwnSection;
 use crate::laid::copy_of;
 use crate::named::chosen_in;
 use crate::section::{told, typed};
+use crate::setup_stock::{StockRead, offset_asked, side_asked, stock_asked, zero_asked};
 use crate::shelved::{Shelved, chosen_of, shelved, shelved_key};
 use crate::tool_parts::in_degrees;
 
@@ -36,14 +35,6 @@ pub(crate) const MATERIAL: &str = "material";
 pub(crate) const NO_MATERIAL: &str = "none";
 /// The mode group of the side of the parts the setup cuts from.
 pub(crate) const FROM: &str = "from";
-
-/// The code of the choice of the side `side`.
-pub(crate) fn side_code(side: SetupSide) -> &'static str {
-    match side {
-        SetupSide::Top => "top",
-        SetupSide::Bottom => "bottom",
-    }
-}
 
 /// Why a request on a setup names nothing the CAM can take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,54 +63,56 @@ impl Said for SetupSaid {
     }
 }
 
-/// The code of every place of the zero, in the order of [`ZeroAt::ALL`].
-pub(crate) fn zero_code(zero: ZeroAt) -> &'static str {
-    match zero {
-        ZeroAt::TopCorner(TopCorner::FrontLeft) => "front-left",
-        ZeroAt::TopCorner(TopCorner::FrontRight) => "front-right",
-        ZeroAt::TopCorner(TopCorner::BackLeft) => "back-left",
-        ZeroAt::TopCorner(TopCorner::BackRight) => "back-right",
-        ZeroAt::TopCentre => "top-centre",
-    }
+/// What a request on a setup is read against: the section and the copies as drawn, and the setup it changes.
+#[derive(Clone, Copy)]
+pub(crate) struct SetupRead<'a> {
+    /// The section and the copies as drawn.
+    pub(crate) chain: ChainRead<'a>,
+    /// The setup it changes: a fresh one for a setup being made.
+    pub(crate) was: &'a Setup,
+    /// The id of the setup it changes; `None` for one being made.
+    pub(crate) changing: Option<SetupId>,
 }
 
-/// The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
-pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
-    ZeroAt::ALL.into_iter().find(|zero| zero_code(*zero) == code)
-}
-
-/// THE SETUP `request` ASKS of the section `own`, changing `was` - a fresh setup, or the setup the request changes:
-/// the parts whose copies it picks, its margins and its place on the table as typed, its zero and its side as chosen;
-/// what the request does not name (the work offset, a number not typed, a choice not made) stays as `was` holds it.
+/// THE SETUP `request` ASKS, changing `read.was` - a fresh setup, or the setup the request changes: the parts whose
+/// copies it picks, its stock, its place on the table as typed, its zero, its side and its work offset as chosen and
+/// picked ([`crate::setup_stock`]); what the request does not name (a number not typed, a choice not made) stays as
+/// `was` holds it.
 ///
 /// # Errors
 ///
-/// A thing picked that is no copy of the section, a number typed as a formula over names, margins out of their range.
-pub(crate) fn asked(request: &SectionRequest, own: &OwnSection, was: &Setup) -> Result<Setup, Refusal> {
-    let Stock::AroundParts(margins) = was.stock;
-    let side = typed(request, SIDE, &SetupSaid::MarginNotNumber)?.map_or(margins.side(), Length::mm);
-    let top = typed(request, TOP, &SetupSaid::MarginNotNumber)?.map_or(margins.top(), Length::mm);
-    let margins = Margins::new(MarginsAsked { side, top }).ok_or_else(|| told(&CamRefusal::MarginOutOfRange))?;
-    let chosen = |group| chosen_in(&request.choices, group).map(|chosen| chosen.choice.as_str());
-    let side = chosen(FROM).and_then(|code| SetupSide::ALL.into_iter().find(|side| side_code(*side) == code));
-    Ok(Setup {
-        parts: picked_parts(request, own)?,
-        stock: Stock::AroundParts(margins),
-        zero: chosen(ZERO).and_then(zero_of).unwrap_or(was.zero),
-        side: side.unwrap_or(was.side),
+/// A thing picked that is no copy of the section, a number typed as a formula over names, margins or sizes out of
+/// their range, a zero or a face picked on nothing it can take.
+pub(crate) fn asked(request: &SectionRequest, read: SetupRead<'_>) -> Result<Setup, Refusal> {
+    let SetupRead { chain, was, changing } = read;
+    let stock_read = StockRead { request, was, chain, changing };
+    let so_far = Setup {
+        parts: picked_parts(request, chain.own)?,
+        zero: zero_asked(stock_read)?,
+        side: side_asked(stock_read)?,
+        offset: offset_asked(request, was.offset),
         place: place_asked(request, was.place)?,
         ..was.clone()
-    })
+    };
+    let stock = stock_asked(stock_read, &so_far)?;
+    Ok(Setup { stock, ..so_far })
 }
 
 /// Where `request` asks the stock to lie on the table, `was` where it does not say.
 fn place_asked(request: &SectionRequest, was: TablePlace) -> Result<TablePlace, Refusal> {
+    placed_asked(request, was, &CamRefusal::PlaceOutOfRange)
+}
+
+/// WHERE `request` ASKS A THING TO STAND IN THE PLANE OF THE TABLE - along X, along Y and turned about Z, by the fields
+/// of a placement - `was` where it does not say; a field that holds no number refused as `said`. The stock of a setup
+/// and a clamp are placed by it.
+pub(crate) fn placed_asked(request: &SectionRequest, was: TablePlace, said: &dyn Said) -> Result<TablePlace, Refusal> {
     let along = |axis, was: Length| -> Result<Length, Refusal> {
         let field = qymcad_tool::placement_code(PlacementField::Shift(axis));
-        Ok(typed(request, field, &CamRefusal::PlaceOutOfRange)?.map_or(was, Length::mm))
+        Ok(typed(request, field, said)?.map_or(was, Length::mm))
     };
     let turned = qymcad_tool::placement_code(PlacementField::Turn(Axis3::Z));
-    let turn = typed(request, turned, &CamRefusal::PlaceOutOfRange)?.map_or(was.turn, Angle::degrees);
+    let turn = typed(request, turned, said)?.map_or(was.turn, Angle::degrees);
     Ok(TablePlace { x: along(Axis3::X, was.x)?, y: along(Axis3::Y, was.y)?, turn })
 }
 

@@ -19,7 +19,8 @@ as a job on the document's `KernelHost`, the per-document lock on the kernel ses
 questions go through without waiting. The crate also owns the translators from records to the kernel's build request
 (`body_operation`), of a plate a sketch bounds to the same request with no body of the document (`plate_operation`),
 and to the solver's assembly problem (`asm_problem`), the drag of a mechanism (`pull_poses`), the
-topology resolver and the anchors of connectors read on the bodies as built, a sketch on a face, an axis along an
+topology resolver (also on a shape no rebuild holds - the copy of a part a machining keeps - by the very same steps,
+`name_on`) and the anchors of connectors read on the bodies as built, a sketch on a face, an axis along an
 edge of another part and a sketch of another component a node builds from carried into their own part through its
 external reference (none held: refused red), the projection of body edges into a
 sketch, the flat faces of bodies laid as regions of the profile of an extrusion or a sweep, with the contours of several
@@ -54,6 +55,7 @@ before its first rebuild lands.
 - `Derived::empty`, `Derived::node`, `Derived::body`, `Derived::sketch`, `Derived::datums`, `Derived::part_body`,
   `Derived::assembly`, `Derived::names`, `Derived::report`, `Derived::rev` - the reads of derived data
 - `Derived::resolve` - a stored topological reference evaluated on a body as last built: the names it finds
+- `name_on`, `ShapeNames`, `NameOn`, `NameOn::now` - a pick of a face or an edge looked for on a drawn shape no rebuild holds (the copy of a part a machining keeps, the body it is copied from) by the steps of the resolver in their order, no witness read or written
 - `NodeDerived::stands_in`, `Standing` - the body a node reading a piece gone (`N/k`, k > 0) was built on: the body of
   the rebuild that holds the most of what the node names, found by the pass and kept with the node and in the cache
 - `BodyDerived::edge_at` - the point of an edge at a share of its length, the way it runs there and its length

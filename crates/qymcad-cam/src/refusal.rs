@@ -6,7 +6,7 @@ use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use qymcad_toolpath::InputRefusal;
 
-use crate::{OperationId, PartCopyId, SetupId};
+use crate::{FixtureId, FixtureRefusal, OperationId, PartCopyId, ProgramId, SetupId};
 
 /// Why a change of the CAM section, or its bytes, are refused.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,6 +71,11 @@ pub enum CamRefusal {
         /// The setup.
         setup: SetupId,
     },
+    /// The operations of the setup stand in the order of their cutters already, every rule of the work kept.
+    OrderUnchanged {
+        /// The setup.
+        setup: SetupId,
+    },
     /// A part kept by an older file holds no measure: brought in again, it is measured.
     PartUnmeasured {
         /// The part.
@@ -90,8 +95,97 @@ pub enum CamRefusal {
         /// The operation.
         operation: OperationId,
     },
-    /// A margin below zero, past a metre or not a number.
+    /// A margin below zero, past a metre or not a number; a size of a stock of its own not above zero or past ten
+    /// metres.
     MarginOutOfRange,
+    /// A stock of its own sizes the parts do not fit in.
+    Stock {
+        /// Which stock and how.
+        fault: crate::StockFault,
+    },
+    /// A body chosen as the stock of a setup that machines it.
+    StockIsPart {
+        /// The part.
+        part: PartCopyId,
+    },
+    /// The rest of a setup asked of one that does not stand before it, or that runs back to it.
+    RestNotBefore {
+        /// The setup the rest is asked of.
+        setup: SetupId,
+    },
+    /// A zero picked on a part the setup does not machine.
+    ZeroOffParts {
+        /// The part.
+        part: PartCopyId,
+    },
+    /// A face set down of a part the setup does not machine.
+    FaceOffParts {
+        /// The part.
+        part: PartCopyId,
+    },
+    /// A clamp that is no clamp, or that may not stand where it is asked.
+    Fixture {
+        /// Why.
+        fixture: FixtureRefusal,
+    },
+    /// No clamp of this id in the section.
+    NoSuchFixture {
+        /// The id asked.
+        fixture: FixtureId,
+    },
+    /// The clamp is as it is asked.
+    FixtureUnchanged {
+        /// The clamp.
+        fixture: FixtureId,
+    },
+    /// A part taken out that a clamp is the copy of.
+    PartIsFixture {
+        /// The part.
+        part: PartCopyId,
+        /// The clamp.
+        fixture: FixtureId,
+    },
+    /// A number no program takes: 1 to 99 999.
+    ProgramNumberOutOfRange {
+        /// The number asked.
+        number: u32,
+    },
+    /// A program of chosen operations with none chosen.
+    ProgramEmpty,
+    /// An operation chosen for a program of another setup.
+    OperationNotOfSetup {
+        /// The operation.
+        operation: OperationId,
+        /// The setup of the program.
+        setup: SetupId,
+    },
+    /// No program of this id in the section.
+    NoSuchProgram {
+        /// The id asked.
+        program: ProgramId,
+    },
+    /// The program is as it is asked.
+    ProgramUnchanged {
+        /// The program.
+        program: ProgramId,
+    },
+    /// A program asked into another setup: a program writes the setup it was made of.
+    ProgramSetupChanged {
+        /// The program.
+        program: ProgramId,
+    },
+    /// A folder of programs that is not beside the project: absolute, on another drive, too far up, or of a name that
+    /// is no plain name of a file.
+    FolderNotBeside,
+    /// The folder of programs is the one asked.
+    FolderUnchanged,
+    /// A setup sheet of a setup that has no operation worked.
+    SheetNothingWorked,
+    /// A setup sheet asked without the path of an operation it cuts.
+    SheetPathMissing {
+        /// The operation.
+        operation: OperationId,
+    },
     /// A sheet of a thickness no sheet has ([`crate::SheetSource::THICKNESS`]).
     ThicknessOutOfRange,
     /// A work offset of 0.
@@ -149,6 +243,11 @@ pub enum CamRefusal {
     CurvesBroken,
     /// Operations asked to be added as one step, and none among them.
     NothingToAdd,
+    /// Copies of an operation fewer than two or more than `most`, or of a step or an angle of no size.
+    CopiesBad {
+        /// The most copies an operation is laid at.
+        most: usize,
+    },
     /// A manual step of no words.
     StepBlank,
     /// The words of a manual step are too long.
@@ -264,6 +363,7 @@ impl Said for CamRefusal {
             CamRefusal::PartTwiceInSetup { .. } => Phrase::new(key!("cam-setup-part-twice")),
             CamRefusal::NoSuchSetup { .. } => Phrase::new(key!("cam-no-such-setup")),
             CamRefusal::SetupUnchanged { .. } => Phrase::new(key!("cam-setup-unchanged")),
+            CamRefusal::OrderUnchanged { .. } => Phrase::new(key!("cam-order-unchanged")),
             CamRefusal::KitEmpty => Phrase::new(key!("cam-kit-empty")),
             CamRefusal::NoChain => Phrase::new(key!("cam-no-chain")),
             CamRefusal::NameBlank => Phrase::new(key!("name-empty")),
@@ -276,6 +376,27 @@ impl Said for CamRefusal {
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
             CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
             CamRefusal::MarginOutOfRange => Phrase::new(key!("cam-setup-margin-out-of-range")),
+            CamRefusal::Stock { fault } => Phrase::new(fault.key()),
+            CamRefusal::StockIsPart { .. } => Phrase::new(key!("cam-setup-stock-is-part")),
+            CamRefusal::RestNotBefore { .. } => Phrase::new(key!("cam-setup-rest-not-before")),
+            CamRefusal::ZeroOffParts { .. } => Phrase::new(key!("cam-setup-zero-off-parts")),
+            CamRefusal::FaceOffParts { .. } => Phrase::new(key!("cam-setup-face-off-parts")),
+            CamRefusal::Fixture { fixture } => fixture.phrase(),
+            CamRefusal::NoSuchFixture { .. } => Phrase::new(key!("cam-no-such-fixture")),
+            CamRefusal::FixtureUnchanged { .. } => Phrase::new(key!("cam-fixture-unchanged")),
+            CamRefusal::PartIsFixture { .. } => Phrase::new(key!("cam-part-is-fixture")),
+            CamRefusal::ProgramNumberOutOfRange { number } => {
+                Phrase::new(key!("cam-program-number-range")).with("number", Arg::count(*number))
+            }
+            CamRefusal::ProgramEmpty => Phrase::new(key!("cam-program-empty")),
+            CamRefusal::SheetNothingWorked => Phrase::new(key!("cam-sheet-nothing-worked")),
+            CamRefusal::SheetPathMissing { .. } => Phrase::new(key!("cam-sheet-path-missing")),
+            CamRefusal::OperationNotOfSetup { .. } => Phrase::new(key!("cam-program-not-of-setup")),
+            CamRefusal::NoSuchProgram { .. } => Phrase::new(key!("cam-program-gone")),
+            CamRefusal::ProgramUnchanged { .. } => Phrase::new(key!("cam-program-unchanged")),
+            CamRefusal::ProgramSetupChanged { .. } => Phrase::new(key!("cam-program-setup-changed")),
+            CamRefusal::FolderNotBeside => Phrase::new(key!("cam-programs-folder-not-beside")),
+            CamRefusal::FolderUnchanged => Phrase::new(key!("cam-programs-folder-unchanged")),
             CamRefusal::ThicknessOutOfRange => Phrase::new(key!("cam-sheet-thickness-out-of-range")),
             CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
@@ -291,6 +412,7 @@ impl Said for CamRefusal {
                 Phrase::new(key!("cam-tool-number-held")).with("number", Arg::count(*number))
             }
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
+            CamRefusal::CopiesBad { most } => Phrase::new(key!("cam-copies-bad")).with("most", Arg::count(*most)),
             CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
             CamRefusal::StepTooLong { most } => {
                 Phrase::new(key!("cam-manual-too-long")).with("most", Arg::count(*most))
@@ -332,7 +454,11 @@ impl Said for CamRefusal {
             CamRefusal::Unchanged { .. }
             | CamRefusal::KitUnchanged
             | CamRefusal::SetupUnchanged { .. }
-            | CamRefusal::OperationUnchanged { .. } => Tone::Info,
+            | CamRefusal::OrderUnchanged { .. }
+            | CamRefusal::OperationUnchanged { .. }
+            | CamRefusal::FixtureUnchanged { .. }
+            | CamRefusal::ProgramUnchanged { .. }
+            | CamRefusal::FolderUnchanged => Tone::Info,
             CamRefusal::KitEmpty
             | CamRefusal::KitNotHeld
             | CamRefusal::PlaceOutOfRange
@@ -353,6 +479,21 @@ impl Said for CamRefusal {
             | CamRefusal::PartInSetup { .. }
             | CamRefusal::PartCut { .. }
             | CamRefusal::MarginOutOfRange
+            | CamRefusal::Stock { .. }
+            | CamRefusal::StockIsPart { .. }
+            | CamRefusal::RestNotBefore { .. }
+            | CamRefusal::ZeroOffParts { .. }
+            | CamRefusal::FaceOffParts { .. }
+            | CamRefusal::NoSuchFixture { .. }
+            | CamRefusal::PartIsFixture { .. }
+            | CamRefusal::ProgramNumberOutOfRange { .. }
+            | CamRefusal::ProgramEmpty
+            | CamRefusal::SheetNothingWorked
+            | CamRefusal::SheetPathMissing { .. }
+            | CamRefusal::OperationNotOfSetup { .. }
+            | CamRefusal::NoSuchProgram { .. }
+            | CamRefusal::ProgramSetupChanged { .. }
+            | CamRefusal::FolderNotBeside
             | CamRefusal::ThicknessOutOfRange
             | CamRefusal::NoSuchOffset
             | CamRefusal::NoSuchOperation { .. }
@@ -366,6 +507,7 @@ impl Said for CamRefusal {
             | CamRefusal::ToolTwice { .. }
             | CamRefusal::NumberHeld { .. }
             | CamRefusal::NothingToAdd
+            | CamRefusal::CopiesBad { .. }
             | CamRefusal::StepBlank
             | CamRefusal::StepTooLong { .. }
             | CamRefusal::CurvesBroken
@@ -379,6 +521,7 @@ impl Said for CamRefusal {
             | CamRefusal::ChainNotLevel
             | CamRefusal::Value { .. }
             | CamRefusal::ChamferPastOutline { .. } => Tone::Refusal,
+            CamRefusal::Fixture { fixture } => fixture.tone(),
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),
             CamRefusal::Carve { carve } => carve.tone(),
@@ -388,6 +531,28 @@ impl Said for CamRefusal {
             CamRefusal::Moves { moves } => moves.tone(),
             CamRefusal::Block { block } => block.tone(),
             CamRefusal::Unreadable | CamRefusal::Unwritable | CamRefusal::NoMoreIds => Tone::Error,
+        }
+    }
+}
+
+impl Said for FixtureRefusal {
+    fn phrase(&self) -> Phrase {
+        match self {
+            FixtureRefusal::SizeOutOfRange { size, most } => Phrase::new(key!("cam-fixture-size-out-of-range"))
+                .with("size", Arg::length(size.mm))
+                .with("most", Arg::length(most.mm)),
+            FixtureRefusal::TooFar { off } => Phrase::new(key!("cam-fixture-too-far")).with("off", Arg::length(off.mm)),
+            FixtureRefusal::InsideStock => Phrase::new(key!("cam-fixture-inside-stock")),
+            FixtureRefusal::CopyMachined { .. } => Phrase::new(key!("cam-fixture-copy-machined")),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            FixtureRefusal::SizeOutOfRange { .. }
+            | FixtureRefusal::TooFar { .. }
+            | FixtureRefusal::InsideStock
+            | FixtureRefusal::CopyMachined { .. } => Tone::Refusal,
         }
     }
 }

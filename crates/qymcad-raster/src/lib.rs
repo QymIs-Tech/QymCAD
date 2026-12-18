@@ -23,8 +23,9 @@
 //!   pixel.
 //! - [`Picture`]: pixels of a size, premultiplied; [`Picture::png`] and [`Picture::from_png`]; THE ONE downscale rule
 //!   [`Picture::downscale`] (linear light, premultiplied).
-//! - [`picture_of_view`]: a picture of a frame, drawn twice as large and brought down. [`thumbnail`]: the home view of
-//!   a scene, framed, for the thumbnail of a part.
+//! - [`picture_of_view`]: a picture of a frame, drawn twice as large and brought down. [`framed_picture`]: a scene
+//!   framed
+//!   whole from a standard view, with its marks; [`thumbnail`] is its home view, for the thumbnail of a part.
 //! - [`Lights`]: the two lights carried with the camera, the light of a face the card mirrors.
 //!
 //! Nothing here changes what it is given: every door takes its inputs by `&` and answers a value. No egui, no wgpu.
@@ -45,6 +46,7 @@ mod picture;
 mod prepare;
 mod refused;
 mod region;
+mod veil;
 mod view;
 
 pub use cpu::CpuRenderer;
@@ -63,4 +65,5 @@ pub use overlay::{
 };
 pub use picture::{Counted, Factor, MAX_PIXELS, Picture, PixelAt, PixelSize, Rgba8};
 pub use refused::{CardTrouble, PictureRefused};
-pub use view::{fit_whole, picture_of_view, thumbnail, whole_scene};
+pub use veil::mesh_veil;
+pub use view::{FramedPicture, Framing, fit_whole, framed_picture, picture_of_view, thumbnail, whole_scene};

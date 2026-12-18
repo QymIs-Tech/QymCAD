@@ -14,6 +14,7 @@ use qymcad_curve2::{Arc2, Ends2, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::Feed;
+use crate::compensation::{CompSide, CompSpan, SpanPlaces, ToldStep};
 
 /// What a move does for the cut. Read by the post (a comment, a modal feed), the picture (a colour per kind), the
 /// estimate of the time and the checks before output.
@@ -190,6 +191,19 @@ impl Move {
         if fits { Ok(Move { kind, motion }) } else { Err(MoveRefusal::KindAndMotion { kind, motion: shape }) }
     }
 
+    /// The move carried by `map` in XY, its Z, its kind, its feed and its way round kept.
+    pub(crate) fn carried(self, map: qymcad_curve2::Map2) -> Move {
+        let to = |p: Point3| crate::moved::carried(map, p);
+        let motion = match self.motion {
+            Motion::Rapid { to: end } => Motion::Rapid { to: to(end) },
+            Motion::Line { to: end, feed } => Motion::Line { to: to(end), feed },
+            Motion::Arc { arc, feed } => {
+                Motion::Arc { arc: ArcTo { to: to(arc.to), centre: map.point(arc.centre), turn: arc.turn }, feed }
+            }
+        };
+        Move { kind: self.kind, motion }
+    }
+
     /// What the move does for the cut.
     #[must_use]
     pub fn kind(&self) -> MoveKind {
@@ -228,11 +242,14 @@ pub struct Leg<'a> {
 }
 
 /// The moves of one operation and the feeds they name. Made only by a [`ToolpathWriter`]: it begins with a rapid,
-/// every arc's ends lie on one circle about its centre, no move is a whole turn.
+/// every arc's ends lie on one circle about its centre, no move is a whole turn. The moves are the path of the centre
+/// of the cutter; the spans the controller compensates are kept beside them ([`CompSpan`]), in order, apart, each
+/// going on and off along a straight fed move and holding no rapid.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toolpath {
     feeds: FeedTable,
     moves: Vec<Move>,
+    spans: Vec<CompSpan>,
 }
 
 impl Toolpath {
@@ -248,6 +265,50 @@ impl Toolpath {
         &self.moves
     }
 
+    /// The spans the controller compensates, in order; none for a path told as the centre.
+    #[must_use]
+    pub fn spans(&self) -> &[CompSpan] {
+        &self.spans
+    }
+
+    /// Every move and every span carried by `map`, a rigid map that keeps the way round ([`crate::moved`]).
+    pub(crate) fn carried_by(&self, map: qymcad_curve2::Map2) -> Toolpath {
+        let moves = self.moves.iter().map(|step| step.carried(map)).collect();
+        let spans = self.spans.iter().map(|span| span.carried(map, 0)).collect();
+        Toolpath { feeds: self.feeds, moves, spans }
+    }
+
+    /// The path with `next` after it: its moves after these, its spans told by their places among all of them.
+    pub(crate) fn followed_by(mut self, next: Toolpath) -> Toolpath {
+        let shift = self.moves.len();
+        self.spans.extend(next.spans.iter().map(|span| span.carried(qymcad_curve2::Map2::IDENTITY, shift)));
+        self.moves.extend(next.moves);
+        self
+    }
+
+    /// WHAT THE PROGRAM TELLS THE CONTROLLER: the moves, compensation going on before the first move of each span and
+    /// off before its last, and the line of the part told in place of the moves of a span that holds one.
+    pub fn told(&self) -> Vec<ToldStep<'_>> {
+        let mut out = Vec::with_capacity(self.moves.len() + 2 * self.spans.len());
+        let mut at = 0;
+        for span in &self.spans {
+            out.extend(self.moves.get(at..span.first()).unwrap_or_default().iter().map(ToldStep::Move));
+            let told = if span.told().is_empty() {
+                self.moves.get(span.first()..=span.last()).unwrap_or_default()
+            } else {
+                span.told()
+            };
+            out.push(ToldStep::On(span.side()));
+            let split = told.len().saturating_sub(1);
+            out.extend(told.get(..split).unwrap_or_default().iter().map(ToldStep::Move));
+            out.push(ToldStep::Off);
+            out.extend(told.get(split..).unwrap_or_default().iter().map(ToldStep::Move));
+            at = span.last() + 1;
+        }
+        out.extend(self.moves.get(at..).unwrap_or_default().iter().map(ToldStep::Move));
+        out
+    }
+
     /// Every move with where it starts: the first from an unknown place, each next from where the one before ended.
     pub fn legs(&self) -> impl Iterator<Item = Leg<'_>> {
         let mut start = Start::Unknown;
@@ -259,19 +320,44 @@ impl Toolpath {
     }
 }
 
+/// Where compensation stands as a toolpath is written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Mark {
+    /// Off.
+    Off,
+    /// Asked on: it goes on along the next move written.
+    Asked(CompSide),
+    /// On since the move at `first`.
+    On {
+        /// The place of the move it went on along.
+        first: usize,
+        /// The side.
+        side: CompSide,
+    },
+    /// Asked off: it goes off along the next move written.
+    Ending {
+        /// The place of the move it went on along.
+        first: usize,
+        /// The side.
+        side: CompSide,
+    },
+}
+
 /// Writes a toolpath move by move, holding where the cutter stands.
 #[derive(Clone, Debug)]
 pub struct ToolpathWriter {
     feeds: FeedTable,
     moves: Vec<Move>,
     at: Start,
+    spans: Vec<CompSpan>,
+    mark: Mark,
 }
 
 impl ToolpathWriter {
     /// An empty toolpath whose moves will name `feeds`; the cutter stands where nobody knows.
     #[must_use]
     pub fn new(feeds: FeedTable) -> ToolpathWriter {
-        ToolpathWriter { feeds, moves: Vec::new(), at: Start::Unknown }
+        ToolpathWriter { feeds, moves: Vec::new(), at: Start::Unknown, spans: Vec::new(), mark: Mark::Off }
     }
 
     /// Where the cutter stands after the moves written so far.
@@ -289,6 +375,7 @@ impl ToolpathWriter {
     /// [`MoveRefusal::WholeTurn`] for an arc whose ends are one point, [`MoveRefusal::ArcEndsOffCircle`] for an arc
     /// whose start and end stand at radii further apart than [`tol::WELD`], or whose start stands on its centre.
     pub fn push(&mut self, step: Move) -> Result<(), MoveRefusal> {
+        self.mark_refused(step)?;
         let from = match self.at {
             Start::Unknown => match step.motion {
                 Motion::Rapid { to } => {
@@ -320,14 +407,95 @@ impl ToolpathWriter {
             }
         }
         self.at = Start::At(step.to());
+        self.mark = self.marked();
         self.moves.push(step);
         Ok(())
     }
 
-    /// The toolpath written.
+    /// Why `step` may not be written where compensation stands: a move it goes on or off along that is no straight fed
+    /// move, a rapid while it is on.
+    fn mark_refused(&self, step: Move) -> Result<(), MoveRefusal> {
+        let straight = matches!(step.motion, Motion::Line { .. });
+        match self.mark {
+            Mark::Asked(_) | Mark::Ending { .. } if !straight => {
+                Err(MoveRefusal::CompensationOffStraight { kind: step.kind })
+            }
+            Mark::On { .. } if matches!(step.motion, Motion::Rapid { .. }) => Err(MoveRefusal::RapidCompensated),
+            Mark::Off | Mark::Asked(_) | Mark::Ending { .. } | Mark::On { .. } => Ok(()),
+        }
+    }
+
+    /// Where compensation stands once the next move is written: on along it when asked, off along it when asked off,
+    /// the span closed then.
+    fn marked(&mut self) -> Mark {
+        let place = self.moves.len();
+        match self.mark {
+            Mark::Asked(side) => Mark::On { first: place, side },
+            Mark::Ending { first, side } => {
+                self.spans.push(CompSpan::new(SpanPlaces { first, last: place }, side));
+                Mark::Off
+            }
+            held @ (Mark::Off | Mark::On { .. }) => held,
+        }
+    }
+
+    /// Compensation on `side` asked to go on along the next move written, a straight fed move.
+    ///
+    /// # Errors
+    ///
+    /// [`MoveRefusal::CompensationTwice`] while it is on or asked already.
+    pub fn compensate(&mut self, side: CompSide) -> Result<(), MoveRefusal> {
+        match self.mark {
+            Mark::Off => {
+                self.mark = Mark::Asked(side);
+                Ok(())
+            }
+            Mark::Asked(_) | Mark::On { .. } | Mark::Ending { .. } => Err(MoveRefusal::CompensationTwice),
+        }
+    }
+
+    /// Compensation asked to go off along the next move written, a straight fed move.
+    ///
+    /// # Errors
+    ///
+    /// [`MoveRefusal::CompensationNotOn`] while it is not on.
+    pub fn cancel(&mut self) -> Result<(), MoveRefusal> {
+        match self.mark {
+            Mark::On { first, side } => {
+                self.mark = Mark::Ending { first, side };
+                Ok(())
+            }
+            Mark::Off | Mark::Asked(_) | Mark::Ending { .. } => Err(MoveRefusal::CompensationNotOn),
+        }
+    }
+
+    /// The line `told` told in place of the moves of the span closed last: beginning with a straight fed move, holding
+    /// no rapid, ending where the span ends.
+    ///
+    /// # Errors
+    ///
+    /// [`MoveRefusal::ToldOffSpan`] for no span closed, a line that does not begin straight, holds a rapid, or ends
+    /// elsewhere than its span.
+    pub fn tell(&mut self, told: Vec<Move>) -> Result<(), MoveRefusal> {
+        let span = self.spans.pop().ok_or(MoveRefusal::ToldOffSpan)?;
+        let end = self.moves.get(span.last()).map(Move::to);
+        let starts = told.first().is_some_and(|first| matches!(first.motion, Motion::Line { .. }));
+        let fed = told.iter().all(|step| !matches!(step.motion, Motion::Rapid { .. }));
+        let ends = match (told.last(), end) {
+            (Some(last), Some(end)) => last.to().distance(end) <= tol::WELD.mm,
+            (None, _) | (_, None) => false,
+        };
+        if !(starts && fed && ends) {
+            return Err(MoveRefusal::ToldOffSpan);
+        }
+        self.spans.push(span.told_along(told));
+        Ok(())
+    }
+
+    /// The toolpath written; a span compensation went on for and never off along is dropped, its moves the centre.
     #[must_use]
     pub fn finish(self) -> Toolpath {
-        Toolpath { feeds: self.feeds, moves: self.moves }
+        Toolpath { feeds: self.feeds, moves: self.moves, spans: self.spans }
     }
 }
 
@@ -358,4 +526,18 @@ pub enum MoveRefusal {
         /// How far the end stands from the centre.
         end: Length,
     },
+    /// Compensation going on or off along a move that is no straight fed move: a controller turns it on and off along
+    /// a straight move only.
+    CompensationOffStraight {
+        /// The kind of the move.
+        kind: MoveKind,
+    },
+    /// A rapid while compensation is on.
+    RapidCompensated,
+    /// Compensation asked on while it is on.
+    CompensationTwice,
+    /// Compensation asked off while it is not on.
+    CompensationNotOn,
+    /// A line told for no span, or not along it: not begun straight, holding a rapid or ending elsewhere.
+    ToldOffSpan,
 }

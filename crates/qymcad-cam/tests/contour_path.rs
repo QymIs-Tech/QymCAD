@@ -21,9 +21,9 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun,
     CurvesFrom, CurvesTaken, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept,
-    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, ImportedPart, OpLead, OpStart, OperationInput,
-    OperationKind, OperationParts, PartSource, PathInput, PocketInput, PocketRecord, SetupLaid, ShapeSource,
-    SketchSource, ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
+    HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, ImportAsk, ImportedPart, OpLead, OperationInput, OperationKind,
+    OperationParts, PartPoint, PartSource, PathInput, PocketInput, PocketRecord, SetupLaid, ShapeSource, SketchSource,
+    ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, IdAlloc, NameId};
@@ -182,7 +182,7 @@ prop_compose! {
 fn begins_where_picked(placed: Placement, along: f64) -> Result<(), TestCaseError> {
     let mut record = ContourRecord::of(vec![chain(top())], &mill());
     let at = Point3 { x: along, y: 0.0, z: HEIGHT };
-    record.start = Some(OpStart { part: record.curves[0].part, at });
+    record.start = Some(PartPoint { part: record.curves[0].part, at });
     let parts = OperationParts::of(&section_placed(placed), &OperationKind::Contour(record.clone()));
     let input = PathInput { contour: &record, tool: &mill(), setup: setup_of(placed), parts: &parts };
     let path = contour_path(input).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;

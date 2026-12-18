@@ -53,6 +53,11 @@ impl Said for InputRefusal {
             InputRefusal::FluteLengthNotPositive { flute_length } => {
                 of(key!("toolpath-flute-length-not-positive"), "length", flute_length)
             }
+            InputRefusal::HolderEmpty => Phrase::new(key!("toolpath-holder-empty")),
+            InputRefusal::HolderTooManySteps { count, most } => Phrase::new(key!("toolpath-holder-too-many-steps"))
+                .with("count", Arg::count(count))
+                .with("most", Arg::count(most)),
+            InputRefusal::HolderStepNotPositive { size } => of(key!("toolpath-holder-step-not-positive"), "size", size),
             InputRefusal::ToolNumberZero => Phrase::new(key!("toolpath-tool-number-zero")),
             InputRefusal::ToolNumberPastMost { most } => {
                 Phrase::new(key!("toolpath-tool-number-past-most")).with("most", Arg::count(most))
@@ -163,6 +168,9 @@ impl Said for InputRefusal {
             | InputRefusal::BodyNotPositive { .. }
             | InputRefusal::ShorterThanFlutes { .. }
             | InputRefusal::FluteLengthNotPositive { .. }
+            | InputRefusal::HolderEmpty
+            | InputRefusal::HolderTooManySteps { .. }
+            | InputRefusal::HolderStepNotPositive { .. }
             | InputRefusal::ToolNumberZero
             | InputRefusal::ToolNumberPastMost { .. }
             | InputRefusal::StepDownNotPositive { .. }
@@ -266,6 +274,13 @@ impl Said for MoveRefusal {
                 Phrase::new(key!("toolpath-move-fed-from-nowhere")).with("kind", kind_phrase(kind))
             }
             MoveRefusal::WholeTurn => Phrase::new(key!("toolpath-move-whole-turn")),
+            MoveRefusal::CompensationOffStraight { kind } => {
+                Phrase::new(key!("toolpath-move-compensation-off-straight")).with("kind", kind_phrase(kind))
+            }
+            MoveRefusal::RapidCompensated => Phrase::new(key!("toolpath-move-rapid-compensated")),
+            MoveRefusal::CompensationTwice => Phrase::new(key!("toolpath-move-compensation-twice")),
+            MoveRefusal::CompensationNotOn => Phrase::new(key!("toolpath-move-compensation-not-on")),
+            MoveRefusal::ToldOffSpan => Phrase::new(key!("toolpath-move-told-off-span")),
             MoveRefusal::ArcEndsOffCircle { start, end } => Phrase::new(key!("toolpath-move-arc-off-circle"))
                 .with("start", Arg::length(start.mm))
                 .with("end", Arg::length(end.mm)),
@@ -278,7 +293,12 @@ impl Said for MoveRefusal {
             | MoveRefusal::KindAndMotion { .. }
             | MoveRefusal::FedFromNowhere { .. }
             | MoveRefusal::WholeTurn
-            | MoveRefusal::ArcEndsOffCircle { .. } => Tone::Error,
+            | MoveRefusal::ArcEndsOffCircle { .. }
+            | MoveRefusal::CompensationOffStraight { .. }
+            | MoveRefusal::RapidCompensated
+            | MoveRefusal::CompensationTwice
+            | MoveRefusal::CompensationNotOn
+            | MoveRefusal::ToldOffSpan => Tone::Error,
         }
     }
 }
@@ -326,6 +346,17 @@ impl Said for ProfileRefusal {
             }
             ProfileRefusal::Input(cause) => cause.phrase(),
             ProfileRefusal::Move(cause) => cause.phrase(),
+            ProfileRefusal::CompensationOnCentreline => {
+                Phrase::new(key!("toolpath-profile-compensation-on-centreline"))
+            }
+            ProfileRefusal::CompensationNeedsLead => Phrase::new(key!("toolpath-profile-compensation-needs-lead")),
+            ProfileRefusal::CompensationWithRelief => Phrase::new(key!("toolpath-profile-compensation-with-relief")),
+            ProfileRefusal::CompensationWithTabs => Phrase::new(key!("toolpath-profile-compensation-with-tabs")),
+            ProfileRefusal::CompensationGouges { chain, diameter } => {
+                Phrase::new(key!("toolpath-profile-compensation-gouges"))
+                    .with("chain", Arg::place(chain))
+                    .with("diameter", Arg::length(diameter.mm))
+            }
         }
     }
 
@@ -339,7 +370,12 @@ impl Said for ProfileRefusal {
             | ProfileRefusal::LeadHitsPart { .. }
             | ProfileRefusal::HelixOnCentreline
             | ProfileRefusal::HelixHitsPart { .. }
-            | ProfileRefusal::TabsTooMany { .. } => Tone::Refusal,
+            | ProfileRefusal::TabsTooMany { .. }
+            | ProfileRefusal::CompensationOnCentreline
+            | ProfileRefusal::CompensationNeedsLead
+            | ProfileRefusal::CompensationWithRelief
+            | ProfileRefusal::CompensationWithTabs
+            | ProfileRefusal::CompensationGouges { .. } => Tone::Refusal,
             ProfileRefusal::PieceNotLaid { .. } | ProfileRefusal::Offset { .. } => Tone::Error,
             ProfileRefusal::Input(cause) => cause.tone(),
             ProfileRefusal::Move(cause) => cause.tone(),

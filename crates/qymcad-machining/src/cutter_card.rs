@@ -6,8 +6,9 @@ use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::NameEmpty;
 use qymcad_toolpath::{
-    Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, RecordName,
-    RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord, TwistDrillSize,
+    Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, Holder,
+    HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord,
+    TwistDrillSize,
 };
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
@@ -332,6 +333,42 @@ fn body(size: Option<Length>) -> Holds {
     Holds::Number(Numeric { value: size.map_or(0.0, |size| size.mm), spec: body_spec() })
 }
 
+/// The field of the diameter of the holder.
+const HOLDER_DIAMETER: &str = "holder-diameter";
+/// The field of the height of the holder.
+const HOLDER_HEIGHT: &str = "holder-height";
+/// The diameter a holder is given where only its height is: the nut of an ER25 collet chuck, 42 mm, the most usual on
+/// a small mill.
+const FIRST_HOLDER_DIAMETER: f64 = 42.0;
+/// The height a holder is given where only its diameter is: the nut and the body of an ER25 chuck under its taper,
+/// 35 mm.
+const FIRST_HOLDER_HEIGHT: f64 = 35.0;
+
+/// The lowest step of the holder of `record`: the one the card shows and changes; `None` for no holder.
+fn holder_step(record: &ToolRecord) -> Option<HolderStep> {
+    record.holder.as_ref()?.steps.first().copied()
+}
+
+/// THE HOLDER OF `record` WITH THE SIZE `field` GIVEN AS `size`: its lowest step a cylinder of that size, the other
+/// size kept or taken from a usual collet chuck; the steps above it kept. No holder where a size is cleared.
+fn holder_given(record: &ToolRecord, field: &str, size: Option<Length>) -> Option<Holder> {
+    let size = size?;
+    let was = holder_step(record).unwrap_or(HolderStep {
+        height: Length::mm(FIRST_HOLDER_HEIGHT),
+        bottom: Length::mm(FIRST_HOLDER_DIAMETER),
+        top: Length::mm(FIRST_HOLDER_DIAMETER),
+    });
+    let step = if field == HOLDER_HEIGHT {
+        HolderStep { height: size, ..was }
+    } else {
+        HolderStep { bottom: size, top: size, ..was }
+    };
+    let above = record.holder.iter().flat_map(|holder| holder.steps.iter().skip(1).copied());
+    let steps = std::iter::once(step).chain(above).collect();
+    let name = record.holder.as_ref().map_or_else(|| record.name.clone(), |holder| holder.name.clone());
+    Some(Holder { name, steps })
+}
+
 /// A word of where it is bought.
 fn word(text: &str) -> Holds {
     Holds::Text(Worded { text: text.to_owned(), empty: NameEmpty::Given })
@@ -361,6 +398,13 @@ impl CardRecord for ToolRecord {
             field("shank", key!("cam-lib-field-shank"), body(shank)),
             field("length", key!("cam-lib-field-length"), body(length)),
             field("stickout", key!("cam-lib-field-stickout"), body(stickout)),
+            CardPart::Title(Phrase::new(key!("cam-lib-field-holder"))),
+            field(
+                HOLDER_DIAMETER,
+                key!("cam-lib-field-holder-diameter"),
+                body(holder_step(self).map(|step| step.bottom)),
+            ),
+            field(HOLDER_HEIGHT, key!("cam-lib-field-holder-height"), body(holder_step(self).map(|step| step.height))),
             CardPart::Title(Phrase::new(key!("cam-lib-bought"))),
             field("maker", key!("cam-lib-field-maker"), word(maker)),
             field("article", key!("cam-lib-field-article"), word(article)),
@@ -388,6 +432,7 @@ impl CardRecord for ToolRecord {
             "shank" => record.body.shank = known()?,
             "length" => record.body.length = known()?,
             "stickout" => record.body.stickout = known()?,
+            HOLDER_DIAMETER | HOLDER_HEIGHT => record.holder = holder_given(self, field, known()?),
             "maker" => record.bought.maker = text()?,
             "article" => record.bought.article = text()?,
             "link" => record.bought.link = text()?,

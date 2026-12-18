@@ -167,7 +167,12 @@ impl Machine {
                 }
                 ToolChange::Changer { .. } | ToolChange::ByHand => None,
             },
-            Step::Spindle(Spindle::Off) | Step::Note(_) | Step::Coolant(_) | Step::Dwell(_) | Step::Move(_) => None,
+            Step::Spindle(Spindle::Off)
+            | Step::Note(_)
+            | Step::Coolant(_)
+            | Step::Dwell(_)
+            | Step::Move(_)
+            | Step::Compensation(_) => None,
         }
     }
 }

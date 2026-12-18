@@ -97,11 +97,11 @@ fn a_machine_of_no_bytes_and_a_setup_asked_with_one_of_its_own_are_refused() {
         let ask = KitAsk::Machine(empty);
         assert_eq!(check(&section, &choose(ask.clone())), Some(CamRefusal::KitEmpty));
         let first = SetupAsk { setup: Setup::of(parts.clone()), first: Some(ask) };
-        assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(first))), Some(CamRefusal::KitEmpty));
+        assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(Box::new(first)))), Some(CamRefusal::KitEmpty));
     }
     let own = Setup { kit: Some(SetupKit::Unbound { controller: Setup::first_controller() }), ..Setup::of(parts) };
-    let add = CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(own.clone())));
-    let change = CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id: setups[0], setup: own }));
+    let add = CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(own.clone()))));
+    let change = CamOp::Record(RecordOp::ChangeSetup(Box::new(SetupChangeAsk { id: setups[0], setup: own })));
     for op in [add, change] {
         assert_eq!(check(&section, &op), Some(CamRefusal::KitNotHeld), "{op:?}");
         assert_eq!(apply(&section, &op).map(|applied| applied.section), Err(CamRefusal::KitNotHeld));
@@ -114,7 +114,7 @@ fn the_first_setup_brings_the_machine_worked_with_and_a_later_one_leaves_that_of
     let brought = brought(&[unit]);
     let add = |mark| {
         let setup = Setup::of(brought.parts.clone());
-        CamOp::Record(RecordOp::AddSetup(SetupAsk { setup, first: Some(KitAsk::Machine(kit_of(mark))) }))
+        CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk { setup, first: Some(KitAsk::Machine(kit_of(mark))) })))
     };
     let first = apply(&brought.section, &add(1)).expect("the first setup");
     assert!(matches!(first.made, Made::Setup(_)));
@@ -136,7 +136,7 @@ fn setups_each_given_a_machine_keep_them_until_one_is_chosen_for_all() {
 
     // a margin changed keeps the machine of the setup; the setup asked without it is refused
     let own = section.setup(held.setups[1]).expect("the setup").clone();
-    let change = |setup| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id: held.setups[1], setup }));
+    let change = |setup| CamOp::Record(RecordOp::ChangeSetup(Box::new(SetupChangeAsk { id: held.setups[1], setup })));
     let turned = Setup { side: qymcad_cam::SetupSide::Bottom, ..own.clone() };
     let kept = apply(&section, &change(turned)).expect("changed");
     assert_eq!(kept.section.kit_in(held.setups[1]), section.kit_in(held.setups[1]), "the change took the machine away");

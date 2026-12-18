@@ -107,11 +107,9 @@ fn the_feeds_the_speed_and_the_coolant_stand_in_the_program_and_in_the_operation
         driver.enter().expect("Enter");
         driver.settle().expect("the program comes to rest");
         let row = qymcad_harness::plan_row_words(&driver, one.row, 1);
-        crate::write_pressed(&mut driver, &row);
-        let to = driver.home().file("programs/rates.nc");
-        std::fs::create_dir_all(to.parent().expect("a folder")).expect("the folder of the programs");
-        driver.answer_file(&to).expect("the chooser answered");
-        let program = std::fs::read_to_string(&to).expect("the program is written");
+        let files = crate::machining_programs::setup_written(&mut driver, 1);
+        let [to] = files.as_slice() else { panic!("{row}: one file for the one operation: {files:?}") };
+        let program = std::fs::read_to_string(to).expect("the program is written");
         for rate in one.rates {
             let stands = program.split_whitespace().any(|word| word == rate.word);
             assert!(stands, "{row}: no {} in the program\n{program}", rate.word);

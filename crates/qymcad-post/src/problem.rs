@@ -309,6 +309,8 @@ pub enum PostRefusal {
         /// The list of the template.
         block: BlockName,
     },
+    /// The program asks cutter compensation of a controller that does not offset by the radius of the tool.
+    CompensationNotRead,
 }
 
 impl PostRefusal {
@@ -328,6 +330,7 @@ impl PostRefusal {
             PostRefusal::OffsetNotWritable { .. } => key!("post-refused-offset-not-writable"),
             PostRefusal::NoTool { .. } => key!("post-refused-no-tool"),
             PostRefusal::NoSpindleSpeed { .. } => key!("post-refused-no-spindle-speed"),
+            PostRefusal::CompensationNotRead => key!("post-refused-compensation-not-read"),
         }
     }
 }
@@ -364,7 +367,7 @@ impl Said for PostRefusal {
             PostRefusal::NoTool { block } | PostRefusal::NoSpindleSpeed { block } => {
                 phrase.with("block", word_of(block.key()))
             }
-            PostRefusal::OutOfOrder => phrase,
+            PostRefusal::OutOfOrder | PostRefusal::CompensationNotRead => phrase,
         }
     }
 
@@ -380,7 +383,8 @@ impl Said for PostRefusal {
             | PostRefusal::CoolantNotWritable { .. }
             | PostRefusal::OffsetNotWritable { .. }
             | PostRefusal::NoTool { .. }
-            | PostRefusal::NoSpindleSpeed { .. } => Tone::Refusal,
+            | PostRefusal::NoSpindleSpeed { .. }
+            | PostRefusal::CompensationNotRead => Tone::Refusal,
             PostRefusal::OutOfOrder => Tone::Error,
         }
     }

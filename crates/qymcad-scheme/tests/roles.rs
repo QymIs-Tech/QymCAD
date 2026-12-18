@@ -44,8 +44,10 @@ fn the_roles_nothing_drew_are_gone() {
     // Contour of the Machining (`OverlayRole::PathCut` .. `PathPlunge`); then the cutter of the simulation of a setup,
     // `machine_cutter`, laid over the stock it cuts; then the places it cuts into a part, `machine_gouge`;
     // then the paths set aside while another is selected, `toolpath_aside` (`OverlayRole::PathAside`);
-    // then the edges of a part seen through the stock of a simulation, `machine_part` (`OverlayRole::PartInStock`)
-    assert_eq!(Role::ALL.len(), 152, "a role was added or removed: update this count with the reason");
+    // then the edges of a part seen through the stock of a simulation, `machine_part` (`OverlayRole::PartInStock`);
+    // then the clamps of a setup, `machine_fixture` (`LaidLook::Fixture`), and the moves of a path that strike them,
+    // `toolpath_clash` (`OverlayRole::PathClash`)
+    assert_eq!(Role::ALL.len(), 154, "a role was added or removed: update this count with the reason");
     for gone in [
         "cam_op1",
         "cam_plunge",

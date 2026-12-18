@@ -18,11 +18,15 @@ stands, a new sketch on a plane, the face a plane is offset from picked in the v
 words under a sketch's card, and of a node, the line of messages with its fault badges, the window of faults, the question before a delete, the question "Unlink?" before a part tied in context is moved by hand, the question before files of a folder are replaced by the files a workbench wrote into it or a file of the person's own is deleted, the
 settings window with the page of keys and the ticks of the panels, the edits of the colour schemes and the tools of a
 folder icon theme, the help window with the tables it writes (keys, mouse, settings), the parameters window, the
-properties of the document, the pictures of the bodies beside the rows of a workbench, the parts library, the scale of a file brought in and the plane a drawing lands on, the
+properties of the document, the pictures of the bodies beside the rows of a workbench and of what a workbench lays,
+for a document it writes, the parts library, the scale of a file brought in and the plane a drawing lands on, the
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
 of the machine, the person's shelf of resources (the controllers and the libraries of cutters and materials, built in
-and their own, read at the start and again after a file of theirs is written or deleted), and the system's file chooser and message box. It also holds the one door a check
+and their own, read at the start and again after a file of theirs is written or deleted), the pictures of what a
+workbench lays (`qymcad_tool::LaidPictures`: turned into bodies by the one turning the view lays them by, drawn by the
+job of the picture of a body), and the system's file chooser - a folder chosen for a row of a workbench told back to
+it -, the showing of a folder and the message box. It also holds the one door a check
 drives the program through (`harness`): the program started on a given home, run frame by frame with the toolkit's raw
 input, and read as the accessibility tree, as the session, as a picture of the 3D view and as a picture of the whole
 window.

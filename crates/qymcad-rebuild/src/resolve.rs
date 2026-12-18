@@ -36,6 +36,7 @@ use neighbours::{by_neighbours, neighbours_of};
 use place::{Bend, OnFace, Sense, Sighting, Standing, reach, same_place, turned_within};
 
 mod neighbours;
+pub(crate) mod on_shape;
 mod place;
 #[cfg(test)]
 mod tests;

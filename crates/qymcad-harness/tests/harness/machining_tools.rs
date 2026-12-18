@@ -248,7 +248,8 @@ fn the_number_typed_on_the_card_of_a_tool_is_its_own_and_one_held_by_another_is_
 
 /// TWO CUTTERS OF ONE NUMBER ARE NOT WRITTEN: a project kept by an older version may hold them - the file of two
 /// contours with the number of T2 written 1 - and the program would cut the second contour with the first cutter. The
-/// row says which number is twice; the number changed on the card, the program is written.
+/// program of the setup is refused naming the number twice, and no folder is asked for; the number changed on the
+/// card, the programs are written.
 #[test]
 fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_another() {
     let mut driver = crate::start("machining-tool-twice");
@@ -271,17 +272,26 @@ fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_an
     let held = cam_section(&driver);
     assert_eq!(numbers(&held), vec![1, 1], "GUARD: two cutters of T1");
 
-    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 2);
+    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     let asked = driver.harness().os().asked().len();
+    crate::write_pressed(&mut driver, &setup);
     let said = driver.harness().told_count();
-    crate::write_pressed(&mut driver, &row);
-    let words = qymcad_phrase::Phrase::new(key!("cam-write-number-twice")).with("number", qymcad_phrase::Arg::count(1));
-    assert_eq!(driver.harness().words_since(said), vec![driver.harness().say(&words)], "the number twice is not said");
-    assert_eq!(driver.harness().os().asked().len(), asked, "a program of two cutters of one number is offered");
+    driver.press(key!("cam-program-write")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let refused = driver.harness().words_since(said);
+    crate::machining_programs::programs_closed(&mut driver);
+    let twice = qymcad_phrase::Phrase::new(key!("cam-write-number-twice")).with("number", qymcad_phrase::Arg::count(1));
+    let twice = driver.harness().say(&twice);
+    assert!(refused.iter().any(|words| words.contains(&twice)), "the number twice is not said: {refused:?}");
+    assert_eq!(
+        driver.harness().os().asked().len(),
+        asked,
+        "a folder is asked for a program of two cutters of one number"
+    );
     let second = held.operations().nth(1).and_then(|entry| held.tool(entry.op.tool)).expect("the second cutter");
     number_tool(&mut driver, second, "2").expect("the number typed");
-    crate::write_pressed(&mut driver, &row);
-    assert_eq!(driver.harness().os().asked().len(), asked + 1, "the program is not offered once the numbers differ");
+    let files = crate::machining_programs::setup_written(&mut driver, 1);
+    assert_eq!(files.len(), 2, "the programs are not written once the numbers differ: {files:?}");
     driver.quit();
 }
 

@@ -4,7 +4,6 @@
 //! buttons.
 
 use qymcad_harness::{Driver, Fixture, MoreList, press_machining};
-use qymcad_home::Chooser;
 use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, Code, Runs, code};
 
@@ -89,7 +88,7 @@ fn the_bar_of_the_machining_captions_its_groups_in_the_order_of_the_work() {
 }
 
 /// EVERY COMMAND OF THE BAR IS PRESSED BY ITS OWN BUTTON, over a block with an operation: a tool comes into hand, the
-/// window opens, the folder is asked for; its tip says its name and what it does and names no lack.
+/// window opens and is closed by its cross; its tip says its name and what it does and names no lack.
 #[test]
 fn every_command_of_the_machining_is_pressed_by_its_button_and_says_its_name_over_what_it_does() {
     let mut driver = crate::start("machining-bar-pressed");
@@ -103,7 +102,6 @@ fn every_command_of_the_machining_is_pressed_by_its_button_and_says_its_name_ove
         if tip != [row.name.clone(), row.hint.clone()] {
             faults.push(format!("`{}` says under the pointer {tip:?}, not its name and `{}`", row.name, row.hint));
         }
-        let asked = driver.harness().os().asked().len();
         let at = button(&driver, &row.name);
         driver.click(at).expect("the button pressed");
         driver.settle().expect("the program comes to rest");
@@ -112,25 +110,18 @@ fn every_command_of_the_machining_is_pressed_by_its_button_and_says_its_name_ove
                 faults.push(format!("`{}` takes {:?}", row.name, driver.tool_in_hand()));
             }
             Runs::Tool(_) | Runs::Press(_) => {}
-            Runs::Action(action) if action.as_str() == "write" => {
-                let chooser = driver.harness().os().asked().last().map(|ask| ask.chooser);
-                if driver.harness().os().asked().len() != asked + 1 || chooser != Some(Chooser::Folder) {
-                    faults.push(format!("`{}` asks for no folder", row.name));
-                }
-                let folder = driver.home().file("programs");
-                std::fs::create_dir_all(&folder).expect("a folder");
-                driver.answer_file(&folder).expect("the folder chosen");
-                assert_eq!(crate::names_in(&folder).len(), 1, "one program for the one operation");
-            }
             Runs::Action(action) => {
                 let title = match action.as_str() {
                     "bring-in" => key!("cam-import-title"),
+                    "write" => key!("cam-programs-title"),
                     _ => key!("cam-kits-title"),
                 };
-                if driver.window(&driver.say(title)).is_none() {
+                let title = driver.say(title);
+                if driver.window(&title).is_some() {
+                    driver.close_window(&title).expect("the window closed");
+                } else {
                     faults.push(format!("`{}` opens no window", row.name));
                 }
-                driver.escape().expect("the window closed");
             }
         }
         driver.put_down().expect("nothing in hand");
@@ -290,9 +281,9 @@ fn an_empty_plan_leads_from_the_part_to_the_programs_by_its_own_buttons() {
     assert_eq!(driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned()), Some("simulate".to_owned()));
     driver.put_down().expect("nothing in hand");
     press_of_the_plan(&mut driver, key!("cam-write"));
-    let asked = driver.harness().os().asked().last().map(|ask| ask.chooser);
+    let opened = driver.window(&driver.say(key!("cam-programs-title"))).is_some();
     driver.quit();
-    assert_eq!(asked, Some(Chooser::Folder), "the last button of the plan asks for no folder");
+    assert!(opened, "the last button of the plan does not open the window of the programs");
 }
 
 /// The button of the plan saying `word` pressed: one wider than the square button of the bar that says the same.

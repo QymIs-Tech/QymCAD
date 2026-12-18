@@ -89,8 +89,7 @@ impl SavedBodies {
                 None => out.push(Otherwise { key: *key, change: BodyChange::Gone { saved } }),
                 Some(body) => {
                     let now = Volume::mm3(body.built.mesh().volume());
-                    let within = tol::REBUILT_WITHIN.share * saved.mm3.abs().max(f64::MIN_POSITIVE);
-                    if (now.mm3 - saved.mm3).abs() > within {
+                    if !now.stands_within(saved, tol::REBUILT_WITHIN) {
                         out.push(Otherwise { key: *key, change: BodyChange::Volume { saved, now } });
                     }
                 }

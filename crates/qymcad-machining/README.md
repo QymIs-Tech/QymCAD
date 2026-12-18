@@ -5,7 +5,7 @@ Layer: 8 workbench
 ## Owns
 The Machining workbench: the work of a part on a machine tool. It is an add-on, off until the person ticks it on the
 page of the add-ons; switched on, it is worked in when it is chosen on the path bar (the button of its name), and its
-panels "Work plan" and "Tools", the ticks of those panels on its page of the settings, its section of the help and its commands come
+panels "Work plan" and "Tools" and its window "Programs", the ticks of those panels on its page of the settings, its section of the help and its commands come
 with it, with no restart. While it is worked in the bodies of the CAD stand aside. It keeps the parts brought in in its own section of the document (`SectionUse::Own`): its
 operations of that section - bring bodies in as one step, bring a part in again, take it out - turn a request
 into an operation of the data of the CAM (`qymcad-cam`), the bodies brought in copied by the program as the kernel
@@ -22,7 +22,7 @@ The commands of its bar stand in the groups of the work (`CamGroup`, `command.rs
 library. A command too early at the stage of the work (`stage.rs`: nothing brought in, a part, a setup, an operation)
 says why on its button and when pressed (`Workbench::lacks`), and the plan leads on by the buttons of the next step
 (`lead.rs`). The round button of the row of a setup makes it the active one, as one step: new work goes into it and "Write
-programs" writes it. The bytes of its section, as the document stands and as it stood a step
+programs" opens the window "Programs" on it. The bytes of its section, as the document stands and as it stood a step
 before, are read once for all who ask and remembered with what an operation wrote (`OwnSection`, `kept.rs`). A command
 is named and drawn from one head (`CommandHead`): its tool, its button, its rows and the plan that leads on.
 The plan is one tree (`plan.rs`): the parts brought in, and the setups, each over its operations and manual steps in the
@@ -36,10 +36,21 @@ stays in the plan and is neither cut, simulated nor written. The path of what is
 others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, the coolant of the operation on,
-the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, numbered by its place in
-its setup, offered to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); that
-of a setup writes the programs of all its operations into a folder (`BenchAsk::ExportAll`), or none of them when one is refused, named with why; two cutters of one number, which a file of an older version may hold, are
-not written; the controller is
+the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, one file an
+operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`); two cutters of one
+number, which a file of an older version may hold, are not written. The window "Programs" (`programs_window.rs`) shows
+every program of the document as a tree - a program over its files, each with its O-number and how it stands in the
+folder of programs: written, out of date, never written, refused with why - and beside it, for a program, its name,
+its first number and its operations ticked, for a file its text by its numbered lines; a change of a program is a step
+of the section (`program_asks.rs`). The folder of programs is chosen once, beside the project file and kept relative
+to it; "Write all" writes every program not written or out of date into it by the export's job
+(`BenchAsk::WriteInto`), a file shown out of date replaced at once, others of the same names after one question. The
+files are made off the window's thread under the key of what they are made of, and each is held against the file of its
+name on the disk by a second small job (`programs.rs`, `qymcad_home::OnDisk`). The menu of a setup writes its setup
+sheet (`setup_sheet.rs`): the sheet of `qymcad_cam::CamSection::sheet` in the person's words, with two pictures of the
+setup on its table - from the corner of the home view and from above, its stock and paths marked as the view marks
+them, drawn by the program off the window's thread (`BenchView::picture`) - written as one printable page
+(`qymcad_io::write_page`) beside its programs. The controller is
 read off the person's shelf (`BenchView::shelves`), built in or their own; the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
@@ -48,16 +59,29 @@ sketch changed in the CAD - or no longer read is told the same way on its row; "
 they stand.
 The rows of the plan say the state of what they stand for (`row_state.rs`): the path ready, being computed, refused, over
 an old copy of a part changed in the CAD, cut in a piece an earlier operation let go of (`let_go.rs`, said before Enter
-too), or left out; a setup says the worst of its operations, with why. The menu of a
+too), its tool striking a clamp or a part (`clash_view.rs`, `qymcad_cam::path_clashes`, derived once off the window's
+thread and marked on its path), or left out; a setup says the worst of its operations, with why. The menu of a
 row over an old copy writes the program by the copy as it is.
+A part brought in again carries its operations onto the new copy (`carry.rs`): what each was picked on of the earlier
+copy - a flat face, edges, the walls of holes - is looked for on the new one by the resolver of the CAD
+(`qymcad_rebuild::name_on`) and the operation taken again from it; what is not found stays on the old copy and its row
+says what is gone. The tool "Compare with the CAD" (`compare_tool.rs`, `compare.rs`), in the menu of a part changed in
+the CAD, shows on the copy the faces the body lost and fills those it gained and moved, says how many of each, the
+volume before and after and how many operations are carried and how many must be picked again; Enter brings the part
+in again with its operations carried.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part - one that would stand in another brought in before, or far from it, beside
 it, its bottom on the table (`ImportedPart::laid_by`) - and the table of the machine under them. A copy stands whatever the CAD does to its part until the part is brought in again.
 The tool "Set up" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
 lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
-them as a veil - the box of the copies grown by a side and a top margin, each a field at its arrow on a face of the
-box, the top one offered as none over sheets alone and else as the last setup of the document that holds a body has it -
-with the work zero at a corner or the middle of its top, chosen on its bar; Enter makes the setup as one step,
+them as a veil - the kind of stock chosen on its bar: the box of the copies grown by a side, a top and a bottom margin,
+each a field at its arrow on a face of the box, the top one offered as none over sheets alone and else as the last
+setup of the document that holds a body has it; a box of its own sizes with the height of the parts in it; a round bar
+standing up or lying along X or Y, its diameter and length; a body of the CAD clicked; or the rest of a setup before
+(`setup_stock.rs`, `setup_sizes.rs`) - with the side the parts are cut from (as in the CAD, turned over, or on a flat
+face of a part clicked), the work zero at one of the 27 points of the box of the stock or at a hole, an edge or a face
+of a part clicked, and the work offset among those the controller has words for, chosen on its bar; Enter makes the
+setup as one step,
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
@@ -126,6 +150,21 @@ Every operation and manual step is put into the setup chosen on the bar of its t
 chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
 setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) in its box under the speeds. The floor of a pocket picked by its face
 gives for islands only the holes round which the part stands up; a hole going down into it is passed over, or gone round where "Round windows" is on.
+The tool "Clamp" (`fixture_tool.rs`, `fixtures.rs`) puts a strap, a jaw of a vise, a block, a bolt or the copy of a body
+by the stock of a setup: it opens on the active setup with a strap over the right edge of the stock, the kind and the
+setup on its bar, the sizes in its box; a click on the stock or the table puts it there, two arrows and a ring move and
+turn it; Enter puts it as one step, its row under its setup reopens it. Every path of the setup is checked against its
+clamps, and the simulation holds the tool against them. The parts and the clamps of a setup are read once for the
+simulation, the check of a path and the preview of a tool (`setup_bodies.rs`).
+The walls of a contour are told to the controller by the compensation chosen at its tool (`op_compensation.rs`): in
+the computer, in the control, by the wear or by the wear turned round.
+The tool "Pattern" (`pattern_tool.rs`, `patterns.rs`) cuts the operations selected again at copies in a row, a grid or
+round a centre - parts on one sheet, the pockets of a flange - or once again; the path of every copy is drawn before
+Enter. "Save as template" in the menu of rows keeps them as a template of operations in a library of the person's
+(`templates.rs`); the tool "Apply template" (`template_tool.rs`) lays one on a part, each step on the geometry its rule
+finds there - the curves selected, the flat areas of the parts of the setup, the holes of a diameter - its rows added to
+the setup as one step, the steps that found nothing said before Enter. "Order by tools" in the menu of a setup puts its
+operations in the order of their cutters, saying the changes of the cutter before and after.
 
 The tool "Manual step" (`manual_tool.rs`) picks nothing: words for the machinist typed, the setup they stand in chosen
 on its bar, the active one first; Enter puts the step last in the plan, read from one request by `manuals.rs`. Its
@@ -160,7 +199,9 @@ operation selected: it makes nothing and lays the stock, cut as far as the time 
 the copies (`sim_view.rs`), the edges of the copies drawn through the stock, the table under the whole stock. The time is its one field and the line of its bar; the buttons of the bar play, pause and go by moves
 and operations; the setup, the speed and "Stop at problems" stand in its box, and what goes wrong on a move is said in
 the corner of the view. Its cuts are held against the copies of the parts as the seat of drawings has them: what is cut
-into a part is laid red, and a part that does not draw is said to be unchecked. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
+into a part is laid red, and a part that does not draw is said to be unchecked; the shank and the holder of the cutter
+are held against the stock and the whole tool against the clamps of the setup, the holder drawn with the cutter. The run
+starts from the stock of its kind: a round bar, the body of the CAD as drawn, or the rest of the setup before, run first. The run (`qymcad_cam::simulate`) is computed by a job of the session under the digest of what
 it is made from, and only the tiles of the stock a step changed are meshed again; the run asked before another one is
 let go. `derived.rs` is the one reading of a value computed so - ready, waited for or refused - for the paths and for
 the run.
@@ -172,7 +213,9 @@ The panel "Tools" (`tool_table.rs`) lists the table, each tool "T1 Flat end mill
 takes out a tool no operation cuts with and, for a tool copied from a library, its button that copies its cutter again
 as the library of the shelf holds it now (the operation of the section "tool-update", one change of the tool for every
 operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
-from, and takes its number, its place in the changer (the operation of the section "tool-number").
+from, and takes its number, its place in the changer (the operation of the section "tool-number"). The card of a
+cutter holds its holder too (`cutter_card.rs`): the diameter and the height of its lowest step, the other taken from a
+usual collet chuck where only one is typed.
 
 The window "Libraries" (`library_window.rs`) has three tabs: the cutters, the materials, the machines and controllers.
 The first two are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: the libraries on the left,

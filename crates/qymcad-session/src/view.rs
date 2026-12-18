@@ -228,6 +228,7 @@ impl<'s> SessionView<'s> {
             drawings: Arc::clone(&host.drawings),
             add_on_values: Arc::clone(&host.add_on_values),
             threads: self.session.threads.clone(),
+            quality: crate::host::kernel_quality(self.session.general.mesh_density),
         };
         // A gesture solved in the frame lays each frame's request over the head it began on, so a tool reads the
         // facts of that head: read off the frame shown, which already stands a part where the frame before put it,

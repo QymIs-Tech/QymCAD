@@ -1,5 +1,6 @@
 //! The path of an operation as the Machining shows and writes it: computed by the one door of the CAM's data
-//! ([`qymcad_cam::operation_path`]) against the section's setup and part, and drawn in the world in the four looks of a
+//! ([`qymcad_cam::laid_path`], at every copy of the operation) against the section's setup and part, and drawn in the
+//! world in the four looks of a
 //! path. The one job owned here: the path of any operation for the preview of its tool, the view at rest and the
 //! program written.
 
@@ -8,7 +9,6 @@ use std::sync::Arc;
 
 use qymcad_cam::{
     CamOperation, CamRefusal, CamSection, OperationDraft, OperationInput, OperationParts, PathOf, SetupId, SetupLaid,
-    operation_path,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::{Fnv128, tol};
@@ -43,13 +43,14 @@ pub(crate) fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid
     held.measured(held.setup(id).ok_or(CamRefusal::NoSuchSetup { setup: id })?)
 }
 
-/// THE PATH OF THE OPERATION `op` as the section holds its setup and its part ([`operation_path`]).
+/// THE PATH OF THE OPERATION `op` as the section holds its setup and its part, at every copy of it
+/// ([`qymcad_cam::laid_path`]).
 ///
 /// # Errors
 ///
 /// The setup or the part is gone, the setup does not measure, the path is refused.
 pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal> {
-    asked_of(op, held, operation_path)
+    asked_of(op, held, |input| qymcad_cam::laid_path(input, &op.copies))
 }
 
 /// What `ask` answers of the operation `op` as the section holds its setup and its part.
@@ -140,6 +141,16 @@ impl<'a> PathAt<'a> {
         self.key
     }
 
+    /// The operation and its tool.
+    pub(crate) fn asked(&self) -> PathAsked<'a> {
+        self.asked
+    }
+
+    /// Its setup, measured.
+    pub(crate) fn laid(&self) -> SetupLaid {
+        self.setup
+    }
+
     /// THE PATH AT REST, in its setup and laid in the world: asked of the seat of derived values under its key
     /// ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view
     /// that draws it, the row of the plan that says why it is not there, the sample of a program.
@@ -178,6 +189,7 @@ pub(crate) struct PathAsked<'a> {
 /// cloned for it.
 pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
     hash.bytes(&qymcad_doc::record_digest(&asked.op.kind).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(&asked.op.copies).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
     for part in asked.op.parts().into_iter().filter_map(|part| held.part(part)) {
         hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
@@ -208,7 +220,7 @@ struct PathLaid {
 impl Derive for PathLaid {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, parts: &self.parts };
-        let path = operation_path(input).map_err(|refusal| refusal.phrase())?;
+        let path = qymcad_cam::laid_path(input, &self.op.copies).map_err(|refusal| refusal.phrase())?;
         let runs = laid(&path);
         Ok(Arc::new(Arc::new(PathFound { path, runs })))
     }

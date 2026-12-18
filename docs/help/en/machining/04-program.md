@@ -1,33 +1,89 @@
-# Writing the program
+# Writing the programs
 
-Each operation is written as a program of G-code into a file of its own, for the controller of the project.
+Each operation is written as a program of G-code into a file of its own, for the controller of the project. The window
+**Programs** lists the programs of the project, says how each file stands in the folder of the programs, shows the text
+of a file and writes them.
 
-## Writing an operation
+## Opening the window
 
 ![The contour of the block made: its row Contour 1 in the Work plan with its cutter and its time, its path standing round the top of the block.](img/machining-program.png)
 
-1. Make the operation (**Cut contour**): it stands in the **Work plan** as **Contour 1**, **Contour 2**, in the order
-   they are cut.
-2. Right-click its row and choose **Write the program**. The file chooser opens in the folder of the last file written,
-   offering the name `01_Contour 1` with the extension of the controller.
-3. Choose where to write it.
+- Press **Write programs** on the bar: the window opens on the program of the active setup.
+- Or right-click the row of a setup or an operation in the **Work plan** and choose **Write the program**: the window
+  opens on its program or its file.
 
-## Writing a whole setup
+On the left stand the programs, setup by setup, with their files under them: `01_Contour 1`, `02_Pocket 2`, numbered in
+the order they are cut, with the extension of the controller. Suppressed operations are not written. A long program is
+made in the background: the window says **The programs are being made...** until it is ready.
 
-1. Press **Write programs** on the bar: the active setup is written. Or right-click the row of the setup you want
-   (**Setup 1**) in the **Work plan** and choose **Write the program**. Suppressed operations are not written.
-2. Choose a folder. The program of every operation of the setup is written into it, a file each, numbered in the order
-   they are cut: `01_Contour 1`, `02_Pocket 2`.
-3. When files of these names are in the folder already, the program asks once for all of them: **Yes** (Enter)
-   replaces them, **No** (Esc) writes nothing. The other files of the folder are not touched.
+## The folder of the programs
+
+1. Save the project: the folder is kept beside the project file, so the project opens with it on another computer.
+2. Press **Choose folder** and choose the folder, for example `NC` next to the project. When no folder is chosen yet,
+   the first **Write** asks for it.
+3. **Open folder** shows it in the file manager.
+
+## What each file says
+
+| State | What it means |
+| --- | --- |
+| **Written** | The file in the folder holds what would be written now. |
+| **Out of date** | The file differs: the operation, its cutter, the setup or the controller changed after it was written, or the file was edited. Press **Write**. |
+| **Not written yet** | There is no file of its name in the folder. |
+| **Cannot be written** | The file would not be written: click it to read why. |
+
+Click a file: its text stands on the right with the count of its lines.
+
+## Writing
+
+- **Write**, beside a program chosen on the left, writes its files that are out of date or not written yet.
+- **Write all** does it for every program.
+- A program is written whole or not at all: one file refused writes no file of it, and the message line names the
+  operation and says why. The other files of the folder are not touched.
+
+## A program of some operations
+
+A setup is written whole until a program is made of it.
+
+1. Select the setup on the left and press **Add program**.
+2. Untick **The whole setup**, then tick the operations to write.
+3. Type its **Name** and its **Number**: the first file gets this number (the O-word), the next ones count up from it.
+   The number stays when rows of the plan are moved.
+4. Press **Write**.
+
+**Remove** removes the program; its operations go back to the program of the whole setup. Every change is one step of
+**Undo**.
+
+## The setup sheet
+
+The setup sheet is a page for the person at the machine: everything needed to set the machine up and run the
+programs without opening the project.
+
+1. Right-click the row of the setup (**Setup 1**) in the **Work plan** and choose **Write the setup sheet**, or press
+   **Write the setup sheet** beside a program of the setup in the window **Programs**.
+2. The sheet is written into the folder of the programs as `Setup 1 - setup sheet.html`; when a file of that name is
+   there, the program asks before it replaces it. With no folder chosen yet, the folder is asked first: press again
+   once it is chosen.
+3. Open it in any web browser. To print it or keep it as PDF, use the browser's **Print**.
+
+The sheet holds:
+
+- the stock: its kind, its size, its material, and the side of the part cut;
+- the work zero: where it stands on the stock and the work offset that holds it (**G54**);
+- two pictures of the setup on its table, from the front corner and from above, its stock and its paths drawn;
+- the operations in the order they are cut, each with its cutter, spindle speed, feed, plunge feed, lowest Z, coolant
+  and time; the manual steps under the operation they come before;
+- the tools in the order they are first used, each with how deep it reaches below the top of the stock, its
+  stick-out, the operations that use it and how long it cuts;
+- the estimated time: cutting and rapids. Tool changes and manual steps are not counted.
 
 ## When the part changed in the CAD
 
 The rows of an operation and of its setup are marked when the part changed in the CAD after it was brought in: rest the
 pointer on the mark to read why. Right-click the row of the part and bring it in again, open the operation by a double
 click, press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it
-was, choose **Write the program of the copy as it was brought in** in the menu of the row; the button **Write programs**
-does not write by an old copy and says so.
+was, press **Write the program of the copy as it was brought in** beside the program in the window, or choose it in the
+menu of the row; **Write** and **Write all** do not write by an old copy and say so.
 
 ## What the program holds
 
@@ -50,10 +106,23 @@ rises to the clearance height, then goes across to the cut.
   another controller.
 - **The words of a refused path, also read off the mark of the row.** The path of the operation could not be computed:
   open the operation from its row and mend what the message at the tool says.
-- **"No program of the setup is written".** One operation of the setup is refused; the message names it and says why.
-  Mend it and write the setup again.
+- **"No program of the setup is written".** One operation of the program is refused; the message names it and says
+  why. Mend it and press **Write** again.
+- **"The project is not saved yet".** The folder is kept beside the project file: save the project, then choose the
+  folder.
+- **"The folder of the programs must lie beside the project file".** Choose a folder near the project, at most eight
+  folders up from it.
+- **"The number O1005 is given twice".** Two programs overlap: give one of them another **Number**.
+- **"Two files would be named ...".** Rename one of the operations in the **Work plan** (F2), or one of the programs.
+- **"The program has no operation".** Tick an operation, or tick **The whole setup**.
 - **"T1 is two different cutters".** A project of an older version may number two cutters alike, and the machine would
   cut with the wrong one. Give one of them another number on its card in the **Tools** panel.
 - **"The setup has no operations to write".** Add an operation to the setup first.
 - **The message line says the file could not be written.** The folder is not writable or the disk is full: choose
-  another folder. Of a whole setup the message says how many files were written before it: write the setup again.
+  another folder and press **Write all** again.
+- **"The paths are still being computed"** or **"The pictures of the setup are being drawn"**: wait until the rows of
+  the setup show their times, then write the setup sheet again.
+- **"T1 stands out ... set it further out of the collet"** on the setup sheet: the cutter is set too short for the
+  deepest cut. Set it further out of the collet, or give its real stick-out on its card in the **Tools** panel.
+- **The stick-out of the setup sheet says "Not given"**: type the stick-out on the card of the tool in the **Tools**
+  panel.

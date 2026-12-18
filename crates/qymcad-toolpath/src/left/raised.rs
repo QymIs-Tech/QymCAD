@@ -5,11 +5,11 @@
 use std::sync::Arc;
 
 use qymcad_curve2::Segment2;
-use qymcad_math::{Length, Point3, Vec3, single, tol, work};
+use qymcad_math::{Length, Point2, Point3, Vec3, single, tol, work};
 use qymcad_mesh::Triangle3;
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use super::{BlockLeft, CellAt, HeightTile, Kept, MOST_CELLS, TILE};
+use super::{BlockAsk, BlockLeft, BlockRefusal, CellAt, HeightTile, Kept, MOST_CELLS, TILE};
 use crate::sweep::Reach;
 
 /// Straight up: a line along it from the plane of zero height meets a triangle at its height.
@@ -25,6 +25,23 @@ impl BlockLeft {
             body.raise(*triangle);
         }
         body
+    }
+
+    /// A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held
+    /// between the bottom and the top of the box; the bottom where `top` gives none. The stock of a round bar and the
+    /// rest of a setup before are laid so; a box is [`BlockLeft::whole`], a body [`BlockLeft::standing`].
+    ///
+    /// # Errors
+    ///
+    /// [`BlockRefusal`] for a box or a cell that lays no grid, as [`BlockLeft::whole`].
+    pub fn topped(ask: BlockAsk, top: impl Fn(Point2) -> Option<f64>) -> Result<BlockLeft, BlockRefusal> {
+        let whole = BlockLeft::whole(ask)?;
+        let roof = single(ask.span.max.z);
+        let floor = whole.bottom;
+        Ok(whole.laid(|at| {
+            let middle = whole.grid.middle_of(at);
+            top(middle).map_or(floor, |height| single(height).clamp(floor, roof))
+        }))
     }
 
     /// THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far

@@ -88,6 +88,10 @@ pub(crate) struct MotionBlock {
 impl Run<'_> {
     /// One motion of the toolpath.
     pub(crate) fn motion(&mut self, motion: &Motion) -> Result<(), PostRefusal> {
+        // compensation goes on and off along a straight feed alone
+        if !self.compensation.is_empty() && !matches!(motion, Motion::Line { .. }) {
+            return Err(PostRefusal::OutOfOrder);
+        }
         match motion {
             Motion::Rapid { to } => self.rapid(self.point_of(*to)),
             Motion::Line { to, feed } => {
@@ -129,7 +133,7 @@ impl Run<'_> {
             mode: MotionMode::Linear,
             to,
             rule: AxisRule::ALL,
-            prefix: Vec::new(),
+            prefix: std::mem::take(&mut self.compensation),
             tail: Vec::new(),
             feed: Some(feed),
         };

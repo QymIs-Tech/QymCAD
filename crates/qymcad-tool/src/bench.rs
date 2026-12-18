@@ -393,6 +393,11 @@ pub struct BenchView<'a> {
     pub words: &'a dyn qymcad_phrase::ShownWords,
     /// The ticks of the sketches, read when asked: what a list of sketches of an add-on shows on its rows.
     pub eyes: &'a dyn SketchEyes,
+    /// The file the document is kept in; none before it is first saved. What a workbench writes beside the project
+    /// (the folder of its programs, kept relative to it) is found from here.
+    pub file: Option<&'a std::path::Path>,
+    /// The pictures of what a workbench lays, drawn by the program ([`BenchView::picture`]).
+    pub pictures: &'a dyn crate::LaidPictures,
 }
 
 /// What a workbench lays in the view ([`Workbench::laid`]).
@@ -400,6 +405,8 @@ pub struct BenchView<'a> {
 pub struct BenchLaid {
     /// The exact shapes it keeps, each drawn where it stands.
     pub shapes: Vec<LaidShape>,
+    /// Bodies of no side file, each a mesh drawn where it stands: the clamps of a machining.
+    pub bodies: Vec<qymcad_scene::LaidBody>,
     /// What they stand on and how the view stands over it, when it asks so.
     pub stand: Option<Stand>,
     /// The records of its section with no body in the view that an item of a list selects
@@ -501,16 +508,48 @@ pub enum BenchAsk {
     /// Delete records after the program's one question: what goes and what is built on it, by name. A button of a
     /// card never deletes past it - whether a person was asked must not depend on which door they took.
     Delete(Vec<AnyId>),
-    /// Write bytes the workbench made (a program of a machine) into a file the person chooses: the export's chooser,
-    /// folder, job and words.
-    Export(BenchFile),
-    /// Write every one of these files the workbench made (the programs of a setup) into a folder the person chooses,
-    /// each under the name it is offered under; files of those names there already are replaced only after one
-    /// question.
-    ExportAll(Vec<BenchFile>),
+    /// Write files the workbench made (the programs of a machining) into a folder it names: the export's job and
+    /// words, no chooser.
+    WriteInto(WriteInto),
+    /// Ask the person for a folder; the folder chosen comes back to the workbench as [`crate::UiEvent::FolderChosen`]
+    /// for the row that asked.
+    ChooseFolder(FolderAsk),
+    /// Show a folder in the system's file manager, made first when it is not there.
+    ShowFolder(std::path::PathBuf),
     /// Change the person's folder of resources: the shelf a workbench reads ([`crate::ShelfDoor`]) holds the change on
     /// the next frame.
     Shelf(ShelfAsk),
+}
+
+/// FILES A WORKBENCH MADE, written into a folder it names, each under the name it is offered under.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WriteInto {
+    /// The files, in the order they are written.
+    pub files: Vec<BenchFile>,
+    /// The folder; made when it is not there.
+    pub folder: std::path::PathBuf,
+    /// What is done with a file of the same name there.
+    pub replace: Replace,
+}
+
+/// What a write does with a file of the same name in its folder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Replace {
+    /// One question first, for all of them.
+    Asked,
+    /// Replaced at once: the workbench showed each of them as out of date before the press.
+    Shown,
+}
+
+/// A FOLDER ASKED OF THE PERSON for a row of a workbench's panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderAsk {
+    /// The workbench the answer goes back to.
+    pub bench: WorkbenchId,
+    /// The row that asked.
+    pub row: crate::RowCode,
+    /// Where the chooser opens; where the last export went when none.
+    pub start: Option<std::path::PathBuf>,
 }
 
 /// A CHANGE OF THE PERSON'S FOLDER OF RESOURCES: a built-in one is never changed.
@@ -540,7 +579,7 @@ pub struct ShelfRef {
     pub id: qymcad_home::ResourceId,
 }
 
-/// BYTES A WORKBENCH WRITES INTO A FILE the person chooses, offered under a name and an extension.
+/// BYTES A WORKBENCH WRITES INTO A FILE, offered under a name and an extension.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BenchFile {
     /// The name the file is offered under.

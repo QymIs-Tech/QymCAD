@@ -13,10 +13,10 @@ use qymcad_tool::{
     BenchAsk, BenchView, Column, ColumnsRow, ItemCell, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty, NameRow,
     RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef, ToolRequest, UiEvent, UiRow, copied_id, copied_name,
 };
-use qymcad_tooling::{Library, LibraryEntry};
+use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
 
-use crate::card_fields::{CardLook, CardRecord, FieldGiven, card_rows};
+use crate::card_fields::{CardLook, CardRecord, FieldGiven, FirstLibrary, card_rows};
 use crate::kit_text::KitTextSaid;
 use crate::shelved::{record_number, shelved_key};
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
@@ -289,6 +289,7 @@ impl<R: CardRecord> RecordDesk<R> {
             UiEvent::Button(code) => self.pressed(code, view),
             UiEvent::Renamed(_)
             | UiEvent::TextGiven(_)
+            | UiEvent::FolderChosen(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::ListDeleted(_)
@@ -439,17 +440,26 @@ impl<R: CardRecord> Held<R> {
     }
 }
 
-/// The ask that writes `library` into the person's folder, or why it is not written.
-fn write<R: CardRecord>(library: &Library<R>) -> BenchAsk {
+/// THE ASK THAT WRITES `library` into the person's folder, or why it is not written.
+pub(crate) fn write<R: Shelvable>(library: &Library<R>) -> BenchAsk {
     match library.written() {
         Ok(text) => BenchAsk::Shelf(ShelfAsk::Save(ShelfFile { kind: R::KIND, bytes: text.into_bytes() })),
         Err(problem) => BenchAsk::Say(Notice::of(&problem)),
     }
 }
 
-/// An empty library of the person's under an id no library of the shelf has.
+/// An empty library of the person's under an id no library of the shelf has, the first of a kind of cards.
 fn begun<R: CardRecord>(view: &BenchView<'_>) -> Result<Library<R>, Notice> {
-    let first = R::FIRST;
+    begun_as(view, R::FIRST)
+}
+
+/// AN EMPTY LIBRARY OF THE PERSON'S, `first` by its id and name, under an id and a name no library of the shelf of
+/// the kind has: what a record is first written into - a cutter, a material, a template of operations.
+///
+/// # Errors
+///
+/// Every id is taken.
+pub(crate) fn begun_as<R: Shelvable>(view: &BenchView<'_>, first: FirstLibrary) -> Result<Library<R>, Notice> {
     let items = view.shelves.items(R::KIND);
     let taken = |id: &str| items.iter().any(|item| item.id.as_str() == id);
     let id = if taken(first.id) { copied_id(first.id, &taken) } else { ResourceId::new(first.id) };

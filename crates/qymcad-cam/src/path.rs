@@ -15,7 +15,7 @@ use qymcad_toolpath::{
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FlatPasses, FlatTaken,
-    FlatsRecord, HeightAt, HeightFrom, ImportedPart, OpHeights, OpStart, OperationKind, PartCopyId, PocketRecord,
+    FlatsRecord, HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord,
     SetupId, SetupLaid, SlotRecord,
 };
 
@@ -200,13 +200,14 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         corners: contour.corners,
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
+        compensation: contour.compensation,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
 /// Where `start` stands in the XY plane of its setup, its part where its copy stands now.
-fn start_laid(start: OpStart, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal> {
+fn start_laid(start: PartPoint, setup: SetupLaid, parts: &OperationParts) -> Result<Point2, CamRefusal> {
     let part = parts.part(start.part).ok_or(CamRefusal::NoSuchPart { part: start.part })?;
     Ok(setup.in_setup(part.placed.point(start.at)).flat())
 }
@@ -763,6 +764,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         corners: InnerCorners::Rounded,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
+        compensation: qymcad_toolpath::Compensation::InComputer,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })

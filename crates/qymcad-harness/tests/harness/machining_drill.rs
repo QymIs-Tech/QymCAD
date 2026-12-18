@@ -108,24 +108,19 @@ fn find_holes_on_the_block_drills_its_hole_as_one_step_and_undo_takes_it_back() 
     driver.quit();
 }
 
-/// THE PROGRAM OF A DRILLING IS WRITTEN FROM ITS ROW: the drilling of the hole made, the button of its row "Drill 1"
-/// pressed and the file chosen answered: the file changes the drill in (T2) and goes down the hole, as the cycle of
-/// its controller or spelt out.
+/// THE PROGRAM OF A DRILLING IS WRITTEN WITH ITS DRILL: the drilling of the hole made and the programs of its setup
+/// written through the window "Programs": the one file changes the drill in (T2) and goes down the hole, as the cycle
+/// of its controller or spelt out.
 #[test]
-fn the_program_of_a_drilling_is_written_from_its_row_with_its_drill_and_its_cycle() {
+fn the_program_of_a_drilling_is_written_with_its_drill_and_its_cycle() {
     let mut driver = crate::start("machining-drill-written");
     Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
     drill_on_the_rim(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
-    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
-    crate::write_pressed(&mut driver, &row);
-    let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone());
-    let offered = offered.expect("the chooser offered no name");
-    let to = driver.home().file(&format!("programs/{offered}"));
-    std::fs::create_dir_all(to.parent().expect("a folder")).expect("the folder of the programs");
-    driver.answer_file(&to).expect("the chooser answered");
-    let program = std::fs::read_to_string(&to).expect("the program is written");
+    let files = crate::machining_programs::setup_written(&mut driver, 1);
+    let [to] = files.as_slice() else { panic!("one file for the one drilling: {files:?}") };
+    let program = std::fs::read_to_string(to).expect("the program is written");
     assert!(program.contains("T2"), "the drill is not changed in:\n{program}");
     assert!(program.contains("G81") || program.contains("G1 Z"), "the hole is not drilled:\n{program}");
     driver.quit();

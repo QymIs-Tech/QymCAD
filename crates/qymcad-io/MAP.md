@@ -105,6 +105,14 @@ A bundle put on the disk: the one save of a document file.
 - `fn backup_of(path: &Path) -> PathBuf` - The file the previous content of `path` is kept in.
 - `pub fn save_bundle(path: &Path, bundle: &Bundle, guard: OverwriteGuard) -> Result<Saved, FileRefusal>` - The bundle written to `path`.
 
+## `qymcad_io::data_uri`
+
+BASE64 AS A `data:` ADDRESS CARRIES IT: the bytes of a buffer read out of a glTF, a picture written into a page.
+
+- `const ALPHABET: &[u8; 64]` - The alphabet written.
+- `pub fn base64_of(bytes: &[u8]) -> String` - BASE64 OF `bytes`, padded to whole groups of four.
+- `pub fn bytes_of_base64(text: &str) -> Option<Vec<u8>>` - THE BYTES OF THE BASE64 `text`; `None` for a character of neither alphabet.
+
 ## `qymcad_io::drawing::dxf_read`
 
 DXF read: LINE, CIRCLE, ARC, polylines with bulge arcs, ELLIPSE, SPLINE, and INSERT as the entities of its block,
@@ -425,7 +433,6 @@ glTF 2.0 read: a scene of nodes with their places, each carrying meshes; a `.glb
 - `struct Chunks` - The two chunks of a `.glb`.
 - `fn split_glb(b: &[u8]) -> Result<Chunks<'_>, FileRefusal>`
 - `fn load_buffers(doc: &Value, bin: Option<&[u8]>, beside: &dyn SideFiles) -> Result<Vec<Vec<u8>>, FileRefusal>` - Every buffer of the file: the binary chunk, a `data:` URI, or a file beside it.
-- `fn base64(s: &str) -> Option<Vec<u8>>` - Base64 as a data URI carries it.
 
 ## `qymcad_io::mesh::gltf_write`
 
@@ -619,6 +626,22 @@ The number conversions of the readers and writers, each checked: a vertex index 
 - `pub(crate) struct Xyz` - The three numbers of a line of a text file, in the order written.
 - `struct ReadNumber` - A number of a text file: its word and its value.
 - `pub(crate) fn xyz<T: WordNumber>(words: &mut SplitWhitespace<'_>, at: &FileSpot, format: FormatId) -> Result<Xyz<T>, FileRefusal>` - The next three numbers of a line of `format` at `at`, all three read before any is judged, as the released readers did: a word missing or no number is a broken line even where an earlier one is `nan`; a number that is not finite is refused with its word.
+
+## `qymcad_io::page`
+
+A PRINTABLE PAGE: a document for a person to read and print, written as one HTML file with its pictures inside (PNG
+
+- `const STYLE: &str` - The styles of every page: a sans font, tables with lines, a picture no wider than the page, and for print a page of A4 with margins of 12 mm whose tables repeat their heads and are never cut through a row.
+- `pub struct Page` - A PAGE: its title, the language of its words and what stands on it, in order.
+- `pub enum PageBlock` - One thing standing on a page.
+- `pub struct PageFact` - A name and its value.
+- `pub struct PageTable` - A table of a page.
+- `pub struct PageCell` - One cell of a table.
+- `pub enum CellAlign` - How the words of a cell are aligned.
+- `pub struct PagePicture` - A picture of a page and the words under it.
+- `pub fn write_page(page: &Page) -> Vec<u8>` - THE BYTES OF THE FILE OF `page`: UTF-8 HTML, every text escaped, every picture inside it.
+- `fn block_into(html: &mut String, block: &PageBlock)` - `block` written into `html`.
+- `fn table_into(html: &mut String, table: &PageTable)` - `table` written into `html`: its head repeated on every printed page.
 
 ## `qymcad_io::place`
 

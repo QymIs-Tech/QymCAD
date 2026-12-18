@@ -61,6 +61,28 @@ The words after the name say how a part stands:
 The parts brought in are listed in the **Work plan** panel. They are saved with the project, so the machining opens
 with them on another computer.
 
+## Bringing a part in again
+
+When a part changes in the CAD, its row says **changed in the CAD**. Press the round arrow on its row, **Bring in
+again** on the right of the window, or the same entry in the menu of its row in the **Work plan**.
+
+The part comes in as it is now, and every operation on it is moved onto the new copy and computed again: faces and
+edges keep their names in the CAD, so a contour stays on its edges and a drilling on its holes even when the part
+grew. It is one step: **Undo** brings back the old copy and the operations as they were.
+
+An operation whose face, edge or hole is gone from the part stays on the old copy, its row says what is gone and its
+program is not written. Open it by a double click, select what is missing and press Enter, or remove it.
+
+A sheet from a sketch is drawn anew after it comes in: its operations say they lie on an old copy. Choose **Take the
+contour again** or **Take the holes again** in the menu of each.
+
+## Seeing what changed before bringing it in again
+
+Select the part and press **Compare with the CAD** on the bar, or choose it in the menu of the row of the part. Faces
+the part lost are tinted red on its copy; faces it gained are filled green and faces that moved amber, where they stand
+now. The bar says how many faces are new, gone and moved, the volume before and after, and how many operations will be
+carried over and how many must be picked again. Press Enter to bring the part in again, Esc to leave all as it was.
+
 ## When it did not work
 
 - **"Nothing found — try another word".** No part has a name holding what you typed: check the spelling or type fewer
@@ -72,3 +94,8 @@ with them on another computer.
   nothing in for that reason: what to do is said above, under "Telling parts apart".
 - **The window opens although parts were selected.** All of them are brought in already, or have no exact shape: the
   words on their rows say which.
+- **"... of ... things this operation was picked on are gone from the part".** The face, the edge or the hole the
+  operation was made on is no longer in the part. Open the operation, select what is missing and press Enter, or remove
+  it.
+- **"The part has not changed in the CAD since it was brought in".** There is nothing to bring in again.
+- **"A sheet follows its sketch".** A sheet from a sketch has no faces to compare: bring it in again from its row.

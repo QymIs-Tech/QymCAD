@@ -14,10 +14,12 @@ use qymcad_phrase::{Arg, Key, Notice, Phrase, Said, key};
 use qymcad_tool::{BenchView, ItemState, RowCode, Watched, WorkState, WorkbenchId};
 use qymcad_toolpath::AxisFeeds;
 
+use crate::clash_view::{ClashRead, clashes_said, clashes_seen};
 use crate::derived::{Seen, seen};
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, SectionRecord, worked_named};
 use crate::path_view::{PathAt, PathFound};
+use crate::setup_bodies::BodiesOf;
 
 /// `notice` of an operation as its setup says it: named by the operation.
 pub(crate) fn said_in_setup(name: Phrase, notice: Notice) -> Notice {
@@ -45,6 +47,8 @@ pub(crate) struct RowsRead<'a> {
     section: &'a CamSection,
     facts: &'a dyn DerivedFacts,
     standing: Vec<&'a Watched>,
+    /// The section as the document keeps it, with the copies of the parts.
+    sides: Option<&'a qymcad_doc::Section>,
     /// The operations cut in a piece let go before them.
     loose: Arc<[CutLoose]>,
 }
@@ -72,7 +76,8 @@ impl<'a> RowsRead<'a> {
     pub(crate) fn of(view: &BenchView<'a>, own: &RowsOf<'_>, section: &'a CamSection) -> RowsRead<'a> {
         let RowsOf { bench, own } = *own;
         let standing = view.standing.iter().filter(|owned| owned.bench == *bench).map(|owned| &owned.item).collect();
-        RowsRead { section, facts: view.facts, standing, loose: own.cut_loose_in(view.doc) }
+        let sides = view.doc.section(own.code());
+        RowsRead { section, facts: view.facts, standing, sides, loose: own.cut_loose_in(view.doc) }
     }
 
     /// The words the last rebuild left standing on the row `about`.
@@ -81,8 +86,8 @@ impl<'a> RowsRead<'a> {
     }
 
     /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids `rates`: left out, its path
-    /// refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, or
-    /// ready.
+    /// refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, its
+    /// tool striking a clamp or a part, or ready.
     pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, rates: Option<AxisFeeds>) -> RowSeen {
         let says = |state, said| RowSeen { state: ItemState { state, said }, seconds: None };
         if used == RowUse::Suppressed {
@@ -104,10 +109,23 @@ impl<'a> RowsRead<'a> {
                     let loose = self.loose.iter().find(|loose| loose.operation == entry.id)?;
                     crate::let_go::said(self.section, loose.by)
                 };
+                let clashed = || {
+                    let read = ClashRead {
+                        of: BodiesOf { held: self.section, sides: self.sides },
+                        facts: self.facts,
+                        rates: rates?,
+                    };
+                    match clashes_seen(&at, &found, read) {
+                        Seen::Ready(clashes) => clashes_said(&clashes),
+                        Seen::Waiting | Seen::Refused(_) => None,
+                    }
+                };
                 let state = if let Some(old) = self.old_copy(entry) {
                     ItemState { state: WorkState::Outdated, said: old.phrase }
                 } else if let Some(said) = let_go() {
                     ItemState { state: WorkState::Warned, said: said.phrase }
+                } else if let Some(said) = clashed() {
+                    ItemState { state: WorkState::Warned, said }
                 } else {
                     ItemState { state: WorkState::Ready, said: Phrase::new(key!("cam-state-ready")) }
                 };
@@ -125,7 +143,30 @@ impl<'a> RowsRead<'a> {
     /// in.
     pub(crate) fn old_copy(&self, entry: OperationEntry<'_>) -> Option<Notice> {
         let mut parts = entry.op.parts().into_iter().filter_map(crate::plan::part_row);
-        self.sketch_moved(entry).or_else(|| parts.find_map(|about| self.standing(&about)))
+        self.sketch_moved(entry)
+            .or_else(|| self.picks_lost(entry))
+            .or_else(|| parts.find_map(|about| self.standing(&about)))
+    }
+
+    /// What of `entry` is gone from the copy its part holds now, when it lies on an earlier one
+    /// ([`crate::carry::lost_of`]); `None` while that copy is not drawn - the path says it waits.
+    fn picks_lost(&self, entry: OperationEntry<'_>) -> Option<Notice> {
+        if !self.section.lies_on_old_copy(entry.op) {
+            return None;
+        }
+        let sides = self.sides?;
+        let drawn = entry.op.parts().into_iter().find_map(|id| {
+            let part = self.section.part(id)?;
+            let side = crate::laid::copy_side(sides, qymcad_cam::PartEntry { id, part })?;
+            match self.facts.drawn_shape(side) {
+                qymcad_ops::ShapeDrawn::Drawn(drawn) => Some(drawn),
+                qymcad_ops::ShapeDrawn::Waiting
+                | qymcad_ops::ShapeDrawn::Refused(_)
+                | qymcad_ops::ShapeDrawn::Unfinished => None,
+            }
+        })?;
+        let lost = crate::carry::lost_of(entry, &drawn, self.facts)?;
+        Some(Notice { tone: lost.tone(), phrase: lost.phrase() })
     }
 
     /// What tells that the sketch `entry` runs along changed in the CAD since its curves were taken, or is gone.

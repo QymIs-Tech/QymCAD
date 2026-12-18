@@ -7,8 +7,8 @@ mod common;
 
 use common::{as_version, set_up};
 use qymcad_cam::{
-    ContourRecord, OpEntry, OpLead, OpStart, OperationInput, OperationKind, OperationParts, PathOf, PathWork, RecordOp,
-    operation_path, read_section, write_section,
+    ContourRecord, OpEntry, OpLead, OperationInput, OperationKind, OperationParts, PartPoint, PathOf, PathWork,
+    RecordOp, operation_path, read_section, write_section,
 };
 use qymcad_math::{Angle, Length, Point3};
 use qymcad_toolpath::{InnerCorners, MoveKind, Toolpath};
@@ -95,7 +95,7 @@ fn a_file_of_before_these_were_kept_reads_as_a_contour_cut_as_it_was() {
     let OperationKind::Contour(record) = &mut op.kind else { panic!("a contour") };
     record.lead_in = OpLead::Straight { length: Length::mm(2.5) };
     record.entry = OpEntry::Plunge;
-    record.start = Some(OpStart { part: record.curves[0].part, at: Point3 { x: 5.0, y: 0.0, z: 0.0 } });
+    record.start = Some(PartPoint { part: record.curves[0].part, at: Point3 { x: 5.0, y: 0.0, z: 0.0 } });
     record.corners = InnerCorners::Relieved;
     held.add_row(RecordOp::AddOperation(Box::new(op)));
     let bytes = write_section(&held.section).expect("written");

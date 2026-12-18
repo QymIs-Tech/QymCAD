@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c929b67da9c2069d8f8055364539ec168dcec281cce9a6fd3f2fbabc164253fa # shrinks to older = 1, draws = [AddSetup(SetupDraw { parts: [0], side: 0, top: 0, zero: 0, first: 0, from: Top, material: 0, place: 0 })]

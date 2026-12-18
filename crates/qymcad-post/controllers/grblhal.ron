@@ -61,4 +61,7 @@ Controller(
         tool_change: [Code("M5"), Comment("T{tool.number} {tool.name} - change by hand"), Code("M0")],
         end: [Code("M5"), Code("M9"), Code("M30")],
     ),
+    // axis 17: no cutter compensation - G41 and G42 are not read (G40 alone is accepted); a contour is written as
+    // the path of the centre
+    compensation: NotRead,
 )

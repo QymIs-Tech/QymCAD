@@ -158,8 +158,9 @@ pub struct PatternRec {
 }
 
 /// THE NUMBERS A PATTERN IS LAID BY, once its values are worked out: what its layout says the maps of its instances
-/// are ([`pattern_maps`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// are ([`pattern_maps`]). Kept as it is by a pattern of operations of the Machining, which lays its copies by the same
+/// numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum PatternNumbers {
     /// Copies in a row, or in a grid of rows.
     Linear {
@@ -180,7 +181,7 @@ pub enum PatternNumbers {
 }
 
 /// One direction of a linear pattern in numbers.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RowNumbers {
     /// How many along it, the source counted.
     pub count: usize,

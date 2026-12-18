@@ -287,13 +287,21 @@ impl Shelvable for MaterialRecord {
     }
 }
 
-/// The file `text` read as RON.
-fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem> {
+/// THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
+///
+/// # Errors
+///
+/// [`LibraryProblem::NotRon`].
+pub fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem> {
     ron::from_str(text)
         .map_err(|error| LibraryProblem::NotRon { line: error.span.start.line, column: error.span.start.col })
 }
 
-/// The text of `file` in RON, every record on lines of its own.
-fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem> {
+/// THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.
+///
+/// # Errors
+///
+/// [`LibraryProblem::NotWritten`].
+pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem> {
     ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default()).map_err(|_| LibraryProblem::NotWritten)
 }

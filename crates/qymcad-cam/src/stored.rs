@@ -5,13 +5,13 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::NameId;
 use qymcad_math::{Frame3, Length};
-use qymcad_toolpath::{ClearBy, Direction, InnerCorners};
+use qymcad_toolpath::{ClearBy, Compensation, Direction, InnerCorners};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
 use crate::{
     ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpEntry, OpHeights, OpLead,
-    OpRates, OpStart, OpTabs, PartCopyId, PocketRecord, WindowsIn,
+    OpRates, OpTabs, PartCopyId, PartPoint, PocketRecord, WindowsIn,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -72,7 +72,7 @@ pub(crate) struct ContourStored {
     #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
     entry: OpEntry,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    start: Option<OpStart>,
+    start: Option<PartPoint>,
     #[serde(default, skip_serializing_if = "crate::entries::rounded")]
     corners: InnerCorners,
     direction: Direction,
@@ -84,6 +84,8 @@ pub(crate) struct ContourStored {
     finish: Option<Length>,
     #[serde(default = "nothing", skip_serializing_if = "is_nothing")]
     overcut: Length,
+    #[serde(default, skip_serializing_if = "crate::entries::in_computer")]
+    compensation: Compensation,
 }
 
 /// The length a file of before a length was kept means.
@@ -119,6 +121,7 @@ impl TryFrom<ContourStored> for ContourRecord {
             stock_to_leave,
             finish,
             overcut,
+            compensation,
         } = stored;
         let of_chain = |chain: ChainStored| chain.curves(Vec::new());
         let curves = match (curves, chains, chain) {
@@ -145,6 +148,7 @@ impl TryFrom<ContourStored> for ContourRecord {
             stock_to_leave,
             finish,
             overcut,
+            compensation,
         })
     }
 }
@@ -167,6 +171,7 @@ impl From<ContourRecord> for ContourStored {
             stock_to_leave,
             finish,
             overcut,
+            compensation,
         } = record;
         ContourStored {
             curves: Some(curves),
@@ -186,6 +191,7 @@ impl From<ContourRecord> for ContourStored {
             stock_to_leave,
             finish,
             overcut,
+            compensation,
         }
     }
 }

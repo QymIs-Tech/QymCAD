@@ -34,6 +34,14 @@ impl Volume {
     pub const fn mm3(mm3: f64) -> Volume {
         Volume { mm3 }
     }
+
+    /// WHETHER THIS VOLUME STANDS WITHIN `within` OF `other`, the share taken of `other`: the one test of two volumes
+    /// held the same - a body rebuilt as the file kept it, the copy of a part against its body now. Against no volume
+    /// only no volume stands.
+    #[must_use]
+    pub fn stands_within(self, other: Volume, within: Relative) -> bool {
+        (self.mm3 - other.mm3).abs() <= within.share * other.mm3.abs().max(f64::MIN_POSITIVE)
+    }
 }
 
 /// A share of a whole: 0.02 is two per cent. Used where a tolerance scales with the size of what it measures.

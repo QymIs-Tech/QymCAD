@@ -115,11 +115,10 @@ fn content_hash(found: &Found) -> Option<u64> {
     match found.shape {
         Shape::File => fs::read(&found.path).ok()?.hash(&mut hasher),
         // a file the shelf refuses unread is not read here either: a large `.zip` would be read on every survey
-        Shape::Mistaken { .. } => {
-            let meta = fs::metadata(&found.path).ok()?;
-            meta.len().hash(&mut hasher);
-            meta.modified().ok()?.hash(&mut hasher);
-        }
+        Shape::Mistaken { .. } => match crate::FileMark::of(&found.path) {
+            crate::FileMark::Missing => return None,
+            mark @ crate::FileMark::There { .. } => mark.hash(&mut hasher),
+        },
         Shape::Folder => hash_folder(&found.path, &mut hasher).ok()?,
     }
     Some(hasher.finish())

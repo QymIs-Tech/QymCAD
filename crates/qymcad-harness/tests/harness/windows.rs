@@ -11,22 +11,10 @@ pub(crate) fn close_libraries(driver: &mut Driver) {
     close_window(driver, &title);
 }
 
-/// The window titled `title` closed by the cross of its title: the button standing rightmost on its top line.
+/// The window titled `title` closed by its cross ([`Driver::close_window`]), and gone.
 pub(crate) fn close_window(driver: &mut Driver, title: &str) {
-    let shown = driver.window(title).unwrap_or_else(|| panic!("the window {title:?} is open"));
-    let top = egui::Rect::from_min_max(shown.min, egui::pos2(shown.max.x, shown.min.y + 30.0));
-    let cross = driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == "Button")
-        .filter_map(|node| node.bounds)
-        // whole on the line: a button of a panel the window stands over reaches out from under its edge
-        .filter(|rect| top.contains_rect(*rect))
-        .max_by(|a, b| a.right().total_cmp(&b.right()))
-        .unwrap_or_else(|| panic!("the window {title:?} has a cross"));
-    driver.click(cross.center()).expect("the cross is pressed");
+    driver.close_window(title).unwrap_or_else(|why| panic!("the cross of {title:?} pressed: {why:?}"));
+    driver.settle().expect("the program comes to rest");
     assert!(driver.window(title).is_none(), "the cross closes {title:?}");
 }
 

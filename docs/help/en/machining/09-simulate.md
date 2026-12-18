@@ -30,10 +30,15 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
   is the part itself. To cut the part out of the stock, take **Cut contour** outside; to make a window in it, pick the
   edges of the window for **Clear pocket**.
 - **A plunge straight down**: a cutter that does not cut at its centre goes down into the material.
+- **The shank or the holder in the material**: the cut is deeper than the flutes are long, or the cutter stands out of
+  its holder too little. See [Clamps and the holder](18-fixtures.md).
+- **The cutter, a rapid or the holder in a clamp**: a clamp of the setup stands in the way. Move it, or change the
+  operation.
 
 ## What the simulation does not know
 
-- The clamps, the holder and the machine itself: collisions with them are not checked.
+- The machine itself: collisions with its spindle, its table and its doors are not checked. The clamps are checked
+  where they are put in the setup ([Clamps and the holder](18-fixtures.md)).
 - Very thin walls and very narrow cuts into the part: the stock and the part are counted in cells. On a part of 100 mm
   with round faces a cut narrower than about half a millimetre and a wall thinner than a millimetre are not checked, on
   a part of 500 mm a cut of two millimetres and a wall of four. An engraving is always taken as meant.

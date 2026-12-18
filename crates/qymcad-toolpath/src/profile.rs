@@ -3,8 +3,9 @@
 //!
 //! The path of the cutter's centre is the chain offset by the radius of the cutter and the stock left, by THE offset of
 //! the program ([`Contour::offset_joined`]), its convex joints rounded so the cutter rolls round a corner and stays at
-//! its distance from the part everywhere. Lines and arcs stay lines and arcs to the post. The compensation is computed
-//! here, never left to the controller (`G41`/`G42`).
+//! its distance from the part everywhere. Lines and arcs stay lines and arcs to the post. The centre is computed here
+//! in every way of compensating; told to the controller ([`crate::Compensation`]), the walls carry the spans it
+//! compensates and, with the radius left to it, the line of the part it is told instead (`compensated.rs`).
 //!
 //! The way round follows from the side and the cut asked: with the spindle turning clockwise, climb milling keeps the
 //! material on the right of the cutter's motion (the cutter on its left), so an outside loop runs clockwise and an
@@ -18,13 +19,15 @@
 //! wall, then the cutter goes down once more where they cleared the way, onto the wall at its full depth. A closed loop
 //! begins at the middle of its longest piece, the one nearest the start asked at its place nearest to it.
 
+mod compensated;
 mod lead;
 
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, Unit2, tol};
 
 use crate::before::CutBefore;
-use crate::cut::{Layer, Pass, Stand, Way, layers, rapid, way_round};
+use crate::compensation::{Compensation, Told};
+use crate::cut::{Layer, Pass, PassTold, Stand, ToldLine, Way, layers, rapid, way_round};
 use crate::entry::Meet;
 use crate::piece::{Piece, begun_at, begun_mid_longest, length_of, nearest, pieces_of, reversed};
 use crate::relief::{Walls, relieved};
@@ -33,6 +36,7 @@ use crate::{
     EndMill, Entry, FeedTable, FinishStock, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Toolpath, ToolpathWriter,
 };
+use compensated::CentreLaid;
 use lead::{Band, helix_down, lead_in, lead_out};
 
 /// Where the cutter runs relative to a chain.
@@ -104,6 +108,8 @@ pub struct ProfileJob<'a, T: Copy> {
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
     pub spindle: SpindleTurn,
+    /// How the radius of the cutter is told to the controller along the walls.
+    pub compensation: Compensation,
 }
 
 /// How far the cutter's centre keeps from the chains of a job.
@@ -139,6 +145,8 @@ struct Course {
     closure: Closure,
     /// The side of the motion the air is on; `None` for a course run on the chain.
     air: Option<OffsetSide>,
+    /// The way it runs along its chain.
+    way: Way,
     /// Who chose where it begins.
     begun: Begun,
     /// The way it is left at its end, along its wall; `None` for no piece.
@@ -237,6 +245,8 @@ struct Laid<'a> {
     /// The place beside its start cut already to the last of them, where the cutter goes down; `None` for a course
     /// that cuts its own way down.
     lane: Option<Point2>,
+    /// What the controller is told along it; `None` for nothing.
+    told: Option<PassTold<'a>>,
 }
 
 /// The pieces of the lead in and of the lead out of one course.
@@ -266,6 +276,7 @@ impl<T: Copy> ProfileJob<'_, T> {
         if self.chains.is_empty() {
             return Err(ProfileRefusal::NoChains);
         }
+        compensated::checked(self)?;
         self.tool.reaches(self.heights.depth()).map_err(ProfileRefusal::Input)?;
         let keep = self.keep()?;
         let levels = layers(self.heights, self.step_down).map_err(ProfileRefusal::Input)?;
@@ -337,7 +348,7 @@ impl<T: Copy> ProfileJob<'_, T> {
         let mut cut: Vec<Piece> = Vec::new();
         for (course, held) in rough.iter().zip(held.iter().flatten()) {
             let passway = &self.passway(course, alike.band.as_ref())?;
-            let laid = Laid { course, held, passway, levels: &alike.levels, lane: None };
+            let laid = Laid { course, held, passway, levels: &alike.levels, lane: None, told: None };
             self.moves(writer, laid).map_err(ProfileRefusal::Move)?;
             cut.extend(course.pieces.iter().chain(passway.level()));
         }
@@ -360,7 +371,23 @@ impl<T: Copy> ProfileJob<'_, T> {
             let start = onto.clone().next().map(Piece::start);
             let lane = start.filter(|_| before.leaves_light(&mut onto)).and_then(|start| before.beside(start));
             let levels = if lane.is_some() { &whole[..] } else { &alike.levels };
-            self.moves(writer, Laid { course, held, passway, levels, lane }).map_err(ProfileRefusal::Move)?;
+            let told_line = match self.compensation.told() {
+                Told::Radius => Some(compensated::told_of(
+                    self,
+                    CentreLaid { course, lead_in: &passway.leads.lead_in, lead_out: &passway.leads.lead_out },
+                )?),
+                Told::Nothing | Told::WearOnly => None,
+            };
+            let told = compensated::side_of(self, course).map(|side| PassTold {
+                side,
+                line: told_line.as_ref().map(|line| ToldLine {
+                    lead_in: &line.lead_in,
+                    course: &line.course,
+                    lead_out: &line.lead_out,
+                }),
+            });
+            let laid = Laid { course, held, passway, levels, lane, told };
+            self.moves(writer, laid).map_err(ProfileRefusal::Move)?;
         }
         Ok(())
     }
@@ -504,7 +531,7 @@ impl<T: Copy> ProfileJob<'_, T> {
         let closure = along.closure();
         let pieces = begun_mid_longest(pieces, closure)?;
         let leaves = pieces.last().and_then(|last| last.way_at_end());
-        Some(Course { chain, pieces, closure, air: stand.air(way), begun: Begun::ByItself, leaves })
+        Some(Course { chain, pieces, closure, air: stand.air(way), way, begun: Begun::ByItself, leaves })
     }
 
     /// The ways onto `course` and off it, none of them nearer a chain than the course itself.
@@ -537,6 +564,14 @@ impl<T: Copy> ProfileJob<'_, T> {
                 lead_in: lead_in(self.leads.lead_in, enter)?,
                 lead_out: lead_out(self.leads.lead_out, leave)?,
             };
+            if self.compensation.told() != Told::Nothing {
+                // compensation goes on and off along a straight move: an arc lead is run up to and out of
+                let radius = self.tool.radius();
+                leads = LeadPieces {
+                    lead_in: compensated::run_up(leads.lead_in, radius)?,
+                    lead_out: compensated::run_out(leads.lead_out, radius)?,
+                };
+            }
             if let Entry::Helix(helix) = self.entry {
                 circle = helix_down(helix, &leads.lead_in, enter)?;
             }
@@ -572,7 +607,7 @@ impl<T: Copy> ProfileJob<'_, T> {
 
     /// The moves of one course, every level of it.
     fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>) -> Result<(), MoveRefusal> {
-        let Laid { course, held, passway, levels, lane } = laid;
+        let Laid { course, held, passway, levels, lane, told } = laid;
         let down = lane.unwrap_or(passway.down);
         let clearance = self.heights.clearance();
         let retract = self.heights.retract();
@@ -591,6 +626,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 closure: course.closure,
                 entry: self.entry,
                 retract,
+                told,
             };
             crate::cut::pass(writer, &pass)?;
         }
@@ -662,4 +698,21 @@ pub enum ProfileRefusal {
     },
     /// The strategy laid a move against the language of a toolpath: a fault of the strategy.
     Move(MoveRefusal),
+    /// The radius told to the controller for a cutter run on the chain, which has no side to offset to.
+    CompensationOnCentreline,
+    /// The radius told to the controller with no lead in or out: it turns compensation on along a straight move onto
+    /// the wall and off along one off it.
+    CompensationNeedsLead,
+    /// The radius told to the controller with the inner corners relieved: the cutter runs back on itself there.
+    CompensationWithRelief,
+    /// The radius left to the controller with tabs: over a tab the cutter rises off the level of the line told.
+    CompensationWithTabs,
+    /// The controller cannot offset the line of a chain by the radius: a concave arc or a nook of it is tighter than
+    /// the cutter, and the controller stops in alarm there.
+    CompensationGouges {
+        /// The place of the chain in the list.
+        chain: usize,
+        /// The diameter of the cutter.
+        diameter: Length,
+    },
 }

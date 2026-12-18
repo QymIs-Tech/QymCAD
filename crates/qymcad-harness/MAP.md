@@ -179,7 +179,6 @@ THE MOVES THE POINTS OF A CONTRACT ARE MADE OF: the contract's fixture built afr
   - `pub(super) fn use_tool(&mut self, using: &ToolUse) -> Result<(), DriverError>` - Another tool used.
   - `pub(super) fn select(&mut self, aims: &[Aim]) -> Result<(), DriverError>` - A selection made with nothing in hand.
   - `pub(super) fn type_text(&mut self, field: &FieldKey, text: &str) -> Result<(), DriverError>` - Text typed into a field of the tool in hand.
-  - `pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the switches and the modes its condition names set through the bar ([`qymcad_tool::Condition::reveal`]), the switches first - a group of modes of a second direction stands only once its switch is on; nothing for a field shown, or one no mode or switch shows.
   - `pub(super) fn ordinary(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE up to Apply: the fixture fresh, the tool taken, the ordinary clicks made - and, when the values the tool stands on are refused after them, its typical values typed, as a person types the value a tool cannot build without: a split stands on its plane with no shift, which cuts nothing, and the released acceptance typed its shift before Enter (`When::Before`).
   - `pub(super) fn typed_when_refused(&mut self) -> Result<(), DriverError>` - The first typical value of each field typed when, after its clicks, the tool in hand that is no drawing is refused on the values it stands on, says in red on its plate what of them it cannot give, or waits for a value: a split with no shift cuts nothing, a turn waits for its angle (the released turn stood on 0 and turned nothing), a thread at the fresh clearance of 0.2 on M20 x 2.5 says it is capped, and the released acceptance typed the value before Enter (`When::Before`).
   - `pub(super) fn ordinary_kept(&mut self) -> Result<Snapshot, DriverError>` - THE ORDINARY USE, and the document a step back, a Cancel or another tool taken must leave as it stands: the fixture as it was built - or, for a drawing tool that lays each shape on the click that completes it and for an action that acted on its clicks, the document with that laid.
@@ -333,6 +332,7 @@ WHAT EACH POINT OF A CONTRACT DOES AND CHECKS, driven through the window from a 
   - `fn enter_waits(&mut self) -> Result<Done, DriverError>` - Enter with nothing picked says what is missing and keeps the tool: the selection the fixture made let go first (a click on empty space with nothing in hand), so nothing is taken before.
   - `fn key_equals_button(&mut self) -> Result<Done, DriverError>` - The key of its command takes it as its button does.
   - `fn exclusive(&mut self) -> Result<Done, DriverError>` - Taking another tool puts this one down and leaves no trace.
+  - `fn take_first_not_refused(&mut self, tools: &[qymcad_tool::ToolId]) -> Result<Option<qymcad_tool::ToolId>, DriverError>` - THE FIRST OF `tools` WHOSE TAKE IS NOT REFUSED, taken: a tool that refuses its take in words on this document (a clamp before any setup is made) is passed over for the next, as a person who reads why takes another; `None` when every one refuses.
 - `const HELP_DIALOG: &str` - The id of the help dialog of the window.
 - `enum Later` - What a mode or a switch case leaves to set after the picks.
 - `enum Setting` - A mode or a switch a result is checked with.
@@ -362,6 +362,16 @@ THE PREVIEW OF A TOOL, read as the window holds it: the body a kernel trial woul
 - `const DATUM_SLACK: f64` - How far a line drawn for a datum may stand off the datum Apply made, mm: both are laid by one rule from one value, so they stand apart by rounding alone.
 - `fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>>` - The lines a tool draws in the colour of a datum preview ([`OverlayRole::PreviewHelper`]), in the world.
 - `fn datum_drawn_at(place: DatumPlace, lines: &[Vec<Point3>]) -> bool` - Whether the lines drawn before Enter stand where the datum `place` stands: every point on its plane, every point on its axis, or the middle of the drawing at its point.
+
+## `qymcad_harness::contract::reveal`
+
+Hidden fields and groups of modes shown before they are used: the one job owned here is the choices of the bar a
+
+- `impl Run<'_>`
+  - `pub(super) fn reveal(&mut self, field: &FieldKey) -> Result<(), DriverError>` - A FIELD HIDDEN NOW SHOWN as a person shows it before typing: the switches and the modes its condition names set through the bar ([`qymcad_tool::Condition::reveal`]), the switches first - a group of modes of a second direction stands only once its switch is on; nothing for a field shown, or one no mode or switch shows.
+  - `pub(super) fn reveal_group(&mut self, group: &ModeKey) -> Result<(), DriverError>` - A GROUP OF MODES HIDDEN NOW SHOWN as a person shows it before choosing in it: as [`Run::reveal`] shows a field - the axis of a bar of stock stands once "Bar" is chosen.
+  - `fn reveal_hidden(&mut self, hidden: &Hidden<'_>) -> Result<(), DriverError>` - The modes and switches the condition of `hidden` names set, the switches first.
+- `enum Hidden` - What of the tool in hand is hidden now: a field or a group of modes.
 
 ## `qymcad_harness::contract::values`
 
@@ -485,7 +495,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
   - `pub fn close_settings_if_open(&mut self) -> Result<(), DriverError>` - THE SETTINGS WINDOW CLOSED when it stands open, as a check left it by a gesture that failed.
   - `pub fn close_windows_left_open(&mut self) -> Result<(), DriverError>` - THE WINDOWS A CHECK LEFT OPEN CLOSED: the settings and the help.
   - `fn close_window_if_open(&mut self, title: &str) -> Result<(), DriverError>` - The window titled `title` closed when it stands open.
-  - `fn close_window(&mut self, title: &str) -> Result<(), DriverError>` - THE WINDOW TITLED `title` CLOSED by the cross of its title: the button standing rightmost on the window's top line, wholly inside the window.
+  - `pub fn close_window(&mut self, title: &str) -> Result<(), DriverError>` - THE WINDOW TITLED `title` CLOSED by the cross of its title: the button standing rightmost on the window's top line, wholly inside the window.
 - `struct LanguageList` - The row of the language: the words it shows and the items of its list opened.
 - `pub(crate) struct Beside` - A widget and the label it may stand beside.
 - `pub(crate) fn on_line_after(beside: Beside) -> bool` - Whether the widget stands on the line of the label, right of it.
@@ -727,6 +737,12 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub struct RunOn` - A command of the Machining run on what a click at `aim` selects.
 - `pub fn run_on(driver: &mut Driver, run: RunOn<'_>) -> Result<(), DriverError>` - A COMMAND OF THE MACHINING RUN ON A PICK, as a person runs it: the selection let go, the click at the aim, the command taken - its tool takes what is selected at once - and, where asked, Enter applying what it offers.
 - `pub(super) fn block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and Enter pressed - the setup as the tool offers it; nothing selected.
+- `pub const TALLER: f64` - How much taller the block is made in the CAD after it was brought in, mm: the change "Compare with the CAD" finds.
+- `pub fn made_taller(driver: &mut Driver) -> Result<(), DriverError>` - THE BLOCK MADE TALLER IN THE CAD after it was brought in: the CAD worked in, the extrusion of the block reopened from its row, its length typed [`TALLER`] more, Enter, and the Machining worked in again.
+- `pub(super) fn changed_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP, MADE TALLER IN THE CAD after: [`block_on_setup`], then [`made_taller`]; nothing selected.
+- `pub(super) fn contour_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH A CONTOUR: [`block_on_setup`], then "Contour" run on the top of its copy and applied - the first operation of the plan, "Contour 1"; nothing selected.
+- `pub(super) fn template_chosen_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH ITS CONTOUR KEPT AS A TEMPLATE AND CHOSEN: [`contour_on_setup`]; the row of the contour kept by "Save as template" of its menu unless the person's library lists that template already, so a second build over the same folder adds none; "Apply template" taken on the top, the template chosen on its bar by its name and the tool let go by Esc - it keeps the choice for its next take, as it does for a person; nothing selected.
+- `fn kept_template(driver: &mut Driver, apply: RunOn<'_>) -> Result<ModeIs, DriverError>` - THE TEMPLATE OF THE FIRST CONTOUR on the bar of "Apply template" in hand: the one the library lists already, else the row of the contour kept by "Save as template" of its menu and the tool taken again by `apply`.
 - `pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
 - `pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
 - `pub fn run_on_line(driver: &mut Driver, command: qymcad_value::Code, at: qymcad_math::Point3) -> Result<(), DriverError>` - THE COMMAND `command` TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in hand - the tool left in hand.
@@ -743,6 +759,12 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
 - `pub fn active_setup_place(driver: &Driver) -> Option<usize>` - THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
 - `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
+- `const WRITE_TRIES: usize` - The presses of "Write" the files still being made are waited for by, at most: a press while they are made says so and writes nothing, and each press comes after the program came to rest - the setup sheet, made the same way, took two presses at most in the runs its probe was measured on.
+- `pub struct ProgramsInto` - The setup whose programs are written, by its place in the "Work plan" from 1, and the folder of programs beside the saved project the person chooses for them.
+- `pub fn programs_written(driver: &mut Driver, into: ProgramsInto<'_>) -> Result<Vec<String>, DriverError>` - THE PROGRAMS OF A SETUP WRITTEN AS A PERSON WRITES THEM: "Write the program" of the menu of its row opens the window "Programs" on it; "Write" with no folder asks for one - answered with the folder - and is pressed again, as again while the files are still being made; the window is closed by its cross so the plan stands uncovered.
+- `enum Pressed` - What a press of "Write" asks next.
+- `fn write_pressed(driver: &mut Driver, folder: &std::path::Path, making: &str) -> Result<Pressed, DriverError>` - "WRITE" PRESSED IN THE WINDOW "PROGRAMS" ONCE: a folder asked for is answered with `folder`; whether the press is made again - the folder was asked for, or the files were still being made (`making` said).
+- `pub fn files_in(folder: &std::path::Path) -> Vec<String>` - THE NAMES OF THE FILES OF `folder`, in order; none for a folder that does not read.
 - `pub fn choose_setup(driver: &mut Driver, place: u32) -> Result<(), DriverError>` - THE SETUP STANDING `place`-th (from 1) IN THE "WORK PLAN" CHOSEN in the group "Setup" of the bar of the operation or the manual step in hand.
 - `pub struct RowCarried` - A row of the "Work plan" carried above another: the words of each.
 - `pub fn carry_plan_row(driver: &mut Driver, carried: RowCarried<'_>) -> Result<(), DriverError>` - A ROW OF THE "WORK PLAN" DRAGGED onto the top edge of another, the program let come to rest: it stands before it.
@@ -757,7 +779,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 57]` - Every fixture.
+  - `pub const ALL: [Fixture; 60]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.
@@ -1137,6 +1159,14 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING CUT ALONG BY `command`, SELECTED BEFORE IT: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, the command taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands higher over that bottom than the flutes of the cutter are long - said in words, and Enter makes none.
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
+- `fn compare_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - "COMPARE WITH THE CAD" ON THE HOUSING AS IT CAME IN: taken on its copy, the bar says the part has not changed; Esc puts the tool down and the section holds what it held.
+- `fn put_a_strap(driver: &mut Driver) -> Result<(), DriverError>` - A STRAP PUT BY THE STOCK OF THE ACTIVE SETUP: "Clamp" taken with nothing selected, "Strap" chosen on its bar, Enter.
+- `const COPY_STEP: f64` - How far the second copy of the contour stands from the first along X, mm: clear of the housing.
+- `fn pattern_the_contour(driver: &mut Driver) -> Result<(), DriverError>` - THE CONTOUR CUT AGAIN AT A SECOND COPY: its row selected, "Pattern" taken - the contour in hand at once - "In a row" chosen, 2 typed as the count and [`COPY_STEP`] as the step along X, Enter - the contour is cut at two copies.
+- `fn lay_the_contour_as_a_template(driver: &mut Driver) -> Result<(), DriverError>` - THE CONTOUR KEPT AS A TEMPLATE AND LAID AGAIN: "Save as template" of the menu of its row, then, looking down into the housing, its floor clicked, "Apply template" taken and the template chosen on its bar by its name, Enter.
+- `fn compare_and_clamp(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - The housing as it came in compared with the CAD, then a strap put by its stock and undone.
+- `fn pattern_and_undo(driver: &mut Driver, watch: &mut Watch)` - The contour cut again at a second copy by the pattern, and undone.
+- `fn number_and_template(driver: &mut Driver, watch: &mut Watch)` - The tool of the contour listed and numbered, the contour kept as a template and laid again, and undone.
 - `fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE FIRST OF TWO SETUPS MADE ACTIVE BY THE MENU OF ITS ROW: a second setup of the copy under `side` made, which new work goes into, the entry "Make active" of the first - new work goes into it - and both steps undone, one at a time.
 - `fn name_the_pocket(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE POCKET GIVEN A NAME: its row clicked, F2, the name typed in place of its words, Enter - the row shows it.
 - `fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError>` - Whether the setup new work goes into is the one at `place` among the setups, from 0.
@@ -1144,7 +1174,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `const BY_HAND: &str` - The words of the manual step of the chain.
 - `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.
 - `fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP PLAYED WITHOUT A MACHINE: "Simulate" taken, the stock whole, "To end" pressed - less of it is left - and Esc gives the copies back.
-- `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row pressed, a folder chosen - a file for every operation, the first with the tool under the number typed and the feed typed.
+- `fn write_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE PROGRAMS OF THE SETUP WRITTEN: "Write the program" of the menu of its row opens the window "Programs", "Write" asks for a folder beside the saved project - kept in it as one step - and writes there: a file for every operation, the first with the tool under the number typed and the feed typed.
 - `fn the_housing_brought(driver: &mut Driver) -> Result<StepKind, DriverError>` - Whether the one part brought in is the housing - its copy as wide, deep and tall as the housing - and the section holds it alone.
 - `fn holds(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - Whether the Machining's section holds the one copy and `records` records (the part, then its setup).
 - `struct SectionHeld` - What the Machining's section holds after a step: its side files and its records.

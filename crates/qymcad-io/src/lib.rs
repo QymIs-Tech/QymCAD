@@ -13,15 +13,19 @@
 //!   bytes in, [`DrawingCurves`] out, and back. Every reader checks what it reads at the border - numbers finite,
 //!   indices in range, nesting and fan-out within [`ReadLimits`] - and refuses with a [`FileRefusal`]; none panics.
 //!   Exact formats (STEP, IGES solids) are read and written by the kernel session, never here.
+//! - [`write_page`]: a [`Page`] of words, tables and pictures written as one printable HTML file;
+//!   [`data_uri`] is the one base64 of the crate, both ways.
 //!
 //! Every refusal of the crate is a [`FileRefusal`], said through [`qymcad_phrase::Said`].
 
 mod bundle;
+pub mod data_uri;
 mod drawing;
 mod format;
 mod limits;
 mod mesh;
 mod numbers;
+mod page;
 mod place;
 mod refusal;
 mod released;
@@ -40,6 +44,7 @@ pub use format::{Choose, ColourHold, ExportWhat, FORMATS, Format, FormatId, Hold
 pub use format::{choosable, format_of, format_of_extension, named_for, named_with};
 pub use limits::{ByteLimit, CurveLimit, PieceLimit, ReadLimits, TriangleLimit};
 pub use mesh::{read_mesh, write_mesh};
+pub use page::{CellAlign, Page, PageBlock, PageCell, PageFact, PagePicture, PageTable, write_page};
 pub use refusal::{CountWhat, ElementKind, FileRefusal, FileSpot, SideWhy, TreeFault};
 pub use side::{EmbeddedSide, FolderSide, KeptSide, NoSideFiles, RelativeName, SideFiles};
 pub use tree::{

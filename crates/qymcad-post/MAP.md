@@ -17,12 +17,15 @@ A controller description read and checked: the one reader of a controller file, 
 - `impl Blocks`
   - `pub(crate) fn list(&self, name: BlockName) -> &[TemplateLine]` - The list named `name`.
 - `pub struct Controller` - A controller description, every part of it checked.
+- `pub enum CompensationRead` - Whether a controller offsets the path by the radius of the tool.
 - `impl Controller`
   - `pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem>` - The controller described by the RON text in `bytes`.
   - `pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, ControllerProblem>` - THE FILE `text` OF A CONTROLLER WRITTEN AGAIN as the copy `to`: its id and its name changed, every other letter of it - the comments too - as it stands.
+  - `pub fn compensates(&self) -> CompensationRead` - Whether the controller offsets the path by the radius of the tool (`G41`/`G42`).
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
+  - `pub fn offsets(&self) -> Vec<OffsetWord>` - EVERY WORK OFFSET OF THE CONTROLLER with its word, the first first: its standard ones (`G54` ... `G59`) and those past them (`G54.1 P1` ... on a Fanuc, `G505` ... on a Sinumerik) - what a tool lists for a setup to choose.
   - `pub fn offset_word(&self, offset: WorkOffset) -> Option<String>` - THE WORD OF THE WORK OFFSET `offset` as a program of this controller calls it (`G54`, `G54.1 P1`, `G505`); `None` past the last it has.
   - `pub(crate) fn comment(&self, text: &str) -> Option<String>` - The comment `text` as the controller writes it on one line, marks included; none where the controller writes no comments.
   - `pub(crate) fn comment_lines(&self, text: &str, room: usize) -> Vec<String>` - THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room, else broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
@@ -40,6 +43,7 @@ A controller description read and checked: the one reader of a controller file, 
   - `const LIMITS: Limits`
   - `fn read(bytes: ResourceBytes) -> Result<Controller, Refusal>`
   - `fn id(&self) -> ResourceId`
+- `pub struct OffsetWord` - A work offset and the word a program of its controller calls it by.
 
 ## `qymcad_post::copy`
 
@@ -105,6 +109,7 @@ The engine: the program of one operation and one controller -> the text of one G
   - `fn open(&mut self) -> Result<(), PostRefusal>` - The opening mark, the program number and the start and safe-start blocks.
   - `fn close(&mut self) -> Result<(), PostRefusal>` - The end blocks and the closing mark.
   - `fn step(&mut self, index: usize, step: &'a Step) -> Result<(), PostRefusal>` - The step at `index`.
+  - `fn compensate(&mut self, word: CompWord) -> Result<(), PostRefusal>` - The words of cutter compensation `word` held for the next straight feed, which they go on or off along.
   - `fn change_tool(&mut self, index: usize, change: &'a ToolChange) -> Result<(), PostRefusal>` - A tool change: its blocks, then nobody knows where the tool stands.
   - `fn spindle(&mut self, spindle: Spindle) -> Result<(), PostRefusal>` - The spindle started or stopped.
   - `fn coolant(&mut self, coolant: Coolant) -> Result<(), PostRefusal>` - The coolant.
@@ -320,6 +325,8 @@ Why a controller file was not read, and why a program was not written for a cont
 The shape of a controller file: every record and switch a controller description holds, as RON writes it.
 
 - `pub(crate) struct ControllerFile` - A whole controller file.
+- `pub(crate) enum CompensationFile` - Whether and by what words a controller offsets the path by the radius of the tool (`G41`/`G42` ... `G40`).
+- `pub(crate) enum RegisterWord` - How the register of the radius of a tool is named on the block compensation goes on in.
 - `pub(crate) struct ProgramShape` - The frame of a file.
 - `pub(crate) enum Tape` - Whether `%` opens and closes the file.
 - `pub(crate) enum ProgramNumber` - Whether and how the program number is written, on its own line after the opening mark, never numbered.
@@ -363,6 +370,7 @@ The shape of a controller file: every record and switch a controller description
 - `pub(crate) struct OffsetRun` - The numbers of the offsets past the standard ones: the first and how many.
 - `impl OffsetRun`
   - `fn number(self, past: u16) -> Option<u16>` - The number of the offset `past` places past the standard ones (from 1); `None` past the last.
+  - `pub(crate) fn count(self) -> u16` - How many there are.
   - `pub(crate) fn last(self) -> Option<u16>` - The number of the last; `None` for a run of none, or one past the numbers a word holds.
 - `impl ExtendedOffsets`
   - `pub(crate) fn run(&self) -> Option<OffsetRun>` - The numbers of the offsets past the standard ones; `None` for none.

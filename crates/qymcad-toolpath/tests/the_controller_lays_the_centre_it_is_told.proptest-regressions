@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc dce96d4856161caeff369b578084913d025c02e04fc6ad69632a5b6f759c9072 # shrinks to chain = Contour { edges: [TaggedEdge { curve: Line(Segment2 { from: Point2 { x: 20.0, y: 0.0 }, to: Point2 { x: -9.999999999999996, y: 17.320508075688775 } }), tag: 0 }, TaggedEdge { curve: Line(Segment2 { from: Point2 { x: -9.999999999999996, y: 17.320508075688775 }, to: Point2 { x: -10.000000000000009, y: -17.320508075688767 } }), tag: 1 }, TaggedEdge { curve: Line(Segment2 { from: Point2 { x: -10.000000000000009, y: -17.320508075688767 }, to: Point2 { x: 20.0, y: 0.0 } }), tag: 2 }], closure: Closed, laid: .. }, side = Outside, direction = Climb, stock = 0.0, lead = 1.5, shape = Arc, entry = Plunge
+cc eb4cff9570419b5c5c220e317cc16fc0c861bec63dfd5510c041716a647a4f82 # shrinks to chain = Contour { edges: [TaggedEdge { curve: Line(Segment2 { from: Point2 { x: 20.0, y: 0.0 }, to: Point2 { x: -9.999999999999996, y: 17.320508075688775 } }), tag: 0 }, TaggedEdge { curve: Line(Segment2 { from: Point2 { x: -9.999999999999996, y: 17.320508075688775 }, to: Point2 { x: -10.000000000000009, y: -17.320508075688767 } }), tag: 1 }, TaggedEdge { curve: Line(Segment2 { from: Point2 { x: -10.000000000000009, y: -17.320508075688767 }, to: Point2 { x: 20.0, y: 0.0 } }), tag: 2 }], closure: Closed, laid: .. }, side = Outside, direction = Climb, stock = -0.2622361598597824, lead = 1.5, shape = Straight, entry = Plunge

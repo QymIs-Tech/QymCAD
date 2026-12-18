@@ -70,7 +70,7 @@ pub use chooser::{ChooserFor, ChooserStart, DocName, DocTitle, Slate};
 pub use clip::{Clip, ClipOutcome};
 pub use copies::CopyRefused;
 pub use export::{ExportAsk, MESH_PRESETS, MeshDeflection, MeshDetail, MeshPreset, ShownNames, SketchExportAsk};
-pub use export_files::{BytesExportAsk, FilesExportAsk, NamedBytes};
+pub use export_files::{FilesExportAsk, NamedBytes};
 pub use facts::Facts;
 pub use files::{
     Choice, ChosenFile, CloseIntent, CloseOutcome, Dialog, FileOutcome, FileRequest, Leaving, UnsavedAnswer,

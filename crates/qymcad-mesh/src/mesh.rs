@@ -395,6 +395,35 @@ impl Mesh {
         Mesh::new(span.corners().to_vec(), triangles)
     }
 
+    /// ONE MESH OF `meshes`, their vertices one after another and each triangle naming its own: the pieces of one thing
+    /// - the bar and the bolt of a clamp - drawn and picked as one. Normals are dropped unless every piece has them.
+    ///
+    /// # Errors
+    ///
+    /// [`MeshRefusal::TooManyVertices`] or [`MeshRefusal::TooManyTriangles`] past `u32`.
+    pub fn joined(meshes: &[Mesh]) -> Result<Mesh, MeshRefusal> {
+        let mut verts = Vec::new();
+        let mut tris = Vec::new();
+        let mut normals = Vec::new();
+        let normed = meshes.iter().all(|mesh| !mesh.normals.is_empty());
+        for mesh in meshes {
+            let first = u32::try_from(verts.len()).map_err(|_| MeshRefusal::TooManyVertices { count: verts.len() })?;
+            let moved = |corner: VertexIndex| VertexIndex(corner.0.saturating_add(first));
+            tris.extend(mesh.tris.iter().map(|triangle| Triangle { corners: triangle.corners.map(moved) }));
+            verts.extend_from_slice(&mesh.verts);
+            if normed {
+                normals.extend_from_slice(&mesh.normals);
+            }
+        }
+        if u32::try_from(verts.len()).is_err() {
+            return Err(MeshRefusal::TooManyVertices { count: verts.len() });
+        }
+        if u32::try_from(tris.len()).is_err() {
+            return Err(MeshRefusal::TooManyTriangles { count: tris.len() });
+        }
+        Ok(Mesh::assembled(verts, tris, normals))
+    }
+
     /// The mesh with the surface's own normal at every vertex (`pack_direction(None)` where the surface gave none);
     /// an empty list takes the normals away.
     ///

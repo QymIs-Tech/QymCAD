@@ -7,10 +7,26 @@
 use qymcad_doc::{SideName, SidePut};
 
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitAsk, KitHome, Made, ManualStep, OperationDraft,
-    OperationId, OperationKind, OperationMoveAsk, PlanRow, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk,
-    SetupId, rows,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Fixture, FixtureChangeAsk, FixtureId, KitAsk, KitHome,
+    Made, ManualStep, NcProgram, OpCopies, OperationDraft, OperationId, OperationKind, OperationMoveAsk, PlanRow,
+    ProgramChangeAsk, ProgramId, ProgramsFolder, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk, SetupId,
+    rows,
 };
+
+/// A ROW OF THE PLAN TO BE ADDED: an operation, its tool found in the table or put in, or a manual step.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RowDraft {
+    /// An operation.
+    Operation(Box<OperationDraft>),
+    /// A manual step.
+    Manual(ManualStep),
+}
+
+impl From<OperationDraft> for RowDraft {
+    fn from(draft: OperationDraft) -> RowDraft {
+        RowDraft::Operation(Box::new(draft))
+    }
+}
 
 /// A setup asked: what it is made of, and the kit of the project to be chosen with it where none is yet.
 #[derive(Clone, Debug, PartialEq)]
@@ -80,19 +96,22 @@ pub enum RecordOp {
     /// Choose the machine and the controller of the project: every setup is written for it.
     ChooseKit(KitAsk),
     /// Make a setup.
-    AddSetup(SetupAsk),
+    AddSetup(Box<SetupAsk>),
     /// Change a setup.
-    ChangeSetup(SetupChangeAsk),
+    ChangeSetup(Box<SetupChangeAsk>),
     /// Remove a setup and the rows of the plan that stand in it.
     RemoveSetup(SetupId),
     /// Make a setup the one new work goes into ([`CamSection::active_setup`]).
     ActivateSetup(SetupId),
     /// Add an operation after the last, its tool found in the table or put in.
     AddOperation(Box<OperationDraft>),
-    /// Add operations after the last, in their order, as one step: the drillings of the holes found on a part.
-    AddOperations(Vec<OperationDraft>),
+    /// Add rows of the plan after the last, operations and manual steps in their order, as one step: the drillings of
+    /// the holes found on a part, the steps of a template laid.
+    AddRows(Vec<RowDraft>),
     /// Change an operation.
     ChangeOperation(Box<OperationChangeAsk>),
+    /// Lay operations at copies, or cut them once again, as one step.
+    ChangeCopies(CopiesAsk),
     /// Add a manual step after the last row of the plan.
     AddManual(ManualStep),
     /// Change a manual step.
@@ -112,9 +131,26 @@ pub enum RecordOp {
     /// Put rows of the plan into another setup, after its last.
     CarryRows(RowsCarryAsk),
     /// Change a tool of the table: every operation naming it cuts with the tool as it is now.
-    ChangeTool(ToolChangeAsk),
+    ChangeTool(Box<ToolChangeAsk>),
     /// Remove a tool of the table no operation names.
     RemoveTool(CamToolId),
+    /// Put the operations of a setup in the order of their cutters, every rule of the work kept
+    /// ([`CamSection::tool_order`]).
+    OrderByTools(SetupId),
+    /// Put a clamp into a setup.
+    AddFixture(Fixture),
+    /// Change a clamp.
+    ChangeFixture(FixtureChangeAsk),
+    /// Take clamps out, as one step.
+    RemoveFixtures(Vec<FixtureId>),
+    /// Make a program of operations of a setup.
+    AddProgram(NcProgram),
+    /// Change a program: its name, its number, its operations.
+    ChangeProgram(ProgramChangeAsk),
+    /// Remove a program; a setup with none left is written whole again.
+    RemoveProgram(ProgramId),
+    /// Choose the folder the programs of the document are written into.
+    ChooseFolder(ProgramsFolder),
 }
 
 /// Change the tool `id` of the table to `tool`: its id kept, every operation naming it cutting with it.
@@ -145,11 +181,15 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
         RecordOp::ActivateSetup(id) => activation_refused(section, *id),
         RecordOp::AddOperation(op) => draft_refused(section, op),
-        RecordOp::AddOperations(ops) => match ops.first() {
+        RecordOp::AddRows(rows) => match rows.first() {
             None => Some(CamRefusal::NothingToAdd),
-            Some(_) => ops.iter().find_map(|op| draft_refused(section, op)),
+            Some(_) => rows.iter().find_map(|row| match row {
+                RowDraft::Operation(op) => draft_refused(section, op),
+                RowDraft::Manual(step) => section.stands_refused(step.setup),
+            }),
         },
         RecordOp::ChangeOperation(ask) => operation_change_refused(section, ask),
+        RecordOp::ChangeCopies(ask) => copies_refused(section, ask),
         RecordOp::RemoveRows(ids) => rows::removal_refused(section, ids),
         RecordOp::AddManual(step) => section.stands_refused(step.setup),
         RecordOp::ChangeManual(ask) => step_change_refused(section, ask),
@@ -163,6 +203,25 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::CarryRows(ask) => rows::carry_refused(section, ask),
         RecordOp::ChangeTool(ask) => tool_change_refused(section, ask),
         RecordOp::RemoveTool(id) => tool_removal_refused(section, *id),
+        RecordOp::OrderByTools(id) => order_refused(section, *id),
+        RecordOp::AddFixture(fixture) => section.fixture_refused(fixture),
+        RecordOp::ChangeFixture(ask) => match section.fixture(ask.id) {
+            None => Some(CamRefusal::NoSuchFixture { fixture: ask.id }),
+            Some(held) if *held == ask.fixture => Some(CamRefusal::FixtureUnchanged { fixture: ask.id }),
+            Some(_) => section.fixture_refused(&ask.fixture),
+        },
+        RecordOp::RemoveFixtures(ids) => ids.is_empty().then_some(CamRefusal::NothingToAdd).or_else(|| {
+            let gone = ids.iter().find(|id| section.fixture(**id).is_none());
+            gone.map(|id| CamRefusal::NoSuchFixture { fixture: *id })
+        }),
+        RecordOp::AddProgram(program) => section.program_refused(program),
+        RecordOp::ChangeProgram(ask) => section.program_change_refused(ask),
+        RecordOp::RemoveProgram(id) => {
+            section.program(*id).is_none().then_some(CamRefusal::NoSuchProgram { program: *id })
+        }
+        RecordOp::ChooseFolder(folder) => {
+            (section.programs_folder() == Some(folder)).then_some(CamRefusal::FolderUnchanged)
+        }
     }
 }
 
@@ -173,6 +232,17 @@ fn activation_refused(section: &CamSection, id: SetupId) -> Option<CamRefusal> {
     }
     let active = section.active_setup().is_some_and(|entry| entry.id == id);
     active.then_some(CamRefusal::SetupUnchanged { setup: id })
+}
+
+/// Why the setup `id` may not be put in the order of its cutters: none such, or its rows stand in that order already.
+fn order_refused(section: &CamSection, id: SetupId) -> Option<CamRefusal> {
+    if section.setup(id).is_none() {
+        return Some(CamRefusal::NoSuchSetup { setup: id });
+    }
+    let given: Vec<OperationId> =
+        section.rows().filter(|entry| entry.row.setup() == id).map(|entry| entry.id).collect();
+    let ordered = section.by_tools(id).map(|order| order.rows);
+    ordered.is_none_or(|rows| rows == given).then_some(CamRefusal::OrderUnchanged { setup: id })
 }
 
 /// Why the manual step of `ask` may not change: no step of its id, asked as it is, or its setup gone.
@@ -238,6 +308,11 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
         return Some(CamRefusal::SetupUnchanged { setup: ask.id });
     }
     let setup = &ask.setup;
+    if let crate::Stock::Rest(rest) = setup.stock
+        && rest_reaches(section, RestWalk { from: rest.after, to: ask.id })
+    {
+        return Some(CamRefusal::RestNotBefore { setup: rest.after });
+    }
     section.setup_refused(setup).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
             let left = entry.op.parts().into_iter().find(|part| !setup.parts.contains(part));
@@ -246,13 +321,63 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
     })
 }
 
+/// A walk along the rests of the setups of a section.
+#[derive(Clone, Copy)]
+struct RestWalk {
+    /// The setup it starts at.
+    from: SetupId,
+    /// The setup sought.
+    to: SetupId,
+}
+
+/// WHETHER THE RESTS LEAD FROM `walk.from` BACK TO `walk.to`: the setup itself, or one whose stock is left by it
+/// through the rests of the setups between - a change that makes `walk.to` the rest of `walk.from` would close a loop
+/// no stock is ever measured through. A walk longer than the setups of the section is a loop already held.
+fn rest_reaches(section: &CamSection, walk: RestWalk) -> bool {
+    let mut at = walk.from;
+    for _ in 0..=section.setups().count() {
+        if at == walk.to {
+            return true;
+        }
+        match section.setup(at).map(|held| held.stock) {
+            Some(crate::Stock::Rest(rest)) => at = rest.after,
+            Some(_) | None => return false,
+        }
+    }
+    true
+}
+
+/// Lay the operations `rows` at the copies `copies`; [`OpCopies::One`] cuts them once again.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopiesAsk {
+    /// The operations.
+    pub rows: Vec<OperationId>,
+    /// Where they are cut.
+    pub copies: OpCopies,
+}
+
+/// Why the operations of `ask` may not be laid at its copies: none named, one not an operation, the copies none, or
+/// every operation laid so already.
+fn copies_refused(section: &CamSection, ask: &CopiesAsk) -> Option<CamRefusal> {
+    let Some(first) = ask.rows.first() else { return Some(CamRefusal::NothingToAdd) };
+    let gone = ask.rows.iter().find(|id| section.operation(**id).is_none());
+    if let Some(id) = gone {
+        return Some(CamRefusal::NoSuchOperation { operation: *id });
+    }
+    if let Some(refusal) = ask.copies.refused() {
+        return Some(refusal);
+    }
+    let same = ask.rows.iter().all(|id| section.operation(*id).is_some_and(|op| op.copies == ask.copies));
+    same.then_some(CamRefusal::OperationUnchanged { operation: *first })
+}
+
 /// Why the operation of `ask` may not change: none such, asked as it is, or its record.
 fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal> {
     // all of the record is compared but the tool, which is the same under another id or number
     let unchanged = |held: &CamOperation| {
         section.draft(held).is_some_and(|held| {
             held.tool.same(&section.numbered(&ask.op.tool))
-                && ask.op == OperationDraft { tool: ask.op.tool.clone(), ..held }
+                && ask.op == OperationDraft { tool: ask.op.tool.clone(), copies: ask.op.copies, ..held }
         })
     };
     match section.operation(ask.id) {
@@ -301,18 +426,31 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
             put_draft(section, id, op)?;
             Ok(RecordStep::of(Made::Operation(id)))
         }
-        RecordOp::AddOperations(ops) => {
-            let mut made = Vec::with_capacity(ops.len());
-            for op in ops {
+        RecordOp::AddRows(rows) => {
+            let mut made = Vec::with_capacity(rows.len());
+            for row in rows {
                 let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
-                put_draft(section, id, op)?;
+                match row {
+                    RowDraft::Operation(op) => put_draft(section, id, op)?,
+                    RowDraft::Manual(step) => section.put_row(id, PlanRow::Manual(step.clone())),
+                }
                 made.push(id);
             }
             Ok(RecordStep::of(Made::Operations(made)))
         }
         RecordOp::ChangeOperation(ask) => {
-            put_draft(section, ask.id, &ask.op)?;
+            // its copies are its own: a tool that changes what it does keeps where it is cut again
+            let copies = section.operation(ask.id).map_or(ask.op.copies, |held| held.copies);
+            put_draft(section, ask.id, &OperationDraft { copies, ..ask.op.clone() })?;
             Ok(RecordStep::of(Made::Operation(ask.id)))
+        }
+        RecordOp::ChangeCopies(ask) => {
+            for id in &ask.rows {
+                let mut op = section.operation(*id).cloned().ok_or(CamRefusal::NoSuchOperation { operation: *id })?;
+                op.copies = ask.copies;
+                section.put_row(*id, PlanRow::Operation(Box::new(op)));
+            }
+            Ok(RecordStep::of(Made::Operations(ask.rows.clone())))
         }
         RecordOp::AddManual(step) => {
             let id = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
@@ -344,7 +482,59 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
             section.take_tool(*id).ok_or(CamRefusal::NoSuchTool { tool: *id })?;
             Ok(RecordStep::of(Made::Nothing))
         }
+        RecordOp::OrderByTools(id) => ordered_by_tools(section, *id),
+        RecordOp::AddFixture(fixture) => fixture_added(section, *fixture),
+        RecordOp::ChangeFixture(ask) => {
+            section.put_fixture(ask.id, ask.fixture);
+            Ok(RecordStep::of(Made::Fixture(ask.id)))
+        }
+        RecordOp::RemoveFixtures(ids) => fixtures_removed(section, ids),
+        RecordOp::AddProgram(program) => program_added(section, program),
+        RecordOp::ChangeProgram(ask) => {
+            section.put_program(ask.id, ask.program.clone());
+            Ok(RecordStep::of(Made::Program(ask.id)))
+        }
+        RecordOp::RemoveProgram(id) => program_removed(section, *id),
+        RecordOp::ChooseFolder(folder) => {
+            section.put_folder(folder.clone());
+            Ok(RecordStep::of(Made::Nothing))
+        }
     }
+}
+
+/// The operations of the setup `id` ordered by their tools.
+fn ordered_by_tools(section: &mut CamSection, id: SetupId) -> Result<RecordStep, CamRefusal> {
+    let order = section.by_tools(id).ok_or(CamRefusal::OrderUnchanged { setup: id })?;
+    section.put_order(id, &order.rows);
+    Ok(RecordStep::of(Made::Operations(order.rows)))
+}
+
+/// The program `id` taken out.
+fn program_removed(section: &mut CamSection, id: ProgramId) -> Result<RecordStep, CamRefusal> {
+    section.take_program(id).ok_or(CamRefusal::NoSuchProgram { program: id })?;
+    Ok(RecordStep::of(Made::Nothing))
+}
+
+/// The clamp `fixture` added under a fresh id.
+fn fixture_added(section: &mut CamSection, fixture: Fixture) -> Result<RecordStep, CamRefusal> {
+    let id = section.fresh_fixture().ok_or(CamRefusal::NoMoreIds)?;
+    section.put_fixture(id, fixture);
+    Ok(RecordStep::of(Made::Fixture(id)))
+}
+
+/// The clamps `ids` taken off.
+fn fixtures_removed(section: &mut CamSection, ids: &[FixtureId]) -> Result<RecordStep, CamRefusal> {
+    for id in ids {
+        section.take_fixture(*id).ok_or(CamRefusal::NoSuchFixture { fixture: *id })?;
+    }
+    Ok(RecordStep::of(Made::Nothing))
+}
+
+/// The program `program` added under a fresh id.
+fn program_added(section: &mut CamSection, program: &NcProgram) -> Result<RecordStep, CamRefusal> {
+    let id = section.fresh_program().ok_or(CamRefusal::NoMoreIds)?;
+    section.put_program(id, program.clone());
+    Ok(RecordStep::of(Made::Program(id)))
 }
 
 /// The setup of `ask` made, the one worked in from now on; the machine chosen with it the project's where none was.
@@ -420,14 +610,17 @@ impl CamSection {
                 return Some(op.kind.stale());
             }
         }
-        if !op.tool.record.shape.serves(op.kind.cutter_use()) {
-            return Some(CamRefusal::ToolNotFit);
-        }
-        if let Some(value) = op.tool.record.refused() {
-            return Some(CamRefusal::Value { value });
-        }
-        op.kind
-            .shape_refused(op.tool, age)
+        cutter_refused(op.tool, op.kind)
+            .or_else(|| op.kind.shape_refused(op.tool, age))
             .or_else(|| op.kind.values_refused(op.tool).map(|value| CamRefusal::Value { value }))
     }
+}
+
+/// WHY `tool` MAY NOT CUT WHAT `kind` DOES: the cutter does not serve the job, or its sizes are none. `None` when it
+/// may.
+pub(crate) fn cutter_refused(tool: &CamTool, kind: &OperationKind) -> Option<CamRefusal> {
+    if !tool.record.shape.serves(kind.cutter_use()) {
+        return Some(CamRefusal::ToolNotFit);
+    }
+    tool.record.refused().map(|value| CamRefusal::Value { value })
 }

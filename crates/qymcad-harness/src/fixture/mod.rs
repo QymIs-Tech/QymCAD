@@ -159,11 +159,19 @@ pub enum Fixture {
     /// The block brought into the Machining, a sketch on its top holding a circle of radius 3 about (10, 10) and a lone
     /// point at (30, 20) drawn after in the CAD, and a setup of its copy; nothing selected: places of holes to drill.
     SpottedBlockOnSetup,
+    /// [`Fixture::BlockOnSetup`] with "Contour" applied on the top of its copy: the first operation of the plan,
+    /// "Contour 1"; nothing selected.
+    ContourOnSetup,
+    /// [`Fixture::BlockOnSetup`] with the block made 5 mm taller in the CAD after it was brought in: a part the CAD
+    /// changed under its copy; nothing selected.
+    ChangedBlockOnSetup,
+    /// The block on a setup with its contour kept as a template, the template chosen on the bar of "Apply template".
+    TemplateChosenOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 57] = [
+    pub const ALL: [Fixture; 60] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -221,6 +229,9 @@ impl Fixture {
         Fixture::StrokedBlockOnSetup,
         Fixture::StrokeSelectedOnSetup,
         Fixture::SpottedBlockOnSetup,
+        Fixture::ContourOnSetup,
+        Fixture::ChangedBlockOnSetup,
+        Fixture::TemplateChosenOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -284,6 +295,9 @@ impl Fixture {
             Fixture::StrokedBlockOnSetup => "stroked-block-on-setup",
             Fixture::StrokeSelectedOnSetup => "stroke-selected-on-setup",
             Fixture::SpottedBlockOnSetup => "spotted-block-on-setup",
+            Fixture::ContourOnSetup => "contour-on-setup",
+            Fixture::ChangedBlockOnSetup => "changed-block-on-setup",
+            Fixture::TemplateChosenOnSetup => "template-chosen-on-setup",
         }
     }
 
@@ -419,6 +433,9 @@ impl Fixture {
                 machining::sketch_selected_on_setup(driver, setup, machining::Drawn::Stroke)
             }
             Fixture::SpottedBlockOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Spots),
+            Fixture::ContourOnSetup => machining::contour_on_setup(driver, setup),
+            Fixture::ChangedBlockOnSetup => machining::changed_block_on_setup(driver, setup),
+            Fixture::TemplateChosenOnSetup => machining::template_chosen_on_setup(driver, setup),
         }
     }
 

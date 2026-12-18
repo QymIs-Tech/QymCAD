@@ -41,13 +41,18 @@ pub(crate) struct Replacing {
     pub(crate) there: usize,
 }
 
-/// `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
-pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf) {
+/// The files a workbench made as the files door writes them into `folder`, each under the name it is offered under.
+pub(crate) fn files_into(files: Vec<BenchFile>, folder: PathBuf) -> FilesExportAsk {
     let files = files
         .into_iter()
         .map(|file| NamedBytes { name: file.stem.with_extension(&file.extension), bytes: file.bytes })
         .collect();
-    let ask = FilesExportAsk { files, folder };
+    FilesExportAsk { files, folder }
+}
+
+/// `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
+pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf) {
+    let ask = files_into(files, folder);
     let there = ask.files.iter().filter(|file| ask.folder.join(&file.name).exists()).count();
     if there == 0 {
         program.file(FileRequest::ExportFiles(ask));

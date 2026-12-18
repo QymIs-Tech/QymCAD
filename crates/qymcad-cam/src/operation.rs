@@ -7,15 +7,16 @@
 use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
-    Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal, Leads, RunOut,
-    SpindleSpeed, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    Compensation, Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal,
+    Leads, RunOut, SpindleSpeed, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::entries::{OpEntry, OpLead, OpStart};
+use crate::entries::{OpEntry, OpLead};
 use crate::records::ChainAge;
 use crate::stored::ContourStored;
-use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OperationId, PartCopyId, PocketRecord, SetupId};
+use crate::zero::PartPoint;
+use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OpCopies, OperationId, PartCopyId, PocketRecord, SetupId};
 
 /// An operation of a setup.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -31,6 +32,9 @@ pub struct CamOperation {
     /// What cools its cut; written only where it is on, so a file of no coolant reads in a build that knows none.
     #[serde(default, skip_serializing_if = "is_off")]
     pub coolant: Coolant,
+    /// Where it is cut again; written only for copies, so a file of none reads as before.
+    #[serde(default, skip_serializing_if = "OpCopies::is_one")]
+    pub copies: OpCopies,
 }
 
 /// Whether `coolant` is off.
@@ -54,13 +58,22 @@ pub struct OperationDraft {
     pub kind: OperationKind,
     /// What cools its cut.
     pub coolant: Coolant,
+    /// Where it is cut again.
+    pub copies: OpCopies,
 }
 
 impl OperationDraft {
     /// The operation the draft is, cutting with the tool of the table `tool`.
     #[must_use]
     pub fn operation(self, tool: CamToolId) -> CamOperation {
-        CamOperation { setup: self.setup, name: self.name, tool, kind: self.kind, coolant: self.coolant }
+        CamOperation {
+            setup: self.setup,
+            name: self.name,
+            tool,
+            kind: self.kind,
+            coolant: self.coolant,
+            copies: self.copies,
+        }
     }
 }
 
@@ -74,6 +87,7 @@ impl CamOperation {
             tool,
             kind: self.kind.clone(),
             coolant: self.coolant,
+            copies: self.copies,
         }
     }
 
@@ -478,7 +492,7 @@ pub struct ContourRecord {
     /// How the cutter goes down into the material.
     pub entry: OpEntry,
     /// The place every loop begins nearest to; `None`: each at the middle of its longest side.
-    pub start: Option<OpStart>,
+    pub start: Option<PartPoint>,
     /// What is done at the inner corners of its walls.
     pub corners: InnerCorners,
     /// Climb or conventional.
@@ -493,6 +507,8 @@ pub struct ContourRecord {
     /// How far under its bottom it goes: into the board under a part cut through, so no skin is left. The bottom stays
     /// where the part ends, so a sheet as thick as it becomes is still cut through, and the tabs are as high over it.
     pub overcut: Length,
+    /// How the radius of the cutter is told to the controller along its walls.
+    pub compensation: Compensation,
 }
 
 /// The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
@@ -630,6 +646,7 @@ impl ContourRecord {
             stock_to_leave: Length::mm(0.0),
             finish: None,
             overcut: Length::mm(0.0),
+            compensation: Compensation::InComputer,
         }
     }
 

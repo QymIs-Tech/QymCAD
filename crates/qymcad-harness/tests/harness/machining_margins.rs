@@ -189,14 +189,14 @@ struct AgainCut {
     under: f64,
 }
 
-/// THE DEPTH TYPED OUTLIVES THE EDGES IT WAS TYPED ON: a corner of the part rounded in the CAD, the edges of the pocket
-/// close no chain any more; reopened, it shows the depth it was made with, and made on the face picked anew it ends
-/// where it did.
+/// THE DEPTH TYPED OUTLIVES THE EDGES IT WAS TYPED ON: a corner of the part rounded in the CAD, the four edges of the
+/// pocket close no chain any more, and bringing the part in again carries the pocket onto the whole loop of the top
+/// they lie in - the rounded corner with them, five edges; reopened, it shows the depth it was made with, and its bottom
+/// stands where it did.
 #[test]
-fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
+fn a_cut_whose_corner_is_rounded_is_carried_onto_its_whole_loop_with_the_depth_it_was_made_with() {
     let mut driver = crate::start("machining-margins-edges-gone");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     let BlockSize { width, depth, .. } = qymcad_tool::kit::BLOCK;
     let rim = |at: Point2| Aim::Edge(qymcad_tool::kit::BLOCK.on_top(at));
     let first = rim(Point2 { x: width * 0.5, y: 0.0 });
@@ -223,17 +223,15 @@ fn a_cut_whose_edges_are_gone_reopens_with_the_depth_it_was_made_with() {
     });
     reopened(&mut driver, key!("cam-plan-pocket-row"));
     let shown = crate::number_in_hand(&driver, code!("depth"));
-    let picked = qymcad_phrase::Phrase::new(key!("opt-selected-n")).with("n", qymcad_phrase::Arg::Count(4));
-    let cross = driver.slot_reset(&driver.harness().say(&picked)).map(|cross| cross.center());
-    driver.click(cross.expect("the cross of the edges picked")).expect("the edges let go");
-    driver.click_aim(&top).expect("the top picked anew");
-    driver.settle().expect("the program comes to rest");
-    driver.enter().expect("Enter");
+    let picked = qymcad_phrase::Phrase::new(key!("opt-selected-n")).with("n", qymcad_phrase::Arg::Count(5));
+    let whole_loop = driver.widgets(&driver.harness().say(&picked)).len();
+    driver.escape().expect("Esc");
     driver.settle().expect("the program comes to rest");
     let now = lowest(&driver);
     driver.quit();
     assert_eq!(shown, Some(3.0), "the depth typed is lost with the edges");
-    assert!((now - made).abs() <= tol::WELD.mm, "made anew on the face it ends at {now}, not at {made}");
+    assert!(whole_loop > 0, "the pocket is not carried onto the whole loop of the top, its rounded corner with it");
+    assert!((now - made).abs() <= tol::WELD.mm, "carried it ends at {now}, not at {made}");
 }
 
 /// A CUT OPEN IN HAND OUTLIVES ITS PART BROUGHT IN AGAIN: while the copy is drawn anew the cut cannot be reopened,

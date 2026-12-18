@@ -199,6 +199,7 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         corners: InnerCorners::Rounded,
         direction,
         spindle: SpindleTurn::Clockwise,
+        compensation: qymcad_toolpath::Compensation::InComputer,
     }
 }
 

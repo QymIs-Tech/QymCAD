@@ -92,7 +92,13 @@ pub fn shown_tool(tool: &ToolRecord) -> DisplayName {
 /// THE NAME OF A MATERIAL AS SHOWN: its own, else its key `key` - for a library and a copy a setup keeps alike.
 #[must_use]
 pub fn shown_material(material: &MaterialRecord, key: &str) -> DisplayName {
-    shown(&material.name, || DisplayName::Given(key.to_owned()))
+    shown_or_key(&material.name, key)
+}
+
+/// THE NAME OF A RECORD AS SHOWN: `name`, else its key `key` - a material, a template of operations.
+#[must_use]
+pub fn shown_or_key(name: &RecordName, key: &str) -> DisplayName {
+    shown(name, || DisplayName::Given(key.to_owned()))
 }
 
 impl<R: Shelvable> Library<R> {

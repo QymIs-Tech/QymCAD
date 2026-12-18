@@ -177,11 +177,6 @@ pub(crate) enum WrittenWhat {
         /// The name of the format.
         format: &'static str,
     },
-    /// Bytes a workbench made: what they are is said with the file.
-    File {
-        /// What they are.
-        kind: qymcad_phrase::Key,
-    },
     /// Several files a workbench made, in one folder: their count is said with the folder.
     Files,
 }
@@ -706,9 +701,7 @@ impl Session {
     pub(crate) fn export_started(&mut self, spec: JobSpec, work: ExportWork, written: Written) -> FileOutcome {
         self.host.file.export_folder = match written.what {
             WrittenWhat::Files => Some(written.path.clone()),
-            WrittenWhat::Bodies | WrittenWhat::Drawing { .. } | WrittenWhat::File { .. } => {
-                written.path.parent().map(Path::to_path_buf)
-            }
+            WrittenWhat::Bodies | WrittenWhat::Drawing { .. } => written.path.parent().map(Path::to_path_buf),
         };
         let id = self.jobs.spawn(spec, export_job(work, written));
         self.host.jobs.exports.insert(id);
@@ -719,9 +712,6 @@ impl Session {
     pub(crate) fn landed_export(&mut self, written: &Written) {
         let file = Arg::path(&written.path);
         let phrase = match written.what {
-            WrittenWhat::File { kind } => Phrase::new(key!("session-file-written"))
-                .with("kind", Arg::Phrase(Box::new(Phrase::new(kind))))
-                .with("file", file.clone()),
             WrittenWhat::Files => Phrase::new(key!("session-files-written"))
                 .with("count", Arg::count(written.count))
                 .with("folder", file.clone()),

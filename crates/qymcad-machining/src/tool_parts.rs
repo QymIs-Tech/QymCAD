@@ -13,9 +13,10 @@ use qymcad_notice::Notice;
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
+    Aim, Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
     FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest, Shown, SlotKey,
-    SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+    SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolContract, ToolRead, ToolSpec, ToolState, Wanted,
+    WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -382,5 +383,109 @@ impl Seen {
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
         }
         derived
+    }
+}
+
+/// The fixture a contract of a tool stands on, and what it picks there.
+pub(crate) struct ContractOn {
+    /// The code of the fixture.
+    pub(crate) fixture: &'static str,
+    /// What is picked on it before the command.
+    pub(crate) picks: Vec<Aim>,
+}
+
+/// What a tool that changes the section does on the fixture of its contract.
+pub(crate) struct ChangeOn {
+    /// The fixture and its picks.
+    pub(crate) on: ContractOn,
+    /// The records the section holds after Enter ([`crate::Machining`]'s count of the parts, setups, clamps, programs
+    /// and rows).
+    pub(crate) records: u32,
+    /// The name of the one undo step Enter makes.
+    pub(crate) undo: qymcad_phrase::Key,
+}
+
+/// THE CONTRACT OF A TOOL THAT CHANGES THE SECTION: [`unchanged_contract`] whose Enter makes `change.records` records
+/// in one side file, as one undo step named `change.undo`, in the root part too; a click above the table is a miss.
+///
+/// # Errors
+///
+/// The code of the fixture is no code.
+pub(crate) fn changing_contract(spec: &ToolSpec, change: ChangeOn) -> Result<ToolContract, KitFault> {
+    use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, Outcome, RefusalKind, SectionOutcome, WrongAim};
+    let made = Outcome::Section(SectionOutcome { code: crate::CODE.to_owned(), sides: 1, records: change.records });
+    Ok(ToolContract {
+        wrong: vec![WrongAim { aim: Aim::Space(crate::setup_tool::ABOVE_THE_TABLE), refused: RefusalKind::Missed }],
+        result: made.clone(),
+        undo: Some(builtin(change.undo)),
+        undo_steps: 1,
+        contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
+        ..unchanged_contract(spec, change.on)?
+    })
+}
+
+/// THE CONTRACT OF A TOOL THAT CHANGES NOTHING ON ITS FIXTURE: taken by its command with `on.picks` picked on
+/// `on.fixture`, it stands, and Enter changes nothing - in the root part too. A tool whose fixture holds what it works
+/// on asks more than this, its fields over it.
+///
+/// # Errors
+///
+/// The code of the fixture is no code.
+pub(crate) fn unchanged_contract(spec: &ToolSpec, on: ContractOn) -> Result<ToolContract, KitFault> {
+    use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, Outcome, TakenBy};
+    Ok(ToolContract {
+        tool: spec.id.clone(),
+        taken: TakenBy::Command,
+        fixture: qymcad_tool::kit::fixture(on.fixture)?,
+        fixtures: Vec::new(),
+        picks: on.picks,
+        wrong: Vec::new(),
+        typical: Vec::new(),
+        items: Vec::new(),
+        sequences: Vec::new(),
+        reopened: Vec::new(),
+        words: Vec::new(),
+        modes: Vec::new(),
+        switches: Vec::new(),
+        result: Outcome::Unchanged,
+        node: None,
+        undo: None,
+        undo_steps: 0,
+        kernel_refusal: None,
+        upstream: None,
+        dependency: None,
+        contexts: vec![ContextCase {
+            context: ContextKind::RootPart,
+            outcome: ModeOutcome::Builds(Outcome::Unchanged),
+        }],
+        curves: Vec::new(),
+        budget: CONTRACT_BUDGET,
+        skips: Vec::new(),
+    })
+}
+
+/// A CHOICE OF A GROUP OF THE BAR BY THEIR CODES: what a contract tries, what a record reopened puts back, what a
+/// request asks - made a mode of the bar by one door.
+#[derive(Clone, Debug)]
+pub(crate) struct ChoiceOf {
+    /// The code of the group.
+    pub(crate) group: &'static str,
+    /// The code of the choice.
+    pub(crate) code: String,
+}
+
+impl ChoiceOf {
+    /// The choice `code` of the group `group`.
+    pub(crate) fn of(group: &'static str, code: &str) -> ChoiceOf {
+        ChoiceOf { group, code: code.to_owned() }
+    }
+
+    /// The choice as a mode of the bar.
+    ///
+    /// # Errors
+    ///
+    /// A code is no code: a fault of this crate's own data.
+    pub(crate) fn mode(&self) -> Result<ModeIs, KitFault> {
+        Ok(ModeIs { group: qymcad_tool::ModeKey::new(self.group)?, choice: qymcad_tool::ChoiceKey::new(&self.code)? })
     }
 }

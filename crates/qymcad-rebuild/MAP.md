@@ -1032,6 +1032,16 @@ A FACE FOUND BY ITS NEIGHBOURS: the faces a face shares an edge with, kept by a 
 - `pub(super) struct Around` - The faces a lost face was found among: its old neighbours `known`, and the faces it may be now `pool`.
 - `pub(super) fn by_neighbours(around: Around<'_>, live: &Live<'_>) -> Option<NameId>` - THE FACE OF `pool` A LOST FACE'S OLD NEIGHBOURS NAME: the one face sharing edges with the most of the faces in `known`, at least [`NEIGHBOURS_AT_LEAST`] and half of them - the floor of a pocket an edit above renamed and moved, still between its four walls.
 
+## `qymcad_rebuild::resolve::on_shape`
+
+A PICK FOUND ON A SHAPE NO REBUILD HOLDS: the name of a face or an edge looked for on a drawn shape - the copy of a
+
+- `pub struct ShapeNames` - A shape drawn with no rebuild behind it, and the table its names are read in: the names of the faces and edges of a copy are those of the document it was copied from ([`qymcad_kernel_port::Drawn`]).
+- `pub enum NameOn` - Where a pick stands on a shape.
+- `impl NameOn`
+  - `pub fn now(&self, was: NameId) -> Option<NameId>` - The name the pick stands for on the shape; `None` for one lost.
+- `pub fn name_on(pick: Picked, shape: ShapeNames<'_>) -> NameOn` - WHERE `pick` STANDS ON `shape`, by the steps of the resolver of the CAD in their order: no witness of an earlier run is read and none is written (the shape is no body of a rebuild), so a face lost by its name is looked for where `pick` saw it, and with no place seen it is lost.
+
 ## `qymcad_rebuild::resolve::place`
 
 THE SAME PLACE: whether an element stands where a pick saw it - the point within the rounding of a write in single

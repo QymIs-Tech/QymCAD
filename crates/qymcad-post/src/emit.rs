@@ -7,15 +7,15 @@
 //! holds no fact of any controller: every word, format and switch comes from the [`Controller`].
 
 use qymcad_math::{Point2, Point3};
-use qymcad_toolpath::{Coolant, FeedRef, FeedTable, Spindle, SpindleTurn, Step, ToolChange};
+use qymcad_toolpath::{CompSide, CompWord, Coolant, FeedRef, FeedTable, Spindle, SpindleTurn, Step, ToolChange};
 
 use crate::controller::TemplateLine;
 use crate::job::{Job, ProgramUnits};
 use crate::number::NumberFormat;
 use crate::problem::{CoolantName, NumberRole};
 use crate::schema::{
-    ArcPlane, BlockName, Distance, DwellUnit, FirstMove, NameOnNumber, ProgramNumber, SpindleOrder, Tape, ToolLength,
-    UnitWords,
+    ArcPlane, BlockName, CompensationFile, Distance, DwellUnit, FirstMove, NameOnNumber, ProgramNumber, RegisterWord,
+    SpindleOrder, Tape, ToolLength, UnitWords,
 };
 use crate::template::{Placeholder, Template};
 use crate::writer::{Numbering, Writer};
@@ -175,6 +175,8 @@ pub(crate) struct Run<'a> {
     pub(crate) length: Option<u32>,
     /// The speed the spindle was last started at, rpm: the speed word of a rigid tapping.
     pub(crate) speed: Option<f64>,
+    /// The words of cutter compensation going on or off, written on the next straight feed; none for none asked.
+    pub(crate) compensation: Vec<String>,
 }
 
 impl<'a> Run<'a> {
@@ -193,6 +195,7 @@ impl<'a> Run<'a> {
             first_move: FirstMove::AsWritten,
             length: None,
             speed: None,
+            compensation: Vec::new(),
         }
     }
 
@@ -245,7 +248,32 @@ impl<'a> Run<'a> {
             Step::Dwell(dwell) => self.dwell(dwell.time().as_secs_f64()),
             Step::Move(motion) => self.motion(motion.motion()),
             Step::Drill(cycle) => self.drill(cycle),
+            Step::Compensation(word) => self.compensate(*word),
         }
+    }
+
+    /// The words of cutter compensation `word` held for the next straight feed, which they go on or off along.
+    fn compensate(&mut self, word: CompWord) -> Result<(), PostRefusal> {
+        let CompensationFile::Words { left, right, off, register } = &self.controller.compensation else {
+            return Err(PostRefusal::CompensationNotRead);
+        };
+        if !self.compensation.is_empty() {
+            return Err(PostRefusal::OutOfOrder);
+        }
+        self.compensation = match word {
+            CompWord::Off => vec![off.clone()],
+            CompWord::On { side, register: number } => {
+                let side = match side {
+                    CompSide::Left => left.clone(),
+                    CompSide::Right => right.clone(),
+                };
+                match register {
+                    RegisterWord::Letter(letter) => vec![side, format!("{letter}{}", number.get())],
+                    RegisterWord::WithTool => vec![side],
+                }
+            }
+        };
+        Ok(())
     }
 
     /// A tool change: its blocks, then nobody knows where the tool stands.
@@ -391,7 +419,8 @@ impl<'a> Run<'a> {
                     | Step::Feeds(_)
                     | Step::Dwell(_)
                     | Step::Move(_)
-                    | Step::Drill(_) => None,
+                    | Step::Drill(_)
+                    | Step::Compensation(_) => None,
                 });
                 let speed = speed.ok_or(PostRefusal::NoSpindleSpeed { block })?;
                 self.number(NumberRole::Spindle, speed.rpm())
@@ -410,7 +439,8 @@ impl<'a> Run<'a> {
                 | Step::Feeds(_)
                 | Step::Dwell(_)
                 | Step::Move(_)
-                | Step::Drill(_) => None,
+                | Step::Drill(_)
+                | Step::Compensation(_) => None,
             }),
             BlockName::ToolChange | BlockName::End => self.tool,
         };

@@ -1,0 +1,142 @@
+//! THE MOVES OF ONE OPERATION THAT GO WRONG as its row in the plan and its path in the view tell them: the holder or
+//! the shank into a part of its setup, any piece of the tool into a clamp ([`qymcad_cam::path_clashes`]). The one job
+//! owned here: that check asked of the seat of derived values, keyed by the path, the tool, the setup, its parts and
+//! its clamps, so it runs once off the window's thread and every frame reads it; and what it says.
+
+use std::any::Any;
+use std::sync::Arc;
+
+use qymcad_cam::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, SetupLaid, path_clashes};
+use qymcad_math::{Fnv128, tol};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
+use qymcad_phrase::{Arg, Phrase, Said, key};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
+use qymcad_toolpath::{AxisFeeds, ToolReach};
+
+use crate::derived::{Seen, seen};
+use crate::path_view::{PathAt, PathFound};
+use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
+
+/// The width of a move gone wrong drawn, points: twice the path, so it reads over the cut it lies on.
+const CLASH_LINE: f64 = 3.0;
+/// What tells the check of a path apart from another value the Machining derives under its digest.
+const CLASH_TAG: &str = "machining-clash";
+
+/// The moves of a path that go wrong, found and drawn.
+#[derive(Debug)]
+pub(crate) struct Clashes {
+    /// The runs of moves gone wrong alike, in the order of the path.
+    pub(crate) found: Vec<PathClash>,
+    /// Those moves laid in the world, over the path.
+    pub(crate) runs: Vec<Overlay>,
+}
+
+/// What the check of a path reads beside the path: the bodies of its setup, the derived values and the rates of its
+/// machine.
+#[derive(Clone, Copy)]
+pub(crate) struct ClashRead<'a> {
+    /// The section and its side files.
+    pub(crate) of: BodiesOf<'a>,
+    /// The seat of derived values.
+    pub(crate) facts: &'a dyn DerivedFacts,
+    /// How fast the machine flies: the moves are told by the stretches the simulation plays.
+    pub(crate) rates: AxisFeeds,
+}
+
+/// THE MOVES OF THE PATH `found` OF THE OPERATION `at` THAT GO WRONG, checked once for what they are checked against;
+/// waiting while a part or the body of a clamp is being drawn.
+pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashRead<'_>) -> Seen<Arc<Clashes>> {
+    let setup = at.asked().op.setup;
+    let Some(fixtures) = fixtures_held(read.of, read.facts, setup) else { return Seen::Waiting };
+    let on = read.of.held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
+    let parts = match drawn_of(read.of, read.facts, &on) {
+        PartsRead::Drawn(parts) => Some(parts),
+        PartsRead::Unread => None,
+        PartsRead::Waiting => return Seen::Waiting,
+    };
+    let mut hash = Fnv128::new();
+    hash.bytes(CLASH_TAG.as_bytes());
+    hash.bytes(&at.key().to_le_bytes());
+    fixtures.key_in(&mut hash);
+    for part in parts.iter().flatten() {
+        part.key_in(&mut hash);
+    }
+    for rate in [read.rates.xy, read.rates.z] {
+        hash.bytes(&rate.mm_per_min().to_le_bytes());
+    }
+    let reach = at.asked().tool.record.reach();
+    let laid = at.laid();
+    let make = || -> Arc<dyn Derive> {
+        let found = Arc::clone(found);
+        Arc::new(ClashMade {
+            found,
+            reach: reach.clone(),
+            laid,
+            parts: parts.clone(),
+            fixtures: fixtures.clone(),
+            rates: read.rates,
+        })
+    };
+    seen(read.facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
+}
+
+/// The check of a path, made off the window's thread.
+struct ClashMade {
+    found: Arc<PathFound>,
+    reach: ToolReach,
+    laid: SetupLaid,
+    /// Its parts; `None` for parts with no shape to read.
+    parts: Option<Vec<PartDrawn>>,
+    fixtures: FixturesHeld,
+    rates: AxisFeeds,
+}
+
+impl Derive for ClashMade {
+    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let parts = self.parts.as_deref().map(|parts| parts_of(parts, self.laid.frame));
+        let fixtures = self.fixtures.laid(self.laid);
+        let ask =
+            GroundsAsk { laid: self.laid, parts: parts.as_ref(), fixtures: &fixtures, widest: self.reach.widest() };
+        let grounds = ClashGrounds::of(ask).map_err(|refusal| refusal.phrase())?;
+        let path = &self.found.path;
+        let found = path_clashes(ClashAsk { path, reach: &self.reach, grounds: &grounds, rates: self.rates });
+        let runs = clashes_laid(path, &found, self.rates);
+        Ok(Arc::new(Arc::new(Clashes { found, runs })))
+    }
+}
+
+/// THE MOVES OF `path` NAMED BY `found` laid in the world over it, every run of them whole: each stretch of the path
+/// against the clock at `rates` laid as the path itself is drawn ([`qymcad_toolpath::Course::laid`]).
+fn clashes_laid(path: &qymcad_cam::PathOf, found: &[PathClash], rates: AxisFeeds) -> Vec<Overlay> {
+    let clocked = path.clocked(rates);
+    let stretches = clocked.stretches();
+    let stroke = Stroke { width: CLASH_LINE, dash: Dash::Solid, depth: OverDepth::OnTop };
+    found
+        .iter()
+        .filter_map(|clash| stretches.get(clash.stretch..=clash.until))
+        .map(|run| {
+            let mut points: Vec<qymcad_math::Point3> = Vec::new();
+            for stretch in run {
+                let laid = stretch.course.laid(tol::SAG_MAX);
+                // a stretch starts where the one before ended: its first point is that end
+                let skip = usize::from(!points.is_empty());
+                points.extend(laid.into_iter().skip(skip).map(|at| path.frame.point(at)));
+            }
+            Overlay::Lines { space: Space::World, points, role: OverlayRole::PathClash, stroke }
+        })
+        .collect()
+}
+
+/// WHAT THE MOVES OF AN OPERATION GONE WRONG SAY on its row: the first of them, the worst told first, with how many
+/// runs of moves go wrong; `None` for none.
+pub(crate) fn clashes_said(clashes: &Clashes) -> Option<Phrase> {
+    let first = clashes.found.first()?;
+    let key = match first.kind {
+        ClashKind::HolderInPart => key!("cam-clash-holder-in-part"),
+        ClashKind::ShankInPart => key!("cam-clash-shank-in-part"),
+        ClashKind::CutterInFixture => key!("cam-clash-cutter-in-fixture"),
+        ClashKind::RapidInFixture => key!("cam-clash-rapid-in-fixture"),
+        ClashKind::HolderInFixture => key!("cam-clash-holder-in-fixture"),
+    };
+    Some(Phrase::new(key).with("n", Arg::count(clashes.found.len())))
+}

@@ -5,24 +5,27 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{CamSection, SetupLaid};
+use qymcad_cam::{BarAxis, CamSection, Fixture, SetupLaid, StockForm};
 use qymcad_doc::Axis3;
-use qymcad_math::Angle;
+use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3, Vec3};
+use qymcad_mesh::Mesh;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
 use qymcad_raster::{
     Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
-    VeilLook, box_veil, free_words,
+    VeilLook, box_veil, free_words, mesh_veil,
 };
 use qymcad_tool::{BenchView, LaidBy, ViewOver};
 use qymcad_toolpath::WorkOffset;
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
+use crate::clash_view::{ClashRead, clashes_seen};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, KitFrom, controller_of};
-use crate::path_view::{aside, path_seen, setup_measured};
+use crate::kit::{KitAt, KitFrom, controller_of, machine_of, rapid_rates};
+use crate::path_view::{PathAt, aside, path_seen, setup_measured};
 use crate::picked::{PathLook, PlanPicked};
+use crate::setup_bodies::BodiesOf;
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
 /// layouts of the sketch 2 to 6, the glyphs of the joints 7.
@@ -39,6 +42,9 @@ const TIP_RADIUS: f64 = 2.5;
 const LETTER_PAST: f64 = 9.0;
 /// The width of the edges of a stock, points.
 const STOCK_EDGE: f64 = 1.2;
+/// How many flats a round bar of stock is drawn with: one of 100 mm across sags 0.06 mm between two, under the width
+/// of an edge on the screen.
+const BAR_SIDES: u32 = 64;
 /// Where the words of the work offset stand from the zero on the screen, points: below and to the left of it, clear of
 /// its three arrows, which leave it up, right and towards the eye.
 const OFFSET_BESIDE: ScreenVec = ScreenVec { x: -18.0, y: 18.0 };
@@ -80,6 +86,9 @@ impl SetupMarks {
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
         let picked = PlanPicked::of(view.selection.items(), own);
         let mut bright = Vec::new();
+        let mut struck = Vec::new();
+        let mut rates: Vec<SetupRates> = Vec::new();
+        let of = BodiesOf { held: &section, sides: KitFrom::of_view(view, own).sides };
         for entry in section.worked().filter(|entry| Some(entry.id) != changed) {
             let up = setup_measured(entry.op.setup, &section).is_ok_and(|laid| stands_up(camera, laid));
             if !up {
@@ -90,11 +99,31 @@ impl SetupMarks {
                 PathLook::Bright => bright.extend(found.runs.iter().cloned()),
                 PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
             }
+            let setup = entry.op.setup;
+            let known = rates.iter().find(|known| known.setup == setup).map(|known| known.rates);
+            let feeds = known.unwrap_or_else(|| {
+                let at = KitAt { setup, from: KitFrom::of_view(view, own) };
+                let feeds = rapid_rates(machine_of(&section, at).as_ref()).ok().map(|rapids| rapids.rates);
+                rates.push(SetupRates { setup, rates: feeds });
+                feeds
+            });
+            let Some(feeds) = feeds else { continue };
+            let Ok(at) = PathAt::of(entry.op, &section) else { continue };
+            if let Seen::Ready(clashes) = clashes_seen(&at, &found, ClashRead { of, facts: view.facts, rates: feeds }) {
+                struck.extend(clashes.runs.iter().cloned());
+            }
         }
-        // over those set aside
+        // over those set aside, the moves gone wrong over all
         marks.extend(bright);
+        marks.extend(struck);
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }
+}
+
+/// The rates of the machine of a setup, read once a frame: its file is parsed for them.
+struct SetupRates {
+    setup: qymcad_cam::SetupId,
+    rates: Option<qymcad_toolpath::AxisFeeds>,
 }
 
 /// Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated
@@ -116,11 +145,66 @@ pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase {
     )
 }
 
-/// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
+/// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike. A
+/// round bar is drawn round with its two rims; any other its box - a body and a rest are shown by the run itself.
 pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay> {
     let look =
         VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
-    box_veil(laid.block, laid.frame, look)
+    match laid.form {
+        StockForm::Bar(axis) => bar_veil(laid, axis, look).unwrap_or_else(|| box_veil(laid.block, laid.frame, look)),
+        StockForm::Block | StockForm::Body(_) | StockForm::Rest(_) => box_veil(laid.block, laid.frame, look),
+    }
+}
+
+/// A CLAMP of the setup `laid` as a veil over the parts and the stock, while it is placed: its own mesh where its shape
+/// has one, nothing for a copy of a part - the copy is drawn as the body it is.
+pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay> {
+    let look =
+        VeilLook { fill: OverlayRole::Fixture, cover: Cover::Veil, outline: OverlayRole::Fixture, width: STOCK_EDGE };
+    match fixture.shape.mesh() {
+        Ok(Some(mesh)) => mesh_veil(&mesh, fixture.frame(laid).then(laid.frame), &[], look),
+        Ok(None) | Err(_) => Vec::new(),
+    }
+}
+
+/// The round bar of `laid` along `axis` as a veil: turned about its axis in [`BAR_SIDES`] flats, its two rims over
+/// it; `None` where no mesh holds it.
+fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>> {
+    let block = laid.block;
+    let size = block.max - block.min;
+    let middle = block.centre();
+    // the bar about Z from its bottom, then laid along its axis through the middle of the box
+    let along = match axis {
+        BarAxis::Z => BarAlong { r: size.x / 2.0, length: size.z, turn: Rotation3::IDENTITY },
+        BarAxis::X => {
+            BarAlong { r: size.z / 2.0, length: size.x, turn: Rotation3::about(Unit3::Y, Angle::degrees(90.0)) }
+        }
+        BarAxis::Y => {
+            BarAlong { r: size.z / 2.0, length: size.y, turn: Rotation3::about(Unit3::X, Angle::degrees(-90.0)) }
+        }
+    };
+    let BarAlong { r, length, turn } = along;
+    let outline =
+        [Point2 { x: 0.0, y: 0.0 }, Point2 { x: r, y: 0.0 }, Point2 { x: r, y: length }, Point2 { x: 0.0, y: length }];
+    let mesh = Mesh::turned(&outline, BAR_SIDES).ok()?;
+    let foot = turn.apply(Vec3 { x: 0.0, y: 0.0, z: -length / 2.0 });
+    let stands = Placement { rotation: turn, shift: middle.to_vec() + foot }.then(laid.frame);
+    let rim = |z: f64| -> Vec<Point3> {
+        (0..=BAR_SIDES)
+            .map(|step| {
+                let at = Angle::degrees(360.0 * f64::from(step) / f64::from(BAR_SIDES)).to_radians();
+                Point3 { x: r * at.cos(), y: r * at.sin(), z }
+            })
+            .collect()
+    };
+    Some(mesh_veil(&mesh, stands, &[rim(0.0), rim(length)], look))
+}
+
+/// How a bar of a setup lies: its radius, its length and the turn from Z to its axis.
+struct BarAlong {
+    r: f64,
+    length: f64,
+    turn: Rotation3,
 }
 
 /// The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it,

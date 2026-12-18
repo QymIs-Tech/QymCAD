@@ -54,27 +54,50 @@ pub fn fit_whole(scene: &Scene) -> Option<CameraChange> {
     framed.map(|bounds| CameraChange::Fit { bounds, margin: SPACE_MARGIN, most: None })
 }
 
-/// THE THUMBNAIL of what `scene` shows: the home view of the program, orthographic, framed on the whole scene, on the
-/// thumbnail's background, without the floor, the edges or any overlay. The same renderer and the same camera as the
-/// view, so a thumbnail looks like the part a person saw.
+/// HOW A PICTURE OF A SCENE IS FRAMED: the frame the view is seated in - its Z up on the picture - and the standard
+/// view looked from in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Framing {
+    /// The frame the view is seated in, in the world.
+    pub frame: qymcad_math::Placement,
+    /// The view looked from.
+    pub view: StandardView,
+}
+
+/// A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it, how it is framed, whether its edges are drawn
+/// and its size.
+#[derive(Clone, Copy)]
+pub struct FramedPicture<'a> {
+    /// The scene.
+    pub scene: &'a Scene,
+    /// Its colours.
+    pub palette: &'a Palette,
+    /// The marks laid over it, in the world.
+    pub overlays: &'a OverlayList,
+    /// How it is framed.
+    pub framing: Framing,
+    /// Whether the edges of its faces are drawn.
+    pub edges: EdgeLook<'a>,
+    /// The size, pixels.
+    pub size: PixelSize,
+}
+
+/// THE PICTURE OF A SCENE FRAMED WHOLE, orthographic, from `asked.framing`, on the thumbnail's background, without the
+/// floor: the same renderer and the same camera as the view, so a picture looks like what a person saw.
 ///
 /// # Errors
 /// [`PictureRefused::NothingShown`] for a scene with nothing to frame, and the refusals of [`picture_of_view`].
-pub fn thumbnail(
-    renderer: &mut CpuRenderer,
-    scene: &Scene,
-    palette: &Palette,
-    size: PixelSize,
-) -> Result<Picture, PictureRefused> {
+pub fn framed_picture(renderer: &mut CpuRenderer, asked: &FramedPicture<'_>) -> Result<Picture, PictureRefused> {
+    let size = asked.size;
     size.checked()?;
-    let whole = whole_scene(scene).ok_or(PictureRefused::NothingShown)?;
+    let whole = whole_scene(asked.scene).ok_or(PictureRefused::NothingShown)?;
     let viewport = ScreenRect {
         min: ScreenPoint { x: 0.0, y: 0.0 },
         max: ScreenPoint { x: f64::from(size.width), y: f64::from(size.height) },
     };
     let start = Camera {
-        frame: qymcad_math::Placement::IDENTITY,
-        orbit: orbit_of(StandardView::Home),
+        frame: asked.framing.frame,
+        orbit: orbit_of(asked.framing.view),
         target: whole.centre().unwrap_or(Point3::ORIGIN),
         scale: Scale::px_per_mm(1.0),
         framed_at: Scale::px_per_mm(1.0),
@@ -83,21 +106,39 @@ pub fn thumbnail(
         scene: scene_extent(whole),
     };
     let mut state = ViewState::new(View::Space(start));
-    if let Some(fit) = fit_whole(scene) {
+    if let Some(fit) = fit_whole(asked.scene) {
         let _framed = state.apply(fit);
     }
     let camera = state.camera().copied().unwrap_or(start);
-    let overlays = OverlayList::new();
     let input = FrameInput {
-        scene,
+        scene: asked.scene,
         camera: &camera,
-        overlays: &overlays,
-        palette,
+        overlays: asked.overlays,
+        palette: asked.palette,
         floor: FloorLook { grid: Grid::Hidden, canvas: Canvas::Thumbnail },
         faces: FaceLook { shading: FaceShading::Smooth, ghost: GhostAlpha::default() },
-        edges: EdgeLook::Off,
+        edges: asked.edges,
         pixels: size,
         letters: &NoLetters,
     };
     picture_of_view(renderer, &input, size)
+}
+
+/// THE THUMBNAIL of what `scene` shows: the home view of the program framed on the whole scene
+/// ([`framed_picture`]), without the edges or any overlay.
+///
+/// # Errors
+/// The refusals of [`framed_picture`].
+pub fn thumbnail(
+    renderer: &mut CpuRenderer,
+    scene: &Scene,
+    palette: &Palette,
+    size: PixelSize,
+) -> Result<Picture, PictureRefused> {
+    let overlays = OverlayList::new();
+    let framing = Framing { frame: qymcad_math::Placement::IDENTITY, view: StandardView::Home };
+    framed_picture(
+        renderer,
+        &FramedPicture { scene, palette, overlays: &overlays, framing, edges: EdgeLook::Off, size },
+    )
 }

@@ -113,7 +113,8 @@ fn a_record_of_no_area_or_of_loops_that_cannot_be_is_refused() {
     let taken = |record: FlatsRecord| {
         let (setup, tool) = (held.setups[0], CamTool::fresh_end_mill());
         let kind = OperationKind::Flats(record);
-        let draft = OperationDraft { setup, name: None, coolant: Coolant::Off, tool, kind };
+        let draft =
+            OperationDraft { copies: qymcad_cam::OpCopies::One, setup, name: None, coolant: Coolant::Off, tool, kind };
         apply(&held.section, &CamOp::Record(RecordOp::AddOperation(Box::new(draft)))).is_ok()
     };
     assert!(taken(with(walls_round(&low))), "GUARD: walls round an area are taken");

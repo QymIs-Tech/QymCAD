@@ -86,6 +86,8 @@ pub(crate) struct Seat {
     pub(crate) add_on_values: Arc<Mutex<crate::derived::DerivedSeat>>,
     /// The one thread budget.
     pub(crate) threads: ThreadBudget,
+    /// The quality the kernel meshes at: what a copy drawn of a body strays from its faces by.
+    pub(crate) quality: qymcad_kernel_port::GeomQuality,
 }
 
 impl Facts {
@@ -561,6 +563,27 @@ impl DerivedFacts for Facts {
     fn drawn_shape(&self, side: &qymcad_doc::SideFile) -> qymcad_ops::ShapeDrawn {
         let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
         seat.drawings.lock().unwrap_or_else(PoisonError::into_inner).answer(side.digest(), side.bytes())
+    }
+
+    fn body_drawn(&self, body: BodyRef) -> qymcad_ops::ShapeDrawn {
+        let Some(seat) = &self.seat else { return qymcad_ops::ShapeDrawn::Unfinished };
+        let Some(derived) = self.derived.body(BodyKey::from(body)) else { return qymcad_ops::ShapeDrawn::Unfinished };
+        // a bare mesh has no exact shape: no copy is ever taken of it
+        if derived.sheet == Sheetness::Mesh {
+            return qymcad_ops::ShapeDrawn::Unfinished;
+        }
+        // the triangles of a flat face lie on it; a curved one strays by the deflection of the step the kernel meshes
+        // a body of this size at - the rule a copy drawn by the kernel is given by, read here off the box of its mesh,
+        // which lies within the loose box the kernel measures, so the step is at most as coarse
+        let flat = derived.kinds.surfaces().values().all(|kind| *kind == qymcad_kernel_port::SurfaceKind::Plane);
+        let diagonal = Length::mm(derived.built.mesh().bounds().diagonal());
+        let strays = if flat { Length::mm(0.0) } else { seat.quality.step(diagonal).deflection };
+        qymcad_ops::ShapeDrawn::Drawn(Arc::new(qymcad_kernel_port::Drawn {
+            built: Arc::clone(&derived.built),
+            lines: Arc::from(derived.lines.as_slice()),
+            faces: derived.kinds.clone(),
+            strays,
+        }))
     }
 
     /// The rebuild's count over the stack ([`component_freedom`]), remembered per revision in the seat; the facts of a

@@ -6,19 +6,16 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{SetUp, set_up};
+use common::{SetUp, of_every_kind, set_up};
 use qymcad_cam::{
-    Applied, BoreRecord, CamOp, CamSection, CamTool, ChamferRecord, ContourRecord, CutRatesBy, DrillRatesBy,
-    DrillRecord, EngraveRecord, FlatsRecord, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, KitAsk,
-    LibraryRecord, Made, OpRates, OperationDraft, OperationId, OperationKind, PartCopyId, PocketRecord, RateBy,
-    RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial, ThreadKept, ThreadRecord, ToolChangeAsk, apply,
-    offered_rates, read_section,
+    Applied, CamOp, CamSection, CamTool, CutRatesBy, DrillRatesBy, KitAsk, LibraryRecord, Made, OpRates,
+    OperationDraft, OperationId, OperationKind, RateBy, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial,
+    ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
-use qymcad_math::{Length, Point3, Unit3};
 use qymcad_toolpath::{
-    ChipLoadPoint, Coolant, CutterClass, CutterMaterial, CuttingRefusal, MachineLimits, MaterialCutting,
-    MaterialFamily, MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
+    ChipLoadPoint, CutterClass, CutterMaterial, CuttingRefusal, MachineLimits, MaterialCutting, MaterialFamily,
+    MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
 };
 
 /// The machine every step here is held by: a spindle of 8000 to 24 000 turns, feeds wide enough to hold nothing.
@@ -98,50 +95,6 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
         OperationKind::Drill(record) => record.rates.by = DrillRatesBy { feed: by.cut, spindle: by.spindle },
     }
     kind
-}
-
-/// An operation of every kind on `part` in `setup`, its rates those of a fresh one.
-fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
-    let mill = CamTool::fresh_end_mill();
-    let draft = |tool: CamTool, kind| OperationDraft { setup, name: None, coolant: Coolant::Off, tool, kind };
-    let hole = HoleTaken {
-        faces: Vec::new(),
-        top: Point3 { x: 5.0, y: 5.0, z: 10.0 },
-        down: Unit3::Z.reversed(),
-        diameter: Length::mm(5.0),
-        depth: Length::mm(5.0),
-        end: HoleEndKept::Through,
-        mouth: HoleMouthKept::Plain,
-    };
-    let wide = HoleTaken { diameter: Length::mm(20.0), ..hole.clone() };
-    let holes = HolesTaken { part, holes: vec![hole], from: HolesFrom::Copy { imports: 1 } };
-    let chain = || common::chain(part, 4);
-    vec![
-        draft(mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain()], &mill))),
-        draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
-        draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![common::flat(chain())], &mill))),
-        draft(
-            mill.clone(),
-            OperationKind::Bore(
-                BoreRecord::of(HolesTaken { part, holes: vec![wide], from: HolesFrom::Copy { imports: 1 } }, &mill)
-                    .expect("a boring of a hole"),
-            ),
-        ),
-        draft(
-            CamTool::fresh_thread_mill(Length::mm(5.0)),
-            OperationKind::Thread(
-                ThreadRecord::of(holes.clone(), ThreadKept::for_hole(Length::mm(5.0)).expect("an M6 hole"))
-                    .expect("a thread milling of a hole"),
-            ),
-        ),
-        draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
-        draft(CamTool::fresh_v_bit(), OperationKind::VCarve(EngraveRecord::carving(chain()))),
-        draft(CamTool::fresh_chamfer(), OperationKind::Chamfer(ChamferRecord::of(vec![chain()]))),
-        draft(
-            CamTool::fresh_drill(Length::mm(5.0)),
-            OperationKind::Drill(DrillRecord::of(holes).expect("a drilling of a hole")),
-        ),
-    ]
 }
 
 /// Every way three rates are marked.
@@ -243,7 +196,7 @@ fn with_material(section: &CamSection, id: SetupId, record: Option<MaterialRecor
     let from = LibraryRecord { library: ResourceId::declared("my-materials"), key: "wood".to_owned() };
     let material = record.map(|record| StockMaterial { from, record });
     let setup = section.setup(id).expect("the setup").clone();
-    RecordOp::ChangeSetup(SetupChangeAsk { id, setup: qymcad_cam::Setup { material, ..setup } })
+    RecordOp::ChangeSetup(Box::new(SetupChangeAsk { id, setup: qymcad_cam::Setup { material, ..setup } }))
 }
 
 /// The rates of the operation `id` of `section`.
@@ -299,7 +252,7 @@ fn a_material_changed_works_out_again_what_is_offered_of_its_setup_alone_and_a_c
     let qymcad_toolpath::CutterShape::FlatEnd(size) = &mut record.shape else { panic!("a flat end mill") };
     size.flutes = 3;
     let changed = CamTool { record, ..held_tool };
-    let again = step(&first, RecordOp::ChangeTool(ToolChangeAsk { id: tool, tool: changed })).section;
+    let again = step(&first, RecordOp::ChangeTool(Box::new(ToolChangeAsk { id: tool, tool: changed }))).section;
     let fed = held(&again, ids[0]).cut / held(&first, ids[0]).cut;
     assert!((fed - 1.5).abs() < 0.01, "three flutes are fed {fed} times as fast as two");
     let typed = ids[1];

@@ -134,10 +134,7 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
 - `impl Shown for Machine`
   - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
-- `impl Shown for ToolLibrary`
-  - `const UNREAD: Key`
-  - `fn shown(&self) -> DisplayName`
-- `impl Shown for MaterialLibrary`
+- `impl<R: Shelvable> Shown for Library<R>`
   - `const UNREAD: Key`
   - `fn shown(&self) -> DisplayName`
 - `struct KeptFile` - A resource as the shelf keeps it: read by the kind's own reader, kept with its name and the bytes it was read from.
@@ -311,6 +308,8 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
 - `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
+- `pub(crate) struct Turned` - What a workbench lays, turned into the bodies a scene lays.
+- `pub(crate) fn turned(facts: &dyn qymcad_ops::DerivedFacts, laid: &qymcad_tool::BenchLaid) -> Turned` - THE BODIES `laid` NAMES: every shape drawn through the session's seat of drawings, a shape the kernel refused left out; the one turning of what a workbench lays, for the view and for a picture of it.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
 
 ## `qymcad`
@@ -520,7 +519,11 @@ THE PICTURES OF THE BODIES OF THE CAD beside the rows that name them: each drawn
 - `struct Kept` - A picture kept as a texture, and what it was drawn from.
 - `struct KeyOf` - Everything a picture is drawn from.
 - `fn key_of(of: &KeyOf<'_>) -> u128` - The key of a picture: equal for equal pictures.
-- `struct Draw` - The drawing of one picture, off the window's thread: the body alone, in its own frame and the colour of its part.
+- `pub(crate) struct LaidPictured` - THE PICTURES OF WHAT A WORKBENCH LAYS, drawn for the program `world` ([`qymcad_tool::LaidPictures`]): the shapes turned into bodies by the one turning the view lays them by ([`crate::laid::turned`]), drawn by the same job as the picture of a body, framed whole with the edges of their faces.
+- `impl LaidPictures for LaidPictured<'_>`
+  - `fn picture(&self, ask: &LaidPictureAsk) -> LaidPictureSeen`
+- `enum Edges` - Whether the edges of the faces of a picture are drawn.
+- `struct Draw` - The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them.
 - `impl Derive for Draw`
   - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 
@@ -1613,6 +1616,7 @@ WHAT IS DONE ONLY AFTER A YES: the files a workbench made written into a folder 
 - `pub(crate) enum Held` - What is held for a yes.
 - `pub(crate) struct Removing` - The file to delete.
 - `pub(crate) struct Replacing` - The files held for the answer.
+- `pub(crate) fn files_into(files: Vec<BenchFile>, folder: PathBuf) -> FilesExportAsk` - The files a workbench made as the files door writes them into `folder`, each under the name it is offered under.
 - `pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf)` - `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
 - `pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
 - `fn question(program: &mut Program, held: Held)` - The question about `held` put.

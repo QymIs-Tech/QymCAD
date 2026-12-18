@@ -331,6 +331,7 @@ pub(crate) fn event(event: &UiEvent, view: &BenchView<'_>, codes: &CardCodes) ->
         | UiEvent::Renamed(_)
         | UiEvent::Numbered(_)
         | UiEvent::TextGiven(_)
+        | UiEvent::FolderChosen(_)
         | UiEvent::ListCarried(_)
         | UiEvent::ListCarriedOut(_)
         | UiEvent::ListTicked(_) => Vec::new(),

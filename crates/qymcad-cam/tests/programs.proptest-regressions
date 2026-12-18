@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a717c71deaf0ad361aaf4d9f55e878debeaad3f1d3e57c52fafb1d2b1d27580a # shrinks to steps = [RemoveRow { row: 583212614429380163 }, CarryRow { row: 0 }, AddChosen { setup: 4034580321096293801, pick: 71 }, MoveRow { row: 3924534280498372225, onto: 4321155763945692368 }]

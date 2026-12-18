@@ -7,7 +7,9 @@ use qymcad_doc::{Name, apart::apart_by};
 
 use crate::manual::one_line;
 use crate::records::RecordStep;
-use crate::{CamRefusal, CamSection, KitBytes, KitHome, Made, OperationId, PlanRow, RowUse, Setup, SetupId, SetupKit};
+use crate::{
+    CamRefusal, CamSection, Fixture, KitBytes, KitHome, Made, OperationId, PlanRow, RowUse, Setup, SetupId, SetupKit,
+};
 
 /// Where a row of the plan is carried to: before the one it is let go on, or after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,6 +227,8 @@ pub(crate) fn carry(section: &mut CamSection, ask: &RowsCarryAsk) -> RecordStep 
     for id in &strangers {
         section.carry_last(*id, ask.setup);
     }
+    // a program writes its own setup: a row carried away leaves the programs that chose it
+    section.unchoose(&strangers);
     RecordStep::of(Made::Operations(strangers))
 }
 
@@ -233,6 +237,7 @@ pub(crate) fn remove(section: &mut CamSection, rows: &[OperationId]) -> RecordSt
     for id in rows {
         section.take_row(*id);
     }
+    section.unchoose(rows);
     RecordStep::of(Made::Nothing)
 }
 
@@ -257,6 +262,12 @@ pub(crate) fn duplicate_setup(section: &mut CamSection, ask: &SetupCopyAsk) -> R
         let row = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
         section.put_row(row, copy);
         section.use_rows(&[row], used);
+    }
+    // its clamps stand in the copy where they stand in it
+    let fixtures: Vec<Fixture> = section.fixtures_of(ask.id).map(|entry| *entry.fixture).collect();
+    for fixture in fixtures {
+        let id = section.fresh_fixture().ok_or(CamRefusal::NoMoreIds)?;
+        section.put_fixture(id, Fixture { setup: made, ..fixture });
     }
     Ok(RecordStep { put, ..RecordStep::of(Made::Setup(made)) })
 }

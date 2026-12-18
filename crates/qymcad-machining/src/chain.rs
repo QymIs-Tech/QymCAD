@@ -81,6 +81,21 @@ pub(crate) struct ChainRead<'a> {
     pub(crate) own: &'a OwnSection,
     /// The person's shelf: the cutters of the libraries an operation chooses among.
     pub(crate) shelves: &'a dyn qymcad_tool::ShelfDoor,
+    /// The copy of a part about to be, read in place of the one its side file draws: within the step that brings the
+    /// part in again ([`crate::carry::carried_in`]); `None` everywhere else.
+    pub(crate) fresh: Option<FreshCopy<'a>>,
+}
+
+/// THE COPY OF A PART AS IT IS ABOUT TO BE: drawn from the body it is taken from ([`DerivedFacts::body_drawn`]), read
+/// in
+/// place of its side file within the one step that brings the part in again - the new side file is not in the document
+/// yet, and its bytes are the bytes of that body under the same names.
+#[derive(Clone, Copy)]
+pub(crate) struct FreshCopy<'a> {
+    /// The part brought in again.
+    pub(crate) part: PartCopyId,
+    /// Its copy, drawn.
+    pub(crate) drawn: &'a Arc<Drawn>,
 }
 
 /// The section a chain is read in: its data as held and the door it was read by.
@@ -102,6 +117,7 @@ impl<'a> ChainRead<'a> {
             section: held.section,
             own: held.own,
             shelves: read.shelves,
+            fresh: None,
         }
     }
 
@@ -114,6 +130,7 @@ impl<'a> ChainRead<'a> {
             section: held.section,
             own: held.own,
             shelves: view.shelves,
+            fresh: None,
         }
     }
 
@@ -126,6 +143,7 @@ impl<'a> ChainRead<'a> {
             section: held.section,
             own: held.own,
             shelves: ctx.shelves,
+            fresh: None,
         }
     }
 }
@@ -259,6 +277,9 @@ pub(crate) fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<Pick
 ///
 /// [`ChainSaid::CopyDrawing`] while it is being drawn, [`ChainSaid::CopyUndrawn`] where it could not be.
 pub(crate) fn copy_drawn(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Arc<Drawn>, ChainSaid> {
+    if let Some(fresh) = read.fresh.filter(|fresh| fresh.part == entry.id) {
+        return Ok(Arc::clone(fresh.drawn));
+    }
     let side = read.doc.section(read.own.code()).and_then(|held| copy_side(held, entry));
     match side.map(|side| read.facts.drawn_shape(side)) {
         Some(ShapeDrawn::Drawn(drawn)) => Ok(drawn),

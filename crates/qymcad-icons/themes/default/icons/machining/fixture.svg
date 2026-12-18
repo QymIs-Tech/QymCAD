@@ -1,0 +1,10 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / fixture">
+<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Stock" d="M9 19L16 15.5L23 19L23 23L16 26.5L9 23Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path id="Stock top" d="M9 19L16 22.5L23 19M16 22.5V26.5" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path id="Strap" d="M12 13.5L22.5 8.5L26 10.2L15.5 15.2Z M15.5 15.2V17L26 12V10.2" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path id="Bolt" d="M20.5 4V11M18.8 4.8C18.8 3.8 22.2 3.8 22.2 4.8V6.5C22.2 7.5 18.8 7.5 18.8 6.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+</g>
+</svg>

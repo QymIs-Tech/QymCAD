@@ -43,14 +43,22 @@ pub struct DrawnRun {
 }
 
 impl Leg<'_> {
-    /// THE MOVE LAID AS POINTS from where it starts: a straight move or a rapid by its two ends, an arc by the points
-    /// of its circle within `sag`, its Z run from the start to the end with the share of the turn each point stands at
-    /// ([`qymcad_curve2::Arc2::share_of`], as the post spells an arc in lines), its ends the move's own. `None` for a
-    /// move from where nobody knows: the first of a path.
+    /// THE MOVE LAID AS POINTS from where it starts, its way laid by [`Course::laid`]. `None` for a move from where
+    /// nobody knows: the first of a path.
     #[must_use]
     pub fn laid(&self, sag: Length) -> Option<Vec<Point3>> {
-        let helix = match self.course()? {
-            Course::Straight { from, to } => return Some(vec![from, to]),
+        Some(self.course()?.laid(sag))
+    }
+}
+
+impl Course {
+    /// THE WAY LAID AS POINTS from where it starts: a straight way by its two ends, a turn by the points of its circle
+    /// within `sag`, its Z run from the start to the end with the share of the turn each point stands at
+    /// ([`qymcad_curve2::Arc2::share_of`], as the post spells an arc in lines), its ends the way's own.
+    #[must_use]
+    pub fn laid(self, sag: Length) -> Vec<Point3> {
+        let helix = match self {
+            Course::Straight { from, to } => return vec![from, to],
             Course::Round(helix) => helix,
         };
         let mut points: Vec<Point3> = Curve::Round(helix.round())
@@ -65,7 +73,7 @@ impl Leg<'_> {
         if let Some(end) = points.last_mut() {
             *end = helix.to();
         }
-        Some(points)
+        points
     }
 }
 

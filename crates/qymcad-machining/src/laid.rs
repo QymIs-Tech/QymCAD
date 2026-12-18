@@ -2,7 +2,7 @@
 //! under them ([`crate::table`]). The one job owned here: the copies read off the section, each by its side file, and
 //! what a pick of one means, so the view shows what goes on the machine and not the bodies of the CAD.
 
-use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupSide, copy_name};
+use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupId, SetupSide, copy_name};
 use qymcad_doc::{DocView, ItemRef, LaidRef, Section, SideFile};
 use qymcad_math::{Placement, Unit3};
 use qymcad_scene::LaidLook;
@@ -13,7 +13,7 @@ use qymcad_tool::{
 
 use crate::kept::OwnSection;
 use crate::kit::{KitFrom, kit_now};
-use crate::named::{Named, RowSort, SetupSort, item_of};
+use crate::named::{FixtureSort, Named, RowSort, SetupSort, item_of};
 use crate::section::told;
 use crate::setups::SetupSaid;
 use crate::sketch_rows::{KINDS, part_meant};
@@ -43,31 +43,71 @@ pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<
 }
 
 /// THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`: the table of the machine
-/// worked with ([`kit_now`]), which stands with no part on it too, so a part is brought in onto it. Nothing for a
-/// section whose bytes do not read.
+/// worked with ([`kit_now`]), which stands with no part on it too, so a part is brought in onto it, and the clamps of
+/// the active setup. Nothing for a section whose bytes do not read.
 pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     let Ok(section) = own.held_in(view.doc) else { return BenchLaid::default() };
+    let active = section.active_setup().map(|entry| entry.id);
+    let laid = laid_with(view, &Laying { own, section: &section, setup: active, parts: PartsLaid::All });
+    BenchLaid { records: records(&section), carried: crate::sketch_rows::carried(view, &section), ..laid }
+}
+
+/// THE SETUP `setup` OF `section` ALONE, as a picture of it shows it: the copies of its parts, its clamps and the table
+/// under them; no record and no sketch.
+pub(crate) fn setup_laid(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, setup: SetupId) -> BenchLaid {
+    laid_with(view, &Laying { own, section, setup: Some(setup), parts: PartsLaid::OfSetup })
+}
+
+/// What is laid: of which section, around which setup, and which parts.
+struct Laying<'a> {
+    own: &'a OwnSection,
+    section: &'a CamSection,
+    setup: Option<SetupId>,
+    parts: PartsLaid,
+}
+
+/// Which parts are laid.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PartsLaid {
+    /// Every one brought in.
+    All,
+    /// Those of the setup alone.
+    OfSetup,
+}
+
+/// The copies, the clamps and the table `laying` names.
+fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
+    let Laying { own, section, setup, parts } = *laying;
     let from = KitFrom::of_view(view, own);
+    let held = setup.and_then(|id| section.setup(id));
     let shape = |entry: PartEntry<'_>| {
+        let wanted = parts == PartsLaid::All || held.is_some_and(|held| held.parts.contains(&entry.id));
+        if !wanted {
+            return None;
+        }
         let shape = copy_side(from.sides?, entry)?.clone();
         let look = LaidLook::Part { of: entry.part.source.component };
         Some(LaidShape { item: copy_item(own, entry.id), shape, world: entry.part.placed, look })
     };
-    let machine = kit_now(&section, from, view.settings).and_then(|kit| kit.machine(from));
-    let laid = section.active_setup().and_then(|entry| section.measured(entry.setup).ok());
+    let machine = kit_now(section, from, view.settings).and_then(|kit| kit.machine(from));
+    let laid = held.and_then(|held| section.measured(held).ok());
+    let of = crate::setup_bodies::BodiesOf { held: section, sides: from.sides };
+    let bodies = setup.map_or_else(Vec::new, |id| crate::setup_bodies::fixtures_at_rest(of, view.facts, id));
     BenchLaid {
         shapes: section.parts().filter_map(shape).collect(),
-        stand: Some(stand_of(Stood { laid, section: &section, machine: machine.as_ref() })),
-        records: records(&section),
-        carried: crate::sketch_rows::carried(view, &section),
+        bodies,
+        stand: Some(stand_of(Stood { laid, section, machine: machine.as_ref() })),
+        records: Vec::new(),
+        carried: Vec::new(),
     }
 }
 
-/// The setups and the rows of the plan of `section` as the items their rows select.
+/// The setups, the rows of the plan and the clamps of `section` as the items their rows select.
 fn records(section: &CamSection) -> Vec<LaidRef> {
     let setups = section.setups().map(|entry| item_of(Named { id: entry.id, sort: SetupSort::Setup }));
     let rows = section.rows().map(|entry| item_of(Named { id: entry.id, sort: RowSort::of(entry.row) }));
-    setups.chain(rows).collect()
+    let fixtures = section.fixtures().map(|entry| item_of(Named { id: entry.id, sort: FixtureSort::Fixture }));
+    setups.chain(rows).chain(fixtures).collect()
 }
 
 /// THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes

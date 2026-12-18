@@ -6,21 +6,22 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{brought, chain, span};
+use common::{brought, chain, rates, span};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
-    EngraveRecord, FaceRecord, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken,
-    OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId, SetupLaid,
-    SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt, simulate,
+    EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom,
+    HolesTaken, OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId,
+    SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt,
+    StockStart, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
 use qymcad_math::work::{WorkDone, WorkKind, counted};
 use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
 use qymcad_mesh::{HeightField, Mesh, Triangle3};
-use qymcad_toolpath::{AxisFeeds, BlockLeft, BlockRefusal, CellAt, Coolant, Feed, Spent, Sweep3};
+use qymcad_toolpath::{BlockLeft, BlockRefusal, CellAt, Coolant, Spent, Sweep3};
 use qymcad_value::CellSide;
 
 /// The part brought in and its setup.
@@ -38,16 +39,18 @@ fn bench(side: SetupSide) -> Bench {
     Bench { section: held.section, part, setup }
 }
 
-/// Flights of 5000 mm/min across and 2000 up and down.
-fn rates() -> AxisFeeds {
-    AxisFeeds { xy: Feed::new(5000.0).expect("a feed"), z: Feed::new(2000.0).expect("a feed") }
-}
-
 impl Bench {
     /// `kind` cut with `tool` as the row `row` of the plan.
     fn operation(&self, row: u64, tool: CamTool, kind: OperationKind) -> SimOperation {
         let parts = OperationParts::of(&self.section, &kind);
-        let asked = OperationDraft { setup: SetupId::of_raw(0), name: None, coolant: Coolant::Off, tool, kind };
+        let asked = OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
+            setup: SetupId::of_raw(0),
+            name: None,
+            coolant: Coolant::Off,
+            tool,
+            kind,
+        };
         SimOperation { id: OperationId::of_raw(row), asked, parts }
     }
 
@@ -114,12 +117,28 @@ impl Bench {
     }
 
     fn run(&self, operations: &[SimOperation]) -> Simulation {
-        simulate(SimAsk { setup: self.setup, operations, rates: rates(), parts: None }).expect("a run")
+        simulate(SimAsk {
+            setup: self.setup,
+            operations,
+            rates: rates(),
+            parts: None,
+            start: StockStart::OfSetup,
+            fixtures: &FixturesLaid::default(),
+        })
+        .expect("a run")
     }
 
     /// A run of `operations` held against the part `shape`.
     fn run_on(&self, shape: &SimParts, operations: &[SimOperation]) -> Simulation {
-        simulate(SimAsk { setup: self.setup, operations, rates: rates(), parts: Some(shape) }).expect("a run")
+        simulate(SimAsk {
+            setup: self.setup,
+            operations,
+            rates: rates(),
+            parts: Some(shape),
+            start: StockStart::OfSetup,
+            fixtures: &FixturesLaid::default(),
+        })
+        .expect("a run")
     }
 
     /// The part 20 x 20 in squares of 5, `tops` their heights row by row, as its triangles stand in the setup.
@@ -275,7 +294,7 @@ fn gouged(run: &Simulation) -> f64 {
 /// whole ring of it is told. How far the triangles may stray is taken off it, and a ring within that says nothing.
 #[test]
 fn a_wall_cut_into_the_part_through_to_the_bottom_is_told_past_what_its_triangles_stray() {
-    for side in SetupSide::ALL {
+    for side in SetupSide::PLAIN {
         let bench = bench(side);
         // the part reaches 1 mm further than the chain the mill runs round
         let mut shape = bench.shape([10.0; 16]);
@@ -339,7 +358,7 @@ fn an_engraving_under_a_later_cut_is_no_gouge_and_a_gouge_engraved_over_stays_on
 #[test]
 fn a_cut_into_the_part_is_named_and_one_down_to_its_faces_is_not() {
     let whole = [10.0; 16];
-    for side in SetupSide::ALL {
+    for side in SetupSide::PLAIN {
         let bench = bench(side);
         let shape = bench.shape(whole);
         let fair = bench.run_on(&shape, &[bench.wall()]);
@@ -503,8 +522,15 @@ fn a_stock_of_another_run_is_not_cut_on() {
 fn a_setup_whose_stock_has_no_height_is_refused() {
     let mut bench = bench(SetupSide::Top);
     bench.setup.block.max.z = bench.setup.block.min.z;
-    let refused =
-        simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates(), parts: None }).map(|run| run.total());
+    let refused = simulate(SimAsk {
+        setup: bench.setup,
+        operations: &[],
+        rates: rates(),
+        parts: None,
+        start: StockStart::OfSetup,
+        fixtures: &FixturesLaid::default(),
+    })
+    .map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));
 }
 

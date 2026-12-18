@@ -658,12 +658,6 @@ pub(crate) fn brought_in(driver: &Driver) -> Vec<qymcad_doc::Id<qymcad_doc::Comp
         .expect("the program runs")
 }
 
-/// The picture of the view as it stands, the program come to rest.
-fn view_picture(driver: &mut Driver) -> qymcad_raster::Picture {
-    driver.settle().expect("the program comes to rest");
-    driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view")
-}
-
 /// THE PICTURE OF THE MACHINING IS ITS COPY ON ITS TABLE, WHATEVER THE CAD DOES: the block with its hole brought in,
 /// the picture of the Machining is another than the CAD's; the hole deleted in the CAD - the CAD's picture changes,
 /// the Machining's does not (a body of the CAD drawn there would fill the hole of the copy); the block deleted in the
@@ -677,12 +671,12 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     machining_on(&mut driver);
     driver.click_aim(&Aim::Face(BESIDE_THE_HOLE)).expect("the block is selected");
     driver.settle().expect("the program comes to rest");
-    let cad_before = view_picture(&mut driver);
+    let cad_before = crate::view_picture(&mut driver);
     let before = qymcad_math::work::done_here();
     press_machining(&mut driver);
     bring_in(&mut driver);
     assert_eq!(held(&driver).parts, 1, "GUARD: the block came in");
-    let machining = view_picture(&mut driver);
+    let machining = crate::view_picture(&mut driver);
     assert!(
         crate::pictures_apart(Against { want: &cad_before, got: &machining }) > crate::SAME_SHARE,
         "the Machining shows its copy on its table, not the CAD"
@@ -692,13 +686,13 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     driver.click(crate::row_rect(&driver, hole).center()).expect("the hole's row");
     driver.key(egui::Key::Delete).expect("delete");
     driver.press(key!("confirm-yes")).expect("the delete confirmed");
-    let cad_changed = view_picture(&mut driver);
+    let cad_changed = crate::view_picture(&mut driver);
     assert!(
         crate::pictures_apart(Against { want: &cad_before, got: &cad_changed }) > crate::SAME_SHARE,
         "GUARD: the hole deleted changed the CAD's picture"
     );
     press_machining(&mut driver);
-    let kept = view_picture(&mut driver);
+    let kept = crate::view_picture(&mut driver);
     let off = crate::pictures_apart(Against { want: &machining, got: &kept });
     assert!(
         off <= crate::SAME_SHARE,
@@ -715,9 +709,9 @@ fn the_picture_of_the_machining_is_its_copy_whatever_the_cad_does_and_the_copy_i
     assert_eq!(bodies_drawn(&mut driver), 0, "GUARD: the block is gone from the CAD");
     let sketch = driver.last_node(Some(qymcad_doc::FeatureCode::Sketch)).expect("the sketch of the block");
     crate::tree::press_row_tick(&mut driver, sketch);
-    let cad_empty = view_picture(&mut driver);
+    let cad_empty = crate::view_picture(&mut driver);
     press_machining(&mut driver);
-    let standing = view_picture(&mut driver);
+    let standing = crate::view_picture(&mut driver);
     let off = crate::pictures_apart(Against { want: &machining, got: &standing });
     assert!(
         off <= crate::SAME_SHARE,

@@ -6,135 +6,16 @@
 
 use qymcad_doc::Name;
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Bits128, Box3, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
+use qymcad_math::{Angle, Bits128, Box3, FrameAxes, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::name_refused;
-use crate::{CamRefusal, CamSection, PartCopyId, SetupId, StockMaterial};
-
-/// How far the stock reaches past the parts: one margin on the four sides, one over the top. The bottom stands where
-/// the lowest part stands: the parts rest on the table and the stock with them.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Margins {
-    side: Length,
-    top: Length,
-}
-
-impl Margins {
-    /// The most a margin of a stock may be: a metre past the parts, past which the box is no stock of these parts but a
-    /// typing slip (1000 typed for 10), while no machine is described. The range of the field a margin is typed in.
-    pub const MOST: Length = Length::mm(1000.0);
-
-    /// The margins of a fresh setup: 2 mm on the sides and 1 mm over the top, what a router's stock is sawn to past
-    /// the part before it is faced and cut out.
-    pub const DEFAULT: Margins = Margins { side: Length::mm(2.0), top: Length::mm(1.0) };
-
-    /// The margins asked; `None` for a margin below zero, past a metre or not finite.
-    #[must_use]
-    pub fn new(asked: MarginsAsked) -> Option<Margins> {
-        let MarginsAsked { side, top } = asked;
-        let fits = |margin: Length| margin.mm.is_finite() && (0.0..=Margins::MOST.mm).contains(&margin.mm);
-        (fits(side) && fits(top)).then_some(Margins { side, top })
-    }
-
-    /// The margin on the four sides.
-    #[must_use]
-    pub fn side(self) -> Length {
-        self.side
-    }
-
-    /// The margin over the top.
-    #[must_use]
-    pub fn top(self) -> Length {
-        self.top
-    }
-
-    /// Whether the margins hold what [`Margins::new`] checks: what a file read must hold.
-    pub(crate) fn whole(self) -> bool {
-        Margins::new(MarginsAsked { side: self.side, top: self.top }).is_some()
-    }
-
-    /// The box `over` grown by the margins: by the side margin along X and Y either way, by the top margin up.
-    fn grown(self, over: Span3) -> Span3 {
-        let side = self.side.mm;
-        Span3 {
-            min: Point3 { x: over.min.x - side, y: over.min.y - side, z: over.min.z },
-            max: Point3 { x: over.max.x + side, y: over.max.y + side, z: over.max.z + self.top.mm },
-        }
-    }
-}
-
-/// The margins a person asks, before [`Margins::new`] checks them.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct MarginsAsked {
-    /// The margin on the four sides.
-    pub side: Length,
-    /// The margin over the top.
-    pub top: Length,
-}
-
-/// What the stock of a setup is. One kind now; a box of a size given, a cylinder and a body of the CAD come as kinds
-/// of their own, never as a switch beside this one.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum Stock {
-    /// The box of the parts grown by margins: it follows the parts when one is brought in again.
-    AroundParts(Margins),
-}
-
-/// A corner of the top of the stock, as the front view sees it: the front is the side of least Y, the left the side of
-/// least X.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TopCorner {
-    /// Least X, least Y.
-    FrontLeft,
-    /// Most X, least Y.
-    FrontRight,
-    /// Least X, most Y.
-    BackLeft,
-    /// Most X, most Y.
-    BackRight,
-}
-
-/// Where the work zero of a setup stands on its stock. Its axes are the axes of the world: one frame per setup.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ZeroAt {
-    /// A corner of the top of the stock.
-    TopCorner(TopCorner),
-    /// The middle of the top of the stock.
-    TopCentre,
-}
-
-impl ZeroAt {
-    /// Every place, in the order a tool offers them; the first is the zero of a fresh setup: the front left corner of
-    /// the top, where a router's operator touches off.
-    pub const ALL: [ZeroAt; 5] = [
-        ZeroAt::TopCorner(TopCorner::FrontLeft),
-        ZeroAt::TopCorner(TopCorner::FrontRight),
-        ZeroAt::TopCorner(TopCorner::BackLeft),
-        ZeroAt::TopCorner(TopCorner::BackRight),
-        ZeroAt::TopCentre,
-    ];
-
-    /// The zero of a fresh setup: the front left corner of its top.
-    pub const DEFAULT: ZeroAt = ZeroAt::TopCorner(TopCorner::FrontLeft);
-
-    /// The point of the zero on the box `stock`.
-    #[must_use]
-    pub fn on(self, stock: Span3) -> Point3 {
-        let at = |x: f64, y: f64| Point3 { x, y, z: stock.max.z };
-        match self {
-            ZeroAt::TopCorner(TopCorner::FrontLeft) => at(stock.min.x, stock.min.y),
-            ZeroAt::TopCorner(TopCorner::FrontRight) => at(stock.max.x, stock.min.y),
-            ZeroAt::TopCorner(TopCorner::BackLeft) => at(stock.min.x, stock.max.y),
-            ZeroAt::TopCorner(TopCorner::BackRight) => at(stock.max.x, stock.max.y),
-            ZeroAt::TopCentre => {
-                let middle = stock.centre();
-                at(middle.x, middle.y)
-            }
-        }
-    }
-}
+use crate::stock::{Laid, PartsBox};
+use crate::{
+    CamRefusal, CamSection, FixtureRefusal, FixtureShape, PartCopyId, PartPoint, SetupId, Stock, StockForm,
+    StockMaterial, ZeroAt, codec::StoredFault,
+};
 
 /// WHERE THE STOCK OF A SETUP LIES ON THE TABLE, as the spindle sees it: X to the right, Y to the back.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -190,28 +71,98 @@ pub struct Setup {
     pub place: TablePlace,
 }
 
-/// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, or their bottom - the parts turned over
-/// about X on the table, so the second setup of a part cut from both sides reaches what the first could not.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, their bottom - the parts turned over
+/// about X on the table, so the second setup of a part cut from both sides reaches what the first could not - or the
+/// side a flat face of a part turns from, that face set down on the table.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub enum SetupSide {
     /// From the top: the setup's axes are the world's.
     #[default]
     Top,
     /// From the bottom: the parts turned over about X - the setup's Y and Z against the world's.
     Bottom,
+    /// The parts set on the table by a flat face of one of them: that face down, the spindle over the side facing it.
+    OnFace(FaceDown),
 }
 
 impl SetupSide {
-    /// Both sides, the top first.
-    pub const ALL: [SetupSide; 2] = [SetupSide::Top, SetupSide::Bottom];
+    /// The two sides a tool offers as choices of their own, the top first: the third is a face picked.
+    pub const PLAIN: [SetupSide; 2] = [SetupSide::Top, SetupSide::Bottom];
 
-    /// The turn from the axes of the setup to the world's.
+    /// The turn from the axes of the setup to the world's: for a face, the one [`FaceDown::new`] made.
     #[must_use]
     pub fn turn(self) -> Rotation3 {
         match self {
             SetupSide::Top => Rotation3::IDENTITY,
             SetupSide::Bottom => Rotation3::about(Unit3::X, Angle::degrees(180.0)),
+            SetupSide::OnFace(face) => face.turn,
         }
+    }
+}
+
+/// A FLAT FACE A SETUP SETS ITS PARTS DOWN ON: its outward normal in the world the copies are laid in, and the turn
+/// that
+/// lays it down, made once by [`FaceDown::new`] so no reader of the side can fail to make it. A copy turns in the world
+/// only when its part is brought in again.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "FaceDownStored", into = "FaceDownStored")]
+pub struct FaceDown {
+    part: PartCopyId,
+    normal: Unit3,
+    turn: Rotation3,
+}
+
+/// How a file keeps a face down: the part and the normal; the turn is made again on reading.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FaceDownStored {
+    part: PartCopyId,
+    normal: Unit3,
+}
+
+/// How near the world's X the way up of a face set down may lie for X still to lay the X of the setup along the face:
+/// cos 45 deg. Nearer X, the world's Y does; either way the hint stands at least 45 deg off the way up, so the frame is
+/// laid.
+const LYING_ALONG_X: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+impl FaceDown {
+    /// THE FACE OF `part` WHOSE OUTWARD NORMAL IN THE WORLD IS `normal`, set down: the setup's Z the reverse of the
+    /// normal - the spindle over the side the face turns from - its X as near the world's X as the face lets (the
+    /// world's Y where the face looks along X). The bottom face set down is the top of the parts as they stood; the top
+    /// face set down is the parts turned over about X. `None` where the axes lay no frame, which the choice of the hint
+    /// rules out.
+    #[must_use]
+    pub fn new(part: PartCopyId, normal: Unit3) -> Option<FaceDown> {
+        let up = normal.reversed();
+        let x_hint = if up.get().dot(Unit3::X.get()).abs() >= LYING_ALONG_X { Unit3::Y } else { Unit3::X };
+        let turn = Rotation3::from_axes(FrameAxes { normal: up, x_hint })?;
+        Some(FaceDown { part, normal, turn })
+    }
+
+    /// The part whose face it is.
+    #[must_use]
+    pub fn part(self) -> PartCopyId {
+        self.part
+    }
+
+    /// Its outward normal, in the world.
+    #[must_use]
+    pub fn normal(self) -> Unit3 {
+        self.normal
+    }
+}
+
+impl TryFrom<FaceDownStored> for FaceDown {
+    type Error = StoredFault;
+
+    fn try_from(stored: FaceDownStored) -> Result<FaceDown, StoredFault> {
+        FaceDown::new(stored.part, stored.normal).ok_or(StoredFault::NoFace)
+    }
+}
+
+impl From<FaceDown> for FaceDownStored {
+    fn from(face: FaceDown) -> FaceDownStored {
+        FaceDownStored { part: face.part, normal: face.normal }
     }
 }
 
@@ -305,14 +256,14 @@ impl From<Setup> for SetupStored {
 }
 
 impl TryFrom<SetupStored> for Setup {
-    type Error = crate::codec::StoredFault;
+    type Error = StoredFault;
 
     /// The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
-    fn try_from(stored: SetupStored) -> Result<Setup, crate::codec::StoredFault> {
+    fn try_from(stored: SetupStored) -> Result<Setup, StoredFault> {
         let kit = match (stored.kit, stored.controller) {
             (None, Some(controller)) => Some(SetupKit::Unbound { controller }),
             (kit, None) => kit,
-            (Some(_), Some(_)) => return Err(crate::codec::StoredFault::NoKit),
+            (Some(_), Some(_)) => return Err(StoredFault::NoKit),
         };
         Ok(Setup {
             name: stored.name,
@@ -336,7 +287,7 @@ impl Setup {
         Setup {
             name: None,
             parts,
-            stock: Stock::AroundParts(Margins::DEFAULT),
+            stock: Stock::DEFAULT,
             zero: ZeroAt::DEFAULT,
             offset: WorkOffset::FIRST,
             kit: None,
@@ -371,16 +322,33 @@ impl Setup {
         if let Some(part) = self.parts.iter().find(|part| !seen.insert(**part)) {
             return Some(CamRefusal::PartTwiceInSetup { part: *part });
         }
-        let margins_whole = match self.stock {
-            Stock::AroundParts(margins) => margins.whole(),
-        };
-        if !margins_whole {
+        if !self.stock.whole() {
             return Some(CamRefusal::MarginOutOfRange);
+        }
+        if let Some(part) = self.off_parts() {
+            return Some(part);
         }
         if !self.place.whole() {
             return Some(CamRefusal::PlaceOutOfRange);
         }
         (!self.offset.whole()).then_some(CamRefusal::NoSuchOffset)
+    }
+
+    /// Why a part the setup names beside its parts is not one of them, or is: the part a zero or a face is picked on,
+    /// which must be machined by it; the body of its stock, which must not.
+    fn off_parts(&self) -> Option<CamRefusal> {
+        if let ZeroAt::Picked(PartPoint { part, .. }) = self.zero
+            && !self.parts.contains(&part)
+        {
+            return Some(CamRefusal::ZeroOffParts { part });
+        }
+        if let SetupSide::OnFace(face) = self.side
+            && !self.parts.contains(&face.part)
+        {
+            return Some(CamRefusal::FaceOffParts { part: face.part });
+        }
+        let Stock::Body(body) = self.stock else { return None };
+        self.parts.contains(&body.copy).then_some(CamRefusal::StockIsPart { part: body.copy })
     }
 
     /// THE TURN FROM THE AXES OF THE SETUP TO THE WORLD'S: turned over as its side says, and back by as far as its
@@ -408,6 +376,8 @@ pub struct SetupLaid {
     pub frame: Placement,
     /// Where its stock lies on the table.
     pub place: TablePlace,
+    /// The form of its stock within the box.
+    pub form: StockForm,
 }
 
 impl SetupLaid {
@@ -456,7 +426,24 @@ impl CamSection {
     /// ([`name_refused`]), its own values, then why it does not measure (a part not in the section, a part kept
     /// unmeasured).
     pub(crate) fn setup_refused(&self, setup: &Setup) -> Option<CamRefusal> {
-        name_refused(setup.name.as_ref()).or_else(|| setup.refused()).or_else(|| self.measured(setup).err())
+        name_refused(setup.name.as_ref())
+            .or_else(|| setup.refused())
+            .or_else(|| self.held_as_fixture(&setup.parts))
+            .or_else(|| self.measured(setup).err())
+    }
+
+    /// The refusal of machining a part a clamp is the copy of: it holds the stock, it is not cut.
+    fn held_as_fixture(&self, parts: &[PartCopyId]) -> Option<CamRefusal> {
+        self.fixtures().find_map(|entry| match entry.fixture.shape {
+            FixtureShape::Copy(part) if parts.contains(&part) => {
+                Some(CamRefusal::Fixture { fixture: FixtureRefusal::CopyMachined { part } })
+            }
+            FixtureShape::Copy(_)
+            | FixtureShape::Strap(_)
+            | FixtureShape::ViseJaw(_)
+            | FixtureShape::Block(_)
+            | FixtureShape::Bolt(_) => None,
+        })
     }
 
     /// THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero
@@ -467,24 +454,75 @@ impl CamSection {
     /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part not in the section,
     /// [`CamRefusal::PartUnmeasured`] for a part kept before parts were measured.
     pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal> {
+        self.measured_within(setup, self.setups().count())
+    }
+
+    /// The measure of `setup`, a rest of a setup before measured through at most `depth` setups more: the setups a
+    /// rest is of run back through the section, so a chain that loops is refused, never measured for ever.
+    fn measured_within(&self, setup: &Setup, depth: usize) -> Result<SetupLaid, CamRefusal> {
         // the parts as the setup sees them, turned over by its side and turned on the table
         let turn = Placement { rotation: setup.turn(), shift: Vec3::ZERO };
         let seen = turn.inverse();
+        let over = self.reached(&setup.parts, setup.place.turn, seen)?;
+        // the stock there - its top toward the spindle - and its zero placed on it, carried to the world
+        let of_parts = setup.stock.over(PartsBox { span: over }).map_err(|fault| CamRefusal::Stock { fault })?;
+        let laid = self.grown_by_section(setup, of_parts, StockSeen { seen, depth })?;
+        let at = match setup.zero {
+            ZeroAt::Stock(point) => point.on(laid.span),
+            ZeroAt::Picked(picked) => {
+                let held = self.part(picked.part).ok_or(CamRefusal::NoSuchPart { part: picked.part })?;
+                seen.point(held.placed.point(picked.at))
+            }
+        };
+        let zero = turn.point(at);
+        let block = laid.span.shifted(-at.to_vec());
+        let frame = Placement { rotation: turn.rotation, shift: zero.to_vec() };
+        Ok(SetupLaid { block, zero, frame, place: setup.place, form: laid.form })
+    }
+
+    /// The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table.
+    fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement) -> Result<Span3, CamRefusal> {
         let mut over = Box3::Empty;
-        for part in &setup.parts {
+        for part in parts {
             let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-            let reached = held.reach(setup.place.turn).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
+            let reached = held.reach(turn).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
             over = reached.into_iter().fold(over, |over, at| over.with(seen.point(at)));
         }
         let Box3::Spanned(over) = over else { return Err(CamRefusal::NoParts) };
-        // the stock grown there - its top margin toward the spindle - and its zero placed on it, carried to the world
-        let grown = match setup.stock {
-            Stock::AroundParts(margins) => margins.grown(over),
-        };
-        let at = setup.zero.on(grown);
-        let zero = turn.point(at);
-        let block = grown.shifted(-at.to_vec());
-        let frame = Placement { rotation: turn.rotation, shift: zero.to_vec() };
-        Ok(SetupLaid { block, zero, frame, place: setup.place })
+        Ok(over)
     }
+
+    /// THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the
+    /// box of the copy of the body, or of the stock of the setup before carried into the axes of this one, so the
+    /// stock holds the parts as every stock does. The other kinds are laid by the parts alone, as they come.
+    fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal> {
+        let StockSeen { seen, depth } = asked;
+        let other = match setup.stock {
+            Stock::AroundParts(_) | Stock::Box(_) | Stock::Bar(_) => return Ok(laid),
+            Stock::Body(body) => self.reached(&[body.copy], setup.place.turn, seen)?,
+            Stock::Rest(rest) => {
+                let before = self.setup(rest.after).ok_or(CamRefusal::NoSuchSetup { setup: rest.after })?;
+                let Some(deeper) = depth.checked_sub(1) else {
+                    return Err(CamRefusal::RestNotBefore { setup: rest.after });
+                };
+                let left = self.measured_within(before, deeper)?;
+                let corners = left.block.corners().map(|at| seen.point(left.frame.point(at)));
+                let Box3::Spanned(span) = corners.into_iter().fold(Box3::Empty, Box3::with) else {
+                    return Err(CamRefusal::NoParts);
+                };
+                span
+            }
+        };
+        let both = other.corners().into_iter().fold(Box3::Spanned(laid.span), Box3::with);
+        let Box3::Spanned(span) = both else { return Ok(laid) };
+        Ok(Laid { span, form: laid.form })
+    }
+}
+
+/// What a stock grown from the section is seen through: the turn into the axes of the setup, and how many setups more
+/// a rest may run back through.
+#[derive(Clone, Copy)]
+struct StockSeen {
+    seen: Placement,
+    depth: usize,
 }

@@ -33,6 +33,7 @@ What the kernel hands back for a body: its mesh, its faces as groups of triangle
   - `pub fn faces(&self) -> &[NamedFace<T>]` - The faces.
   - `pub fn edges(&self) -> &[MeshEdge<T>]` - The edges.
   - `pub fn face_corners<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Point3> + 'a where T: PartialEq` - THE CORNERS OF THE TRIANGLES OF THE FACES NAMED `name`, as built: the one walk the box, the span along an axis, the fitted sphere and the points in the world of a named face are read off.
+  - `pub fn face_triangles<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Triangle3> + 'a where T: PartialEq` - THE TRIANGLES OF THE FACES NAMED `name`, placed as built: what a fill of a named face is laid of, and the walk [`Built::face_corners`] reads.
   - `pub fn face_plane(&self, name: &T) -> Option<Plane> where T: PartialEq` - THE PLACE OF A FLAT FACE named `name`, in the frame of the body: its centre (the area-weighted centre of its triangles) and its outward normal - the one place a sketch is seated on a face from, a hole drilled from, and the outline of a face of a copy laid in.
   - `pub fn into_parts(self) -> BuiltParts<T>` - The body taken apart: mesh, faces, edges.
 - `pub struct BuiltParts` - The parts of a [`Built`] body, taken apart by [`Built::into_parts`].
@@ -158,6 +159,7 @@ The triangle mesh and its one job: hold vertices and triangles whose every index
 - `impl Mesh`
   - `pub fn new(verts: Vec<Point3>, triangles: Vec<Triangle>) -> Result<Mesh, MeshRefusal>` - The mesh of `verts` and `triangles`, without normals.
   - `pub fn cuboid(span: qymcad_math::Span3) -> Result<Mesh, MeshRefusal>` - THE BOX `span` as a closed mesh: its eight corners and two triangles a side, each counter-clockwise seen from outside - a plate a view lays under what stands on it, with no kernel behind it.
+  - `pub fn joined(meshes: &[Mesh]) -> Result<Mesh, MeshRefusal>` - ONE MESH OF `meshes`, their vertices one after another and each triangle naming its own: the pieces of one thing - the bar and the bolt of a clamp - drawn and picked as one.
   - `pub fn with_normals(self, normals: Vec<PackedDirection>) -> Result<Mesh, MeshRefusal>` - The mesh with the surface's own normal at every vertex (`pack_direction(None)` where the surface gave none); an empty list takes the normals away.
   - `pub(crate) fn assembled(verts: Vec<Point3>, tris: Vec<Triangle>, normals: Vec<PackedDirection>) -> Mesh` - The mesh of parts this crate made with every index in range and every point checked: a mesh moved, welded or simplified from a mesh that passed [`Mesh::new`].
   - `pub fn vertices(&self) -> &[Point3]` - The vertices.
