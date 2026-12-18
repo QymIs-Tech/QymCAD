@@ -1,6 +1,6 @@
 //! THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES, from the click: a built-in controller copied
-//! as the person's own, edited with the program of an operation beside it, written, offered by "Set up" with no
-//! restart, deleted after one question; a text that does not read said and not written; what is not written kept
+//! as the person's own, edited with the program of an operation beside it, written, offered by "Choose machine" with
+//! no restart, deleted after one question; a text that does not read said and not written; what is not written kept
 //! while the window is closed.
 
 use std::path::Path;
@@ -69,7 +69,7 @@ fn copied(driver: &mut Driver) -> String {
 }
 
 #[test]
-fn a_built_in_controller_is_copied_edited_written_and_offered_by_set_up_with_no_restart() {
+fn a_built_in_controller_is_copied_edited_written_and_offered_for_the_project_with_no_restart() {
     let mut driver = window_over_a_contour("machining-kits-own");
     let text = copied(&mut driver);
     assert_eq!(
@@ -87,16 +87,10 @@ fn a_built_in_controller_is_copied_edited_written_and_offered_by_set_up_with_no_
     assert!(text_in(&driver, ResourceKind::Controller, "grbl-copy.ron").contains("G21.7"), "Write wrote nothing");
     crate::windows::close_libraries(&mut driver);
 
-    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
-    driver.settle().expect("the program comes to rest");
     let own = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("grbl-copy")) };
-    driver.set_mode(&own).expect("the copy chosen on the bar of Set up");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let written_for =
-        cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
-    assert_eq!(written_for.as_deref(), Some("grbl-copy"), "the setup is not written for the copy");
+    qymcad_harness::choose_machine(&mut driver, &own).expect("the copy chosen on the bar of the machine");
+    let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
+    assert_eq!(written_for, "grbl-copy", "the project is not written for the copy");
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     crate::write_pressed(&mut driver, &contour);
     let offered = driver.harness().os().asked().last().and_then(|ask| ask.file_name.clone()).expect("a name offered");

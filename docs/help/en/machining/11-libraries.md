@@ -1,7 +1,7 @@
 # Libraries of cutters and materials
 
 The window **Libraries** holds the cutters, the materials, the machines and the controllers you choose from in
-operations and setups. The built-in records are read only; your own copies are edited as you like. Open it with
+the work. The built-in records are read only; your own copies are edited as you like. Open it with
 **Open libraries** on the bar of the Machining. The command you have open stays open.
 
 ## How to make your own cutter
@@ -39,8 +39,8 @@ A copy of a material is edited as a copy of a cutter is:
 
 - **Speed** - a cutting speed, a share of the highest speed of the machine, or plain turns per minute;
 - **Plunge, share of the feed** - how much slower the cutter goes down;
-- **Chip at ...** - the thinnest and the thickest chip a tooth takes with a cutter of this diameter. A desktop machine is
-  offered a chip nearer the thin one, a rigid machine the thickest;
+- **Chip at ...** - the thinnest and the thickest chip a tooth takes with a cutter of this diameter. A desktop machine
+  is offered a chip nearer the thin one, a rigid machine the thickest;
 - **Source of the numbers** - the catalogue or the page they come from.
 
 ## When it did not work
@@ -49,6 +49,7 @@ A copy of a material is edited as a copy of a cutter is:
 - **There is no button "Take for the operation".** No command is open, the open one does not cut with such a cutter, or
   the changes of the card are not written. Open an operation, press **Write**.
 - **The operation offers no feeds.** The material has no numbers for such a cutter, or the speeds of the machine are not
-  known: the program says what is missing. Choose the material and the machine in the setup, or type the numbers.
+  known: the program says what is missing. Choose the material in the setup and the machine in **Choose machine**, or
+  type the numbers.
 - **An edit is gone after leaving the program.** It was not written. Press **Write**: until then the window says there
   are changes not written.

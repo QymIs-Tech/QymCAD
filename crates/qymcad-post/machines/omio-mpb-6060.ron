@@ -7,7 +7,7 @@ Machine(
     name: Typed("OMIO MPB-6060"),
     controller: "mach3",
     travels: Known(x_mm: 600.0, y_mm: 600.0, z_mm: 100.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1.0, max_rpm: 24000.0),
     rapid: Unknown,
     feed_most: Known(xy_mm_min: 8000.0, z_mm_min: 8000.0),

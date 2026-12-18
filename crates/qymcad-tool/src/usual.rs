@@ -161,7 +161,7 @@ pub fn reopen_state(spec: &ToolSpec, settings: &crate::ToolSettings) -> ToolStat
 pub(crate) fn kept_of(spec: &ToolSpec, settings: &crate::ToolSettings) -> Option<Remembered> {
     let kept = settings.kept.get(&spec.id)?;
     match spec.remembers {
-        Remember::ModesAndFields => Some(kept.clone()),
+        Remember::ModesAndFields | Remember::AppliedModes => Some(kept.clone()),
         Remember::Nothing => {
             Some(Remembered { modes: kept.modes.clone(), switches: Vec::new(), fields: Vec::new(), ..kept.clone() })
         }

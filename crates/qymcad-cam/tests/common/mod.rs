@@ -5,13 +5,15 @@ use std::sync::Arc;
 
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
-    CurvesTaken, FlatTaken, ImportAsk, Made, OperationDraft, OperationId, OperationInput, OperationKind,
-    OperationParts, PartCopyId, PartSource, PathOf, RecordOp, SECTION_VERSION, Setup, SetupAsk, SetupId, SetupSide,
-    ShapeSource, apply, operation_path,
+    CurvesTaken, FlatTaken, ImportAsk, KitAsk, KitBytes, KitCopy, KitHome, KitPart, Made, OperationDraft, OperationId,
+    OperationInput, OperationKind, OperationParts, PartCopyId, PartSource, PathOf, RecordOp, ResourceText,
+    SECTION_VERSION, Setup, SetupAsk, SetupId, SetupKit, SetupLaid, SetupSide, ShapeSource, TablePlace, apply,
+    kit_name, operation_path, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
-use qymcad_math::{Bits128, Frame3, Placement, Point2, Point3, Span3, Vec3, tol};
+use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId, SectionChange, SideFile, SidePut};
+use qymcad_home::ResourceId;
+use qymcad_math::{Bits128, Box3, Frame3, Placement, Point2, Point3, Span3, Vec3, tol};
 use qymcad_toolpath::{Coolant, RunKind};
 
 /// The text `text` of a section written now with every field of `fields` taken out wherever it stands (a field that
@@ -80,7 +82,68 @@ pub(crate) fn bring_of(source: PartSource, extent: Span3) -> Bring {
         copy: CopyHeld::Taken(Arc::from(vec![1u8])),
         placed: Placement::IDENTITY,
         extent,
+        outline: extent.corners()[..4].iter().map(|corner| corner.flat()).collect(),
     }
+}
+
+/// The box of the world the stock of `laid` stands in.
+pub(crate) fn stock_of(laid: SetupLaid) -> Span3 {
+    let Box3::Spanned(stock) = Box3::Spanned(laid.block).placed(laid.frame) else { panic!("a stock of no size") };
+    stock
+}
+
+/// The setup whose stock fills the box `stock` of the world, its axes those of `frame`, its zero where `frame` stands.
+pub(crate) fn laid_over(stock: Span3, frame: Placement) -> SetupLaid {
+    let Box3::Spanned(block) = Box3::Spanned(stock).placed(frame.inverse()) else { panic!("a stock of no size") };
+    SetupLaid { block, zero: frame.point(Point3::ORIGIN), frame, place: TablePlace::default() }
+}
+
+/// The bytes of a machine and of its controller told apart by `mark`.
+pub(crate) fn kit_of(mark: u8) -> KitBytes {
+    let text = |id: &'static str, bytes: String| ResourceText {
+        id: ResourceId::declared(id),
+        bytes: Arc::from(bytes.as_bytes()),
+    };
+    KitBytes {
+        machine: text("my-router", format!("machine {mark}")),
+        controller: text("grbl", format!("controller {mark}")),
+    }
+}
+
+/// A section whose setup keeps a machine of its own, and the change that writes it with its side files.
+pub(crate) struct OwnKit {
+    /// The section.
+    pub(crate) section: CamSection,
+    /// The change.
+    pub(crate) change: SectionChange,
+}
+
+/// The section `section` as a project kept it whose setups were each given a machine: the setup at the place `at` with
+/// the copy of [`kit_of`] `mark` of its own, the first it took - written and read again.
+pub(crate) fn with_own_kit(section: &CamSection, at: usize, mark: u8) -> OwnKit {
+    let asked = CamOp::Record(RecordOp::ChooseKit(KitAsk::Machine(kit_of(mark))));
+    let chosen = apply(section, &asked).expect("a machine chosen").section;
+    let Some(SetupKit::Copied(copy)) = chosen.kit().cloned() else { panic!("no copy of the machine is kept") };
+    let own = ron::to_string(&Some(SetupKit::Copied(KitCopy { rev: 1, ..copy }))).expect("the kit written");
+    let text = String::from_utf8(write_section(section).expect("written")).expect("text");
+    let mut zeros = 0..;
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let here = line.trim_start().starts_with("zero:") && zeros.next() == Some(at);
+            if here { format!("kit: {own},\n{line}") } else { line.to_owned() }
+        })
+        .collect();
+    let main = lines.join("\n").into_bytes();
+    let section = read_section(&main).expect("a section whose setup keeps a machine of its own reads");
+    let setup = section.setups().nth(at).expect("the setup").id;
+    let KitBytes { machine, controller } = kit_of(mark);
+    let put = |part, text: ResourceText| SidePut {
+        name: kit_name(KitHome::Setup(setup), 1, part).expect("a name"),
+        file: SideFile::new(text.bytes),
+    };
+    let put = vec![put(KitPart::Machine, machine), put(KitPart::Controller, controller)];
+    OwnKit { section, change: SectionChange { main: Arc::from(main), put, drop: Vec::new() } }
 }
 
 /// A box of a corner and a size.

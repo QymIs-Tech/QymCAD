@@ -4,7 +4,7 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour};
-use qymcad_math::{Box2, Box3, Length, Point2, tol};
+use qymcad_math::{Box2, Length, Point2, tol};
 use qymcad_toolpath::Side;
 
 use crate::path::{contour_laid, plane_laid, runs_laid};
@@ -95,7 +95,7 @@ impl CamSection {
     /// inside each; `None` for nothing.
     fn let_go_by(&self, entry: OperationEntry<'_>, laid: SetupLaid) -> Option<LetGo> {
         let cut = entry.op.kind.cut()?;
-        let Box3::Spanned(stock) = laid.stock_seen() else { return None };
+        let stock = laid.block;
         let refs = self.height_refs(entry.op.setup, cut.curves).ok()?;
         if refs.level(cut.under().bottom) > stock.min.z + tol::HELD.mm {
             return None;

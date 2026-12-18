@@ -12,15 +12,16 @@ own copy and edit it, and see at once what the program becomes.
 1. Add at least one operation to the **Work plan**: it shows what every edit changes.
 2. Press **Open libraries** on the bar of the Machining and choose the tab **Machines and controllers**.
 3. Choose on the left the controller most like yours.
-4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not change.
+4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not
+   change.
 5. Edit the text. The program of the operation with that text stands on the right at once. Choose another operation on
    the left, in the list **Operation of the sample**.
 6. Press **Write**.
-7. Open the setup by a double click in the **Work plan**, choose your controller on the bar and press Enter.
+7. Press **Choose machine** on the bar, choose your controller and press Enter.
 
 A machine of your own is made the same way: copy one of the **Machines** and write in the travels, the speeds and the
 feeds. In the line `controller` give the id of the controller, as the line `id` of its file says it. Press **Write**,
-open the setup, choose your machine on the bar and press Enter. After that a program that does not fit the travels of
+then **Choose machine**, choose yours and press Enter. After that a program that does not fit the travels of
 the machine is not written, and the message says why.
 
 ## What the buttons do
@@ -30,22 +31,23 @@ the machine is not written, and the message says why.
 - **Delete** removes the file from your folder; the program asks first: Enter for yes, Esc for no. It cannot be brought
   back.
 
-You may close the window and open it again: edits not written stay. They do not stay once you leave the program, so press
-**Write**.
+You may close the window and open it again: edits not written stay. They do not stay once you leave the program, so
+press **Write**.
 
-## A setup does not change by itself
+## A project does not change by itself
 
-A setup with a machine chosen keeps its own copy of the machine and the controller in the project, so an old project is
-written as it was before. To take the changes, open the setup by a double click and press Enter. A setup with only a
-controller chosen takes them at once.
+A project with a machine chosen keeps its own copy of the machine and the controller, so an old project is written as it
+was before. To take the changes, open **Choose machine** and press Enter. A project with only a controller chosen takes
+them at once.
 
 ## When it did not work
 
-- **"The controller file cannot be read, line 12, column 5: ..."** The line is marked in the text. The message says which word is not
-  there and which may be, or what is missing. While the text cannot be read it is not written, and the program before the
-  last edits stays on the right.
-- **"This file is known by the id ..."** The line `id` was changed in the text. Put it back; for another id, make a copy.
-- **The file is not on the bar of "Set up".** Its id is not made of small Latin letters, digits and dashes. Make a copy:
-  its id fits.
-- **A file you put into the folder yourself is not in the list.** It could not be read: the program named it and said why.
-  Correct it in a text editor and start the program again.
+- **"The controller file cannot be read, line 12, column 5: ..."** The line is marked in the text. The message says
+  which word is not there and which may be, or what is missing. While the text cannot be read it is not written, and the
+  program before the last edits stays on the right.
+- **"This file is known by the id ..."** The line `id` was changed in the text. Put it back; for another id, make a
+  copy.
+- **The file is not on the bar of "Choose machine".** Its id is not made of small Latin letters, digits and dashes. Make
+  a copy: its id fits.
+- **A file you put into the folder yourself is not in the list.** It could not be read: the program named it and said
+  why. Correct it in a text editor and start the program again.

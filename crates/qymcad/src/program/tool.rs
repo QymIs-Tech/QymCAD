@@ -157,6 +157,7 @@ impl Program {
                 Vec::new()
             }
             HostEffect::Remember(remembered) => {
+                crate::registry::keep_applied(&mut self.world, &remembered);
                 self.world.tool_settings.kept.insert(remembered.tool.clone(), remembered);
                 Vec::new()
             }

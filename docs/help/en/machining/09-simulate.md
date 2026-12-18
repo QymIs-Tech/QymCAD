@@ -8,9 +8,9 @@ work takes and where something goes wrong. Nothing changes in the document.
 ![The tool "Simulate": the stock half cut, the cutter on it, the time, the buttons and the track on the bar.](img/machining-simulate.png)
 
 1. Set up the part (**Set up**) and add operations.
-2. Press **Simulate** on the bar. The stock and the cutter stand in the view, and light blue lines inside the stock show the edges of
-   the part: what the cutter takes outside these lines is the margin, inside them it is the part itself. If a part was
-   selected before, its setup opens, otherwise the active one. Choose another in the box, at **Setup**.
+2. Press **Simulate** on the bar. The stock and the cutter stand in the view, and light blue lines inside the stock show
+   the edges of the part: what the cutter takes outside these lines is the margin, inside them it is the part itself. If
+   a part was selected before, its setup opens, otherwise the active one. Choose another in the box, at **Setup**.
 3. Press **Play** on the bar: a button says its name under the pointer. The speed is chosen in the box: x10 is ten
    seconds of work in one.
 4. Drag the knob along the track to any moment of the work, or type the **Time** in seconds.
@@ -26,9 +26,9 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
 
 - **A rapid move through the material**: the cutter flies through what is not cut yet.
 - **A cut into the part**: the cutter takes off what should stay. The place turns red on the stock. Most often a pocket
-  was made on the whole top face of the part and deeper than it: it clears everything inside the edge of the face, which is
-  the part itself. To cut the part out of the stock, take **Cut contour** outside; to make a window in it, pick the edges
-  of the window for **Clear pocket**.
+  was made on the whole top face of the part and deeper than it: it clears everything inside the edge of the face, which
+  is the part itself. To cut the part out of the stock, take **Cut contour** outside; to make a window in it, pick the
+  edges of the window for **Clear pocket**.
 - **A plunge straight down**: a cutter that does not cut at its centre goes down into the material.
 
 ## What the simulation does not know
@@ -37,8 +37,8 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
 - Very thin walls and very narrow cuts into the part: the stock and the part are counted in cells. On a part of 100 mm
   with round faces a cut narrower than about half a millimetre and a wall thinner than a millimetre are not checked, on
   a part of 500 mm a cut of two millimetres and a wall of four. An engraving is always taken as meant.
-- What happens between operations: every operation is a program of its own, so a change of cutter and the way to the first
-  point are neither timed nor checked.
+- What happens between operations: every operation is a program of its own, so a change of cutter and the way to the
+  first point are neither timed nor checked.
 - The speed of rapid moves, if no machine is chosen or its description does not say it. 5000 mm/min is taken then, and
   the words in the corner of the view say so.
 
@@ -46,8 +46,8 @@ the view say what happened and what to do. While **Stop at problems** is on, pla
 
 - **"Set up a part first: a setup with its operations is simulated."** Make a setup with **Set up**.
 - **"The setup has no operations yet."** Add an operation, or choose another setup in the box.
-- **An operation says why it is not played.** Its path cannot be built: open it by a double click in the **Work plan** and
-  mend it. The other operations are played.
+- **An operation says why it is not played.** Its path cannot be built: open it by a double click in the **Work plan**
+  and mend it. The other operations are played.
 - **"The shape of a part does not read..."** Bring the part in again: cuts into it are marked then.
-- **The walls of the stock are stepped.** The stock is counted in cells, up to a thousand along its longer side. This does
-  not change the program for the machine.
+- **The walls of the stock are stepped.** The stock is counted in cells, up to a thousand along its longer side. This
+  does not change the program for the machine.

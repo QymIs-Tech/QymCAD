@@ -14,13 +14,12 @@ use std::sync::Arc;
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamTool, ContourRecord, CopyHeld, CopyPick, CurveRun, CurvesFrom, CurvesTaken,
-    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, KitBytes, KitCopy, Made, Margins,
+    DrillRecord, EngraveRecord, FaceRecord, HoleEndKept, HoleTaken, HolesTaken, KitHeld, KitHome, Made, Margins,
     MarginsAsked, OperationChangeAsk, OperationDraft, OperationKind, PartCopyId, PartExtent, PocketRecord, RecordOp,
-    ReimportAsk, RemoveAsk, ResourceText, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock,
-    ToolChangeAsk, ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
+    ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupKit, SketchSource, Stock, ToolChangeAsk,
+    ToolOrigin, TopCorner, ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::SideName;
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Vec3, tol};
 use qymcad_toolpath::{Coolant, CutterShape, InputRefusal, RoundTipSize, TwistDrillSize};
@@ -42,7 +41,12 @@ proptest! {
     ) {
         let extents: Vec<Span3> = boxes.iter().map(|(corner, size)| span(*corner, *size)).collect();
         let Brought { section, parts } = brought(&extents);
-        let over = extents.iter().copied().reduce(Span3::union).expect("one box at least");
+        // where they were laid on the table: a part over another stands beside it
+        let laid = section.parts().filter_map(|entry| match entry.part.extent {
+            PartExtent::Measured(span) => Some(span),
+            PartExtent::Unmeasured => None,
+        });
+        let over = laid.reduce(Span3::union).expect("one box at least");
         let asked = MarginsAsked { side: Length::mm(side), top: Length::mm(top) };
         let margins = Margins::new(asked).expect("margins in range");
         for zero in ZeroAt::ALL {
@@ -52,8 +56,9 @@ proptest! {
                 min: Point3 { x: over.min.x - side, y: over.min.y - side, z: over.min.z },
                 max: Point3 { x: over.max.x + side, y: over.max.y + side, z: over.max.z + top },
             };
-            prop_assert_eq!(laid.stock, wanted);
-            let s = laid.stock;
+            let s = common::stock_of(laid);
+            let off = s.corners_off(wanted);
+            prop_assert!(off <= tol::SAME_POINT.mm, "{s:?} is not {wanted:?}");
             let at = match zero {
                 ZeroAt::TopCorner(TopCorner::FrontLeft) => s.min.flat(),
                 ZeroAt::TopCorner(TopCorner::FrontRight) => Point2 { x: s.max.x, y: s.min.y },
@@ -231,7 +236,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let far_setup = SetupId::of_raw(99);
     let wide: Margins = ron::from_str("(side: (mm: 1001.0), top: (mm: 1.0))").expect("margins");
     let add = |setup| CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)));
-    let change = |id, setup| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, ask: SetupAsk::plain(setup) }));
+    let change = |id, setup| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, setup }));
     let rows: Vec<Row> = vec![
         Row { op: add(Setup::of(Vec::new())), refused: CamRefusal::NoParts },
         Row { op: add(Setup::of(vec![two, two])), refused: CamRefusal::PartTwiceInSetup { part: two } },
@@ -313,8 +318,9 @@ fn a_section_of_version_two_reads_with_its_parts_unmeasured_and_a_setup_of_them_
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
     let text = String::from_utf8(write_section(&section).expect("written")).expect("text");
-    // version 2 kept no extent, no setup and no operation
-    let fields = ["extent", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
+    // version 2 kept no extent, no outline, nothing laid aside, no setup and no operation
+    let fields =
+        ["extent", "outline", "laid_by", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
     let old = common::as_version(&text, &fields, 2);
     assert!(!old.contains("extent") && !old.contains("setups"), "{old}");
     let read = read_section(old.as_bytes()).expect("a section of version 2 reads");
@@ -640,9 +646,8 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
 fn a_section_of_version_five_reads_with_each_setup_written_for_its_controller_and_no_machine() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let unbound =
-        Setup { kit: SetupKit::Unbound { controller: ResourceId::declared("fanuc-0i") }, ..Setup::of(parts.clone()) };
-    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(unbound)))).expect("a setup");
+    let made = apply(&section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(Setup::of(parts.clone())))))
+        .expect("a setup");
     let text = String::from_utf8(write_section(&made.section).expect("written")).expect("text");
     // version 5 kept the id of the controller in the place of the kit
     // the side of a setup, one line `side: Top,` - not the side margin, a field of the margins
@@ -663,93 +668,15 @@ fn a_section_of_version_five_reads_with_each_setup_written_for_its_controller_an
         .join("\n");
     assert!(!old.contains("kit:") && old.contains("controller: \"fanuc-0i\""), "GUARD: written as version 5:\n{old}");
     let read = read_section(old.as_bytes()).expect("a section of version 5 reads");
-    assert_eq!(read, made.section, "the setup of version 5 is not the same setup of no machine");
+    let Made::Setup(id) = made.made else { panic!("a setup made") };
+    let own = SetupKit::Unbound { controller: ResourceId::declared("fanuc-0i") };
+    let wanted = Setup { kit: Some(own.clone()), ..Setup::of(parts.clone()) };
+    assert_eq!(read.setup(id), Some(&wanted), "the setup of version 5 is not the same setup of no machine");
+    assert_eq!(read.kit_in(id), KitHeld { home: KitHome::Setup(id), kit: own }, "it is written for another controller");
     // a file of version 6 kept no side: its setups are cut from the top
     let six = common::as_version(&sideless(&text), &[], 6);
     assert!(!six.contains("side: Top"), "GUARD: written as version 6:\n{six}");
     assert_eq!(read_section(six.as_bytes()), Ok(made.section), "a setup of version 6 is not cut from the top");
-}
-
-/// The texts of the files of a copy: the machine and its controller.
-#[derive(Clone, Copy)]
-struct KitTexts {
-    /// The machine.
-    machine: &'static str,
-    /// The controller.
-    controller: &'static str,
-}
-
-/// The bytes of a copy of the machine and of its controller of `texts`.
-fn kit_bytes(texts: KitTexts) -> KitBytes {
-    let KitTexts { machine, controller } = texts;
-    let text = |id: &str, bytes: &str| ResourceText {
-        id: ResourceId::new(id).expect("an id"),
-        bytes: Arc::from(bytes.as_bytes()),
-    };
-    KitBytes { machine: text("my-router", machine), controller: text("grbl", controller) }
-}
-
-/// The names of the side files `names`, as written.
-fn names_of(names: &[SideName]) -> Vec<String> {
-    names.iter().map(|name| name.as_str().to_owned()).collect()
-}
-
-#[test]
-fn the_copy_of_the_machine_of_a_setup_is_taken_again_only_when_its_bytes_differ_and_its_files_go_with_it() {
-    let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
-    let Brought { section, parts } = brought(&[unit]);
-    let ask = |copy| SetupAsk { setup: Setup::of(parts.clone()), copy };
-    let made = apply(
-        &section,
-        &CamOp::Record(RecordOp::AddSetup(ask(Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" }))))),
-    )
-    .expect("made");
-    let Made::Setup(id) = made.made else { panic!("a setup made") };
-    let rev =
-        |n: u32| vec![format!("setup-{}-{n}-machine.ron", id.raw()), format!("setup-{}-{n}-controller.ron", id.raw())];
-    let put: Vec<SideName> = made.change.put.iter().map(|put| put.name.clone()).collect();
-    assert_eq!(names_of(&put), rev(1), "the first copy is not put as its two files");
-    let held = made.section.setup(id).expect("the setup").clone();
-    let SetupKit::Copied(copy) = held.kit.clone() else { panic!("the setup keeps no copy: {:?}", held.kit) };
-    assert_eq!((copy.machine.as_str(), copy.controller.as_str(), copy.rev), ("my-router", "grbl", 1));
-    let change = |ask: SetupAsk| CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk { id, ask }));
-    // the same bytes and nothing else: no change
-    let same = SetupAsk { setup: held.clone(), copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" })) };
-    assert_eq!(check(&made.section, &change(same)), Some(CamRefusal::SetupUnchanged { setup: id }));
-    // the same bytes with a margin changed: the copy stays, no file put or dropped
-    let wide = Margins::new(MarginsAsked { side: Length::mm(5.0), top: Length::mm(1.0) }).expect("margins");
-    let widened = SetupAsk {
-        setup: Setup { stock: Stock::AroundParts(wide), ..held.clone() },
-        copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "c1" })),
-    };
-    let kept = apply(&made.section, &change(widened)).expect("widened");
-    assert!(kept.change.put.is_empty() && kept.change.drop.is_empty(), "the same copy touched its files");
-    assert_eq!(kept.section.setup(id).map(|setup| setup.kit.clone()), Some(held.kit.clone()));
-    // other bytes: taken once more, the files before dropped
-    let other = apply(&kept.section, &change(ask(Some(kit_bytes(KitTexts { machine: "m2", controller: "c1" })))))
-        .expect("another copy");
-    let put: Vec<SideName> = other.change.put.iter().map(|put| put.name.clone()).collect();
-    assert_eq!((names_of(&put), names_of(&other.change.drop)), (rev(2), rev(1)), "the copy is not taken again");
-    // no machine: the files of the copy dropped
-    let plain = apply(&other.section, &change(ask(None))).expect("no machine");
-    assert_eq!(names_of(&plain.change.drop), rev(2), "the files of the copy stayed with no machine");
-    assert!(matches!(plain.section.setup(id).map(|setup| &setup.kit), Some(SetupKit::Unbound { .. })));
-    // the setup taken out takes the files of its copy
-    let removed = apply(&other.section, &CamOp::Record(RecordOp::RemoveSetup(id))).expect("removed");
-    assert_eq!(names_of(&removed.change.drop), rev(2), "the setup taken out left its files");
-    // a copy of no bytes, a copy named the setup does not keep
-    let empty =
-        SetupAsk { setup: Setup::of(parts.clone()), copy: Some(kit_bytes(KitTexts { machine: "", controller: "c1" })) };
-    assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(empty))), Some(CamRefusal::KitEmpty));
-    let no_controller =
-        SetupAsk { setup: Setup::of(parts.clone()), copy: Some(kit_bytes(KitTexts { machine: "m1", controller: "" })) };
-    assert_eq!(check(&section, &CamOp::Record(RecordOp::AddSetup(no_controller))), Some(CamRefusal::KitEmpty));
-    let SetupKit::Copied(stranger) = other.section.setup(id).map(|setup| setup.kit.clone()).expect("held") else {
-        panic!("a copy held")
-    };
-    let foreign =
-        SetupAsk { setup: Setup { kit: SetupKit::Copied(KitCopy { rev: 7, ..stranger }), ..held }, copy: None };
-    assert_eq!(check(&made.section, &change(foreign)), Some(CamRefusal::KitNotHeld));
 }
 
 #[test]

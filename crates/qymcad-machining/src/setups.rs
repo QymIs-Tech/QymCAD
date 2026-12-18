@@ -1,21 +1,26 @@
-//! A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its stock
-//! in its fields, the place of its zero in its mode. The one job owned here: a request on a setup read into the setup
-//! it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the section and the preview of the tool "Set
-//! up" make; the setup a request changes or removes is named by [`crate::named`].
+//! A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its
+//! stock and where it lies on the table in its fields, the place of its zero in its mode. The one job owned here: a
+//! request on a setup read into the setup it asks ([`qymcad_cam::Setup`]) - the one reading the operations of the
+//! section and the preview of the tool "Set up" make; the setup a request changes or removes is named by
+//! [`crate::named`].
 
 use qymcad_cam::{
-    CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupKit, SetupSide, Stock, StockMaterial, TopCorner, ZeroAt,
+    CamRefusal, Margins, MarginsAsked, PartCopyId, Setup, SetupSide, Stock, StockMaterial, TablePlace, TopCorner,
+    ZeroAt,
 };
-use qymcad_doc::{ItemRef, Refusal};
-use qymcad_math::Length;
+use qymcad_doc::{Axis3, ItemRef, Refusal};
+use qymcad_math::{Angle, Length};
+use qymcad_ops::PlacementField;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_select::Picked;
 use qymcad_tool::{SectionRequest, ShelfDoor, SlotValue};
 
 use crate::kept::OwnSection;
 use crate::laid::copy_of;
+use crate::named::chosen_in;
 use crate::section::{told, typed};
 use crate::shelved::{Shelved, chosen_of, shelved, shelved_key};
+use crate::tool_parts::in_degrees;
 
 /// The slot the copies of the parts of a setup are put in.
 pub(crate) const PARTS: &str = "parts";
@@ -25,13 +30,6 @@ pub(crate) const SIDE: &str = "side";
 pub(crate) const TOP: &str = "top";
 /// The mode group of the place of the zero.
 pub(crate) const ZERO: &str = "zero";
-/// The mode group of the controller the programs of a setup are written for: its choices are the controllers of the
-/// shelf, each by its id.
-pub(crate) const CONTROLLER: &str = "controller";
-/// The mode group of the machine of a setup: its choices are the machines of the shelf, each by its id, and none.
-pub(crate) const MACHINE: &str = "machine";
-/// The choice of no machine: the setup is written for the controller chosen, no machine checked.
-pub(crate) const NO_MACHINE: &str = "none";
 /// The mode group of the material of the stock: its choices are the materials of the libraries of the shelf, and none.
 pub(crate) const MATERIAL: &str = "material";
 /// The choice of no material: the rates are offered as the last operation had them.
@@ -91,55 +89,47 @@ pub(crate) fn zero_of(code: &str) -> Option<ZeroAt> {
 }
 
 /// THE SETUP `request` ASKS of the section `own`, changing `was` - a fresh setup, or the setup the request changes:
-/// the parts whose copies it picks, its margins as typed, its zero and its controller as chosen; what the request does
-/// not name (the work offset, a margin not typed, a choice not made) stays as `was` holds it.
+/// the parts whose copies it picks, its margins and its place on the table as typed, its zero and its side as chosen;
+/// what the request does not name (the work offset, a number not typed, a choice not made) stays as `was` holds it.
 ///
 /// # Errors
 ///
-/// A thing picked that is no copy of the section, a margin typed as a formula over names, margins out of their range.
+/// A thing picked that is no copy of the section, a number typed as a formula over names, margins out of their range.
 pub(crate) fn asked(request: &SectionRequest, own: &OwnSection, was: &Setup) -> Result<Setup, Refusal> {
-    let fresh = Setup { parts: picked_parts(request, own)?, ..was.clone() };
-    let Stock::AroundParts(margins) = fresh.stock;
+    let Stock::AroundParts(margins) = was.stock;
     let side = typed(request, SIDE, &SetupSaid::MarginNotNumber)?.map_or(margins.side(), Length::mm);
     let top = typed(request, TOP, &SetupSaid::MarginNotNumber)?.map_or(margins.top(), Length::mm);
     let margins = Margins::new(MarginsAsked { side, top }).ok_or_else(|| told(&CamRefusal::MarginOutOfRange))?;
-    let zero = request
-        .choices
-        .iter()
-        .filter(|chosen| chosen.group.as_str() == ZERO)
-        .find_map(|chosen| zero_of(chosen.choice.as_str()))
-        .unwrap_or(fresh.zero);
-    // with no machine, the controller chosen; the id is kept as chosen: a controller not on the shelf is refused where
-    // a program is written for it (`KitSaid::NoController`), as a file of the controller may come back. With a
-    // machine the kit stands as the setup keeps it: the section writes the copy of the machine asked
-    let kit = if machine_asked(request, &fresh).is_some() {
-        fresh.kit.clone()
-    } else {
-        let controller = request
-            .choices
-            .iter()
-            .filter(|chosen| chosen.group.as_str() == CONTROLLER)
-            .find_map(|chosen| qymcad_home::ResourceId::new(chosen.choice.as_str()))
-            .unwrap_or_else(|| fresh.kit.controller().clone());
-        SetupKit::Unbound { controller }
-    };
-    let side = request
-        .choices
-        .iter()
-        .filter(|chosen| chosen.group.as_str() == FROM)
-        .find_map(|chosen| SetupSide::ALL.into_iter().find(|side| side_code(*side) == chosen.choice.as_str()))
-        .unwrap_or(fresh.side);
-    Ok(Setup { stock: Stock::AroundParts(margins), zero, kit, side, ..fresh })
+    let chosen = |group| chosen_in(&request.choices, group).map(|chosen| chosen.choice.as_str());
+    let side = chosen(FROM).and_then(|code| SetupSide::ALL.into_iter().find(|side| side_code(*side) == code));
+    Ok(Setup {
+        parts: picked_parts(request, own)?,
+        stock: Stock::AroundParts(margins),
+        zero: chosen(ZERO).and_then(zero_of).unwrap_or(was.zero),
+        side: side.unwrap_or(was.side),
+        place: place_asked(request, was.place)?,
+        ..was.clone()
+    })
 }
 
-/// THE MACHINE `request` ASKS the setup be written for, changing `was`: the one chosen, by its id; `None` for no
-/// machine; the machine of `was` when no choice is made.
-pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qymcad_home::ResourceId> {
-    let chosen = request.choices.iter().find(|chosen| chosen.group.as_str() == MACHINE);
-    match chosen {
-        Some(chosen) if chosen.choice.as_str() == NO_MACHINE => None,
-        Some(chosen) => qymcad_home::ResourceId::new(chosen.choice.as_str()),
-        None => was.kit.machine().cloned(),
+/// Where `request` asks the stock to lie on the table, `was` where it does not say.
+fn place_asked(request: &SectionRequest, was: TablePlace) -> Result<TablePlace, Refusal> {
+    let along = |axis, was: Length| -> Result<Length, Refusal> {
+        let field = qymcad_tool::placement_code(PlacementField::Shift(axis));
+        Ok(typed(request, field, &CamRefusal::PlaceOutOfRange)?.map_or(was, Length::mm))
+    };
+    let turned = qymcad_tool::placement_code(PlacementField::Turn(Axis3::Z));
+    let turn = typed(request, turned, &CamRefusal::PlaceOutOfRange)?.map_or(was.turn, Angle::degrees);
+    Ok(TablePlace { x: along(Axis3::X, was.x)?, y: along(Axis3::Y, was.y)?, turn })
+}
+
+/// The number `which` of `place`, as its field shows it: along the table, mm, or the turn on it, deg.
+pub(crate) fn place_number(place: TablePlace, which: PlacementField) -> f64 {
+    match which {
+        PlacementField::Shift(Axis3::X) => place.x.mm,
+        PlacementField::Shift(Axis3::Y) => place.y.mm,
+        PlacementField::Turn(Axis3::Z) => in_degrees(place.turn),
+        PlacementField::Shift(Axis3::Z) | PlacementField::Turn(Axis3::X | Axis3::Y) => 0.0,
     }
 }
 
@@ -164,7 +154,7 @@ pub(crate) fn material_asked(
     shelves: &dyn ShelfDoor,
 ) -> Result<Option<StockMaterial>, Refusal> {
     let MaterialPicked { request, was } = picked;
-    let Some(chosen) = request.choices.iter().find(|chosen| chosen.group.as_str() == MATERIAL) else {
+    let Some(chosen) = chosen_in(&request.choices, MATERIAL) else {
         return Ok(was.material.clone());
     };
     if chosen.choice.as_str() == NO_MATERIAL {

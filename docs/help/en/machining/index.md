@@ -10,11 +10,11 @@ its page is kept for the next time you turn it on.
 
 ## Where to start
 
-The buttons of the bar stand in the order of the work: **Bring part in**, **Set up**, the operations, **Simulate**,
-**Write programs**. While there is no operation, the **Work plan** panel leads through the same steps: it says what is
-done and gives the buttons of the next step. A button pressed too early is pale: rest the pointer on it or press it to
-read what is missing. The tick **Names of the groups on the bar** in the settings of the panels shows the names of the
-groups of the buttons.
+The buttons of the bar stand in the order of the work: **Choose machine**, **Bring part in**, **Set up**, the
+operations, **Simulate**, **Write programs**. While there is no operation, the **Work plan** panel leads through the
+same steps: it says what is done and gives the buttons of the next step. A button pressed too early is pale: rest the
+pointer on it or press it to read what is missing. The tick **Names of the groups on the bar** in the settings of the
+panels shows the names of the groups of the buttons.
 
 ## The Work plan panel
 
@@ -28,8 +28,8 @@ The row of an operation shows its cutter, its time and its state: the path is re
 computed, could not be made, or the operation is suppressed. Rest the pointer on the mark to read more. Words for the
 machinist stand among the operations as **Manual steps**.
 
-- **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup or
-  on the row of the setup itself.
+- **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup
+  or on the row of the setup itself.
 - **Several rows at once.** Click them holding Ctrl or Shift: they are moved, suppressed and deleted together.
 
 Right-click a row for its menu:

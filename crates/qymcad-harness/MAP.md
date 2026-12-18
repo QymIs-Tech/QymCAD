@@ -719,6 +719,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 
 - `pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError>` - THE MACHINING TURNED ON: ticked on the page of the add-ons when it is off, the settings closed again; nothing when it is on already, as the tick turns it off again.
 - `pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError>` - The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from the Machining.
+- `pub fn choose_machine(driver: &mut Driver, chosen: &ModeIs) -> Result<(), DriverError>` - THE MACHINE OR THE CONTROLLER `chosen` CHOSEN FOR THE PROJECT: "Choose machine" taken, the choice made on its bar, Enter.
 - `pub fn bring_in_at(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - The body at `aim` selected in the CAD, the Machining chosen, "Bring part in" run on it: the Machining worked in.
 - `pub fn part_set_up(driver: &mut Driver, aim: &Aim) -> Result<(), DriverError>` - THE PART AS IT STANDS SET UP: the Machining turned on, the body at `aim` brought in, "Set up" run on it there.
 - `pub(crate) fn leave_machining(driver: &mut Driver) -> Result<(), DriverError>` - THE CAD WORKED IN: the Machining left by its button on the path bar when it is chosen.
@@ -1126,7 +1127,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn activate_the_first_of_two(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE FIRST OF TWO SETUPS MADE ACTIVE BY THE MENU OF ITS ROW: a second setup of the copy under `side` made, which new work goes into, the entry "Make active" of the first - new work goes into it - and both steps undone, one at a time.
 - `fn name_the_pocket(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE POCKET GIVEN A NAME: its row clicked, F2, the name typed in place of its words, Enter - the row shows it.
 - `fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError>` - Whether the setup new work goes into is the one at `place` among the setups, from 0.
-- `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records` records.
+- `fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError>` - THE MACHINE CHOSEN FOR THE PROJECT: the router of any size chosen on the bar of "Choose machine", Enter - the project keeps a copy of the machine and of its controller, two side files more, `records` records.
 - `const BY_HAND: &str` - The words of the manual step of the chain.
 - `fn carry_the_step_first(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE MANUAL STEP DRAGGED ABOVE THE POCKET, the first operation: it leads the plan, and the pocket is still the first operation by its name.
 - `fn play_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP PLAYED WITHOUT A MACHINE: "Simulate" taken, the stock whole, "To end" pressed - less of it is left - and Esc gives the copies back.

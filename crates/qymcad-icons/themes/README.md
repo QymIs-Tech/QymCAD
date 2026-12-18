@@ -335,11 +335,12 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (15 icons)
+### 7.5. Category `machining/` — Machining (16 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
 | `machining/machining.svg` | **Machining:** The machining add-on itself: an end mill over a stock with a pocket. |
+| `machining/machine.svg` | **Choose Machine:** The machine the programs of the project are written for and its controller: a milling machine, its table under the spindle. |
 | `machining/bring_in.svg` | **Bring Part In:** Bring a body of a part into the machining as its own copy, onto the table of the machine. |
 | `machining/setup.svg` | **Set Up:** Make the stock and the work zero of the parts on the table: a part in a see-through stock, the zero at a corner of its top. |
 | `machining/contour.svg` | **Contour:** Cut round a face or a loop of edges of a part, pass by pass: a path running round the top of a part on the table, the cutter on it. |

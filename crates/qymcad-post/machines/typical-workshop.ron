@@ -6,7 +6,7 @@ Machine(
     name: Catalogue("cam-machine-typical-workshop"),
     controller: "linuxcnc",
     travels: Known(x_mm: 1250.0, y_mm: 1250.0, z_mm: 150.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 6000.0, max_rpm: 24000.0),
     rapid: Known(xy_mm_min: 10000.0, z_mm_min: 5000.0),
     feed_most: Known(xy_mm_min: 10000.0, z_mm_min: 5000.0),

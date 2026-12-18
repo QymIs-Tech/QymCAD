@@ -1,6 +1,6 @@
 # Writing the program
 
-Each operation is written as a program of G-code into a file of its own, for the controller of its setup.
+Each operation is written as a program of G-code into a file of its own, for the controller of the project.
 
 ## Writing an operation
 
@@ -8,8 +8,8 @@ Each operation is written as a program of G-code into a file of its own, for the
 
 1. Make the operation (**Cut contour**): it stands in the **Work plan** as **Contour 1**, **Contour 2**, in the order
    they are cut.
-2. Right-click its row and choose **Write the program**. The file chooser opens in the folder of the last file written, offering the name
-   `01_Contour 1` with the extension of the controller.
+2. Right-click its row and choose **Write the program**. The file chooser opens in the folder of the last file written,
+   offering the name `01_Contour 1` with the extension of the controller.
 3. Choose where to write it.
 
 ## Writing a whole setup
@@ -24,10 +24,10 @@ Each operation is written as a program of G-code into a file of its own, for the
 ## When the part changed in the CAD
 
 The rows of an operation and of its setup are marked when the part changed in the CAD after it was brought in: rest the
-pointer on the mark to read why. Right-click the row of the part and bring it in again, open the operation by a double click,
-press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it was,
-choose **Write the program of the copy as it was brought in** in the menu of the row; the button
-**Write programs** does not write by an old copy and says so.
+pointer on the mark to read why. Right-click the row of the part and bring it in again, open the operation by a double
+click, press Enter to take its contours, holes or curves from the new copy, and write the program. To cut the copy as it
+was, choose **Write the program of the copy as it was brought in** in the menu of the row; the button **Write programs**
+does not write by an old copy and says so.
 
 ## What the program holds
 
@@ -37,16 +37,17 @@ and stops the spindle. It counts from the zero of the setup on its work offset, 
 stand at the beginning of its program; those after the last operation of the setup, at the end of the program of that
 operation.
 
-**Coolant**, under the spindle speed of every operation, is **Off**, **Flood** or **Mist**: the program turns it on before the cut and
-off after it. When the controller has no word for the one chosen, the program is not written and the message says why.
+**Coolant**, under the spindle speed of every operation, is **Off**, **Flood** or **Mist**: the program turns it on
+before the cut and off after it. When the controller has no word for the one chosen, the program is not written and the
+message says why.
 
 A new cutter is changed in by hand on most hobby machines, right over the part: on those controllers the cutter first
 rises to the clearance height, then goes across to the cut.
 
 ## When it did not work
 
-- **"The controller of the setup is not known to this program".** The setup names a controller this program does not
-  have. Delete the setup and make it again: a new setup is written for a controller the program knows.
+- **"The controller chosen is neither built in nor among your controller files".** Press **Choose machine** and choose
+  another controller.
 - **The words of a refused path, also read off the mark of the row.** The path of the operation could not be computed:
   open the operation from its row and mend what the message at the tool says.
 - **"No program of the setup is written".** One operation of the setup is refused; the message names it and says why.

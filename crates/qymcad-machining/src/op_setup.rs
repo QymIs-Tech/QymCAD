@@ -98,7 +98,7 @@ impl SetupAsked {
 ///
 /// The setup chosen is gone.
 pub(crate) fn asked(request: &SectionRequest, held: &CamSection) -> Result<SetupAsked, Refusal> {
-    chosen(request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP), held)
+    chosen(crate::named::chosen_in(&request.choices, GROUP), held)
 }
 
 /// The setup the choice `is` of the group names among those of `held`.
@@ -200,19 +200,19 @@ impl SetupChoice {
     }
 
     /// WHAT A PREVIEW SHOWS OF THE SETUP `goes` it goes into: the word of it when it is not the active one, and its
-    /// parts on its table ([`crate::laid::stand_in`]).
+    /// parts on its table ([`crate::table::stand_in`]).
     pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: KitAt<'_>) -> Derived {
         let says = self.elsewhere(state, section, goes.setup).into_iter().collect();
-        Derived { says, stand: crate::laid::stand_in(section, goes), ..Derived::default() }
+        Derived { says, stand: crate::table::stand_in(section, goes), ..Derived::default() }
     }
 
-    /// `derived` STANDING ON THE TABLE OF THE SETUP CHOSEN while it says no stand of its own: a tool that waits for a pick
-    /// or is refused shows the parts as the setup it works in lays them, as it shows them once it has a draft.
+    /// `derived` STANDING ON THE TABLE OF THE SETUP CHOSEN while it says no stand of its own: a tool that waits for a
+    /// pick or is refused shows the parts as the setup it works in lays them, as it shows them once it has a draft.
     pub(crate) fn stood(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived {
         let chosen = || {
             let section = own.held_in(read.doc).ok()?;
             let setup = self.standing(state, &section).ok()?;
-            crate::laid::stand_in(&section, KitAt::of_read(read, own, setup))
+            crate::table::stand_in(&section, KitAt::of_read(read, own, setup))
         };
         let stand = derived.stand.or_else(chosen);
         Derived { stand, ..derived }

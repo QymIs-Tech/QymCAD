@@ -1,7 +1,8 @@
-//! A setup of the Machining: which parts it machines, the stock they are cut from, the work zero of the machine and the
-//! machine and controller its programs are written for (`SetupKit`). The one job owned here: the data of a setup and
-//! the one measure of it - the box of its stock grown from the copies of its parts and the point of its zero on that
-//! box - read by the check of an operation, the view, a tool's preview and the toolpaths alike.
+//! A setup of the Machining: which parts it machines, where on the table they lie, the stock they are cut from and
+//! the work zero of the machine; and the kit of a machine and a controller programs are written for (`SetupKit`). The
+//! one job owned here: the data of a setup and the one measure of it - the box of its stock grown from the copies of
+//! its parts, the point of its zero on that box and the place of both on the table - read by the check of an
+//! operation, the view, a tool's preview and the toolpaths alike.
 
 use qymcad_doc::Name;
 use qymcad_home::ResourceId;
@@ -10,7 +11,7 @@ use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::name_refused;
-use crate::{CamRefusal, CamSection, PartCopyId, PartExtent, SetupId, StockMaterial};
+use crate::{CamRefusal, CamSection, PartCopyId, SetupId, StockMaterial};
 
 /// How far the stock reaches past the parts: one margin on the four sides, one over the top. The bottom stands where
 /// the lowest part stands: the parts rest on the table and the stock with them.
@@ -135,6 +136,35 @@ impl ZeroAt {
     }
 }
 
+/// WHERE THE STOCK OF A SETUP LIES ON THE TABLE, as the spindle sees it: X to the right, Y to the back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TablePlace {
+    /// The middle of the stock from the middle of the table, along X.
+    pub x: Length,
+    /// The middle of the stock from the middle of the table, along Y.
+    pub y: Length,
+    /// How far the parts are turned on the table, counter-clockwise; the axes of the machine stay along the table.
+    pub turn: Angle,
+}
+
+impl TablePlace {
+    /// The furthest a stock lies from the middle of a table: ten metres, past the longest beds of gantry mills, where
+    /// a number is a typing slip.
+    pub const MOST: Length = Length::mm(10_000.0);
+
+    /// Whether the numbers of the place are ones a stock can lie at.
+    fn whole(self) -> bool {
+        let fits = |along: Length| along.mm.is_finite() && along.mm.abs() <= TablePlace::MOST.mm;
+        fits(self.x) && fits(self.y) && self.turn.to_radians().is_finite()
+    }
+
+    /// Whether it is the one a file does not say: the middle of the table, not turned.
+    fn is_middle(&self) -> bool {
+        *self == TablePlace::default()
+    }
+}
+
 /// What a setup is made of: what a tool asks and what the section keeps.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "SetupStored", into = "SetupStored")]
@@ -149,12 +179,15 @@ pub struct Setup {
     pub zero: ZeroAt,
     /// The work offset that holds the zero on the machine.
     pub offset: WorkOffset,
-    /// The machine and the controller its programs are written for.
-    pub kit: SetupKit,
+    /// A machine and a controller of its own, kept by a project whose setups were each given one; `None`: written for
+    /// those of the project ([`CamSection::kit_in`]).
+    pub kit: Option<SetupKit>,
     /// The side of the parts the spindle comes from: their top, or their bottom - the parts turned over.
     pub side: SetupSide,
     /// What its stock is made of: the feeds and the speeds of its operations are offered by it. `None`: not chosen.
     pub material: Option<StockMaterial>,
+    /// Where it lies on the table.
+    pub place: TablePlace,
 }
 
 /// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, or their bottom - the parts turned over
@@ -182,30 +215,29 @@ impl SetupSide {
     }
 }
 
-/// THE MACHINE AND THE CONTROLLER A SETUP IS WRITTEN FOR.
+/// A MACHINE AND A CONTROLLER PROGRAMS ARE WRITTEN FOR.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SetupKit {
-    /// A controller of the shelf by its id, no machine: a setup of a section of version 5 or before, or one made with
-    /// no machine chosen; its programs are written with the controller of the shelf of that id, no machine checked.
+    /// A controller of the shelf by its id, no machine: that of a setup of a section of version 5 or before, or one
+    /// chosen with no machine; programs are written with the controller of the shelf of that id, no machine checked.
     Unbound {
         /// The controller, by the post's own id of it.
         controller: ResourceId,
     },
     /// A copy of the machine and of its controller kept in two side files of the section ([`crate::kit_name`]), so
-    /// the setup writes as it did when the person's files are gone. The section writes it, from the bytes asked.
+    /// programs are written as they were when the person's files are gone. The section writes it, from the bytes asked.
     Copied(KitCopy),
 }
 
-/// The copy of a machine and of its controller a setup keeps.
+/// The copy of a machine and of its controller.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KitCopy {
     /// The id of the machine.
     pub machine: ResourceId,
     /// The id of the controller.
     pub controller: ResourceId,
-    /// How many times the copy was taken since the setup last had a machine: the side files of the copy are named by
-    /// it, so a copy taken again puts files of new names; one taken after the setup went without a machine counts from
-    /// 1 again.
+    /// Which copy its keeper took it is, from 1: the side files of the copy are named by it, so a copy taken again
+    /// puts files of new names.
     pub rev: u32,
     /// The digest of the bytes of the machine.
     pub machine_print: Bits128,
@@ -214,7 +246,7 @@ pub struct KitCopy {
 }
 
 impl SetupKit {
-    /// The controller the setup writes for, by its id.
+    /// The controller, by its id.
     #[must_use]
     pub fn controller(&self) -> &ResourceId {
         match self {
@@ -222,7 +254,7 @@ impl SetupKit {
         }
     }
 
-    /// The machine the setup writes for, by its id; `None` for one with no machine.
+    /// The machine, by its id; `None` for none.
     #[must_use]
     pub fn machine(&self) -> Option<&ResourceId> {
         match self {
@@ -232,8 +264,8 @@ impl SetupKit {
     }
 }
 
-/// A setup as a file keeps it: since version 6 with its kit, before with the id of its controller alone. Written and
-/// read by this one shape, so what is written reads back.
+/// A setup as a file keeps it: written for the machine of the project, or with a kit of its own, or - by version 5 and
+/// before - with the id of its controller alone. Written and read by this one shape, so what is written reads back.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SetupStored {
@@ -251,6 +283,8 @@ struct SetupStored {
     side: SetupSide,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     material: Option<StockMaterial>,
+    #[serde(default, skip_serializing_if = "TablePlace::is_middle")]
+    place: TablePlace,
 }
 
 impl From<Setup> for SetupStored {
@@ -261,10 +295,11 @@ impl From<Setup> for SetupStored {
             stock: setup.stock,
             zero: setup.zero,
             offset: setup.offset,
-            kit: Some(setup.kit),
+            kit: setup.kit,
             controller: None,
             side: setup.side,
             material: setup.material,
+            place: setup.place,
         }
     }
 }
@@ -275,9 +310,9 @@ impl TryFrom<SetupStored> for Setup {
     /// The step of a setup of version 5 or before to version 6: the id of its controller is a kit of no machine.
     fn try_from(stored: SetupStored) -> Result<Setup, crate::codec::StoredFault> {
         let kit = match (stored.kit, stored.controller) {
-            (Some(kit), None) => kit,
-            (None, Some(controller)) => SetupKit::Unbound { controller },
-            (Some(_), Some(_)) | (None, None) => return Err(crate::codec::StoredFault::NoKit),
+            (None, Some(controller)) => Some(SetupKit::Unbound { controller }),
+            (kit, None) => kit,
+            (Some(_), Some(_)) => return Err(crate::codec::StoredFault::NoKit),
         };
         Ok(Setup {
             name: stored.name,
@@ -288,12 +323,14 @@ impl TryFrom<SetupStored> for Setup {
             kit,
             side: stored.side,
             material: stored.material,
+            place: stored.place,
         })
     }
 }
 
 impl Setup {
-    /// A fresh setup of `parts`: the default margins, zero, offset and controller.
+    /// A fresh setup of `parts` in the middle of the table: the default margins, zero and offset, written for the
+    /// machine of the project.
     #[must_use]
     pub fn of(parts: Vec<PartCopyId>) -> Setup {
         Setup {
@@ -302,14 +339,15 @@ impl Setup {
             stock: Stock::AroundParts(Margins::DEFAULT),
             zero: ZeroAt::DEFAULT,
             offset: WorkOffset::FIRST,
-            kit: SetupKit::Unbound { controller: Setup::first_controller() },
+            kit: None,
             side: SetupSide::Top,
             material: None,
+            place: TablePlace::default(),
         }
     }
 
-    /// The controller of a fresh setup: GRBL, the controller of the hobby routers, by the id of its built-in
-    /// description.
+    /// The controller of a project with none chosen: GRBL, the controller of the hobby routers, by the id of its
+    /// built-in description.
     #[must_use]
     pub fn first_controller() -> ResourceId {
         ResourceId::declared("grbl")
@@ -323,8 +361,8 @@ impl Setup {
         kept
     }
 
-    /// Why the setup cannot stand of itself, whatever the section: no part, a part twice, margins or offset out of
-    /// what their makers check.
+    /// Why the setup cannot stand of itself, whatever the section: no part, a part twice, margins, offset or place
+    /// out of what their makers check.
     fn refused(&self) -> Option<CamRefusal> {
         if self.parts.is_empty() {
             return Some(CamRefusal::NoParts);
@@ -339,21 +377,37 @@ impl Setup {
         if !margins_whole {
             return Some(CamRefusal::MarginOutOfRange);
         }
+        if !self.place.whole() {
+            return Some(CamRefusal::PlaceOutOfRange);
+        }
         (!self.offset.whole()).then_some(CamRefusal::NoSuchOffset)
+    }
+
+    /// THE TURN FROM THE AXES OF THE SETUP TO THE WORLD'S: turned over as its side says, and back by as far as its
+    /// parts are turned on the table - the machine's axes lie along the table, and it is the parts that turn.
+    #[must_use]
+    pub fn turn(&self) -> Rotation3 {
+        let over = self.side.turn();
+        if self.place.turn == Angle::ZERO {
+            return over;
+        }
+        over.after(Rotation3::about(Unit3::Z, Angle::radians(-self.place.turn.to_radians())))
     }
 }
 
-/// A setup measured: the box of its stock and the point of its zero, in the world of the document (where the copies
-/// are laid).
+/// A setup measured: the box of its stock, its zero and the table under it, in the world of the document (where the
+/// copies are laid).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SetupLaid {
-    /// The box of the stock, in the world.
-    pub stock: Span3,
+    /// The box of the stock in the axes of the setup, from its zero.
+    pub block: Span3,
     /// The work zero, in the world.
     pub zero: Point3,
     /// The axes of the setup in the world: a point of the setup stands at `frame.point(p)` - the zero moved to, the
-    /// axes turned as the side of the setup turns them.
+    /// axes turned as the setup turns them ([`Setup::turn`]).
     pub frame: Placement,
+    /// Where its stock lies on the table.
+    pub place: TablePlace,
 }
 
 impl SetupLaid {
@@ -363,20 +417,28 @@ impl SetupLaid {
         self.frame.inverse().point(world)
     }
 
-    /// THE STOCK IN THE AXES OF THE SETUP.
-    #[must_use]
-    pub fn stock_seen(self) -> Box3 {
-        Box3::Spanned(self.stock).placed(self.frame.inverse())
-    }
-
-    /// The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup; the
-    /// level of the zero for a stock of no finite corner.
+    /// The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup.
     #[must_use]
     pub fn stock_top(self) -> f64 {
-        match self.stock_seen() {
-            Box3::Spanned(seen) => seen.max.z,
-            Box3::Empty => 0.0,
-        }
+        self.block.max.z
+    }
+
+    /// THE TABLE UNDER THE STOCK IN THE WORLD: its axes the setup's, its origin the middle of its top.
+    #[must_use]
+    pub fn table(self) -> Placement {
+        let TablePlace { x, y, .. } = self.place;
+        let middle = self.block.centre();
+        let origin = Point3 { x: middle.x - x.mm, y: middle.y - y.mm, z: self.block.min.z };
+        Placement { rotation: self.frame.rotation, shift: self.frame.point(origin).to_vec() }
+    }
+
+    /// The box of the stock as it lies on the table: from the middle of its top.
+    #[must_use]
+    pub fn on_table(self) -> Span3 {
+        let TablePlace { x, y, .. } = self.place;
+        let middle = self.block.centre();
+        let by = Vec3 { x: x.mm - middle.x, y: y.mm - middle.y, z: -self.block.min.z };
+        self.block.shifted(by)
     }
 }
 
@@ -405,26 +467,24 @@ impl CamSection {
     /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part not in the section,
     /// [`CamRefusal::PartUnmeasured`] for a part kept before parts were measured.
     pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal> {
-        let mut over: Option<Span3> = None;
+        // the parts as the setup sees them, turned over by its side and turned on the table
+        let turn = Placement { rotation: setup.turn(), shift: Vec3::ZERO };
+        let seen = turn.inverse();
+        let mut over = Box3::Empty;
         for part in &setup.parts {
             let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
-            let span = match held.extent {
-                PartExtent::Measured(span) => span,
-                PartExtent::Unmeasured => return Err(CamRefusal::PartUnmeasured { part: *part }),
-            };
-            over = Some(over.map_or(span, |so_far| so_far.union(span)));
+            let reached = held.reach(setup.place.turn).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
+            over = reached.into_iter().fold(over, |over, at| over.with(seen.point(at)));
         }
-        let over = over.ok_or(CamRefusal::NoParts)?;
-        // the parts as the setup sees them, turned by its side; the stock grown there - its top margin toward the
-        // spindle - and its zero placed on it, both carried back to the world
-        let turn = Placement { rotation: setup.side.turn(), shift: Vec3::ZERO };
-        // a turn carries a box of finite corners to one: a box of none stands for no part
-        let Box3::Spanned(seen) = Box3::Spanned(over).placed(turn.inverse()) else { return Err(CamRefusal::NoParts) };
+        let Box3::Spanned(over) = over else { return Err(CamRefusal::NoParts) };
+        // the stock grown there - its top margin toward the spindle - and its zero placed on it, carried to the world
         let grown = match setup.stock {
-            Stock::AroundParts(margins) => margins.grown(seen),
+            Stock::AroundParts(margins) => margins.grown(over),
         };
-        let Box3::Spanned(stock) = Box3::Spanned(grown).placed(turn) else { return Err(CamRefusal::NoParts) };
-        let zero = turn.point(setup.zero.on(grown));
-        Ok(SetupLaid { stock, zero, frame: Placement { rotation: turn.rotation, shift: zero.to_vec() } })
+        let at = setup.zero.on(grown);
+        let zero = turn.point(at);
+        let block = grown.shifted(-at.to_vec());
+        let frame = Placement { rotation: turn.rotation, shift: zero.to_vec() };
+        Ok(SetupLaid { block, zero, frame, place: setup.place })
     }
 }

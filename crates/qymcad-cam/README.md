@@ -7,7 +7,8 @@ The data of the Machining: what the CAM keeps of a document and the pure check a
 `CamSection` holds the parts brought in, each a copy of a shape of the CAD (`ImportedPart`): where it came from
 (`PartSource`: the component and the body, or the sheet a sketch cuts with its thickness, `SheetSource`), the name of its part when it came, its `Fingerprint` (the recipe key of the
 node that left the body and the digest of its exact shape), how many times it was brought in and where its part stood in
-the world of the CAD when it last came (its copy is laid there). Its invariants - one part per source in the CAD (`SourceOf`: a body, a sketch), ids
+the world of the CAD when it last came, its copy laid there or beside the parts before it (`ImportedPart::laid_by`),
+and its convex outline seen from above, which a stock turned on the table is measured by. Its invariants - one part per source in the CAD (`SourceOf`: a body, a sketch), ids
 never given twice, one side file per copy named by `copy_name` - are held by `apply`, the one door that changes a
 section. An operation (`CamOp`: bring bodies in as one step, bring one in again, take one out) is checked and applied
 purely and gives the change of the add-on's section of the document (its main bytes and the side files it puts and
@@ -16,11 +17,14 @@ its fingerprint and what is seen of its source now. The main bytes of the sectio
 (`SECTION_VERSION`), so a change of the CAM's data never raises the schema of the document. A part keeps how far its
 copy reaches where it is laid (`PartExtent`, measured when it is brought in). A `Setup` machines parts of the section:
 its stock (`Stock::AroundParts` - the box of its parts grown by `Margins`, one on the sides, one over the top), where
-its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and the machine and controller its programs are
-written for (`SetupKit`): a controller of the shelf by its id (`Unbound`, a setup of version 5 or before, or of no
-machine), or a copy of the machine and of its controller kept in two side files of the section (`Copied`, named by
-`kit_name` and the time the copy was taken) - the section writes it from the bytes asked with the setup (`SetupAsk`,
-`KitBytes`), and takes it again only when the bytes differ; a setup removed drops its files. A setup cuts its parts from
+its zero stands on the top of the stock (`ZeroAt`), its `WorkOffset` and where on the table it lies (`TablePlace`: from
+the middle of the table, and a turn about its Z). The machine and the controller the programs are written for are the
+project's, one for every setup (`CamSection::project_kit`, chosen by `RecordOp::ChooseKit`): a `SetupKit`, a controller
+of the shelf by its id (`Unbound`) or a copy of the machine and of its controller kept in two side files of the section
+(`Copied`, named by `kit_name` and the time the copy was taken) - written from the bytes asked (`KitAsk`, `KitBytes`)
+and taken again only when the bytes differ. A setup of an older project may hold a kit of its own, by which it is
+written (`CamSection::kit_in` says whose it is, `KitHeld`) until a machine is chosen for the project; the first setup
+of a project with no kit brings the one worked with (`SetupAsk`). A setup cuts its parts from
 their top or from their bottom (`SetupSide`, the parts turned over about X): the measure of a setup carries its axes
 (`SetupLaid::frame`), and every path, hole and height is read in them (`SetupLaid::in_setup`, `SetupLaid::stock_top`).
 `CamSection::measured` is the one measure of its stock and zero. A `CamOperation` belongs to a setup, names the tool it
@@ -65,9 +69,10 @@ operations, each a program of its own, is neither timed nor checked.
 - `CamSection`, `CamSection::parts`, `CamSection::part`, `CamSection::part_of`, `CamSection::next`, `PartEntry`, `ImportedPart`, `PartCopyId`, `PartSource`, `ShapeSource`, `SourceOf`, `copy_name` - the section's data and the name of the side file of a copy
 - `SheetSource`, `SheetSource::new`, `SheetSource::print`, `SheetSource::THICKNESS`, `SheetSource::FIRST` - a sheet cut by a sketch: its thickness in range, its print told with no kernel
 - `PartExtent` - how far a part's copy reaches where it is laid
-- `Setup`, `Setup::of`, `Setup::first_controller`, `SetupKit`, `SetupSide`, `SetupSide::turn`, `SetupLaid::in_setup`, `SetupLaid::stock_top`, `SetupKit::controller`, `SetupKit::machine`, `KitCopy`, `SetupAsk`, `SetupAsk::plain`, `KitBytes`, `ResourceText`, `KitPart`, `kit_name`, `SetupCopyAsk` (`RecordOp::DuplicateSetup`: a setup copied with its rows, its machine kept in side files of its own), `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
+- `Setup`, `Setup::of`, `Setup::kit`, `Setup::first_controller`, `TablePlace`, `TablePlace::MOST`, `TablePlace::turn`, `SetupKit`, `SetupSide`, `SetupSide::turn`, `SetupLaid::in_setup`, `SetupLaid::stock_top`, `SetupKit::controller`, `SetupKit::machine`, `KitCopy`, `SetupAsk`, `SetupCopyAsk` (`RecordOp::DuplicateSetup`: a setup copied with its rows), `SetupId`, `SetupEntry`, `Stock`, `Margins`, `MarginsAsked`, `Margins::new`, `Margins::DEFAULT`, `Margins::MOST`, `Margins::side`, `Margins::top`, `ZeroAt`, `ZeroAt::ALL`, `ZeroAt::DEFAULT`, `ZeroAt::on`, `TopCorner`, `CamSection::setups`, `CamSection::setup`, `CamSection::setups_of` - a setup and its values
+- `CamSection::project_kit`, `CamSection::kit`, `CamSection::kit_in`, `KitHeld`, `KitHome`, `KitAsk` (`RecordOp::ChooseKit`), `KitBytes`, `ResourceText`, `KitPart`, `kit_name` - the machine and the controller of the project, or a setup's own in an older one, and the side files their copies are kept in
 - `CamSection::active_setup`, `CamSection::setup_for`, `SetupFor`, `RecordOp::ActivateSetup` - the setup new work goes into: the one made active, else the last made; for the parts of an operation the active one when it machines them, else their only one, else none or several; a setup made active as one step, a setup just made the active one
-- `CamSection::measured`, `SetupLaid` - THE measure of a setup: the box of its stock, the point of its zero and its axes
+- `CamSection::measured`, `SetupLaid`, `SetupLaid::on_table`, `SetupLaid::table` - THE measure of a setup: the box of its stock in its own axes (`SetupLaid::block`) and on the table, the point of its zero, and where the table stands in the world under its parts
 - `CamOperation`, `CamOperation::asked_with`, `CamOperation::taken`, `CamOperation::parts`, `TakenFrom`, `TakenFrom::of_other_copy`, `OperationKind::cut`, `CutView`, `CutView::under`, `OperationKind::tool`, `ToolValues`, `OperationKind::stale`, `OperationKind`, `OperationId`, `OperationEntry`, `ContourRecord`, `ContourRecord::of`, `ContourRecord::job_values`, `ContourRecord::leads`, `PocketRecord`, `PocketRecord::of`, `PocketRecord::job_values`, `PocketRecord::stepover`, `PocketRecord::usual_stepover`, `WindowsIn`, `JobValues`, `FaceRecord`, `FaceRecord::of`, `FaceRecord::job_values`, `FaceRecord::stepover`, `FaceRecord::usual_stepover`, `OpTabs`, `OpTabs::DEFAULT`, `ContourSide`, `OpHeights`, `OpHeights::DEFAULT`, `OpHeights::deeper`, `HeightAt`, `HeightFrom`, `HeightRefs`, `HeightRefs::level`, `HeightRefs::depth`, `HeightRefs::at_depth`, `CamSection::height_refs`, `OpRates`, `OpRates::DEFAULT`, `OpRates::ENGRAVER`, `OpEntry`, `OpEntry::entry`, `OpLead`, `OpLead::lead`, `OpStart`, `CamSection::operations`, `CamSection::operation`, `CamSection::operations_of` - an operation of a setup and the values it was asked with
 - `StockMaterial`, `LibraryRecord`, `offered_rates`, `RatesAsk`, `RatesOffered`, `RateBy`, `CutRatesBy`, `DrillRatesBy`, `OperationKind::offers_rates`, `Applied::rated` - the material of a setup, kept whole with the record of the library it is; THE rates offered to an operation by its material, cutter and machine, each rate marked typed or offered, the offered ones worked out again in the step that changes the material, the machine or the cutter
 - `PlanRow`, `PlanRow::setup`, `PlanRow::operation`, `PlanRow::manual`, `RowEntry`, `RowEntry::operation`, `ManualStep`, `StepWords`, `StepWords::new`, `StepWords::as_str`, `StepsAround`, `CamSection::rows`, `CamSection::row`, `CamSection::steps_around` - a row of the plan, an operation or a manual step, and the steps the program of an operation says
@@ -85,7 +90,6 @@ operations, each a program of its own, is neither timed nor checked.
 - `CamSection::lets_go_before`, `AskedAt`, `CamSection::cut_loose`, `CutLoose` - the operation of a plan that cuts a piece out, with no tab left, before another is cut in it: for an operation asked, and for the whole plan at once
 - `simulate`, `SimAsk`, `SimParts` (the parts its cuts are held against: a cut past their surface is `SimEventKind::Gouge`), `SimOperation`, `Simulation`, `Simulation::total`, `Simulation::runs`, `SimRun`, `Simulation::events`, `SimEvent`, `SimEventKind`, `Simulation::left_out`, `SimLeftOut`, `Simulation::event_at`, `Simulation::gouged` (a cell of the stock cut into a part), `Simulation::stepped`, `SimStep` (the move or the operation next to a time, on or back), `Simulation::cutter_at`, `CutterAt`, `Simulation::stock_at`, `StockAt`, `StockAt::time`, `StockAt::left` - THE work of a setup run without a machine: what is left of the stock and where the cutter stands at any time
 - `PathOf::clocked` - the path of an operation against the clock
-- `SetupLaid::stock_seen` - the box of the stock in the axes of the setup
 - `Fingerprint`, `Drift`, `Seen`, `drift` - whether a part changed in the CAD since it was copied, or was only rebuilt
 - `read_section`, `write_section`, `SECTION_VERSION` - the main bytes of the section, with their own version
 - `CamRefusal` - why, in words

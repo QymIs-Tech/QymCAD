@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{Name, SideName};
-use qymcad_math::{Length, Placement, Span3, tol};
+use qymcad_math::{Angle, Length, Placement, Point2, Point3, Span3, Vec3, tol};
 use qymcad_toolpath::ToolNumber;
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,7 @@ use crate::manual::HeldRow;
 use crate::{
     CamOperation, CamTool, CamToolId, CurvesTaken, Fingerprint, HeightFrom, OperationEntry, OperationId, OperationKind,
     OperationRecord, PartCopyId, PartRecord, PartSource, PlanRow, RowEntry, RowUse, Setup, SetupEntry, SetupId,
-    SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
+    SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -41,11 +41,48 @@ pub struct ImportedPart {
     /// How many times it was brought in: 1 after the import, one more by every bringing in again. The side file of its
     /// copy is named by it ([`copy_name`]).
     pub imports: u32,
-    /// Where its part stood in the world of the CAD when it was last brought in: its copy is laid there, and stays
-    /// there when the part moves in the CAD.
+    /// Where its copy is laid in the world: where its part stood in the CAD when it was last brought in, moved by
+    /// [`ImportedPart::laid_by`]. It stays there when the part moves in the CAD.
     pub placed: Placement,
     /// How far its copy reaches where it is laid: the box a setup's stock is grown from.
     pub extent: PartExtent,
+    /// The convex outline of its copy seen from above, where it is laid: the stock of a setup turned on the table is
+    /// grown from it. Empty for a part kept before it was taken: the corners of its box stand for it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<Point2>,
+    /// How far its copy is laid from where its part stood in the CAD, so it lies on the table beside the parts brought
+    /// in before it; nothing for one laid where it stood.
+    #[serde(default = "nowhere", skip_serializing_if = "is_nowhere")]
+    pub laid_by: Vec3,
+}
+
+/// The shift of a part laid where it stood in the CAD, which a file does not say.
+fn nowhere() -> Vec3 {
+    Vec3::ZERO
+}
+
+/// Whether `shift` is the one a file does not say.
+fn is_nowhere(shift: &Vec3) -> bool {
+    *shift == Vec3::ZERO
+}
+
+impl ImportedPart {
+    /// THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box
+    /// while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as
+    /// wide as it is. `None` for a part never measured.
+    pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>> {
+        let PartExtent::Measured(span) = self.extent else { return None };
+        if turn == Angle::ZERO || self.outline.is_empty() {
+            return Some(span.corners().to_vec());
+        }
+        let at = |z: f64| self.outline.iter().map(move |at| Point3 { x: at.x, y: at.y, z });
+        Some(at(span.min.z).chain(at(span.max.z)).collect())
+    }
+
+    /// Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
+    fn laid_whole(&self) -> bool {
+        self.outline.iter().all(|at| at.is_finite()) && self.laid_by.is_finite()
+    }
 }
 
 /// How far a part reaches in the world where its copy is laid.
@@ -109,10 +146,23 @@ pub struct CamSection {
     /// The setup the person made active; none while the last made is ([`CamSection::active_setup`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     active: Option<SetupId>,
+    /// The machine and the controller of the project; none until one is chosen ([`CamSection::project_kit`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kit: Option<SetupKit>,
+    /// How many times a copy of a machine was taken for the project: the side files of each are named by it, so a copy
+    /// taken again never puts a file of the name of one before it.
+    #[serde(default, skip_serializing_if = "is_none_taken")]
+    kits_taken: u32,
     operations: Vec<HeldRow>,
     next_operation: IdCounter<OperationRecord>,
     tools: BTreeMap<CamToolId, CamTool>,
     next_tool: IdCounter<ToolKind>,
+}
+
+/// Whether `taken` is the count a file does not say.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with the field by reference")]
+fn is_none_taken(taken: &u32) -> bool {
+    *taken == 0
 }
 
 /// The parts of a section with the next id, as a file of an older version kept them: the section they make holds no
@@ -228,6 +278,30 @@ impl CamSection {
         }
     }
 
+    /// The machine and the controller chosen for the project, if one is.
+    #[must_use]
+    pub fn kit(&self) -> Option<&SetupKit> {
+        self.kit.as_ref()
+    }
+
+    /// Makes `kit` the kit of the project.
+    pub(crate) fn put_kit(&mut self, kit: SetupKit) {
+        self.kit = Some(kit);
+    }
+
+    /// The count of the copy of a machine taken now for the project; `None` when every one was given.
+    pub(crate) fn fresh_kit_rev(&mut self) -> Option<u32> {
+        self.kits_taken = self.kits_taken.checked_add(1)?;
+        Some(self.kits_taken)
+    }
+
+    /// The setup `id` written for the kit of the project from now on.
+    pub(crate) fn let_kit_go(&mut self, id: SetupId) {
+        if let Some(setup) = self.setups.get_mut(&id) {
+            setup.kit = None;
+        }
+    }
+
     /// Makes the setup `id` the active one.
     pub(crate) fn activate(&mut self, id: SetupId) {
         self.active = Some(id);
@@ -316,10 +390,11 @@ impl CamSection {
         op.taken().into_iter().any(old)
     }
 
-    /// Whether the section holds its invariants: every id given by its counter and given once, one part per source
-    /// in the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
-    /// with its parts in order, every row of the plan as adding it checks, the chain of an operation of this copy or of
-    /// one before (an operation stale since its part came in again). What a file read must hold before it is trusted.
+    /// Whether the section holds its invariants: every id given by its counter and given once, one part per source in
+    /// the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept
+    /// with its parts in order, the copy of the machine of the project one its counter gave, every row of the plan as
+    /// adding it checks, the chain of an operation of this copy or of one before (an operation stale since its part
+    /// came in again). What a file read must hold before it is trusted.
     #[must_use]
     pub fn whole(&self) -> bool {
         let mut sources = BTreeSet::new();
@@ -327,6 +402,7 @@ impl CamSection {
             self.next.gave(entry.id)
                 && entry.part.imports >= 1
                 && entry.part.extent.whole()
+                && entry.part.laid_whole()
                 && sources.insert(entry.part.source.shape.of())
         });
         let setups = self.setups().all(|entry| {
@@ -334,7 +410,15 @@ impl CamSection {
                 && self.setup_refused(entry.setup).is_none()
                 && *entry.setup == entry.setup.kept()
         });
-        parts && setups && self.rows_whole() && self.tools_whole()
+        parts && setups && self.kit_whole() && self.rows_whole() && self.tools_whole()
+    }
+
+    /// Whether the copy of the machine of the project, when it keeps one, is one its counter gave.
+    fn kit_whole(&self) -> bool {
+        match &self.kit {
+            Some(SetupKit::Copied(copy)) => (1..=self.kits_taken).contains(&copy.rev),
+            Some(SetupKit::Unbound { .. }) | None => true,
+        }
     }
 
     /// Whether every row of the plan is whole: its id given by its counter and given once, an operation as adding it

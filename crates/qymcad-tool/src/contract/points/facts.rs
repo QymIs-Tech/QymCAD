@@ -169,7 +169,7 @@ impl<'s> Facts<'s> {
             SkipWhy::HiddenByDefault => Some(ContractPoint::ValidValues),
             SkipWhy::RefusedUntilValue => Some(ContractPoint::Picks),
             SkipWhy::TolerancesOnly => Some(ContractPoint::Preview),
-            SkipWhy::ListWidensPanel => Some(ContractPoint::BarStays),
+            SkipWhy::ListWidensPanel | SkipWhy::FramesItsPlate => Some(ContractPoint::BarStays),
             SkipWhy::NeedsClipboard => Some(ContractPoint::CurveKinds),
             SkipWhy::PlacementStep => Some(ContractPoint::FormulaKept),
             SkipWhy::NoSlots
@@ -211,7 +211,7 @@ impl<'s> Facts<'s> {
             SkipWhy::PlacementStep => self.spec.fields.iter().any(|field| super::is_placement_step(&field.value)),
             SkipWhy::RefusedUntilValue => self.slots() && self.fields(),
             SkipWhy::TolerancesOnly => self.fields() && self.previews(),
-            SkipWhy::ListWidensPanel => self.operates(),
+            SkipWhy::ListWidensPanel | SkipWhy::FramesItsPlate => self.operates(),
             SkipWhy::ToldNotRefused => self.tells_wrong_picks(),
             SkipWhy::NeedsClipboard => self.spec.product.operations().contains(&OpKind::Paste),
             SkipWhy::AddOnRecord => {

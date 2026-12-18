@@ -166,11 +166,11 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn y(self) -> Length` - The travel of Y.
   - `pub fn z(self) -> Length` - The travel of Z.
 - `pub enum Table` - The table the parts stand on.
-- `pub struct PlateSize` - The size of a table, each above zero.
+- `pub struct PlateSize` - The size of a table, each number above zero.
 - `impl PlateSize`
   - `pub fn width(self) -> Length` - Along X.
   - `pub fn depth(self) -> Length` - Along Y.
-  - `pub fn thickness(self) -> Length` - Down from its top.
+  - `pub fn thickness(self) -> Option<Length>` - Down from its top; `None` where it is not told.
 - `pub enum SpindleRange` - The speeds the spindle turns at.
 - `impl SpindleRange`
   - `pub fn ends(&self) -> Option<RpmRange>` - The slowest and the fastest; `None` while not known.

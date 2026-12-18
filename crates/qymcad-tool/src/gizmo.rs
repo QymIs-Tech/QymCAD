@@ -88,7 +88,7 @@ impl MoveGizmo {
     fn of(chosen: impl IntoIterator<Item = PlacementField>) -> Result<MoveGizmo, CodeError> {
         let mut numbers = Vec::new();
         for number in chosen {
-            let code = code(number);
+            let code = placement_code(number);
             numbers.push(GizmoNumber {
                 number,
                 field: FieldKey::new(code)?,
@@ -120,8 +120,9 @@ impl MoveGizmo {
                 caption: MessageKey::Builtin(caption(one.number)),
                 value: (moves.value)(one.number),
                 default: moves.default.clone(),
-                // every number in the one box of the gizmo: a field at each arrow and ring stood as six windows over the
-                // view. Reported behaviour: moving a part in an assembly opened six boxes scattered over the view.
+                // every number in the one box of the gizmo: a field at each arrow and ring stood as six windows over
+                // the view. Reported behaviour: moving a part in an assembly opened six boxes scattered over the
+                // view.
                 anchor: FieldAnchor::InBox,
                 naming: moves.naming,
                 shown: moves.shown.clone(),
@@ -129,9 +130,9 @@ impl MoveGizmo {
             .collect()
     }
 
-    /// The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the colour
-    /// of its axis; they follow what they move as it is dragged. Reported behaviour: the part moved under a dragged
-    /// arrow while the arrows and rings stood where the press found them.
+    /// The handles of the numbers, each driving its field, snapped to the steps of the workbench and drawn in the
+    /// colour of its axis; they follow what they move as it is dragged. Reported behaviour: the part moved under a
+    /// dragged arrow while the arrows and rings stood where the press found them.
     #[must_use]
     pub fn handles(&self) -> Vec<HandleSpec> {
         self.numbers
@@ -191,8 +192,9 @@ fn axis_of(number: PlacementField) -> Axis3 {
     }
 }
 
-/// The code of a number's field and of its handle.
-fn code(number: PlacementField) -> &'static str {
+/// THE CODE OF THE FIELD OF A NUMBER of the gizmo, what a request names it by; its handle's is made of it.
+#[must_use]
+pub fn placement_code(number: PlacementField) -> &'static str {
     match number {
         PlacementField::Shift(Axis3::X) => "move-x",
         PlacementField::Shift(Axis3::Y) => "move-y",

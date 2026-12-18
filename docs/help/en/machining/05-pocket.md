@@ -51,7 +51,7 @@ radius typed, or **Straight down** - for a cutter that cuts with its end, or ove
 corners** runs the cutter into every inner corner, so a part with square corners fits into the pocket; corners sharper
 than 30° are not relieved.
 
-A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
 
 The cutter, its feeds and its speed stand in the box under **Tool**, the steps under **Passes**: press a title to fold

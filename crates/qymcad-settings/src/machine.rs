@@ -188,6 +188,9 @@ pub struct MachineState {
     pub recent: RecentFiles,
     /// The unit last chosen for a format without units, by the format's code: the next file of it comes in the same.
     pub import_units: BTreeMap<String, String>,
+    /// What a tool chose last, kept for the next run of the program, by the tool's code: the choice of each group of
+    /// its bar by the code of the group (the machine a machining is done on).
+    pub tool_choices: BTreeMap<String, BTreeMap<String, String>>,
     /// The build of the program the last start on this machine ran as.
     pub ran_as: RanAs,
 }

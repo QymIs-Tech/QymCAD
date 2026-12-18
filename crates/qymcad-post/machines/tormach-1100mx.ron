@@ -7,7 +7,8 @@ Machine(
     name: Typed("Tormach 1100MX"),
     controller: "pathpilot",
     travels: Known(x_mm: 457.0, y_mm: 279.0, z_mm: 413.0),
-    table: AroundParts,
+    // the table: https://tormach.com/support/mill/1100mx-technical-specifications
+    table: Plate(width_mm: 863.0, depth_mm: 241.0),
     spindle: Range(min_rpm: 1.0, max_rpm: 10000.0),
     rapid: Known(xy_mm_min: 7620.0, z_mm_min: 5840.0),
     feed_most: Known(xy_mm_min: 7620.0, z_mm_min: 5840.0),

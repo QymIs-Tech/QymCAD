@@ -60,8 +60,12 @@ pub enum CamRefusal {
     ChainsAtLevels,
     /// The copy of the machine or of the controller asked holds no bytes.
     KitEmpty,
-    /// A copy of a machine is named that the setup does not keep, with no bytes to keep.
+    /// A setup is asked with a machine of its own it does not keep: the machine is the project's.
     KitNotHeld,
+    /// The machine or the controller asked is the one the project is written for.
+    KitUnchanged,
+    /// A place on the table out of reach: past [`crate::TablePlace::MOST`], or not a number.
+    PlaceOutOfRange,
     /// The setup is as asked: nothing to change.
     SetupUnchanged {
         /// The setup.
@@ -239,6 +243,8 @@ impl Said for CamRefusal {
             CamRefusal::NoRowsNamed => Phrase::new(key!("cam-no-rows-named")),
             CamRefusal::ChainsAtLevels => Phrase::new(key!("cam-chains-at-levels")),
             CamRefusal::KitNotHeld => Phrase::new(key!("cam-kit-not-held")),
+            CamRefusal::KitUnchanged => Phrase::new(key!("cam-kit-unchanged")),
+            CamRefusal::PlaceOutOfRange => Phrase::new(key!("cam-setup-place-out-of-range")),
             CamRefusal::PartUnmeasured { .. } => Phrase::new(key!("cam-part-unmeasured")),
             CamRefusal::PartInSetup { .. } => Phrase::new(key!("cam-part-in-setup")),
             CamRefusal::PartCut { .. } => Phrase::new(key!("cam-setup-part-cut")),
@@ -288,10 +294,12 @@ impl Said for CamRefusal {
     fn tone(&self) -> Tone {
         match self {
             CamRefusal::Unchanged { .. }
+            | CamRefusal::KitUnchanged
             | CamRefusal::SetupUnchanged { .. }
             | CamRefusal::OperationUnchanged { .. } => Tone::Info,
             CamRefusal::KitEmpty
             | CamRefusal::KitNotHeld
+            | CamRefusal::PlaceOutOfRange
             | CamRefusal::NoChain
             | CamRefusal::NameBlank
             | CamRefusal::NoRowsNamed

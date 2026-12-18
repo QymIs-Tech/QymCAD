@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use qymcad_doc::Name;
-use qymcad_math::Placement;
+use qymcad_math::{Placement, Vec3};
 use serde::Deserialize;
 
 use crate::id::IdCounter;
@@ -40,7 +40,17 @@ impl SectionV2 {
             .into_iter()
             .map(|(id, part)| {
                 let PartV2 { source, name, print, imports, placed } = part;
-                (id, ImportedPart { source, name, print, imports, placed, extent: PartExtent::Unmeasured })
+                let part = ImportedPart {
+                    source,
+                    name,
+                    print,
+                    imports,
+                    placed,
+                    extent: PartExtent::Unmeasured,
+                    outline: Vec::new(),
+                    laid_by: Vec3::ZERO,
+                };
+                (id, part)
             })
             .collect();
         CamSection::of_parts(PartsRaw { parts, next: self.next })

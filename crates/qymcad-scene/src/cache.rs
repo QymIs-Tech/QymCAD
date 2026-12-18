@@ -122,7 +122,7 @@ pub struct SceneCache {
     /// The colours of the faces of each item, by what they were laid from.
     faces: BTreeMap<ItemRef, CachedFaces>,
     pub(crate) stats: SceneStats,
-    /// The plate laid under what a workbench lays, drawn once for a box ([`crate::LaidPlate`]).
+    /// The plate laid beside what a workbench lays, drawn once for a box ([`crate::LaidPlate`]).
     pub(crate) plate: Option<crate::laid::PlateMemo>,
 }
 

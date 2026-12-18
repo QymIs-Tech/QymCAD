@@ -93,7 +93,9 @@ fn tool_frame(
             Some(HandleOnScreen { handle, shape: element.shape.clone(), foot: handles.foot(element.id) })
         })
         .collect();
-    let model = scene_bounds(spots.scene, BoundsOf::All).map(|span| {
+    // what the box keeps clear of is what the fit frames: the plate under the parts (a table of 1650 mm under a part
+    // of 40) would cover the whole view and leave the box no place beside them
+    let model = scene_bounds(spots.scene, BoundsOf::Framed).map(|span| {
         // All eight corners: seen from a corner of the box, four of them leave out a side of its outline on the screen.
         let points: Vec<egui::Pos2> =
             span.corners().into_iter().map(|corner| qymcad_ui::pos_of(spots.camera.project(corner).screen)).collect();

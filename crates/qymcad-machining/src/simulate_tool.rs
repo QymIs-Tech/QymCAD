@@ -13,7 +13,6 @@ use qymcad_ops::DerivedFacts;
 use qymcad_phrase::{Arg, Key, Measure, Notice, Phrase, Precision, Said, Tone, key};
 use qymcad_post::AxisRates;
 use qymcad_raster::OverlayList;
-use qymcad_scene::{LaidPlate, PlateUnder};
 use qymcad_tool::IconId;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -31,7 +30,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, RAPID_UNKNOWN, machine_of, rapid_rates};
-use crate::laid::{copy_of, stand_in};
+use crate::laid::copy_of;
 use crate::named::name_of_operation;
 use crate::op_setup::SetupChoice;
 use crate::picked::{OnePicked, PlanPicked};
@@ -39,6 +38,7 @@ use crate::row_state::said_in_setup;
 use crate::section::told;
 use crate::sim_view::{PartsSeen, RunAsked, RunShown, run_seen};
 use crate::stage::nothing_worked;
+use crate::table::stand_in;
 use crate::tool_parts::field_range;
 
 /// The code of the tool and of its command.
@@ -348,11 +348,11 @@ impl SimulateTool {
         }
         let at = KitAt::of_read(read, &self.section, setup);
         // a setup whose controller is gone still plays: only what writes its program is lost
-        let machine = section.setup(setup).and_then(|made| machine_of(&made.kit, at));
+        let machine = machine_of(&section, at);
         let rapids = rapid_rates(machine.as_ref())?;
         let stand = stand_in(&section, at);
         let facts: &dyn DerivedFacts = read.facts;
-        let run = run_seen(RunAsked { setup, held: &section, sides: at.sides, rates: rapids.rates }, facts)
+        let run = run_seen(RunAsked { setup, held: &section, sides: at.from.sides, rates: rapids.rates }, facts)
             .map_err(|refusal| told(&refusal))?;
         Ok(Showing { section, stand, rapids: rapids.told, run })
     }
@@ -452,16 +452,13 @@ impl SimulateTool {
             says.push(Notice { tone: Tone::Warning, phrase: Phrase::new(key!("cam-sim-parts-unread")) });
         }
         says.extend(laid.refused.map(|refusal| Notice::of(&refusal)));
-        // the table keeps under the whole stock, whatever is left of it
-        let under = PlateUnder::Box(shown.stock());
-        let stand = showing.stand.map(|stand| Stand { plate: LaidPlate { under, ..stand.plate }, ..stand });
         let marks = run.events().iter().map(|event| TrackMark { at: event.time, said: event_said(event.kind) });
         Derived {
             says,
             bar_says,
             inputs: shown.outline().iter().cloned().fold(OverlayList::default(), OverlayList::with),
             lays: Some(ToolLaid { bodies: laid.bodies }),
-            stand,
+            stand: showing.stand,
             track: Some(Track {
                 field: self.time.clone(),
                 at: time,

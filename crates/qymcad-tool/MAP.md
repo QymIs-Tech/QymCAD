@@ -21,7 +21,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub enum Claim` - Whether a workbench is the one worked in.
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
-- `pub struct Stand` - WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, as a plate on the far side of parts turned over lies under them only in a view turned over with them.
+- `pub struct Stand` - WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, so the plate stays where it stands on the screen while what lies on it is moved, turned and turned over.
 - `pub trait SketchEyes` - THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
 - `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
@@ -194,7 +194,7 @@ The contract of a tool: what the harness checks of every tool, built-in or plugi
 - `pub struct Skip` - A point that does not apply to the tool, with its reason.
 - `pub enum SkipWhy` - Why a point does not apply.
 - `impl SkipWhy`
-  - `pub fn in_part(self) -> bool` - Whether the reason excuses a part of its point, which still runs ([`SkipWhy::HiddenByDefault`] field by field, [`SkipWhy::ListWidensPanel`] the view after Apply), rather than the whole point.
+  - `pub fn in_part(self) -> bool` - Whether the reason excuses a part of its point, which still runs ([`SkipWhy::HiddenByDefault`] field by field, [`SkipWhy::ListWidensPanel`] the view after Apply, [`SkipWhy::FramesItsPlate`] the camera), rather than the whole point.
 - `pub enum ContractPoint` - The points of a tool's contract.
 - `pub struct CheckPoint` - One point to check.
 - `pub enum About` - What of a tool a point is about.
@@ -424,7 +424,7 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
   - `pub fn placed(&self, frame: GizmoFrame) -> Vec<HandlePlace>` - The handles where they stand: at the frame's origin, along and about its axes.
 - `pub fn gizmo_typical(number: PlacementField) -> f64` - The typical step of a number: 10 mm of a shift, a quarter turn.
 - `fn axis_of(number: PlacementField) -> Axis3` - The axis a number goes along or turns about.
-- `fn code(number: PlacementField) -> &'static str` - The code of a number's field and of its handle.
+- `pub fn placement_code(number: PlacementField) -> &'static str` - THE CODE OF THE FIELD OF A NUMBER of the gizmo, what a request names it by; its handle's is made of it.
 - `fn caption(number: PlacementField) -> Key` - The caption of a number's field.
 - `fn handle_kind(number: PlacementField) -> HandleKind` - The look of a number's handle: an arrow drags a shift, a ring a turn.
 
@@ -814,6 +814,7 @@ Taking a tool and putting it down: the one door each, whatever the origin (a but
 - `fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::KeyboardOwed` - Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says.
 - `pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_>) -> TakeAnswer` - Takes a tool.
 - `pub(super) fn kept_fields(spec: &ToolSpec) -> Vec<FieldKey>` - The fields of a tool whose values it keeps.
+- `fn remembered_of(held: &HeldTool, why: PutDownWhy) -> Option<crate::Remembered>` - WHAT THE TOOL `held` PUT DOWN FOR `why` IS REMEMBERED BY for its next take: nothing for a record reopened, which is no choice for a new one, and for choices kept as Enter leaves them when it did not; the groups a preset of the take set are the preset's.
 - `pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect>` - Puts the tool in hand down.
 - `pub(super) fn park(host: &mut ToolHost) -> Vec<HostEffect>` - The view a tool of the view made, applied by Enter, left on: the tool goes out of hand and stands, its bar and box shown while nothing is in hand, as the released section stayed on after Enter with its Flip, its numbers and its Close (`PlaneTools::put_down`, `plane_tool_described`); it says what the step came to ([`crate::Derived::said_done`]: "The section is on", `vp-section-on`).
 - `pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect>` - The tool starts again, empty, with the modes it was taken with and what it keeps: after an Apply of a tool that starts fresh, and at the end of a drawing chain.

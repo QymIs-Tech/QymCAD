@@ -10,21 +10,25 @@
 //! and holes of an earlier copy refused. An engraving of a line and an arc of a sketch on the top: every cut on the
 //! curves carried into the setup, at the depth below them, wherever the part stands.
 
+#[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
+mod common;
 mod taken_curves;
 
-use std::sync::Arc;
+use common::{bring_of, laid_over};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyHeld, CopyPick, CopyTaken, CurveRun,
+    Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun,
     CurvesFrom, CurvesTaken, CycleBack, DrillCycleKind, DrillInput, DrillRecord, EngraveRecord, FaceRecord, HeightAt,
     HeightFrom, HoleEndKept, HoleTaken, HolesTaken, ImportAsk, ImportedPart, OpLead, OpStart, OperationInput,
     OperationKind, OperationParts, PartSource, PathInput, PathWork, PocketInput, PocketRecord, SetupLaid, ShapeSource,
     SketchSource, ToolOrigin, apply, contour_path, drill_cycles, operation_path, pocket_path,
 };
 use qymcad_curve2::{Curve, Segment2};
-use qymcad_doc::{BodyRef, BodySlot, IdAlloc, Name, NameId};
-use qymcad_math::{Angle, Bits128, Frame3, Length, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3, tol};
+use qymcad_doc::{BodyRef, BodySlot, IdAlloc, NameId};
+use qymcad_math::{
+    Angle, Bits128, Box3, Frame3, Length, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3, tol,
+};
 use qymcad_toolpath::{Direction, DrillSpec, InputRefusal, RunKind, TwistDrillSize};
 
 /// The side of the square chain on the top of the part, mm.
@@ -34,20 +38,21 @@ const HEIGHT: f64 = 10.0;
 /// The radius of the cutter of a fresh contour, mm.
 const RADIUS: f64 = 3.0;
 
+/// The box of the world the part reaches over where it stands as `placed`.
+fn reached(placed: Placement) -> Span3 {
+    let own = Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } };
+    let Box3::Spanned(reached) = Box3::Spanned(own).placed(placed) else { panic!("a part of no size") };
+    reached
+}
+
 /// The section of the part brought in standing as `placed`: what a path reads the part of a chain from.
 fn section_placed(placed: Placement) -> CamSection {
     let mut ids = IdAlloc::past(1, None);
     let component = ids.fresh();
     let source =
         PartSource { component, shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }) };
-    let bring = Bring {
-        source,
-        name: Name::Given(String::from("Part")),
-        recipe: Bits128::of(1),
-        copy: CopyHeld::Taken(Arc::from(vec![1u8])),
-        placed,
-        extent: Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } },
-    };
+    let extent = reached(placed);
+    let bring = Bring { placed, ..bring_of(source, extent) };
     apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: vec![bring] })).expect("in").section
 }
 
@@ -105,18 +110,10 @@ fn top() -> Frame3 {
 /// The setup of the part placed: its stock the box of the part where it stands, 5 mm over it, the zero at the corner
 /// of its top nearest the origin.
 fn setup_of(placed: Placement) -> SetupLaid {
-    let points: Vec<Point3> = [0.0, SIDE]
-        .into_iter()
-        .flat_map(|x| [0.0, SIDE].into_iter().flat_map(move |y| [0.0, HEIGHT].map(|z| Point3 { x, y, z })))
-        .map(|p| placed.point(p))
-        .collect();
-    let mut stock = Span3 { min: points[0], max: points[0] };
-    for p in &points {
-        stock = stock.union(Span3 { min: *p, max: *p });
-    }
+    let mut stock = reached(placed);
     stock.max.z += 5.0;
     let zero = Point3 { x: stock.min.x, y: stock.min.y, z: stock.max.z };
-    SetupLaid { stock, zero, frame: Placement::shift(zero.to_vec()) }
+    laid_over(stock, Placement::shift(zero.to_vec()))
 }
 
 /// Where a point of a cut stands against the square carried by `placed`, seen in the setup with its zero at `zero`.
@@ -229,7 +226,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                     let level = placed.point(top().origin).z - setup.zero.z;
                     let bottom = match from {
                         HeightFrom::Chain => level,
-                        HeightFrom::StockTop => setup.stock.max.z - setup.zero.z - 8.0,
+                        HeightFrom::StockTop => setup.stock_top() - 8.0,
                         HeightFrom::Zero => -8.0,
                     };
                     let runs = path.drawn(tol::SAG_MIN);
@@ -238,7 +235,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                     let highest = points.iter().map(|p| p.z).fold(f64::NEG_INFINITY, f64::max);
                     prop_assert!((lowest - bottom).abs() <= tol::WELD.mm, "{what}: lowest {lowest}, bottom {bottom}");
                     prop_assert!(
-                        (highest - (setup.stock.max.z - setup.zero.z + 10.0)).abs() <= tol::WELD.mm,
+                        (highest - (setup.stock_top() + 10.0)).abs() <= tol::WELD.mm,
                         "{what}: highest {highest}"
                     );
                     // the way round the setup sees: with the spindle clockwise, climb runs an outline clockwise and a
@@ -639,7 +636,7 @@ fn setup_from_the_bottom() -> SetupLaid {
     let stock = Span3 { min: Point3 { x: 0.0, y: 0.0, z: -5.0 }, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } };
     let zero = Point3 { x: stock.min.x, y: stock.max.y, z: stock.min.z };
     let rotation = Rotation3::about(Unit3::X, Angle::degrees(180.0));
-    SetupLaid { stock, zero, frame: Placement { rotation, shift: zero.to_vec() } }
+    laid_over(stock, Placement { rotation, shift: zero.to_vec() })
 }
 
 #[test]
@@ -688,7 +685,10 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         .iter()
         .flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z))
         .fold(f64::MAX, f64::min);
-    assert!(lowest < setup.stock.min.z, "the cutter does not come from below: lowest {lowest} over {:?}", setup.stock);
+    assert!(
+        lowest < common::stock_of(setup).min.z,
+        "the cutter does not come from below: lowest {lowest} over {setup:?}"
+    );
     // a pocket, a facing and an engraving of the top, from below: each cut in the turned axes, the cutter coming from
     // under the stock and reaching the level of the top
     let pocket = PocketRecord::of(vec![round_the_island()], &mill());
@@ -711,15 +711,15 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
             path.drawn(tol::SAG_MAX).iter().flat_map(|run| run.points.iter().map(|p| path.frame.point(*p).z)).collect();
         let lowest = world.iter().copied().fold(f64::MAX, f64::min);
         let highest = world.iter().copied().fold(f64::MIN, f64::max);
-        assert!(lowest < setup.stock.min.z, "the {what} does not come from below: lowest {lowest}");
+        assert!(lowest < common::stock_of(setup).min.z, "the {what} does not come from below: lowest {lowest}");
         assert!(
             highest >= HEIGHT - tol::SAME_POINT.mm,
             "the {what} does not reach the top from below: highest {highest}"
         );
     }
     // the top of the stock measured over a zero that stands under it
-    let under = SetupLaid { zero: Point3 { z: setup.zero.z + 3.0, ..setup.zero }, ..setup };
-    let under = SetupLaid { frame: Placement { shift: under.zero.to_vec(), ..setup.frame }, ..under };
+    let shift = Vec3 { z: setup.zero.z + 3.0, ..setup.zero.to_vec() };
+    let under = laid_over(common::stock_of(setup), Placement { shift, ..setup.frame });
     let over = under.stock_top();
     assert!((over - 3.0).abs() <= tol::SAME_POINT.mm, "the top of the stock over a zero 3 under it: {over}");
 }
@@ -729,17 +729,8 @@ fn two_parts(second: Placement) -> CamSection {
     let mut ids = IdAlloc::past(1, None);
     let mut bring = |placed: Placement| {
         let component = ids.fresh();
-        Bring {
-            source: PartSource {
-                component,
-                shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }),
-            },
-            name: Name::Given(String::from("Part")),
-            recipe: Bits128::of(1),
-            copy: CopyHeld::Taken(Arc::from(vec![1u8])),
-            placed,
-            extent: Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE, y: SIDE, z: HEIGHT } },
-        }
+        let shape = ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } });
+        Bring { placed, ..bring_of(PartSource { component, shape }, reached(placed)) }
     };
     let bodies = vec![bring(Placement::IDENTITY), bring(second)];
     apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("in").section
@@ -753,7 +744,7 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     // the stock of both, the zero at the corner of the top of the first
     let stock = Span3 { min: Point3::ORIGIN, max: Point3 { x: SIDE + 30.0 + SIDE, y: SIDE, z: HEIGHT + 5.0 } };
     let zero = Point3 { x: 0.0, y: 0.0, z: stock.max.z };
-    let setup = SetupLaid { stock, zero, frame: Placement::shift(zero.to_vec()) };
+    let setup = laid_over(stock, Placement::shift(zero.to_vec()));
     let record = ContourRecord::of(vec![chain_of(1), chain_of(0)], &mill());
     let path = contour_path(PathInput {
         contour: &record,
@@ -773,21 +764,25 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     let on_second = |p: &Point3| p.x > SIDE + 15.0;
     assert!(cuts.iter().any(on_second) && cuts.iter().any(|p| !on_second(p)), "both chains are not cut");
     assert!(cuts.first().is_some_and(on_second), "the chain of the second part, first in the record, is not cut first");
-    // the second part standing 5 higher: its chain on another level of the setup
-    let higher = two_parts(Placement::shift(Vec3 { x: SIDE + 30.0, y: 0.0, z: 5.0 }));
+    // a chain of the second part 5 under its top: on another level of the setup
+    let lower = Frame3 { origin: Point3 { z: HEIGHT - 5.0, ..Point3::ORIGIN }, ..Frame3::WORLD };
+    let at_levels = vec![CurvesTaken { part: qymcad_cam::PartCopyId::of_raw(1), ..chain(lower) }, chain_of(0)];
+    let record = ContourRecord::of(at_levels.clone(), &mill());
     let refused = contour_path(PathInput {
         contour: &record,
         tool: &mill(),
         setup,
-        parts: &OperationParts::of(&higher, &OperationKind::Contour(record.clone())),
+        parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
     })
     .err();
     assert_eq!(refused, Some(CamRefusal::ChainsAtLevels), "chains at two levels are cut as one");
     // a pocket of the same takings clears inside both, the second part first, and refuses two levels alike
     let pocket = PocketRecord::of(vec![chain_of(1), chain_of(0)], &mill());
-    let parts_in = |section: &CamSection| OperationParts::of(section, &OperationKind::Pocket(pocket.clone()));
-    let cleared = |parts: &OperationParts| pocket_path(PocketInput { pocket: &pocket, tool: &mill(), setup, parts });
-    let path = cleared(&parts_in(&section)).expect("both pockets");
+    let cleared = |pocket: &PocketRecord| {
+        let parts = OperationParts::of(&section, &OperationKind::Pocket(pocket.clone()));
+        pocket_path(PocketInput { pocket, tool: &mill(), setup, parts: &parts })
+    };
+    let path = cleared(&pocket).expect("both pockets");
     let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
     let cuts: Vec<Point3> = runs.flat_map(|run| run.points).map(|p| path.frame.point(p)).collect();
     let walled = |p: &Point3| {
@@ -796,5 +791,9 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     };
     assert!(cuts.iter().all(walled), "a pocket of two parts cuts outside its walls");
     assert!(cuts.iter().any(|p| !on_second(p)) && cuts.first().is_some_and(on_second), "the parts are not cleared");
-    assert_eq!(cleared(&parts_in(&higher)).err(), Some(CamRefusal::ChainsAtLevels), "pockets at two levels");
+    assert_eq!(
+        cleared(&PocketRecord::of(at_levels, &mill())).err(),
+        Some(CamRefusal::ChainsAtLevels),
+        "pockets at two levels"
+    );
 }

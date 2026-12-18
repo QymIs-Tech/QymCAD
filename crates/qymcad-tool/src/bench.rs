@@ -107,6 +107,12 @@ pub trait Workbench: Send + Sync {
         Vec::new()
     }
 
+    /// WHAT IT ASKS AS THE PERSON COMES TO WORK IN IT on the path bar, `view` standing in it already: the machine a
+    /// machining starts from, asked before the work can go on. Nothing by default.
+    fn entered(&self, _view: &BenchView<'_>) -> Vec<BenchAsk> {
+        Vec::new()
+    }
+
     /// The looks it asks the scene to lay on bodies while the person stands where `view` says (the bodies of a clash
     /// painted in the colour of a clash while its switch is on). The program adds them to the looks of every frame and
     /// knows no switch of a workbench by name. None by default.
@@ -404,14 +410,14 @@ pub struct BenchLaid {
     pub carried: Vec<qymcad_scene::Carried>,
 }
 
-/// WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value,
-/// as a plate on the far side of parts turned over lies under them only in a view turned over with them.
+/// WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, so
+/// the plate stays where it stands on the screen while what lies on it is moved, turned and turned over.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stand {
     /// The frame the view is seated in, in the world: its Z stands up on the screen and its floor is the floor of the
     /// view - parts turned over on their table are seen as they lie there.
     pub frame: qymcad_math::Placement,
-    /// The plate under what is laid.
+    /// The plate what is laid lies on.
     pub plate: qymcad_scene::LaidPlate,
 }
 

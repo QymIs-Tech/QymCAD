@@ -221,15 +221,12 @@ What a scene is made from: the revision of the document and its derived data, an
 What a workbench, or its tool in hand, lays in the view beside the bodies of the CAD: the copy of a part a machining
 
 - `pub struct LaidBody` - A BODY A WORKBENCH LAYS IN THE VIEW: its mesh, faces and edges in its own frame, its edges as they are drawn, where it stands in the world and how it looks.
-- `pub struct LaidPlate` - A PLATE UNDER WHAT IS LAID: its top where the lowest of the laid bodies stands, `thickness` deep, reaching as `reach` says in its plane - the table a machining's parts stand on.
-- `pub enum PlateSide` - The side of what is laid a plate stands on, along the Z of the world.
-- `pub enum PlateUnder` - What a plate stands under.
-- `pub enum PlateReach` - How far a plate reaches in its plane.
+- `pub struct LaidPlate` - A PLATE BESIDE WHAT IS LAID: a box in a frame of its own - the table a machining's parts stand on, in the axes of the machine.
+- `pub enum PlateFramed` - WHAT OF A PLATE THE VIEW IS FRAMED ON: a block of 40 mm framed with a table of a metre is a speck on it.
 - `impl LaidPlate`
   - `pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher)` - What keys the scene: the item and the bits of its numbers.
-  - `pub fn span_under(&self, over: Span3) -> Span3` - THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: against the face of `over` on the side it stands on ([`PlateSide`]), `thickness` deep, reaching in its plane as `reach` says.
-- `pub(crate) struct PlateMemo` - The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
-- `pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` UNDER THE BODIES LAID among `items`, or under the box it names, made a laid body; from `memo` while the box is the same.
+- `pub(crate) struct PlateMemo` - The plate drawn last, and the box it was drawn for: a plate of the same box is drawn once, wherever it stands.
+- `pub(crate) fn plate_body(plate: LaidPlate, memo: &mut Option<PlateMemo>) -> Option<LaidBody>` - THE PLATE `plate` made a laid body; from `memo` while its box is the same.
 - `pub enum LaidLook` - How a laid body looks: a colour of the palette or of the document, never one of the code.
 - `impl LaidLook`
   - `pub fn offers_elements(self) -> bool` - WHETHER ITS FACES AND EDGES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a part, whose faces and edges an operation machines; the table is picked whole only, no geometry of a part.
@@ -321,6 +318,7 @@ THE SCENE: what is shown, as one value every reader takes (the renderers, the pi
 - `fn base_planes_of(rules: &Rules<'_>, half: Length) -> Vec<SceneBasePlane>` - The three base planes of the component worked in, where it stands in the world, each drawn as a square of half side `half`; none when the component has no world placement.
 - `fn placed_datum(place: DatumPlace, world: Placement) -> DatumPlace` - A datum's place, from the frame of its part into the world.
 - `pub enum BoundsOf` - Which items a box is asked of.
+- `fn bounded_items<'a>(scene: &'a Scene, which: BoundsOf<'a>) -> impl Iterator<Item = &'a SceneItem>` - The bodies `which` bounds.
 - `pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3>` - THE BOX OF WHAT IS SHOWN, or of the shown part of a selection; `None` when it holds nothing.
 
 ## `qymcad_scene::section`

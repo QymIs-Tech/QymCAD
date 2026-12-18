@@ -1,20 +1,33 @@
-//! THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of them, or the controller of the
-//! shelf of its id for a setup of no machine; and the copy a setup asked with a machine takes off the shelf. The one
-//! job owned here: what writes a setup, read for a program and for the view alike, and the bytes of the copy asked,
-//! read by the readers of their kinds where they enter.
+//! THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, or the copy a setup of an older
+//! project keeps of its own; those the person chose last where the project has none yet; and the copy a choice takes
+//! off the shelf. The one job owned here: what writes a setup, read for a program and for the view alike, the choice
+//! read off a bar or a request ([`KitPicked`]), and the bytes of the copy asked, read by the readers of their kinds
+//! where they enter.
 
 use std::sync::Arc;
 
-use qymcad_cam::{KitBytes, KitCopy, KitPart, ResourceText, SetupAsk, SetupId, SetupKit, kit_name};
+use qymcad_cam::{
+    CamSection, KitAsk, KitBytes, KitCopy, KitHeld, KitHome, KitPart, ResourceText, Setup, SetupId, SetupKit, kit_name,
+};
 use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
-use qymcad_tool::{ShelfDoor, ShelfItem, ToolRead};
+use qymcad_tool::{BenchView, ChoiceKey, ModeIs, ModeKey, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
 use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits};
 
 use crate::kept::OwnSection;
 use crate::section::told;
+
+/// The mode group of the machine: its choices are the machines of the shelf, each by its id, and none.
+pub(crate) const MACHINE: &str = "machine";
+/// The choice of no machine: programs are written for the controller chosen, no machine checked.
+pub(crate) const NO_MACHINE: &str = "none";
+/// The mode group of the controller: its choices are the controllers of the shelf, each by its id, and the usual one.
+pub(crate) const CONTROLLER: &str = "controller";
+/// The choice of the usual controller: the one the machine names; the first one ([`Setup::first_controller`]) with no
+/// machine.
+pub(crate) const USUAL: &str = "usual";
 
 /// How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
 pub(crate) const RAPID_UNKNOWN: f64 = 5000.0;
@@ -22,13 +35,13 @@ pub(crate) const RAPID_UNKNOWN: f64 = 5000.0;
 /// Why a setup has nothing to write with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KitSaid {
-    /// No controller of the shelf has the id a setup of no machine names.
+    /// No controller of the shelf has the id a kit of no machine names.
     NoController,
-    /// The machine chosen is on no shelf, and the setup keeps no copy of it.
+    /// The machine chosen is on no shelf, and the project keeps no copy of it.
     MachineGone,
-    /// The controller the machine names is on no shelf.
+    /// The controller of the machine is on no shelf.
     MachineControllerGone,
-    /// The copy the setup keeps does not read: its side files lost or spoilt.
+    /// The copy kept does not read: its side files lost or spoilt.
     CopyUnread,
 }
 
@@ -59,21 +72,40 @@ pub(crate) struct KitRead {
     pub(crate) controller: Controller,
 }
 
-/// Where the kit of a setup is read from.
+/// Where the bytes of a kit are read from.
 #[derive(Clone, Copy)]
-pub(crate) struct KitAt<'a> {
-    /// The setup.
-    pub(crate) setup: SetupId,
+pub(crate) struct KitFrom<'a> {
     /// The section of the document: the side files of the copies.
     pub(crate) sides: Option<&'a Section>,
     /// The person's shelf.
     pub(crate) shelves: &'a dyn ShelfDoor,
 }
 
+impl<'a> KitFrom<'a> {
+    /// The bytes of the section `own`, as a workbench reads them.
+    pub(crate) fn of_view(view: &BenchView<'a>, own: &OwnSection) -> KitFrom<'a> {
+        KitFrom { sides: view.doc.section(own.code()), shelves: view.shelves }
+    }
+
+    /// The bytes of the section `own`, as a tool in hand reads them.
+    pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection) -> KitFrom<'a> {
+        KitFrom { sides: read.doc.section(own.code()), shelves: read.shelves }
+    }
+}
+
+/// A setup and where the bytes of its kit are read from.
+#[derive(Clone, Copy)]
+pub(crate) struct KitAt<'a> {
+    /// The setup.
+    pub(crate) setup: SetupId,
+    /// The bytes.
+    pub(crate) from: KitFrom<'a>,
+}
+
 impl<'a> KitAt<'a> {
     /// The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
     pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a> {
-        KitAt { setup, sides: read.doc.section(own.code()), shelves: read.shelves }
+        KitAt { setup, from: KitFrom::of_read(read, own) }
     }
 }
 
@@ -91,10 +123,10 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
     }
 }
 
-/// THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine,
-/// whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
-pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine> {
-    machine_read(kit, at).ok()?
+/// THE MACHINE OF THE SETUP `at` OF `section` for what is drawn and timed; `None` for none, its controller not read,
+/// and for a copy that does not read, which only the writing of a program refuses.
+pub(crate) fn machine_of(section: &CamSection, at: KitAt<'_>) -> Option<Machine> {
+    machine_read(&section.kit_in(at.setup), at.from).ok()?
 }
 
 /// WHAT THE MACHINE OF A SETUP HOLDS ITS RATES BY; nothing known for no machine.
@@ -102,25 +134,17 @@ pub(crate) fn limits_of(machine: Option<&Machine>) -> MachineLimits {
     machine.map_or(MachineLimits::UNKNOWN, Machine::limits)
 }
 
-/// THE MACHINE OF A SETUP ASKED and not made yet: the one it is asked with, off the shelf; else the one whose copy the
-/// setup `changed` keeps already ([`machine_of`]), `None` for a setup being made.
-pub(crate) fn machine_asked_of(ask: &SetupAsk, changed: Option<KitAt<'_>>) -> Option<Machine> {
-    match &ask.copy {
-        Some(copy) => Machine::parse(&copy.machine.bytes).ok(),
-        None => machine_of(&ask.setup.kit, changed?),
-    }
-}
-
-/// The machine whose copy the setup keeps; `None` for a setup of no machine.
+/// The machine of the kit `held`; `None` for a kit of no machine.
 ///
 /// # Errors
 ///
 /// The copy lost or spoilt.
-fn machine_read(kit: &SetupKit, at: KitAt<'_>) -> Result<Option<Machine>, Refusal> {
-    match kit {
+fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Refusal> {
+    match &held.kit {
         SetupKit::Unbound { .. } => Ok(None),
         SetupKit::Copied(copy) => {
-            let bytes = copied_side(copy, at, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            let side = SideOf { home: held.home, copy };
+            let bytes = side.bytes(from, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
             Machine::parse(&bytes).map(Some).map_err(|_| told(&KitSaid::CopyUnread))
         }
     }
@@ -152,98 +176,247 @@ pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refus
     Ok(RapidRates { rates, told: said })
 }
 
-/// THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section;
-/// the controller of the shelf of the id a setup of no machine names.
+/// THE MACHINE AND THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR: the copy kept, read from the side files
+/// of the section; the controller of the shelf of the id a kit of no machine names.
 ///
 /// # Errors
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
-pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal> {
-    Ok(KitRead { machine: machine_read(kit, at)?, controller: controller_of(kit, at)? })
+pub(crate) fn kit_of(section: &CamSection, at: KitAt<'_>) -> Result<KitRead, Refusal> {
+    let machine = machine_read(&section.kit_in(at.setup), at.from)?;
+    Ok(KitRead { machine, controller: controller_of(section, at)? })
 }
 
-/// THE CONTROLLER THE SETUP WRITES FOR alone, its machine not read: the copy it keeps; that of the shelf of the id a
-/// setup of no machine names.
+/// THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR alone, its machine not read.
 ///
 /// # Errors
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
-pub(crate) fn controller_of(kit: &SetupKit, at: KitAt<'_>) -> Result<Controller, Refusal> {
-    match kit {
+pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Controller, Refusal> {
+    let held = section.kit_in(at.setup);
+    match &held.kit {
         SetupKit::Unbound { controller } => {
-            let bytes = shelf_bytes(at.shelves, ResourceKind::Controller, controller)
+            let bytes = shelf_bytes(at.from.shelves, ResourceKind::Controller, controller)
                 .ok_or_else(|| told(&KitSaid::NoController))?;
             Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))
         }
         SetupKit::Copied(copy) => {
-            let bytes = copied_side(copy, at, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            let side = SideOf { home: held.home, copy };
+            let bytes = side.bytes(at.from, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
             Controller::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))
         }
     }
 }
 
-/// The bytes of `part` of the copy a setup keeps, in the side files of the section; `None` when the section lost it.
-fn copied_side(copy: &KitCopy, at: KitAt<'_>, part: KitPart) -> Option<Arc<[u8]>> {
-    let name = kit_name(at.setup, copy.rev, part)?;
-    at.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
+/// A copy and what keeps it: its side files are named by both.
+#[derive(Clone, Copy)]
+struct SideOf<'a> {
+    home: KitHome,
+    copy: &'a KitCopy,
 }
 
-/// THE BYTES OF THE COPY A SETUP KEEPS of its machine and its controller, for a copy of the setup to keep its own;
-/// `None` for a setup of no machine, and for a copy the section lost.
-pub(crate) fn kept_bytes(kit: &SetupKit, at: KitAt<'_>) -> Option<KitBytes> {
-    let SetupKit::Copied(copy) = kit else { return None };
-    Some(KitBytes {
-        machine: ResourceText { id: copy.machine.clone(), bytes: copied_side(copy, at, KitPart::Machine)? },
-        controller: ResourceText { id: copy.controller.clone(), bytes: copied_side(copy, at, KitPart::Controller)? },
-    })
-}
-
-/// THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the
-/// shelf as they stand now, each read by its kind's reader where it enters - a setup reopened and applied takes a
-/// changed file of its machine into the project; the copy the setup keeps already when the shelf cannot give the
-/// machine whole (its file gone or spoilt, its controller gone); with no machine, the setup as asked.
-///
-/// # Errors
-///
-/// The machine kept by no copy of the setup and not given whole by the shelf.
-pub(crate) fn asked_with(
-    setup: qymcad_cam::Setup,
-    machine: Option<&ResourceId>,
-    shelves: &dyn ShelfDoor,
-) -> Result<SetupAsk, Refusal> {
-    let Some(machine) = machine else { return Ok(SetupAsk::plain(setup)) };
-    match copied(machine, shelves) {
-        Ok(copy) => Ok(SetupAsk { setup, copy: Some(copy) }),
-        // the copy the setup keeps writes on when the shelf cannot give the machine whole
-        Err(_) if setup.kit.machine() == Some(machine) => Ok(SetupAsk::plain(setup)),
-        Err(refusal) => Err(refusal),
+impl SideOf<'_> {
+    /// The bytes of `part` of the copy, in the side files of the section; `None` when the section lost it.
+    fn bytes(self, from: KitFrom<'_>, part: KitPart) -> Option<Arc<[u8]>> {
+        let name = kit_name(self.home, self.copy.rev, part)?;
+        from.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
     }
 }
 
-/// The copy of the machine `machine` and of the controller it names off the shelf, each read where it enters.
-fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Refusal> {
-    let machine_bytes =
-        shelf_bytes(shelves, ResourceKind::Machine, machine).ok_or_else(|| told(&KitSaid::MachineGone))?;
-    let read = Machine::parse(&machine_bytes).map_err(|problem| told(&problem))?;
-    let driven = driven_by(&read, shelves)?;
-    Ok(KitBytes {
-        machine: ResourceText { id: read.id().clone(), bytes: machine_bytes },
-        controller: ResourceText { id: driven.controller.id().clone(), bytes: driven.bytes },
+/// THE BYTES OF THE COPY `held` KEEPS of its machine and its controller; `None` for a kit of no machine, and for a copy
+/// the section lost.
+pub(crate) fn kept_bytes(held: &KitHeld, from: KitFrom<'_>) -> Option<KitBytes> {
+    let SetupKit::Copied(copy) = &held.kit else { return None };
+    let side = SideOf { home: held.home, copy };
+    Some(KitBytes {
+        machine: ResourceText { id: copy.machine.clone(), bytes: side.bytes(from, KitPart::Machine)? },
+        controller: ResourceText { id: copy.controller.clone(), bytes: side.bytes(from, KitPart::Controller)? },
     })
 }
 
-/// A controller of the shelf and the bytes it was read from.
+/// A MACHINE AND A CONTROLLER AS THEY ARE CHOSEN on a bar, in a request, and in what a tool remembers: by the ids of
+/// the shelf.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct KitPicked {
+    /// The machine; `None` for none.
+    pub(crate) machine: Option<ResourceId>,
+    /// The controller; `None` for the usual one ([`USUAL`]).
+    pub(crate) controller: Option<ResourceId>,
+}
+
+impl KitPicked {
+    /// What `choices` choose; `None` where they say nothing of the machine.
+    pub(crate) fn of(choices: &[ModeIs]) -> Option<KitPicked> {
+        let chosen = |group| crate::named::chosen_in(choices, group).map(|is| is.choice.as_str());
+        let named = |code: &str, unless: &str| if code == unless { None } else { ResourceId::new(code) };
+        Some(KitPicked {
+            machine: named(chosen(MACHINE)?, NO_MACHINE),
+            controller: chosen(CONTROLLER).and_then(|code| named(code, USUAL)),
+        })
+    }
+
+    /// The choices that choose it.
+    pub(crate) fn choices(&self) -> Vec<ModeIs> {
+        let code = |id: &Option<ResourceId>, none| id.as_ref().map_or(none, ResourceId::as_str).to_owned();
+        [ChoiceOf { group: MACHINE, code: code(&self.machine, NO_MACHINE) }]
+            .into_iter()
+            .chain([ChoiceOf { group: CONTROLLER, code: code(&self.controller, USUAL) }])
+            .filter_map(|ChoiceOf { group, code }| {
+                Some(ModeIs { group: ModeKey::new(group).ok()?, choice: ChoiceKey::new(&code).ok()? })
+            })
+            .collect()
+    }
+
+    /// The kit `held` as it is chosen: its controller the usual one where its machine names it.
+    pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked {
+        let usual = machine_read(held, from).ok().flatten();
+        let usual = usual.map_or_else(Setup::first_controller, |machine| machine.controller().clone());
+        let controller = held.kit.controller();
+        KitPicked {
+            machine: held.kit.machine().cloned(),
+            controller: (*controller != usual).then(|| controller.clone()),
+        }
+    }
+
+    /// The kit the person chose last, as `settings` remember it; `None` for none, and for one whose machine is on the
+    /// shelf no more, or whose controller is not.
+    fn remembered(from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked> {
+        let kept = settings.kept.get(&crate::machine_tool::id().ok()?)?;
+        let picked = KitPicked::of(&kept.modes)?;
+        let there = |part, id: &Option<ResourceId>| {
+            id.as_ref().is_none_or(|id| shelf_item(from.shelves, shelved_as(part), id).is_some())
+        };
+        (there(KitPart::Machine, &picked.machine) && there(KitPart::Controller, &picked.controller)).then_some(picked)
+    }
+}
+
+/// A choice by its code.
+struct ChoiceOf {
+    group: &'static str,
+    code: String,
+}
+
+/// The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made. What a
+/// choice falls back on where the shelf lost it.
+pub(crate) fn held_by(section: &CamSection) -> KitHeld {
+    section.active_setup().map_or_else(|| section.project_kit(), |entry| section.kit_in(entry.id))
+}
+
+/// THE KIT WORK IS DONE WITH NOW.
+pub(crate) enum KitNow {
+    /// The one the active setup is written for, or the one chosen for the project with no setup made.
+    Held(KitHeld),
+    /// None in the project and no setup written yet: the one the person chose last, which the project takes with its
+    /// first setup.
+    Remembered(KitPicked),
+}
+
+/// THE MACHINE AND THE CONTROLLER WORK IS DONE WITH NOW in `section`; `None` where none was ever chosen, and where
+/// setups were made with none chosen: they are written for no machine, so none is shown over them, whatever the person
+/// chose in another project.
+pub(crate) fn kit_now(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitNow> {
+    let held = held_by(section);
+    if held.home != KitHome::Project || section.kit().is_some() {
+        return Some(KitNow::Held(held));
+    }
+    if section.setups().next().is_some() {
+        return None;
+    }
+    KitPicked::remembered(from, settings).map(KitNow::Remembered)
+}
+
+impl KitNow {
+    /// Its machine, for what is drawn; `None` for none and for one that does not read.
+    pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Machine> {
+        match self {
+            KitNow::Held(held) => machine_read(held, from).ok()?,
+            KitNow::Remembered(picked) => machine_picked(picked, None, from),
+        }
+    }
+}
+
+/// The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one
+/// that does not read.
+pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine> {
+    let kept = held.and_then(|held| kept_bytes(held, from));
+    Machine::parse(&part_bytes(KitPart::Machine, picked.machine.as_ref()?, kept.as_ref(), from)?).ok()
+}
+
+/// The kind of the shelf `part` of a kit is listed under.
+fn shelved_as(part: KitPart) -> ResourceKind {
+    match part {
+        KitPart::Machine => ResourceKind::Machine,
+        KitPart::Controller => ResourceKind::Controller,
+    }
+}
+
+/// THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is
+/// the same one.
+fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>> {
+    let copy = || {
+        let kept = kept?;
+        let text = match part {
+            KitPart::Machine => &kept.machine,
+            KitPart::Controller => &kept.controller,
+        };
+        (text.id == *id).then(|| Arc::clone(&text.bytes))
+    };
+    shelf_bytes(from.shelves, shelved_as(part), id).or_else(copy)
+}
+
+/// The machine a kit asked brings; `None` for a controller alone.
+pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Machine> {
+    match ask {
+        KitAsk::Machine(bytes) => Machine::parse(&bytes.machine.bytes).ok(),
+        KitAsk::Controller(_) => None,
+    }
+}
+
+/// THE KIT `held` ASKED AGAIN, for the project to take: the copy kept, or the controller it names; `None` for a copy
+/// the section lost.
+pub(crate) fn asked_again(held: &KitHeld, from: KitFrom<'_>) -> Option<KitAsk> {
+    match &held.kit {
+        SetupKit::Unbound { controller } => Some(KitAsk::Controller(controller.clone())),
+        SetupKit::Copied(_) => kept_bytes(held, from).map(KitAsk::Machine),
+    }
+}
+
+/// THE KIT `picked` ASKED FOR THE PROJECT: the machine and its controller copied off the shelf as they stand now, each
+/// read by its kind's reader where it enters, so a changed file of the machine is taken into the project; the copy
+/// `held` keeps for one whose file is gone from the shelf.
+///
+/// # Errors
+///
+/// The machine or the controller is on no shelf and in no copy, or does not read.
+pub(crate) fn kit_asked(picked: &KitPicked, held: &KitHeld, from: KitFrom<'_>) -> Result<KitAsk, Refusal> {
+    let Some(machine) = &picked.machine else {
+        return Ok(KitAsk::Controller(picked.controller.clone().unwrap_or_else(Setup::first_controller)));
+    };
+    let kept = kept_bytes(held, from);
+    let machine_bytes =
+        part_bytes(KitPart::Machine, machine, kept.as_ref(), from).ok_or_else(|| told(&KitSaid::MachineGone))?;
+    let read = Machine::parse(&machine_bytes).map_err(|problem| told(&problem))?;
+    let controller = picked.controller.as_ref().unwrap_or_else(|| read.controller());
+    let driven = Driven::of(part_bytes(KitPart::Controller, controller, kept.as_ref(), from))?;
+    Ok(KitAsk::Machine(KitBytes {
+        machine: ResourceText { id: read.id().clone(), bytes: machine_bytes },
+        controller: ResourceText { id: driven.controller.id().clone(), bytes: driven.bytes },
+    }))
+}
+
+/// A controller and the bytes it was read from.
 struct Driven {
     controller: Controller,
     bytes: Arc<[u8]>,
 }
 
-/// The controller of the shelf the machine `machine` names.
-fn driven_by(machine: &Machine, shelves: &dyn ShelfDoor) -> Result<Driven, Refusal> {
-    let bytes = shelf_bytes(shelves, ResourceKind::Controller, machine.controller())
-        .ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
-    let controller = Controller::parse(&bytes).map_err(|problem| told(&problem))?;
-    Ok(Driven { controller, bytes })
+impl Driven {
+    /// The controller read from `bytes`; refused where there are none.
+    fn of(bytes: Option<Arc<[u8]>>) -> Result<Driven, Refusal> {
+        let bytes = bytes.ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
+        let controller = Controller::parse(&bytes).map_err(|problem| told(&problem))?;
+        Ok(Driven { controller, bytes })
+    }
 }
 
 /// THE MACHINE `machine` WITH THE CONTROLLER IT NAMES, off the shelf: what a machine being edited writes with.
@@ -252,6 +425,6 @@ fn driven_by(machine: &Machine, shelves: &dyn ShelfDoor) -> Result<Driven, Refus
 ///
 /// The controller is on no shelf, or does not read.
 pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
-    let controller = driven_by(&machine, shelves)?.controller;
+    let controller = Driven::of(shelf_bytes(shelves, ResourceKind::Controller, machine.controller()))?.controller;
     Ok(KitRead { machine: Some(machine), controller })
 }

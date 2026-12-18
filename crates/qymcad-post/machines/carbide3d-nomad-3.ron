@@ -7,7 +7,7 @@ Machine(
     name: Typed("Carbide 3D Nomad 3"),
     controller: "grbl",
     travels: Known(x_mm: 203.0, y_mm: 203.0, z_mm: 76.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 9000.0, max_rpm: 24000.0),
     rapid: Unknown,
     feed_most: Unknown,

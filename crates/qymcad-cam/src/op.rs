@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::{Bits128, Placement, Span3};
+use qymcad_math::{Bits128, Placement, Point2, Span3, Vec3, tol};
 use qymcad_toolpath::MachineLimits;
 
 use crate::rates::RatesStood;
@@ -41,7 +41,16 @@ pub struct Bring {
     pub placed: Placement,
     /// The box of the body standing at `placed`: how far its copy reaches.
     pub extent: Span3,
+    /// The convex outline of the body standing at `placed`, seen from above.
+    pub outline: Vec<Point2>,
 }
+
+/// How far from the parts on the table a further part may stand in the CAD to be laid where it stood, mm: a hand's
+/// breadth. Farther, or over another part, it is laid beside them.
+const NEAR: f64 = 100.0;
+/// How far beside the parts on the table a further part is laid, mm: with the first margins of 2 mm two stocks stand
+/// 6 mm apart, room for the usual cutter of 6 mm.
+const BESIDE: f64 = 10.0;
 
 impl Bring {
     /// The side file of its copy, once taken.
@@ -60,6 +69,57 @@ impl Bring {
     /// Its fingerprint, the digest of its shape taken by its side file.
     fn print(&self, file: &SideFile) -> Fingerprint {
         Fingerprint { recipe: self.recipe, shape: Bits128::of(file.digest()) }
+    }
+
+    /// WHERE IT IS LAID ON THE TABLE beside the parts of `section`, as a shift from where it stands in the CAD: the
+    /// first part as it stands; a further one with its bottom at the bottom of those brought in before it, over its
+    /// place in the CAD when that is free and near them, else to the right of them.
+    fn landing(&self, section: &CamSection) -> Vec3 {
+        let spans = || {
+            section.parts().filter_map(|entry| match entry.part.extent {
+                PartExtent::Measured(span) => Some(span),
+                PartExtent::Unmeasured => None,
+            })
+        };
+        let Some(laid) = spans().reduce(Span3::union) else { return Vec3::ZERO };
+        let own = self.extent;
+        let z = laid.min.z - own.min.z;
+        if spans().all(|span| own.gap_from_above(span) >= -tol::SAME_POINT.mm) && own.gap_from_above(laid) <= NEAR {
+            return Vec3 { x: 0.0, y: 0.0, z };
+        }
+        Vec3 { x: laid.max.x + BESIDE - own.min.x, y: laid.min.y - own.min.y, z }
+    }
+
+    /// WHERE THE PART `held` BROUGHT IN AGAIN IS LAID: as far aside as before, its bottom where it stood, so one grown
+    /// down in the CAD stands on the table still; landed anew among the other parts of `section` when it has grown into
+    /// one of them.
+    fn landing_again(&self, held: &ImportedPart, section: &CamSection) -> Vec3 {
+        let PartExtent::Measured(was) = held.extent else { return held.laid_by };
+        let kept = Vec3 { z: was.min.z - self.extent.min.z, ..held.laid_by };
+        let now = self.extent.shifted(kept);
+        let into = section.parts().any(|entry| match entry.part.extent {
+            // one it stood in before is no fault of its growing
+            PartExtent::Measured(other) => {
+                now.gap_from_above(other) < -tol::SAME_POINT.mm && was.gap_from_above(other) >= -tol::SAME_POINT.mm
+            }
+            PartExtent::Unmeasured => false,
+        });
+        if into { self.landing(section) } else { kept }
+    }
+
+    /// The part it is brought in as for the `imports`-th time, laid by the shift `by`; `print` is its fingerprint.
+    fn part(&self, by: Vec3, imports: u32, print: Fingerprint) -> ImportedPart {
+        let Placement { rotation, shift } = self.placed;
+        ImportedPart {
+            source: self.source,
+            name: self.name.clone(),
+            print,
+            imports,
+            placed: Placement { rotation, shift: shift + by },
+            extent: PartExtent::Measured(self.extent.shifted(by)),
+            outline: self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect(),
+            laid_by: by,
+        }
     }
 }
 
@@ -247,7 +307,8 @@ struct Step {
     made: Made,
 }
 
-/// Every body of `ask` brought in as a part of its own, its copy its first side file.
+/// Every body of `ask` brought in as a part of its own, laid on the table beside the parts before it
+/// ([`Bring::landing`]), its copy its first side file.
 fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
     let mut made = Vec::new();
     for bring in &ask.bodies {
@@ -255,14 +316,7 @@ fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
         let file = bring.file().ok_or(CamRefusal::NoShape)?;
         let print = bring.print(&file);
         step.put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
-        let kept = ImportedPart {
-            source: bring.source,
-            name: bring.name.clone(),
-            print,
-            imports: 1,
-            placed: bring.placed,
-            extent: PartExtent::Measured(bring.extent),
-        };
+        let kept = bring.part(bring.landing(&step.after), 1, print);
         step.after.insert(part, kept);
         made.push(part);
     }
@@ -273,20 +327,17 @@ fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
 /// The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports; of a
 /// sheet as thick otherwise, the cuts that went through it go through it still ([`CamSection::cut_through`]).
 fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
-    let mut held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
+    let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
     step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
-    held.imports = held.imports.checked_add(1).ok_or(CamRefusal::NoMoreIds)?;
+    let imports = held.imports.checked_add(1).ok_or(CamRefusal::NoMoreIds)?;
     let file = ask.body.file().ok_or(CamRefusal::NoShape)?;
-    held.print = ask.body.print(&file);
-    held.name = ask.body.name.clone();
+    let print = ask.body.print(&file);
     if let (Some(was), Some(now)) = (held.source.shape.sheet(), ask.body.source.shape.sheet()) {
         step.after.cut_through(ask.part, Thicknesses { was: was.thickness(), now: now.thickness() });
     }
-    held.source = ask.body.source;
-    held.placed = ask.body.placed;
-    held.extent = PartExtent::Measured(ask.body.extent);
-    step.put.push(SidePut { name: copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?, file });
-    step.after.insert(ask.part, held);
+    let kept = ask.body.part(ask.body.landing_again(&held, &step.after), imports, print);
+    step.put.push(SidePut { name: copy_name(ask.part, imports).ok_or(CamRefusal::Unwritable)?, file });
+    step.after.insert(ask.part, kept);
     step.made = Made::Parts(vec![ask.part]);
     Ok(())
 }

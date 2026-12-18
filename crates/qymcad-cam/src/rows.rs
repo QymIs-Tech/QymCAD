@@ -3,18 +3,11 @@
 //! The one job owned here: the check and the write of each. What a row is made of is checked by the one check of a
 //! record ([`CamSection::row_refused`]), so a row carried holds the law an operation added does.
 
-use std::sync::Arc;
+use qymcad_doc::{Name, apart::apart_by};
 
-use qymcad_doc::{Name, SideFile, apart::apart_by};
-use qymcad_math::Bits128;
-
-use crate::kit::{KitAsked, kit_refused, kit_step};
 use crate::manual::one_line;
 use crate::records::RecordStep;
-use crate::{
-    CamRefusal, CamSection, KitBytes, KitCopy, Made, OperationId, PlanRow, ResourceText, RowUse, Setup, SetupId,
-    SetupKit,
-};
+use crate::{CamRefusal, CamSection, KitBytes, KitHome, Made, OperationId, PlanRow, RowUse, Setup, SetupId, SetupKit};
 
 /// Where a row of the plan is carried to: before the one it is let go on, or after it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,8 +71,8 @@ pub struct RowsCarryAsk {
 pub struct SetupCopyAsk {
     /// Which.
     pub id: SetupId,
-    /// The bytes of the machine and of the controller the setup keeps, for the copy to keep its own; none for a setup
-    /// of no machine.
+    /// The bytes of the machine and of the controller the setup keeps of its own, for the copy to keep its own; none
+    /// for a setup written for the kit of the project.
     pub kit: Option<KitBytes>,
 }
 
@@ -157,37 +150,14 @@ pub(crate) fn removal_refused(section: &CamSection, rows: &[OperationId]) -> Opt
     rows_gone(section, rows)
 }
 
-/// Why the setup of `ask` may not be copied: gone, or the bytes given are not those of the machine it keeps.
+/// Why the setup of `ask` may not be copied: gone, or the bytes given are not those of a machine of its own.
 pub(crate) fn setup_copy_refused(section: &CamSection, ask: &SetupCopyAsk) -> Option<CamRefusal> {
-    match section.setup(ask.id) {
-        None => Some(CamRefusal::NoSuchSetup { setup: ask.id }),
-        Some(held) => match (&held.kit, &ask.kit) {
-            (SetupKit::Unbound { .. }, None) => None,
-            (SetupKit::Copied(copy), Some(bytes)) if copies(copy, bytes) == Found::Same => {
-                kit_refused(None, &KitAsked { kit: &held.kit, copy: ask.kit.as_ref() })
-            }
-            (SetupKit::Unbound { .. } | SetupKit::Copied(_), _) => Some(CamRefusal::KitNotHeld),
-        },
+    let Some(held) = section.setup(ask.id) else { return Some(CamRefusal::NoSuchSetup { setup: ask.id }) };
+    match (&held.kit, &ask.kit) {
+        (Some(SetupKit::Unbound { .. }) | None, None) => None,
+        (Some(SetupKit::Copied(copy)), Some(bytes)) if bytes.copy(copy.rev) == *copy => bytes.refused(),
+        (Some(_) | None, _) => Some(CamRefusal::KitNotHeld),
     }
-}
-
-/// Whether bytes given are those of a copy kept.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Found {
-    /// They are.
-    Same,
-    /// They are of another machine or another controller.
-    Other,
-}
-
-/// Whether `bytes` are the machine and the controller `copy` names.
-fn copies(copy: &KitCopy, bytes: &KitBytes) -> Found {
-    let print = |text: &ResourceText| Bits128::of(SideFile::new(Arc::clone(&text.bytes)).digest());
-    let same = copy.machine == bytes.machine.id
-        && copy.controller == bytes.controller.id
-        && copy.machine_print == print(&bytes.machine)
-        && copy.controller_print == print(&bytes.controller);
-    if same { Found::Same } else { Found::Other }
 }
 
 /// `name` as a copy of its record is named: one the person gave numbered apart from those of `taken`
@@ -266,16 +236,18 @@ pub(crate) fn remove(section: &mut CamSection, rows: &[OperationId]) -> RecordSt
     RecordStep::of(Made::Nothing)
 }
 
-/// The setup of `ask` copied with its rows after the last of the plan, its machine kept in side files of its own; the
-/// copy is the setup worked in, as one just made is.
+/// The setup of `ask` copied with its rows after the last of the plan, a machine of its own kept in side files of its
+/// own; the copy is the setup worked in, as one just made is.
 pub(crate) fn duplicate_setup(section: &mut CamSection, ask: &SetupCopyAsk) -> Result<RecordStep, CamRefusal> {
     let held = section.setup(ask.id).cloned().ok_or(CamRefusal::NoSuchSetup { setup: ask.id })?;
     let made = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
-    let kit = kit_step(made, None, &KitAsked { kit: &held.kit, copy: ask.kit.as_ref() })?;
+    // a machine of its own goes into side files of the copy's own, the first copy it takes
+    let put = ask.kit.as_ref().map_or_else(|| Ok(Vec::new()), |bytes| bytes.puts(KitHome::Setup(made), 1))?;
+    let kit = ask.kit.as_ref().map(|bytes| SetupKit::Copied(bytes.copy(1))).or_else(|| held.kit.clone());
     let taken: Vec<Name> = section.setups().filter_map(|entry| entry.setup.name.clone()).collect();
     let name = copied_name(held.name.as_ref(), &taken);
     section.activate_last();
-    section.put_setup(made, Setup { name, kit: kit.kit, ..held });
+    section.put_setup(made, Setup { name, kit, ..held });
     let rows: Vec<OperationId> =
         section.rows().filter(|entry| entry.row.setup() == ask.id).map(|entry| entry.id).collect();
     for id in rows {
@@ -286,5 +258,5 @@ pub(crate) fn duplicate_setup(section: &mut CamSection, ask: &SetupCopyAsk) -> R
         section.put_row(row, copy);
         section.use_rows(&[row], used);
     }
-    Ok(RecordStep { made: Made::Setup(made), put: kit.put, drop: kit.drop })
+    Ok(RecordStep { put, ..RecordStep::of(Made::Setup(made)) })
 }

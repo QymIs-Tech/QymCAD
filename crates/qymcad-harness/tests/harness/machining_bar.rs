@@ -26,32 +26,44 @@ fn button(driver: &Driver, name: &str) -> egui::Pos2 {
     node.bounds.expect("the button has a place").center()
 }
 
-/// The words the window shows now, the topmost first.
-fn words_shown(driver: &Driver) -> Vec<String> {
-    let seen = driver.harness().seen();
-    let mut nodes: Vec<_> = seen.nodes.iter().filter(|node| node.bounds.is_some()).collect();
-    nodes.sort_by(|a, b| {
-        let top = |node: &qymcad::harness::SeenNode| node.bounds.map_or(0.0, |at| at.top());
-        top(a).total_cmp(&top(b))
-    });
-    nodes.into_iter().filter_map(|node| qymcad_harness::words_of(node).map(str::to_owned)).collect()
+/// Words the window shows and where they stand.
+#[derive(PartialEq)]
+struct Shown {
+    words: String,
+    at: egui::Rect,
 }
 
-/// The lines that come up with the pointer resting on the button of the command named `name`, the topmost first.
+/// The words the window shows now with their places, the topmost first.
+fn shown_at(driver: &Driver) -> Vec<Shown> {
+    let seen = driver.harness().seen();
+    let mut shown: Vec<Shown> = seen
+        .nodes
+        .iter()
+        .filter_map(|node| Some(Shown { words: qymcad_harness::words_of(node)?.to_owned(), at: node.bounds? }))
+        .collect();
+    shown.sort_by(|a, b| a.at.top().total_cmp(&b.at.top()));
+    shown
+}
+
+/// The words the window shows now, the topmost first.
+fn words_shown(driver: &Driver) -> Vec<String> {
+    shown_at(driver).into_iter().map(|shown| shown.words).collect()
+}
+
+/// The lines of the tip under the pointer resting on the button named `name`: the words that came with it, each told
+/// from words alike shown elsewhere by its place.
 fn tip_of(driver: &mut Driver, name: &str) -> Vec<String> {
     let at = button(driver, name);
-    let mut before = words_shown(driver);
+    let before = shown_at(driver);
     driver.rest_over(at);
     driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
-    let mut lines = words_shown(driver);
-    lines.retain(|line| match before.iter().position(|shown| shown == line) {
-        Some(shown) => {
-            before.remove(shown);
-            false
-        }
+    let lines = shown_at(driver)
+        .into_iter()
+        .filter(|shown| !before.contains(shown))
         // the pointer's own place, told at the foot of the window
-        None => !line.starts_with("X "),
-    });
+        .filter(|shown| !shown.words.starts_with("X "))
+        .map(|shown| shown.words)
+        .collect();
     driver.move_to(egui::Pos2::ZERO);
     lines
 }
@@ -235,8 +247,8 @@ fn a_command_in_more_pressed_too_early_says_why_under_the_pointer_and_when_press
     assert_eq!(said, vec![why], "the item pressed says another thing");
 }
 
-/// THE PLAN LEADS FROM THE PART TO THE PROGRAMS by its own buttons alone: bring in, set up, cut, simulate, write; a
-/// step done is marked, and no step is said once an operation stands.
+/// THE PLAN LEADS FROM THE PART TO THE PROGRAMS by its own buttons alone: choose the machine, bring in, set up, cut,
+/// simulate, write; a step done is marked, and no step is said once an operation stands.
 #[test]
 fn an_empty_plan_leads_from_the_part_to_the_programs_by_its_own_buttons() {
     let mut driver = crate::start("machining-plan-leads");
@@ -245,6 +257,11 @@ fn an_empty_plan_leads_from_the_part_to_the_programs_by_its_own_buttons() {
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     driver.click_aim(&top).expect("the block selected");
     press_machining(&mut driver).expect("the Machining worked in");
+    // the machine first: its tool on the first button of the plan, Enter choosing what it offers
+    press_of_the_plan(&mut driver, key!("cam-machine-tool"));
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    assert!(driver.widget(&driver.say(key!("cam-lead-machine"))).is_none(), "a machine chosen is asked for again");
     let steps = [key!("cam-bring-in"), key!("cam-setup"), key!("cam-contour")];
     let done = [key!("cam-lead-brought"), key!("cam-lead-set-up")];
     for (at, step) in steps.into_iter().enumerate() {

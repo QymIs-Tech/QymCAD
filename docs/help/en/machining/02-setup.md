@@ -14,16 +14,29 @@ The stock stands around the parts at once, see-through: the box of the parts gro
 sides and by the **Top margin** over the top, which is offered as none over a sheet from a sketch. Type a margin in its
 field beside its arrow, or drag the arrow. Choose where the **Zero** stands on the bar: a corner of the top of the stock
 or the middle of it; its three axes are drawn there, and once the setup is made the work offset that holds it, by the
-word of its controller: **G54**. Choose the **Controller** the programs of the setup are written for: the built-in ones
-(**GRBL 1.1**, **LinuxCNC**, **Fanuc 0i**, **Mach3**, **Mach4 Mill**, **Haas NGC**, **Sinumerik (ISO)**, **Sinumerik**),
-and your own controller files put in the folder of the controllers of your program folder, by the names they give
-themselves - a file put there is read at the next start of the program, and one that does not read is said then. A new
-setup takes the machine and the controller of the active setup.
+word of the controller: **G54**.
+
+Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
+zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.
+
+The side margin you typed comes back the next time you make a setup; the top margin is that of the last setup of this
+project with a body in it, and none over a sheet.
+
+## The place on the table
+
+A new setup lies in the middle of the table. To move it, drag the two arrows in the middle of the stock or type the
+numbers in their fields; they are counted from the middle of the table. To turn it, drag the ring or type the angle. The
+table and the axes of the machine stay where they are: the stock, the zero and the paths go with the parts.
+
+Every setup has a place of its own: the same part may lie on the left in the first one and turned in the second.
+
+When the stock reaches past the table or past where the axes travel, or is taller than the axis Z travels, the tool says
+by how much. The setup is made all the same.
 
 ## The material of the stock
 
 Choose the **Material** on the bar: pine, plywood, acrylic, aluminium, steel. The operations of this setup at once offer
-the feeds and the speed for it, for their cutter and for the machine of the setup. Change the material or the machine,
+the feeds and the speed for it, for their cutter and for the machine. Change the material or the machine,
 and the numbers offered are worked out again, while those you typed stay. While no material is chosen, an operation
 offers the numbers of the last operation of its kind.
 
@@ -50,33 +63,12 @@ row or choose **Make active** in the menu of the right button. **Undo** takes it
 When the active setup does not hold the part you cut, the operation goes into the only setup of that part, and the bar
 says which; when there are several, choose the **Setup** on the bar.
 
-## The machine
-
-Choose the **Machine** first on the bar: **No machine** writes for the **Controller** you choose and checks nothing of
-a machine; a machine - a model of a known maker, **Router (any size)**, **Mill (any size)** or your own machine file
-put in the folder of the machines of your program folder - names its own controller, and the bar shows no controller
-then. When the setup is made, a copy of the machine and of its controller is kept in the project: its programs are
-written the same on another computer, or when your files are gone. Reopen the setup and press Enter to take your
-changed machine file into the project; while the file is gone or does not read, the setup keeps the copy it has.
-
-Before a program is written, it is held against the machine as far as the machine file says: the path along each axis
-against how far the axis travels, the speed of the spindle against its range, the feeds against the fastest the
-machine feeds, the tool number against the pockets of its changer. When the machine file gives the size of its table,
-the table under the parts is drawn at that size, its middle under the parts - the table of the machine of the active
-setup, once Enter has made it.
-
-Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
-zero stay in the view while you work in the Machining; a click on the stock reaches the part inside.
-
-The side margin you typed comes back the next time you make a setup; the top margin is that of the last setup of this
-project with a body in it, and none over a sheet.
-
 ## Changing or removing a setup
 
 Every setup stands in the **Work plan**, named by its place (**Setup 1**). Double-click its row: **Set up** opens on it,
-with its parts, margins and zero; change them and press Enter - the setup changes as one step. To remove a setup with
-its operations and manual steps, select its row and press Delete, or choose **Delete** in the menu of the right button;
-its parts stay brought in. **Undo** takes either back.
+with its parts, margins, zero and place; change them and press Enter - the setup changes as one step. To remove a setup
+with its operations and manual steps, select its row and press Delete, or choose **Delete** in the menu of the right
+button; its parts stay brought in. **Undo** takes either back.
 
 ## When it did not work
 
@@ -84,11 +76,6 @@ its parts stay brought in. **Undo** takes either back.
 - **"Select a part on the table".** What was picked is not a part brought into the machining: the table, for one.
 - **"A margin of the stock must be from 0 to 1000 mm".** Type a smaller margin.
 - **"The path runs ... past the ... the axis travels".** Split the work into setups, or choose a larger machine.
-- **"The machine chosen is neither built in nor among your machine files".** Put the machine file back in the folder
-  of the machines, or choose another machine.
-- **"The controller the machine names is neither built in nor among your controller files".** Put its controller file
-  back in the folder of the controllers, or correct the machine file.
-- **"The copy of the machine kept with the setup cannot be read".** Open the setup from its row and choose its machine
-  again.
+- **"The stock reaches ... past the table".** Move or turn it on the table, or choose a larger machine.
 - **"The part was brought in by an older version".** Bring the part in again from its row in the **Work plan**, then
   make the setup.

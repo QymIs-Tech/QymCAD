@@ -334,6 +334,8 @@ pub enum ApplyRequest {
 pub enum PutDownWhy {
     /// After an Apply, as its spec says.
     Applied,
+    /// Enter over what makes no step: what the tool holds is what stands already.
+    NothingToApply,
     /// Esc with nothing left to step back.
     Cancelled,
     /// The button the bar ends with: Close, or Cancel with no box standing.

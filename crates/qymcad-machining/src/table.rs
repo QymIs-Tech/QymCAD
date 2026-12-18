@@ -1,0 +1,204 @@
+//! THE TABLE THE PARTS STAND ON: that of the machine worked with, of the size its maker gives, else as large as its
+//! axes travel, else a plate around the parts. It stands in a place of its own in the axes of the machine, and the
+//! stock of a setup lies on it where the setup says. The one job owned here: how large the table is, where it stands
+//! under a setup, and what of the setup goes past it or past the travels of the machine, in words.
+
+use qymcad_cam::{CamSection, PartExtent, SetupLaid};
+use qymcad_doc::LaidRef;
+use qymcad_math::{Box3, Placement, Point3, Rotation3, Span3, tol};
+use qymcad_notice::Notice;
+use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
+use qymcad_post::{Machine, Table, Travels};
+use qymcad_scene::{LaidPlate, PlateFramed};
+use qymcad_tool::Stand;
+
+use crate::kit::{KitAt, machine_of};
+
+/// The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
+const TABLE: &str = "machining-table";
+/// How far a table of no size told reaches past the parts, in their reach from its middle: a fifth of the parts on
+/// each side, the margin a part is clamped and cut around on.
+const TABLE_REACH: f64 = 1.4;
+/// How deep a table of no thickness told is drawn at least: 3 mm, a sheet under the parts. A plate of 20 mm stands
+/// taller than a block of 10 mm on it and reads as a part.
+const TABLE_DEPTH: f64 = 3.0;
+/// How deep it is drawn as a share of its longer side: 2 %, so a table of a metre does not read as a sheet of paper.
+const DEPTH_SHARE: f64 = 0.02;
+/// Half the sides of the table of no machine with nothing on it, mm: 600 x 400, a router of hobby size.
+const EMPTY: Halves = Halves { x: 300.0, y: 200.0 };
+
+/// Half the sides of a table, mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Halves {
+    x: f64,
+    y: f64,
+}
+
+impl Halves {
+    /// How far past a table of these halves `on`, a box from the middle of the table, reaches; `None` for one within.
+    fn passed_by(self, on: Span3) -> Option<f64> {
+        let past = [on.max.x - self.x, -on.min.x - self.x, on.max.y - self.y, -on.min.y - self.y];
+        let most = past.into_iter().fold(0.0, f64::max);
+        (most > tol::SAME_POINT.mm).then_some(most)
+    }
+}
+
+/// What a table is drawn under.
+#[derive(Clone, Copy)]
+pub(crate) struct Stood<'a> {
+    /// The setup it is drawn for, measured; `None` before one is made.
+    pub(crate) laid: Option<SetupLaid>,
+    /// The section: the parts laid.
+    pub(crate) section: &'a CamSection,
+    /// The machine worked with; `None` for none.
+    pub(crate) machine: Option<&'a Machine>,
+}
+
+/// The size the maker gives the table of `machine`.
+fn told(machine: &Machine) -> Option<Halves> {
+    match machine.table() {
+        Table::Plate(size) => Some(Halves { x: size.width().mm / 2.0, y: size.depth().mm / 2.0 }),
+        Table::Unknown => None,
+    }
+}
+
+/// How far the axes of `machine` travel either way from the middle of its table.
+fn travelled(machine: &Machine) -> Option<Halves> {
+    match machine.travels() {
+        Travels::Known(travels) => Some(Halves { x: travels.x().mm / 2.0, y: travels.y().mm / 2.0 }),
+        Travels::Unknown => None,
+    }
+}
+
+/// THE BOX OF EVERY PART of `section` where it is laid in the world; empty while none is measured.
+fn parts_box(section: &CamSection) -> Box3 {
+    let spans = section.parts().filter_map(|entry| match entry.part.extent {
+        PartExtent::Measured(span) => Some([span.min, span.max]),
+        PartExtent::Unmeasured => None,
+    });
+    Box3::of_points(spans.flatten())
+}
+
+/// HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle
+/// of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the
+/// machine, the cutter over them. Under the stock of a setup where the setup puts it; before one is made, under the
+/// middle of the parts as they stand in the world; with nothing brought in, at the origin.
+pub(crate) fn stand_of(stood: Stood<'_>) -> Stand {
+    let parts = parts_box(stood.section);
+    let frame = match (stood.laid, parts) {
+        (Some(laid), _) => laid.table(),
+        (None, Box3::Spanned(span)) => {
+            let shift = Point3 { z: span.min.z, ..span.centre() }.to_vec();
+            Placement { rotation: Rotation3::IDENTITY, shift }
+        }
+        (None, Box3::Empty) => Placement::IDENTITY,
+    };
+    let size = stood.machine.and_then(|machine| told(machine).or_else(|| travelled(machine)));
+    let halves = size.unwrap_or_else(|| around(parts.placed(frame.inverse()), stood.laid));
+    let depth = stood.machine.and_then(thickness).unwrap_or_else(|| {
+        let longer = halves.x.max(halves.y) * 2.0;
+        TABLE_DEPTH.max(longer * DEPTH_SHARE)
+    });
+    let span = Span3 {
+        min: Point3 { x: -halves.x, y: -halves.y, z: -depth },
+        max: Point3 { x: halves.x, y: halves.y, z: 0.0 },
+    };
+    let plate = LaidPlate { item: LaidRef::new(TABLE, 0), span, world: frame, framed: PlateFramed::Alone };
+    Stand { frame, plate }
+}
+
+/// How thick the maker makes the table of `machine`, mm.
+fn thickness(machine: &Machine) -> Option<f64> {
+    match machine.table() {
+        Table::Plate(size) => size.thickness().map(|thick| thick.mm),
+        Table::Unknown => None,
+    }
+}
+
+/// The halves of a table of no size told around `parts`, their box on the table, and around the stock of `laid`.
+fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves {
+    let stock = laid.map(SetupLaid::on_table);
+    let parts = match parts {
+        Box3::Spanned(span) => Some(span),
+        Box3::Empty => None,
+    };
+    let Some(on) = stock.into_iter().chain(parts).reduce(Span3::union) else { return EMPTY };
+    let reach = |low: f64, high: f64| high.abs().max(low.abs()) * TABLE_REACH;
+    Halves { x: reach(on.min.x, on.max.x), y: reach(on.min.y, on.max.y) }
+}
+
+/// How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine it is written for;
+/// `None` for a setup gone.
+pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand> {
+    let laid = section.measured(section.setup(at.setup)?).ok();
+    Some(stand_of(Stood { laid, section, machine: machine_of(section, at).as_ref() }))
+}
+
+/// What there is to say of a table and of a setup on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum TableSaid {
+    /// Its size is not given by the maker: it is drawn as large as the axes travel.
+    ByTravels,
+    /// Neither its size nor the travels are known: it is drawn around the parts.
+    SizeUnknown,
+    /// The stock reaches past the table.
+    PastTable {
+        /// By how much at the most, mm.
+        by: f64,
+    },
+    /// The stock reaches past where the axes travel, the middle of the travels over the middle of the table.
+    PastTravels {
+        /// By how much at the most, mm.
+        by: f64,
+    },
+    /// The stock is taller than the axis Z travels.
+    Taller {
+        /// How tall it is, mm.
+        tall: f64,
+        /// How far the axis travels, mm.
+        travel: f64,
+    },
+}
+
+impl Said for TableSaid {
+    fn phrase(&self) -> Phrase {
+        match *self {
+            TableSaid::ByTravels => Phrase::new(key!("cam-table-by-travels")),
+            TableSaid::SizeUnknown => Phrase::new(key!("cam-table-unknown")),
+            TableSaid::PastTable { by } => Phrase::new(key!("cam-table-past")).with("by", Arg::length(by)),
+            TableSaid::PastTravels { by } => Phrase::new(key!("cam-table-past-travels")).with("by", Arg::length(by)),
+            TableSaid::Taller { tall, travel } => Phrase::new(key!("cam-table-taller"))
+                .with("tall", Arg::length(tall))
+                .with("travel", Arg::length(travel)),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            TableSaid::ByTravels | TableSaid::SizeUnknown => Tone::Info,
+            TableSaid::PastTable { .. } | TableSaid::PastTravels { .. } | TableSaid::Taller { .. } => Tone::Warning,
+        }
+    }
+}
+
+/// WHAT THE TABLE OF `machine` IS DRAWN BY where its maker does not give its size; `None` where one does.
+pub(crate) fn drawn_by(machine: &Machine) -> Option<TableSaid> {
+    let guessed = || travelled(machine).map_or(TableSaid::SizeUnknown, |_| TableSaid::ByTravels);
+    told(machine).is_none().then(guessed)
+}
+
+/// WHAT OF THE STOCK `laid` GOES PAST `machine`: past its table, past the travels along X and Y, taller than Z goes.
+pub(crate) fn past(laid: SetupLaid, machine: &Machine) -> Vec<Notice> {
+    let on = laid.on_table();
+    let off_table = told(machine).and_then(|halves| halves.passed_by(on)).map(|by| TableSaid::PastTable { by });
+    let off_travels =
+        travelled(machine).and_then(|halves| halves.passed_by(on)).map(|by| TableSaid::PastTravels { by });
+    let tall = on.max.z - on.min.z;
+    let taller = match machine.travels() {
+        Travels::Known(travels) if tall > travels.z().mm + tol::SAME_POINT.mm => {
+            Some(TableSaid::Taller { tall, travel: travels.z().mm })
+        }
+        Travels::Known(_) | Travels::Unknown => None,
+    };
+    [off_table, off_travels, taller].into_iter().flatten().map(|said| Notice::of(&said)).collect()
+}

@@ -149,19 +149,39 @@ pub(super) fn kept_fields(spec: &ToolSpec) -> Vec<FieldKey> {
     spec.fields.iter().filter(|f| matches!(f.default, FieldDefault::Kept { .. })).map(|f| f.key.clone()).collect()
 }
 
+/// WHAT THE TOOL `held` PUT DOWN FOR `why` IS REMEMBERED BY for its next take: nothing for a record reopened, which is
+/// no choice for a new one, and for choices kept as Enter leaves them when it did not; the groups a preset of the take
+/// set are the preset's.
+fn remembered_of(held: &HeldTool, why: PutDownWhy) -> Option<crate::Remembered> {
+    let spec = held.tool.spec();
+    let entered = matches!(why, PutDownWhy::Applied | PutDownWhy::NothingToApply);
+    if held.state.editing.kind() != EditingKind::New || (spec.remembers == Remember::AppliedModes && !entered) {
+        return None;
+    }
+    let mut remembered = held.state.remembered(&spec.id, &kept_fields(spec));
+    let preset: Vec<&ModeKey> =
+        held.preset.iter().flat_map(|preset| preset.modes.iter().map(|set| &set.group)).collect();
+    remembered.modes.retain(|set| !preset.contains(&&set.group));
+    if spec.remembers != Remember::ModesAndFields {
+        remembered.switches.clear();
+        remembered.fields.clear();
+    }
+    Some(remembered)
+}
+
 /// Puts the tool in hand down. Nothing in hand: nothing happens.
 pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect> {
     let Some(held) = host.held.take() else {
         return Vec::new();
     };
-    let spec = held.tool.spec();
     let mut effects = Vec::new();
     // A draft laid in the document through a gesture and never applied is taken back: the document is as it was.
     if held.gesturing == super::gesture::Gesturing::Open {
         effects.push(HostEffect::Gesture(GestureJob::Cancel));
     }
     // a step the take made is taken back when the tool is let go, not applied
-    let let_go = matches!(why, PutDownWhy::Cancelled | PutDownWhy::Closed | PutDownWhy::Dismissed);
+    let let_go =
+        matches!(why, PutDownWhy::Cancelled | PutDownWhy::Closed | PutDownWhy::Dismissed | PutDownWhy::NothingToApply);
     if let_go && held.derived.takes_back == crate::TakesBack::MadeStep {
         effects.push(HostEffect::TakeBack(held.state.editing.record().into_iter().collect()));
     }
@@ -174,22 +194,13 @@ pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect> 
     if let Some(returned) = returned {
         effects.push(HostEffect::View(returned));
     }
-    // a record reopened is no choice for the next take; the groups a preset of the take set are the preset's
-    if held.state.editing.kind() == EditingKind::New {
-        let mut remembered = held.state.remembered(&spec.id, &kept_fields(spec));
-        let preset: Vec<&ModeKey> =
-            held.preset.iter().flat_map(|preset| preset.modes.iter().map(|set| &set.group)).collect();
-        remembered.modes.retain(|set| !preset.contains(&&set.group));
-        if spec.remembers == Remember::Nothing {
-            remembered.switches.clear();
-            remembered.fields.clear();
-        }
-        effects.push(HostEffect::Remember(remembered));
-    }
+    effects.extend(remembered_of(&held, why).map(HostEffect::Remember));
     // what Esc or the button of the bar let go, said once on the status line
     let said = match why {
         PutDownWhy::Cancelled => held.derived.said_cancelled.clone(),
-        PutDownWhy::Closed => held.derived.said_closed.clone().or_else(|| held.derived.said_cancelled.clone()),
+        PutDownWhy::Closed | PutDownWhy::NothingToApply => {
+            held.derived.said_closed.clone().or_else(|| held.derived.said_cancelled.clone())
+        }
         PutDownWhy::PressedAgain => held.derived.said_pressed_again.clone(),
         PutDownWhy::Applied
         | PutDownWhy::Replaced

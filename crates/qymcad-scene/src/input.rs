@@ -46,14 +46,14 @@ pub struct SceneInput<'a> {
     /// What the workbench worked in lays in the view beside the bodies of the CAD: the copies of parts a machining
     /// keeps and the table they stand on.
     pub laid: &'a [crate::LaidBody],
-    /// The plate the workbench worked in asks laid under what it lays.
+    /// The plate the workbench worked in asks laid beside what it lays.
     pub plate: Option<crate::LaidPlate>,
 }
 
 /// A BODY OR A SKETCH DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the
 /// gizmo of a part drags, the sketch moved on its plane, moved rigidly as the hand moves, as a part dragged in an
-/// assembly is drawn by its placement - no rebuild runs until the move is applied, and what is built on a sketch carried
-/// stands where it was.
+/// assembly is drawn by its placement - no rebuild runs until the move is applied, and what is built on a sketch
+/// carried stands where it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Carried {
     /// The body.

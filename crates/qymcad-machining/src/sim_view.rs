@@ -12,7 +12,7 @@ use qymcad_cam::{
 };
 use qymcad_doc::{LaidRef, NameId, Section};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, Junction, NameSource, NodeKey};
-use qymcad_math::{Fnv128, Length, Placement, Rotation3, Span3};
+use qymcad_math::{Fnv128, Length, Placement, Rotation3};
 use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, Said, key};
@@ -186,13 +186,13 @@ struct RunMade {
 
 impl Derive for RunMade {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let SetupLaid { stock, frame, .. } = self.setup;
+        let SetupLaid { frame, .. } = self.setup;
         let parts = self.parts.as_deref().map(|parts| parts_of(parts, frame));
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
         let ask = SimAsk { setup: self.setup, operations: &self.operations, rates: self.rates, parts: parts.as_ref() };
         let run = qymcad_cam::simulate(ask).map_err(|refusal| refusal.phrase())?;
         let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
-        let shown = RunShown { run, parts: seen, outline, stock, frame, drawn: Mutex::default() };
+        let shown = RunShown { run, parts: seen, outline, frame, drawn: Mutex::default() };
         Ok(Arc::new(Arc::new(shown)))
     }
 }
@@ -204,8 +204,6 @@ pub(crate) struct RunShown {
     parts: PartsSeen,
     /// The edges of the parts, in the world.
     outline: Vec<Overlay>,
-    /// The box of the whole stock, in the world.
-    stock: Span3,
     /// Where the axes of the setup stand in the world.
     frame: Placement,
     drawn: Mutex<Kept>,
@@ -273,11 +271,6 @@ impl RunShown {
     /// were seen, and nothing showed what it was cut into.
     pub(crate) fn outline(&self) -> &[Overlay] {
         &self.outline
-    }
-
-    /// The box of the whole stock, in the world: what its table stands under.
-    pub(crate) fn stock(&self) -> Span3 {
-        self.stock
     }
 
     /// THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world.

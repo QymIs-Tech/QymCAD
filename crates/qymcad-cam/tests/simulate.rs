@@ -501,7 +501,7 @@ fn a_stock_of_another_run_is_not_cut_on() {
 #[test]
 fn a_setup_whose_stock_has_no_height_is_refused() {
     let mut bench = bench(SetupSide::Top);
-    bench.setup.stock.max.z = bench.setup.stock.min.z;
+    bench.setup.block.max.z = bench.setup.block.min.z;
     let refused =
         simulate(SimAsk { setup: bench.setup, operations: &[], rates: rates(), parts: None }).map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));

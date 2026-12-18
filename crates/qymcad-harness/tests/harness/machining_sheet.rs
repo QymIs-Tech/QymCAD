@@ -78,6 +78,13 @@ fn held(section: &CamSection) -> Held {
     Held { parts: section.parts().count(), thickness, extent }
 }
 
+/// The height in the world a cut of a setup turned over stops at, its bottom `offset` over its curves along the
+/// spindle, which points up from under the part: the curves of a face of the copy or of the sketch alike.
+fn bottom_from_below(kind: &OperationKind, offset: f64) -> f64 {
+    let curves = kind.curves().into_iter().next().expect("the curves of the cut");
+    curves.plane.origin.z - offset
+}
+
 /// The sheet of the sketch as the view shows it, mm^3.
 fn volume(driver: &mut Driver) -> f64 {
     qymcad_harness::laid_volume(driver, "machining").expect("the copy measured")
@@ -158,7 +165,7 @@ fn the_stock_a_contour_and_a_pocket_are_offered_by_the_thickness_of_the_sheet() 
         .expect("the setup");
     let section = cam_section(&driver);
     let setup = section.setups().next().expect("a setup").setup;
-    let stock = section.measured(setup).expect("measured").stock;
+    let stock = crate::machining::stock_of(section.measured(setup).expect("measured"));
     assert!((stock.max.z - stock.min.z - 3.0).abs() < 1e-6, "the stock is not the sheet: {stock:?}");
     for Row { command, bottom } in
         [Row { command: code!("contour"), bottom: -3.0 }, Row { command: code!("pocket"), bottom: -1.5 }]
@@ -179,9 +186,15 @@ fn the_stock_a_contour_and_a_pocket_are_offered_by_the_thickness_of_the_sheet() 
     driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
     thickness_typed(&mut driver, "6");
     driver.escape().expect("the window closed");
-    assert_eq!(held(&cam_section(&driver)).thickness, Some(6.0), "the sheet is not as thick as typed");
+    let thicker = held(&cam_section(&driver));
+    assert_eq!(thicker.thickness, Some(6.0), "the sheet is not as thick as typed");
+    // the sheet lies on the table still, its bottom where it was: the contour goes down to that bottom
+    let span = thicker.extent.expect("the sheet measured");
     let reached = lowest(&driver);
-    assert!((reached + 6.0).abs() < 1e-6, "the contour through a sheet made 6 mm thick goes down to {reached}");
+    assert!(
+        (reached - span.min.z).abs() < 1e-6 && (span.max.z - span.min.z - 6.0).abs() < 1e-6,
+        "the contour through a sheet made 6 mm thick goes down to {reached}, the sheet spans {span:?}"
+    );
     assert_eq!(driver.undo_steps().expect("the steps"), steps + 1, "not one step");
     driver.undo().expect("undo");
     driver.settle().expect("settled");
@@ -194,6 +207,11 @@ fn the_stock_a_contour_and_a_pocket_are_offered_by_the_thickness_of_the_sheet() 
 /// goes down to the sketch, a pocket to the middle of the sheet, 1.5 mm short of it.
 #[test]
 fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_and_a_facing_to_the_back() {
+    /// A cut clicked on the back and the height in the world it stops at.
+    struct Cut {
+        command: Code,
+        bottom: f64,
+    }
     let mut driver = drawn("machining-sheet-turned-over");
     brought(&mut driver);
     let top = Aim::Face(Point3 { x: 5.0, y: 35.0, z: 0.0 });
@@ -205,9 +223,13 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
     driver.settle().expect("settled");
     crate::machining_setup::turned_over(&mut driver);
     let back = Aim::Face(Point3 { x: 5.0, y: 35.0, z: -3.0 });
-    for (command, bottom) in
-        [(code!("contour"), 0.0), (code!("pocket"), -1.5), (code!("slot"), -1.5), (code!("face"), -3.0)]
-    {
+    let cuts = [
+        Cut { command: code!("contour"), bottom: 0.0 },
+        Cut { command: code!("pocket"), bottom: -1.5 },
+        Cut { command: code!("slot"), bottom: -1.5 },
+        Cut { command: code!("face"), bottom: -3.0 },
+    ];
+    for Cut { command, bottom } in cuts {
         let told = command.as_str().to_owned();
         qymcad_harness::run_on(&mut driver, RunOn { aim: &back, command, ends: RunEnds::Applied }).expect("the cut");
         let section = cam_section(&driver);
@@ -220,9 +242,8 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
             OperationKind::Slot(slot) => slot.heights,
             other @ (OperationKind::Drill(_) | OperationKind::Engrave(_)) => panic!("{told} made {other:?}"),
         };
-        // over the sketch by the way of the spindle: the world's -1.5 is 1.5 over it
-        let offset = heights.bottom.offset.mm;
-        assert!((offset + bottom).abs() < 1e-6, "{told} stops {offset} mm over the sketch, not {}", -bottom);
+        let reached = bottom_from_below(&op.kind, heights.bottom.offset.mm);
+        assert!((reached - bottom).abs() < 1e-6, "{told} stops at {reached} in the world, not {bottom}");
         driver.undo().expect("undo");
         driver.settle().expect("settled");
     }
@@ -235,9 +256,13 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
     thickness_typed(&mut driver, "5");
     driver.escape().expect("the window closed");
     let section = cam_section(&driver);
-    let facing = section.operations().next().expect("the facing").op.kind.cut().expect("a cut");
-    let offset = facing.heights.bottom.offset.mm;
-    assert!((offset - 5.0).abs() < 1e-6, "the facing of a sheet made 5 mm thick stops {offset} mm over the sketch");
+    let kind = &section.operations().next().expect("the facing").op.kind;
+    let reached = bottom_from_below(kind, kind.cut().expect("a cut").heights.bottom.offset.mm);
+    let span = held(&section).extent.expect("the sheet measured");
+    assert!(
+        (span.max.z - span.min.z - 5.0).abs() < 1e-6 && (reached - span.min.z).abs() < 1e-6,
+        "the facing of a sheet made 5 mm thick stops at {reached}, the sheet spans {span:?}"
+    );
     driver.quit();
 }
 
@@ -358,10 +383,11 @@ fn a_contour_of_a_sketch_is_of_its_own_sheet_and_not_of_the_other_one_set_up() {
     driver.quit();
 }
 
-/// OVER TWO SHEETS A POCKET IS OFFERED THE DEPTH OF THE THINNER: sheets 3 mm and 8 mm thick, their tops at one height -
-/// half of the thinner, 1.5 mm, not half of the thicker, which would cut the thinner through.
+/// TWO SHEETS OF TWO THICKNESSES LIE ON THE TABLE WITH THEIR TOPS AT TWO HEIGHTS: sheets 3 mm and 8 mm thick set up
+/// together - a pocket over both is refused in words, one operation cutting chains of one height; a pocket over the
+/// thicker alone goes halfway through it, 4 mm under its top.
 #[test]
-fn a_pocket_over_two_sheets_goes_halfway_through_the_thinner() {
+fn a_pocket_over_two_sheets_of_two_thicknesses_is_refused_in_words_and_one_over_a_sheet_goes_halfway_through_it() {
     let mut driver = drawn("machining-sheet-two-pocket");
     two_sheets(&mut driver);
     bring_in(&mut driver);
@@ -369,14 +395,38 @@ fn a_pocket_over_two_sheets_goes_halfway_through_the_thinner() {
     driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
     thickness_typed(&mut driver, "8");
     driver.escape().expect("the window closed");
-    let tops = [5.0, 85.0].map(|x| Aim::Face(Point3 { x, y: 35.0, z: 0.0 }));
+    // each top where its sheet lies on the table: the one made thicker stands higher
+    let top_at = |x: f64| {
+        let section = cam_section(&driver);
+        let span = section.parts().find_map(|entry| match entry.part.extent {
+            PartExtent::Measured(span) if span.min.x <= x && x <= span.max.x => Some(span),
+            PartExtent::Measured(_) | PartExtent::Unmeasured => None,
+        });
+        span.expect("a sheet under the place").max.z
+    };
+    let thin = Aim::Face(Point3 { x: 5.0, y: 35.0, z: top_at(5.0) });
+    let thick_top = top_at(85.0);
+    let thicker = Aim::Face(Point3 { x: 85.0, y: 35.0, z: thick_top });
+    let refused = driver.say(key!("cam-chains-at-levels"));
+    let mut said_refused = false;
     for command in [code!("setup"), code!("pocket")] {
-        crate::machining_contour::select_all(&mut driver, &tops);
+        crate::machining_contour::select_all(&mut driver, &[thin.clone(), thicker.clone()]);
         driver.run_named(qymcad::harness::MACHINING, command).expect("the command run");
         driver.settle().expect("settled");
+        let said = driver.harness().told_count();
         driver.enter().expect("Enter");
         driver.settle().expect("settled");
+        said_refused = driver.harness().words_since_in(said, qymcad_phrase::Tone::Refusal).contains(&refused);
     }
+    assert!(said_refused, "a pocket over chains at two heights is not refused in words");
+    assert_eq!(cam_section(&driver).operations().count(), 0, "a refused pocket made an operation");
+    driver.escape().expect("the pocket let go");
+    driver.settle().expect("settled");
+    crate::machining_contour::select_all(&mut driver, &[thicker]);
+    driver.run_named(qymcad::harness::MACHINING, code!("pocket")).expect("the command run");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
     let section = cam_section(&driver);
     let thick: Vec<f64> = section
         .parts()
@@ -388,7 +438,7 @@ fn a_pocket_over_two_sheets_goes_halfway_through_the_thinner() {
     assert_eq!(thick, vec![3.0, 8.0], "GUARD: the sheets are of two thicknesses");
     let reached = lowest(&driver);
     driver.quit();
-    assert!((reached + 1.5).abs() < 1e-6, "the pocket goes down to {reached}, not -1.5");
+    assert!((reached - thick_top + 4.0).abs() < 1e-6, "the pocket goes down to {reached}, not 4 under {thick_top}");
 }
 
 #[test]

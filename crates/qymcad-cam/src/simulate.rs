@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use qymcad_math::{Box3, Length, Point3, tol};
+use qymcad_math::{Length, Point3, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
     AxisFeeds, BlockAsk, BlockLeft, BlockRefusal, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle,
@@ -241,7 +241,7 @@ impl PathOf {
 /// The stock of `setup` untouched.
 fn whole_stock(setup: SetupLaid) -> Result<StockAt, CamRefusal> {
     let refused = |block: BlockRefusal| CamRefusal::Block { block };
-    let Box3::Spanned(span) = setup.stock_seen() else { return Err(refused(BlockRefusal::NoBox)) };
+    let span = setup.block;
     let longest = (span.max.x - span.min.x).max(span.max.y - span.min.y);
     let cell = Length::mm((longest / CELLS_ALONG).max(FINEST_CELL));
     let left = BlockLeft::whole(BlockAsk { span, cell }).map_err(refused)?;

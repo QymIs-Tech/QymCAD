@@ -218,23 +218,22 @@ pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered {
 }
 
 /// What the rates of an operation are worked out over.
-#[derive(PartialEq)]
 struct Basis<'a> {
     setup: &'a Setup,
+    kit: crate::SetupKit,
     tool: &'a CamTool,
 }
 
 impl<'a> Basis<'a> {
     /// That of the operation `entry` of `section`.
     fn of(section: &'a CamSection, entry: OperationEntry<'_>) -> Option<Basis<'a>> {
-        Some(Basis { setup: section.setup(entry.op.setup)?, tool: section.tool(entry.op.tool)? })
+        let kit = section.kit_in(entry.op.setup).kit;
+        Some(Basis { setup: section.setup(entry.op.setup)?, kit, tool: section.tool(entry.op.tool)? })
     }
 
     /// Whether the rates worked out over `other` are those worked out over this one: the same material, kit, cutter.
     fn rates_as(&self, other: &Basis<'_>) -> bool {
-        self.setup.material == other.setup.material
-            && self.setup.kit == other.setup.kit
-            && self.tool.record == other.tool.record
+        self.setup.material == other.setup.material && self.kit == other.kit && self.tool.record == other.tool.record
     }
 }
 
@@ -254,8 +253,8 @@ pub(crate) enum RatesStood {
 }
 
 /// THE RATES WORKED OUT AGAIN in `after` for every operation of `before` whose material, machine or cutter is another
-/// now - its setup changed, its tool changed, the row put into another setup: those the program offers, the typed ones
-/// kept. `limits` gives what the machine of a setup holds the rates by.
+/// now - its setup, its tool or the machine of the project changed, the row put into another setup: those the program
+/// offers, the typed ones kept. `limits` gives what the machine of a setup holds the rates by.
 pub(crate) fn rates_again(
     before: &CamSection,
     after: &mut CamSection,

@@ -7,8 +7,10 @@
 //! - [`CamSection`], [`ImportedPart`], [`PartCopyId`], [`PartSource`], [`PartExtent`]: the section's data and its
 //!   invariants (one copy per source body, ids never reused, one side file per copy).
 //! - [`Fingerprint`], [`drift`]: whether a part changed in the CAD since it was copied, or was only rebuilt.
-//! - [`Setup`], [`SetupId`], [`CamSection::measured`]: a setup of parts, its stock, its zero, its offset and its
-//!   controller, and the one measure of its stock and zero.
+//! - [`KitAsk`], [`KitHeld`], [`CamSection::kit_in`]: the machine and the controller of the project, and the kit a setup
+//!   is written for.
+//! - [`Setup`], [`SetupId`], [`CamSection::measured`]: a setup of parts, its stock, its zero, its offset and its place on
+//!   the table, and the one measure of its stock and zero.
 //! - [`CamOperation`], [`OperationKind`], [`ContourRecord`]: an operation of a setup and the values it was asked with.
 //! - [`CurvesTaken`], [`CurvesFrom`]: the curves an operation runs along, of a copy or of a sketch, as they were taken.
 //! - [`PlanRow`], [`ManualStep`], [`StepWords`]: a row of the plan - an operation, or a step done by hand between
@@ -63,7 +65,7 @@ pub use entries::{OpEntry, OpLead, OpStart};
 pub use face::FaceRecord;
 pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
-pub use kit::{KitBytes, KitPart, ResourceText, kit_name};
+pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_name};
 pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
@@ -82,7 +84,8 @@ pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, SetupFor, copy_name};
 pub use setup::{
-    KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TopCorner, ZeroAt,
+    KitCopy, Margins, MarginsAsked, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, Stock, TablePlace, TopCorner,
+    ZeroAt,
 };
 pub use simulate::{
     CutterAt, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep, Simulation, StockAt,

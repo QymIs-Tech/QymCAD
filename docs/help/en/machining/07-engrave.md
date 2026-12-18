@@ -1,7 +1,7 @@
 # Engraving
 
-Engraving cuts along the curves of a sketch or the edges of a part at a depth below them - lines, outlines and text - the
-centre of the cutter on the curve.
+Engraving cuts along the curves of a sketch or the edges of a part at a depth below them - lines, outlines and text -
+the centre of the cutter on the curve.
 
 ## Engraving a sketch
 
@@ -9,9 +9,9 @@ centre of the cutter on the curve.
 
 1. Draw the sketch on the part in the CAD: on a face, or on a plane of the part.
 2. Make a setup of the part (**Set up**).
-3. Press **Engrave** on the bar. The sketches of the parts brought in are seen on the parts on the table. Click a curve -
-   its whole run of curves end to end is taken - a text, a region of the sketch, a face or an edge of the part. To take
-   a whole sketch, all its curves and texts, open the part in the **Work plan** and click the row of the sketch.
+3. Press **Engrave** on the bar. The sketches of the parts brought in are seen on the parts on the table. Click a curve:
+   its whole run of curves end to end is taken - a text, a region of the sketch, a face or an edge of the part. To
+   take a whole sketch, all its curves and texts, open the part in the **Work plan** and click the row of the sketch.
 
 The path is drawn at once: the cuts in blue, the moves through the air in dashed yellow. Type the **Depth** below the
 curves (it starts at 0.5 mm), the **Cutter diameter** (1 mm at first) and the **Step down** (the whole depth at
@@ -20,7 +20,7 @@ first) in the box beside the curves.
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
 
-A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
 
 The cutter, its feeds and its speed stand in the box under **Tool**, the depth under **Heights**, the step under

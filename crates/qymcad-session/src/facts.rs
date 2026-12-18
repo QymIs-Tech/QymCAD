@@ -23,7 +23,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::BodyKind;
 use qymcad_math::measure::CurveLength;
-use qymcad_math::{Affine3, Angle, AxisLine, Box3, Frame3, Length, Placement, Point3, Span3, Vec3};
+use qymcad_math::{Affine3, Angle, AxisLine, Box3, Frame3, Length, Placement, Point2, Point3, Span3, Vec3};
 use qymcad_mesh::cylinders::side_of_face;
 use qymcad_mesh::{EdgeShape, MeshEdge};
 use qymcad_ops::{
@@ -201,10 +201,7 @@ fn overlap(a: Box3, b: &Box3) -> bool {
 fn shifted(b: Box3, by: f64) -> Box3 {
     match b {
         Box3::Empty => Box3::Empty,
-        Box3::Spanned(s) => {
-            let along = Vec3 { x: by, y: 0.0, z: 0.0 };
-            Box3::Spanned(Span3 { min: s.min + along, max: s.max + along })
-        }
+        Box3::Spanned(s) => Box3::Spanned(s.shifted(Vec3 { x: by, y: 0.0, z: 0.0 })),
     }
 }
 
@@ -421,6 +418,13 @@ impl DerivedFacts for Facts {
             edges: qymcad_value::count32(derived.built.edges().len()),
             bounds: self.body_box(BodyKey::from(body), derived).unwrap_or(Box3::Empty),
         })
+    }
+
+    fn body_outline(&self, body: BodyRef) -> Vec<Point2> {
+        let key = BodyKey::from(body);
+        let (Some(derived), Some(world)) = (self.derived.body(key), self.world_of_body(key)) else { return Vec::new() };
+        let above = |p: &Point3| world.point(*p).flat();
+        qymcad_math::hull(derived.built.mesh().vertices().iter().map(above))
     }
 
     /// The span and the radius are read off the face's mesh against the axis the kernel read off the exact surface

@@ -253,7 +253,7 @@ impl ToolSpec {
         for field in &self.fields {
             let key = || field.key.clone();
             if let FieldDefault::Kept { .. } = field.default
-                && self.remembers == Remember::Nothing
+                && self.remembers != Remember::ModesAndFields
             {
                 faults.push(SpecFault::KeptWithoutMemory { field: key() });
             }

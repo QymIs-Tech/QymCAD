@@ -7,7 +7,7 @@ Machine(
     name: Typed("Haas Mini Mill"),
     controller: "haas-ngc",
     travels: Known(x_mm: 406.0, y_mm: 356.0, z_mm: 381.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1.0, max_rpm: 8000.0),
     rapid: Known(xy_mm_min: 20300.0, z_mm_min: 20300.0),
     feed_most: Known(xy_mm_min: 16500.0, z_mm_min: 16500.0),

@@ -538,7 +538,7 @@ fn enter(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostEffect> {
                     && held.tool.spec().product.each().contains(&crate::ProductKind::Nothing) =>
             {
                 let mut effects = vec![HostEffect::Say(said::notice(&HostSaid::NothingToApply))];
-                effects.extend(take::put_down(host, PutDownWhy::Closed));
+                effects.extend(take::put_down(host, PutDownWhy::NothingToApply));
                 effects
             }
             Some(Product::Nothing) | None => {

@@ -169,8 +169,9 @@ fn a_contour_begins_at_the_place_clicked_on_its_part_which_is_marked_and_comes_b
     turn_on(&mut driver, code!("start-placed"));
     let asked = driver.say(key!("cam-start-ask"));
     assert!(driver.command_bar_shows(&asked), "the tool does not say where to click");
-    // the right edge of the top, 5 from its far end, clear of the opened box of the tool; its middle is 15
-    let place = Point3 { x: 40.0, y: 25.0, z: height };
+    // the left edge of the top, 5 from its far end: the opened box of the tool stands over the right one; its middle
+    // is 15
+    let place = Point3 { x: 0.0, y: 25.0, z: height };
     driver.click_aim(&Aim::Edge(place)).expect("the edge clicked");
     driver.settle().expect("the program comes to rest");
     assert!(pixels_of(&mut driver, &marks) > before + 10, "the place clicked is not marked");

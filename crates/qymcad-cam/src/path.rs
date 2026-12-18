@@ -6,7 +6,7 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
-use qymcad_math::{Angle, Box3, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
+use qymcad_math::{Angle, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
 use qymcad_toolpath::{
     DrawnRun, Entry, FaceJob, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob,
     PocketRefusal, ProfileJob, ProfileRefusal, RunOut, Side, SidedChain, SpindleTurn, Toolpath,
@@ -440,7 +440,7 @@ fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
     let laid = plane_laid(&face.curves, setup, part)?;
     let value = |value| CamRefusal::Value { value };
     let values = face.job_values(tool).map_err(value)?;
-    let Box3::Spanned(stock) = setup.stock_seen() else { return Err(value(InputRefusal::NotFinite)) };
+    let stock = setup.block;
     let job = FaceJob {
         area: Span2 { min: stock.min.flat(), max: stock.max.flat() },
         tool: values.tool,
@@ -593,8 +593,8 @@ pub(crate) struct LaidPlane {
 /// THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the
 /// setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and
 /// the curves of a sketch alike.
-fn laid_in_setup(ask: LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
-    let LayAsk { plane, setup, part } = ask;
+fn laid_in_setup(ask: &LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
+    let LayAsk { plane, setup, part } = *ask;
     // the plane carried into the world by where the copy stands, then into the axes of the setup
     let plane = plane.moved(part.placed).moved(setup.frame.inverse());
     // a 2D operation cuts at a level: its plane square to the Z of the setup, either way
@@ -613,7 +613,7 @@ pub(crate) fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &Imported
     if curves.taken().of_other_copy(part) {
         return Err(CamRefusal::ChainNotOfCopy);
     }
-    laid_in_setup(LayAsk { plane: curves.plane, setup, part })
+    laid_in_setup(&LayAsk { plane: curves.plane, setup, part })
 }
 
 /// The runs of `curves` laid in their setup.

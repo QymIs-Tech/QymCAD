@@ -309,7 +309,7 @@ pub fn drill_cycles(input: DrillInput<'_>) -> Result<DrillCycles, CamRefusal> {
     let values = drill.values(tool).map_err(value)?;
     let mut holes = Vec::with_capacity(drill.holes.holes.len());
     for hole in &drill.holes.holes {
-        holes.push(hole_at(HoleAsk { hole, drill, values, setup, part })?);
+        holes.push(hole_at(&HoleAsk { hole, drill, values, setup, part })?);
     }
     let job = DrillJob {
         holes: &holes,
@@ -344,8 +344,8 @@ struct HoleAsk<'a> {
 /// THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z
 /// of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where
 /// asked, the full diameter down to the end of a drill point.
-fn hole_at(ask: HoleAsk<'_>) -> Result<HoleAt, CamRefusal> {
-    let HoleAsk { hole, drill, values, setup, part } = ask;
+fn hole_at(ask: &HoleAsk<'_>) -> Result<HoleAt, CamRefusal> {
+    let HoleAsk { hole, drill, values, setup, part } = *ask;
     // the hole carried into the world by where the copy stands, then into the axes of the setup
     let down = setup.frame.rotation.inverse().apply_unit(part.placed.rotation.apply_unit(hole.down));
     if down.get().z > -1.0 + tol::SAME_WAY {

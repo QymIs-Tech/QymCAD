@@ -12,7 +12,7 @@ use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::{BenchFile, ShelfDoor};
 use qymcad_toolpath::{Coolant, Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
 
-use crate::kit::{KitAt, KitRead, kit_of};
+use crate::kit::{KitAt, KitFrom, KitRead, kit_of};
 use crate::named::{operation_name, worked_named};
 use crate::section::told;
 use crate::stage::nothing_worked;
@@ -232,8 +232,8 @@ pub(crate) fn file_of(
         return Err(told(&OutputSaid::LeftOut));
     }
     let path = crate::path_view::path_of(&op, section)?;
-    let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let kit = kit_of(&setup.kit, KitAt { setup: op.setup, sides: writing.sides, shelves: writing.shelves })?;
+    let from = KitFrom { sides: writing.sides, shelves: writing.shelves };
+    let kit = kit_of(section, KitAt { setup: op.setup, from })?;
     file_from(section, operation, FileFrom { path: &path, kit: &kit, words: writing.words })
 }
 

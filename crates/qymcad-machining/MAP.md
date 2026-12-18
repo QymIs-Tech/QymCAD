@@ -553,33 +553,59 @@ THE SECTION OF THE MACHINING AND WHAT WAS READ OF IT: its code and the data last
 
 ## `qymcad_machining::kit`
 
-THE MACHINE AND THE CONTROLLER A SETUP WRITES FOR: the copy the section keeps of them, or the controller of the
+THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, or the copy a setup of an older
 
+- `pub(crate) const MACHINE: &str` - The mode group of the machine: its choices are the machines of the shelf, each by its id, and none.
+- `pub(crate) const NO_MACHINE: &str` - The choice of no machine: programs are written for the controller chosen, no machine checked.
+- `pub(crate) const CONTROLLER: &str` - The mode group of the controller: its choices are the controllers of the shelf, each by its id, and the usual one.
+- `pub(crate) const USUAL: &str` - The choice of the usual controller: the one the machine names; the first one ([`Setup::first_controller`]) with no machine.
 - `pub(crate) const RAPID_UNKNOWN: f64` - How fast a machine goes through the air while its profile does not say, mm/min: a router of hobby size.
 - `pub(crate) enum KitSaid` - Why a setup has nothing to write with.
 - `impl Said for KitSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct KitRead` - What a setup is written with.
-- `pub(crate) struct KitAt` - Where the kit of a setup is read from.
+- `pub(crate) struct KitFrom` - Where the bytes of a kit are read from.
+- `impl<'a> KitFrom<'a>`
+  - `pub(crate) fn of_view(view: &BenchView<'a>, own: &OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a workbench reads them.
+  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a tool in hand reads them.
+- `pub(crate) struct KitAt` - A setup and where the bytes of its kit are read from.
 - `impl<'a> KitAt<'a>`
   - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a>` - The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
 - `pub(crate) fn shelf_item<'a>(shelves: &'a dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<&'a ShelfItem>` - THE ITEM OF `kind` OF THE ID `id` ON THE SHELF; `None` for none: the one lookup of a resource of the shelf by its id.
 - `fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<Arc<[u8]>>` - The bytes of the item of `kind` of the id `id` on the shelf; `None` for none, or one that is a folder.
-- `pub(crate) fn machine_of(kit: &SetupKit, at: KitAt<'_>) -> Option<Machine>` - THE MACHINE OF A SETUP for what is drawn and timed: the one whose copy it keeps; `None` for a setup of no machine, whose controller is not read for it, and for a copy that does not read, which only the writing of a program refuses.
+- `pub(crate) fn machine_of(section: &CamSection, at: KitAt<'_>) -> Option<Machine>` - THE MACHINE OF THE SETUP `at` OF `section` for what is drawn and timed; `None` for none, its controller not read, and for a copy that does not read, which only the writing of a program refuses.
 - `pub(crate) fn limits_of(machine: Option<&Machine>) -> MachineLimits` - WHAT THE MACHINE OF A SETUP HOLDS ITS RATES BY; nothing known for no machine.
-- `pub(crate) fn machine_asked_of(ask: &SetupAsk, changed: Option<KitAt<'_>>) -> Option<Machine>` - THE MACHINE OF A SETUP ASKED and not made yet: the one it is asked with, off the shelf; else the one whose copy the setup `changed` keeps already ([`machine_of`]), `None` for a setup being made.
-- `fn machine_read(kit: &SetupKit, at: KitAt<'_>) -> Result<Option<Machine>, Refusal>` - The machine whose copy the setup keeps; `None` for a setup of no machine.
+- `fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Refusal>` - The machine of the kit `held`; `None` for a kit of no machine.
 - `pub(crate) struct RapidRates` - HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.
 - `pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refusal>` - THE RAPIDS OF `machine` the time of a setup is counted by: those it says, else [`RAPID_UNKNOWN`].
-- `pub(crate) fn kit_of(kit: &SetupKit, at: KitAt<'_>) -> Result<KitRead, Refusal>` - THE MACHINE AND THE CONTROLLER THE SETUP WRITES FOR: the copy it keeps, read from the side files of the section; the controller of the shelf of the id a setup of no machine names.
-- `pub(crate) fn controller_of(kit: &SetupKit, at: KitAt<'_>) -> Result<Controller, Refusal>` - THE CONTROLLER THE SETUP WRITES FOR alone, its machine not read: the copy it keeps; that of the shelf of the id a setup of no machine names.
-- `fn copied_side(copy: &KitCopy, at: KitAt<'_>, part: KitPart) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy a setup keeps, in the side files of the section; `None` when the section lost it.
-- `pub(crate) fn kept_bytes(kit: &SetupKit, at: KitAt<'_>) -> Option<KitBytes>` - THE BYTES OF THE COPY A SETUP KEEPS of its machine and its controller, for a copy of the setup to keep its own; `None` for a setup of no machine, and for a copy the section lost.
-- `pub(crate) fn asked_with(setup: qymcad_cam::Setup, machine: Option<&ResourceId>, shelves: &dyn ShelfDoor) -> Result<SetupAsk, Refusal>` - THE SETUP `setup` ASKED WITH THE MACHINE `machine`: its machine and the controller the machine names copied off the shelf as they stand now, each read by its kind's reader where it enters - a setup reopened and applied takes a changed file of its machine into the project; the copy the setup keeps already when the shelf cannot give the machine whole (its file gone or spoilt, its controller gone); with no machine, the setup as asked.
-- `fn copied(machine: &ResourceId, shelves: &dyn ShelfDoor) -> Result<KitBytes, Refusal>` - The copy of the machine `machine` and of the controller it names off the shelf, each read where it enters.
-- `struct Driven` - A controller of the shelf and the bytes it was read from.
-- `fn driven_by(machine: &Machine, shelves: &dyn ShelfDoor) -> Result<Driven, Refusal>` - The controller of the shelf the machine `machine` names.
+- `pub(crate) fn kit_of(section: &CamSection, at: KitAt<'_>) -> Result<KitRead, Refusal>` - THE MACHINE AND THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR: the copy kept, read from the side files of the section; the controller of the shelf of the id a kit of no machine names.
+- `pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Controller, Refusal>` - THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR alone, its machine not read.
+- `struct SideOf` - A copy and what keeps it: its side files are named by both.
+- `impl SideOf<'_>`
+  - `fn bytes(self, from: KitFrom<'_>, part: KitPart) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy, in the side files of the section; `None` when the section lost it.
+- `pub(crate) fn kept_bytes(held: &KitHeld, from: KitFrom<'_>) -> Option<KitBytes>` - THE BYTES OF THE COPY `held` KEEPS of its machine and its controller; `None` for a kit of no machine, and for a copy the section lost.
+- `pub(crate) struct KitPicked` - A MACHINE AND A CONTROLLER AS THEY ARE CHOSEN on a bar, in a request, and in what a tool remembers: by the ids of the shelf.
+- `impl KitPicked`
+  - `pub(crate) fn of(choices: &[ModeIs]) -> Option<KitPicked>` - What `choices` choose; `None` where they say nothing of the machine.
+  - `pub(crate) fn choices(&self) -> Vec<ModeIs>` - The choices that choose it.
+  - `pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked` - The kit `held` as it is chosen: its controller the usual one where its machine names it.
+  - `fn remembered(from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked>` - The kit the person chose last, as `settings` remember it; `None` for none, and for one whose machine is on the shelf no more, or whose controller is not.
+- `struct ChoiceOf` - A choice by its code.
+- `pub(crate) fn held_by(section: &CamSection) -> KitHeld` - The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made.
+- `pub(crate) enum KitNow` - THE KIT WORK IS DONE WITH NOW.
+- `pub(crate) fn kit_now(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitNow>` - THE MACHINE AND THE CONTROLLER WORK IS DONE WITH NOW in `section`; `None` where none was ever chosen, and where setups were made with none chosen: they are written for no machine, so none is shown over them, whatever the person chose in another project.
+- `impl KitNow`
+  - `pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Machine>` - Its machine, for what is drawn; `None` for none and for one that does not read.
+- `pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine>` - The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one that does not read.
+- `fn shelved_as(part: KitPart) -> ResourceKind` - The kind of the shelf `part` of a kit is listed under.
+- `fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>>` - THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is the same one.
+- `pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Machine>` - The machine a kit asked brings; `None` for a controller alone.
+- `pub(crate) fn asked_again(held: &KitHeld, from: KitFrom<'_>) -> Option<KitAsk>` - THE KIT `held` ASKED AGAIN, for the project to take: the copy kept, or the controller it names; `None` for a copy the section lost.
+- `pub(crate) fn kit_asked(picked: &KitPicked, held: &KitHeld, from: KitFrom<'_>) -> Result<KitAsk, Refusal>` - THE KIT `picked` ASKED FOR THE PROJECT: the machine and its controller copied off the shelf as they stand now, each read by its kind's reader where it enters, so a changed file of the machine is taken into the project; the copy `held` keeps for one whose file is gone from the shelf.
+- `struct Driven` - A controller and the bytes it was read from.
+- `impl Driven`
+  - `fn of(bytes: Option<Arc<[u8]>>) -> Result<Driven, Refusal>` - The controller read from `bytes`; refused where there are none.
 - `pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal>` - THE MACHINE `machine` WITH THE CONTROLLER IT NAMES, off the shelf: what a machine being edited writes with.
 
 ## `qymcad_machining::kit_sample`
@@ -666,24 +692,18 @@ THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of
 
 ## `qymcad_machining::laid`
 
-What the Machining lays in the view: the copy of every part brought in, where its part stood in the CAD when it
+What the Machining lays in the view: the copy of every part brought in, where the section lays it, and the table
 
-- `const TABLE: &str` - The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
-- `const TABLE_MARGIN: f64` - How far the table reaches past the parts on each side, as a share of their size: a fifth, the margin a part is clamped and cut around on a table before a machine says its own.
-- `const TABLE_DEPTH: f64` - How deep the table drawn for a machine that does not say its own is: 3 mm, a sheet under the parts.
 - `pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef` - THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 - `pub(crate) fn copy_of(laid: LaidRef, own: &OwnSection) -> Option<PartCopyId>` - THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `own` ([`copy_item`]); `None` for the table, the item of another section or of none.
 - `pub(crate) fn up_in_copy(placed: Placement, side: SetupSide) -> Unit3` - THE WAY UP TO THE SPINDLE in the frame of a copy placed by `placed`, its setup cutting from `side`.
 - `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
-- `pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`; nothing while the section holds no part or its bytes do not read.
-- `pub(crate) fn stand_of(laid: Option<SetupLaid>, machine: Option<&Machine>) -> Stand` - HOW THE PARTS OF A SETUP LAID AS `laid` STAND on the table of `machine`: cut from their top, as they stand in the world, the table under every body laid; turned over, in a view turned as the setup's axes, the table against the top of its stock - so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
-- `pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand>` - How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine whose copy it keeps; `None` for a setup gone.
+- `pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid` - THE COPIES OF THE PARTS BROUGHT IN and the table under them, read off the section `own`: the table of the machine worked with ([`kit_now`]), which stands with no part on it too, so a part is brought in onto it.
 - `fn records(section: &CamSection) -> Vec<LaidRef>` - The setups and the rows of the plan of `section` as the items their rows select.
 - `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
 - `pub(crate) struct CopiesRead` - What copies are read of.
 - `pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue>` - WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in it the copy of its part ([`part_meant`]).
 - `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
-- `fn table_of(machine: Option<&Machine>) -> LaidPlate` - The table under what is laid: that of `machine` when its profile says its size, else a plate around the bodies.
 
 ## `qymcad_machining::lead`
 
@@ -691,6 +711,7 @@ THE PLAN THAT LEADS: while no operation stands in it, the plan of work shows the
 
 - `fn next(section: &CamSection) -> Vec<CommandHead>` - The commands of the step the work over `section` stands at that may run: "Write programs" waits for an operation in the active setup.
 - `fn buttons(heads: Vec<CommandHead>, bench: &WorkbenchId) -> UiRow` - The buttons of the commands `heads` of `bench` on one line.
+- `pub(crate) fn machine(bench: &WorkbenchId) -> Vec<UiRow>` - THE FIRST STEP OF ALL, while no machine was ever chosen: the word of it and its button.
 - `pub(crate) fn rows(section: &CamSection, bench: &WorkbenchId) -> Vec<UiRow>` - THE ROWS THAT LEAD ON over `section`: what is done, the step now with its buttons, what comes after.
 
 ## `qymcad_machining::let_go`
@@ -733,6 +754,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn register(&self, reg: &mut Registrar) -> Result<(), RegisterRefusal>`
   - `fn claims(&self, view: &BenchView<'_>) -> Claim` - Never taking the window by itself: the Machining is worked in when it is the add-on chosen on the path bar, and offered in every other context.
   - `fn act(&self, action: &ActionCode, view: &BenchView<'_>, _origin: &qymcad_tool::Origin) -> ActOutcome` - "Bring part in" brings in what is selected or opens its window, "Open libraries" opens its window, "Write programs" writes the active setup, the commands on what is selected write and copy it; every other command of the Machining takes a tool.
+  - `fn entered(&self, view: &BenchView<'_>) -> Vec<BenchAsk>` - THE MACHINE COMES FIRST: entered with none ever chosen - not for the project, not by the person before - the Machining asks for it, its tool in hand; the parts are brought onto its table after.
   - `fn lacks(&self, command: &qymcad_value::Code, view: &BenchView<'_>) -> Option<qymcad_doc::Refusal>` - Why a command is too early: no part brought in, no setup made, no operation to write ([`stage::early`]); a section that does not read is said by every command but the one of the files of the machines.
   - `fn view_menu(&self, view: &BenchView<'_>) -> Option<qymcad_tool::ViewMenu>` - The menu of what is selected in the plan ([`PlanMenu::over`]).
   - `fn laid_name(&self, item: qymcad_doc::LaidRef, view: &BenchView<'_>) -> Option<Phrase>` - The name of a setup, of an operation or the words of a manual step.
@@ -807,6 +829,47 @@ THE WINDOW OF THE LIBRARIES: the cutters, the materials, the machines with their
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS of the workbench `bench`; `None` for an event of another panel.
 - `fn replaced(bench: &WorkbenchId, picked: &ListPicked, cutter: ChoiceKey) -> Option<BenchAsk>` - The request that puts the cutter `cutter` of a library in place of the tool `picked` names, as one step.
 
+## `qymcad_machining::machine_tool`
+
+The tool "Machine": the machine and the controller the whole project is written for, chosen before a part is brought
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `pub(crate) const HEAD: CommandHead` - The head of its command.
+- `const NO_MACHINE_CHOICE: FirstChoice` - No machine, first in the group "Machine".
+- `const USUAL_CHOICE: FirstChoice` - The usual controller, first in the group "Controller".
+- `pub(crate) fn id() -> Result<ToolId, KitFault>` - THE ID OF THE TOOL: what it remembers is kept under it.
+- `pub(crate) fn taken() -> Option<BenchAsk>` - What asks for the tool taken afresh.
+- `pub(crate) struct MachineTool` - The tool.
+- `struct ShelfGroup` - A group of the bar listing a kind of the shelf.
+- `fn shelf_key(id: &ResourceId) -> Option<ChoiceKey>` - The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
+- `fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, shelves: &dyn ShelfDoor) -> LiveChoices` - THE RESOURCES OF THE KIND OF `at` ON THE SHELF as the choices of its group, after the first: each by its id, named as its author named it, one whose id is no code left out; the one chosen now listed by its id when the shelf holds it no more, under the name its copy tells, so the bar shows what the project is written for.
+- `impl MachineTool`
+  - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<MachineTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining, before the part is brought in.
+  - `fn chosen(&self, state: &ToolState) -> Vec<ModeIs>` - What is chosen on its bar now.
+  - `fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, machine: Option<&Machine>) -> Vec<LiveChoices>` - THE LISTS OF THE BAR: the machines after none; the controllers after the usual one, which is named by the controller it is - that of the machine chosen.
+- `fn unchanged(picked: &KitPicked, section: &CamSection, from: KitFrom<'_>) -> bool` - Whether `picked` is what the project of `section` is written for already, its files the same.
+- `impl Tool for MachineTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - Opens on the machine worked with now: the project's, else the one chosen last.
+  - `fn hit(&self, _state: &ToolState, _pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - The tool picks nothing: a click in the view is not its own.
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the table of the machine chosen under the parts as they stand, and word of what of the active setup goes past it and of a table whose size its maker does not give.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The machine and the controller chosen, asked for the project as one request on the section; nothing for those it is written for already.
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The machine chosen, the tool is put down: the work goes on with a part.
+  - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - It reopens no record: the row of the plan takes it afresh, as it opens on what the project holds.
+- `impl FrameHooks for MachineTool`
+  - `fn chose(&self, state: &ToolState, mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState>` - Another machine chosen is driven by the controller it names, whatever one was chosen for the machine before.
+- `impl MachineTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: over the block brought in, Enter chooses no machine and its usual controller for the project - no record more in the section, no side file more - as one step.
+- `const ROW: &str` - The code of the row of the machine in the plan.
+- `pub(crate) fn row(view: &BenchView<'_>, section: &CamSection, own: &OwnSection) -> Option<ListItem>` - THE ROW OF THE MACHINE at the head of the plan of `section`: the machine work is done with, or the controller alone; word that each setup has its own for an older project whose setups were given different ones.
+- `fn each_its_own(section: &CamSection) -> bool` - Whether the setups of `section` are written for different machines.
+- `pub(crate) fn row_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of the machine asks: its tool; `None` for any other row.
+
 ## `qymcad_machining::manual_tool`
 
 The tool "Manual step": words for the machinist put into the plan between the operations of a setup. It picks
@@ -858,9 +921,9 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `pub(crate) struct SetupMarks` - The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
 - `impl SetupMarks`
   - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
-- `fn stands_up(camera: &Camera, laid: SetupLaid) -> bool` - Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated ([`crate::laid::seat_of`]).
-- `pub(crate) fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase` - What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
-- `pub(crate) fn stock_veil(stock: Span3) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
+- `fn stands_up(camera: &Camera, laid: SetupLaid) -> bool` - Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated ([`crate::table::stand_of`]).
+- `pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase` - What the work offset of the setup `at` of `section` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
+- `pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
 - `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
 - `impl HitLayout for SetupMarks`
   - `fn id(&self) -> LayoutId`
@@ -1018,6 +1081,7 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `pub(crate) const ONTO: &str` - The slot of the operation another is carried onto, in the request of a carry.
 - `pub(crate) const PLACE: &str` - The mode group of the place a carried operation takes: before or after the one it is let go on.
 - `pub(crate) fn place_code(place: RowPlace) -> &'static str` - The code of the choice of the place `place`.
+- `pub(crate) fn chosen_in<'a>(choices: &'a [qymcad_tool::ModeIs], group: &str) -> Option<&'a qymcad_tool::ModeIs>` - WHAT IS CHOSEN IN THE GROUP `group` among `choices`, those of a request or of what a tool remembers; `None` where they say nothing of it.
 - `pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal>` - THE PLACE `request` CARRIES AN OPERATION TO: the choice of its group, read back by its code.
 - `pub(crate) fn carried(bench: &WorkbenchId, section: &CamSection, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk>` - WHAT A CARRY IN THE PLAN ASKS, as one step: a row let go on another is put before or after it, into its setup too; one let go on a setup goes into it after its last row, let go under it before its first, let go over it after the last row of the setup above.
 - `struct Onto` - The row another is let go on, and the side of it.
@@ -1135,7 +1199,7 @@ THE SETUP A ROW OF THE PLAN STANDS IN, chosen on the bar of its tool: the group 
   - `pub(crate) fn put(&self, mut state: ToolState, id: SetupId) -> ToolState` - `state` with the setup `id` chosen.
   - `pub(crate) fn live(&self, section: &CamSection, state: &ToolState) -> LiveChoices` - The setups of `section` as the choices of the bar, the active one first by its name, each other as its row of the plan names it.
   - `pub(crate) fn offered(&self, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Option<LiveChoices>` - The setups of the section `own` of the document listed ([`SetupChoice::live`]); none while it does not read.
-  - `pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: KitAt<'_>) -> Derived` - WHAT A PREVIEW SHOWS OF THE SETUP `goes` it goes into: the word of it when it is not the active one, and its parts on its table ([`crate::laid::stand_in`]).
+  - `pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: KitAt<'_>) -> Derived` - WHAT A PREVIEW SHOWS OF THE SETUP `goes` it goes into: the word of it when it is not the active one, and its parts on its table ([`crate::table::stand_in`]).
   - `pub(crate) fn stood(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived` - `derived` STANDING ON THE TABLE OF THE SETUP CHOSEN while it says no stand of its own: a tool that waits for a pick or is refused shows the parts as the setup it works in lays them, as it shows them once it has a draft.
   - `fn elsewhere(&self, state: &ToolState, section: &CamSection, goes: SetupId) -> Option<Notice>` - WORD OF THE SETUP `goes` an operation goes into when the active one is asked and does not hold its part: the only one that does.
   - `pub(crate) fn standing(&self, state: &ToolState, section: &CamSection) -> Result<SetupId, Refusal>` - THE SETUP CHOSEN IN `state`, the active one when none is.
@@ -1221,7 +1285,7 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase` - The words of the row of a part: its name, and of a sheet how thick it is.
 - `fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `struct PlanRows` - What the rows of the setups and of their operations are read off.
-- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: one tree of the parts brought in and the setups, each over its operations and manual steps, or a word of what to do while there is no part.
+- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups, each over its operations and manual steps, or a word of what to do while there is no part.
 - `impl PlanRows<'_>`
   - `fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem>` - The row of the setup `entry`, the `place`-th from 0, and those under it: its operations and manual steps in the order of the plan.
   - `fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem>` - The row of the operation `op`, saying `says`: the number and the diameter of its tool, its time, its state.
@@ -1230,7 +1294,7 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `fn no_cell() -> ItemCell` - A cell that says nothing, holding its column.
 - `fn tool_cell(tool: &CamTool) -> ItemCell` - The cell of the tool `tool`: its number and its diameter, its name under the pointer.
 - `fn time_cell(time: Option<SetupTime>) -> ItemCell` - The cell of the time `time`.
-- `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup or an operation asks: its tool reopened on it.
+- `pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk>` - What a double click on the row of a setup, of an operation or of the machine asks: its tool.
 - `pub(crate) fn setup_activated(section: &CamSection, bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - WHAT THE BUTTON OF THE ROW OF A SETUP ASKS: it made the active one, as one step; `None` for the active one and for any other row.
 - `pub(crate) fn part_request(section: &CamSection, bench: &WorkbenchId, step: CamStep, part: PartCopyId) -> Option<BenchAsk>` - THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the source it was copied from - one part to each; `None` for a part the section does not hold.
 
@@ -1308,7 +1372,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 37]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 38]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -1332,9 +1396,11 @@ The Machining's section of the document: the parts brought in as copies of shape
 - `struct PickedPart` - A part of the section picked, and what stands for it in the CAD now (none when it is gone).
 - `struct KitOf` - A setup of the section held, whose machine is read.
 - `impl CamSectionOp`
-  - `fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<SetupAsk, Refusal>` - The setup `request` asks, changing `was`, with the copy of the machine chosen taken off the shelf.
-  - `fn setup_changed(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<SetupChangeAsk, Refusal>` - The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset, its machine.
-  - `fn limits_in(&self, op: &CamOp, of: KitOf<'_>, ctx: &SectionCtx<'_>) -> MachineLimits` - What the machine of the setup `of` holds its rates by once `op` is applied: the machine asked of the setup `op` changes, else the one it keeps.
+  - `fn kits<'a>(&self, ctx: &SectionCtx<'a>) -> KitFrom<'a>` - Where the bytes of the kits of the section are read from.
+  - `fn setup_asked(&self, request: &SectionRequest, was: &Setup, ctx: &SectionCtx<'_>) -> Result<Setup, Refusal>` - The setup `request` asks, changing `was`.
+  - `fn first_kit(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<Option<KitAsk>, Refusal>` - THE MACHINE THE PROJECT TAKES WITH A SETUP while none is chosen for it: that of the active setup, for an older project whose setups keep their own; else the one the person works with, as `request` names it.
+  - `fn setup_changed(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<SetupChangeAsk, Refusal>` - The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset.
+  - `fn limits_in(&self, op: &CamOp, of: KitOf<'_>, ctx: &SectionCtx<'_>) -> MachineLimits` - What the machine of the setup `of` holds its rates by once `op` is applied: the machine `op` chooses for the project, else the one the setup is written for.
   - `fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal>` - The operation of the CAM `request` asks of the section `held`.
 - `fn operation_changed(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationChangeAsk, Refusal>` - The operation of `sort` `request` names made as it asks; the name it was given stays.
 - `fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualChangeAsk, Refusal>` - The manual step `request` names made as it asks.
@@ -1365,37 +1431,31 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<SetupTool, KitFault>` - The tool of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW: the copies picked, the two margins as the numbers the fields read (a formula of the document's names worked out here, as the section reads no names), the zero chosen.
+  - `fn first_machine(&self, read: &ToolRead<'_>) -> Vec<ModeIs>` - THE MACHINE THE PROJECT TAKES WITH ITS FIRST SETUP, as the choices of the request: the one the person chose last, while none is chosen for the project; nothing after.
   - `fn top_offered(&self, state: &ToolState, read: &ToolRead<'_>) -> Length` - THE MARGIN OVER THE TOP OFFERED: none over sheets alone, whose stock is the sheet bought, as thick as the part; over anything else the one of the last setup of the section that holds a body, or the first margin.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<DraftedSetup>` - THE SETUP THE TOOL HOLDS NOW, measured against the section: what the preview draws and where the arrows stand.
 - `struct DraftedSetup` - The setup the tool holds, not made yet.
-- `fn machine_group(machine: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE MACHINE on the bar, first: the spec holds no machine, the take lists every machine of the shelf after it ([`SetupTool::shelf_choices`]).
-- `const NO_MACHINE_CHOICE: FirstChoice` - No machine, first in the group "Machine".
 - `const NO_MATERIAL_CHOICE: FirstChoice` - No material, first in the group "Material".
-- `fn controller_group(keys: KitKeys<'_>) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE CONTROLLER on the bar, shown while no machine is chosen - a machine names its own controller: the spec holds the built-in controller a fresh setup is written for, the take lists every controller of the shelf ([`SetupTool::shelf_choices`]).
-- `fn shelf_key(id: &qymcad_home::ResourceId) -> Option<ChoiceKey>` - The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
-- `struct KitKeys` - The groups of the bar of the machine and of the controller.
-- `struct ShelfGroup` - A group of the bar listing a kind of the shelf.
 - `fn top_arrow_at(laid: SetupLaid) -> Point3` - Where the arrow of the top margin stands in the axes of the setup: on the face of the stock toward the spindle, over its middle across, a quarter of its depth in from its back.
 - `fn from_group(from: &ModeKey) -> Result<ModeGroup, KitFault>` - THE GROUP OF THE SIDE the parts are cut from on the bar: their top, as they stood in the CAD, first; their bottom, turned over - the second setup of a part cut from both sides.
 - `fn zero_group(zero: &ModeKey) -> Result<ModeGroup, KitFault>` - The group of the place of the zero on the bar: every place, the front left corner of the top first.
 - `fn parts_slot(parts: &SlotKey) -> SlotSpec` - The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected before the command is taken at once.
 - `impl SetupTool`
-  - `fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices` - THE RESOURCES OF `kind` ON THE SHELF as the choices of `group`, after `first`: each by its id, named as its author named it, one whose id is no code left out; the one chosen now listed by its id when the shelf no longer holds it (a setup reopened whose file is gone), so the bar shows what the setup is written for.
-  - `fn live(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<LiveChoices>` - The live lists of the bar: the machines after no machine, the controllers.
   - `fn materials(&self, state: &ToolState, read: &ToolRead<'_>) -> LiveChoices` - THE MATERIALS OF THE SHELF after none; the one the setup reopened keeps listed by its name when no library holds it any more.
   - `fn material_chosen(&self, state: &mut ToolState, setup: &Setup)` - The material of `setup` chosen in `state`.
-  - `fn kit_chosen(&self, state: &mut ToolState, kit: &qymcad_cam::SetupKit)` - The machine and the controller of `kit` chosen in `state`: a setup of no machine by its controller.
   - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
+- `fn on_table(parts: &SlotKey) -> GizmoMoves` - What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
+- `fn place_spec(number: PlacementField) -> ValueSpec` - The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole turn either way.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 - `fn zero_word(zero: ZeroAt) -> qymcad_phrase::Key` - The word of a place of the zero on the bar.
 - `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the setup, in the colour of the axis, over everything.
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
-  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it; the controller of the active setup chosen.
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it.
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the table) is refused at the click.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the stock a veil over the copies with its edges, the three axes of the zero; and the two arrows whose fields are the margins, on the right face and on the top of the stock.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the stock a veil over the copies with its edges, the three axes of the zero; the two arrows whose fields are the margins, on the right face and on the top of the stock; the arrows and the ring that move and turn it on the table, in its middle.
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The setup held, made as one request on the section; the section's own check judges it.
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The setup made, the tool is put down: one setup of these parts is what was asked.
@@ -1410,15 +1470,12 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 
 ## `qymcad_machining::setups`
 
-A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its stock
+A setup of the Machining's section as a request names it: the copies picked for its parts, the margins of its
 
 - `pub(crate) const PARTS: &str` - The slot the copies of the parts of a setup are put in.
 - `pub(crate) const SIDE: &str` - The field of the margin on the sides of the stock.
 - `pub(crate) const TOP: &str` - The field of the margin over the top of the stock.
 - `pub(crate) const ZERO: &str` - The mode group of the place of the zero.
-- `pub(crate) const CONTROLLER: &str` - The mode group of the controller the programs of a setup are written for: its choices are the controllers of the shelf, each by its id.
-- `pub(crate) const MACHINE: &str` - The mode group of the machine of a setup: its choices are the machines of the shelf, each by its id, and none.
-- `pub(crate) const NO_MACHINE: &str` - The choice of no machine: the setup is written for the controller chosen, no machine checked.
 - `pub(crate) const MATERIAL: &str` - The mode group of the material of the stock: its choices are the materials of the libraries of the shelf, and none.
 - `pub(crate) const NO_MATERIAL: &str` - The choice of no material: the rates are offered as the last operation had them.
 - `pub(crate) const FROM: &str` - The mode group of the side of the parts the setup cuts from.
@@ -1429,8 +1486,9 @@ A setup of the Machining's section as a request names it: the copies picked for 
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of every place of the zero, in the order of [`ZeroAt::ALL`].
 - `pub(crate) fn zero_of(code: &str) -> Option<ZeroAt>` - The place of the zero of the code `code` ([`zero_code`]); `None` for a code of no place.
-- `pub(crate) fn asked(request: &SectionRequest, own: &OwnSection, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `own`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins as typed, its zero and its controller as chosen; what the request does not name (the work offset, a margin not typed, a choice not made) stays as `was` holds it.
-- `pub(crate) fn machine_asked(request: &SectionRequest, was: &Setup) -> Option<qymcad_home::ResourceId>` - THE MACHINE `request` ASKS the setup be written for, changing `was`: the one chosen, by its id; `None` for no machine; the machine of `was` when no choice is made.
+- `pub(crate) fn asked(request: &SectionRequest, own: &OwnSection, was: &Setup) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS of the section `own`, changing `was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its margins and its place on the table as typed, its zero and its side as chosen; what the request does not name (the work offset, a number not typed, a choice not made) stays as `was` holds it.
+- `fn place_asked(request: &SectionRequest, was: TablePlace) -> Result<TablePlace, Refusal>` - Where `request` asks the stock to lie on the table, `was` where it does not say.
+- `pub(crate) fn place_number(place: TablePlace, which: PlacementField) -> f64` - The number `which` of `place`, as its field shows it: along the table, mm, or the turn on it, deg.
 - `pub(crate) struct MaterialPicked` - A request on the material of a setup, and the setup it changes.
 - `pub(crate) fn material_asked(picked: MaterialPicked<'_>, shelves: &dyn ShelfDoor) -> Result<Option<StockMaterial>, Refusal>` - THE MATERIAL A SETUP IS ASKED WITH: the one chosen, copied off its library as it stands now; the copy the setup keeps when no library holds it any more; `None` for none chosen; as the setup has it when the request says nothing.
 - `pub(crate) fn picked_copy(value: &SlotValue, own: &OwnSection) -> Option<PartCopyId>` - The part whose copy `value` picks, when it picks a copy of the section `own`.
@@ -1452,6 +1510,7 @@ THE SHEET A SKETCH CUTS, as the CAD gives it now: a plate by the closed contours
 - `struct Reach` - How far something reaches along an axis.
 - `struct Reached` - A plate on a plane: its curves there and how thick it is against the normal.
 - `impl Reached<'_>`
+  - `fn above(&self) -> Vec<Point2>` - Its convex outline seen from above: that of its curves, laid as points, on its face and on the far side.
   - `fn along(&self, axis: Unit3) -> Option<Reach>` - HOW FAR THE PLATE REACHES ALONG `axis`, exact for a plane turned any way: the axis seen in the plane is one direction there, along which the curves reach as far as the box of them turned to it; the far side is the same curves carried against the normal.
 
 ## `qymcad_machining::shelved`
@@ -1504,7 +1563,6 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
   - `pub(crate) fn run(&self) -> &Simulation` - The run.
   - `pub(crate) fn parts(&self) -> PartsSeen` - Whether its cuts are held against its parts.
   - `pub(crate) fn outline(&self) -> &[Overlay]` - THE EDGES OF THE PARTS OVER THE STOCK, in the world: the part stands inside the stock, and seen through it tells where the cutter may go.
-  - `pub(crate) fn stock(&self) -> Span3` - The box of the whole stock, in the world: what its table stands under.
   - `pub(crate) fn laid(&self, time: f64) -> RunLaid` - THE STOCK AS IT IS LEFT AND THE CUTTER OVER IT `time` seconds from the start, laid in the world.
   - `fn cutter_laid<'a>(&self, at: CutterAt, held: &'a mut Option<CutterDrawn>) -> Result<LaidBody, &'a MeshRefusal>` - The cutter where it stands `at`, drawn again into `held` when it is another one.
   - `fn tall(&self, shape: CutterShape) -> Length` - How tall the cutter `shape` is drawn: over the top of the stock even at its bottom.
@@ -1678,6 +1736,33 @@ The tabs of a contour as its tool shows them: the switch "Tabs" on the bar and, 
 - `pub(crate) fn asked(request: &SectionRequest) -> Result<Option<OpTabs>, Refusal>` - THE TABS `request` ASKS of a contour: as typed, else as offered; `None` with the switch off.
 - `pub(crate) fn reopened(state: ToolState, tabs: Option<OpTabs>) -> ToolState` - `state` WITH THE TABS OF A CONTOUR REOPENED: the switch as it stood and the fields holding its tabs.
 - `pub(crate) fn typical(key: &FieldKey) -> Option<f64>` - What the contract types into the field `key`, if it is one of the tabs.
+
+## `qymcad_machining::table`
+
+THE TABLE THE PARTS STAND ON: that of the machine worked with, of the size its maker gives, else as large as its
+
+- `const TABLE: &str` - The tag the table is laid under: it is no part of the section, so it takes a tag of its own beside the section's.
+- `const TABLE_REACH: f64` - How far a table of no size told reaches past the parts, in their reach from its middle: a fifth of the parts on each side, the margin a part is clamped and cut around on.
+- `const TABLE_DEPTH: f64` - How deep a table of no thickness told is drawn at least: 3 mm, a sheet under the parts.
+- `const DEPTH_SHARE: f64` - How deep it is drawn as a share of its longer side: 2 %, so a table of a metre does not read as a sheet of paper.
+- `const EMPTY: Halves` - Half the sides of the table of no machine with nothing on it, mm: 600 x 400, a router of hobby size.
+- `struct Halves` - Half the sides of a table, mm.
+- `impl Halves`
+  - `fn passed_by(self, on: Span3) -> Option<f64>` - How far past a table of these halves `on`, a box from the middle of the table, reaches; `None` for one within.
+- `pub(crate) struct Stood` - What a table is drawn under.
+- `fn told(machine: &Machine) -> Option<Halves>` - The size the maker gives the table of `machine`.
+- `fn travelled(machine: &Machine) -> Option<Halves>` - How far the axes of `machine` travel either way from the middle of its table.
+- `fn parts_box(section: &CamSection) -> Box3` - THE BOX OF EVERY PART of `section` where it is laid in the world; empty while none is measured.
+- `pub(crate) fn stand_of(stood: Stood<'_>) -> Stand` - HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
+- `fn thickness(machine: &Machine) -> Option<f64>` - How thick the maker makes the table of `machine`, mm.
+- `fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves` - The halves of a table of no size told around `parts`, their box on the table, and around the stock of `laid`.
+- `pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand>` - How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine it is written for; `None` for a setup gone.
+- `pub(crate) enum TableSaid` - What there is to say of a table and of a setup on it.
+- `impl Said for TableSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn drawn_by(machine: &Machine) -> Option<TableSaid>` - WHAT THE TABLE OF `machine` IS DRAWN BY where its maker does not give its size; `None` where one does.
+- `pub(crate) fn past(laid: SetupLaid, machine: &Machine) -> Vec<Notice>` - WHAT OF THE STOCK `laid` GOES PAST `machine`: past its table, past the travels along X and Y, taller than Z goes.
 
 ## `qymcad_machining::taken`
 

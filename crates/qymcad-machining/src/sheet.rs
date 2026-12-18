@@ -6,7 +6,7 @@
 use qymcad_cam::{CurveRun, SheetSource};
 use qymcad_curve2::Map2;
 use qymcad_doc::{AnyId, ComponentRec, Id, Refusal, SketchRec};
-use qymcad_math::{Angle, Bits128, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2};
+use qymcad_math::{Angle, Bits128, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2, tol};
 use qymcad_ops::{RegionRuns, RunsAsk, SketchRead, plate_contours};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
@@ -17,7 +17,7 @@ use crate::taken::run_in_part;
 mod tests;
 
 /// A sheet as the sketch gives it now.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct SheetSeen {
     /// The component the sketch is drawn in.
     pub(crate) component: Id<ComponentRec>,
@@ -29,6 +29,8 @@ pub(crate) struct SheetSeen {
     pub(crate) extent: Span3,
     /// The box of it in the plane of the sketch, its depth under zero.
     pub(crate) laid: Span3,
+    /// Its convex outline in the world, seen from above.
+    pub(crate) outline: Vec<Point2>,
 }
 
 /// Why a sketch cuts no sheet.
@@ -84,6 +86,7 @@ pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen
         placed: run.placed,
         extent: boxed(|axis| reach(run.world, axis))?,
         laid: boxed(|axis| reach(Frame3::WORLD, axis))?,
+        outline: Reached { frame: run.world, runs: &run.runs, thickness: sheet.thickness() }.above(),
     })
 }
 
@@ -116,6 +119,17 @@ struct Reached<'a> {
 }
 
 impl Reached<'_> {
+    /// Its convex outline seen from above: that of its curves, laid as points, on its face and on the far side.
+    fn above(&self) -> Vec<Point2> {
+        let Reached { frame, runs, thickness } = self;
+        let down = frame.normal().get() * -thickness.mm;
+        let points = runs.iter().flat_map(|run| &run.curves).flat_map(|curve| curve.polyline(tol::SAG_MAX));
+        qymcad_math::hull(points.flat_map(|at| {
+            let face = frame.lift(at);
+            [face.flat(), (face + down).flat()]
+        }))
+    }
+
     /// HOW FAR THE PLATE REACHES ALONG `axis`, exact for a plane turned any way: the axis seen in the plane is one
     /// direction there, along which the curves reach as far as the box of them turned to it; the far side is the same
     /// curves carried against the normal. The box of the plane's own box carried is 41 % wider for a disc on a part

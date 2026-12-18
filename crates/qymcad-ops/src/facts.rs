@@ -15,7 +15,7 @@ use qymcad_doc::{
 };
 use qymcad_kernel_port::KindCounts;
 use qymcad_kernel_port::{BodyKind, KernelRefusal, Overlap, SurfaceKind};
-use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point3, Relative, Unit3};
+use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point2, Point3, Relative, Unit3};
 use qymcad_mesh::MeshEdge;
 use qymcad_mesh::cylinders::CylinderSide;
 use qymcad_meshfit::RecogniseSettings;
@@ -146,6 +146,11 @@ pub trait DerivedFacts {
     /// What a body is as it was last built: a solid, a sheet or a bare mesh, the counts of what it is drawn with
     /// (what a recognition of a heavy mesh is weighed by before Enter) and its box. `None` when the body is not built.
     fn body_facts(&self, body: BodyRef) -> Option<BodyFacts>;
+
+    /// The convex outline of a body as it was last built, in world space and seen from above: the points of its mesh
+    /// nothing of it reaches past, counter-clockwise. What a block cut round a body turned on a table is measured by,
+    /// as its box turned is wider than the body. Empty when the body is not built.
+    fn body_outline(&self, body: BodyRef) -> Vec<Point2>;
 
     /// A face of a body as it was last built, in world space: the kind of its surface, its area, and for a round face
     /// the axis the kernel read off the surface with the span of the face along it (a thread's length is that span)
@@ -622,6 +627,10 @@ impl DerivedFacts for NothingDerived {
 
     fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef> {
         None
+    }
+
+    fn body_outline(&self, _body: BodyRef) -> Vec<Point2> {
+        Vec::new()
     }
 
     fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128> {

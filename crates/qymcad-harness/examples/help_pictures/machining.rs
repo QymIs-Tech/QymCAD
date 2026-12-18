@@ -33,6 +33,18 @@ pub(super) fn parts_chosen_to_bring_in(driver: &mut Driver) -> Result<(), String
     driver.settle().map_err(said)
 }
 
+/// THE MACHINE IN HAND OVER THE BLOCK BROUGHT IN: "Choose machine" taken and a small router chosen, its table under the
+/// block, the machine and its controller on the bar.
+pub(super) fn machine_in_hand(driver: &mut Driver) -> Result<(), String> {
+    use qymcad_tool::{ChoiceKey, ModeIs, ModeKey};
+    Fixture::BlockInMachining.build(driver).map_err(said)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).map_err(said)?;
+    driver.settle().map_err(said)?;
+    let chosen = ModeIs { group: ModeKey::of(code!("machine")), choice: ChoiceKey::of(code!("typical-hobby")) };
+    driver.set_mode(&chosen).map_err(said)?;
+    driver.settle().map_err(said)
+}
+
 /// THE SETUP IN HAND ON THE BLOCK BROUGHT IN: the copy of the block on its table clicked, "Set up" taken - the stock
 /// stands around the copy as a veil, the arrows of its two margins with their fields, the axes of the zero on the front
 /// left corner of its top.

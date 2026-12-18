@@ -88,7 +88,7 @@ impl<T: Copy + PartialEq> OpChoice<T> {
 
     /// WHAT `request` ASKS; the usual one where it says nothing of it.
     pub(crate) fn asked(&self, request: &SectionRequest) -> T {
-        let chosen = request.choices.iter().find(|chosen| chosen.group.as_str() == self.group);
+        let chosen = crate::named::chosen_in(&request.choices, self.group);
         let found = chosen.and_then(|is| self.all.iter().find(|one| one.as_choice.code == is.choice.as_str()));
         found.map_or(self.usual, |one| one.value)
     }

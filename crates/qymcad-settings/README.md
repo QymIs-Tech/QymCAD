@@ -7,7 +7,7 @@ What a person sets, what the machine remembers, and the keys. `Settings` is the 
 appearance, viewport, snapping, graphics, update, layout of panels and bars, keys), each with one `Default` that is the
 factory value of every field, plus one record per workbench whose fields the workbench declares as rows. Every choice
 of a setting is a typed enum through `Choice` or `Toggle`, never a bare string or `bool`. `MachineState` holds what this
-machine remembers apart from preferences: the adapter, the graphics step, the last update check, the recent files.
+machine remembers apart from preferences: the adapter, the graphics step, the last update check, the recent files, what a tool chose last (`MachineState::tool_choices`).
 `SettingRow` is the table the settings window draws, searches and resets from, placed on pages and in groups
 (`PageId`, `RowPlace`), and every value is judged by its row. `SettingsStore` is the only reader and writer of
 `settings.ron` and `machine.ron` and the one door that changes a setting, answering with the `Effect`s the program

@@ -37,6 +37,9 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
 - `impl Span3`
   - `pub fn corners(self) -> [Point3; 8]` - The eight corners of the span, the lower corner first, X changing fastest, then Y, then Z.
   - `pub fn centre(self) -> Point3` - The middle of the span.
+  - `pub fn shifted(self, by: Vec3) -> Span3` - The span moved by `by`.
+  - `pub fn gap_from_above(self, other: Span3) -> f64` - How far it and `other` stand apart seen from above, mm: the wider gap along X or Y, below zero for two that overlap there.
+  - `pub fn corners_off(self, other: Span3) -> f64` - How far the corners of `other` stand from its own, mm: the farther of the two lower corners and the two upper ones; zero for the same span.
   - `pub fn holds(self, inner: Span3) -> bool` - Whether it holds `inner` whole, its faces included, on every axis.
   - `pub fn is_whole(self) -> bool` - Whether it is a span: every number finite and `min <= max` on every axis.
   - `pub fn union(self, other: Span3) -> Span3` - The smallest span holding both spans.
@@ -541,6 +544,8 @@ A ring of points in the plane: a closed polygon given by its corners, the last j
 - `pub fn ring_area(ring: &[Point2]) -> f64` - The signed area of `ring`, positive when it runs counter-clockwise (the shoelace sum of its edges).
 - `pub fn ring_holds(ring: &[Point2], p: Point2) -> bool` - Whether `p` lies inside `ring` by the parity of the edges a ray from it along +X crosses.
 - `pub fn odd_crossings(ring: &[Point2], p: Point2, edges: &mut dyn Iterator<Item = usize>) -> bool` - Whether a ray from `p` along +X crosses an odd number of the edges of `ring` named by `edges` (edge `i` runs from corner `i` to the next): [`ring_holds`] over every edge, or over the edges a band around `p.y` keeps, the rest lying wholly above or below the ray.
+- `pub fn hull(points: impl IntoIterator<Item = Point2>) -> Vec<Point2>` - THE CONVEX HULL of `points`: the corners of the smallest convex ring that holds every one of them, counter-clockwise, those on a straight run of it left out.
+- `fn half_hull(sorted: impl Iterator<Item = Point2>) -> Vec<Point2>` - One side of the hull of `sorted`, from its first point to its last, every turn of it to the left.
 
 ## `qymcad_math::single`
 

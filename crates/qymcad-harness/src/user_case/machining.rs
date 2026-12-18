@@ -19,8 +19,9 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_setup, laid_volume,
-    machining_on, machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on, tool_row_words,
+    RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_machine, choose_setup,
+    laid_volume, machining_on, machining_section, manual_step, number_tool, plan_row_words, press_machining, run_on,
+    tool_row_words,
 };
 use crate::person::RowEntry;
 
@@ -111,7 +112,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
-    watch.step(driver, "the setup of the housing written for the router of any size, chosen on its bar", machine);
+    watch.step(driver, "the project written for the router of any size, chosen on the bar of the machine", machine);
     let records = if housing.is_some() { 6 } else { 5 };
     let typed = manual_step(driver, BY_HAND).and_then(|()| holds_files(driver, SectionHeld { sides: 3, records }));
     watch.step(driver, "a manual step typed, standing last in the plan", typed);
@@ -428,21 +429,13 @@ fn active_is(driver: &Driver, place: usize) -> Result<(), DriverError> {
     if found == Some(place) { Ok(()) } else { Err(DriverError::SetupNotActive { found }) }
 }
 
-/// THE MACHINE CHOSEN FOR THE SETUP: its row double-clicked, the router of any size chosen in the group "Machine" of
-/// its bar, Enter - the setup keeps a copy of the machine and of its controller, two side files more, `records`
-/// records.
+/// THE MACHINE CHOSEN FOR THE PROJECT: the router of any size chosen on the bar of "Choose machine", Enter - the
+/// project keeps a copy of the machine and of its controller, two side files more, `records` records.
 fn choose_the_machine(driver: &mut Driver, records: u32) -> Result<StepKind, DriverError> {
-    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&words)?;
-    driver.settle()?;
     let router = qymcad_value::Code::new("generic-router").map_err(|_| DriverError::NotACode { code: "machine" })?;
     let group = ModeKey::of(code!("machine"));
-    driver.set_mode(&ModeIs { group, choice: ChoiceKey::of(router) })?;
-    driver.enter()?;
-    driver.settle()?;
-    let kit =
-        machining_section(driver).and_then(|section| section.setups().next().map(|entry| entry.setup.kit.clone()));
-    match kit {
+    choose_machine(driver, &ModeIs { group, choice: ChoiceKey::of(router) })?;
+    match machining_section(driver).map(|section| section.project_kit().kit) {
         Some(qymcad_cam::SetupKit::Copied(copy)) if copy.machine.as_str() == "generic-router" => {
             holds_files(driver, SectionHeld { sides: 3, records })
         }

@@ -17,6 +17,9 @@ For a single part it is quicker to double-click its row, or to drag the row onto
 comes in the same way: a double click on it brings in every part in it at once. The window
 stays open for the next part; Esc or the cross closes it.
 
+A part lies on the table where it stood in the CAD. One that would stand in another part, or far from it, is laid beside
+the parts brought in before it, its bottom on the table.
+
 Parts selected in the view or in the tree of the CAD before you press **Bring part in** come in at once, with no window.
 
 ## A sheet from a sketch, with no body

@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{Setup, SetupLaid};
+use qymcad_cam::{CamSection, SetupLaid};
 use qymcad_doc::Axis3;
-use qymcad_math::{Angle, Span3};
+use qymcad_math::Angle;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
 use qymcad_raster::{
@@ -15,11 +15,12 @@ use qymcad_raster::{
     VeilLook, box_veil, free_words,
 };
 use qymcad_tool::{BenchView, LaidBy, ViewOver};
+use qymcad_toolpath::WorkOffset;
 use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, controller_of};
+use crate::kit::{KitAt, KitFrom, controller_of};
 use crate::path_view::{aside, path_seen, setup_measured};
 use crate::picked::{PathLook, PlanPicked};
 
@@ -68,10 +69,10 @@ impl SetupMarks {
             }
             // a stock being cut stands in place of its box
             if view.laid_by == LaidBy::Workbench {
-                marks.extend(stock_veil(laid.stock));
+                marks.extend(stock_veil(laid));
             }
-            let at = KitAt { setup: entry.id, sides: view.doc.section(own.code()), shelves: view.shelves };
-            marks.extend(zero_marks(camera, laid, offset_said(entry.setup, at)));
+            let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, own) };
+            marks.extend(zero_marks(camera, laid, offset_said(&section, at)));
         }
         // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
         // plan, one left out is not cut. With a setup or an operation selected its paths stand bright and the others
@@ -97,27 +98,29 @@ impl SetupMarks {
 }
 
 /// Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated
-/// ([`crate::laid::seat_of`]).
+/// ([`crate::table::stand_of`]).
 fn stands_up(camera: &Camera, laid: SetupLaid) -> bool {
     camera.frame.rotation == laid.frame.rotation
 }
 
-/// What the work offset of `setup` is called: by the word its controller writes it with, as the display of the machine
-/// shows it; by its number where the controller does not read or has no such offset. The file of the controller is
-/// read for it at every frame, once for each setup: 0.05 to 0.08 ms for one of the built-in ones.
-pub(crate) fn offset_said(setup: &Setup, at: KitAt<'_>) -> Phrase {
-    let word = controller_of(&setup.kit, at).ok().and_then(|controller| controller.offset_word(setup.offset));
+/// What the work offset of the setup `at` of `section` is called: by the word its controller writes it with, as the
+/// display of the machine shows it; by its number where the controller does not read or has no such offset. The file
+/// of the controller is read for it at every frame, once for each setup: 0.05 to 0.08 ms for one of the built-in
+/// ones.
+pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase {
+    let offset = section.setup(at.setup).map_or(WorkOffset::FIRST, |setup| setup.offset);
+    let word = controller_of(section, at).ok().and_then(|controller| controller.offset_word(offset));
     word.map_or_else(
-        || Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(setup.offset.index()))),
+        || Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset.index()))),
         |word| free_words(&word),
     )
 }
 
 /// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
-pub(crate) fn stock_veil(stock: Span3) -> Vec<Overlay> {
+pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay> {
     let look =
         VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
-    box_veil(stock, look)
+    box_veil(laid.block, laid.frame, look)
 }
 
 /// The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it,

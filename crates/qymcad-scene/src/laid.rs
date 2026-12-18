@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use qymcad_doc::{ComponentRec, ElementOf, Id, ItemRef, LaidRef, NameId};
 use qymcad_kernel_port::{EdgeLine, FaceKinds, NodeKey};
-use qymcad_math::{Length, Placement, Point3, Relative, Span3};
+use qymcad_math::{Placement, Span3};
 use qymcad_mesh::Built;
 use qymcad_rebuild::Sheetness;
 use qymcad_scheme::Role;
@@ -37,57 +37,28 @@ pub struct LaidBody {
     pub look: LaidLook,
 }
 
-/// A PLATE UNDER WHAT IS LAID: its top where the lowest of the laid bodies stands, `thickness` deep, reaching as
-/// `reach` says in its plane - the table a machining's parts stand on. The scene lays it, from the bodies it laid.
+/// A PLATE BESIDE WHAT IS LAID: a box in a frame of its own - the table a machining's parts stand on, in the axes of
+/// the machine.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LaidPlate {
     /// The item it is.
     pub item: LaidRef,
-    /// How far it reaches in its plane.
-    pub reach: PlateReach,
-    /// How deep it is.
-    pub thickness: Length,
-    /// What it stands under.
-    pub under: PlateUnder,
-    /// On which side of it.
-    pub side: PlateSide,
+    /// Its box, in its own frame.
+    pub span: Span3,
+    /// Where its frame stands in the world.
+    pub world: Placement,
+    /// What of it the view is framed on.
+    pub framed: PlateFramed,
 }
 
-/// The side of what is laid a plate stands on, along the Z of the world.
+/// WHAT OF A PLATE THE VIEW IS FRAMED ON: a block of 40 mm framed with a table of a metre is a speck on it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum PlateSide {
-    /// Below: its top where the lowest of it stands.
+pub enum PlateFramed {
+    /// Nothing of it while something stands beside it; the whole of it when it stands alone.
     #[default]
-    Below,
-    /// Above: its bottom where the highest of it stands - the table of parts turned over, drawn in a view turned over
-    /// with them.
-    Above,
-}
-
-/// What a plate stands under.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum PlateUnder {
-    /// The bodies laid, as they stand.
-    Bodies,
-    /// This box of the world: a stock that is cut keeps its table, whatever is left of it.
-    Box(Span3),
-}
-
-/// How far a plate reaches in its plane.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum PlateReach {
-    /// The box of the bodies grown by a share of its size on every side: a table before a machine says its own.
-    AroundBodies {
-        /// How far it reaches past the bodies on each side, as a share of their size along that side.
-        margin: Relative,
-    },
-    /// A size of its own, its middle under the middle of the bodies: the table of a machine.
-    Fixed {
-        /// Along X.
-        width: Length,
-        /// Along Y.
-        depth: Length,
-    },
+    Alone,
+    /// The whole of it, whatever stands beside it: the plate itself is what is looked at.
+    Whole,
 }
 
 impl LaidPlate {
@@ -95,61 +66,17 @@ impl LaidPlate {
     pub(crate) fn hash_into(&self, hasher: &mut impl std::hash::Hasher) {
         use std::hash::Hash;
         self.item.hash(hasher);
-        match self.reach {
-            PlateReach::AroundBodies { margin } => {
-                0_u8.hash(hasher);
-                margin.share.to_bits().hash(hasher);
-            }
-            PlateReach::Fixed { width, depth } => {
-                1_u8.hash(hasher);
-                width.mm.to_bits().hash(hasher);
-                depth.mm.to_bits().hash(hasher);
-            }
+        self.framed.hash(hasher);
+        for at in [self.span.min, self.span.max] {
+            [at.x.to_bits(), at.y.to_bits(), at.z.to_bits()].hash(hasher);
         }
-        self.thickness.mm.to_bits().hash(hasher);
-        self.side.hash(hasher);
-        match self.under {
-            PlateUnder::Bodies => 0_u8.hash(hasher),
-            PlateUnder::Box(span) => {
-                1_u8.hash(hasher);
-                for at in [span.min, span.max] {
-                    [at.x.to_bits(), at.y.to_bits(), at.z.to_bits()].hash(hasher);
-                }
-            }
-        }
-    }
-
-    /// THE BOX OF THE PLATE UNDER `over`, the box of what stands on it: against the face of `over` on the side it
-    /// stands on ([`PlateSide`]), `thickness` deep, reaching in its plane as `reach` says.
-    #[must_use]
-    pub fn span_under(&self, over: Span3) -> Span3 {
-        let deep = self.thickness.mm;
-        let bottom = match self.side {
-            PlateSide::Below => over.min.z - deep,
-            PlateSide::Above => over.max.z,
-        };
-        let top = bottom + deep;
-        match self.reach {
-            PlateReach::AroundBodies { margin } => {
-                let x = margin.share * (over.max.x - over.min.x);
-                let y = margin.share * (over.max.y - over.min.y);
-                Span3 {
-                    min: Point3 { x: over.min.x - x, y: over.min.y - y, z: bottom },
-                    max: Point3 { x: over.max.x + x, y: over.max.y + y, z: top },
-                }
-            }
-            PlateReach::Fixed { width, depth } => {
-                let middle = over.centre();
-                Span3 {
-                    min: Point3 { x: middle.x - width.mm / 2.0, y: middle.y - depth.mm / 2.0, z: bottom },
-                    max: Point3 { x: middle.x + width.mm / 2.0, y: middle.y + depth.mm / 2.0, z: top },
-                }
-            }
+        for value in self.world.rows().values {
+            value.to_bits().hash(hasher);
         }
     }
 }
 
-/// The plate drawn last, and the box it was drawn for: a plate under the same box is drawn once.
+/// The plate drawn last, and the box it was drawn for: a plate of the same box is drawn once, wherever it stands.
 #[derive(Debug)]
 pub(crate) struct PlateMemo {
     span: Span3,
@@ -157,18 +84,9 @@ pub(crate) struct PlateMemo {
     lines: Arc<[EdgeLine]>,
 }
 
-/// THE PLATE `plate` UNDER THE BODIES LAID among `items`, or under the box it names, made a laid body; from `memo`
-/// while the box is the same. `None` while nothing is laid, or for a box no mesh holds.
-pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Option<PlateMemo>) -> Option<LaidBody> {
-    let over = match plate.under {
-        PlateUnder::Box(span) => span,
-        PlateUnder::Bodies => items
-            .iter()
-            .filter(|item| matches!(item.item(), ItemRef::Laid(_)))
-            .filter_map(SceneItem::full_bounds)
-            .reduce(Span3::union)?,
-    };
-    let span = plate.span_under(over);
+/// THE PLATE `plate` made a laid body; from `memo` while its box is the same. `None` for a box no mesh holds.
+pub(crate) fn plate_body(plate: LaidPlate, memo: &mut Option<PlateMemo>) -> Option<LaidBody> {
+    let span = plate.span;
     if memo.as_ref().is_none_or(|held| held.span != span) {
         let mesh = qymcad_mesh::Mesh::cuboid(span).ok()?;
         let drawn = qymcad_rebuild::drawn_mesh(mesh, NodeKey::from_bits(plate.item.raw())).ok()?;
@@ -180,7 +98,7 @@ pub(crate) fn plate_under(plate: LaidPlate, items: &[SceneItem], memo: &mut Opti
         built: Arc::clone(&held.built),
         kinds: FaceKinds::default(),
         lines: Arc::clone(&held.lines),
-        world: Placement::IDENTITY,
+        world: plate.world,
         look: LaidLook::Table,
     })
 }

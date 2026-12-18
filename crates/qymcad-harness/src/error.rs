@@ -277,7 +277,7 @@ impl fmt::Display for DriverError {
             DriverError::NothingCut { whole, left } => {
                 write!(f, "a simulation leaves {left} mm^3 of a stock of {whole} mm^3")
             }
-            DriverError::MachineNotKept { kit } => write!(f, "the setup keeps no copy of the machine chosen: {kit}"),
+            DriverError::MachineNotKept { kit } => write!(f, "the project keeps no copy of the machine chosen: {kit}"),
             DriverError::SectionHolds { code, sides, records } => {
                 write!(f, "the section {code} holds {sides} side files and {records} records")
             }

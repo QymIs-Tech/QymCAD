@@ -58,6 +58,28 @@ impl Span3 {
         self.min.lerp(self.max, 0.5)
     }
 
+    /// The span moved by `by`.
+    #[must_use]
+    pub fn shifted(self, by: Vec3) -> Span3 {
+        Span3 { min: self.min + by, max: self.max + by }
+    }
+
+    /// How far it and `other` stand apart seen from above, mm: the wider gap along X or Y, below zero for two that
+    /// overlap there.
+    #[must_use]
+    pub fn gap_from_above(self, other: Span3) -> f64 {
+        let along_x = (other.min.x - self.max.x).max(self.min.x - other.max.x);
+        let along_y = (other.min.y - self.max.y).max(self.min.y - other.max.y);
+        along_x.max(along_y)
+    }
+
+    /// How far the corners of `other` stand from its own, mm: the farther of the two lower corners and the two upper
+    /// ones; zero for the same span.
+    #[must_use]
+    pub fn corners_off(self, other: Span3) -> f64 {
+        self.min.distance(other.min).max(self.max.distance(other.max))
+    }
+
     /// Whether it holds `inner` whole, its faces included, on every axis.
     #[must_use]
     pub fn holds(self, inner: Span3) -> bool {

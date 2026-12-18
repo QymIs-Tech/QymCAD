@@ -132,7 +132,7 @@ fn an_area_at_the_top_of_the_stock_is_left_out_and_one_too_narrow_is_counted() {
     let held = set_up(1);
     let setup = held.section.setup(held.setups[0]).expect("the setup");
     let laid = held.section.measured(setup).expect("measured");
-    let top = laid.frame.point(laid.stock.max).z;
+    let top = common::stock_of(laid).max.z;
     let on_top = area(&held, Lies { x: 0.0, z: top });
     let alone = OperationKind::Flats(flats(vec![on_top.clone()]));
     let refused = path_asked(&held, SetupSide::Top, &alone);

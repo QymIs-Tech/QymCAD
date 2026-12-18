@@ -6,7 +6,7 @@ Machine(
     name: Catalogue("cam-machine-typical-3018"),
     controller: "grbl",
     travels: Known(x_mm: 300.0, y_mm: 180.0, z_mm: 45.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1000.0, max_rpm: 10000.0),
     rapid: Known(xy_mm_min: 1500.0, z_mm_min: 600.0),
     feed_most: Known(xy_mm_min: 1500.0, z_mm_min: 600.0),

@@ -36,6 +36,9 @@ use crate::{
 pub struct Scene {
     pub(crate) key: SceneKey,
     pub(crate) items: Vec<SceneItem>,
+    /// The plate what a workbench lays stands on, which the fit of the view leaves out beside anything else
+    /// ([`crate::PlateFramed::Alone`]).
+    pub(crate) plate: Option<ItemRef>,
     pub(crate) sketches: Vec<SceneSketch>,
     pub(crate) free_contours: Vec<SceneFreeContour>,
     pub(crate) datums: Vec<SceneDatum>,
@@ -372,10 +375,13 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
             items.push(made);
         }
     }
-    let plate = input.plate.and_then(|plate| crate::laid::plate_under(plate, &items, &mut cache.plate));
-    if let Some(made) = plate.and_then(|plate| crate::laid::laid_item(&rules, &plate, cache)) {
+    let plate = input.plate.and_then(|plate| crate::laid::plate_body(plate, &mut cache.plate));
+    let plate = plate.and_then(|plate| crate::laid::laid_item(&rules, &plate, cache)).map(|made| {
+        let item = made.item();
         items.push(made);
-    }
+        item
+    });
+    let plate = plate.filter(|_| input.plate.is_some_and(|plate| plate.framed == crate::PlateFramed::Alone));
     let live: BTreeSet<ItemRef> = items.iter().map(SceneItem::item).collect();
     cache.keep_only(&live);
     let boxes: Vec<Span3> = items.iter().filter_map(SceneItem::bounds).collect();
@@ -403,6 +409,7 @@ pub fn scene_of(input: &SceneInput<'_>, cache: &mut SceneCache) -> Arc<Scene> {
     let scene = Arc::new(Scene {
         key,
         items,
+        plate,
         sketches,
         free_contours,
         datums,
@@ -429,6 +436,7 @@ pub fn part_scene(scene: &Scene, component: Id<ComponentRec>) -> Scene {
     Scene {
         key: scene.key,
         items,
+        plate: None,
         sketches: Vec::new(),
         free_contours: Vec::new(),
         datums: Vec::new(),
@@ -549,23 +557,33 @@ fn placed_datum(place: DatumPlace, world: Placement) -> DatumPlace {
 /// Which items a box is asked of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundsOf<'a> {
-    /// Everything shown but the datums: what the fit of the view frames.
+    /// Everything shown but the datums: how far the scene reaches.
     All,
+    /// What the fit of the view frames: everything shown but the datums and the plate what is laid stands on, which
+    /// may be many times its size (a part of 40 mm on a table of 1650); the plate when it stands alone or is what
+    /// is looked at ([`crate::PlateFramed`]).
+    Framed,
     /// What these name (an item, its body or node, a component and everything in it, a sketch, a datum): what
     /// framing a selection frames.
     Selected(&'a [ItemRef]),
+}
+
+/// The bodies `which` bounds.
+fn bounded_items<'a>(scene: &'a Scene, which: BoundsOf<'a>) -> impl Iterator<Item = &'a SceneItem> {
+    let plate_alone = scene.items.iter().all(|item| Some(item.item) == scene.plate);
+    scene.items.iter().filter(move |item| match which {
+        BoundsOf::All => true,
+        BoundsOf::Framed => plate_alone || Some(item.item) != scene.plate,
+        BoundsOf::Selected(refs) => refs.iter().any(|named| item.named_by(*named)),
+    })
 }
 
 /// THE BOX OF WHAT IS SHOWN, or of the shown part of a selection; `None` when it holds nothing.
 #[must_use]
 pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
     let named = |item: ItemRef| match which {
-        BoundsOf::All => true,
+        BoundsOf::All | BoundsOf::Framed => true,
         BoundsOf::Selected(refs) => refs.contains(&item),
-    };
-    let wanted_item = |i: &SceneItem| match which {
-        BoundsOf::All => true,
-        BoundsOf::Selected(refs) => refs.iter().any(|r| i.named_by(*r)),
     };
     let mut all: Option<Span3> = None;
     let mut grow = |span: Option<Span3>| {
@@ -575,7 +593,7 @@ pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
             (None, None) => None,
         };
     };
-    for item in scene.items.iter().filter(|i| wanted_item(i)) {
+    for item in bounded_items(scene, which) {
         grow(item.bounds());
     }
     for sketch in scene.sketches.iter().filter(|s| named(ItemRef::Record(AnyId::Sketch(s.sketch)))) {

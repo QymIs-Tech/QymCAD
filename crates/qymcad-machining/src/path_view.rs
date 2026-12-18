@@ -189,7 +189,7 @@ pub(crate) fn setup_in(hash: &mut Fnv128, setup: SetupLaid) {
     // the axes of the setup with its stock: a flat stock turned over keeps its zero, not its axes
     let axes = setup.frame.rotation.matrix();
     let turned = [axes.x, axes.y, axes.z].into_iter().flat_map(|v| [v.x, v.y, v.z]);
-    let points = [setup.stock.min, setup.stock.max, setup.zero].into_iter().flat_map(|p| [p.x, p.y, p.z]);
+    let points = [setup.block.min, setup.block.max, setup.zero].into_iter().flat_map(|p| [p.x, p.y, p.z]);
     for number in points.chain(turned) {
         hash.bytes(&number.to_le_bytes());
     }

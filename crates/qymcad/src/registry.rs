@@ -18,11 +18,12 @@ use qymcad_plugin_host::PluginHost;
 use qymcad_settings::{AddOnStates, SettingsStore};
 use qymcad_sketch::SketchBench;
 use qymcad_tool::{
-    ArticleRef, ArticleShelf, BuiltinHelp, Code, Lit, Registry, SettingRef, Shelves, ToolSettings, WordsOf, Workbench,
-    WorkbenchId,
+    ArticleRef, ArticleShelf, BuiltinHelp, ChoiceKey, Code, Lit, ModeIs, ModeKey, Registry, Remember, Remembered,
+    SettingRef, Shelves, ToolId, ToolSettings, ToolSpec, WordsOf, Workbench, WorkbenchId,
 };
 use qymcad_words::{Catalogue, FtlFile, LanguageSource, Words};
 
+use crate::program::World;
 use crate::start::StartFailure;
 
 /// THE BUILT-IN WORKBENCHES, in the order the registry asks them which is worked in: an open sketch is the Sketch's
@@ -142,7 +143,44 @@ pub(crate) fn tool_defaults(store: &SettingsStore, registry: &Registry) -> ToolS
             let _replaced = settings.values.insert(SettingRef { bench, name }, held.value);
         }
     }
+    let tools = registry.tools();
+    let applied = tools.iter().map(|tool| tool.spec()).filter(|spec| keeps_applied(spec));
+    for tool in applied.map(|spec| &spec.id) {
+        if let Some(held) = store.machine().tool_choices.get(&kept_key(tool)) {
+            let modes = held
+                .iter()
+                .filter_map(|(group, choice)| {
+                    Some(ModeIs { group: ModeKey::new(group).ok()?, choice: ChoiceKey::new(choice).ok()? })
+                })
+                .collect();
+            let kept = Remembered { tool: tool.clone(), modes, switches: Vec::new(), fields: Vec::new() };
+            let _replaced = settings.kept.insert(tool.clone(), kept);
+        }
+    }
     settings
+}
+
+/// Whether the choices of the tool of `spec` are kept from one run of the program to the next.
+fn keeps_applied(spec: &ToolSpec) -> bool {
+    spec.remembers == Remember::AppliedModes
+}
+
+/// What the choices of `tool` are kept under in the state of the machine: `machining.machine`.
+fn kept_key(tool: &ToolId) -> String {
+    format!("{}.{}", tool.bench.settings_code().as_str(), tool.tool.as_str())
+}
+
+/// WHAT ENTER CHOSE IN A TOOL WHOSE CHOICES ARE KEPT BETWEEN RUNS written into the state of the machine, so the next
+/// run starts on it ([`tool_defaults`] reads it back); nothing for any other tool.
+pub(crate) fn keep_applied(world: &mut World, remembered: &Remembered) {
+    let applied = world.registry.tools().get(&remembered.tool).is_some_and(|tool| keeps_applied(tool.spec()));
+    if applied {
+        let choices =
+            remembered.modes.iter().map(|is| (is.group.as_str().to_owned(), is.choice.as_str().to_owned())).collect();
+        let _saved = world.store.remember(|machine| {
+            let _before = machine.tool_choices.insert(kept_key(&remembered.tool), choices);
+        });
+    }
 }
 
 /// The articles the registry checks a command's help against: the program's own and the plugins'.

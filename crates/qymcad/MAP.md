@@ -307,10 +307,10 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn set_add_on(world: &mut World, chosen: Option<qymcad_tool::WorkbenchId>)` - THE ONE DOOR OF THE ADD-ON WORKED IN: `chosen` taken, from the path bar or as an add-on is switched off on its page of the settings ([`add_on_changed`]).
 - `pub(crate) fn document_replaced(world: &mut World)` - A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is framed on what the add-on lays of it, once drawn.
 - `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
-- `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least laid - while nothing is (no part brought in) the framing waits for the first copy, so the first part brought in stands framed on its table.
+- `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and a shape laid or the plate they stand on; while nothing is, the framing waits.
 - `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
-- `pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
+- `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.
 - `pub(crate) fn let_go_unlaid(world: &mut World)` - THE SELECTION LET GO OF WHAT IS NO LONGER LAID: a copy taken out, undone, or the add-on left for the CAD leaves no pick of it standing, invisible and acted on by nothing; a face or an edge of a copy brought in again that the new copy does not draw is let go too, and a record with no body its add-on names no more.
 
 ## `qymcad`
@@ -1873,6 +1873,9 @@ THE WORKBENCHES OF THE PROGRAM: the list of the built-in ones - the only place t
 - `pub(crate) fn with_own_places(registry: &Registry) -> Vec<WorkbenchId>` - THE ADD-ONS WHOSE PANELS STAND APART: built into the program, on, and declaring panels.
 - `pub(crate) fn settings_rows(store: &mut SettingsStore, registry: &Registry) -> Vec<Notice>` - THE SETTINGS ROWS OF THE WORKBENCHES THAT ARE ON registered with the store - their sections, and the ticks of the panels of each add-on on its page - the rows of an add-on switched off taken back: one door for the start and for an add-on switched.
 - `pub(crate) fn tool_defaults(store: &SettingsStore, registry: &Registry) -> ToolSettings` - The values the workbenches' settings rows hold, as the tools and the workbenches read them.
+- `fn keeps_applied(spec: &ToolSpec) -> bool` - Whether the choices of the tool of `spec` are kept from one run of the program to the next.
+- `fn kept_key(tool: &ToolId) -> String` - What the choices of `tool` are kept under in the state of the machine: `machining.machine`.
+- `pub(crate) fn keep_applied(world: &mut World, remembered: &Remembered)` - WHAT ENTER CHOSE IN A TOOL WHOSE CHOICES ARE KEPT BETWEEN RUNS written into the state of the machine, so the next run starts on it ([`tool_defaults`] reads it back); nothing for any other tool.
 - `struct Articles` - The articles the registry checks a command's help against: the program's own and the plugins'.
 - `impl ArticleShelf for Articles<'_>`
   - `fn has(&self, article: &ArticleRef) -> bool`

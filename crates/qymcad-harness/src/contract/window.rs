@@ -96,8 +96,10 @@ impl Run<'_> {
         // where the head stands, its top left corner: the row may grow a point taller with Apply and Cancel beside it
         let corner = |rect: Option<egui::Rect>| rect.map(|rect| rect.min);
         faults.extend(unless((corner(bars.taken) != corner(bars.used)).then_some(PointFault::CommandBarMoved)));
-        // a measure, a switch of the bar, a constraint move no camera either: only a tool of the view turns it
-        let views = self.spec.product.each().contains(&qymcad_tool::ProductKind::View);
+        // a measure, a switch of the bar, a constraint move no camera either: only a tool of the view turns it, and one
+        // that frames the plate it chooses
+        let views = self.spec.product.each().contains(&qymcad_tool::ProductKind::View)
+            || self.contract.skips.iter().any(|skip| skip.why == SkipWhy::FramesItsPlate);
         let moved = stands.held.looks_otherwise(&stands.rest) || stands.down.looks_otherwise(&stands.rest);
         faults.extend(unless((!views && moved).then_some(PointFault::CameraMoved)));
         faults

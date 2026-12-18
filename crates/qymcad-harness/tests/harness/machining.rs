@@ -356,9 +356,11 @@ fn a_part_only_rebuilt_is_compared_once_and_never_said() {
     driver.quit();
 }
 
-/// The bodies the view draws now.
+/// The bodies of the CAD the view draws now; what the Machining lays (its parts, the table of the machine) is not
+/// one.
 fn bodies_drawn(driver: &mut Driver) -> usize {
-    driver.view().expect("the view").scene.items().len()
+    let view = driver.view().expect("the view");
+    view.scene.items().iter().filter(|item| !matches!(item.item(), qymcad_doc::ItemRef::Laid(_))).count()
 }
 
 #[test]
@@ -438,6 +440,13 @@ pub(crate) fn same_span(boxes: Against<qymcad_math::Span3>) -> bool {
     let Against { want, got } = boxes;
     let near = |p: qymcad_math::Point3, q: qymcad_math::Point3| p.distance(q) <= qymcad_math::tol::WELD.mm;
     near(got.min, want.min) && near(got.max, want.max)
+}
+
+/// The box of the world the stock of `laid` stands in.
+pub(crate) fn stock_of(laid: qymcad_cam::SetupLaid) -> qymcad_math::Span3 {
+    let stood = qymcad_math::Box3::Spanned(laid.block).placed(laid.frame);
+    let qymcad_math::Box3::Spanned(stock) = stood else { panic!("a stock of no size") };
+    stock
 }
 
 /// The item the copy of the part `part` of the Machining is laid as.
@@ -563,9 +572,9 @@ fn a_copy_is_shown_from_its_side_file_after_save_and_open() {
 }
 
 /// ENTERING THE MACHINING FRAMES WHAT IT LAYS, AND LEAVING GIVES BACK THE VIEW OF THE CAD: the view of the CAD zoomed
-/// in by the wheel; the Machining entered, the view is another - its copy and its table framed, the middle of their box
-/// in the middle of the view, every corner of it on the screen; the CAD chosen again, the view is the one the CAD was
-/// left in, to the bit; entered again, framed again.
+/// in by the wheel; the Machining entered, the view is another - its copy framed, whatever the size of the table
+/// under it, the middle of its box in the middle of the view, every corner of it on the screen; the CAD chosen again,
+/// the view is the one the CAD was left in, to the bit; entered again, framed again.
 #[test]
 fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of_the_cad() {
     let mut driver = block_brought_in("machining-view-framed");
@@ -579,7 +588,7 @@ fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of
         press_machining(&mut driver);
         driver.settle().expect("the copy is drawn and framed");
         let seen = laid(&mut driver);
-        let span = seen.laid.iter().map(|one| one.whole).reduce(qymcad_math::Span3::union).expect("GUARD: laid");
+        let span = copy_and_table(&seen).copy.whole;
         let camera = driver.view().expect("the view").camera;
         assert_ne!(camera, cad, "{entry}: the Machining entered, the view was not framed on what it lays");
         let middle = camera.project(qymcad_math::Point3 {
@@ -590,9 +599,9 @@ fn entering_the_machining_frames_what_it_lays_and_leaving_gives_back_the_view_of
         let centre = camera.viewport.centre();
         let off = middle.screen.distance(centre);
         let width = camera.viewport.max.x - camera.viewport.min.x;
-        assert!(off < 0.1 * width, "{entry}: the box laid stands {off} from the middle of a view {width} wide");
+        assert!(off < 0.1 * width, "{entry}: the copy stands {off} from the middle of a view {width} wide");
         for at in span.corners() {
-            assert!(driver.on_screen(at).is_some(), "{entry}: a corner of the box laid is off the screen: {at:?}");
+            assert!(driver.on_screen(at).is_some(), "{entry}: a corner of the copy is off the screen: {at:?}");
         }
         press_machining(&mut driver);
         driver.settle().expect("the program comes to rest");

@@ -50,9 +50,9 @@ fn the_copy_selected_before_setup_is_taken_at_once_and_enter_makes_one_setup_of_
         max: Point3 { x: extent.max.x + side, y: extent.max.y + side, z: extent.max.z + Margins::DEFAULT.top().mm },
     };
     assert!(
-        same_span(Against { want: wanted, got: laid.stock }),
+        same_span(Against { want: wanted, got: crate::machining::stock_of(laid) }),
         "the stock {:?} is not the box of the copy grown: {wanted:?}",
-        laid.stock
+        crate::machining::stock_of(laid)
     );
     // the block stands with a corner at the origin, as high as it was extruded
     let block = qymcad_tool::kit::BLOCK;
@@ -174,7 +174,11 @@ fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
         min: Point3 { x: extent.min.x - 5.0, y: extent.min.y - 5.0, z: extent.min.z },
         max: Point3 { x: extent.max.x + 5.0, y: extent.max.y + 5.0, z: extent.max.z + 3.0 },
     };
-    assert!(same_span(Against { want: wanted, got: laid.stock }), "the stock {:?}, wanted {wanted:?}", laid.stock);
+    assert!(
+        same_span(Against { want: wanted, got: crate::machining::stock_of(laid) }),
+        "the stock {:?}, wanted {wanted:?}",
+        crate::machining::stock_of(laid)
+    );
     let middle_top = Point3 { z: wanted.max.z, ..wanted.centre() };
     assert!(
         laid.zero.distance(middle_top) <= tol::SAME_POINT.mm,
@@ -228,8 +232,9 @@ fn a_setup_is_reopened_from_its_row_changed_in_one_step_and_taken_out_by_its_men
     assert_eq!(cam_section(&driver).setups().count(), 1, "undo did not bring the setup back");
 }
 
-/// A SETUP TAKEN OUT WHILE "SET UP" IS OPEN ON IT PUTS THE TOOL DOWN: the setup reopened by its row, then deleted
-/// by its menu - the tool is in hand no more, as a tool open on a record of the document is put down when the record goes.
+/// A SETUP TAKEN OUT WHILE "SET UP" IS OPEN ON IT PUTS THE TOOL DOWN: the setup reopened by its row, then deleted by
+/// its menu - the tool is in hand no more, as a tool open on a record of the document is put down when the record
+/// goes.
 #[test]
 fn a_setup_taken_out_while_set_up_is_open_on_it_puts_the_tool_down() {
     let mut driver = block_in_machining("machining-setup-gone");
@@ -305,7 +310,10 @@ fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock(
     let stands = driver.harness().held(|tool| tool.state.choice(&from).cloned()).flatten();
     driver.quit();
     assert_eq!(setup.side, qymcad_cam::SetupSide::Bottom, "the setup does not cut from the bottom");
-    assert!((laid.zero.z - laid.stock.min.z).abs() <= tol::SAME_POINT.mm, "the zero is not on the bottom: {laid:?}");
+    assert!(
+        (laid.zero.z - crate::machining::stock_of(laid).min.z).abs() <= tol::SAME_POINT.mm,
+        "the zero is not on the bottom: {laid:?}"
+    );
     assert_eq!(stands, Some(qymcad_tool::ChoiceKey::of(code!("bottom"))), "the setup reopened does not stand on it");
 }
 
@@ -331,11 +339,11 @@ fn table_on_top(driver: &mut Driver) -> bool {
     spans.len() == 2 && spans.iter().any(|span| span.min.z >= qymcad_tool::kit::BLOCK.height - tol::SAME_POINT.mm)
 }
 
-/// A SETUP TURNED OVER LAYS ITS PART ON THE TABLE BOTTOM UP. Reported behaviour: parts cut from the bottom stood as in
-/// the CAD, with no table, and the cutter came through where the table stands. The block set up, its setup turned over, before
-/// Enter and after it: the bottom of the block is the upper face on the screen, the table against its top; a contour is cut by a click on
-/// that face with the view never turned; the CAD shows the block as it is drawn and the Machining entered again lays it
-/// turned over; the steps undone, it lies top up on the table under it.
+/// A SETUP TURNED OVER LAYS ITS PART ON THE TABLE BOTTOM UP. Reported behaviour: parts cut from the bottom stood as
+/// in the CAD, with no table, and the cutter came through where the table stands. The block set up, its setup turned
+/// over, before Enter and after it: the bottom of the block is the upper face on the screen, the table against its
+/// top; a contour is cut by a click on that face with the view never turned; the CAD shows the block as it is drawn
+/// and the Machining entered again lays it turned over; the steps undone, it lies top up on the table under it.
 #[test]
 fn a_setup_turned_over_lays_its_part_on_the_table_bottom_up_and_undone_lays_it_back() {
     let mut driver = crate::start("machining-setup-lies");
@@ -373,9 +381,9 @@ fn a_setup_turned_over_lays_its_part_on_the_table_bottom_up_and_undone_lays_it_b
     driver.quit();
 }
 
-/// A DOCUMENT OPENED IN THE MACHINING LAYS ITS PART AS ITS SETUP DOES: the block turned over, saved and opened again with
-/// the Machining worked in, lies bottom up with the table against its top - the view put aside for the new document is
-/// seated at once, though the frame asked is the one asked before.
+/// A DOCUMENT OPENED IN THE MACHINING LAYS ITS PART AS ITS SETUP DOES: the block turned over, saved and opened again
+/// with the Machining worked in, lies bottom up with the table against its top - the view put aside for the new
+/// document is seated at once, though the frame asked is the one asked before.
 #[test]
 fn a_part_turned_over_lies_bottom_up_in_the_document_opened_again() {
     let mut driver = crate::start("machining-setup-lies-opened");

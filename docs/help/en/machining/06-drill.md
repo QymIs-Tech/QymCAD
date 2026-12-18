@@ -24,7 +24,7 @@ bottom with the point of the drill below that. Type the **Feed** of the drill do
 speed** in turns per minute in the same box. Between the holes the drill comes down fast to 2 mm over the stock and
 feeds from there.
 
-A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
 
 The drill, its feed and its speed stand in the box under **Tool**, the peck and the dwell under **Passes**: press a

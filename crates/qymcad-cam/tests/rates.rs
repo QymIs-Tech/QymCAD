@@ -9,9 +9,9 @@ mod common;
 use common::{SetUp, set_up};
 use qymcad_cam::{
     Applied, CamOp, CamSection, CamTool, ContourRecord, CutRatesBy, DrillRatesBy, DrillRecord, EngraveRecord,
-    FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, LibraryRecord, Made, OpRates, OperationDraft, OperationId,
-    OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupAsk, SetupChangeAsk, SetupId,
-    StockMaterial, ToolChangeAsk, apply, offered_rates, read_section,
+    FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, KitAsk, LibraryRecord, Made, OpRates, OperationDraft, OperationId,
+    OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial,
+    ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_math::{Length, Point3, Unit3};
@@ -208,7 +208,7 @@ fn with_material(section: &CamSection, id: SetupId, record: Option<MaterialRecor
     let from = LibraryRecord { library: ResourceId::declared("my-materials"), key: "wood".to_owned() };
     let material = record.map(|record| StockMaterial { from, record });
     let setup = section.setup(id).expect("the setup").clone();
-    RecordOp::ChangeSetup(SetupChangeAsk { id, ask: SetupAsk::plain(qymcad_cam::Setup { material, ..setup }) })
+    RecordOp::ChangeSetup(SetupChangeAsk { id, setup: qymcad_cam::Setup { material, ..setup } })
 }
 
 /// The rates of the operation `id` of `section`.
@@ -269,6 +269,17 @@ fn a_material_changed_works_out_again_what_is_offered_of_its_setup_alone_and_a_c
     assert!((fed - 1.5).abs() < 0.01, "three flutes are fed {fed} times as fast as two");
     let typed = ids[1];
     assert!((held(&again, typed).cut - held(&first, typed).cut).abs() < 1e-9, "the feed typed changed");
+
+    // a machine half as fast chosen for the project: every offered rate of a setup of a material by its spindle
+    let chosen = CamOp::Record(RecordOp::ChooseKit(KitAsk::Machine(common::kit_of(1))));
+    let slow = MachineLimits { spindle: SpindleLimits::Range { min: 1000.0, max: 12_000.0 }, ..limits() };
+    let slower = apply(&first, &chosen).expect("chosen").rated(&first, &|_| slow.clone()).expect("written").section;
+    let (was, now) = (held(&first, ids[0]), held(&slower, ids[0]));
+    assert!((now.spindle / was.spindle - 0.5).abs() < 1e-9, "the machine chosen changed no speed: {now:?}");
+    assert!((now.cut / was.cut - 0.5).abs() < 0.01, "the feed does not follow the speed: {was:?} -> {now:?}");
+    assert!((held(&slower, typed).cut - held(&first, typed).cut).abs() < 1e-9, "the feed typed changed");
+    let other = ids[per_setup];
+    assert_eq!(held(&slower, other), held(&first, other), "a setup of no material took rates");
 }
 
 #[test]

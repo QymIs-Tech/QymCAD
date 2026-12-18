@@ -69,7 +69,7 @@ fn the_id_and_the_name_are_found_past_comments_strings_and_records_that_spell_th
         "Machine( // id: \"no\"\n",
         "  controller: r#\"a \"name: b\" id: c\"#, format: 1,\n",
         "  name /* the name */ : /* here */ Typed(\"id: \\\"no\\\", name: (\") /* after */ ,\n",
-        "  travels: Known(x_mm: 1.0, y_mm: 2.0, z_mm: 3.0), table: AroundParts, spindle: Unknown,\n",
+        "  travels: Known(x_mm: 1.0, y_mm: 2.0, z_mm: 3.0), table: Unknown, spindle: Unknown,\n",
         "  rapid: Unknown, feed_most: Unknown, tool_change: ByHand, id: \"last\"//end\n",
         ")",
     );

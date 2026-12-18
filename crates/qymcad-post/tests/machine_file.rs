@@ -43,7 +43,7 @@ fn every_built_in_machine_reads_and_names_a_built_in_controller() {
         );
         if machine.id().as_str().starts_with("generic-") {
             assert_eq!(machine.travels(), Travels::Unknown, "nothing of a machine of any size is known");
-            assert_eq!(machine.table(), Table::AroundParts);
+            assert_eq!(machine.table(), Table::Unknown);
             assert_eq!(machine.spindle(), &SpindleRange::Unknown);
             assert_eq!(machine.tool_change(), ToolChange::ByHand);
         } else {
@@ -92,7 +92,7 @@ fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
             MachineProblem::TravelNotPositive,
         ),
         row(
-            "table: AroundParts",
+            "table: Unknown",
             "table: Plate(width_mm: 300.0, depth_mm: 180.0, thickness_mm: -1.0)",
             MachineProblem::PlateNotPositive,
         ),
@@ -171,7 +171,7 @@ impl Known {
         router()
             .replacen("travels: Unknown", &format!("travels: Known(x_mm: {x}, y_mm: {y}, z_mm: {z})"), 1)
             .replacen(
-                "table: AroundParts",
+                "table: Unknown",
                 &format!("table: Plate(width_mm: {width}, depth_mm: {depth}, thickness_mm: {thickness})"),
                 1,
             )
@@ -266,7 +266,7 @@ fn read_or_refused(known: &Known) -> Result<(), TestCaseError> {
                     ReadBack { read: travels.z().mm, written: travel[2] },
                     ReadBack { read: table.width().mm, written: plate[0] },
                     ReadBack { read: table.depth().mm, written: plate[1] },
-                    ReadBack { read: table.thickness().mm, written: plate[2] },
+                    ReadBack { read: table.thickness().expect("told").mm, written: plate[2] },
                     ReadBack { read: range.min().rpm(), written: spindle[0] },
                     ReadBack { read: range.max().rpm(), written: spindle[1] },
                     ReadBack { read: rapid.xy.mm_per_min(), written: rates[0] },

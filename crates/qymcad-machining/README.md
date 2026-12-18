@@ -36,12 +36,11 @@ stays in the plan and is neither cut, simulated nor written. The path of what is
 others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
 in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, the coolant of the operation on,
-the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of its setup, numbered by its place in
+the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, numbered by its place in
 its setup, offered to the person's chooser as `01_Contour 1` with the controller's extension (`BenchAsk::Export`); that
 of a setup writes the programs of all its operations into a folder (`BenchAsk::ExportAll`), or none of them when one is refused, named with why; two cutters of one number, which a file of an older version may hold, are
 not written; the controller is
-read off the person's shelf (`BenchView::shelves`), built in or their own, chosen on the bar of "Set up" from a live
-list (`Derived::choices`); the shelf hands the bytes, read here by the post's one reader of a controller.
+read off the person's shelf (`BenchView::shelves`), built in or their own; the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said
 once, and marked on its row. An operation whose curves, read again from its picks on a sketch, print otherwise - the
@@ -52,9 +51,9 @@ an old copy of a part changed in the CAD, cut in a piece an earlier operation le
 too), or left out; a setup says the worst of its operations, with why. The menu of a
 row over an old copy writes the program by the copy as it is.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
-when it came, in the colour of that part, and the table under them - a plate a fifth of their size past them on every
-side, 3 mm deep. A copy stands whatever the CAD does to its part until the part is brought in again.
-The tool "Setup" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
+when it came, in the colour of that part - one that would stand in another brought in before, or far from it, beside
+it, its bottom on the table (`ImportedPart::laid_by`) - and the table of the machine under them. A copy stands whatever the CAD does to its part until the part is brought in again.
+The tool "Set up" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
 lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
 them as a veil - the box of the copies grown by a side and a top margin, each a field at its arrow on a face of the
 box, the top one offered as none over sheets alone and else as the last setup of the document that holds a body has it -
@@ -126,17 +125,22 @@ The rows selected are carried in the tree of the plan before or after another ro
 done in, as one step.
 A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket
 clears the regions of every part, one taking to a part.
-A setup is written for a machine chosen first on the bar of "Set up" (the machines of the shelf after "No machine";
-the group of the controller shown only with no machine, as a machine names its own controller): Enter asks the copy of
-the machine and of its controller off the shelf, each read by its kind's reader where it enters (`kit.rs`); a machine
-no longer on the shelf writes on by the copy the setup keeps. A program is written by the kit of its setup - the copy,
-or the controller of the shelf for a setup of no machine - and held against its machine first (`Machine::refused`,
-the box of its path as the view draws it): what does not fit is refused in words, no file offered. The table under
-the copies is the table of the machine of the active setup when its profile gives its size (`laid.rs`), else a
-plate reaching a fifth of their size past them on every side. A setup turned over has its parts seen as they lie on the
-machine: the table stands against the top of its stock and the view is seated in a frame turned with them (`stand_of`,
-one value with the table), nothing of the section moved. The stand is that of the active setup at rest, of the setup a
-tool works in while it is in hand, before its Enter too; a setup of the other side is marked in the view only then.
+The machine and its controller are the project's (`kit.rs`), chosen by the tool "Choose machine" (`machine_tool.rs`):
+its two lists, read off the shelf, stand on its bar, the table of the machine chosen in the view at once. The Machining
+entered with none ever chosen asks for it (`Workbench::entered`); what Enter chose is remembered by the program
+(`Remember::AppliedModes`) and goes into a project with its first setup. Enter asks the copy of the machine and of its
+controller off the shelf, each read by its kind's reader where it enters; a machine no longer on the shelf writes on
+by the copy the project keeps. A project of an older version whose setups have machines of their own is written by them
+until one is chosen. The plan leads with the row of the machine, a double click takes the tool. A program is written by
+the kit of its setup and held against its machine first (`Machine::refused`, the box of its path as the view draws
+it): what does not fit is refused in words, no file offered.
+The table (`table.rs`) is as large as the maker says, else as the axes travel, else it reaches past the parts by a
+fifth of them, and the bar says which. A setup lies on it where the setup says (`stand_of`): moved by two arrows and
+turned by a ring, or by the numbers in the box; the parts stay in the world and the view is seated in the frame of the
+table, so on the screen the table stands and the parts, the stock, the zero and the paths move, turn and turn over with
+them. What of the stock goes past the table or the travels is said in words and stops nothing. The stand is that of
+the active setup at rest, of the setup a tool works in while it is in hand, before its Enter too; a setup of the other
+side is marked in the view only then.
 
 The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine, from its start or from the
 operation selected: it makes nothing and lays the stock, cut as far as the time it stands at, and the cutter in place of

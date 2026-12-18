@@ -58,6 +58,7 @@ qymcad-curve2.workspace = true
 qymcad-shell.workspace = true
 qymcad-update.workspace = true
 qymcad-help.workspace = true
+qymcad-post.workspace = true
 qymcad-fonts.workspace = true
 wgpu.workspace = true
 pollster.workspace = true

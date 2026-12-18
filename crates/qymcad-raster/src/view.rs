@@ -50,7 +50,8 @@ pub fn whole_scene(scene: &Scene) -> Option<Box3> {
 /// command that shows everything, the thumbnail; none for an empty scene.
 #[must_use]
 pub fn fit_whole(scene: &Scene) -> Option<CameraChange> {
-    whole_scene(scene).map(|bounds| CameraChange::Fit { bounds, margin: SPACE_MARGIN, most: None })
+    let framed = scene_bounds(scene, BoundsOf::Framed).map(Box3::Spanned);
+    framed.map(|bounds| CameraChange::Fit { bounds, margin: SPACE_MARGIN, most: None })
 }
 
 /// THE THUMBNAIL of what `scene` shows: the home view of the program, orthographic, framed on the whole scene, on the

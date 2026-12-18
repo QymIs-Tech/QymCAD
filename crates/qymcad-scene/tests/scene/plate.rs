@@ -1,53 +1,59 @@
-//! THE PLATE UNDER THE BODIES LAID: its top at their bottom, or its bottom at their top on the other side of them, its
-//! depth its own; around the bodies it reaches a share of
-//! their size past them on every side, of a size of its own it stands with its middle under theirs - for boxes of any
-//! place and size.
+//! THE PLATE WHAT IS LAID STANDS ON: a box of its own frame standing in the view wherever it is asked, drawn again from
+//! the same mesh while its box is the same; the fit of the view frames what stands beside it, and it alone when nothing
+//! does; a plate looked at itself is framed whole.
 
-use proptest::prelude::*;
-use qymcad_doc::LaidRef;
-use qymcad_math::{Length, Point3, Relative, Span3, tol};
-use qymcad_scene::{LaidPlate, PlateReach, PlateSide, PlateUnder};
+use std::sync::Arc;
 
-/// A box of bodies anywhere within a metre, of any size up to half of one.
-fn bodies() -> impl Strategy<Value = Span3> {
-    let corner = (-1000.0_f64..1000.0, -1000.0_f64..1000.0, -1000.0_f64..1000.0);
-    let size = (0.1_f64..500.0, 0.1_f64..500.0, 0.1_f64..500.0);
-    (corner, size).prop_map(|((x, y, z), (dx, dy, dz))| Span3 {
-        min: Point3 { x, y, z },
-        max: Point3 { x: x + dx, y: y + dy, z: z + dz },
-    })
+use qymcad_doc::{ItemRef, LaidRef};
+use qymcad_math::{Angle, Box3, Placement, Point3, Rotation3, Span3, Unit3, Vec3, tol};
+use qymcad_scene::{BoundsOf, LaidPlate, PlateFramed, SceneCache, scene_bounds};
+
+use crate::kit::{Bench, Kind, ViewAsk};
+
+/// The table of 1650 x 800 mm, its top at the origin of its frame, standing at `world`.
+fn table(world: Placement) -> LaidPlate {
+    let span = Span3 { min: Point3 { x: -825.0, y: -400.0, z: -33.0 }, max: Point3 { x: 825.0, y: 400.0, z: 0.0 } };
+    LaidPlate { item: LaidRef::new("table", 0), span, world, framed: PlateFramed::Alone }
 }
 
-proptest! {
-    #[test]
-    fn a_plate_stands_against_the_bodies_on_its_side_of_them_reaching_as_it_is_asked(
-        over in bodies(),
-        share in 0.0_f64..1.0,
-        width in 1.0_f64..3000.0,
-        depth in 1.0_f64..3000.0,
-        thickness in 1.0_f64..100.0,
-        side in prop_oneof![Just(PlateSide::Below), Just(PlateSide::Above)],
-    ) {
-        // whether two numbers are one, to the precision of the box
-        let near = |a: f64, b: f64| (a - b).abs() <= tol::WELD.mm;
-        let thick = Length::mm(thickness);
-        let item = LaidRef::new("table", 0);
-        let plate = |reach| LaidPlate { item, reach, thickness: thick, under: PlateUnder::Bodies, side };
-        let around = plate(PlateReach::AroundBodies { margin: Relative::of(share) }).span_under(over);
-        let x = share * (over.max.x - over.min.x);
-        let y = share * (over.max.y - over.min.y);
-        prop_assert!(near(around.min.x, over.min.x - x) && near(around.max.x, over.max.x + x), "{:?}", around);
-        prop_assert!(near(around.min.y, over.min.y - y) && near(around.max.y, over.max.y + y), "{:?}", around);
-        let fixed = plate(PlateReach::Fixed { width: Length::mm(width), depth: Length::mm(depth) }).span_under(over);
-        prop_assert!(near(fixed.max.x - fixed.min.x, width) && near(fixed.max.y - fixed.min.y, depth), "{:?}", fixed);
-        prop_assert!(near(fixed.min.x + fixed.max.x, over.min.x + over.max.x), "{:?} off the middle", fixed);
-        prop_assert!(near(fixed.min.y + fixed.max.y, over.min.y + over.max.y), "{:?} off the middle", fixed);
-        for span in [around, fixed] {
-            let against = match side {
-                PlateSide::Below => near(span.max.z, over.min.z),
-                PlateSide::Above => near(span.min.z, over.max.z),
-            };
-            prop_assert!(against && near(span.max.z - span.min.z, thickness), "{:?}", span);
+#[test]
+fn the_fit_frames_the_parts_and_not_the_table_under_them_and_the_table_when_it_stands_alone() {
+    let mut bench = Bench::new("scene-plate");
+    let root = bench.root();
+    let mut cache = SceneCache::default();
+    let turned = Placement {
+        rotation: Rotation3::about(Unit3::X, Angle::degrees(180.0)),
+        shift: Vec3 { x: 100.0, y: -30.0, z: 12.0 },
+    };
+    for world in [Placement::IDENTITY, turned] {
+        let plate = table(world);
+        let ask = ViewAsk { plate: Some(plate), ..ViewAsk::default() };
+        let alone = bench.scene(&ask, &mut cache);
+        let Box3::Spanned(wanted) = Box3::Spanned(plate.span).placed(world) else { panic!("a table of no size") };
+        for which in [BoundsOf::All, BoundsOf::Framed] {
+            let held = scene_bounds(&alone, which).expect("the table stands");
+            assert!(
+                held.corners_off(wanted) <= tol::WELD.mm,
+                "{which:?}: the table stands at {held:?}, not {wanted:?}"
+            );
         }
+        assert!(alone.items().iter().any(|item| item.item() == ItemRef::Laid(plate.item)), "the table is no item");
     }
+
+    let part = bench.component(Kind::Part, root, Placement::IDENTITY);
+    bench.enter_through(&[part]);
+    let _block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+    let bare = bench.scene(&ViewAsk::default(), &mut cache);
+    let own = scene_bounds(&bare, BoundsOf::All).expect("the block stands");
+    let ask = ViewAsk { plate: Some(table(Placement::IDENTITY)), ..ViewAsk::default() };
+    let both = bench.scene(&ask, &mut cache);
+    let framed = scene_bounds(&both, BoundsOf::Framed).expect("framed");
+    let all = scene_bounds(&both, BoundsOf::All).expect("all");
+    assert!(framed.corners_off(own) <= tol::WELD.mm, "the fit frames {framed:?}, the block is {own:?}");
+    assert!((all.max.x - all.min.x - 1650.0).abs() <= tol::WELD.mm, "the table is out of the scene: {all:?}");
+    let whole = LaidPlate { framed: PlateFramed::Whole, ..table(Placement::IDENTITY) };
+    let looked_at = bench.scene(&ViewAsk { plate: Some(whole), ..ViewAsk::default() }, &mut cache);
+    let framed = scene_bounds(&looked_at, BoundsOf::Framed).expect("framed");
+    assert!(framed.corners_off(all) <= tol::WELD.mm, "the table looked at is framed as {framed:?}, not {all:?}");
+    assert!(!Arc::ptr_eq(&bare, &both), "the table put in the view makes no other scene");
 }

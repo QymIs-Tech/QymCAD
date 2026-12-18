@@ -7,7 +7,7 @@ Machine(
     name: Typed("FoxAlien 4040-XE"),
     controller: "grbl",
     travels: Known(x_mm: 400.0, y_mm: 400.0, z_mm: 55.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1.0, max_rpm: 10000.0),
     rapid: Unknown,
     feed_most: Known(xy_mm_min: 2000.0, z_mm_min: 2000.0),

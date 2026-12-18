@@ -8,7 +8,7 @@ Machine(
     name: Catalogue("cam-machine-generic-router"),
     controller: "grbl",
     travels: Unknown,
-    table: AroundParts,
+    table: Unknown,
     spindle: Unknown,
     rapid: Unknown,
     feed_most: Unknown,

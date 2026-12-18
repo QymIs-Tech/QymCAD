@@ -541,6 +541,9 @@ pub enum Remember {
     Nothing,
     /// Its modes, switches and the fields whose default is [`FieldDefault::Kept`], in the workbench's settings.
     ModesAndFields,
+    /// Its modes as Enter applied them, from one run of the program to the next: what the person works with until they
+    /// change it (the machine of a machining). A take let go of keeps nothing.
+    AppliedModes,
 }
 
 /// What the preview of a tool shows.

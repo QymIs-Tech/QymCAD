@@ -1,50 +1,45 @@
-//! The operations on the records of the CAM section that copy no shape: make, change and remove a setup; add, change
-//! and remove an operation of a setup or a manual step between them. The one job owned here: the check of each and the
-//! change of the section it makes - those on the rows of the plan as they stand handed to [`crate::rows`] - and the one
-//! check of a record of an operation, for an operation of the section and for a file read.
+//! The operations on the records of the CAM section that copy no shape: choose the machine; make, change and remove a
+//! setup; add, change and remove an operation of a setup or a manual step between them. The one job owned here: the
+//! check of each and the change of the section it makes - those on the rows of the plan as they stand handed to
+//! [`crate::rows`] - and the one check of a record of an operation, for an operation of the section and for a file
+//! read.
 
 use qymcad_doc::{SideName, SidePut};
 
-use crate::kit::{KitAsked, kit_files, kit_refused, kit_step};
 use crate::{
-    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitBytes, Made, ManualStep, OperationDraft, OperationId,
-    OperationKind, OperationMoveAsk, PlanRow, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk, SetupId, rows,
+    CamOperation, CamRefusal, CamSection, CamTool, CamToolId, KitAsk, KitHome, Made, ManualStep, OperationDraft,
+    OperationId, OperationKind, OperationMoveAsk, PlanRow, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk,
+    SetupId, rows,
 };
 
-/// A setup asked: what it is made of, and the bytes of the machine and the controller to keep a copy of, if a copy is
-/// taken now. With a copy the section writes the kit of the setup from it; with none the kit asked stands - a kit of
-/// no machine, or the copy the setup keeps.
+/// A setup asked: what it is made of, and the kit of the project to be chosen with it where none is yet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SetupAsk {
     /// What it is made of.
     pub setup: Setup,
-    /// The bytes of a copy taken now.
-    pub copy: Option<KitBytes>,
+    /// The machine or the controller the project is written for from now on, when none was chosen for it: the one the
+    /// person works with. A project with one chosen keeps it.
+    pub first: Option<KitAsk>,
 }
 
 impl SetupAsk {
-    /// `setup` asked with no copy taken: its kit stands as asked.
+    /// `setup` asked with nothing chosen for the project.
     #[must_use]
     pub fn plain(setup: Setup) -> SetupAsk {
-        SetupAsk { setup, copy: None }
-    }
-
-    /// The kit asked.
-    fn kit(&self) -> KitAsked<'_> {
-        KitAsked { kit: &self.setup.kit, copy: self.copy.as_ref() }
+        SetupAsk { setup, first: None }
     }
 }
 
-/// Change the setup `id` to what `ask` asks.
+/// Change the setup `id` to `setup`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SetupChangeAsk {
     /// Which.
     pub id: SetupId,
-    /// What it is now.
-    pub ask: SetupAsk,
+    /// What it is now: a machine of its own only the one it keeps.
+    pub setup: Setup,
 }
 
-/// What a record operation made, and the side files it puts and drops: the copies of the kits of setups.
+/// What a record operation made, and the side files it puts and drops: the copies of kits.
 pub(crate) struct RecordStep {
     /// What it made.
     pub(crate) made: Made,
@@ -82,6 +77,8 @@ pub struct ManualChangeAsk {
 /// An operation on a setup or a row of the plan of the section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RecordOp {
+    /// Choose the machine and the controller of the project: every setup is written for it.
+    ChooseKit(KitAsk),
     /// Make a setup.
     AddSetup(SetupAsk),
     /// Change a setup.
@@ -142,7 +139,8 @@ pub(crate) enum ChainAge {
 /// Why `op` may not run on `section`, or `None` when it may.
 pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal> {
     match op {
-        RecordOp::AddSetup(ask) => section.setup_refused(&ask.setup).or_else(|| kit_refused(None, &ask.kit())),
+        RecordOp::ChooseKit(ask) => section.kit_refused(ask),
+        RecordOp::AddSetup(ask) => setup_made_refused(section, ask),
         RecordOp::ChangeSetup(ask) => setup_change_refused(section, ask),
         RecordOp::RemoveSetup(id) => section.setup(*id).is_none().then_some(CamRefusal::NoSuchSetup { setup: *id }),
         RecordOp::ActivateSetup(id) => activation_refused(section, *id),
@@ -220,22 +218,26 @@ fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamR
     })
 }
 
-/// Why the setup of `ask` may not change: none such, asked as it is, its values, or a part left out an operation of
-/// the setup cuts on - the operation would be left on a part its setup no longer holds.
+/// Why the setup of `ask` may not be made: its values, a machine of its own, a machine chosen with it of no bytes.
+fn setup_made_refused(section: &CamSection, ask: &SetupAsk) -> Option<CamRefusal> {
+    section
+        .setup_refused(&ask.setup)
+        .or_else(|| ask.setup.kit.is_some().then_some(CamRefusal::KitNotHeld))
+        .or_else(|| ask.first.as_ref().and_then(KitAsk::refused))
+}
+
+/// Why the setup of `ask` may not change: none such, asked as it is, a machine of its own it does not keep, its
+/// values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no
+/// longer holds.
 fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal> {
     let Some(held) = section.setup(ask.id) else { return Some(CamRefusal::NoSuchSetup { setup: ask.id }) };
-    if let Some(refusal) = kit_refused(Some(&held.kit), &ask.ask.kit()) {
-        return Some(refusal);
+    if held.kit != ask.setup.kit {
+        return Some(CamRefusal::KitNotHeld);
     }
-    // the kit as the section would write it: a copy of the bytes kept is no change
-    let kit = match kit_step(ask.id, Some(&held.kit), &ask.ask.kit()) {
-        Ok(step) => step.kit,
-        Err(refusal) => return Some(refusal),
-    };
-    if *held == (Setup { kit, ..ask.ask.setup.kept() }) {
+    if *held == ask.setup.kept() {
         return Some(CamRefusal::SetupUnchanged { setup: ask.id });
     }
-    let setup = &ask.ask.setup;
+    let setup = &ask.setup;
     section.setup_refused(setup).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
             let left = entry.op.parts().into_iter().find(|part| !setup.parts.contains(part));
@@ -269,33 +271,26 @@ fn draft_refused(section: &CamSection, op: &OperationDraft) -> Option<CamRefusal
     rows::name_refused(op.name.as_ref()).or_else(|| section.record_refused(&op.checked(), ChainAge::Current))
 }
 
-/// The setup `id` put as `ask` asks it, which kept `held` before: its kit written by the section, the side files of its
-/// copy put and dropped.
-fn setup_put(section: &mut CamSection, id: SetupId, ask: &SetupAsk) -> Result<RecordStep, CamRefusal> {
-    let held = section.setup(id).map(|held| held.kit.clone());
-    let step = kit_step(id, held.as_ref(), &ask.kit())?;
-    section.put_setup(id, Setup { kit: step.kit, ..ask.setup.kept() });
-    Ok(RecordStep { made: Made::Setup(id), put: step.put, drop: step.drop })
-}
-
-/// `op` applied to `section`, checked before: the record it made or changed, and the side files of the copies of the
-/// kits of setups it put and dropped.
+/// `op` applied to `section`, checked before: the record it made or changed, and the side files of the copies of kits
+/// it put and dropped.
 ///
 /// # Errors
 ///
 /// [`CamRefusal::NoMoreIds`] when every id was given; the refusal of a record gone, which the check met first.
 pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordStep, CamRefusal> {
     match op {
-        RecordOp::AddSetup(ask) => {
-            let id = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
-            // the setup just made is the one worked in
-            section.activate_last();
-            setup_put(section, id, ask)
+        RecordOp::ChooseKit(ask) => section.choose_kit(ask),
+        RecordOp::AddSetup(ask) => setup_made(section, ask),
+        RecordOp::ChangeSetup(ask) => {
+            section.put_setup(ask.id, ask.setup.kept());
+            Ok(RecordStep::of(Made::Setup(ask.id)))
         }
-        RecordOp::ChangeSetup(ask) => setup_put(section, ask.id, &ask.ask),
         RecordOp::RemoveSetup(id) => {
-            let held = section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
-            Ok(RecordStep { made: Made::Nothing, put: Vec::new(), drop: kit_files(*id, &held.kit)? })
+            // the files of a machine of its own go with it, those of the project stay
+            let held = section.kit_in(*id);
+            section.take_setup(*id).ok_or(CamRefusal::NoSuchSetup { setup: *id })?;
+            let drop = if held.home == KitHome::Project { Vec::new() } else { held.files()? };
+            Ok(RecordStep { drop, ..RecordStep::of(Made::Nothing) })
         }
         RecordOp::ActivateSetup(id) => {
             section.activate(*id);
@@ -350,6 +345,18 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
             Ok(RecordStep::of(Made::Nothing))
         }
     }
+}
+
+/// The setup of `ask` made, the one worked in from now on; the machine chosen with it the project's where none was.
+fn setup_made(section: &mut CamSection, ask: &SetupAsk) -> Result<RecordStep, CamRefusal> {
+    let id = section.fresh_setup().ok_or(CamRefusal::NoMoreIds)?;
+    section.activate_last();
+    section.put_setup(id, ask.setup.kept());
+    let mut step = RecordStep::of(Made::Setup(id));
+    if let Some(first) = ask.first.as_ref().filter(|_| section.kit().is_none()) {
+        step.put = section.first_kit(first)?;
+    }
+    Ok(step)
 }
 
 /// The draft `op` put under `id`, its tool found in the table or put in.

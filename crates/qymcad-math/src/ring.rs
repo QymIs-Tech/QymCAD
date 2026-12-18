@@ -1,6 +1,6 @@
 //! A ring of points in the plane: a closed polygon given by its corners, the last joined back to the first. Its
 //! signed area and whether a point lies inside it, read by the mesh section, the triangulation and the loops of a
-//! region alike.
+//! region alike; and the ring a cloud of points is held in ([`hull`]).
 
 use crate::Point2;
 
@@ -32,4 +32,37 @@ pub fn odd_crossings(ring: &[Point2], p: Point2, edges: &mut dyn Iterator<Item =
         }
     }
     inside
+}
+
+/// THE CONVEX HULL of `points`: the corners of the smallest convex ring that holds every one of them,
+/// counter-clockwise, those on a straight run of it left out. Fewer than three points, or points of one line, give
+/// the ends alone; a point that is no number is passed over.
+#[must_use]
+pub fn hull(points: impl IntoIterator<Item = Point2>) -> Vec<Point2> {
+    let mut sorted: Vec<Point2> = points.into_iter().filter(|p| p.is_finite()).collect();
+    sorted.sort_by(|a, b| a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y)));
+    sorted.dedup();
+    if sorted.len() < 3 {
+        return sorted;
+    }
+    let mut ring = half_hull(sorted.iter().copied());
+    ring.pop();
+    ring.extend(half_hull(sorted.iter().rev().copied()));
+    ring.pop();
+    ring
+}
+
+/// One side of the hull of `sorted`, from its first point to its last, every turn of it to the left.
+fn half_hull(sorted: impl Iterator<Item = Point2>) -> Vec<Point2> {
+    let mut side: Vec<Point2> = Vec::new();
+    for p in sorted {
+        while let [.., a, b] = side.as_slice() {
+            if (*b - *a).cross(p - *b) > 0.0 {
+                break;
+            }
+            side.pop();
+        }
+        side.push(p);
+    }
+    side
 }

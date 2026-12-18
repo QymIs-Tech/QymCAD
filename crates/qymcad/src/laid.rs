@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use qymcad_ops::ShapeDrawn;
-use qymcad_scene::LaidBody;
+use qymcad_scene::{LaidBody, LaidPlate, PlateFramed};
 use qymcad_tool::{LaidBy, Stand};
 
 use crate::program::World;
@@ -86,20 +86,28 @@ fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>) {
     }
 }
 
-/// WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and one at least
-/// laid - while nothing is (no part brought in) the framing waits for the first copy, so the first part brought in
-/// stands framed on its table.
+/// WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and a shape laid or
+/// the plate they stand on; while nothing is, the framing waits.
 pub(crate) fn fit_due(world: &World) -> bool {
-    world.laid_fit == LaidFit::Wanted && !world.laid.drawing() && !world.laid.bodies.is_empty()
+    world.laid_fit == LaidFit::Wanted
+        && !world.laid.drawing()
+        && (!world.laid.bodies.is_empty() || world.laid.stand.is_some())
 }
 
 /// WHAT IS LAID NOW becomes `laid`. A shape more than the frame before while the add-on worked in stays the same - a
-/// part brought in - has the view framed again, so what came in is seen; a shape gone moves no camera. The view of
-/// the add-on is seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
+/// part brought in - has the view framed again, so what came in is seen; a shape gone moves no camera while another stands; a plate looked at
+/// ([`PlateFramed`]) that comes, changes for another or is looked at no more has it framed again too. The view of the
+/// add-on is seated in the frame it asks over them: a part turned over on its table is seen as it lies there.
 pub(crate) fn lay(world: &mut World, laid: LaidNow) {
     let count = |now: &LaidNow| now.bodies.len() + now.waiting.len();
     let by_bench = world.laid.by == LaidBy::Workbench && laid.by == LaidBy::Workbench;
-    if world.add_on.is_some() && by_bench && count(&laid) > count(&world.laid) {
+    // what of the plate is looked at: the table of the machine being chosen, or standing before a part is on it
+    let plate = |now: &LaidNow| {
+        let looked_at = |plate: &LaidPlate| count(now) == 0 || plate.framed == PlateFramed::Whole;
+        now.stand.map(|stand| stand.plate).filter(looked_at).map(|plate| plate.span)
+    };
+    let another_plate = plate(&laid) != plate(&world.laid);
+    if world.add_on.is_some() && (another_plate || by_bench && count(&laid) > count(&world.laid)) {
         world.laid_fit = LaidFit::Wanted;
     }
     if world.add_on.is_some() {
@@ -122,8 +130,8 @@ pub(crate) struct InHand<'a> {
 
 /// THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds,
 /// what each workbench names, drawn by the session; a shape the kernel refused is left out.
-pub(crate) fn laid_now(world: &World, hand: InHand<'_>) -> LaidNow {
-    let InHand { held, lays, stand } = hand;
+pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow {
+    let InHand { held, lays, stand } = *hand;
     if let Some(own) = lays {
         return LaidNow { bodies: own.bodies.clone(), stand, by: LaidBy::Tool, ..LaidNow::default() };
     }

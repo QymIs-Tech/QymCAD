@@ -18,7 +18,7 @@ use qymcad_value::Quantity;
 
 use crate::chain::ChainRead;
 use crate::cuts::{CutSaid, OperationAsked};
-use crate::kit::{KitAt, limits_of, machine_of};
+use crate::kit::{KitAt, KitFrom, limits_of, machine_of};
 use crate::named::OperationSort;
 use crate::section::typed;
 use crate::tool_parts::{bounded_spec, with_number};
@@ -290,8 +290,8 @@ pub(crate) fn rated(
     let Some(material) = setup.and_then(|setup| setup.material.as_ref()) else {
         return Ok(OperationAsked { kind, ..asked });
     };
-    let at = KitAt { setup: asked.setup, sides: read.doc.section(read.own.code()), shelves: read.shelves };
-    let limits = limits_of(setup.and_then(|setup| machine_of(&setup.kit, at)).as_ref());
+    let from = KitFrom { sides: read.doc.section(read.own.code()), shelves: read.shelves };
+    let limits = limits_of(machine_of(read.section, KitAt { setup: asked.setup, from }).as_ref());
     let ask = RatesAsk { kind: &kind, cutter: &asked.tool.record, material: &material.record, limits: &limits };
     let RatesOffered { kind, remarks, refusal } = offered_rates(ask);
     // the operation is made all the same, with the rates of the one before: word of it, no refusal

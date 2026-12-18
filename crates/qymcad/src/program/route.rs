@@ -270,7 +270,8 @@ impl Program {
     }
 
     /// THE ADD-ON WORKED IN chosen on the path bar, or none: the tool in hand put down first, as its workbench gives
-    /// the window over; an add-on that is not on is not chosen.
+    /// the window over; an add-on that is not on is not chosen. The one entered says what it asks first
+    /// ([`qymcad_tool::Workbench::entered`]).
     fn choose_add_on(&mut self, chosen: Option<qymcad_tool::WorkbenchId>) {
         let chosen = chosen.filter(|id| self.world.add_on_lit(id));
         if chosen != self.world.add_on {
@@ -280,7 +281,13 @@ impl Program {
             if chosen.is_some() && self.world.sketch().is_some() {
                 self.answer(Ask::Sketch(SketchScopeChange::Leave));
             }
-            crate::laid::set_add_on(&mut self.world, chosen);
+            crate::laid::set_add_on(&mut self.world, chosen.clone());
+            let entered = self.world.registry.benches().find(|bench| Some(bench.id()) == chosen);
+            let asks = entered.map(|bench| {
+                let held = super::tool::held_records(&self.hand.tools);
+                self.world.with_bench(&held, |view| bench.entered(view))
+            });
+            self.bench_asks(asks.unwrap_or_default());
         }
     }
 

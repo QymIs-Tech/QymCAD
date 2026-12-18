@@ -8,8 +8,8 @@ A contour cuts round the outline of a part, or round a hole in it, pass by pass 
 
 1. Make a setup of the part (**Set up**).
 2. Select the top face of the part on the table - its outer edge is the contour - any edge of that outline or a wall
-   under it, or a line or a region of a sketch drawn on the part, and press **Cut contour** on the bar. With nothing selected, press
-   **Cut contour** and click what to cut along.
+   under it, or a line or a region of a sketch drawn on the part, and press **Cut contour** on the bar. With nothing
+   selected, press **Cut contour** and click what to cut along.
 
 One edge or one wall is enough: the whole outline it stands on is taken - the outer one, or the rim of a window - and
 the depth goes at once to the shelf under it, or to the bottom of the part. A click in the empty middle of a window that
@@ -37,19 +37,18 @@ and press **Take the contour again**.
 
 ## Depth, cutter and setup
 
-The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into and out
-of a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the contour: it
-counts from the top of the stock and starts down to the face selected, from an edge or a wall
-down to the shelf under it, on a sheet from a sketch down to its far side.
-Type another depth, or drag the arrow. Change the margins of the setup later, and the bottom of the cut stays at its
-place in the part: the depth is counted anew. Type the **Cutter diameter** and the **Step down** of a pass in the box
-beside it; the step starts at half the cutter. Tick **Inside** on the bar to cut inside the contour - a hole, the wall
-of a pocket.
+The path of the cutter is drawn at once: the cuts in blue, the moves through the air in dashed yellow, the leads into
+and out of a pass in green, the plunges and the slopes down in red. The **Depth** stands at the arrow down at the
+contour: it counts from the top of the stock and starts down to the face selected, from an edge or a wall down to the
+shelf under it, on a sheet from a sketch down to its far side. Type another depth, or drag the arrow. Change the margins
+of the setup later, and the bottom of the cut stays at its place in the part: the depth is counted anew. Type the
+**Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick
+**Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
 
-A number you have not typed is offered by the program, from the material and the machine of the setup and from the
+A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
 
 The cutter, its feeds and its speed stand in the box under **Tool**, the step under **Passes**: press a title to fold
@@ -85,11 +84,10 @@ aside.
   same way.
 - **Relieve inner corners** runs the cutter into every inner corner up to its point, so a part with square corners fits
   in. The wall beside the corner is cut away a little. Corners sharper than 30° are not relieved.
-- **Choose the entry point**: tick it and click the edge of the part where the cutter should begin. The contour begins at
-  the place nearest the click, marked by a dot in a ring; the other loops of the operation begin where the program
-  puts them. Click another place to move it. The point belongs to the part
-  and goes with it. Until you click, and with the tick off, the program
-  chooses the place.
+- **Choose the entry point**: tick it and click the edge of the part where the cutter should begin. The contour begins
+  at the place nearest the click, marked by a dot in a ring; the other loops of the operation begin where the program
+  puts them. Click another place to move it. The point belongs to the part and goes with it. Until you click, and with
+  the tick off, the program chooses the place.
 
 ## Stock and finishing pass
 
@@ -120,14 +118,14 @@ a message says what to change.
   take a flat end mill. The spoil board under the part has to be thicker than that.
 - **"The cutter goes ... into the part".** The part stands higher than the bottom where the cutter runs: the shelf round
   a boss, a rail or a rounding beside the outline, or, with **Inside** on, the face selected. Type the depth the message
-  names, or select a contour farther from what stands in the way. If a lead or the helix goes into it, make it smaller or
-  choose another entry point.
+  names, or select a contour farther from what stands in the way. If a lead or the helix goes into it, make it smaller
+  or choose another entry point.
 - **"The setup chosen does not hold this part".** The setup on the bar is of other parts: choose one of this part.
 - **"The part has no setup".** Make a setup of the part first (**Set up**), then cut the contour.
 - **"Missed: click a face, an edge or a contour of a sketch".** The click was on empty space. Click the part or a line
   of a sketch, or press Esc.
-- **"The contour does not close".** No whole outline was found by the edges selected: select the face, or every edge round
-  the outline.
+- **"The contour does not close".** No whole outline was found by the edges selected: select the face, or every edge
+  round the outline.
 - **"The contours cross each other".** Select them one at a time and make a contour for each.
 - **"... cuts this place out through the stock earlier and leaves no tabs".** An operation higher in the plan has cut
   this part out already, and nothing holds it. Drag the new operation in the **Work plan** above the one named, or give
@@ -136,7 +134,8 @@ a message says what to change.
   each height.
 - **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
   one level. Select a face parallel to the table.
-- **"A lead of contour ... cuts into the part".** Type a shorter lead, or choose an entry point with free room beside it.
+- **"A lead of contour ... cuts into the part".** Type a shorter lead, or choose an entry point with free room beside
+  it.
 - **"The helix of radius ... cuts into the part".** Type a smaller radius, choose **On a ramp**, or choose another entry
   point.
 - **A click on the edge of the part sets no entry point.** The box of the tool covers that place: drag it aside.

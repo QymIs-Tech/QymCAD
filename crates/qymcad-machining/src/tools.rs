@@ -136,7 +136,7 @@ pub(crate) fn updated(id: CamToolId, read: ChainRead<'_>) -> Result<ToolChangeAs
 /// already, is the refusal of the section's.
 pub(crate) fn replaced(id: CamToolId, request: &SectionRequest, read: ChainRead<'_>) -> Result<ToolChangeAsk, Refusal> {
     let tool = read.section.tool(id).ok_or_else(|| told(&ToolSaid::Gone))?;
-    let choice = request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP);
+    let choice = crate::named::chosen_in(&request.choices, GROUP);
     let cutter = choice.and_then(|chosen| chosen_of(shelved::<ToolRecord>(read.shelves), &chosen.choice));
     let cutter = cutter.ok_or_else(|| told(&ToolSaid::Gone))?;
     Ok(ToolChangeAsk { id, tool: CamTool::from_library(tool.number, cutter.record, cutter.from) })
@@ -185,7 +185,7 @@ pub(crate) fn renumbered(
 ///
 /// A tool of no table, a cutter of no library of the shelf.
 pub(crate) fn chosen(request: &SectionRequest, read: ChainRead<'_>) -> Result<Option<CamTool>, Refusal> {
-    let Some(choice) = request.choices.iter().find(|chosen| chosen.group.as_str() == GROUP) else { return Ok(None) };
+    let Some(choice) = crate::named::chosen_in(&request.choices, GROUP) else { return Ok(None) };
     let text = choice.choice.as_str();
     if text == TYPED {
         return Ok(None);

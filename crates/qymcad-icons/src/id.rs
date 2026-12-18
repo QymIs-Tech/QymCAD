@@ -287,6 +287,8 @@ icons! {
     MachiningManual = "machining/manual_step";
     /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.
     MachiningSimulate = "machining/simulate";
+    /// Machining: the machine the project is written for, a spindle in its gantry over a table.
+    MachiningMachine = "machining/machine";
     /// Machining: the files of the machines and the controllers, a page of words beside a control panel.
     MachiningKits = "machining/kits";
     /// Machining: the holes of a part found, a magnifying glass over a plate with holes.

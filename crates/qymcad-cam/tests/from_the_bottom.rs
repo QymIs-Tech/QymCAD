@@ -17,7 +17,7 @@ fn a_setup_from_the_bottom_stands_its_zero_on_the_bottom_of_the_stock_turned_ove
     let margins = Margins::new(MarginsAsked { side: Length::mm(2.0), top: Length::mm(4.0) }).expect("margins");
     for side in SetupSide::ALL {
         let setup = Setup { stock: Stock::AroundParts(margins), side, ..Setup::of(parts.clone()) };
-        let stock = section.measured(&setup).expect("it measures").stock;
+        let stock = common::stock_of(section.measured(&setup).expect("it measures"));
         let toward = |toward_bottom: f64, toward_top: f64| match side {
             SetupSide::Top => toward_top,
             SetupSide::Bottom => toward_bottom,
@@ -35,7 +35,7 @@ fn a_setup_from_the_bottom_stands_its_zero_on_the_bottom_of_the_stock_turned_ove
         let down = section.measured(&bottom).expect("from the bottom");
         // the zero of the bottom is the zero of the top seen turned over about X: the same X, the Y mirrored across the
         // stock, on the bottom
-        let stock = down.stock;
+        let stock = common::stock_of(down);
         let wanted = Point3 { x: up.zero.x, y: stock.min.y + stock.max.y - up.zero.y, z: stock.min.z };
         if down.zero.distance(wanted) > tol::SAME_POINT.mm {
             faults.push(format!("{zero:?}: from the bottom the zero stands at {:?}, not {wanted:?}", down.zero));

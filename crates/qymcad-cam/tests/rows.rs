@@ -6,15 +6,14 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{SetUp, as_version, set_up};
+use common::{SetUp, as_version, kit_of, set_up, with_own_kit};
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, KitBytes, KitPart, Made, ManualStep, OperationChangeAsk, OperationDraft,
-    OperationId, OperationKind, PlanRow, RecordOp, RenameAsk, Renamed, ResourceText, RowUse, RowsCarryAsk, RowsUseAsk,
+    CamOp, CamRefusal, CamSection, KitBytes, KitHome, KitPart, Made, ManualStep, OperationChangeAsk, OperationDraft,
+    OperationId, OperationKind, PlanRow, RecordOp, RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk,
     SECTION_VERSION, Setup, SetupAsk, SetupCopyAsk, SetupId, StepWords, StepsAround, apply, check, kit_name,
     read_section, write_section,
 };
 use qymcad_doc::Name;
-use qymcad_home::ResourceId;
 use qymcad_math::Length;
 use qymcad_toolpath::Coolant;
 
@@ -143,23 +142,27 @@ fn rows_go_only_into_a_setup_that_holds_their_parts_and_a_copied_setup_takes_eve
 #[test]
 fn a_copied_setup_keeps_its_machine_in_side_files_of_its_own_and_is_refused_without_their_bytes() {
     let held = set_up(1);
-    let text = |id, bytes: &str| ResourceText { id: ResourceId::declared(id), bytes: Arc::from(bytes.as_bytes()) };
-    let kit = KitBytes { machine: text("my-router", "machine"), controller: text("grbl", "controller") };
-    let asked = SetupAsk { setup: Setup::of(held.parts.clone()), copy: Some(kit.clone()) };
-    let made = apply(&held.section, &CamOp::Record(RecordOp::AddSetup(asked))).expect("a setup of a machine");
-    let Made::Setup(setup) = made.made else { panic!("a setup made") };
+    let setup = held.setups[0];
+    let kept = with_own_kit(&held.section, 0, 1).section;
     let copy = |kit| CamOp::Record(RecordOp::DuplicateSetup(SetupCopyAsk { id: setup, kit }));
-    assert_eq!(check(&made.section, &copy(None)), Some(CamRefusal::KitNotHeld));
-    let other = KitBytes { machine: text("my-router", "another machine"), ..kit.clone() };
-    assert_eq!(check(&made.section, &copy(Some(other))), Some(CamRefusal::KitNotHeld), "another machine goes in");
-    let copied = apply(&made.section, &copy(Some(kit.clone()))).expect("the setup copied");
+    let plain = copy(Some(kit_of(1)));
+    assert_eq!(
+        check(&held.section, &plain),
+        Some(CamRefusal::KitNotHeld),
+        "a setup of the project's machine keeps one"
+    );
+    assert_eq!(check(&kept, &copy(None)), Some(CamRefusal::KitNotHeld));
+    assert_eq!(check(&kept, &copy(Some(kit_of(2)))), Some(CamRefusal::KitNotHeld), "another machine goes in");
+    let copied = apply(&kept, &copy(Some(kit_of(1)))).expect("the setup copied");
     let Made::Setup(second) = copied.made else { panic!("a setup made") };
     let put: Vec<String> = copied.change.put.iter().map(|put| put.name.as_str().to_owned()).collect();
-    let wanted = [KitPart::Machine, KitPart::Controller].map(|part| kit_name(second, 1, part).expect("a name"));
+    let wanted =
+        [KitPart::Machine, KitPart::Controller].map(|part| kit_name(KitHome::Setup(second), 1, part).expect("a name"));
     assert_eq!(put, wanted.map(|name| name.as_str().to_owned()), "the copy keeps no files of its own");
     assert!(copied.change.drop.is_empty(), "the files of the setup copied go");
     let bytes: Vec<_> = copied.change.put.iter().map(|put| Arc::clone(put.file.bytes())).collect();
-    assert_eq!(bytes, vec![kit.machine.bytes, kit.controller.bytes]);
+    let KitBytes { machine, controller } = kit_of(1);
+    assert_eq!(bytes, vec![machine.bytes, controller.bytes]);
 }
 
 #[test]
@@ -173,7 +176,7 @@ fn a_name_is_never_blank_and_a_manual_step_is_named_by_its_words() {
     assert_eq!(spoken.setup(both).and_then(|setup| setup.name.clone()), Some(given("Top side")));
     let mut lines = held.section.setup(both).cloned().expect("a setup");
     lines.name = Some(given("Top\nG0 X0"));
-    let lines = SetupAsk { setup: lines, copy: None };
+    let lines = SetupAsk::plain(lines);
     assert_eq!(refused(RecordOp::AddSetup(lines)), Some(CamRefusal::NameBlank), "a name of two lines is kept");
     let step = CamRefusal::NoSuchOperation { operation: rows[1] };
     assert_eq!(refused(rename(Renamed::Operation(rows[1]), "Slot")), Some(step));

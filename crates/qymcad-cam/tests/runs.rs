@@ -13,21 +13,23 @@ mod common;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use common::{OwnKit, kit_of, with_own_kit};
+
 use proptest::prelude::*;
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CamTool, ContourRecord, CopyHeld, CopyPick, CopyTaken, CurveRun, CurvesFrom,
     CurvesTaken, DrillRecord, EngraveRecord, FaceRecord, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept, HoleTaken,
-    HolesTaken, ImportAsk, KitBytes, KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OpEntry,
-    OpLead, OpStart, OperationChangeAsk, OperationDraft, OperationId, OperationKind, OperationMoveAsk, PartCopyId,
-    PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace,
-    RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
-    SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SlotRecord, SourceOf, StepWords, ZeroAt, apply, check,
-    copy_name, kit_name, read_section, write_section,
+    HolesTaken, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome, KitPart, Made, ManualChangeAsk, ManualStep, Margins,
+    MarginsAsked, OpEntry, OpLead, OpStart, OperationChangeAsk, OperationDraft, OperationId, OperationKind,
+    OperationMoveAsk, PartCopyId, PartExtent, PartSource, PocketRecord, RecordOp, ReimportAsk, RemoveAsk, RenameAsk,
+    Renamed, ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk,
+    SetupChangeAsk, SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SketchSource, SlotRecord,
+    SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name, kit_name, read_section, write_section,
 };
 use qymcad_curve2::{Closure, Curve, Segment2};
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, NameId, Node, Section};
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, tol};
+use qymcad_math::{Angle, Bits128, Frame3, Length, Point2, Point3, Span3, Unit3, Vec3, tol};
 use qymcad_toolpath::{Coolant, InnerCorners};
 
 /// The sources in the CAD the runs bring in: two bodies and the sheets of two sketches, of two parts.
@@ -57,8 +59,9 @@ impl World {
             name: Name::Given(format!("Part {which}")),
             recipe: Bits128::of(u128::from(recipe)),
             copy: CopyHeld::Taken(Arc::from(vec![shape; usize::from(shape % 3)])),
-            placed: qymcad_math::Placement::shift(qymcad_math::Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
+            placed: qymcad_math::Placement::shift(Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
             extent: extent_of(which, recipe),
+            outline: extent_of(which, recipe).corners()[..4].iter().map(|corner| corner.flat()).collect(),
         }
     }
 }
@@ -122,6 +125,8 @@ enum OpDraw {
     RemoveRows(Vec<u64>),
     /// A setup or a row by its place, named one of two texts or blank.
     Rename { of: RenamedDraw, name: &'static str },
+    /// A kit of the project ([`kit_drawn`]); at 0 the controller it has, no machine.
+    ChooseKit(u8),
     /// Rows by their places, worked or left out.
     UseRows { rows: Vec<u64>, used: RowUse },
     /// A row by its place.
@@ -148,17 +153,19 @@ enum KitGiven {
     KeptBack,
 }
 
-/// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, and the copy of
-/// a machine asked with it (none at 0, one of two texts else), the side it cuts from.
+/// A setup drawn: its parts by their places, the margins (out of range at 9), the zero by its place, the kit chosen
+/// with it for the project ([`kit_drawn`]), the side it cuts from, its place on the table (the middle at 0, out of
+/// reach at 5).
 #[derive(Clone, Debug)]
 struct SetupDraw {
     parts: Vec<u64>,
     side: u8,
     top: u8,
     zero: usize,
-    copy: u8,
+    first: u8,
     from: SetupSide,
     material: u8,
+    place: u8,
 }
 
 /// An operation drawn: the setup and the part by their places, its kind, the chain and the step (refused at 0).
@@ -211,8 +218,17 @@ fn body_draw() -> impl Strategy<Value = BodyDraw> {
 
 fn setup_draw() -> impl Strategy<Value = SetupDraw> {
     let from = prop_oneof![Just(SetupSide::Top), Just(SetupSide::Bottom)];
-    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..3, from, 0u8..3).prop_map(
-        |(parts, side, top, zero, copy, from, material)| SetupDraw { parts, side, top, zero, copy, from, material },
+    (prop::collection::vec(0u64..4, 0..4), 0u8..10, 0u8..10, 0usize..5, 0u8..5, from, 0u8..3, 0u8..6).prop_map(
+        |(parts, side, top, zero, first, from, material, place)| SetupDraw {
+            parts,
+            side,
+            top,
+            zero,
+            first,
+            from,
+            material,
+            place,
+        },
     )
 }
 
@@ -269,6 +285,7 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
             .prop_map(|(of, name)| OpDraw::Rename { of, name }),
         (rows_draw(), prop_oneof![Just(RowUse::Worked), Just(RowUse::Suppressed)])
             .prop_map(|(rows, used)| OpDraw::UseRows { rows, used }),
+        (0u8..5).prop_map(OpDraw::ChooseKit),
         (0u64..4).prop_map(|id| OpDraw::DuplicateRow { id }),
         (0u64..3, prop_oneof![4 => Just(KitGiven::Given), 1 => Just(KitGiven::KeptBack)])
             .prop_map(|(id, kit)| OpDraw::DuplicateSetup { id, kit }),
@@ -290,8 +307,15 @@ fn setup_of(section: &CamSection, draw: &SetupDraw) -> Setup {
         zero: ZeroAt::ALL[draw.zero % ZeroAt::ALL.len()],
         side: draw.from,
         material: material_of(draw.material),
+        place: place_of(draw.place),
         ..Setup::of(parts)
     }
+}
+
+/// The place on the table a draw asks: its middle at 0, past ten metres at 5, else shifted and turned.
+fn place_of(draw: u8) -> TablePlace {
+    let far = if draw == 5 { 20_000.0 } else { f64::from(draw) * 30.0 };
+    TablePlace { x: Length::mm(far), y: Length::mm(-far / 2.0), turn: Angle::degrees(f64::from(draw) * 37.0) }
 }
 
 /// The material a draw asks: none at 0, else one of two copied from a library.
@@ -306,21 +330,57 @@ fn material_of(draw: u8) -> Option<qymcad_cam::StockMaterial> {
     (draw > 0).then_some(qymcad_cam::StockMaterial { from, record })
 }
 
-/// The copy of a machine a draw asks: none at 0, else one of two texts of a machine and its controller.
-fn copy_of(draw: &SetupDraw) -> Option<KitBytes> {
-    let text = |id: &'static str, bytes: String| ResourceText {
-        id: ResourceId::declared(id),
-        bytes: Arc::from(bytes.as_bytes()),
-    };
-    (draw.copy > 0).then(|| KitBytes {
-        machine: text("my-router", format!("machine {}", draw.copy)),
-        controller: text("grbl", format!("controller {}", draw.copy)),
-    })
+/// The kit of the project a draw asks: none at 0, one of two machines, a controller with none at 3, a machine of no
+/// bytes at 4.
+fn kit_drawn(draw: u8) -> Option<KitAsk> {
+    match draw {
+        0 => None,
+        3 => Some(KitAsk::Controller(ResourceId::declared("fanuc-0i"))),
+        4 => {
+            let mut kit = kit_of(1);
+            kit.machine.bytes = Arc::from(Vec::new());
+            Some(KitAsk::Machine(kit))
+        }
+        mark => Some(KitAsk::Machine(kit_of(mark))),
+    }
 }
 
-/// The setup a draw asks, with its copy.
+/// The setup a draw asks, with the kit chosen with it.
 fn ask_of(section: &CamSection, draw: &SetupDraw) -> SetupAsk {
-    SetupAsk { setup: setup_of(section, draw), copy: copy_of(draw) }
+    SetupAsk { setup: setup_of(section, draw), first: kit_drawn(draw.first) }
+}
+
+/// `asked` for the setup `id` with the machine of its own that setup keeps, as a tool reopened on it asks.
+fn kept_kit(section: &CamSection, id: SetupId, asked: Setup) -> Setup {
+    Setup { kit: section.setup(id).and_then(|held| held.kit.clone()), ..asked }
+}
+
+/// A section a run begins with, and its side files.
+struct Begun {
+    section: CamSection,
+    files: Section,
+}
+
+/// What a run begins with: nothing at 0; else a project made before its machine was the project's, its one setup
+/// keeping a machine of its own.
+fn begun(world: &World, older: u8) -> Begun {
+    let nothing = Begun { section: CamSection::default(), files: Section::default() };
+    if older == 0 {
+        return nothing;
+    }
+    let body = world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 });
+    let brought = apply(&nothing.section, &CamOp::Import(ImportAsk { bodies: vec![body] })).expect("brought in");
+    let setup = Setup::of(vec![pick(&brought.section, 0)]);
+    let made =
+        apply(&brought.section, &CamOp::Record(RecordOp::AddSetup(SetupAsk::plain(setup)))).expect("a setup of it");
+    let OwnKit { section, change } = with_own_kit(&made.section, 0, older);
+    Begun { section, files: nothing.files.changed(&brought.change).changed(&change) }
+}
+
+/// `stock` grown by what a turn there and back loses.
+fn grown(stock: Span3) -> Span3 {
+    let by = Vec3 { x: tol::SAME_POINT.mm, y: tol::SAME_POINT.mm, z: tol::SAME_POINT.mm };
+    Span3 { min: stock.min - by, max: stock.max + by }
 }
 
 /// Margins of any values, as a file could hold them: the reader and the check judge them, not the maker.
@@ -449,11 +509,12 @@ struct Stands<'a> {
     files: &'a Section,
 }
 
-/// The bytes of the machine the setup `id` keeps, read off the side files of the section; none of a setup of none.
+/// The bytes of the machine the setup `id` keeps of its own, read off the side files of the section; none of a setup
+/// of none.
 fn kit_kept(stands: Stands<'_>, setup: SetupId) -> Option<KitBytes> {
-    let SetupKit::Copied(copy) = &stands.section.setup(setup)?.kit else { return None };
+    let Some(SetupKit::Copied(copy)) = &stands.section.setup(setup)?.kit else { return None };
     let text = |part, id: &ResourceId| {
-        let name = kit_name(setup, copy.rev, part)?;
+        let name = kit_name(KitHome::Setup(setup), copy.rev, part)?;
         Some(ResourceText { id: id.clone(), bytes: Arc::clone(stands.files.side(&name)?.bytes()) })
     };
     Some(KitBytes {
@@ -474,8 +535,12 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
         OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(ask_of(section, setup))),
         OpDraw::ChangeSetup { id, setup } => CamOp::Record(RecordOp::ChangeSetup(SetupChangeAsk {
             id: pick_setup(section, *id),
-            ask: ask_of(section, setup),
+            setup: kept_kit(section, pick_setup(section, *id), setup_of(section, setup)),
         })),
+        OpDraw::ChooseKit(draw) => {
+            let held = || section.project_kit().kit.controller().clone();
+            CamOp::Record(RecordOp::ChooseKit(kit_drawn(*draw).unwrap_or_else(|| KitAsk::Controller(held()))))
+        }
         OpDraw::RemoveSetup { id } => CamOp::Record(RecordOp::RemoveSetup(pick_setup(section, *id))),
         OpDraw::AddOperation(op) => CamOp::Record(RecordOp::AddOperation(Box::new(operation_of(section, *op)))),
         OpDraw::AddOperations(ops) => {
@@ -547,12 +612,12 @@ fn pick(section: &CamSection, place: u64) -> PartCopyId {
 proptest! {
     #[test]
     fn any_run_of_operations_keeps_the_section_whole_after_every_step(
+        older in 0u8..3,
         draws in prop::collection::vec(op_draw(), 0..12),
     ) {
         let world = World::new();
-        let mut section = CamSection::default();
-        let mut files = Section::default();
-        let mut given: BTreeSet<PartCopyId> = BTreeSet::new();
+        let Begun { mut section, mut files } = begun(&world, older);
+        let mut given: BTreeSet<PartCopyId> = section.parts().map(|entry| entry.id).collect();
         for draw in &draws {
             let op = op_of(&world, Stands { section: &section, files: &files }, draw);
             let checked = check(&section, &op);
@@ -580,10 +645,10 @@ proptest! {
                 .parts()
                 .map(|entry| copy_name(entry.id, entry.part.imports).expect("a name").as_str().to_owned())
                 .collect();
-            for entry in section.setups() {
-                if let SetupKit::Copied(copy) = &entry.setup.kit {
+            for KitHeld { home, kit } in section.setups().map(|entry| section.kit_in(entry.id)).chain([section.project_kit()]) {
+                if let SetupKit::Copied(copy) = kit {
                     for part in [KitPart::Machine, KitPart::Controller] {
-                        wanted.insert(kit_name(entry.id, copy.rev, part).expect("a name").as_str().to_owned());
+                        wanted.insert(kit_name(home, copy.rev, part).expect("a name").as_str().to_owned());
                     }
                 }
             }
@@ -597,9 +662,9 @@ proptest! {
                     let PartExtent::Measured(extent) = section.part(*part).expect("a part of a setup").extent else {
                         panic!("a part brought in now is measured");
                     };
-                    prop_assert!(laid.stock.holds(extent), "the stock {:?} does not hold {:?}", laid.stock, extent);
+                    prop_assert!(grown(common::stock_of(laid)).holds(extent), "the stock {:?} does not hold {:?}", common::stock_of(laid), extent);
                 }
-                let face = if entry.setup.side == SetupSide::Bottom { laid.stock.min.z } else { laid.stock.max.z };
+                let face = if entry.setup.side == SetupSide::Bottom { common::stock_of(laid).min.z } else { common::stock_of(laid).max.z };
                 let off = (laid.zero.z - face).abs();
                 prop_assert!(off <= tol::SAME_POINT.mm, "the zero is off the face toward the spindle by {}", off);
             }
@@ -710,8 +775,7 @@ proptest! {
         let world = World::new();
         let mut bodies: Vec<Bring> = Vec::new();
         for draw in draws {
-            // a shape of one byte at least: a copy of no bytes is no shape, refused as such, and the step is read over
-            // parts that came in
+            // a shape of one byte at least: a copy of no bytes is refused as no shape
             let bring = world.bring(BodyDraw { shape: draw.shape * 3 + 1, ..draw });
             if !bodies.iter().any(|held| held.source.shape.of() == bring.source.shape.of()) {
                 bodies.push(bring);
@@ -719,7 +783,8 @@ proptest! {
         }
         let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
         let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
-        let fields = ["placed", "extent", "setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
+        let later = ["setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
+        let fields = [["placed", "extent", "outline", "laid_by"].as_slice(), later.as_slice()].concat();
         let old = common::as_version(&text, &fields, 1);
         prop_assert!(!old.contains("placed"), "the place was not taken out: {old}");
         let read = read_section(old.as_bytes()).expect("a section of version 1 reads");

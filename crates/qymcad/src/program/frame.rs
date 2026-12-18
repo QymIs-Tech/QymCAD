@@ -100,7 +100,7 @@ impl FrameHost<Ask> for Program {
         let in_hand = self.hand.tools.held();
         let lays = in_hand.as_ref().and_then(|tool| tool.derived.lays.as_ref());
         let stand = in_hand.as_ref().and_then(|tool| tool.derived.stand);
-        let laid = crate::laid::laid_now(&self.world, crate::laid::InHand { held: &held, lays, stand });
+        let laid = crate::laid::laid_now(&self.world, &crate::laid::InHand { held: &held, lays, stand });
         crate::laid::lay(&mut self.world, laid);
         crate::laid::let_go_unlaid(&mut self.world);
         if self.world.laid.drawing() {

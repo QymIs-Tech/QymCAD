@@ -477,13 +477,19 @@ pub(crate) fn place_code(place: RowPlace) -> &'static str {
     }
 }
 
+/// WHAT IS CHOSEN IN THE GROUP `group` among `choices`, those of a request or of what a tool remembers; `None` where
+/// they say nothing of it.
+pub(crate) fn chosen_in<'a>(choices: &'a [qymcad_tool::ModeIs], group: &str) -> Option<&'a qymcad_tool::ModeIs> {
+    choices.iter().find(|chosen| chosen.group.as_str() == group)
+}
+
 /// THE PLACE `request` CARRIES AN OPERATION TO: the choice of its group, read back by its code.
 ///
 /// # Errors
 ///
 /// No place chosen, or one of no code.
 pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal> {
-    let chosen = request.choices.iter().find(|chosen| chosen.group.as_str() == PLACE);
+    let chosen = chosen_in(&request.choices, PLACE);
     let place = chosen.and_then(|chosen| {
         [RowPlace::Before, RowPlace::After].into_iter().find(|place| place_code(*place) == chosen.choice.as_str())
     });

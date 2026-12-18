@@ -46,6 +46,12 @@ fn buttons(heads: Vec<CommandHead>, bench: &WorkbenchId) -> UiRow {
     UiRow::Buttons(ButtonsRow { buttons: heads.into_iter().filter_map(button).collect() })
 }
 
+/// THE FIRST STEP OF ALL, while no machine was ever chosen: the word of it and its button.
+pub(crate) fn machine(bench: &WorkbenchId) -> Vec<UiRow> {
+    let words = UiRow::Note(Phrase::new(key!("cam-lead-machine")));
+    vec![words, buttons(vec![crate::machine_tool::HEAD], bench)]
+}
+
 /// THE ROWS THAT LEAD ON over `section`: what is done, the step now with its buttons, what comes after.
 pub(crate) fn rows(section: &CamSection, bench: &WorkbenchId) -> Vec<UiRow> {
     let stage = Stage::of(section);

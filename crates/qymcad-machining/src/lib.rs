@@ -31,6 +31,7 @@ mod lead;
 mod let_go;
 mod library_desk;
 mod library_window;
+mod machine_tool;
 mod manual_tool;
 mod manuals;
 mod marks;
@@ -61,6 +62,7 @@ mod stage;
 mod start_pick;
 mod swept;
 mod tab_fields;
+mod table;
 mod taken;
 mod tool_parts;
 mod tool_table;
@@ -265,6 +267,10 @@ impl MachiningBench {
 
     /// The commands of the Machining in the order of its bar, those of a group together; a tool with its contract.
     fn register_commands(&self, reg: &mut Registrar) -> Result<(), KitFault> {
+        let machine = machine_tool::MachineTool::new(&self.id, &self.section)?;
+        reg.command(machine.command()?);
+        reg.contract(machine.contract()?);
+        reg.tool(Arc::new(machine));
         reg.command(self.import.command()?);
         let setup = setup_tool::SetupTool::new(&self.id, &self.section)?;
         reg.command(setup.command()?);
@@ -352,6 +358,15 @@ impl Workbench for MachiningBench {
             _ => None,
         };
         ActOutcome { asks: ask.into_iter().collect() }
+    }
+
+    /// THE MACHINE COMES FIRST: entered with none ever chosen - not for the project, not by the person before - the
+    /// Machining asks for it, its tool in hand; the parts are brought onto its table after.
+    fn entered(&self, view: &BenchView<'_>) -> Vec<BenchAsk> {
+        let Ok(section) = self.section.held_in(view.doc) else { return Vec::new() };
+        let from = kit::KitFrom::of_view(view, &self.section);
+        let known = kit::kit_now(&section, from, view.settings).is_some();
+        if known { Vec::new() } else { machine_tool::taken().into_iter().collect() }
     }
 
     /// Why a command is too early: no part brought in, no setup made, no operation to write ([`stage::early`]); a

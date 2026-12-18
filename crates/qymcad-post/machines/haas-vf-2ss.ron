@@ -7,7 +7,7 @@ Machine(
     name: Typed("Haas VF-2SS"),
     controller: "haas-ngc",
     travels: Known(x_mm: 762.0, y_mm: 406.0, z_mm: 508.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1.0, max_rpm: 12000.0),
     rapid: Known(xy_mm_min: 35600.0, z_mm_min: 35600.0),
     feed_most: Unknown,

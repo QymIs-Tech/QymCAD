@@ -33,6 +33,8 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Derived::carried` - the bodies or sketches the tool in hand draws carried past where they stand (a body or a sketch dragged by its gizmo)
 - `Derived::lays`, `ToolLaid`, `BenchView::laid_by`, `LaidBy` - the bodies the tool in hand lays itself in place of what its workbench lays at rest (the
   stock and the cutter of a simulation)
+- `Remember`, `Remember::AppliedModes` - what a tool remembers of its last use: nothing, its choices and fields till the program ends, or the choices Enter applied, kept for the next run
+- `placement_code` - the code of the field of a number of the gizmo of a placement
 - `Derived::stand` - the plate and the frame of the view (`Stand`) the tool in hand asks in place of its workbench's
 - `Derived::track`, `Track`, `TrackMark`, `ToolEvent::Tracked`, `Tracked` - a line of a value field on the bar, with the
   places marked on it: pressed or dragged, the field takes the value under the pointer
@@ -84,6 +86,7 @@ here for the harness to drive. No egui and no words: the frame is drawn by the i
 - `Commands::search`, `CommandMatch`, `CommandHit`, `MatchRank`, `SEARCH_ROWS` - the command search: a name before a hint, within each the commands of the workbench worked in first, at most `SEARCH_ROWS`
 - `Commands::hotkey_rows`, `Commands::by_action`, `Commands::for_chord` - the table of keys and the command a chord runs
 - `CommandRow`, `Runs`, `Needs`, `Shelf`, `CommandPlace`, `CommandPlace::over_canvas`, `CanvasSpot`, `OnPiece` (the menu over a thing: a face, an edge or a vertex of a body counts as the body; `CommandPlace::PieceMenu` over a piece), `MenuPath`, `RunView`, `Ran`, `RunOutcome` - one command, what it does and needs, where it is offered, what running it answers
+- `Workbench::entered` - what a workbench asks as the person comes to work in it
 - `Workbench::after_rebuild`, `Watched`, `Registry::standing`, `BenchView::standing` - what a workbench sees standing after a rebuild landed (a part copied into an add-on changed in the CAD), said once by the program when it first stands and handed back to the workbench with the number it kept of it (what it compared already)
 - `Workbench::section_records`, `Registry::section_records` - how many records the section of an add-on holds, by the add-on's own reading of its bytes: what a contract measures a change of a section by beside its side files
 - `Workbench::laid_name`, `Workbench::laid_renamed`, `LaidNamed`, `Workbench::laid_deleted`, `Registry::laid_name`, `Registry::laid_renamed`, `Registry::laid_deleted` - a record of an add-on as the program's own rows are worked on: its name, what a name typed over it asks, what the general delete asks of those selected

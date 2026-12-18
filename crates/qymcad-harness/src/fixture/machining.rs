@@ -3,7 +3,7 @@
 //! read back of it: its section and the words of a row of its table of tools.
 
 use qymcad_phrase::{Arg, Phrase, key};
-use qymcad_tool::{Aim, code};
+use qymcad_tool::{Aim, ModeIs, code};
 
 use super::Setup;
 use crate::driver::Driver;
@@ -29,12 +29,30 @@ pub fn machining_on(driver: &mut Driver) -> Result<(), DriverError> {
 }
 
 /// The button of the Machining on the path bar pressed: the Machining chosen from the CAD, or the CAD given back from
-/// the Machining.
+/// the Machining. Entered with no machine ever chosen it asks for one first: let be, the work goes on with none.
 ///
 /// # Errors
 /// The button could not be pressed.
 pub fn press_machining(driver: &mut Driver) -> Result<(), DriverError> {
     driver.press_words(&driver.say(key!("wb-machining")))?;
+    driver.settle()?;
+    if driver.tool_in_hand().is_some_and(|tool| tool.tool == code!("machine")) {
+        driver.escape()?;
+        driver.settle()?;
+    }
+    Ok(())
+}
+
+/// THE MACHINE OR THE CONTROLLER `chosen` CHOSEN FOR THE PROJECT: "Choose machine" taken, the choice made on its bar,
+/// Enter.
+///
+/// # Errors
+/// The first gesture that could not be made.
+pub fn choose_machine(driver: &mut Driver, chosen: &ModeIs) -> Result<(), DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("machine"))?;
+    driver.settle()?;
+    driver.set_mode(chosen)?;
+    driver.enter()?;
     driver.settle()
 }
 
@@ -245,7 +263,7 @@ pub fn choose_setup(driver: &mut Driver, place: u32) -> Result<(), DriverError> 
     let setup = section.setups().nth(at).ok_or_else(absent)?.id;
     let choice = qymcad_tool::ChoiceKey::new(&format!("setup-{}", setup.raw())).map_err(|_| absent())?;
     let group = qymcad_tool::ModeKey::of(code!("setup"));
-    driver.set_mode(&qymcad_tool::ModeIs { group, choice })
+    driver.set_mode(&ModeIs { group, choice })
 }
 
 /// A row of the "Work plan" carried above another: the words of each.

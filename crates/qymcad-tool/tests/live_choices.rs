@@ -1,6 +1,6 @@
-//! THE CHOICES OF A MODE GROUP OF A TAKE: a group the tool gives live choices for lists them, each worded by its name,
-//! in place of the spec's - an empty live list keeping the spec's; a group it gives none for lists the spec's, worded by their own words; words the tool gave
-//! a choice stand over both.
+//! THE CHOICES OF A MODE GROUP OF A TAKE: a group the tool gives live choices for lists them, each worded by its
+//! name, in place of the spec's - an empty live list keeping the spec's; a group it gives none for lists the spec's,
+//! worded by their own words; words the tool gave a choice stand over both.
 
 use qymcad_phrase::{Arg, DisplayName, MessageKey, Phrase, key};
 use qymcad_tool::{
@@ -12,7 +12,7 @@ fn group() -> ModeGroup {
     let first = ChoiceKey::of(code!("grbl"));
     let choice = ModeChoice {
         key: first.clone(),
-        word: MessageKey::Builtin(key!("cam-setup-controller-first")),
+        word: MessageKey::Builtin(key!("cam-controller-usual")),
         icon: None,
         hint: None,
     };
@@ -45,7 +45,7 @@ fn a_group_lists_its_live_choices_by_their_names_else_the_specs_by_their_words()
     let spec: Vec<ChoiceKey> = none.choices_of(&group).into_iter().map(|choice| choice.key).collect();
     assert_eq!(spec, vec![ChoiceKey::of(code!("grbl"))], "with no live choices, the spec's");
     let first = &none.choices_of(&group)[0];
-    assert_eq!(none.choice_words(&group.key, first).word, Phrase::new(key!("cam-setup-controller-first")));
+    assert_eq!(none.choice_words(&group.key, first).word, Phrase::new(key!("cam-controller-usual")));
     let grbl = Named { id: "grbl", name: "GRBL 1.1" };
     let own = Named { id: "my-router", name: "My router" };
     for names in [vec![], vec![grbl], vec![grbl, own]] {
@@ -68,7 +68,7 @@ fn a_group_lists_its_live_choices_by_their_names_else_the_specs_by_their_words()
     // words the tool gave a choice stand over its name
     let mut derived = live(&[grbl]);
     let of = OptionOf::Choice(ModeIs { group: group.key.clone(), choice: ChoiceKey::of(code!("grbl")) });
-    let given = Phrase::new(key!("cam-setup-controller"));
+    let given = Phrase::new(key!("cam-controller-group"));
     derived.words.push(OptionWords { of, word: given.clone(), hint: None });
     let listed = derived.choices_of(&group);
     assert_eq!(derived.choice_words(&group.key, &listed[0]).word, given, "the tool's words do not stand");

@@ -4283,6 +4283,7 @@ dependencies = [
  "qymcad-ops",
  "qymcad-phrase",
  "qymcad-pick",
+ "qymcad-post",
  "qymcad-raster",
  "qymcad-rebuild",
  "qymcad-scene",

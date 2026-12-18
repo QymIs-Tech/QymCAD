@@ -312,7 +312,7 @@ THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a 
 - `impl Lettering for NoLetters`
   - `fn letter(&self, _ask: &LetterAsk<'_>) -> Option<Letters>`
 - `pub struct VeilLook` - How a shape laid over the view as a veil is drawn - a plane ([`plane_sheet`]), a box ([`box_veil`]): its fill and its outline.
-- `pub fn box_veil(span: Span3, look: VeilLook) -> Vec<Overlay>` - A BOX LAID OVER THE VIEW at `span`: its sides filled as a veil the model reads through - those facing the eye, as every fill lays them - and its twelve edges over them, both hidden where the model stands in front.
+- `pub fn box_veil(span: Span3, stands: Placement, look: VeilLook) -> Vec<Overlay>` - A BOX LAID OVER THE VIEW, `span` of the frame `stands`: its sides filled as a veil the model reads through - those facing the eye, as every fill lays them - and its twelve edges over them, both hidden where the model stands in front.
 - `pub fn both_ways(triangles: &[Triangle3]) -> Vec<Triangle3>` - `triangles` each laid both ways round: a sheet with no inside reads from behind as well, where a fill lays only a triangle facing the eye - a plane a pick lit, the ghost of a rounding refused.
 - `pub fn plane_sheet(corners: [Point3; 4], look: VeilLook) -> Vec<Overlay>` - A PLANE LAID OVER THE VIEW at the four `corners` of its square, in order round it: the fill on both sides, so it reads from behind as well, and the outline over it, both over everything, as the released painter drew a plane a pick lit and the plane cutting the view with no test of depth.
 

@@ -97,18 +97,18 @@ impl TravelBox {
 /// The table the parts stand on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Table {
-    /// Not known: a plate drawn a little wider than the parts.
-    AroundParts,
+    /// Its size is not told.
+    Unknown,
     /// A plate of a size.
     Plate(PlateSize),
 }
 
-/// The size of a table, each above zero.
+/// The size of a table, each number above zero.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PlateSize {
     width: Length,
     depth: Length,
-    thickness: Length,
+    thickness: Option<Length>,
 }
 
 impl PlateSize {
@@ -124,9 +124,9 @@ impl PlateSize {
         self.depth
     }
 
-    /// Down from its top.
+    /// Down from its top; `None` where it is not told.
     #[must_use]
-    pub fn thickness(self) -> Length {
+    pub fn thickness(self) -> Option<Length> {
         self.thickness
     }
 }
@@ -328,8 +328,15 @@ enum TravelsFile {
 /// The table as the file writes it.
 #[derive(Clone, Copy, Deserialize)]
 enum TableFile {
-    AroundParts,
-    Plate { width_mm: f64, depth_mm: f64, thickness_mm: f64 },
+    /// A file may call it `AroundParts` as well, as it is drawn around the parts where the travels are not told either.
+    #[serde(alias = "AroundParts")]
+    Unknown,
+    Plate {
+        width_mm: f64,
+        depth_mm: f64,
+        #[serde(default)]
+        thickness_mm: Option<f64>,
+    },
 }
 
 /// The spindle as the file writes it.
@@ -366,13 +373,13 @@ fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem> {
 /// The table of the file, each size above zero.
 fn table_of(file: TableFile) -> Result<Table, MachineProblem> {
     match file {
-        TableFile::AroundParts => Ok(Table::AroundParts),
+        TableFile::Unknown => Ok(Table::Unknown),
         TableFile::Plate { width_mm, depth_mm, thickness_mm } => {
             let size = |mm| positive(mm, MachineProblem::PlateNotPositive);
             Ok(Table::Plate(PlateSize {
                 width: size(width_mm)?,
                 depth: size(depth_mm)?,
-                thickness: size(thickness_mm)?,
+                thickness: thickness_mm.map(size).transpose()?,
             }))
         }
     }

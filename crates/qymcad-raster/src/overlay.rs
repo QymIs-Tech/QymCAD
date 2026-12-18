@@ -18,7 +18,7 @@ use std::fmt::Debug;
 use std::sync::Arc;
 
 use qymcad_doc::{ContourRec, Id, ItemRef, NameId, SketchRec};
-use qymcad_math::{Angle, Frame3, Point2, Point3, Span3};
+use qymcad_math::{Angle, Frame3, Placement, Point2, Point3, Span3};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_view::{ScreenPoint, ScreenVec};
@@ -733,19 +733,19 @@ pub struct VeilLook {
     pub width: f64,
 }
 
-/// A BOX LAID OVER THE VIEW at `span`: its sides filled as a veil the model reads through - those facing the eye, as
-/// every fill lays them - and its twelve edges over them, both hidden where the model stands in front. The stock of a
-/// setup is laid so, and a click passes through it. Its sides are the triangles of [`qymcad_mesh::Mesh::cuboid`], the
-/// one box mesh; nothing for a span no mesh holds.
+/// A BOX LAID OVER THE VIEW, `span` of the frame `stands`: its sides filled as a veil the model reads through - those
+/// facing the eye, as every fill lays them - and its twelve edges over them, both hidden where the model stands in
+/// front. The stock of a setup is laid so, and a click passes through it. Its sides are the triangles of
+/// [`qymcad_mesh::Mesh::cuboid`], the one box mesh; nothing for a span no mesh holds.
 #[must_use]
-pub fn box_veil(span: Span3, look: VeilLook) -> Vec<Overlay> {
+pub fn box_veil(span: Span3, stands: Placement, look: VeilLook) -> Vec<Overlay> {
     let Ok(mesh) = qymcad_mesh::Mesh::cuboid(span) else { return Vec::new() };
-    let triangles: Arc<[Triangle3]> = mesh.placed_triangles().collect();
+    let triangles: Arc<[Triangle3]> = mesh.placed_triangles().map(|triangle| triangle.moved(stands)).collect();
     let stroke = Stroke { width: look.width, dash: Dash::Solid, depth: OverDepth::Hidden };
     let lines = |points: Vec<Point3>| Overlay::Lines { space: Space::World, points, role: look.outline, stroke };
     // the corners as [`Span3::corners`] gives them: bit 1 takes the far x, bit 2 the far y, bit 4 the far z - the
     // bottom and the top run round, and four risers join them
-    let c = span.corners();
+    let c = span.corners().map(|corner| stands.point(corner));
     let mut overlays = vec![
         Overlay::Triangles {
             space: Space::World,

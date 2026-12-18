@@ -7,7 +7,8 @@ Machine(
     name: Typed("Tormach PCNC 440"),
     controller: "pathpilot",
     travels: Known(x_mm: 254.0, y_mm: 159.0, z_mm: 254.0),
-    table: AroundParts,
+    // the table: https://tormach.com/media/asset/4/4/440_spec-sheet_0519.pdf
+    table: Plate(width_mm: 457.0, depth_mm: 160.0),
     spindle: Range(min_rpm: 1.0, max_rpm: 10000.0),
     rapid: Known(xy_mm_min: 3430.0, z_mm_min: 2790.0),
     feed_most: Known(xy_mm_min: 3430.0, z_mm_min: 2790.0),

@@ -1,0 +1,9 @@
+<svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="machining / machine">
+<path id="Table side" d="M4 23.5L4 25L16 31L28 25L28 23.5L16 29.5L4 23.5Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Table top" d="M16 17.5L28 23.5L16 29.5L4 23.5L16 17.5Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)"/>
+<path id="Gantry" d="M3 22V6L6 4.5H26L29 6V22H26V9.5H6V22H3Z" fill="var(--icon-dimmed, #7A7A7AFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path id="Head" d="M12 2.5H20V14H12V2.5Z" fill="var(--icon-accent, #18F2F2FF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+<path id="Cutter" d="M14 14H18V17H17V23H15V17H14V14Z" fill="var(--icon-neutral, #BCBCBCFF)" stroke="var(--icon-stroke, #000000FF)" stroke-linejoin="round"/>
+</g>
+</svg>

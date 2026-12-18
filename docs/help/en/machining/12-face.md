@@ -22,7 +22,7 @@ round the stock: the diameter of the cutter and the **Run past the edge**. Keep 
   stepover starts at 0.7 of the flat of the tip of the cutter and goes up to its whole width: the diameter of a flat end
   mill, less of a bull nose.
 - The **Feed**, the **Plunge feed** and the **Spindle speed** stand there too. A number you have not typed is offered by
-  the program, from the material and the machine of the setup and from the cutter.
+  the program, from the material of the setup and the machine and from the cutter.
 - **Run past the edge**, in the section **Entry and exit** of the box, is how far the cutter runs past the edge of the
   stock at the end of a row; it starts at 2 mm.
 - **One way** on the bar runs every row the same way, lifting the cutter between them: a cleaner surface, a longer path.
@@ -34,10 +34,11 @@ row above the others.
 
 ## When it did not work
 
-- **"The bottom ... does not stand below the top ...".** The top of the part is the top of the stock: there is nothing to take off.
-  Give the stock a margin over the top in the setup, or type a depth.
+- **"The bottom ... does not stand below the top ...".** The top of the part is the top of the stock: there is nothing
+  to take off. Give the stock a margin over the top in the setup, or type a depth.
 - **"The cutter goes ... into the part".** The face selected lies lower than the top of this part or of one beside it,
-  and a facing takes off all that stands over it. Type the depth the message names; to clear a step or a recess take **Clear pocket**.
+  and a facing takes off all that stands over it. Type the depth the message names; to clear a step or a recess take
+  **Clear pocket**.
 - **"A stepover ... leaves strips between the rows".** Type a stepover of at most what the message names: the
   width of the flat of the tip of the cutter.
 - **"The part has no setup".** Make a setup of the part first (**Set up**).

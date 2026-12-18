@@ -21,7 +21,7 @@ use qymcad_tool::{
 
 use crate::import_rows::{source_put, sources_now};
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, machine_of, rapid_rates};
+use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
 use crate::laid::copy_item;
 use crate::marks::offset_said;
 use crate::named::{
@@ -180,8 +180,8 @@ struct PlanRows<'a> {
     read: RowsRead<'a>,
 }
 
-/// THE ROWS OF THE PLAN: one tree of the parts brought in and the setups, each over its operations and manual steps, or
-/// a word of what to do while there is no part.
+/// THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups,
+/// each over its operations and manual steps, or a word of what to do while there is no part.
 pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow> {
     let section = match own.held_in(view.doc) {
         Ok(section) => section,
@@ -189,7 +189,9 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
     };
     let plan = PlanRows { own, section: &section, read: RowsRead::of(view, &RowsOf { bench, own }, &section) };
     let sketches = crate::sketch_rows::sketches(view, &section);
-    let mut items: Vec<ListItem> = Vec::new();
+    let mut items: Vec<ListItem> = crate::machine_tool::row(view, &section, own).into_iter().collect();
+    // with no machine ever chosen, the machine is the first step, whatever stands in the plan
+    let machine = if items.is_empty() { crate::lead::machine(bench) } else { Vec::new() };
     for entry in section.parts() {
         let of_part =
             sketches.iter().filter(|drawn| crate::sketch_rows::stands_on(&section, **drawn) == Some(entry.id));
@@ -202,6 +204,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
     }
     let stage = Stage::of(&section);
     let lead = crate::lead::rows(&section, bench);
+    let lead: Vec<UiRow> = machine.into_iter().chain(lead).collect();
     if items.is_empty() {
         return lead;
     }
@@ -213,7 +216,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::BetweenAndInto, search: None });
     // the way on over the plan while there is nothing to play, under it once there is
     let mut rows = lead;
-    rows.insert(if stage < Stage::Planned { rows.len() } else { 0 }, list);
+    rows.insert(if stage < Stage::Planned && stage != Stage::Empty { rows.len() } else { 0 }, list);
     rows
 }
 
@@ -221,10 +224,9 @@ impl PlanRows<'_> {
     /// The row of the setup `entry`, the `place`-th from 0, and those under it: its operations and manual steps in the
     /// order of the plan.
     fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem> {
-        let sides = view.doc.section(self.own.code());
-        let at = KitAt { setup: entry.id, sides, shelves: view.shelves };
+        let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, self.own) };
         // read once for the setup: the file of its machine is parsed for it
-        let rates = rapid_rates(machine_of(&entry.setup.kit, at).as_ref()).ok().map(|rapids| rapids.rates);
+        let rates = rapid_rates(machine_of(self.section, at).as_ref()).ok().map(|rapids| rapids.rates);
         let mut under = Vec::new();
         let mut seen: Vec<SeenNamed> = Vec::new();
         let mut called = operations_named(self.section, entry.id).map(|named| named.name);
@@ -248,7 +250,10 @@ impl PlanRows<'_> {
             row.extras.state = worst_of(&seen);
             row.extras.button = Some(self.active_button(entry.id));
             row.extras.cells = vec![
-                ItemCell { words: offset_said(entry.setup, at), hint: Some(Phrase::new(key!("cam-cell-offset-hint"))) },
+                ItemCell {
+                    words: offset_said(self.section, at),
+                    hint: Some(Phrase::new(key!("cam-cell-offset-hint"))),
+                },
                 time_cell(time_of(&seen)),
             ];
         }
@@ -307,9 +312,10 @@ fn time_cell(time: Option<SetupTime>) -> ItemCell {
     ItemCell { words, hint: Some(Phrase::new(key!("cam-cell-time-hint"))) }
 }
 
-/// What a double click on the row of a setup or an operation asks: its tool reopened on it.
+/// What a double click on the row of a setup, of an operation or of the machine asks: its tool.
 pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk> {
-    opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked))
+    let record = opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked));
+    record.or_else(|| crate::machine_tool::row_opened(picked))
 }
 
 /// WHAT THE BUTTON OF THE ROW OF A SETUP ASKS: it made the active one, as one step; `None` for the active one and for

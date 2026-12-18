@@ -8,7 +8,7 @@ use qymcad_math::work::{self, WorkKind};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, Code, code};
 
-use crate::machining::setups_of_rows;
+use crate::machining::{cam_section, setups_of_rows};
 
 /// The button of the row of the setup standing `place`-th from 1 pressed, which makes it the active one.
 fn activate(driver: &mut Driver, place: u32) {
@@ -215,12 +215,17 @@ fn an_engraving_of_a_part_of_two_bodies_goes_onto_the_body_the_active_setup_hold
     for piece in [&top(), &lower] {
         qymcad_harness::bring_in_at(&mut driver, piece).expect("a piece brought in");
     }
-    for piece in [&top(), &lower, &top()] {
+    // the lower piece, brought in over the place of the upper one, is laid beside it on the table
+    let aside = cam_section(&driver).parts().last().expect("the lower piece").part.laid_by;
+    assert!(aside.x >= 40.0, "the lower piece is not laid beside the upper one: {aside:?}");
+    let laid = Aim::Face(Point3 { x: 20.0, y: 0.0, z: 2.5 } + aside);
+    for piece in [&top(), &laid, &top()] {
         applied(&mut driver, piece, code!("setup"));
     }
     activate(&mut driver, 2);
     assert_eq!(active_setup_place(&driver), Some(1), "GUARD: the setup of the lower piece is active");
-    let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
+    // the sketch is seen on the part of the active setup, the lower piece laid aside
+    let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height } + aside;
     qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("the line clicked");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");

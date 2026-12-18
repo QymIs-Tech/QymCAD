@@ -1,12 +1,12 @@
 //! THE PERSON'S OWN CONTROLLER, from the click: a controller put in the folder of the controllers before the start is
-//! listed on the bar of "Set up" by the name its author gave it, beside the built-in ones; chosen there and applied,
-//! the setup is written for it, and the program of a contour of that setup is offered with its extension.
+//! listed on the bar of "Choose machine" by the name its author gave it, beside the built-in ones; chosen there and
+//! applied, the project is written for it, and the program of a contour of that setup is offered with its extension.
 
 use std::path::Path;
 
 use qymcad_harness::{CheckHome, Driver, Fixture, Machine};
 use qymcad_home::ResourceKind;
-use qymcad_phrase::{Phrase, key};
+use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{ChoiceKey, ModeIs, ModeKey, code};
 
 use crate::machining::cam_section;
@@ -29,7 +29,7 @@ fn offered_for(driver: &mut Driver, row: &str) -> String {
 }
 
 #[test]
-fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_program_takes_its_extension() {
+fn a_controller_of_the_persons_folder_is_chosen_for_the_project_and_its_program_takes_its_extension() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-own-controller").expect("a home");
     let text = own_controller();
     crate::put_resource(
@@ -40,15 +40,9 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     let laid = |driver: &Driver, word: &str| driver.harness().words_laid_over().iter().any(|words| words == word);
     let built_in = laid(&driver, "G54");
-    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
-    driver.settle().expect("the program comes to rest");
     let own = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("my-router")) };
-    driver.set_mode(&own).expect("\"My router\" chosen on the bar");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let written_for =
-        cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
+    qymcad_harness::choose_machine(&mut driver, &own).expect("\"My router\" chosen on the bar");
+    let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
     let own_word = laid(&driver, "G57") && !laid(&driver, "G54");
     crate::applied_on_top(&mut driver, code!("contour"));
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
@@ -56,16 +50,16 @@ fn a_controller_of_the_persons_folder_is_chosen_on_the_bar_of_set_up_and_its_pro
     driver.quit();
     assert!(built_in, "the zero of a setup for GRBL is not labelled G54");
     assert!(own_word, "the zero is not labelled by the word of the controller chosen");
-    assert_eq!(written_for.as_deref(), Some("my-router"), "the setup is not written for the controller chosen");
+    assert_eq!(written_for, "my-router", "the project is not written for the controller chosen");
     let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
     assert_eq!(extension, Some("tap"), "the program is offered as {offered}, not with the extension of My router");
 }
 
-/// EVERY BUILT-IN CONTROLLER IS CHOSEN ON THE BAR OF "SET UP" AND WRITES THE CONTOUR, from the click: the setup of
-/// the block reopened from its row, the controller chosen, Enter; the program of the contour of that setup offered
-/// with the extension of the controller. The one the setup is made with, GRBL, is chosen last.
+/// EVERY BUILT-IN CONTROLLER IS CHOSEN ON THE BAR OF "CHOOSE MACHINE" AND WRITES THE CONTOUR, from the click: the
+/// controller chosen, Enter; the program of the contour offered with the extension of the controller. The one a
+/// project is written for with none chosen, GRBL, is chosen last, as the usual one.
 #[test]
-fn every_built_in_controller_is_chosen_on_the_bar_of_set_up_and_its_program_takes_its_extension() {
+fn every_built_in_controller_is_chosen_for_the_project_and_its_program_takes_its_extension() {
     struct Case {
         id: &'static str,
         extension: &'static str,
@@ -81,30 +75,27 @@ fn every_built_in_controller_is_chosen_on_the_bar_of_set_up_and_its_program_take
         case("sinumerik", "mpf"),
         case("grbl", "nc"),
     ];
+    // with no machine chosen GRBL is the usual controller, listed first as itself and not again by its id
+    let choice_of = |id: &str| if id == "grbl" { "usual" } else { id }.to_owned();
     let mut driver = crate::start("machining-built-in-controllers");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
-    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let mut faults = Vec::new();
     for case in cases {
-        driver.double_click_words(&setup).expect("the row of the setup double-clicked");
-        driver.settle().expect("the program comes to rest");
-        let code = qymcad_value::Code::new(case.id).expect("an id is a code");
+        let code = qymcad_value::Code::new(&choice_of(case.id)).expect("an id is a code");
         let chosen = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code) };
-        driver.set_mode(&chosen).unwrap_or_else(|why| panic!("{} chosen on the bar: {why:?}", case.id));
-        driver.enter().expect("Enter");
-        driver.settle().expect("the program comes to rest");
-        let written_for =
-            cam_section(&driver).setups().next().map(|entry| entry.setup.kit.controller().as_str().to_owned());
+        qymcad_harness::choose_machine(&mut driver, &chosen)
+            .unwrap_or_else(|why| panic!("{} chosen on the bar: {why:?}", case.id));
+        let written_for = cam_section(&driver).project_kit().kit.controller().as_str().to_owned();
         let offered = offered_for(&mut driver, &contour);
         // the chooser answered, so the next click reaches the plan
         let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&offered);
         driver.answer_file(&file).expect("the chooser answered");
         let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str()).map(str::to_owned);
-        if written_for.as_deref() != Some(case.id) || extension.as_deref() != Some(case.extension) {
+        if written_for != case.id || extension.as_deref() != Some(case.extension) {
             faults.push(format!(
-                "{}: the setup is written for {written_for:?}, the program offered as {offered}",
+                "{}: the project is written for {written_for:?}, the program offered as {offered}",
                 case.id
             ));
         }
@@ -141,14 +132,13 @@ fn a_machine_of_the_persons_folder_that_does_not_read_is_said_at_the_start() {
 fn own_machine(x_mm: f64) -> String {
     format!(
         "Machine(format: 1, id: \"my-router\", name: Typed(\"My router\"), controller: \"my-router\", \
-         travels: Known(x_mm: {x_mm:?}, y_mm: 1000.0, z_mm: 1000.0), table: AroundParts, spindle: Unknown, \
+         travels: Known(x_mm: {x_mm:?}, y_mm: 1000.0, z_mm: 1000.0), table: Unknown, spindle: Unknown, \
          rapid: Unknown, feed_most: Unknown, tool_change: ByHand)"
     )
 }
 
-/// A program of the block with the person's machine of the text `machine` chosen on the bar of "Set up": the machine
-/// and its controller put in the folders of `home`, the setup of the block reopened, the machine chosen, Enter, and a
-/// contour of the top made.
+/// A program of the block with the person's machine of the text `machine` chosen: the machine and its controller
+/// put in the folders of `home`, the block on its setup, the machine chosen, Enter, and a contour of the top made.
 fn block_on_own_machine(home: CheckHome, machine: &str) -> Driver {
     crate::put_resource(
         &home,
@@ -164,27 +154,22 @@ fn block_on_own_machine(home: CheckHome, machine: &str) -> Driver {
     );
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
-    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
-    driver.settle().expect("the program comes to rest");
     let mine = ModeIs { group: ModeKey::of(code!("machine")), choice: ChoiceKey::of(code!("my-router")) };
-    driver.set_mode(&mine).expect("\"My router\" chosen on the bar");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
+    qymcad_harness::choose_machine(&mut driver, &mine).expect("\"My router\" chosen on the bar");
     crate::applied_on_top(&mut driver, code!("contour"));
     driver
 }
 
-/// THE MACHINE CHOSEN ON THE BAR OF "SET UP" IS KEPT IN THE PROJECT AND WRITES AFTER ITS FILES ARE GONE, from the
-/// click: the person's machine and its controller chosen for the setup of the block - undo takes the copy and its two
-/// files back, redo brings them - the document saved; started again with both files taken away, the document opened,
-/// the setup reopened stands on its machine, and the program of its contour is offered with the extension of the
+/// THE MACHINE CHOSEN IS KEPT IN THE PROJECT AND WRITES AFTER ITS FILES ARE GONE, from the click: the person's
+/// machine and its controller chosen over the setup of the block - undo takes the copy and its two files back, redo
+/// brings them - the document saved; started again with both files taken away, the document opened, the row of the
+/// machine double-clicked stands on it, and the program of its contour is offered with the extension of the
 /// controller the copy keeps.
 #[test]
-fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_after_its_files_are_gone() {
+fn the_machine_chosen_is_kept_in_the_project_and_writes_after_its_files_are_gone() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-machine-kept").expect("a home");
     let mut driver = block_on_own_machine(home, &own_machine(1000.0));
-    let kit = cam_section(&driver).setups().next().map(|entry| entry.setup.kit.clone());
+    let kit = cam_section(&driver).kit().cloned();
     let sides = |driver: &Driver| {
         let code = qymcad_value::Code::new("machining").expect("a code");
         driver.harness().read(|read| read.doc().section(&code).map(|held| held.sides().count())).flatten()
@@ -193,11 +178,11 @@ fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_aft
     // the contour is undone first, then the machine chosen
     driver.undo().expect("the contour undone");
     driver.undo().expect("the machine undone");
-    let undone = cam_section(&driver).setups().next().map(|entry| entry.setup.kit.clone());
+    let undone = cam_section(&driver).kit().cloned();
     let undone_sides = sides(&driver);
     driver.redo().expect("the machine redone");
     driver.redo().expect("the contour redone");
-    let redone = cam_section(&driver).setups().next().map(|entry| entry.setup.kit.clone());
+    let redone = cam_section(&driver).kit().cloned();
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("machining-machine-kept.qcad");
     driver.save_as(&file).expect("saved");
     let home = driver.quit_keeping_home();
@@ -210,33 +195,38 @@ fn the_machine_chosen_on_the_bar_of_set_up_is_kept_in_the_project_and_writes_aft
     driver.settle().expect("the program comes to rest");
     qymcad_harness::machining_on(&mut driver).expect("the Machining on");
     qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
-    let setup = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&setup).expect("the row of the setup double-clicked");
+    let named = Phrase::new(key!("cam-plan-machine-row")).with("name", Arg::Text("My router".to_owned()));
+    let row = driver.harness().say(&named);
+    driver.double_click_words(&row).expect("the row of the machine double-clicked");
     driver.settle().expect("the program comes to rest");
     let machine = ModeKey::of(code!("machine"));
     let stands = driver.harness().held(|tool| tool.state.choice(&machine).cloned()).flatten();
-    driver.escape().expect("the setup let be");
+    driver.escape().expect("the machine let be");
     driver.settle().expect("the program comes to rest");
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     let offered = offered_for(&mut driver, &contour);
     driver.quit();
     assert!(
         matches!(&kit, Some(qymcad_cam::SetupKit::Copied(copy)) if copy.machine.as_str() == "my-router"),
-        "the setup keeps no copy of the machine chosen: {kit:?}"
+        "the project keeps no copy of the machine chosen: {kit:?}"
     );
     assert_eq!(chosen_sides, Some(3), "the copy of the part and the two files of the copy of the machine");
     assert!(
-        matches!(&undone, Some(qymcad_cam::SetupKit::Unbound { .. })) && undone_sides == Some(1),
+        undone.is_none() && undone_sides == Some(1),
         "undo did not take the copy and its files back: {undone:?}, {undone_sides:?} files"
     );
     assert_eq!(redone, kit, "redo did not bring the copy back");
-    assert_eq!(stands, Some(ChoiceKey::of(code!("my-router"))), "the setup reopened does not stand on its machine");
+    assert_eq!(
+        stands,
+        Some(ChoiceKey::of(code!("my-router"))),
+        "the tool taken does not stand on the machine of the project"
+    );
     let extension = Path::new(&offered).extension().and_then(|extension| extension.to_str());
     assert_eq!(extension, Some("mrt"), "the program is offered as {offered}, not by the copy of the controller");
 }
 
 /// A PATH LONGER THAN THE TRAVEL OF THE MACHINE IS REFUSED IN WORDS AND NO FILE IS OFFERED, from the click: the
-/// person's machine travelling 20 mm along X chosen for the setup of the block, the button of the row of its contour
+/// person's machine travelling 20 mm along X chosen, the button of the row of its contour
 /// pressed, then the button of the row of the setup - the refusal of the travel said each time, by the setup with the
 /// operation it is of, no chooser put up.
 #[test]
@@ -261,15 +251,15 @@ fn a_path_longer_than_the_travel_of_the_machine_is_refused_in_words_and_no_file_
     assert_eq!(asked_after, asked, "a chooser was put up for a program the machine cannot run");
 }
 
-/// THE TABLE OF THE MACHINE OF THE SETUP IS DRAWN AT ITS SIZE UNDER THE PARTS, from the click: the person's machine
-/// with a table of 600 x 400, 15 deep, chosen for the setup of the block - the table laid is that size, its middle
+/// THE TABLE OF THE MACHINE IS DRAWN AT ITS SIZE UNDER THE PARTS, from the click: the person's machine
+/// with a table of 600 x 400, 15 deep, chosen over the setup of the block - the table laid is that size, its middle
 /// under the middle of the copy, its top the bottom of the copy; undo of the choice gives back the table around the
 /// copy, redo the machine's.
 #[test]
-fn the_table_of_the_machine_of_the_setup_is_drawn_at_its_size_under_the_parts() {
+fn the_table_of_the_machine_is_drawn_at_its_size_under_the_parts() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-machine-table").expect("a home");
     let machine = own_machine(1000.0).replacen(
-        "table: AroundParts",
+        "table: Unknown",
         "table: Plate(width_mm: 600.0, depth_mm: 400.0, thickness_mm: 15.0)",
         1,
     );

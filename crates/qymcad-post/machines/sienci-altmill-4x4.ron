@@ -7,7 +7,7 @@ Machine(
     name: Typed("Sienci Labs AltMill 4x4"),
     controller: "grblhal",
     travels: Known(x_mm: 1245.0, y_mm: 1245.0, z_mm: 140.0),
-    table: AroundParts,
+    table: Unknown,
     spindle: Range(min_rpm: 1.0, max_rpm: 24000.0),
     rapid: Unknown,
     feed_most: Known(xy_mm_min: 15000.0, z_mm_min: 6000.0),
