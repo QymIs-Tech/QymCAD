@@ -339,23 +339,28 @@ pub(crate) struct Stood {
     pub(crate) level: f64,
     /// The slope.
     pub(crate) slope: EntrySlope,
-    /// How it rises onto a tab.
-    pub(crate) rise: Rise,
+    /// How it goes over the tabs.
+    pub(crate) way: TabWay,
 }
 
-/// How the cutter rises from the level of a pass onto the top of a tab.
+/// How a pass goes over its tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Rise {
-    /// At the rapid: no compensation is on.
-    Rapid,
-    /// At the cutting feed: compensation is on, and a controller takes no rapid while it is.
-    Fed,
+pub(crate) enum TabWay {
+    /// Up at the rapid, across, and down past each tab there and back along a slope: no compensation is on, so the
+    /// motion may turn back on itself.
+    ThereAndBack,
+    /// Compensation is on: the motion never turns back, as a controller offsets a reversed move to the other side of
+    /// it, and between two moves in the plane stands at most one move along Z alone, as a controller looks one move
+    /// ahead in the plane: fed up onto a tab, across, straight down past it to the level at the plunge feed.
+    Forward,
 }
 
-/// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch
-/// between two tabs there and back down a slope from the level of the pass before - where the material not cut yet
-/// begins - to the level of this one, then level along it; up to the top of the tab ahead - at the rapid, or fed
-/// where compensation is on ([`Rise`]) - and level across it.
+/// THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`. There and back
+/// ([`TabWay::ThereAndBack`]): along every stretch between two tabs down a slope from the level of the pass before -
+/// where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab
+/// ahead at the rapid and level across it. Forward ([`TabWay::Forward`]): over a tab one fed move up to its top, then
+/// level across; past it one move straight down to the level of the pass at the plunge feed - one step down into the
+/// material, as a rectangular tab is cut under compensation - then level along.
 pub(crate) fn over_tabs(
     writer: &mut ToolpathWriter,
     tabbed: &Tabbed,
@@ -363,32 +368,40 @@ pub(crate) fn over_tabs(
     stood: Stood,
 ) -> Result<(), MoveRefusal> {
     let Layer { above, z } = layer;
-    let Stood { level: mut stood, slope, rise } = stood;
+    let Stood { level: mut stood, slope, way } = stood;
     for Part { lies, pieces } in &tabbed.parts {
         let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
         match lies {
             Lies::OnTab => {
                 if stood < tabbed.top - tol::SAME_POINT.mm {
                     let up = Point3::at(start, tabbed.top);
-                    let step = match rise {
-                        Rise::Rapid => rapid(MoveKind::Retract, up)?,
-                        Rise::Fed => Move::new(MoveKind::Cut, Motion::Line { to: up, feed: FeedRef::Cut })?,
+                    let step = match way {
+                        TabWay::ThereAndBack => rapid(MoveKind::Retract, up)?,
+                        TabWay::Forward => Move::new(MoveKind::Cut, Motion::Line { to: up, feed: FeedRef::Cut })?,
                     };
                     writer.push(step)?;
                 }
-                run(writer, Along { kind: MoveKind::Cut, pieces, z: tabbed.top })?;
                 stood = tabbed.top;
             }
             Lies::Between => {
-                if stood > above + tol::SAME_POINT.mm {
-                    plunge(writer, Point3::at(start, above))?;
-                    stood = above;
+                match way {
+                    TabWay::ThereAndBack => {
+                        if stood > above + tol::SAME_POINT.mm {
+                            plunge(writer, Point3::at(start, above))?;
+                            stood = above;
+                        }
+                        zigzag(writer, Descent { course: pieces, above: stood, z, slope })?;
+                    }
+                    TabWay::Forward => {
+                        if stood > z + tol::SAME_POINT.mm {
+                            plunge(writer, Point3::at(start, z))?;
+                        }
+                    }
                 }
-                zigzag(writer, Descent { course: pieces, above: stood, z, slope })?;
-                run(writer, Along { kind: MoveKind::Cut, pieces, z })?;
                 stood = z;
             }
         }
+        run(writer, Along { kind: MoveKind::Cut, pieces, z: stood })?;
     }
     Ok(())
 }

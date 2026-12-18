@@ -287,6 +287,9 @@ THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: a material's cuttin
 - `const ASSUMED_MOST: f64` - The most turns offered where the machine does not say its own, turns per minute: the top of the spindles most routers carry.
 - `const FULL_CHIP_SHARE: f64` - The share of the diameter from which a cut is as wide as the chip is thick: an edge leaving the cut at a width of half the diameter or more crosses the feed square to it, so the thickest chip is the feed per tooth itself.
 - `pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>` - THE FEEDS AND SPEEDS OF A CUTTER IN A MATERIAL ON A MACHINE: the material's data for the class of the cutter made of what it is, its spindle asked and held by the machine, the chip per tooth at the diameter - the maker's on a stiff machine, nearer the thinnest on a desktop one, thickened for a narrow cut, thinned for a deep one - times the turns and the flutes (a drill feeds by the turn, at any depth), the feed held by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the material's thinnest at that depth - a feed held - is said to rub.
+- `fn tapped(ask: &CuttingAsk<'_>, data: &MaterialCutting, tap: Tap) -> Result<CuttingPlan, CuttingRefusal>` - The rates of `tap`: it goes down one pitch a turn whatever the material ([`Tap::feed`]), so the chip is the pitch; where the machine does not feed that fast down, the turns are lowered to the feed it does, as a rigid tapping cycle keeps the two locked.
+- `struct TapFed` - A tap fed down by a machine: its pitch, the fastest feed down of the machine, mm/min, and its spindle.
+- `fn lowered(asked: f64, fed: TapFed<'_>) -> Result<f64, CuttingRefusal>` - The turns a tap fed by `fed` is lowered to from `asked`, so one pitch a turn is no faster than the machine feeds down: those of that feed, or the step of the dial under them.
 - `struct Teeth` - How the teeth of a cutter meet the material, and the fastest the machine feeds them.
 - `fn teeth(ask: &CuttingAsk<'_>, class: CutterClass) -> Teeth` - The teeth of a cutter of `class` in the cut `ask`.
 - `fn data_of<'a>(ask: &CuttingAsk<'a>) -> Result<&'a MaterialCutting, CuttingRefusal>` - The material's data for the cutter asked, the cutter and the engagement checked.
@@ -1117,8 +1120,8 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
   - `pub(crate) fn at(&self, z: f64) -> Cut<'_>` - What a pass at the level `z` runs: the pieces as they are where it does not go under the tabs.
 - `pub(crate) struct TabCut` - What tabs are left by.
 - `pub(crate) struct Stood` - Where the cutter stands as it comes onto a course, and how steep it goes down from there.
-- `pub(crate) enum Rise` - How the cutter rises from the level of a pass onto the top of a tab.
-- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`: along every stretch between two tabs there and back down a slope from the level of the pass before - where the material not cut yet begins - to the level of this one, then level along it; up to the top of the tab ahead - at the rapid, or fed where compensation is on ([`Rise`]) - and level across it.
+- `pub(crate) enum TabWay` - How a pass goes over its tabs.
+- `pub(crate) fn over_tabs(writer: &mut ToolpathWriter, tabbed: &Tabbed, layer: Layer, stood: Stood) -> Result<(), MoveRefusal>` - THE MOVES OF A PASS OVER TABS, the cutter over the start of the course as it `stood`.
 
 ## `qymcad_toolpath::thread_mill`
 

@@ -485,6 +485,9 @@ impl Said for CuttingRefusal {
             }
             CuttingRefusal::NoSpindleMax => Phrase::new(key!("toolpath-no-spindle-max")),
             CuttingRefusal::NotPositive => Phrase::new(key!("toolpath-rates-not-positive")),
+            CuttingRefusal::TapPastFeed { pitch, most } => Phrase::new(key!("toolpath-tap-past-feed"))
+                .with("pitch", Arg::length(pitch.mm))
+                .with("feed", Arg::Number(Measure { value: most, precision: Precision::Whole })),
         }
     }
 
@@ -492,9 +495,10 @@ impl Said for CuttingRefusal {
         match self {
             CuttingRefusal::Cutter(refusal) => refusal.tone(),
             CuttingRefusal::Material(problem) => problem.tone(),
-            CuttingRefusal::NoCuttingData { .. } | CuttingRefusal::NoSpindleMax | CuttingRefusal::NotPositive => {
-                Tone::Refusal
-            }
+            CuttingRefusal::NoCuttingData { .. }
+            | CuttingRefusal::NoSpindleMax
+            | CuttingRefusal::NotPositive
+            | CuttingRefusal::TapPastFeed { .. } => Tone::Refusal,
         }
     }
 }

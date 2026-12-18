@@ -15,8 +15,8 @@ use qymcad_toolpath::{
     Dwell, EndMill, Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
     InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck,
     ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent,
-    SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter,
-    TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
+    SpindleSpeed, SpindleTurn, StepDown, Stepover, TapSize, ToolChange, ToolDiameter, ToolNumber, ToolRecord,
+    ToolpathWriter, TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -90,6 +90,34 @@ fn rates(spindle: SpindleIntent, depth: f64) -> Result<CuttingPlan, CuttingRefus
     })
 }
 
+/// The rates of an M8 x 1.25 tap on a spindle of 6000 rpm at its slowest and a feed down of 500 mm/min: it is fed
+/// 7500 mm/min at its slowest turns (6000 x 1.25).
+fn tapped_too_fast() -> Result<CuttingPlan, CuttingRefusal> {
+    let cutter = CutterShape::Tap(TapSize {
+        diameter: Length::mm(8.0),
+        pitch: Length::mm(1.25),
+        hand: qymcad_curve2::thread::Hand::Right,
+        flute_length: Length::mm(22.0),
+        flutes: 3,
+    });
+    let material = wood(SpindleIntent::Fixed { rpm: 600.0 })
+        .into_iter()
+        .map(|row| MaterialCutting { class: CutterClass::Tap, ..row })
+        .collect::<Vec<_>>();
+    let engagement = Engagement { step_down: Length::mm(4.0), step_over: Length::mm(8.0) };
+    let limits = MachineLimits {
+        spindle: qymcad_toolpath::SpindleLimits::Range { min: 6000.0, max: 24_000.0 },
+        feed_z: Some(500.0),
+        ..MachineLimits::UNKNOWN
+    };
+    cutting_rates(CuttingAsk {
+        cutter: &ToolRecord::of(cutter, CutterMaterial::Carbide),
+        material: &material,
+        engagement,
+        limits: &limits,
+    })
+}
+
 /// The rates of a drill in [`wood`], which holds data for end mills alone.
 fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
     let cutter = CutterShape::Drill(DrillSize {
@@ -144,6 +172,7 @@ fn cutter_cases() -> Vec<Reached> {
             tone: Tone::Refusal,
         },
         Reached { said: refused(drilled()), key: "toolpath-no-cutting-data", tone: Tone::Refusal },
+        Reached { said: refused(tapped_too_fast()), key: "toolpath-tap-past-feed", tone: Tone::Refusal },
         Reached { said: refused(ball.cone()), key: "toolpath-not-cone", tone: Tone::Refusal },
         Reached {
             said: refused(kit::cone(60.0).chamfer(ChamferAsk { width: Length::mm(0.0), tip_offset: Length::mm(0.0) })),

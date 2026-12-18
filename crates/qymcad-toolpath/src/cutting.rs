@@ -11,7 +11,7 @@
 use qymcad_math::Length;
 use serde::{Deserialize, Serialize};
 
-use crate::{CutterClass, InputRefusal, ToolRecord};
+use crate::{CutterClass, Feed, HoleCutter, InputRefusal, SpindleSpeed, Tap, ToolRecord};
 
 /// What a cutter is made of: the numbers of a material differ for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -214,6 +214,14 @@ pub enum CuttingRefusal {
     NoSpindleMax,
     /// The engagement is not above zero, or the rates come out not above zero.
     NotPositive,
+    /// A tap goes down one pitch a turn: at the slowest turns of the spindle that feed is past the fastest the machine
+    /// feeds down, so the thread would be torn.
+    TapPastFeed {
+        /// The pitch of the tap.
+        pitch: Length,
+        /// The fastest feed down of the machine, mm/min.
+        most: f64,
+    },
 }
 
 /// The most the thinning of a narrow cut raises the chip per tooth, x: `1 / (2 sqrt(s (1 - s)))` at a share `s` of
@@ -246,14 +254,18 @@ const FULL_CHIP_SHARE: f64 = 0.5;
 /// machine, nearer the thinnest on a desktop one, thickened for a narrow cut, thinned for a deep one - times the turns
 /// and the flutes (a drill feeds by the turn, at any depth), the feed held
 /// by the machine, the plunge its share of the feed held by the machine's Z. A chip the edge leaves thinner than the
-/// material's thinnest at that depth - a feed held - is said to rub.
+/// material's thinnest at that depth - a feed held - is said to rub. A tap goes down one pitch a turn ([`Tap::feed`]),
+/// its turns lowered to the fastest feed down of the machine.
 ///
 /// # Errors
 ///
 /// [`CuttingRefusal`]: the cutter refused by its sizes, no data for its class, a share of no highest speed, a number
-/// not above zero or out of order.
+/// not above zero or out of order; [`CuttingRefusal::TapPastFeed`] for a tap the machine cannot feed slowly enough.
 pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal> {
     let data = data_of(&ask)?;
+    if let Ok(HoleCutter::Tap(tap)) = ask.cutter.shape.hole_cutter() {
+        return tapped(&ask, data, tap);
+    }
     let shape = &ask.cutter.shape;
     let diameter = shape.diameter().mm;
     let Teeth { flutes, thinned, depth, most } = teeth(&ask, data.class);
@@ -278,6 +290,61 @@ pub fn cutting_rates(ask: CuttingAsk<'_>) -> Result<CuttingPlan, CuttingRefusal>
     let plan = CuttingPlan { spindle, feed, plunge, chip_load, remarks };
     let rated = positive(plan.spindle) && positive(plan.feed) && positive(plan.plunge) && positive(plan.chip_load);
     if rated { Ok(plan) } else { Err(CuttingRefusal::NotPositive) }
+}
+
+/// The rates of `tap`: it goes down one pitch a turn whatever the material ([`Tap::feed`]), so the chip is the pitch;
+/// where the machine does not feed that fast down, the turns are lowered to the feed it does, as a rigid tapping cycle
+/// keeps the two locked.
+fn tapped(ask: &CuttingAsk<'_>, data: &MaterialCutting, tap: Tap) -> Result<CuttingPlan, CuttingRefusal> {
+    let mut remarks = Vec::new();
+    let asked = spindle_of(data.spindle, ask.cutter.shape.diameter().mm, &ask.limits.spindle, &mut remarks)?;
+    let feed_at = |turns: f64| -> Result<f64, CuttingRefusal> {
+        let speed = SpindleSpeed::new(turns).map_err(|_| CuttingRefusal::NotPositive)?;
+        tap.feed(speed).map(Feed::mm_per_min).map_err(|_| CuttingRefusal::NotPositive)
+    };
+    let pitch = tap.size().pitch;
+    let spindle = match ask.limits.feed_z {
+        Some(most) if feed_at(asked)? > most => {
+            let held = lowered(asked, TapFed { pitch, most, limits: &ask.limits.spindle })?;
+            // one remark of the turns: what the material asked, and what the tap turns at
+            let first = match remarks.pop() {
+                Some(CuttingRemark::SpindleHeld { asked, .. } | CuttingRemark::SpindleAssumed { asked, .. }) => asked,
+                Some(other) => {
+                    remarks.push(other);
+                    asked
+                }
+                None => asked,
+            };
+            remarks.push(CuttingRemark::SpindleHeld { asked: first, held });
+            held
+        }
+        Some(_) | None => asked,
+    };
+    let feed = feed_at(spindle)?;
+    Ok(CuttingPlan { spindle, feed, plunge: feed, chip_load: pitch.mm, remarks })
+}
+
+/// A tap fed down by a machine: its pitch, the fastest feed down of the machine, mm/min, and its spindle.
+#[derive(Clone, Copy)]
+struct TapFed<'a> {
+    pitch: Length,
+    most: f64,
+    limits: &'a SpindleLimits,
+}
+
+/// The turns a tap fed by `fed` is lowered to from `asked`, so one pitch a turn is no faster than the machine feeds
+/// down: those of that feed, or the step of the dial under them.
+///
+/// # Errors
+///
+/// [`CuttingRefusal::TapPastFeed`] where the slowest turns of the spindle are past them.
+fn lowered(asked: f64, fed: TapFed<'_>) -> Result<f64, CuttingRefusal> {
+    let fastest = (fed.most / fed.pitch.mm).min(asked);
+    match held_spindle(fastest, fed.limits)? {
+        Spindle::AsAsked => Ok(fastest),
+        Spindle::Held { turns } if turns <= fastest => Ok(turns),
+        Spindle::Held { .. } => Err(CuttingRefusal::TapPastFeed { pitch: fed.pitch, most: fed.most }),
+    }
 }
 
 /// How the teeth of a cutter meet the material, and the fastest the machine feeds them.

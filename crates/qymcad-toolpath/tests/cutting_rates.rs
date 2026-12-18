@@ -517,3 +517,57 @@ fn the_body_of_a_tool_is_checked_with_its_sizes() {
         Some(InputRefusal::ShorterThanFlutes { length: short, flute_length: Length::mm(20.0) })
     );
 }
+
+/// The rates of an M8 x 1.25 tap of carbide turned at a fixed 600 rpm, on `limits`.
+fn tapped(limits: &MachineLimits) -> Result<CuttingPlan, CuttingRefusal> {
+    let size = TapSize {
+        diameter: Length::mm(8.0),
+        pitch: Length::mm(1.25),
+        hand: qymcad_curve2::thread::Hand::Right,
+        flute_length: Length::mm(22.0),
+        flutes: 3,
+    };
+    let row = MaterialCutting { class: CutterClass::Tap, ..material(SpindleIntent::Fixed { rpm: 600.0 })[0].clone() };
+    let tool = carbide(CutterShape::Tap(size));
+    let engagement = Engagement { step_down: Length::mm(4.0), step_over: Length::mm(8.0) };
+    cutting_rates(CuttingAsk { cutter: &tool, material: &[row], engagement, limits })
+}
+
+/// A TAP GOES DOWN ONE PITCH A TURN ON EVERY MACHINE: as asked where the machine feeds that fast down, its turns
+/// lowered to the fastest feed down where it does not, refused where even its slowest turns feed past it - over the
+/// machines of no limit, a fast Z, a slow Z, a dial of steps and a spindle that will not turn slowly enough.
+#[test]
+fn a_tap_goes_down_one_pitch_a_turn_its_turns_lowered_to_the_feed_down_or_refused() {
+    let limits = |spindle, feed_z| MachineLimits { spindle, feed_z, ..MachineLimits::UNKNOWN };
+    let range = |min, max| SpindleLimits::Range { min, max };
+    let steps = SpindleLimits::Steps { rpm: vec![200.0, 300.0, 1000.0] };
+    let cases = [
+        limits(SpindleLimits::Unknown, None),
+        limits(range(100.0, 3000.0), Some(2000.0)),
+        limits(range(100.0, 3000.0), Some(500.0)),
+        limits(steps, Some(500.0)),
+        limits(range(1000.0, 3000.0), Some(500.0)),
+    ];
+    for machine in &cases {
+        match tapped(machine) {
+            Ok(plan) => {
+                let turn = plan.feed / plan.spindle;
+                assert!((turn - 1.25).abs() < 1e-9, "{machine:?}: {turn} mm a turn, not the pitch");
+                assert!((plan.chip_load - 1.25).abs() < 1e-9 && (plan.plunge - plan.feed).abs() < 1e-9, "{plan:?}");
+                assert!(machine.feed_z.is_none_or(|most| plan.feed <= most + 1e-9), "{machine:?}: {plan:?}");
+                let lowered = plan.spindle < 600.0;
+                let said = plan.remarks.iter().any(|remark| matches!(remark, CuttingRemark::SpindleHeld { .. }));
+                assert_eq!(lowered, said, "{machine:?}: the turns lowered unsaid or said unlowered: {plan:?}");
+            }
+            Err(refusal) => {
+                assert_eq!(refusal, CuttingRefusal::TapPastFeed { pitch: Length::mm(1.25), most: 500.0 });
+                assert_eq!(refusal.tone(), Tone::Refusal);
+            }
+        }
+    }
+    let as_asked = tapped(&cases[1]).expect("a fast Z");
+    assert!((as_asked.spindle - 600.0).abs() < 1e-9, "turns lowered with no need: {as_asked:?}");
+    assert!((tapped(&cases[2]).expect("a slow Z").spindle - 400.0).abs() < 1e-9, "not lowered to 500 / 1.25");
+    assert!((tapped(&cases[3]).expect("a dial").spindle - 300.0).abs() < 1e-9, "not the step under 400");
+    assert!(tapped(&cases[4]).is_err(), "a spindle of 1000 at its slowest feeds 1250 past 500 and is not refused");
+}

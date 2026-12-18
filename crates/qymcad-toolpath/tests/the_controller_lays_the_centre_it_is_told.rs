@@ -333,6 +333,58 @@ fn a_contour_compensated_in_the_program_tells_the_controller_nothing() {
     }
 }
 
+/// THE MOVES OF EVERY SPAN OF `path` GO FORWARD: no straight move turns back on the one before it - a controller
+/// offsets a reversed move to the other side of it - and no two moves along Z alone stand in a row - a controller
+/// looks one move ahead in the plane. `what` names the case.
+fn spans_go_forward(path: &Toolpath, what: &str) {
+    let moves = path.moves();
+    for span in path.spans() {
+        let mut at = moves[span.first().saturating_sub(1)].motion().to();
+        let mut way_before: Option<Vec2> = None;
+        let mut still_before = false;
+        for step in &moves[span.first()..=span.last()] {
+            let to = step.motion().to();
+            let flat = Vec2 { x: to.x - at.x, y: to.y - at.y };
+            let still = flat.length() <= tol::SAME_POINT.mm;
+            assert!(!(still && still_before), "{what}: two moves along Z alone in a row, the second to {to:?}");
+            if !still && straight(step) {
+                let way = flat * (1.0 / flat.length());
+                if let Some(before) = way_before {
+                    assert!(before.dot(way) > -0.5, "{what}: the motion turns back at {at:?} in {span:?}");
+                }
+                way_before = Some(way);
+            } else if !still {
+                way_before = None;
+            }
+            still_before = still;
+            at = to;
+        }
+    }
+}
+
+/// A CONTOUR TOLD THE WEAR GOES OVER ITS TABS FORWARD ONLY: under the wear and the inverse wear, outside and inside,
+/// down a ramp, straight down and with no lead length to spare, every span goes on and off as its law says and its
+/// moves never turn back nor stand still in the plane twice in a row - up onto each tab fed, down past it once.
+#[test]
+fn a_contour_told_the_wear_goes_over_its_tabs_forward_never_turning_back_nor_still_twice() {
+    let spec = TabsSpec { count: 4, width: Length::mm(6.0), height: Length::mm(1.0) };
+    let tabs = Some(Tabs::new(spec).expect("tabs"));
+    for compensation in [Compensation::Wear, Compensation::InverseWear] {
+        for side in [Side::Outside, Side::Inside] {
+            let chains = sided(&[square(40.0)], side);
+            for entry in [Entry::Ramp(EntrySlope::DEFAULT), Entry::Plunge] {
+                let what = format!("{compensation:?} {side:?} {entry:?}");
+                let base = job(&chains, Direction::Climb, leads(2.0, LeadShape::Straight));
+                let path = ProfileJob { compensation, tabs, entry, ..base }.toolpath();
+                let path = path.unwrap_or_else(|refusal| panic!("{what}: {refusal:?}"));
+                assert!(!path.spans().is_empty(), "{what}: no span told");
+                spans_hold(&path);
+                spans_go_forward(&path, &what);
+            }
+        }
+    }
+}
+
 /// One refusal of compensation: the input that reaches it under a way of compensating, the refusal, the key it says
 /// itself by, and the ways of compensating it is reached under; under every other the same input is laid.
 struct Refused {

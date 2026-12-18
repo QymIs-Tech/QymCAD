@@ -53,7 +53,7 @@ fn machines() -> Vec<MachineLimits> {
 fn every_built_in_cutter_is_rated_in_every_material_on_every_machine_or_refused_for_no_data() {
     let tools = tools();
     let materials = materials();
-    assert_eq!(tools.records().len(), 36, "the starting set of cutters");
+    assert_eq!(tools.records().len(), 53, "the starting set of cutters");
     assert_eq!(materials.records().len(), 22, "the starting set of materials");
     for entry in tools.records() {
         let mut planned = 0;
@@ -69,8 +69,23 @@ fn every_built_in_cutter_is_rated_in_every_material_on_every_machine_or_refused_
                         let most = limits.feed_xy.unwrap_or(20_000.0);
                         assert!(plan.feed > 10.0 && plan.feed <= most, "{what}: {plan:?}");
                         assert!(plan.plunge > 0.0 && plan.plunge <= plan.feed, "{what}: {plan:?}");
-                        let thick = diameter.mm * 0.1;
-                        assert!(plan.chip_load <= thick, "{what}: a chip of a tenth of the cutter: {plan:?}");
+                        // a tap goes down one pitch a turn, whatever its diameter; any other cutter takes a chip
+                        // no thicker than a tenth of itself
+                        if let CutterShape::Tap(tap) = entry.record.shape {
+                            let turn = plan.feed / plan.spindle;
+                            assert!((turn - tap.pitch.mm).abs() < 1e-9, "{what}: a turn of a tap: {plan:?}");
+                            assert!((plan.chip_load - tap.pitch.mm).abs() < 1e-9, "{what}: a turn of a tap: {plan:?}");
+                        } else {
+                            let thick = diameter.mm * 0.1;
+                            assert!(plan.chip_load <= thick, "{what}: a chip of a tenth of the cutter: {plan:?}");
+                        }
+                    }
+                    Err(CuttingRefusal::TapPastFeed { pitch, most }) => {
+                        let CutterShape::Tap(tap) = entry.record.shape else {
+                            panic!("{what}: a tap refusal of no tap")
+                        };
+                        assert_eq!(pitch, tap.pitch, "{what}");
+                        assert_eq!(limits.feed_z, Some(most), "{what}");
                     }
                     Err(why) => {
                         assert_eq!(why, CuttingRefusal::NoCuttingData { class: entry.record.class() }, "{what}");

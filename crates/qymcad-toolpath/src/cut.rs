@@ -8,7 +8,7 @@ use qymcad_math::{Point2, Point3};
 use crate::compensation::CompSide;
 use crate::entry::{Entry, RampOn, WayDown, go_down, plunge};
 use crate::piece::{Piece, turn_of};
-use crate::tabs::{Cut, Rise, Stood, over_tabs};
+use crate::tabs::{Cut, Stood, TabWay, over_tabs};
 use crate::{
     ArcTo, Direction, FeedRef, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown,
     ToolpathWriter,
@@ -170,8 +170,8 @@ pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), M
     match pass.course {
         Cut::Free(pieces) => run(writer, Along { kind: MoveKind::Cut, pieces, z })?,
         Cut::OverTabs(tabbed) => {
-            let rise = if pass.told.is_some() { Rise::Fed } else { Rise::Rapid };
-            over_tabs(writer, tabbed, pass.layer, Stood { level: stood, slope: pass.entry.slope(), rise })?;
+            let way = if pass.told.is_some() { TabWay::Forward } else { TabWay::ThereAndBack };
+            over_tabs(writer, tabbed, pass.layer, Stood { level: stood, slope: pass.entry.slope(), way })?;
         }
     }
     let split = pass.lead_out.len().saturating_sub(1);
