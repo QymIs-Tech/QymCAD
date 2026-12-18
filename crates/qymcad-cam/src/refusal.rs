@@ -197,6 +197,16 @@ pub enum CamRefusal {
         /// Why, in the toolpath's words.
         pocket: qymcad_toolpath::PocketRefusal,
     },
+    /// An outline of a chamfer cut inside is narrower than the cone stands off its edges on both sides.
+    ChamferPastOutline {
+        /// How far the axis of the cone stands off the edges.
+        off: Length,
+    },
+    /// The V-carving did not lay the path.
+    Carve {
+        /// Why, in the toolpath's words.
+        carve: qymcad_toolpath::CarveRefusal,
+    },
     /// The facing did not lay the path.
     Facing {
         /// Why, in the toolpath's words.
@@ -282,6 +292,10 @@ impl Said for CamRefusal {
             CamRefusal::ChainNotLevel => Phrase::new(key!("cam-chain-not-level")),
             CamRefusal::Path { path } => path.phrase(),
             CamRefusal::Pocket { pocket } => pocket.phrase(),
+            CamRefusal::ChamferPastOutline { off } => {
+                Phrase::new(key!("cam-chamfer-past-outline")).with("off", Arg::length(off.mm))
+            }
+            CamRefusal::Carve { carve } => carve.phrase(),
             CamRefusal::Facing { facing } => facing.phrase(),
             CamRefusal::Block { block } => block.phrase(),
             CamRefusal::Value { value } => value.phrase(),
@@ -340,9 +354,11 @@ impl Said for CamRefusal {
             | CamRefusal::ChainNotOfCopy
             | CamRefusal::ChainNotClosed
             | CamRefusal::ChainNotLevel
-            | CamRefusal::Value { .. } => Tone::Refusal,
+            | CamRefusal::Value { .. }
+            | CamRefusal::ChamferPastOutline { .. } => Tone::Refusal,
             CamRefusal::Path { path } => path.tone(),
             CamRefusal::Pocket { pocket } => pocket.tone(),
+            CamRefusal::Carve { carve } => carve.tone(),
             CamRefusal::Facing { facing } => facing.tone(),
             CamRefusal::Moves { moves } => moves.tone(),
             CamRefusal::Block { block } => block.tone(),

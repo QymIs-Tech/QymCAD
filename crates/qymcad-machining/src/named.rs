@@ -89,6 +89,10 @@ pub(crate) enum OperationSort {
     Drill,
     /// An engraving along curves of a sketch.
     Engrave,
+    /// A V-carving of the regions of a sketch.
+    VCarve,
+    /// A chamfer along the edges of a part.
+    Chamfer,
 }
 
 impl OperationSort {
@@ -102,6 +106,8 @@ impl OperationSort {
             OperationKind::Slot(_) => OperationSort::Slot,
             OperationKind::Drill(_) => OperationSort::Drill,
             OperationKind::Engrave(_) => OperationSort::Engrave,
+            OperationKind::VCarve(_) => OperationSort::VCarve,
+            OperationKind::Chamfer(_) => OperationSort::Chamfer,
         }
     }
 }
@@ -170,6 +176,8 @@ impl SectionRecord for OperationId {
         RowSort::Operation(OperationSort::Slot),
         RowSort::Operation(OperationSort::Drill),
         RowSort::Operation(OperationSort::Engrave),
+        RowSort::Operation(OperationSort::VCarve),
+        RowSort::Operation(OperationSort::Chamfer),
         RowSort::Manual,
     ];
     const SLOT: &'static str = "operation";
@@ -184,6 +192,8 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Slot) => "machining-slot",
             RowSort::Operation(OperationSort::Drill) => "machining-drill",
             RowSort::Operation(OperationSort::Engrave) => "machining-engrave",
+            RowSort::Operation(OperationSort::VCarve) => "machining-v-carve",
+            RowSort::Operation(OperationSort::Chamfer) => "machining-chamfer",
             RowSort::Manual => "machining-manual",
         }
     }
@@ -196,6 +206,8 @@ impl SectionRecord for OperationId {
             RowSort::Operation(OperationSort::Slot) => "slot-",
             RowSort::Operation(OperationSort::Drill) => "drill-",
             RowSort::Operation(OperationSort::Engrave) => "engrave-",
+            RowSort::Operation(OperationSort::VCarve) => "v-carve-",
+            RowSort::Operation(OperationSort::Chamfer) => "chamfer-",
             RowSort::Manual => "manual-",
         }
     }
@@ -220,6 +232,8 @@ impl PlanRecord for OperationId {
             RowSort::Operation(OperationSort::Slot) => crate::cut_tool::SLOT_HEAD.icon,
             RowSort::Operation(OperationSort::Drill) => crate::drill_tool::HEAD.icon,
             RowSort::Operation(OperationSort::Engrave) => crate::engrave_tool::HEAD.icon,
+            RowSort::Operation(OperationSort::VCarve) => crate::engrave_tool::V_CARVE_HEAD.icon,
+            RowSort::Operation(OperationSort::Chamfer) => crate::chamfer_tool::HEAD.icon,
             RowSort::Manual => crate::manual_tool::HEAD.icon,
         }
     }
@@ -406,6 +420,8 @@ pub(crate) fn operation_name(place: usize, op: &CamOperation) -> Phrase {
         OperationKind::Slot(_) => key!("cam-plan-slot-row"),
         OperationKind::Drill(_) => key!("cam-plan-drill-row"),
         OperationKind::Engrave(_) => key!("cam-plan-engrave-row"),
+        OperationKind::VCarve(_) => key!("cam-plan-v-carve-row"),
+        OperationKind::Chamfer(_) => key!("cam-plan-chamfer-row"),
     };
     op.name.as_ref().map_or_else(|| placed(word, place), given)
 }

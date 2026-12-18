@@ -5,17 +5,18 @@
 
 use std::time::Duration;
 
+use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Winding};
 use qymcad_math::{Angle, Length, Point2, Point3, Span3};
 use qymcad_phrase::{DisplayName, Said, Tone};
 use qymcad_toolpath::{
-    ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape,
-    CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec, Dwell, EndMill,
-    Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry, InputRefusal,
-    Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck, ProfileJob,
-    ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent, SpindleSpeed,
-    SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill,
-    TwistDrillSize, cutting_rates,
+    ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChamferAsk, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial,
+    CutterShape, CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec,
+    Dwell, EndMill, Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
+    InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck,
+    ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent,
+    SpindleSpeed, SpindleTurn, StepDown, Stepover, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter,
+    TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -59,11 +60,6 @@ fn sized(cutter: CutterShape) -> Result<(), InputRefusal> {
 /// A ball of 6 mm, two flutes 20 long.
 fn round() -> RoundTipSize {
     RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) }
-}
-
-/// A V-bit of 6 mm, 60 deg, sharp, two flutes.
-fn cone() -> ConeSize {
-    ConeSize { diameter: Length::mm(6.0), included: Angle::degrees(60.0), tip: Length::mm(0.0), flutes: 2 }
 }
 
 /// The data of a material for carbide end mills of 6 mm, the spindle asked as `spindle`.
@@ -118,7 +114,7 @@ fn drilled() -> Result<CuttingPlan, CuttingRefusal> {
 /// The refusals of the sizes of a cutter and of its rates, one input each.
 fn cutter_cases() -> Vec<Reached> {
     let ball = CutterShape::BallEnd(round());
-    let bit = CutterShape::VBit(cone());
+    let bit = CutterShape::VBit(kit::cone(60.0));
     vec![
         Reached { said: refused(bit.end_mill()), key: "toolpath-not-end-mill", tone: Tone::Refusal },
         Reached { said: refused(ball.twist_drill()), key: "toolpath-not-twist-drill", tone: Tone::Refusal },
@@ -128,12 +124,12 @@ fn cutter_cases() -> Vec<Reached> {
             tone: Tone::Refusal,
         },
         Reached {
-            said: refused(sized(CutterShape::VBit(ConeSize { included: Angle::degrees(0.0), ..cone() }))),
+            said: refused(sized(CutterShape::VBit(ConeSize { included: Angle::degrees(0.0), ..kit::cone(60.0) }))),
             key: "toolpath-included-angle-out-of-range",
             tone: Tone::Refusal,
         },
         Reached {
-            said: refused(sized(CutterShape::VBit(ConeSize { tip: Length::mm(-1.0), ..cone() }))),
+            said: refused(sized(CutterShape::VBit(ConeSize { tip: Length::mm(-1.0), ..kit::cone(60.0) }))),
             key: "toolpath-tip-past-diameter",
             tone: Tone::Refusal,
         },
@@ -148,6 +144,33 @@ fn cutter_cases() -> Vec<Reached> {
             tone: Tone::Refusal,
         },
         Reached { said: refused(drilled()), key: "toolpath-no-cutting-data", tone: Tone::Refusal },
+        Reached { said: refused(ball.cone()), key: "toolpath-not-cone", tone: Tone::Refusal },
+        Reached {
+            said: refused(kit::cone(60.0).chamfer(ChamferAsk { width: Length::mm(0.0), tip_offset: Length::mm(0.0) })),
+            key: "toolpath-chamfer-not-positive",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(kit::cone(60.0).chamfer(ChamferAsk { width: Length::mm(1.0), tip_offset: Length::mm(-0.1) })),
+            key: "toolpath-tip-offset-below-zero",
+            tone: Tone::Refusal,
+        },
+    ]
+}
+
+/// The refusals of a V-carving: no region, a floor of 300 mm a cone of 60 deg clears in more rings than a pocket
+/// takes. `CarveRefusal::TooManyPlaces` no region a person draws reaches: walls of a hundred metres.
+fn carve_cases() -> Vec<Reached> {
+    let carved = |regions: &[Region<usize>]| {
+        let heights =
+            Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: -1.0 }).expect("heights");
+        let step_down = StepDown::new(Length::mm(1.0)).expect("a step");
+        VCarveJob { regions, cone: kit::cone(60.0), heights, step_down, feeds: feeds() }.toolpath()
+    };
+    let wide = [Region { outer: square(300.0), holes: Vec::new() }];
+    vec![
+        Reached { said: refused(carved(&[])), key: "toolpath-carve-no-regions", tone: Tone::Refusal },
+        Reached { said: refused(carved(&wide)), key: "toolpath-carve-floor-too-wide", tone: Tone::Refusal },
     ]
 }
 
@@ -430,11 +453,19 @@ fn block_cases() -> Vec<Reached> {
 
 #[test]
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
-    let cases: Vec<Reached> =
-        [input_cases(), entry_cases(), cutter_cases(), move_cases(), program_cases(), profile_cases(), block_cases()]
-            .into_iter()
-            .flatten()
-            .collect();
+    let cases: Vec<Reached> = [
+        input_cases(),
+        entry_cases(),
+        cutter_cases(),
+        move_cases(),
+        program_cases(),
+        profile_cases(),
+        block_cases(),
+        carve_cases(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     for case in cases {
         let phrase = case.said.phrase();
         assert_eq!(phrase.key.text(), case.key, "the key of {phrase:?}");

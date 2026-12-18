@@ -117,14 +117,16 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
     match sort {
         CutSort::Contour => {
             spec.switches.push(tick(&SwitchKey::new(FINISHING)?, &FINISHING_WORDS));
-            spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
+            put_direction(spec)?;
         }
         CutSort::Pocket => {
             spec.switches.push(tick(&SwitchKey::new(FINISHING)?, &FINISHING_WORDS));
             spec.switches.push(tick(&SwitchKey::new(WINDOWS)?, &WINDOWS_WORDS));
-            spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS));
+            put_direction(spec)?;
         }
-        CutSort::Flats => spec.switches.push(tick(&SwitchKey::new(CONVENTIONAL)?, &CONVENTIONAL_WORDS)),
+        CutSort::Flats => {
+            put_direction(spec)?;
+        }
         CutSort::Face | CutSort::Slot => {}
     }
     for WallField { code, caption, takes, default, switch, typical: _ } in fields_of(sort) {
@@ -145,10 +147,29 @@ pub(crate) fn windows_asked(request: &SectionRequest) -> WindowsIn {
 }
 
 /// The way `request` asks the teeth to meet the material.
-fn direction_asked(request: &SectionRequest) -> Direction {
+pub(crate) fn direction_asked(request: &SectionRequest) -> Direction {
     match switched(request, CONVENTIONAL) {
         Lit::On => Direction::Conventional,
         Lit::Off => Direction::Climb,
+    }
+}
+
+/// THE SWITCH OF CONVENTIONAL MILLING put on `spec` (off, climb), for a tool whose walls are its own; its key.
+///
+/// # Errors
+///
+/// The code of the switch is no code.
+pub(crate) fn put_direction(spec: &mut ToolSpec) -> Result<SwitchKey, KitFault> {
+    let key = SwitchKey::new(CONVENTIONAL)?;
+    spec.switches.push(tick(&key, &CONVENTIONAL_WORDS));
+    Ok(key)
+}
+
+/// The switch of conventional milling as `direction` stands.
+pub(crate) fn direction_lit(direction: Direction) -> Lit {
+    match direction {
+        Direction::Conventional => Lit::On,
+        Direction::Climb => Lit::Off,
     }
 }
 
@@ -223,14 +244,28 @@ pub(crate) fn of_slot(request: &SectionRequest, tool: &CamTool, record: SlotReco
     Ok(SlotRecord { overcut, width, ..record })
 }
 
+/// What an operation leaves on its walls and how it meets them, as its tool shows them.
+#[derive(Clone, Copy)]
+struct Walls {
+    stock: Length,
+    finish: Option<Length>,
+    direction: Direction,
+}
+
 /// `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its
 /// values; one of no walls is left as it is.
 pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     let mut state = state;
-    let (stock, finish, direction) = match kind {
-        OperationKind::Contour(record) => (record.stock_to_leave, record.finish, record.direction),
-        OperationKind::Pocket(record) => (record.stock_to_leave, record.finish, record.direction),
-        OperationKind::Flats(record) => (record.stock_to_leave, None, record.direction),
+    let walls = match kind {
+        OperationKind::Contour(record) => {
+            Walls { stock: record.stock_to_leave, finish: record.finish, direction: record.direction }
+        }
+        OperationKind::Pocket(record) => {
+            Walls { stock: record.stock_to_leave, finish: record.finish, direction: record.direction }
+        }
+        OperationKind::Flats(record) => {
+            Walls { stock: record.stock_to_leave, finish: None, direction: record.direction }
+        }
         OperationKind::Slot(record) => {
             state = with_number(state, OVERCUT, record.overcut.mm);
             return match record.width {
@@ -238,10 +273,15 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
                 None => state,
             };
         }
-        OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => return state,
+        OperationKind::Face(_)
+        | OperationKind::Drill(_)
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => return state,
     };
+    let Walls { stock, finish, direction } = walls;
     state = with_number(state, STOCK, stock.mm);
-    state = with_switch(state, CONVENTIONAL, if direction == Direction::Conventional { Lit::On } else { Lit::Off });
+    state = with_switch(state, CONVENTIONAL, direction_lit(direction));
     state = with_switch(state, FINISHING, if finish.is_some() { Lit::On } else { Lit::Off });
     if let Some(finish) = finish {
         state = with_number(state, FINISH, finish.mm);
@@ -267,9 +307,12 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
         OperationKind::Contour(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Pocket(record) => of(record.stock_to_leave, record.finish),
         OperationKind::Flats(record) => of(record.stock_to_leave, None),
-        OperationKind::Face(_) | OperationKind::Slot(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
-            of(Length::mm(0.0), None)
-        }
+        OperationKind::Face(_)
+        | OperationKind::Slot(_)
+        | OperationKind::Drill(_)
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => of(Length::mm(0.0), None),
     }
 }
 

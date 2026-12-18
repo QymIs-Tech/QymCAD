@@ -107,7 +107,9 @@ impl OperationKind {
             | OperationKind::Face(_)
             | OperationKind::Flats(_)
             | OperationKind::Slot(_)
-            | OperationKind::Engrave(_) => self.curves().into_iter().map(CurvesTaken::taken).collect(),
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => self.curves().into_iter().map(CurvesTaken::taken).collect(),
             OperationKind::Drill(drill) => {
                 vec![TakenFrom { part: drill.holes.part, imports: Some(drill.holes.imports) }]
             }
@@ -124,7 +126,8 @@ impl OperationKind {
             OperationKind::Flats(flats) => flats.areas.iter().map(|area| &area.curves).collect(),
             OperationKind::Face(face) => vec![&face.curves],
             OperationKind::Slot(slot) => vec![&slot.curves],
-            OperationKind::Engrave(engrave) => vec![&engrave.curves],
+            OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => vec![&engrave.curves],
+            OperationKind::Chamfer(chamfer) => chamfer.curves.iter().collect(),
             OperationKind::Drill(_) => Vec::new(),
         }
     }
@@ -137,13 +140,17 @@ impl OperationKind {
             OperationKind::Pocket(pocket) => &mut pocket.curves,
             OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
             OperationKind::Slot(slot) => core::slice::from_mut(&mut slot.curves),
-            OperationKind::Engrave(engrave) => core::slice::from_mut(&mut engrave.curves),
+            OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => {
+                core::slice::from_mut(&mut engrave.curves)
+            }
+            OperationKind::Chamfer(chamfer) => &mut chamfer.curves,
             OperationKind::Flats(_) | OperationKind::Drill(_) => &mut [],
         }
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes.
+    /// contour and a slot walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes, a
+    /// V-carving and a chamfer the flanks of a cone.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
@@ -151,6 +158,7 @@ impl OperationKind {
             OperationKind::Pocket(_) | OperationKind::Flats(_) | OperationKind::Face(_) => CutterUse::Floor,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
+            OperationKind::VCarve(_) | OperationKind::Chamfer(_) => CutterUse::Flank,
         }
     }
 }
@@ -211,7 +219,7 @@ pub struct ToolValues {
 
 impl OperationKind {
     /// The cut of an end mill by curves the operation is - a contour, a pocket, flat areas, a facing, a
-    /// slot - or `None` for a drilling and an engraving.
+    /// slot - or `None` for a drilling, an engraving, a V-carving and a chamfer, whose depth their cone tells.
     #[must_use]
     pub fn cut(&self) -> Option<CutView<'_>> {
         match self {
@@ -230,7 +238,10 @@ impl OperationKind {
             OperationKind::Slot(slot) => {
                 Some(CutView { curves: &slot.curves, heights: slot.heights, overcut: slot.overcut })
             }
-            OperationKind::Drill(_) | OperationKind::Engrave(_) => None,
+            OperationKind::Drill(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => None,
         }
     }
 
@@ -248,6 +259,8 @@ impl OperationKind {
             OperationKind::Face(face) => face.job_values(tool).map(end_mill_values),
             OperationKind::Slot(slot) => slot.job_values(tool).map(end_mill_values),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).map(end_mill_values),
+            OperationKind::VCarve(carve) => carve.carve_values(tool).map(end_mill_values),
+            OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).map(end_mill_values),
             OperationKind::Drill(drill) => drill.values(tool).map(|values| ToolValues {
                 number: values.number,
                 diameter: values.drill.diameter(),
@@ -269,11 +282,15 @@ impl OperationKind {
         match self {
             OperationKind::Contour(ContourRecord { curves, .. })
             | OperationKind::Pocket(PocketRecord { curves, .. })
+            | OperationKind::Chamfer(crate::ChamferRecord { curves, .. })
                 if curves.is_empty() =>
             {
                 Some(crate::CamRefusal::NoChain)
             }
-            OperationKind::Contour(contour) => contour.curves.iter().find_map(|curves| curves.round_refused(age)),
+            OperationKind::Contour(ContourRecord { curves, .. })
+            | OperationKind::Chamfer(crate::ChamferRecord { curves, .. }) => {
+                curves.iter().find_map(|curves| curves.round_refused(age))
+            }
             OperationKind::Pocket(pocket) => pocket.curves.iter().find_map(refused),
             OperationKind::Flats(flats) => {
                 flats.areas.iter().find_map(|area| refused(&area.curves)).or_else(|| flats.shape_refused())
@@ -282,6 +299,7 @@ impl OperationKind {
             OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
             OperationKind::Engrave(engrave) => engrave.curves.contours().err(),
+            OperationKind::VCarve(carve) => refused(&carve.curves),
         }
     }
 
@@ -313,6 +331,8 @@ impl OperationKind {
             }
             OperationKind::Drill(drill) => drill.values(tool).err(),
             OperationKind::Engrave(engrave) => engrave.job_values(tool).err(),
+            OperationKind::VCarve(carve) => carve.carve_values(tool).err(),
+            OperationKind::Chamfer(chamfer) => chamfer.job_values(tool).err(),
         }
     }
 
@@ -325,7 +345,9 @@ impl OperationKind {
             | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Slot(_)
-            | OperationKind::Engrave(_) => crate::CamRefusal::ChainNotOfCopy,
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => crate::CamRefusal::ChainNotOfCopy,
             OperationKind::Drill(_) => crate::CamRefusal::HolesNotOfCopy,
         }
     }
@@ -364,6 +386,11 @@ pub enum OperationKind {
     Slot(crate::SlotRecord),
     /// The curves of a sketch cut along by the centre of the cutter: lines, outlines, text.
     Engrave(crate::EngraveRecord),
+    /// The regions the curves of a sketch close carved by the flanks of a cone, each place as deep as its stroke is
+    /// wide: letters, outlines.
+    VCarve(crate::EngraveRecord),
+    /// A chamfer along the edges at the top of the walls of a part, cut by the flanks of a cone.
+    Chamfer(crate::ChamferRecord),
 }
 
 /// THE 2D CONTOUR as the document keeps it.

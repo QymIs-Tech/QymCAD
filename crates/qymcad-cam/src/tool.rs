@@ -5,8 +5,8 @@
 use qymcad_home::ResourceId;
 use qymcad_math::{Angle, Length, tol};
 use qymcad_toolpath::{
-    CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord, TwistDrill,
-    TwistDrillSize,
+    ConeSize, CutterMaterial, CutterShape, DrillSize, EndMill, FlatEndMillSize, InputRefusal, ToolNumber, ToolRecord,
+    TwistDrill, TwistDrillSize,
 };
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +62,23 @@ const FRESH_END_MILL: FlatEndMillSize =
 /// plastics.
 const FRESH_ENGRAVER: FlatEndMillSize =
     FlatEndMillSize { diameter: Length::mm(1.0), flutes: 2, flute_length: Length::mm(3.0) };
+
+/// The V-bit a fresh V-carving is offered: 6 mm, 60 deg, a sharp point, two flutes - the V-bit of a router for
+/// letters in wood and plastics.
+const FRESH_V_BIT: ConeSize = ConeSize {
+    diameter: Length::mm(6.0),
+    included: Angle::radians(core::f64::consts::FRAC_PI_3),
+    tip: Length::mm(0.0),
+    flutes: 2,
+};
+
+/// The chamfer mill a fresh chamfer is offered: 6 mm, 90 deg, a sharp point, two flutes - the common deburring cone.
+const FRESH_CHAMFER: ConeSize = ConeSize {
+    diameter: Length::mm(6.0),
+    included: Angle::radians(core::f64::consts::FRAC_PI_2),
+    tip: Length::mm(0.0),
+    flutes: 2,
+};
 
 /// A row of the jobber drills: the widest diameter of the row and its flutes, mm.
 struct Jobber {
@@ -133,6 +150,20 @@ impl CamTool {
         CamTool::end_mill(1, FRESH_ENGRAVER, ToolOrigin::Typed)
     }
 
+    /// The V-bit a fresh V-carving is offered: T1, [`FRESH_V_BIT`], solid carbide.
+    #[must_use]
+    pub fn fresh_v_bit() -> CamTool {
+        let record = ToolRecord::of(CutterShape::VBit(FRESH_V_BIT), CutterMaterial::Carbide);
+        CamTool { number: 1, record, origin: ToolOrigin::Typed }
+    }
+
+    /// The chamfer mill a fresh chamfer is offered: T1, [`FRESH_CHAMFER`], solid carbide.
+    #[must_use]
+    pub fn fresh_chamfer() -> CamTool {
+        let record = ToolRecord::of(CutterShape::Chamfer(FRESH_CHAMFER), CutterMaterial::Carbide);
+        CamTool { number: 1, record, origin: ToolOrigin::Typed }
+    }
+
     /// The drill a fresh drilling of `holes` is offered: the fresh drill of the diameter of the first; `None` for no
     /// hole.
     #[must_use]
@@ -195,8 +226,8 @@ impl CamTool {
     }
 
     /// The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered. A
-    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it; the other kinds keep
-    /// their sizes, which come whole from a library.
+    /// flat end mill and a drill, with the flutes of a jobber drill of that diameter, take it, and a cone wider than the
+    /// flat of its point, its angle kept; the other kinds keep their sizes, which come whole from a library.
     #[must_use]
     pub fn with_diameter(&self, diameter: Length) -> CamTool {
         let shape = match self.record.shape {
@@ -204,6 +235,10 @@ impl CamTool {
             CutterShape::Drill(size) => {
                 let flute_length = jobber_flutes(diameter);
                 CutterShape::Drill(DrillSize { size: TwistDrillSize { diameter, flute_length, ..size.size }, ..size })
+            }
+            CutterShape::VBit(size) if size.tip.mm < diameter.mm => CutterShape::VBit(ConeSize { diameter, ..size }),
+            CutterShape::Chamfer(size) if size.tip.mm < diameter.mm => {
+                CutterShape::Chamfer(ConeSize { diameter, ..size })
             }
             other @ (CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)

@@ -390,7 +390,9 @@ fn with_chains(text: &str, section: &qymcad_cam::CamSection) -> String {
             | OperationKind::Face(_)
             | OperationKind::Slot(_)
             | OperationKind::Drill(_)
-            | OperationKind::Engrave(_) => continue,
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => continue,
         };
         let of_kind = rest.find(if opened.ends_with('[') { "kind: Contour(" } else { "kind: Pocket(" });
         let kind = of_kind.expect("the operation is written");

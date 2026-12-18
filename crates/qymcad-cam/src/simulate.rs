@@ -214,7 +214,10 @@ impl GoesIn {
     fn of(asked: &OperationDraft) -> GoesIn {
         let drawn = |curves: &CurvesTaken| curves.sketch().is_some();
         match &asked.kind {
-            OperationKind::Engrave(_) | OperationKind::Slot(_) => GoesIn::Meant,
+            OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_)
+            | OperationKind::Slot(_) => GoesIn::Meant,
             OperationKind::Contour(contour) if contour.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Pocket(pocket) if pocket.curves.iter().all(drawn) => GoesIn::Meant,
             OperationKind::Drill(_) => {

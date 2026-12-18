@@ -33,7 +33,9 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
-        | OperationKind::Drill(_) => None,
+        | OperationKind::Drill(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => None,
     })
 }
 
@@ -213,7 +215,9 @@ fn the_curves_of_a_part_moved_in_its_assembly_are_kept_in_the_frame_of_the_part(
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
-        | OperationKind::Drill(_) => None,
+        | OperationKind::Drill(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => None,
     });
     driver.quit();
     let wanted = Point3 { x: world.x - 25.0, ..world };

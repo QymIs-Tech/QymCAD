@@ -94,7 +94,8 @@ impl From<&OperationKind> for Rates {
             OperationKind::Flats(record) => Rates::from(record.rates),
             OperationKind::Face(record) => Rates::from(record.rates),
             OperationKind::Slot(record) => Rates::from(record.rates),
-            OperationKind::Engrave(record) => Rates::from(record.rates),
+            OperationKind::Engrave(record) | OperationKind::VCarve(record) => Rates::from(record.rates),
+            OperationKind::Chamfer(record) => Rates::from(record.rates),
             OperationKind::Drill(record) => Rates::from(record.rates),
         }
     }
@@ -199,7 +200,8 @@ fn cut_of(kind: &OperationKind) -> Option<OpRates> {
         OperationKind::Flats(record) => Some(record.rates),
         OperationKind::Face(record) => Some(record.rates),
         OperationKind::Slot(record) => Some(record.rates),
-        OperationKind::Engrave(record) => Some(record.rates),
+        OperationKind::Engrave(record) | OperationKind::VCarve(record) => Some(record.rates),
+        OperationKind::Chamfer(record) => Some(record.rates),
         OperationKind::Drill(_) => None,
     }
 }
@@ -213,7 +215,9 @@ fn drill_of(kind: &OperationKind) -> Option<DrillRates> {
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
-        | OperationKind::Engrave(_) => None,
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => None,
     }
 }
 
@@ -265,6 +269,14 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
         OperationKind::Engrave(mut record) => {
             record.rates = cut(record.rates)?;
             OperationKind::Engrave(record)
+        }
+        OperationKind::VCarve(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::VCarve(record)
+        }
+        OperationKind::Chamfer(mut record) => {
+            record.rates = cut(record.rates)?;
+            OperationKind::Chamfer(record)
         }
         OperationKind::Drill(mut record) => {
             record.rates = drill(record.rates)?;

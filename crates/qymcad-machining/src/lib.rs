@@ -6,6 +6,8 @@
 
 mod card_fields;
 mod chain;
+mod chamfer_tool;
+mod chamfers;
 mod command;
 mod cut_tool;
 mod cuts;
@@ -286,10 +288,16 @@ impl MachiningBench {
             reg.contract(cut.contract()?);
             reg.tool(Arc::new(cut));
         }
-        let engrave = engrave_tool::EngraveTool::new(&self.id, &self.section)?;
-        reg.command(engrave.command()?);
-        reg.contract(engrave.contract()?);
-        reg.tool(Arc::new(engrave));
+        for sort in engraves::LineSort::ALL {
+            let engrave = engrave_tool::EngraveTool::new(&self.id, &self.section, sort)?;
+            reg.command(engrave.command()?);
+            reg.contract(engrave.contract()?);
+            reg.tool(Arc::new(engrave));
+        }
+        let chamfer = chamfer_tool::ChamferTool::new(&self.id, &self.section)?;
+        reg.command(chamfer.command()?);
+        reg.contract(chamfer.contract()?);
+        reg.tool(Arc::new(chamfer));
         let drill = drill_tool::DrillTool::new(&self.id, &self.section)?;
         reg.command(drill.command()?);
         reg.contract(drill.contract()?);

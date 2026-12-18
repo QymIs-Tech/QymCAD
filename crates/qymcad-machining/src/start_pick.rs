@@ -125,7 +125,9 @@ pub(crate) fn start_of(kind: &OperationKind) -> Option<OpStart> {
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
-        | OperationKind::Engrave(_) => None,
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => None,
     }
 }
 

@@ -1,24 +1,32 @@
 //! What the tools of the Machining share: the spec of a number a field takes, the budget their contracts hold them to,
 //! the request a tool of the section holds, the check of its path before Enter, and a group of the bar whose spec holds
-//! one choice listed first before the live ones. The one job owned here: the parts
+//! one choice listed first before the live ones, and the beginning and the end of the preview of an operation. The one
+//! job owned here: the parts
 //! every tool of the section is made of, written once.
 
 use std::ops::RangeInclusive;
 
+use qymcad_cam::PathOf;
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, tol};
+use qymcad_notice::Notice;
+use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Budget, Condition, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin, FieldSet,
-    FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest, Shown, SlotKey, SlotPut,
-    SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
+    Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
+    FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest, Shown, SlotKey,
+    SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
 use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::{OperationAsked, operation_asked};
 use crate::kept::OwnSection;
+use crate::kit::KitAt;
 use crate::named::{OperationSort, put_of, reopened};
+use crate::op_bar::{Going, OpBar};
+use crate::op_rates::Rates;
+use crate::path_view::{laid, path_of};
 
 /// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
 /// section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
@@ -305,4 +313,74 @@ const DEGREE_PARTS: f64 = 1e9;
 /// `angle` in degrees, as it was typed.
 pub(crate) fn in_degrees(angle: Angle) -> f64 {
     (angle.to_degrees() * DEGREE_PARTS).round() / DEGREE_PARTS
+}
+
+/// What the preview of a tool of the section is drawn from: its bar, the section it reads, the tool as it stands and
+/// the document.
+#[derive(Clone, Copy)]
+pub(crate) struct PreviewOf<'a, 'r> {
+    /// The bar of the operation: the setup, the tool and the rest chosen on it.
+    pub(crate) bar: &'a OpBar,
+    /// The section the tool reads.
+    pub(crate) section: &'a OwnSection,
+    /// The tool as it stands.
+    pub(crate) state: &'a ToolState,
+    /// The document.
+    pub(crate) read: &'a ToolRead<'r>,
+}
+
+/// The preview of a tool of the section opened, or what it shows while no operation is drafted.
+pub(crate) enum Opened {
+    /// An operation drafted: its bar shown, the tool to add its own and finish it ([`Seen::finished`]).
+    Drafted(Box<Seen>),
+    /// Nothing drafted: an empty preview while the request waits for a pick, or the refusal said.
+    Shown(Box<Derived>),
+}
+
+/// An operation drafted by a tool, its bar shown: what the tool adds its own to before the preview is finished.
+pub(crate) struct Seen {
+    /// The preview so far.
+    pub(crate) derived: Derived,
+    /// What the request asks.
+    pub(crate) asked: OperationAsked,
+    /// The section as the document holds it.
+    pub(crate) held: std::sync::Arc<qymcad_cam::CamSection>,
+    /// The operation asked, with its tool whole.
+    pub(crate) op: qymcad_cam::OperationDraft,
+}
+
+/// THE PREVIEW OF THE OPERATION `drafted` OPENED, the one beginning of the preview of every tool of the section:
+/// nothing while the request waits for a pick, its refusal said, otherwise its bar shown over the setup it goes into.
+pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Opened {
+    let Drafted { asked, held } = match drafted {
+        Ok(Some(drafted)) => drafted,
+        Ok(None) => return Opened::Shown(Box::default()),
+        Err(refusal) => {
+            return Opened::Shown(Box::new(Derived { says: vec![Notice::of(&refusal)], ..Derived::default() }));
+        }
+    };
+    let op = asked.operation();
+    let goes = Going { op: &op, kit: KitAt::of_read(of.read, of.section, op.setup) };
+    let derived = of.bar.shown_in(of.state, &held, goes);
+    Opened::Drafted(Box::new(Seen { derived, asked, held, op }))
+}
+
+impl Seen {
+    /// The path of the operation as the section holds its setup and its part ([`path_of`]).
+    pub(crate) fn path(&self) -> Result<PathOf, Refusal> {
+        path_of(&self.op, &self.held)
+    }
+
+    /// THE PREVIEW FINISHED, the one end of the preview of every tool of the section: the rates the program offers,
+    /// what the request said, and `path` drawn in the world or its refusal said.
+    pub(crate) fn finished(self, path: Result<PathOf, Refusal>) -> Derived {
+        let Seen { mut derived, asked, op, .. } = self;
+        derived.defaults.extend(Rates::from(&op.kind).offered());
+        derived.says.extend(asked.said);
+        match path {
+            Ok(path) => derived.inputs = laid(&path).into_iter().fold(OverlayList::default(), OverlayList::with),
+            Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+        derived
+    }
 }

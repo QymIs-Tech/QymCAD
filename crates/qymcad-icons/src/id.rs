@@ -283,6 +283,10 @@ icons! {
     MachiningDrill = "machining/drill";
     /// Machining: engraving, a line of a sketch cut into the top of a part, the cutter on it.
     MachiningEngrave = "machining/engrave";
+    /// Machining: V-carving, a groove of a V in section cut by a cone, deeper where it is wider.
+    MachiningVCarve = "machining/v_carve";
+    /// Machining: chamfer, the top edge of a block bevelled by a cone.
+    MachiningChamfer = "machining/chamfer";
     /// Machining: a step done by hand between the operations, a hand over the table of the machine.
     MachiningManual = "machining/manual_step";
     /// Machining: a setup played without a machine, a part half cut under the cutter, a triangle of playing beside it.

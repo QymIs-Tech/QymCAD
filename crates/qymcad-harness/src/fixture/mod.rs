@@ -150,11 +150,17 @@ pub enum Fixture {
     /// [`Fixture::LinedBlockOnSetup`] with the sketch of its line selected by its row in the CAD, and the Machining
     /// chosen again: the selection a person makes before "Engrave".
     LineSelectedOnSetup,
+    /// The block brought into the Machining, a sketch on its top holding a rectangle from (5, 3) to (25, 7) - a stroke
+    /// 4 mm wide - drawn after in the CAD, and a setup of its copy; nothing selected.
+    StrokedBlockOnSetup,
+    /// [`Fixture::StrokedBlockOnSetup`] with the sketch of its stroke selected by its row in the CAD, and the Machining
+    /// chosen again: the selection a person makes before "V-carve".
+    StrokeSelectedOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 54] = [
+    pub const ALL: [Fixture; 56] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -209,6 +215,8 @@ impl Fixture {
         Fixture::HolesBlockOnSetup,
         Fixture::LinedBlockOnSetup,
         Fixture::LineSelectedOnSetup,
+        Fixture::StrokedBlockOnSetup,
+        Fixture::StrokeSelectedOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -269,6 +277,8 @@ impl Fixture {
             Fixture::HolesBlockOnSetup => "holes-block-on-setup",
             Fixture::LinedBlockOnSetup => "lined-block-on-setup",
             Fixture::LineSelectedOnSetup => "line-selected-on-setup",
+            Fixture::StrokedBlockOnSetup => "stroked-block-on-setup",
+            Fixture::StrokeSelectedOnSetup => "stroke-selected-on-setup",
         }
     }
 
@@ -399,6 +409,10 @@ impl Fixture {
             Fixture::HolesBlockOnSetup => machining::holes_block_on_setup(driver, setup),
             Fixture::LinedBlockOnSetup => machining::lined_block_on_setup(driver, setup),
             Fixture::LineSelectedOnSetup => machining::line_selected_on_setup(driver, setup),
+            Fixture::StrokedBlockOnSetup => machining::sketched_block_on_setup(driver, setup, machining::Drawn::Stroke),
+            Fixture::StrokeSelectedOnSetup => {
+                machining::sketch_selected_on_setup(driver, setup, machining::Drawn::Stroke)
+            }
         }
     }
 

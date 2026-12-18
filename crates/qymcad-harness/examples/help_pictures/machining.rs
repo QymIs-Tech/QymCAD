@@ -57,14 +57,14 @@ pub(super) fn setup_in_hand(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup, the top of its copy selected and "Cut contour" taken: the path drawn round the block, the
 /// arrow of the depth down at it with its field.
 pub(super) fn contour_in_hand(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::InHand)
+    on_the_top(driver, code!("contour"), RunEnds::InHand)
 }
 
 /// The same contour with the section "Entry and exit" open: a lead-in by an arc, the place it begins at picked on the
 /// right edge, clear of the box, and marked.
 pub(super) fn contour_entered(driver: &mut Driver) -> Result<(), String> {
     use qymcad_tool::{ChoiceKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey};
-    contour_on_setup(driver, RunEnds::InHand)?;
+    on_the_top(driver, code!("contour"), RunEnds::InHand)?;
     let arc = ModeIs { group: ModeKey::of(code!("lead-in")), choice: ChoiceKey::of(code!("arc")) };
     driver.set_mode(&arc).map_err(said)?;
     driver.set_switch(&SwitchIs { key: SwitchKey::of(code!("start-placed")), is: Lit::On }).map_err(said)?;
@@ -77,13 +77,13 @@ pub(super) fn contour_entered(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup with the contour of its top made: its row "Contour 1" in the plan with the button that writes
 /// its program, its path standing in the view.
 pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)
+    on_the_top(driver, code!("contour"), RunEnds::Applied)
 }
 
 /// The block on two setups: two contours and a manual step in the first, the second contour left out of the work, and
 /// the menu of the first contour open over the plan.
 pub(super) fn plan_with_its_menu(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)?;
+    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
     for command in [code!("contour"), code!("setup")] {
         if command == code!("setup") {
@@ -105,7 +105,7 @@ pub(super) fn plan_with_its_menu(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup with two contours made, the manual step between them reopened by a double click on its row:
 /// its words in the field, its setup on the bar.
 pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)?;
+    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
         .map_err(said)?;
@@ -121,7 +121,7 @@ pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup with a contour round its top, "Simulate" in hand and the time typed halfway: the stock half
 /// cut, the cutter on it, the time on the bar over the track.
 pub(super) fn setup_simulated(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)?;
+    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     driver.run_named(qymcad::harness::MACHINING, code!("simulate")).map_err(said)?;
     driver.settle().map_err(said)?;
     driver.type_field(&FieldKey::of(code!("time")), "30").map_err(said)?;
@@ -131,7 +131,7 @@ pub(super) fn setup_simulated(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup with a contour round its top, the window of the machines and the controllers open: GRBL
 /// copied as the person's own, the text of the copy, the program of the contour beside it.
 pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)?;
+    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
     driver.settle().map_err(said)?;
     driver.press(qymcad_phrase::key!("cam-lib-kits")).map_err(said)?;
@@ -144,7 +144,7 @@ pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
 /// The block on its setup with a contour round its top, the window of the libraries open on its cutters: a cutter
 /// copied as the person's own, its card beside the table, the tool of the project it may be put in place of.
 pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {
-    contour_on_setup(driver, RunEnds::Applied)?;
+    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
     driver.settle().map_err(said)?;
     driver.press_words("Flat end mill 8 mm, 2 flutes").map_err(said)?;
@@ -152,11 +152,11 @@ pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {
     driver.settle().map_err(said)
 }
 
-/// "Cut contour" run on the top of the copy of the block on its setup, ending as `ends` says.
-fn contour_on_setup(driver: &mut Driver, ends: RunEnds) -> Result<(), String> {
+/// `command` run on the top of the copy of the block on its setup, ending as `ends` says.
+fn on_the_top(driver: &mut Driver, command: qymcad_value::Code, ends: RunEnds) -> Result<(), String> {
     Fixture::BlockOnSetup.build(driver).map_err(said)?;
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends }).map_err(said)
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends }).map_err(said)
 }
 
 /// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
@@ -214,9 +214,44 @@ pub(super) fn slot_in_hand(driver: &mut Driver) -> Result<(), String> {
     on_the_line(driver, code!("slot"))
 }
 
+/// The block with a stroke 4 mm wide in a sketch on its top, on its setup, "V-carve" taken and the stroke clicked: the
+/// cone drawn down the middle of the stroke as deep as it is wide there, rising to each corner, the floor past its
+/// deepest cleared in rings.
+pub(super) fn v_carve_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_sketch(driver, Sketched::Stroke, code!("v-carve"))
+}
+
+/// The block on its setup, its top clicked and "Chamfer" taken: the cone drawn round the outline of the top, off it
+/// by what cuts a chamfer of 1 mm, its width, the offset of its point and its cutter in the box.
+pub(super) fn chamfer_in_hand(driver: &mut Driver) -> Result<(), String> {
+    on_the_top(driver, code!("chamfer"), RunEnds::InHand)
+}
+
 /// The block with a line of a sketch on its top, on its setup, `command` taken and the line clicked.
 fn on_the_line(driver: &mut Driver, command: qymcad_value::Code) -> Result<(), String> {
-    Fixture::LinedBlockOnSetup.build(driver).map_err(said)?;
-    let line = qymcad_math::Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
-    qymcad_harness::run_on_line(driver, command, line).map_err(said)
+    on_the_sketch(driver, Sketched::Line, command)
+}
+
+/// What the sketch on the top of the block holds, as its fixture draws it.
+#[derive(Clone, Copy)]
+enum Sketched {
+    /// A line from (5, 5) to (25, 5).
+    Line,
+    /// A stroke 4 mm wide, from (5, 3) to (25, 7).
+    Stroke,
+}
+
+/// The block with `sketched` on its top, on its setup, `command` taken and a side of the sketch clicked at x = 15.
+fn on_the_sketch(driver: &mut Driver, sketched: Sketched, command: qymcad_value::Code) -> Result<(), String> {
+    let fixture = match sketched {
+        Sketched::Line => Fixture::LinedBlockOnSetup,
+        Sketched::Stroke => Fixture::StrokedBlockOnSetup,
+    };
+    let y = match sketched {
+        Sketched::Line => 5.0,
+        Sketched::Stroke => 3.0,
+    };
+    fixture.build(driver).map_err(said)?;
+    let at = qymcad_math::Point3 { x: 15.0, y, z: qymcad_tool::kit::BLOCK.height };
+    qymcad_harness::run_on_line(driver, command, at).map_err(said)
 }

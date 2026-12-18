@@ -4,8 +4,8 @@
 //! job owned here; the arithmetic of a cutter in a material is [`qymcad_toolpath::cutting_rates`].
 
 use qymcad_toolpath::{
-    CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits, MaterialCutting, MaterialRecord,
-    SpindleIntent, ToolRecord, cutting_rates,
+    ChamferAsk, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits, MaterialCutting,
+    MaterialRecord, SpindleIntent, ToolRecord, cutting_rates,
 };
 use serde::{Deserialize, Serialize};
 
@@ -123,7 +123,8 @@ impl OperationKind {
             OperationKind::Flats(record) => cut(record.rates),
             OperationKind::Face(record) => cut(record.rates),
             OperationKind::Slot(record) => cut(record.rates),
-            OperationKind::Engrave(record) => cut(record.rates),
+            OperationKind::Engrave(record) | OperationKind::VCarve(record) => cut(record.rates),
+            OperationKind::Chamfer(record) => cut(record.rates),
             OperationKind::Drill(record) => SpindleHeld { rpm: record.rates.spindle, by: record.rates.by.spindle },
         }
     }
@@ -137,12 +138,14 @@ impl OperationKind {
             OperationKind::Flats(record) => !record.rates.by.typed(),
             OperationKind::Face(record) => !record.rates.by.typed(),
             OperationKind::Slot(record) => !record.rates.by.typed(),
-            OperationKind::Engrave(record) => !record.rates.by.typed(),
+            OperationKind::Engrave(record) | OperationKind::VCarve(record) => !record.rates.by.typed(),
+            OperationKind::Chamfer(record) => !record.rates.by.typed(),
             OperationKind::Drill(record) => !record.rates.by.typed(),
         }
     }
 
-    /// How its passes engage `cutter`: a contour, a slot and an engraving cut a way as wide as the cutter, a pocket,
+    /// How its passes engage `cutter`: a contour, a slot, an engraving and a V-carving cut a way as wide as the
+    /// cutter, a chamfer as deep as its cone goes for its width and the offset of its point, a pocket,
     /// flat areas and a facing step over; a drilling goes down whole. A slot wider than the cutter is weighed as one as
     /// wide as it: its first ring cuts that much.
     fn engagement(&self, cutter: &ToolRecord) -> Engagement {
@@ -153,7 +156,15 @@ impl OperationKind {
             OperationKind::Flats(record) => Engagement { step_down: record.step_down, step_over: record.stepover },
             OperationKind::Face(record) => Engagement { step_down: record.step_down, step_over: record.stepover },
             OperationKind::Slot(record) => Engagement { step_down: record.step_down, step_over: across },
-            OperationKind::Engrave(record) => Engagement { step_down: record.step_down, step_over: across },
+            OperationKind::Engrave(record) | OperationKind::VCarve(record) => {
+                Engagement { step_down: record.step_down, step_over: across }
+            }
+            OperationKind::Chamfer(record) => {
+                let ask = ChamferAsk { width: record.width, tip_offset: record.tip_offset };
+                // a chamfer the cutter does not cut is refused by its path: weighed by its width meanwhile
+                let deep = cutter.shape.cone().and_then(|cone| cone.chamfer(ask)).map_or(record.width, |cut| cut.depth);
+                Engagement { step_down: deep, step_over: across }
+            }
             OperationKind::Drill(_) => Engagement { step_down: across, step_over: across },
         }
     }
@@ -178,7 +189,8 @@ impl OperationKind {
             OperationKind::Flats(record) => cut(&mut record.rates),
             OperationKind::Face(record) => cut(&mut record.rates),
             OperationKind::Slot(record) => cut(&mut record.rates),
-            OperationKind::Engrave(record) => cut(&mut record.rates),
+            OperationKind::Engrave(record) | OperationKind::VCarve(record) => cut(&mut record.rates),
+            OperationKind::Chamfer(record) => cut(&mut record.rates),
             OperationKind::Drill(record) => {
                 let by = record.rates.by;
                 put(&mut record.rates.feed, by.feed, plan.feed);

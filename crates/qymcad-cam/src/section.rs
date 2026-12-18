@@ -628,7 +628,11 @@ impl CamSection {
                 (OperationKind::Contour(_) | OperationKind::Pocket(_) | OperationKind::Slot(_), SetupSide::Bottom)
                 | (OperationKind::Face(_), SetupSide::Top)
                 | (
-                    OperationKind::Flats(_) | OperationKind::Engrave(_) | OperationKind::Drill(_),
+                    OperationKind::Flats(_)
+                    | OperationKind::Engrave(_)
+                    | OperationKind::VCarve(_)
+                    | OperationKind::Chamfer(_)
+                    | OperationKind::Drill(_),
                     SetupSide::Top | SetupSide::Bottom,
                 ) => continue,
             };

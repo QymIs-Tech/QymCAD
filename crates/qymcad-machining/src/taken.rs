@@ -64,7 +64,7 @@ impl CurvesAsk {
     pub(crate) const CONTOUR: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::OfSketch);
     /// A facing goes down to the level of a face: its outline says it.
     pub(crate) const FACE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Refused);
-    /// A pocket clears a region round what stands inside it.
+    /// A pocket clears a region round what stands inside it, a V-carving carves it.
     pub(crate) const POCKET: CurvesAsk = CurvesAsk::over(RegionRuns::WithInside, OpenRuns::Refused);
     /// An engraving and a slot run along any curve.
     pub(crate) const LINE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Taken);
@@ -79,7 +79,9 @@ impl CurvesAsk {
             | OperationKind::Face(_)
             | OperationKind::Drill(_)
             | OperationKind::Slot(_)
-            | OperationKind::Engrave(_) => ask,
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => ask,
         })
     }
 
@@ -87,9 +89,9 @@ impl CurvesAsk {
     /// themselves ([`crate::flats`]).
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
         match sort {
-            OperationSort::Contour => Some(CurvesAsk::CONTOUR),
+            OperationSort::Contour | OperationSort::Chamfer => Some(CurvesAsk::CONTOUR),
             OperationSort::Face => Some(CurvesAsk::FACE),
-            OperationSort::Pocket => Some(CurvesAsk::POCKET),
+            OperationSort::Pocket | OperationSort::VCarve => Some(CurvesAsk::POCKET),
             OperationSort::Engrave | OperationSort::Slot => Some(CurvesAsk::LINE),
             OperationSort::Drill | OperationSort::Flats => None,
         }

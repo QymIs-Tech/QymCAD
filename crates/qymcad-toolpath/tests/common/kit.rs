@@ -5,7 +5,7 @@ use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Arc2, Bulge, Closure, Contour, Curve, EllipseArc2, Segment2, Sweep, TaggedEdge};
 use qymcad_math::{Angle, Length, Point2, Point3, Vec2, ring_area, tol};
 use qymcad_toolpath::{
-    Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights, HeightsSpec,
+    ConeSize, Course, Direction, EndMill, Entry, EntrySlope, Feed, FeedTable, FlatEndMillSize, Heights, HeightsSpec,
     InnerCorners, Lead, LeadSize, Leads, Motion, MoveKind, PocketJob, ProfileJob, Side, SidedChain, SpindleTurn, Start,
     StepDown, Stepover, Toolpath,
 };
@@ -420,4 +420,14 @@ pub(crate) fn first_pass_area(path: &Toolpath) -> f64 {
         }
     }
     ring_area(&ring)
+}
+
+/// A sharp cone of 6 mm of the whole angle `degrees`, two flutes; one with a flat point is this one with its `tip`.
+pub(crate) fn cone(degrees: f64) -> ConeSize {
+    ConeSize { diameter: Length::mm(6.0), included: Angle::degrees(degrees), tip: Length::mm(0.0), flutes: 2 }
+}
+
+/// How much deeper the point of `cone` stands for every mm wider: one over the tangent of half its angle.
+pub(crate) fn rise(cone: ConeSize) -> f64 {
+    1.0 / (cone.included.to_radians() / 2.0).tan()
 }

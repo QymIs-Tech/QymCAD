@@ -7,7 +7,7 @@ use qymcad_curve2::{Closure, Contour};
 use qymcad_math::{Box2, Length, Point2, tol};
 use qymcad_toolpath::Side;
 
-use crate::path::{contour_laid, plane_laid, runs_laid};
+use crate::path::{SidesAsked, contour_laid, plane_laid, runs_laid};
 use crate::{
     CamSection, CurvesTaken, OperationDraft, OperationEntry, OperationId, OperationKind, OperationParts, RowUse,
     SetupLaid,
@@ -107,7 +107,9 @@ impl CamSection {
                 let parts = OperationParts::of(self, &entry.op.kind);
                 // the cutter clears its own width inside a loop it runs inside: a hole no wider leaves no piece
                 let inside = Length::mm(2.0 * radius.mm + contour.stock_to_leave.mm.max(0.0));
-                for sided in contour_laid(contour, laid, &parts).ok()?.chains {
+                for sided in
+                    contour_laid(SidesAsked { curves: &contour.curves, side: contour.side }, laid, &parts).ok()?.chains
+                {
                     let left = match sided.side {
                         Side::Outside => piece_left(&sided.chain, Length::mm(0.0)),
                         Side::Inside => piece_left(&sided.chain, inside),
@@ -127,6 +129,8 @@ impl CamSection {
             | OperationKind::Flats(_)
             | OperationKind::Face(_)
             | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_)
             | OperationKind::Drill(_) => {}
         }
         (!loops.is_empty()).then_some(LetGo { id: entry.id, loops })

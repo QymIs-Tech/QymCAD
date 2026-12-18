@@ -38,19 +38,17 @@ use crate::entry_fields;
 use crate::flats;
 use crate::foot;
 use crate::kept::OwnSection;
-use crate::kit::KitAt;
 use crate::named::{RowSort, kind_of, record_of};
-use crate::op_bar::{Going, OpBar};
+use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
-use crate::path_view::{laid as laid_in_world, path_of};
 use crate::section::{CamStep, told};
 use crate::start_pick;
 use crate::tab_fields;
 use crate::taken::{CURVES, curve_cases, curves_slot, picks_of};
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, TickWords, bounded_spec, checked, kept, operation_drafted,
-    section_draft, tick,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, TickWords, bounded_spec, checked, kept,
+    opened, operation_drafted, section_draft, tick,
 };
 use crate::wall_fields;
 
@@ -215,18 +213,20 @@ impl CutTool {
 
     /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let drafted = match self.drafted(state, read) {
-            Ok(Some(drafted)) => drafted,
-            Ok(None) => return Derived::default(),
-            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
+        let of = PreviewOf { bar: &self.bar, section: &self.section, state, read };
+        let mut boxed = match opened(of, self.drafted(state, read)) {
+            Opened::Drafted(seen) => seen,
+            Opened::Shown(derived) => return *derived,
         };
-        let Drafted { asked, held } = drafted;
-        let op = asked.operation();
-        let goes = Going { op: &op, kit: KitAt::of_read(read, &self.section, op.setup) };
-        let mut derived = self.bar.shown_in(state, &held, goes);
+        let path = boxed.path();
+        let start = start_pick::start_of(&boxed.op.kind).and_then(|start| start_pick::in_world(start, &boxed.held));
+        let seen = &mut *boxed;
+        let derived = &mut seen.derived;
+        let asked = &seen.asked;
+        let held = &seen.held;
+        let op = &seen.op;
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let from = held.side_of(asked.setup);
-        let path = path_of(&op, &held);
         let cut = op.kind.cut();
         let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);
         if let Some(laid) = laid
@@ -248,7 +248,7 @@ impl CutTool {
             derived.defaults.extend(self.sort.usual_stepover(&op.tool).map(set));
             // the arrow of the depth over the middle of the chain, down the Z of the setup
             let bottom = refs.level(cut.heights.bottom);
-            let on_ways = path.as_ref().ok().and_then(|path| into_part_on_ways(&asked, path, from));
+            let on_ways = path.as_ref().ok().and_then(|path| into_part_on_ways(asked, path, from));
             let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
             let past = over.and_then(|over| PastPart::of(over, CutAt { refs, cut, sort: self.sort }));
             derived.says.extend(past.map(|past| past.notice()));
@@ -260,19 +260,12 @@ impl CutTool {
                 item: HandleItem::Whole,
             }];
         }
-        let hangs = path.as_ref().ok().filter(|path| crate::cuts::hangs_in_the_way(&asked, path, from));
+        let hangs = path.as_ref().ok().filter(|path| crate::cuts::hangs_in_the_way(asked, path, from));
         derived.says.extend(hangs.map(|_| Notice::of(&flats::FlatsSaid::Hangs)));
-        derived.says.extend(flats::said_of(&op, &held));
-        derived.says.extend(foot::left_by(&op, &held));
-        derived.defaults.extend(Rates::from(&op.kind).offered());
-        derived.says.extend(asked.said);
-        match path {
-            Ok(path) => {
-                derived.inputs = laid_in_world(&path).into_iter().fold(OverlayList::default(), OverlayList::with);
-            }
-            Err(refusal) => derived.says.push(Notice::of(&refusal)),
-        }
-        if let Some(at) = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &held)) {
+        derived.says.extend(flats::said_of(op, held));
+        derived.says.extend(foot::left_by(op, held));
+        let mut derived = boxed.finished(path);
+        if let Some(at) = start {
             derived.inputs = Overlay::snap_mark(at).into_iter().fold(derived.inputs, OverlayList::with);
         }
         derived
@@ -496,7 +489,8 @@ fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec {
 }
 
 /// The switch "Inside" of a contour: off, the cutter outside the chain.
-const INSIDE_WORDS: TickWords = TickWords { word: key!("cam-contour-inside"), hint: key!("cam-contour-inside-hint") };
+pub(crate) const INSIDE_WORDS: TickWords =
+    TickWords { word: key!("cam-contour-inside"), hint: key!("cam-contour-inside-hint") };
 /// The switch "One way" of a facing: off, its rows there and back.
 const ONE_WAY_WORDS: TickWords = TickWords { word: key!("cam-face-one-way"), hint: key!("cam-face-one-way-hint") };
 
@@ -574,7 +568,10 @@ impl Tool for CutTool {
                 state = tab_fields::reopened(state, record.tabs);
                 record.rates
             }
-            OperationKind::Drill(_) | OperationKind::Engrave(_) => return Err(target.gone()),
+            OperationKind::Drill(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_) => return Err(target.gone()),
             OperationKind::Pocket(record) => {
                 state.fields.insert(self.step.clone(), kept(record.step_down.mm));
                 state.fields.insert(self.stepover.clone(), kept(record.stepover.mm));

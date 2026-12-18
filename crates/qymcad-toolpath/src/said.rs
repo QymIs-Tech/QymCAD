@@ -34,6 +34,7 @@ fn of(key: Key, name: &'static str, length: Length) -> Phrase {
 }
 
 impl Said for InputRefusal {
+    #[expect(clippy::too_many_lines, reason = "one arm per refusal of an input: the table of their words")]
     fn phrase(&self) -> Phrase {
         match *self {
             InputRefusal::NotFinite => Phrase::new(key!("toolpath-not-finite")),
@@ -61,6 +62,9 @@ impl Said for InputRefusal {
             }
             InputRefusal::NotEndMill => Phrase::new(key!("toolpath-not-end-mill")),
             InputRefusal::NotTwistDrill => Phrase::new(key!("toolpath-not-twist-drill")),
+            InputRefusal::NotCone => Phrase::new(key!("toolpath-not-cone")),
+            InputRefusal::ChamferNotPositive { width } => of(key!("toolpath-chamfer-not-positive"), "width", width),
+            InputRefusal::TipOffsetBelowZero { offset } => of(key!("toolpath-tip-offset-below-zero"), "offset", offset),
             InputRefusal::CornerPastRadius { corner, radius } => {
                 of(key!("toolpath-corner-past-radius"), "corner", corner).with("radius", Arg::length(radius.mm))
             }
@@ -152,6 +156,9 @@ impl Said for InputRefusal {
             | InputRefusal::TipAngleOutOfRange { .. }
             | InputRefusal::NotEndMill
             | InputRefusal::NotTwistDrill
+            | InputRefusal::NotCone
+            | InputRefusal::ChamferNotPositive { .. }
+            | InputRefusal::TipOffsetBelowZero { .. }
             | InputRefusal::CornerPastRadius { .. }
             | InputRefusal::IncludedAngleOutOfRange { .. }
             | InputRefusal::TipPastDiameter { .. }
@@ -347,6 +354,39 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::Offset(_) | PocketRefusal::PieceNotLaid => Tone::Error,
             PocketRefusal::Input(cause) => cause.tone(),
             PocketRefusal::Move(cause) => cause.tone(),
+        }
+    }
+}
+
+impl Said for crate::CarveRefusal {
+    fn phrase(&self) -> Phrase {
+        use crate::CarveRefusal;
+        match *self {
+            CarveRefusal::NoRegions => Phrase::new(key!("toolpath-carve-no-regions")),
+            CarveRefusal::TooManyPlaces { most } => {
+                Phrase::new(key!("toolpath-carve-too-many-places")).with("most", Arg::count(most))
+            }
+            CarveRefusal::FloorTooWide { most } => {
+                Phrase::new(key!("toolpath-carve-floor-too-wide")).with("most", Arg::count(most))
+            }
+            CarveRefusal::Input(cause) => cause.phrase(),
+            CarveRefusal::Laid(cause) => cause.phrase(),
+            CarveRefusal::Offset(cause) => cause.phrase(),
+            CarveRefusal::Floor(cause) => cause.phrase(),
+            CarveRefusal::Move(cause) => cause.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        use crate::CarveRefusal;
+        match self {
+            CarveRefusal::NoRegions | CarveRefusal::TooManyPlaces { .. } | CarveRefusal::FloorTooWide { .. } => {
+                Tone::Refusal
+            }
+            CarveRefusal::Laid(_) | CarveRefusal::Offset(_) => Tone::Error,
+            CarveRefusal::Input(cause) => cause.tone(),
+            CarveRefusal::Floor(cause) => cause.tone(),
+            CarveRefusal::Move(cause) => cause.tone(),
         }
     }
 }

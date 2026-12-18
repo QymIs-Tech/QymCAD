@@ -61,6 +61,83 @@ pub struct ConeSize {
     pub flutes: u32,
 }
 
+/// A chamfer asked of a cone: how wide across the top it is, and how far the point goes under its foot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChamferAsk {
+    /// How wide the chamfer is across the top of the wall: above zero.
+    pub width: Length,
+    /// How far the point of the cone goes under the foot of the chamfer, so the flat of its point stays off the wall:
+    /// zero or more.
+    pub tip_offset: Length,
+}
+
+/// Where a cone runs to cut a chamfer along an edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ChamferCut {
+    /// How deep its point goes under the edge.
+    pub depth: Length,
+    /// How far its axis stands off the edge, away from the material.
+    pub off: Length,
+}
+
+impl ConeSize {
+    /// Why the sizes are no cone - the diameter, the flutes, the angle, the flat of the point - or `None`.
+    #[must_use]
+    pub fn refused(self) -> Option<InputRefusal> {
+        cone_refused(self)
+    }
+
+    /// How deep its flanks reach from its point: the height of the cone from the flat of its point to its widest.
+    #[must_use]
+    pub fn flank(self) -> Length {
+        Length::mm((self.diameter.mm - self.tip.mm) / 2.0 * cone_rise(self.included))
+    }
+
+    /// WHETHER ITS FLANKS REACH `depth` under the top from its point: the sizes a cone and the depth no deeper than its
+    /// flanks.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of its sizes; [`InputRefusal::DeeperThanFlutes`] for a depth past its flanks.
+    pub fn reaches(self, depth: Length) -> Result<(), InputRefusal> {
+        if let Some(refused) = self.refused() {
+            return Err(refused);
+        }
+        let flute_length = self.flank();
+        if depth.mm > flute_length.mm + tol::SAME_POINT.mm {
+            return Err(InputRefusal::DeeperThanFlutes { depth, flute_length });
+        }
+        Ok(())
+    }
+
+    /// THE CUT OF A CHAMFER `asked` along an edge: the point of the cone `width` x the rise of its flank under the edge
+    /// and `tip_offset` more; its axis off the edge by the flat of its point and by what that offset widens it, so its
+    /// flank runs from the top `width` in from the edge down to the wall at the foot of the chamfer.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::ChamferNotPositive`] for a width not above zero, [`InputRefusal::TipOffsetBelowZero`] for an
+    /// offset below zero, [`InputRefusal::DeeperThanFlutes`] for a chamfer wider than the flank of the cone, and the
+    /// refusal of the sizes of the cone.
+    pub fn chamfer(self, asked: ChamferAsk) -> Result<ChamferCut, InputRefusal> {
+        if let Some(refused) = self.refused() {
+            return Err(refused);
+        }
+        let ChamferAsk { width, tip_offset } = asked;
+        if !(width.mm.is_finite() && width.mm > tol::SAME_POINT.mm) {
+            return Err(InputRefusal::ChamferNotPositive { width });
+        }
+        if !(tip_offset.mm.is_finite() && tip_offset.mm >= 0.0) {
+            return Err(InputRefusal::TipOffsetBelowZero { offset: tip_offset });
+        }
+        let rise = cone_rise(self.included);
+        let tip = self.tip.mm / 2.0;
+        let depth = Length::mm(width.mm * rise + tip_offset.mm);
+        self.reaches(depth)?;
+        Ok(ChamferCut { depth, off: Length::mm(tip + tip_offset.mm / rise) })
+    }
+}
+
 /// The sizes of a drill: what a drilling keeps of it, and its flutes.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DrillSize {
@@ -99,6 +176,8 @@ pub enum CutterUse {
     Engrave,
     /// Down an axis: a drilling.
     Hole,
+    /// By the flanks of a cone: a V-carving, a chamfer.
+    Flank,
 }
 
 impl CutterClass {
@@ -129,7 +208,7 @@ impl CutterShape {
 
     /// WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike. Every
     /// end mill serves a wall; a floor one with a flat at its tip, for a tip round to its centre leaves it in ridges;
-    /// every end mill and cone a line - it runs with its centre on it - and a drill a hole.
+    /// every end mill and cone a line - it runs with its centre on it - a drill a hole, and a cone alone its flanks.
     #[must_use]
     pub fn serves(&self, job: CutterUse) -> bool {
         match job {
@@ -145,6 +224,7 @@ impl CutterShape {
             },
             CutterUse::Engrave => !matches!(self, CutterShape::Drill(_)),
             CutterUse::Hole => matches!(self, CutterShape::Drill(_)),
+            CutterUse::Flank => matches!(self, CutterShape::VBit(_) | CutterShape::Chamfer(_)),
         }
     }
 
@@ -253,8 +333,21 @@ impl CutterShape {
         if let Some(refused) = self.refused() {
             return Err(refused);
         }
-        let height = (size.diameter.mm - size.tip.mm) / 2.0 * cone_rise(size.included);
-        EndMill::new(FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: Length::mm(height) })
+        EndMill::new(FlatEndMillSize { diameter: size.diameter, flutes: size.flutes, flute_length: size.flank() })
+    }
+
+    /// THE CONE a V-carving and a chamfer cut with by its flanks, its sizes checked.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotCone`] for a cutter of another kind; the refusal of its sizes.
+    pub fn cone(&self) -> Result<ConeSize, InputRefusal> {
+        match self {
+            CutterShape::VBit(size) | CutterShape::Chamfer(size) => cone_refused(*size).map_or(Ok(*size), Err),
+            CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) | CutterShape::Drill(_) => {
+                Err(InputRefusal::NotCone)
+            }
+        }
     }
 
     /// THE TWIST DRILL a drilling cuts with.

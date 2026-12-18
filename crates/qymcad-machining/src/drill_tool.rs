@@ -9,10 +9,8 @@
 use qymcad_cam::{DrillCycleKind, DrillRates, OperationId, OperationKind};
 use qymcad_doc::{ElementOf, ItemRef, Refusal, TopoKind, ValueInput};
 use qymcad_math::Length;
-use qymcad_notice::Notice;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_raster::OverlayList;
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -30,16 +28,15 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::OperationAsked;
 use crate::drills::{CYCLE, CycleChoice, DRILL_DIAMETER, DWELL, HOLES, PECK, same_diameter};
 use crate::kept::OwnSection;
-use crate::kit::KitAt;
 use crate::laid::copy_item;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
-use crate::op_bar::{Going, OpBar};
+use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
-use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Ops, bounded_spec, checked, kept, operation_drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked, kept, opened,
+    operation_drafted, section_draft,
 };
 
 /// The code of the tool and of its command.
@@ -70,32 +67,23 @@ pub(crate) struct DrillTool {
 impl DrillTool {
     /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let drafted = match self.drafted(state, read) {
-            Ok(Some(drafted)) => drafted,
-            Ok(None) => return Derived::default(),
-            Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
+        let of = PreviewOf { bar: &self.bar, section: &self.section, state, read };
+        let mut seen = match opened(of, self.drafted(state, read)) {
+            Opened::Drafted(seen) => seen,
+            Opened::Shown(derived) => return *derived,
         };
-        let Drafted { asked, held } = drafted;
-        let op = asked.operation();
-        let goes = Going { op: &op, kit: KitAt::of_read(read, &self.section, op.setup) };
-        let mut derived = self.bar.shown_in(state, &held, goes);
-        if let OperationKind::Drill(record) = &op.kind
+        if let OperationKind::Drill(record) = &seen.op.kind
             && let Some(hole) = record.holes.holes.first()
         {
             // the drill the diameter of the holes, the peck a diameter of the drill as the reading takes it
-            derived.defaults = vec![
+            seen.derived.defaults = vec![
                 FieldSet { field: self.diameter.clone(), input: ValueInput::Literal(hole.diameter.mm) },
-                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(op.tool.diameter().mm) },
+                FieldSet { field: self.peck.clone(), input: ValueInput::Literal(seen.op.tool.diameter().mm) },
                 FieldSet { field: self.dwell.clone(), input: ValueInput::Literal(crate::drills::FRESH_DWELL) },
             ];
         }
-        derived.defaults.extend(Rates::from(&op.kind).offered());
-        derived.says.extend(asked.said);
-        match path_in_world(&op, &held) {
-            Ok(lines) => derived.inputs = lines.into_iter().fold(OverlayList::default(), OverlayList::with),
-            Err(refusal) => derived.says.push(Notice::of(&refusal)),
-        }
-        derived
+        let path = seen.path();
+        seen.finished(path)
     }
 
     /// The tool of the workbench `bench`.

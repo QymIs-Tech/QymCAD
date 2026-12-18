@@ -240,7 +240,10 @@ fn on_a_sheet_turned_over_a_contour_goes_to_the_sketch_a_pocket_to_the_middle_an
             OperationKind::Flats(flats) => flats.heights,
             OperationKind::Face(face) => face.heights,
             OperationKind::Slot(slot) => slot.heights,
-            other @ (OperationKind::Drill(_) | OperationKind::Engrave(_)) => panic!("{told} made {other:?}"),
+            other @ (OperationKind::Drill(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_)) => panic!("{told} made {other:?}"),
         };
         let reached = bottom_from_below(&op.kind, heights.bottom.offset.mm);
         assert!((reached - bottom).abs() < 1e-6, "{told} stops at {reached} in the world, not {bottom}");

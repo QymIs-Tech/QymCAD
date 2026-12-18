@@ -17,7 +17,9 @@ fn tabs(driver: &Driver) -> Option<OpTabs> {
         | OperationKind::Face(_)
         | OperationKind::Slot(_)
         | OperationKind::Drill(_)
-        | OperationKind::Engrave(_) => None,
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => None,
     });
     assert_eq!(contours.len(), 1, "one contour stands in the plan");
     contours[0]

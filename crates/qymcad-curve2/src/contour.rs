@@ -18,7 +18,7 @@ use qymcad_math::{Angle, Box2, Length, Point2, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
 use crate::polygon::{Loops, holds_all};
-use crate::{Arc2, Curve, Ends2, Map2, Span, Sweep};
+use crate::{Arc2, Curve, Ends2, Map2, Segment2, Span, Sweep};
 
 /// An edge of a contour: an exact curve and the tag the caller gave it.
 #[derive(Clone, Debug, PartialEq)]
@@ -287,6 +287,27 @@ impl<T: Copy> Contour<T> {
     #[must_use]
     pub fn points(&self, sag: Length) -> Vec<Point2> {
         self.joined_points(|curve| curve.polyline(sag))
+    }
+
+    /// THE CONTOUR LAID AS STRAIGHT LINES: each edge replaced by the chords of its points laid with sag at most `sag`,
+    /// never finer than [`qymcad_math::tol::SAG_MIN`] ([`Curve::polyline`]), every chord keeping the tag of its edge - what a strategy reads many times over runs on
+    /// lines, its distances exact and cheap, the curves within `sag`.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`Contour::new`] for chords that do not join: a curve laid with a sag not finite.
+    pub fn as_lines(&self, sag: Length) -> Result<Contour<T>, ContourRefusal> {
+        let mut chords = Vec::new();
+        for edge in &self.edges {
+            let points = edge.curve.polyline(sag);
+            chords.extend(points.windows(2).filter_map(|pair| match pair {
+                [from, to] if from.distance(*to) > tol::SAME_POINT.mm => {
+                    Some(TaggedEdge { curve: Curve::Line(Segment2 { from: *from, to: *to }), tag: edge.tag })
+                }
+                _ => None,
+            }));
+        }
+        Contour::new(chords).map(|lined| lined.kept(self.closure))
     }
 
     /// The box of the contour: the boxes of its edges together (the box of each curve the arrangement keeps), exact for

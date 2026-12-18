@@ -109,6 +109,8 @@ peck, chip break), the drill's diameter, the peck and the pause in its box, "Sam
 the copy of that diameter; its row "Drill 1" reopens it. "Find holes" (`find_tool.rs`) takes a copy, finds every hole
 drilled from the top of the setup chosen and adds a drilling to each diameter as one step, the holes left out counted.
 The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
+The tool "V-carve" (the same `engrave_tool.rs`, `LineSort::VCarve`) cuts the regions its curves close by a cone, each place as deep as its stroke is wide, no deeper than the depth typed; its row "V-carving 1" reopens it.
+The tool "Chamfer" (`chamfer_tool.rs`, `chamfers.rs`) bevels the top edges taken by a cone in one pass, outside or inside, from the width and the offset of the point typed; its row "Chamfer 1" reopens it.
 Every operation and manual step is put into the setup chosen on the bar of its tool - the active one until another is
 chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
 setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) in its box under the speeds. The floor of a pocket picked by its face

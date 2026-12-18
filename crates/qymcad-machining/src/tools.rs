@@ -151,6 +151,7 @@ pub(crate) fn job_of(tool: &str) -> Option<CutterUse> {
         crate::cut_tool::FACE => Some(CutSort::Face.job()),
         crate::cut_tool::SLOT => Some(CutSort::Slot.job()),
         crate::engrave_tool::TOOL => Some(CutterUse::Engrave),
+        crate::engrave_tool::V_CARVE | crate::chamfer_tool::TOOL => Some(CutterUse::Flank),
         crate::drill_tool::TOOL => Some(CutterUse::Hole),
         _ => None,
     }

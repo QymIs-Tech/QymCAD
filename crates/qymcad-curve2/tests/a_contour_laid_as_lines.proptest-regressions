@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 066b63176e5f132c2b5eb99505b9854e9bde90d10e53e2426b485e75245bcc84 # shrinks to contour = Contour { edges: [TaggedEdge { curve: Line(Segment2 { from: Point2 { x: 4.0, y: 0.0 }, to: Point2 { x: -3.4946323706365083, y: 6.052880819717307 } }), tag: 0 }, TaggedEdge { curve: Round(Arc2 { centre: Point2 { x: 6.284819340218174, y: -0.37428147883411034 }, radius: 11.702396804794278, start: Angle { radians: 2.560164947164574 }, sweep: Part(Angle { radians: 1.1267229633831741 }) }), tag: 1 }, TaggedEdge { curve: Line(Segment2 { from: Point2 { x: -3.720427853453811, y: -6.4439700680764105 }, to: Point2 { x: 4.0, y: 0.0 } }), tag: 2 }], closure: Closed, laid: .. }, sag = 0.001

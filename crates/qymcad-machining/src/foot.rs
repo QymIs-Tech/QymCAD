@@ -34,7 +34,12 @@ pub(crate) fn left_by(op: &OperationDraft, section: &CamSection) -> Option<Notic
             let depth = section.height_refs(op.setup, cut.curves).ok()?.depth(bottom);
             Phrase::new(key!("cam-pocket-leaves-foot")).with("depth", Arg::length(depth.mm + high))
         }
-        OperationKind::Flats(_) | OperationKind::Face(_) | OperationKind::Drill(_) | OperationKind::Engrave(_) => {
+        OperationKind::Flats(_)
+        | OperationKind::Face(_)
+        | OperationKind::Drill(_)
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => {
             return None;
         }
     };

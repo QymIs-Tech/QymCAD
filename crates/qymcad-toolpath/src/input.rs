@@ -337,6 +337,18 @@ pub enum InputRefusal {
     NotEndMill,
     /// A drilling is asked to cut with a cutter that is no twist drill.
     NotTwistDrill,
+    /// A V-carving or a chamfer is asked to cut with a cutter that is no cone: a V-bit or a chamfer mill.
+    NotCone,
+    /// A chamfer is not wider than nothing.
+    ChamferNotPositive {
+        /// The width asked.
+        width: Length,
+    },
+    /// The point of a cone is asked to stay over the foot of its chamfer.
+    TipOffsetBelowZero {
+        /// The offset asked.
+        offset: Length,
+    },
     /// The corner of a bull nose is not above zero or runs past half its diameter.
     CornerPastRadius {
         /// The corner asked.

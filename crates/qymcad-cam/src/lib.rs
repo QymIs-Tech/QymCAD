@@ -24,6 +24,8 @@
 //!   CAM's data never raises the schema of the document.
 //! - [`CamRefusal`]: why, in words.
 
+mod carve;
+mod chamfer;
 mod codec;
 mod curves;
 mod drill;
@@ -54,13 +56,14 @@ mod v1;
 mod v2;
 mod v4;
 
+pub use chamfer::{ChamferRecord, ChamferRun, FIRST_CHAMFER, FIRST_TIP_OFFSET};
 pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
 pub use drill::{
     CycleBack, DeepHole, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
     DrillValues, HoleEndKept, HoleTaken, HolesTaken, drill_cycles,
 };
-pub use engrave::{EngraveRecord, FIRST_DEPTH};
+pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
 pub use entries::{OpEntry, OpLead, OpStart};
 pub use face::FaceRecord;
 pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};

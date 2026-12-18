@@ -192,14 +192,34 @@ pub fn seen_on_last_sketch(driver: &Driver, at: qymcad_math::Point2) -> Result<q
     driver.harness().read(seen).flatten().ok_or(DriverError::NoOpenSketch)
 }
 
-/// THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD
-/// worked in again to draw a sketch on its top holding a line from (5, 5) to (25, 5), the Machining chosen again and a
-/// setup made by a click on the top of the copy at (35, 25); nothing selected. The sketch is the part's, in the CAD.
+/// What a sketch on the top of the block holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Drawn {
+    /// A line from (5, 5) to (25, 5): what an engraving runs along.
+    Line,
+    /// A rectangle from (5, 3) to (25, 7): a stroke 4 mm wide a V-carving carves.
+    Stroke,
+}
+
+/// THE BLOCK WITH A LINE OF A SKETCH ON A SETUP: [`sketched_block_on_setup`] of [`Drawn::Line`].
 pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    sketched_block_on_setup(driver, setup, Drawn::Line)
+}
+
+/// THE BLOCK WITH A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD worked in
+/// again to draw a sketch on its top holding `drawn`, the Machining chosen again and a setup made by a click on the top
+/// of the copy at (35, 25); nothing selected. The sketch is the part's, in the CAD.
+pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError> {
     block_in_machining(driver, setup)?;
     leave_machining(driver)?;
     super::steps::sketch_on(driver, Aim::Face(qymcad_tool::kit::BLOCK.top()))?;
-    super::steps::lines(driver, &[qymcad_math::Point2 { x: 5.0, y: 5.0 }, qymcad_math::Point2 { x: 25.0, y: 5.0 }])?;
+    let at = |x: f64, y: f64| qymcad_math::Point2 { x, y };
+    match drawn {
+        Drawn::Line => super::steps::lines(driver, &[at(5.0, 5.0), at(25.0, 5.0)])?,
+        Drawn::Stroke => {
+            super::steps::rectangle(driver, super::steps::Corners { from: at(5.0, 3.0), to: at(25.0, 7.0) })?;
+        }
+    }
     driver.finish_open()?;
     driver.clear_selection()?;
     driver.settle()?;
@@ -212,7 +232,13 @@ pub(super) fn lined_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<
 /// THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line
 /// selected by its row of the tree, and the Machining chosen again holding it selected.
 pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
-    lined_block_on_setup(driver, setup)?;
+    sketch_selected_on_setup(driver, setup, Drawn::Line)
+}
+
+/// THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`sketched_block_on_setup`] of `drawn`, the CAD worked in, the sketch
+/// selected by its row of the tree, and the Machining chosen again holding it selected.
+pub(super) fn sketch_selected_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError> {
+    sketched_block_on_setup(driver, setup, drawn)?;
     leave_machining(driver)?;
     let sketch = driver.harness().read(|read| read.doc().sketches().iter().last().map(|sketch| sketch.id)).flatten();
     driver.select_row(qymcad_doc::AnyId::Sketch(sketch.ok_or(DriverError::NoOpenSketch)?))?;

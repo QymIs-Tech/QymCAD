@@ -51,10 +51,13 @@ mod spelt;
 mod sweep;
 mod tabs;
 mod tool;
+mod vcarve;
 
 pub use clock::{Clocked, Moment, Spent, Stretch};
 pub use course::{Course, Helix};
-pub use cutter::{BullNoseSize, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize};
+pub use cutter::{
+    BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize,
+};
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,
     MachineLimits, MaterialCutting, MaterialProblem, SpindleIntent, SpindleLimits, cutting_rates,
@@ -85,3 +88,4 @@ pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tabs::{Tabs, TabsSpec};
 pub use tool::{EndMill, FlatEndMillSize, ToolDiameter, ToolNumber, TwistDrill, TwistDrillSize};
+pub use vcarve::{CarveRefusal, VCarveJob};

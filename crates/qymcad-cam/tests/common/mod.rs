@@ -215,12 +215,27 @@ impl SetUp {
 
 /// The path of `kind` as it is computed, or why it is not.
 pub(crate) fn path_asked(held: &SetUp, side: SetupSide, kind: &OperationKind) -> Result<PathOf, CamRefusal> {
+    path_by(held, Cut { side, kind, tool: &CamTool::fresh_end_mill() })
+}
+
+/// An operation cut on the first setup of a section: from which side, what, with which tool.
+#[derive(Clone, Copy)]
+pub(crate) struct Cut<'a> {
+    /// The side of the part the setup cuts from.
+    pub(crate) side: SetupSide,
+    /// The operation.
+    pub(crate) kind: &'a OperationKind,
+    /// The tool.
+    pub(crate) tool: &'a CamTool,
+}
+
+/// The path of `cut` as it is computed, or why it is not.
+pub(crate) fn path_by(held: &SetUp, cut: Cut<'_>) -> Result<PathOf, CamRefusal> {
     let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
-    setup.side = side;
+    setup.side = cut.side;
     let laid = held.section.measured(&setup).expect("measured");
-    let parts = OperationParts::of(&held.section, kind);
-    let tool = CamTool::fresh_end_mill();
-    operation_path(OperationInput { kind, tool: &tool, setup: laid, parts: &parts })
+    let parts = OperationParts::of(&held.section, cut.kind);
+    operation_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts })
 }
 
 /// The places the cutter is at along the runs of `kind`, in the frame of the part.

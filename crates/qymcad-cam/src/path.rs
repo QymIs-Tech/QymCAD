@@ -147,6 +147,12 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
             };
             line_path(line, setup, one(engrave.curves.part)?)
         }
+        OperationKind::VCarve(carve) => {
+            crate::carve::vcarve_path(crate::carve::CarveInput { carve, tool, setup, part: one(carve.curves.part)? })
+        }
+        OperationKind::Chamfer(chamfer) => {
+            crate::carve::chamfer_path(crate::carve::ChamferInput { chamfer, tool, setup, parts })
+        }
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
             Ok(PathOf { work: PathWork::Cycles(cycles), frame: setup.frame })
@@ -164,7 +170,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
 /// order of the heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
     let PathInput { contour, tool, setup, parts } = input;
-    let laid = contour_laid(contour, setup, parts)?;
+    let laid = contour_laid(SidesAsked { curves: &contour.curves, side: contour.side }, setup, parts)?;
     let value = |value| CamRefusal::Value { value };
     let values = contour.job_values(tool).map_err(value)?;
     let job = ProfileJob {
@@ -205,7 +211,16 @@ fn as_typed(path: ProfileRefusal, overcut: Length) -> ProfileRefusal {
 pub(crate) struct ContourLaid {
     pub(crate) chains: Vec<SidedChain<u32>>,
     /// What the heights are measured from.
-    refs: HeightRefs,
+    pub(crate) refs: HeightRefs,
+}
+
+/// The curves a cut runs beside and the side of them it runs on: of a contour and of a chamfer.
+#[derive(Clone, Copy)]
+pub(crate) struct SidesAsked<'a> {
+    /// The takings, in the order cut.
+    pub(crate) curves: &'a [CurvesTaken],
+    /// Outside or inside their outlines.
+    pub(crate) side: ContourSide,
 }
 
 /// Curves of one taking laid in their setup.
@@ -251,17 +266,18 @@ fn takings_laid<'a>(
 /// against each other for their sides: two faces taken one inside the other are each cut on the side asked. Runs of a
 /// sketch that do not close are run beside, before the loops drawn with them.
 pub(crate) fn contour_laid(
-    contour: &ContourRecord,
+    asked: SidesAsked<'_>,
     setup: SetupLaid,
     parts: &OperationParts,
 ) -> Result<ContourLaid, CamRefusal> {
-    let LaidTakings { takings, refs } = takings_laid(&contour.curves, setup, parts)?;
+    let SidesAsked { curves: taken, side: asked_side } = asked;
+    let LaidTakings { takings, refs } = takings_laid(taken, setup, parts)?;
     let mut sided: Vec<Vec<SidedChain<u32>>> = Vec::new();
     for TakingLaid { curves, map, runs } in takings {
         let RunsSorted { beside, round } = curves.sorted(runs);
-        let side = side_along(contour.side, map);
+        let side = side_along(asked_side, map);
         let mut chains: Vec<SidedChain<u32>> = beside.into_iter().map(|chain| SidedChain { chain, side }).collect();
-        chains.extend(round_regions(&round, contour.side)?);
+        chains.extend(round_regions(&round, asked_side)?);
         sided.push(chains);
     }
     Ok(ContourLaid { chains: inside_first(sided), refs })
@@ -587,7 +603,7 @@ pub(crate) struct LaidPlane {
     /// The map from the plane, in the copy, to the XY plane of the setup at the level of the plane.
     map: Map2,
     /// What the heights are measured from.
-    refs: HeightRefs,
+    pub(crate) refs: HeightRefs,
 }
 
 /// THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the
@@ -676,7 +692,7 @@ impl CamSection {
 }
 
 /// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
+pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
     Heights::new(specified(heights, refs))
 }
 

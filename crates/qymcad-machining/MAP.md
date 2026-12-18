@@ -70,6 +70,45 @@ The loops of a copy as the person picked them: a flat face of it - its outer loo
 - `struct EdgesPicked` - The edges picked on a copy, and where the copy stands.
 - `fn edge_loops(body: BodyDrawn<'_>, picked: EdgesPicked<'_>) -> Result<LaidLoops, Refusal>` - The edges `names` of the copy joined into runs on the level of the table through the first point of the first.
 
+## `qymcad_machining::chamfer_tool`
+
+The tool "Chamfer": the edges at the top of the walls of a part brought in bevelled by the flanks of a cone - a
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `pub(crate) const HEAD: CommandHead` - The head of its command.
+- `pub(crate) struct ChamferTool` - The tool.
+- `impl ChamferTool`
+  - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
+  - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<ChamferTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
+  - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal>` - THE CHAMFER THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `impl Tool for ChamferTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: a face or edges of a copy.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The chamfer held, made as one request on the section; nothing while its path is refused ([`checked`]).
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The chamfer made, the tool is put down.
+  - `fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - REOPENED ON A CHAMFER, its row of the plan double-clicked: its edges back in the slot, its width, offset and cutter in their fields, its side and its way of milling on their switches; Enter takes it again as one step.
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for ChamferTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `const TYPICAL: f64` - A length the contract types: 0.3 mm, a chamfer and an offset of its point a fresh cone takes.
+- `impl ChamferTool`
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block on its setup, a click on its top takes the outline of the top and makes a chamfer along it - one record more in the section, no side file more, one step named "Add chamfer"; a click on nothing is a miss; every field typed makes it as well, and so does a chamfer switched inside or conventional.
+
+## `qymcad_machining::chamfers`
+
+A chamfer of the Machining's section as a request names it: the edges picked on a copy ([`crate::taken`]), the side
+
+- `pub(crate) const WIDTH: &str` - The field of the width of a chamfer across the top of its wall.
+- `pub(crate) const TIP_OFFSET: &str` - The field of how far the point of the cone goes under the foot of the chamfer.
+- `pub(crate) fn chamfer_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE CHAMFER `request` ASKS: along the edges its picks make ([`curves_asked`]), of every part picked, cut in the setup chosen, outside them or inside where its switch is on, climb or conventional by its switch, by the cone chosen or the fresh chamfer mill of the diameter typed, as wide as typed (1 mm untyped), its point under it by the offset typed (0.5 mm untyped).
+
 ## `qymcad_machining::command`
 
 The commands of the Machining on its bar. The one job owned here: the row of a command - one that takes a
@@ -123,7 +162,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec` - The length field `ask`, shown once the chain of `keys` is picked.
 - `fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec>` - The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter of the last cut coming back on the next, the step down half the cutter until typed.
 - `fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec` - The field of the stepover: a share of the diameter, until the person types another.
-- `const INSIDE_WORDS: TickWords` - The switch "Inside" of a contour: off, the cutter outside the chain.
+- `pub(crate) const INSIDE_WORDS: TickWords` - The switch "Inside" of a contour: off, the cutter outside the chain.
 - `const ONE_WAY_WORDS: TickWords` - The switch "One way" of a facing: off, its rows there and back.
 - `const PICKED_WORDS: TickWords` - The switch "Only those picked" of flat areas: off, every area of the parts picked.
 - `const LAST_WORDS: TickWords` - The switch "Last pass only" of flat areas: off, level by level from the top of the stock.
@@ -168,7 +207,7 @@ A cut of the Machining's section - a 2D contour, a 2D pocket, flat areas, a faci
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `pub(crate) fn hangs_in_the_way(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> bool` - WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no loop at that level tells of it ([`PartUnder::hangs_over`]).
 - `pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length>` - HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them along `path`: leads and a helix reach farther from the walls than its passes do.
-- `fn side_of(request: &SectionRequest) -> ContourSide` - The side of a contour by its switch.
+- `pub(crate) fn side_of(request: &SectionRequest) -> ContourSide` - The side of a contour and of a chamfer by its switch.
 - `struct Cutting` - A cut whose record is made.
 - `fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<OperationKind, Refusal>` - The record of the cut `cutting` with the values `request` types, a fresh one's where it types none: the step down half the cutter.
 - `fn started(kind: OperationKind, request: &SectionRequest, read: ChainRead<'_>) -> OperationKind` - The operation `kind`, a contour beginning at the place `request` names ([`crate::start_pick::asked`]).
@@ -310,15 +349,18 @@ A drilling of the Machining's section as a request names it: the holes picked on
 
 ## `qymcad_machining::engrave_tool`
 
-The tool "Engrave": the curves of a sketch of a part brought in cut along by the centre of the cutter at a depth
+The tools "Engrave" - the curves of a sketch of a part brought in cut along by the centre of the cutter at a depth
 
 - `pub(crate) const TOOL: &str` - The code of the tool and of its command.
 - `pub(crate) const HEAD: CommandHead` - The head of its command.
-- `const FIRST_DIAMETER: f64` - The cutter of a first engraving, mm: an engraver of 1 mm.
+- `pub(crate) const V_CARVE: &str` - The code of the tool of a V-carving and of its command.
+- `pub(crate) const V_CARVE_HEAD: CommandHead` - The head of the command of a V-carving.
+- `struct LineWords` - What a tool of a sort is called and offers.
+- `fn words_of(sort: LineSort) -> LineWords` - The words of the tool of `sort` and the job it asks of its cutter: an engraver to a depth, a V-bit no deeper than.
 - `pub(crate) struct EngraveTool` - The tool.
 - `impl EngraveTool`
   - `fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
-  - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<EngraveTool, KitFault>` - The tool of the workbench `bench`.
+  - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: LineSort) -> Result<EngraveTool, KitFault>` - The tool of `sort` of the workbench `bench`.
   - `pub(crate) fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal>` - THE ENGRAVING THE TOOL HOLDS NOW, read off the section: what the preview draws.
@@ -336,16 +378,25 @@ The tool "Engrave": the curves of a sketch of a part brought in cut along by the
   - `fn hooks(&self) -> Option<&dyn FrameHooks>`
 - `impl FrameHooks for EngraveTool`
   - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
-- `const TYPICAL: f64` - A length the contract types: 0.3 mm, a depth, an engraver and a step an engraving takes.
+- `const TYPICAL: f64` - A length the contract types: 0.3 mm, a depth and a step an engraving and a V-carving take.
 - `pub(crate) const SKETCH_LINE: qymcad_math::Point3` - Where the contract clicks the line of the sketch on the top of the block on its setup.
+- `const SKETCH_STROKE: qymcad_math::Point3` - Where the contract clicks the long side of the stroke of the sketch on the top of the block on its setup.
+- `struct Fixtures` - The fixtures of the contract of a sort: with its sketch selected, drawn alone, and where its curve is clicked.
 - `impl EngraveTool`
-  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block with a sketch on its top, on its setup, its line selected in the CAD, the tool takes the line at once and makes an engraving along it - one record more in the section, no side file more, one step named "Add engraving"; with nothing selected, a click on the line makes it as well; a click on nothing is a miss; every field typed makes it as well.
+  - `pub(crate) fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block with a sketch on its top, on its setup, its sketch selected in the CAD, the tool takes its curves at once and makes its operation of them - an engraving along a line, a V-carving of a stroke - one record more in the section, no side file more, one step named for it; with nothing selected, a click on the curve makes it as well; a click on nothing is a miss; every field typed makes it as well.
 
 ## `qymcad_machining::engraves`
 
-An engraving of the Machining's section as a request names it: the curves picked of a sketch or on a copy
+An engraving and a V-carving of the Machining's section as a request names them: the curves picked of a sketch or
 
-- `pub(crate) fn engrave_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - THE ENGRAVING `request` ASKS: the curves its picks make ([`curves_asked`]), cut in the setup chosen, the cutter of the diameter typed (1 mm untyped), down from the plane of the curves by the depth typed (0.5 mm untyped), in steps of the step typed (the whole depth untyped).
+- `pub(crate) enum LineSort` - The cuts of a sketch by the point of a cutter: along its curves, or carving the regions they close.
+- `impl LineSort`
+  - `pub(crate) const ALL: [LineSort; 2]` - Every sort, in the order of the bar.
+  - `pub(crate) fn operation(self) -> OperationSort` - The sort of the operations it makes.
+  - `pub(crate) fn first_depth(self) -> f64` - The depth a fresh one goes to below its curves, mm: the depth of an engraving, the deepest of a V-carving.
+  - `pub(crate) fn fresh_tool(self) -> CamTool` - The cutter a fresh one cuts with: the engraver, or the V-bit.
+  - `pub(crate) fn record_of(self, kind: &OperationKind) -> Option<&EngraveRecord>` - Its record, if `kind` is an operation of this sort.
+- `pub(crate) fn line_asked(request: &SectionRequest, read: ChainRead<'_>, sort: LineSort) -> Result<OperationAsked, Refusal>` - THE ENGRAVING OR THE V-CARVING `request` ASKS of `sort`: the curves its picks make ([`curves_asked`]) - any of a sketch for an engraving, those that close regions for a V-carving - cut in the setup chosen, the cutter of the diameter typed (an engraver of 1 mm, a V-bit of 6 mm untyped), down from the plane of the curves by the depth typed (0.5 mm, at most 3 mm untyped), in steps of the step typed (the whole depth untyped).
 
 ## `qymcad_machining::entry_fields`
 
@@ -1372,7 +1423,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 38]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 42]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -1775,7 +1826,7 @@ THE CURVES PICKED FOR AN OPERATION, whatever they are picked on: a flat face or 
   - `const fn over(region: RegionRuns, open: OpenRuns) -> CurvesAsk` - An asking that passes over the holes going down from a face.
   - `pub(crate) const CONTOUR: CurvesAsk` - A contour runs round the outline of a face or a region, or beside a line of a sketch.
   - `pub(crate) const FACE: CurvesAsk` - A facing goes down to the level of a face: its outline says it.
-  - `pub(crate) const POCKET: CurvesAsk` - A pocket clears a region round what stands inside it.
+  - `pub(crate) const POCKET: CurvesAsk` - A pocket clears a region round what stands inside it, a V-carving carves it.
   - `pub(crate) const LINE: CurvesAsk` - An engraving and a slot run along any curve.
   - `fn of_kind(kind: &OperationKind) -> Option<CurvesAsk>` - What the operation `kind` asked: that of its sort, with what it does with windows.
   - `pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk>` - What the operations of `sort` ask; `None` for a drilling, which takes holes, and for flat areas, found by themselves ([`crate::flats`]).
@@ -1842,6 +1893,13 @@ What the tools of the Machining share: the spec of a number a field takes, the b
   - `pub(crate) fn live(self) -> Option<qymcad_tool::LiveChoice>` - The choice as the live list shows it, first.
 - `const DEGREE_PARTS: f64` - The parts of a degree an angle is shown to: 1e-9, past the last digit an angle kept in radians comes back by - 3 deg comes back as 3.0000000000000004, and a record opened and left alone would be another one.
 - `pub(crate) fn in_degrees(angle: Angle) -> f64` - `angle` in degrees, as it was typed.
+- `pub(crate) struct PreviewOf` - What the preview of a tool of the section is drawn from: its bar, the section it reads, the tool as it stands and the document.
+- `pub(crate) enum Opened` - The preview of a tool of the section opened, or what it shows while no operation is drafted.
+- `pub(crate) struct Seen` - An operation drafted by a tool, its bar shown: what the tool adds its own to before the preview is finished.
+- `pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Opened` - THE PREVIEW OF THE OPERATION `drafted` OPENED, the one beginning of the preview of every tool of the section: nothing while the request waits for a pick, its refusal said, otherwise its bar shown over the setup it goes into.
+- `impl Seen`
+  - `pub(crate) fn path(&self) -> Result<PathOf, Refusal>` - The path of the operation as the section holds its setup and its part ([`path_of`]).
+  - `pub(crate) fn finished(self, path: Result<PathOf, Refusal>) -> Derived` - THE PREVIEW FINISHED, the one end of the preview of every tool of the section: the rates the program offers, what the request said, and `path` drawn in the world or its refusal said.
 
 ## `qymcad_machining::tool_table`
 
@@ -1905,13 +1963,16 @@ How a contour and a pocket take their walls, as their tools show it: the stock l
 - `fn fields_of(sort: CutSort) -> Vec<WallField>` - The fields a cut of `sort` has, in the order of the box.
 - `pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Result<(), KitFault>` - THE SWITCHES AND THE FIELDS OF THE WALLS OF A CUT OF `sort` PUT ON `spec`, the fields shown once something is picked in `curves`.
 - `pub(crate) fn windows_asked(request: &SectionRequest) -> WindowsIn` - What `request` asks a pocket to do with the windows in the face it clears.
-- `fn direction_asked(request: &SectionRequest) -> Direction` - The way `request` asks the teeth to meet the material.
+- `pub(crate) fn direction_asked(request: &SectionRequest) -> Direction` - The way `request` asks the teeth to meet the material.
+- `pub(crate) fn put_direction(spec: &mut ToolSpec) -> Result<SwitchKey, KitFault>` - THE SWITCH OF CONVENTIONAL MILLING put on `spec` (off, climb), for a tool whose walls are its own; its key.
+- `pub(crate) fn direction_lit(direction: Direction) -> Lit` - The switch of conventional milling as `direction` stands.
 - `fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal>` - What `request` asks the passes by the step down to leave for a finishing pass; `None` for no such pass.
 - `pub(crate) fn of_contour(request: &SectionRequest, record: ContourRecord) -> Result<ContourRecord, Refusal>` - THE WALLS `request` ASKS OF THE CONTOUR `record`, put in it: what is not typed stays as a fresh contour has it.
 - `pub(crate) fn of_pocket(request: &SectionRequest, record: PocketRecord) -> Result<PocketRecord, Refusal>` - THE WALLS `request` ASKS OF THE POCKET `record`, put in it as [`of_contour`] does.
 - `pub(crate) fn of_flats(request: &SectionRequest, record: FlatsRecord) -> Result<FlatsRecord, Refusal>` - THE WALLS `request` ASKS OF THE FLAT AREAS `record`, put in it as [`of_contour`] does.
 - `pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet>` - What the fields of the walls of a cut of `sort` hold until typed, for the cutter of `tool`: a slot is as wide as it.
 - `pub(crate) fn of_slot(request: &SectionRequest, tool: &CamTool, record: SlotRecord) -> Result<SlotRecord, Refusal>` - HOW WIDE AND HOW FAR UNDER ITS BOTTOM `request` ASKS THE SLOT `record` CUT WITH `tool` TO GO, put in it as [`of_contour`] does; as wide as the cutter it keeps no width, so another cutter makes it as wide as that one.
+- `struct Walls` - What an operation leaves on its walls and how it meets them, as its tool shows them.
 - `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` WITH THE WALLS OF THE OPERATION `kind` REOPENED: the switches as they stood and the fields holding its values; one of no walls is left as it is.
 - `pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls` - HOW FAR OFF THE WALLS THE CUTTER OF `kind` GOES, for the warning of a cut into the part: what is left on them keeps it off, and before a finishing pass it goes farther out.
 - `pub(crate) fn typical(key: &FieldKey, sort: CutSort) -> Option<f64>` - What the contract types into the field `key`, if it is one of the walls of a cut of `sort`.

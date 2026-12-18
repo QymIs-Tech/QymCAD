@@ -8,10 +8,10 @@ mod common;
 
 use common::{SetUp, set_up};
 use qymcad_cam::{
-    Applied, CamOp, CamSection, CamTool, ContourRecord, CutRatesBy, DrillRatesBy, DrillRecord, EngraveRecord,
-    FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, KitAsk, LibraryRecord, Made, OpRates, OperationDraft, OperationId,
-    OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupChangeAsk, SetupId, StockMaterial,
-    ToolChangeAsk, apply, offered_rates, read_section,
+    Applied, CamOp, CamSection, CamTool, ChamferRecord, ContourRecord, CutRatesBy, DrillRatesBy, DrillRecord,
+    EngraveRecord, FlatsRecord, HoleEndKept, HoleTaken, HolesTaken, KitAsk, LibraryRecord, Made, OpRates,
+    OperationDraft, OperationId, OperationKind, PartCopyId, PocketRecord, RateBy, RatesAsk, RecordOp, SetupChangeAsk,
+    SetupId, StockMaterial, ToolChangeAsk, apply, offered_rates, read_section,
 };
 use qymcad_home::ResourceId;
 use qymcad_math::{Length, Point3, Unit3};
@@ -42,6 +42,7 @@ fn material(spindle: SpindleIntent, chip: f64) -> MaterialRecord {
         cutting: vec![
             data(CutterClass::EndMill, CutterMaterial::Carbide),
             data(CutterClass::Drill, CutterMaterial::Hss),
+            data(CutterClass::Cone, CutterMaterial::Carbide),
         ],
     }
 }
@@ -70,7 +71,8 @@ fn rates(kind: &OperationKind) -> Rates {
         OperationKind::Flats(record) => of_cut(record.rates),
         OperationKind::Face(record) => of_cut(record.rates),
         OperationKind::Slot(record) => of_cut(record.rates),
-        OperationKind::Engrave(record) => of_cut(record.rates),
+        OperationKind::Engrave(record) | OperationKind::VCarve(record) => of_cut(record.rates),
+        OperationKind::Chamfer(record) => of_cut(record.rates),
         OperationKind::Drill(record) => {
             Rates { cut: record.rates.feed, plunge: record.rates.feed, spindle: record.rates.spindle }
         }
@@ -86,7 +88,8 @@ fn marked(kind: &OperationKind, by: CutRatesBy) -> OperationKind {
         OperationKind::Flats(record) => record.rates.by = by,
         OperationKind::Face(record) => record.rates.by = by,
         OperationKind::Slot(record) => record.rates.by = by,
-        OperationKind::Engrave(record) => record.rates.by = by,
+        OperationKind::Engrave(record) | OperationKind::VCarve(record) => record.rates.by = by,
+        OperationKind::Chamfer(record) => record.rates.by = by,
         OperationKind::Drill(record) => record.rates.by = DrillRatesBy { feed: by.cut, spindle: by.spindle },
     }
     kind
@@ -111,6 +114,8 @@ fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
         draft(mill.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain()], &mill))),
         draft(mill.clone(), OperationKind::Flats(FlatsRecord::of(vec![common::flat(chain())], &mill))),
         draft(mill, OperationKind::Engrave(EngraveRecord::of(chain()))),
+        draft(CamTool::fresh_v_bit(), OperationKind::VCarve(EngraveRecord::carving(chain()))),
+        draft(CamTool::fresh_chamfer(), OperationKind::Chamfer(ChamferRecord::of(vec![chain()]))),
         draft(
             CamTool::fresh_drill(Length::mm(5.0)),
             OperationKind::Drill(DrillRecord::of(holes).expect("a drilling of a hole")),

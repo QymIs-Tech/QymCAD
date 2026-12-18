@@ -145,7 +145,9 @@ impl FindTool {
                 | OperationKind::Flats(_)
                 | OperationKind::Face(_)
                 | OperationKind::Slot(_)
-                | OperationKind::Engrave(_) => 0,
+                | OperationKind::Engrave(_)
+                | OperationKind::VCarve(_)
+                | OperationKind::Chamfer(_) => 0,
             };
             derived.says.push(Notice::of(&FoundSaid::Group { diameter: drilling.tool.diameter(), count }));
             derived.says.extend(drilling.said.iter().cloned());

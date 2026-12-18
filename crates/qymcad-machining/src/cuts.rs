@@ -124,7 +124,9 @@ pub(crate) fn operation_asked(
         OperationSort::Face => cut_asked(request, read, CutSort::Face),
         OperationSort::Slot => cut_asked(request, read, CutSort::Slot),
         OperationSort::Drill => crate::drills::drill_asked(request, read),
-        OperationSort::Engrave => crate::engraves::engrave_asked(request, read),
+        OperationSort::Engrave => crate::engraves::line_asked(request, read, crate::engraves::LineSort::Engrave),
+        OperationSort::VCarve => crate::engraves::line_asked(request, read, crate::engraves::LineSort::VCarve),
+        OperationSort::Chamfer => crate::chamfers::chamfer_asked(request, read),
     }?;
     crate::op_rates::rated(asked, request, read)
 }
@@ -211,8 +213,8 @@ pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: Set
     standing.max_by(|one, other| one.mm.total_cmp(&other.mm))
 }
 
-/// The side of a contour by its switch.
-fn side_of(request: &SectionRequest) -> ContourSide {
+/// The side of a contour and of a chamfer by its switch.
+pub(crate) fn side_of(request: &SectionRequest) -> ContourSide {
     if switched(request, INSIDE) == Lit::On { ContourSide::Inside } else { ContourSide::Outside }
 }
 

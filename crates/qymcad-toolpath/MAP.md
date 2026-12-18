@@ -88,6 +88,13 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
 - `pub struct RoundTipSize` - The sizes of a cutter with a round tip.
 - `pub struct BullNoseSize` - The sizes of a bull nose.
 - `pub struct ConeSize` - The sizes of a cone cutter.
+- `pub struct ChamferAsk` - A chamfer asked of a cone: how wide across the top it is, and how far the point goes under its foot.
+- `pub struct ChamferCut` - Where a cone runs to cut a chamfer along an edge.
+- `impl ConeSize`
+  - `pub fn refused(self) -> Option<InputRefusal>` - Why the sizes are no cone - the diameter, the flutes, the angle, the flat of the point - or `None`.
+  - `pub fn flank(self) -> Length` - How deep its flanks reach from its point: the height of the cone from the flat of its point to its widest.
+  - `pub fn reaches(self, depth: Length) -> Result<(), InputRefusal>` - WHETHER ITS FLANKS REACH `depth` under the top from its point: the sizes a cone and the depth no deeper than its flanks.
+  - `pub fn chamfer(self, asked: ChamferAsk) -> Result<ChamferCut, InputRefusal>` - THE CUT OF A CHAMFER `asked` along an edge: the point of the cone `width` x the rise of its flank under the edge and `tip_offset` more; its axis off the edge by the flat of its point and by what that offset widens it, so its flank runs from the top `width` in from the edge down to the wall at the foot of the chamfer.
 - `pub struct DrillSize` - The sizes of a drill: what a drilling keeps of it, and its flutes.
 - `pub enum CutterClass` - The class of a cutter a material's cutting data is kept by: kinds of one class cut alike.
 - `pub enum CutterUse` - A job a cutter may do: what an operation asks of its cutter.
@@ -104,6 +111,7 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
   - `pub fn end_mill(&self) -> Result<EndMill, InputRefusal>` - THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius.
   - `pub fn on_a_line(&self) -> Result<EndMill, InputRefusal>` - THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the end mill it is; of a cone the flat one it fits in - its diameter, its flutes, and how deep it cuts: the height of the cone.
+  - `pub fn cone(&self) -> Result<ConeSize, InputRefusal>` - THE CONE a V-carving and a chamfer cut with by its flanks, its sizes checked.
   - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - THE TWIST DRILL a drilling cuts with.
 - `fn round_size(size: RoundTipSize) -> FlatEndMillSize` - The sizes of a cutter with a round tip as those of the flat end mill it fits in.
 - `fn cone_refused(size: ConeSize) -> Option<InputRefusal>` - A cone: its diameter, at least one flute, its angle above 0 and under 180 deg, its tip from zero to under the diameter.
@@ -727,6 +735,9 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
 - `impl Said for crate::PocketRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
+- `impl Said for crate::CarveRefusal`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 - `impl Said for crate::FaceRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -866,3 +877,43 @@ The tools the strategies work with - the end mill and the twist drill - and the 
   - `pub const MOST: u32` - The highest number a tool takes: past the places of any changer, within the four digits every controller reads.
   - `pub fn new(number: u32) -> Result<ToolNumber, InputRefusal>` - The tool number `number`.
   - `pub fn get(self) -> u32` - The number.
+
+## `qymcad_toolpath::vcarve`
+
+THE V-CARVING: the regions of letters and outlines cut by the flanks of a cone, each place as deep as the cone goes
+
+- `const SAG: f64` - How far a curve of a wall strays from the lines it is walked along, mm: a letter of a font is cubic pieces, and the distance to a line is exact and cheap where that to a cubic is a search; 0.005 mm puts the cone of 60 deg 0.009 mm off its depth, under what a router holds.
+- `const SPACING: f64` - How far apart the places of a wall stand at most, mm: the point of the cone runs straight between their centres, and 0.1 mm keeps that within 0.01 mm of the curve of the centres of a stroke 1 mm wide.
+- `const FAN_STEP: f64` - The widest turn between two circles of the fan round a corner, deg: 10 deg keeps the cone within 0.4 % of its radius of the point of the corner.
+- `const FOUND: f64` - How close the widest circle at a place is found, mm: the depth within 0.0002 mm under a cone of 60 deg.
+- `const TOUCH: f64` - How far a circle may cross a wall and still be taken as touching it, mm: the sag the walls are laid with, so a curve laid as lines turns at its joints by no more than it strays.
+- `const RIDGE: f64` - The highest ridge the cone leaves on a floor it clears, mm: the rings stand no further apart than the point reaches at this height, as the middle of a floor is cut from one ring alone - 0.058 mm apart under a cone of 60 deg, so a floor 115 mm across is cleared within the rings of a pocket, the ridges under the grain of wood.
+- `const MOST_PLACES: u32` - The most places a wall is walked by: a wall a hundred metres long at [`SPACING`]; more is a fault of the regions.
+- `const PIECES: CountRange` - The most pieces of a line of a wall: one at least, a line of a wall as long as all of it at most.
+- `const FAN_STEPS: CountRange` - The most steps of the fan round a corner: a half turn at [`FAN_STEP`] and to spare.
+- `pub struct VCarveJob` - A V-carving asked.
+- `pub enum CarveRefusal` - Why a V-carving was not laid.
+- `struct Flanks` - The cone as the carving reads it, mm.
+- `impl Flanks`
+  - `fn depth(self, radius: f64) -> f64` - How deep the point of the cone goes for its flanks to stand at `radius` at the top.
+- `struct Carved` - One place the point of the cone passes: where, and how deep under the top.
+- `struct Inward` - A place of a wall and the way into the region from it.
+- `impl<T: Copy> VCarveJob<'_, T>`
+  - `pub fn toolpath(&self) -> Result<Toolpath, CarveRefusal>` - THE TOOLPATH OF THE V-CARVING, region after region, the cutter up at the clearance between them: at every level from the top down, the point of the cone run round every wall of the region at the centres of the widest circles at its places, no deeper than the level; then the floor wider than the cone at the bottom cleared in rings.
+  - `fn flanks(&self) -> Result<Flanks, CarveRefusal>` - The cone read, its flanks long enough for the bottom asked.
+  - `fn carve(&self, writer: &mut ToolpathWriter, walls: &[Vec<Carved>], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves round `walls` at every level, the cutter up at the retract plane between them.
+  - `fn floor(&self, writer: &mut ToolpathWriter, region: &Region<T>, flanks: Flanks, levels: &[Layer]) -> Result<(), CarveRefusal>` - The floor of `region` wider than the cone at the bottom, cleared at every level by the rings of the 2D pocket: the cone taken for a cutter as wide as it is at the bottom, its flat what leaves ridges of [`RIDGE`].
+- `fn lined<T: Copy>(region: &Region<T>) -> Result<Region<T>, ContourRefusal>` - `region` with its walls laid as lines ([`Contour::as_lines`]).
+- `enum Within` - Which way the region lies from a wall, looking along it.
+- `struct Wall` - A wall of a region and the side the region lies on.
+- `fn walls_carved<T: Copy>(region: &Region<T>, flanks: Flanks) -> Result<Vec<Vec<Carved>>, CarveRefusal>` - THE PLACES THE POINT OF THE CONE PASSES round every wall of `region` (laid as lines), the outline first.
+- `fn places_of<T: Copy>(wall: Wall<'_, T>) -> Result<Vec<Inward>, CarveRefusal>` - THE PLACES OF A WALL laid as lines, each with the way into the region: along every line at most [`SPACING`] apart, the normal of the line; at a corner that points into the region a fan of ways from one line's normal to the next; at one that points out of it the way halfway between them, where the widest circle shrinks to the point.
+- `fn share(share: Share) -> f64` - The share of its step in its count of pieces.
+- `struct Share` - A step of a count of them.
+- `struct Turn` - A turn from one way to another, both of length one.
+- `fn fan(turned: Turn) -> Vec<Vec2>` - The ways of the fan from `from` to `to`, both of length one, the shorter way round, no two more than [`FAN_STEP`] apart; both ends among them.
+- `fn halfway(turned: Turn) -> Vec2` - The way halfway between `from` and `to`, of length one; `from` where they stand opposite.
+- `struct Line` - A line of a wall: its ends, and the way it runs, of length one.
+- `impl Line`
+  - `fn of<T: Copy>(edge: &qymcad_curve2::TaggedEdge<T>) -> Option<Line>` - The line `edge` lays, `None` for one of no length.
+- `fn widest_at<T: Copy>(region: &Region<T>, place: Inward, flanks: Flanks) -> Carved` - THE WIDEST CIRCLE AT `place`: touching the wall there, its centre on the way in, crossing no wall of `region`, no wider than the cone at the bottom - found by halving, for a circle that crosses no wall holds every narrower one touching it at the same place; the point of the cone at its centre, as deep as the cone is that wide.

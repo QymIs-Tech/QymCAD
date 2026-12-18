@@ -1,7 +1,8 @@
 //! THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
 //! bar, the side of the housing clicked and brought in, its copy found in the Machining's section of the document, a
-//! setup made of the copy, a contour cut inside its floor along its inner wall, its floor cleared as a pocket, its
-//! sketch selected in the CAD and engraved, and the window given back to the CAD.
+//! setup made of the copy, its rim chamfered and the chamfer undone, a contour cut inside its floor along its inner
+//! wall, its floor cleared as a pocket, its sketch selected in the CAD, engraved, V-carved and the carving undone, and
+//! the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
 use qymcad_cam::{OpLead, OperationKind};
@@ -56,6 +57,14 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the stock over the housing faced 10 deep, its rows one way", faced);
     let unfaced = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
     watch.step(driver, "the facing undone", unfaced.map(|_| StepKind::Undo));
+    let chamfered = chamfer_the_rim(driver).and_then(|()| holds(driver, 3));
+    watch.step(
+        driver,
+        "the edges of the rim of the housing chamfered by a cone, outside and round its opening",
+        chamfered,
+    );
+    let unchamfered = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the chamfer undone", unchamfered.map(|_| StepKind::Undo));
     let by_an_arc = ModeIs { group: ModeKey::of(code!("lead-in")), choice: ChoiceKey::of(code!("arc")) };
     let contour = Cut {
         command: code!("contour"),
@@ -102,14 +111,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         none_from_top,
     );
     if let Some(housing) = housing {
-        let too_deep = slot_out_of_reach(driver, housing);
-        watch.step(
-            driver,
-            "a slot along the sketch under the housing, out of reach of the flutes: said, not made",
-            too_deep,
-        );
-        let engraved = run_on_the_sketch(driver, housing, code!("engrave")).and_then(|()| holds(driver, 5));
-        watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
+        work_the_sketch(driver, watch, housing);
     }
     let machine = choose_the_machine(driver, if housing.is_some() { 5 } else { 4 });
     watch.step(driver, "the project written for the router of any size, chosen on the bar of the machine", machine);
@@ -126,6 +128,23 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
     watch.step(driver, "the CAD worked in again", back_to_cad);
+}
+
+/// THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the sketch
+/// selected by its row in the CAD and engraved, one record more; selected again and V-carved, one more, and undone.
+fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId) {
+    let too_deep = slot_out_of_reach(driver, housing);
+    watch.step(
+        driver,
+        "a slot along the sketch under the housing, out of reach of the flutes: said, not made",
+        too_deep,
+    );
+    let engraved = run_on_the_sketch(driver, housing, code!("engrave")).and_then(|()| holds(driver, 5));
+    watch.step(driver, "the sketch of the housing selected by its row in the CAD and engraved", engraved);
+    let carved = run_on_the_sketch(driver, housing, code!("v-carve")).and_then(|()| holds(driver, 6));
+    watch.step(driver, "the sketch of the housing selected again and V-carved, its floor cleared by the cone", carved);
+    let uncarved = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 5));
+    watch.step(driver, "the V-carving undone", uncarved.map(|_| StepKind::Undo));
 }
 
 /// ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the
@@ -195,7 +214,9 @@ fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
         | OperationKind::Flats(_)
         | OperationKind::Face(_)
         | OperationKind::Drill(_)
-        | OperationKind::Engrave(_) => false,
+        | OperationKind::Engrave(_)
+        | OperationKind::VCarve(_)
+        | OperationKind::Chamfer(_) => false,
     };
     let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
     if section.operations().any(|entry| by_an_arc(&entry.op.kind)) {
@@ -305,6 +326,42 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
         driver.clear_selection()?;
         driver.settle()
     })
+}
+
+/// THE RIM OF THE HOUSING CHAMFERED: its top clicked from above at the back, where it stands 2 wide between the
+/// outside and the opening, "Chamfer" run on it and Enter: a cone along its outline outside and round its opening.
+fn chamfer_the_rim(driver: &mut Driver) -> Result<(), DriverError> {
+    driver.looking_from(qymcad_view::StandardView::Top, |driver| {
+        let rim = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH - 1.0, z: HOUSING_TALLER });
+        zoomed_onto_the_rim(driver)?;
+        run_on(driver, RunOn { aim: &rim, command: code!("chamfer"), ends: RunEnds::InHand })?;
+        driver.enter()?;
+        driver.settle()?;
+        driver.clear_selection()?;
+        driver.settle()
+    })
+}
+
+/// How wide the rim of the housing stands on the screen before it is clicked, logical points: wide enough that a click
+/// in its middle picks its face, not one of its edges.
+const RIM_SEEN: f32 = 16.0;
+/// The most turns of the wheel the rim is zoomed onto by.
+const RIM_ZOOMS: u32 = 40;
+
+/// THE VIEW ZOOMED ONTO THE RIM by the wheel over it, as a person does to click a band 2 wide on a table seen whole,
+/// until the band stands [`RIM_SEEN`] wide on the screen.
+fn zoomed_onto_the_rim(driver: &mut Driver) -> Result<(), DriverError> {
+    let at = |y: f64| Point3 { x: HOUSING_WIDTH / 2.0, y, z: HOUSING_TALLER };
+    for _ in 0..RIM_ZOOMS {
+        let unseen = |p: Point3| DriverError::NotInView { aim: Aim::Face(p) };
+        let outer = driver.on_screen(at(HOUSING_DEPTH)).ok_or_else(|| unseen(at(HOUSING_DEPTH)))?;
+        let inner = driver.on_screen(at(HOUSING_DEPTH - 2.0)).ok_or_else(|| unseen(at(HOUSING_DEPTH - 2.0)))?;
+        if outer.distance(inner) >= RIM_SEEN {
+            return Ok(());
+        }
+        driver.wheel(outer.lerp(inner, 0.5), 1.0)?;
+    }
+    Ok(())
 }
 
 /// HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the

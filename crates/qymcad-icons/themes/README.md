@@ -345,6 +345,8 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/setup.svg` | **Set Up:** Make the stock and the work zero of the parts on the table: a part in a see-through stock, the zero at a corner of its top. |
 | `machining/contour.svg` | **Contour:** Cut round a face or a loop of edges of a part, pass by pass: a path running round the top of a part on the table, the cutter on it. |
 | `machining/drill.svg` | **Drill:** Drill the holes of a part, one drill, by the shortest way between them: a part with holes in its top, a drill over one of them on its way down. |
+| `machining/v_carve.svg` | **V-carve:** Carve the regions of a sketch by the flanks of a cone, each place as deep as its stroke is wide: a groove of a V in section, the cone over it. |
+| `machining/chamfer.svg` | **Chamfer:** Bevel the edges at the top of the walls of a part by the flanks of a cone: a block with its top edge bevelled, the cone over it. |
 | `machining/engrave.svg` | **Engrave:** Cut along the curves of a sketch at a depth, the centre of the cutter on them: a line of a sketch cut into the top of a part, the cutter on it. |
 | `machining/manual_step.svg` | **Manual Step:** Put words for the machinist between the operations of a setup: a hand over the table of the machine. |
 | `machining/simulate.svg` | **Simulate:** Play the operations of a setup without a machine and watch the stock cut: a stock with a step cut in it, the cutter on it, a triangle of playing beside it. |
