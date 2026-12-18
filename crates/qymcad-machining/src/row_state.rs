@@ -98,7 +98,7 @@ impl<'a> RowsRead<'a> {
             Err(refusal) => return says(WorkState::Refused, refusal.phrase()),
         };
         match at.seen(self.facts) {
-            Seen::Refused(why) => says(WorkState::Refused, why),
+            Seen::Refused(why) => says(WorkState::Refused, self.refused_said(entry, why)),
             Seen::Waiting => says(WorkState::Computing, Phrase::new(key!("cam-state-computing"))),
             Seen::Ready(found) => {
                 let seconds = rates.and_then(|rates| match time_seen(&at, &found, rates, self.facts) {
@@ -134,6 +134,13 @@ impl<'a> RowsRead<'a> {
         }
     }
 
+    /// WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought
+    /// in again where that is the cause - a chain left on an old copy is refused by its path for being there, and the
+    /// person mends it by picking again what is gone.
+    pub(crate) fn refused_said(&self, entry: OperationEntry<'_>, why: Phrase) -> Phrase {
+        self.lost_read().refused_said(entry, why)
+    }
+
     /// What the first operation worked in `setup` that cuts an old copy says, named by it.
     pub(crate) fn old_copy_in(&self, setup: SetupId) -> Option<Notice> {
         worked_named(self.section, setup).find_map(|named| Some(said_in_setup(named.name, self.old_copy(named.entry)?)))
@@ -148,25 +155,14 @@ impl<'a> RowsRead<'a> {
             .or_else(|| parts.find_map(|about| self.standing(&about)))
     }
 
-    /// What of `entry` is gone from the copy its part holds now, when it lies on an earlier one
-    /// ([`crate::carry::lost_of`]); `None` while that copy is not drawn - the path says it waits.
+    /// What of `entry` is gone from the copy its part holds now ([`LostRead::picks_lost`]).
     fn picks_lost(&self, entry: OperationEntry<'_>) -> Option<Notice> {
-        if !self.section.lies_on_old_copy(entry.op) {
-            return None;
-        }
-        let sides = self.sides?;
-        let drawn = entry.op.parts().into_iter().find_map(|id| {
-            let part = self.section.part(id)?;
-            let side = crate::laid::copy_side(sides, qymcad_cam::PartEntry { id, part })?;
-            match self.facts.drawn_shape(side) {
-                qymcad_ops::ShapeDrawn::Drawn(drawn) => Some(drawn),
-                qymcad_ops::ShapeDrawn::Waiting
-                | qymcad_ops::ShapeDrawn::Refused(_)
-                | qymcad_ops::ShapeDrawn::Unfinished => None,
-            }
-        })?;
-        let lost = crate::carry::lost_of(entry, &drawn, self.facts)?;
-        Some(Notice { tone: lost.tone(), phrase: lost.phrase() })
+        self.lost_read().picks_lost(entry)
+    }
+
+    /// What reads the picks of an operation lost, from what the rows read.
+    fn lost_read(&self) -> LostRead<'a> {
+        LostRead { section: self.section, sides: self.sides, facts: self.facts }
     }
 
     /// What tells that the sketch `entry` runs along changed in the CAD since its curves were taken, or is gone.
@@ -261,5 +257,47 @@ struct TimeTold {
 impl Derive for TimeTold {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         Ok(Arc::new(self.found.path.clocked(self.rates).total()))
+    }
+}
+
+/// WHAT READS WHETHER THE PICKS OF AN OPERATION ARE GONE from the part brought in again: the section, its side files
+/// with the copies of the parts, and what the view derived of them.
+#[derive(Clone, Copy)]
+pub(crate) struct LostRead<'a> {
+    /// The section.
+    pub(crate) section: &'a CamSection,
+    /// The section as the document keeps it, with the copies of the parts.
+    pub(crate) sides: Option<&'a qymcad_doc::Section>,
+    /// What the view derived.
+    pub(crate) facts: &'a dyn DerivedFacts,
+}
+
+impl LostRead<'_> {
+    /// What of `entry` is gone from the copy its part holds now, when it lies on an earlier one
+    /// ([`crate::carry::lost_of`]); `None` while that copy is not drawn - the path says it waits.
+    pub(crate) fn picks_lost(self, entry: OperationEntry<'_>) -> Option<Notice> {
+        if !self.section.lies_on_old_copy(entry.op) {
+            return None;
+        }
+        let sides = self.sides?;
+        let drawn = entry.op.parts().into_iter().find_map(|id| {
+            let part = self.section.part(id)?;
+            let side = crate::laid::copy_side(sides, qymcad_cam::PartEntry { id, part })?;
+            match self.facts.drawn_shape(side) {
+                qymcad_ops::ShapeDrawn::Drawn(drawn) => Some(drawn),
+                qymcad_ops::ShapeDrawn::Waiting
+                | qymcad_ops::ShapeDrawn::Refused(_)
+                | qymcad_ops::ShapeDrawn::Unfinished => None,
+            }
+        })?;
+        let lost = crate::carry::lost_of(entry, &drawn, self.facts)?;
+        Some(Notice { tone: lost.tone(), phrase: lost.phrase() })
+    }
+
+    /// WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought
+    /// in again where that is the cause - a chain left on an old copy is refused by its path for being there, and the
+    /// person mends it by picking again what is gone. The one door the rows, the programs and the sheet say it by.
+    pub(crate) fn refused_said(self, entry: OperationEntry<'_>, why: Phrase) -> Phrase {
+        self.picks_lost(entry).map_or(why, |lost| lost.phrase)
     }
 }

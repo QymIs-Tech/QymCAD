@@ -139,10 +139,12 @@ fn stands_up(camera: &Camera, laid: SetupLaid) -> bool {
 pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase {
     let offset = section.setup(at.setup).map_or(WorkOffset::FIRST, |setup| setup.offset);
     let word = controller_of(section, at).ok().and_then(|controller| controller.offset_word(offset));
-    word.map_or_else(
-        || Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset.index()))),
-        |word| free_words(&word),
-    )
+    word.map_or_else(|| offset_numbered(offset), |word| free_words(&word))
+}
+
+/// The work offset `offset` called by its number, where no controller gives it a word.
+pub(crate) fn offset_numbered(offset: WorkOffset) -> Phrase {
+    Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset.index())))
 }
 
 /// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike. A

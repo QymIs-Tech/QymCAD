@@ -120,6 +120,8 @@ button; its parts stay brought in. **Undo** takes either back.
 - **"The box of the stock is smaller than the parts"**, **"The bar is narrower or shorter than the parts"**. Type
   larger sizes, or clear them to take the sizes offered.
 - **"The body of the stock is one of the parts to machine".** Select a body that is not in the setup's parts.
+- **"The body taken as stock does not hold the parts".** The body stands smaller than the parts where it is in the
+  CAD. Make it round the parts in the CAD and bring it in again, or choose another kind of stock.
 - **"No setup stands before this one, so there is no rest to take".** Make the earlier setup first, or choose another
   stock.
 - **"The face is not flat".** Click a flat face of a part.

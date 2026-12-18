@@ -43,8 +43,8 @@ Right-click a row for its menu:
 - **Simulate from here** opens the simulation at the start of this operation;
 - **Write the program** writes its file;
 - **Save as template** keeps the rows selected as a template to lay on another part
-  ([Templates of operations](19-templates.md));
-- **Pattern** cuts the operations selected again at copies ([Pattern of operations](20-pattern.md));
+  ([Templates of operations](machining/19-templates));
+- **Pattern** cuts the operations selected again at copies ([Pattern of operations](machining/20-pattern));
 - **Delete** (the Delete key) takes the row out.
 
 **Undo** takes back each of these. The menu of a setup also has **Make active**, **Suppress all** and **Simulate**.

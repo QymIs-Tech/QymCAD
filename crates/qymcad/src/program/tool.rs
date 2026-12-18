@@ -324,12 +324,7 @@ impl Program {
                     self.answer(crate::Ask::Switch(crate::ask::SwitchAsk { switch: set.switch, lit: set.lit }));
                 }
                 BenchAsk::Shelf(ask) => super::held::shelf_asked(self, ask),
-                BenchAsk::WriteInto(into) => match into.replace {
-                    qymcad_tool::Replace::Asked => super::held::written_into(self, into.files, into.folder),
-                    qymcad_tool::Replace::Shown => self.file(qymcad_session::FileRequest::ExportFiles(
-                        super::held::files_into(into.files, into.folder),
-                    )),
-                },
+                BenchAsk::WriteInto(into) => super::held::written_into(self, into),
                 BenchAsk::ChooseFolder(ask) => self.choose(&super::route::ChosenFor::BenchFolder(ask)),
                 BenchAsk::ShowFolder(path) => {
                     let shown = qymcad_home::made_folder(&path)

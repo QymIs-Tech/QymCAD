@@ -533,12 +533,18 @@ pub struct WriteInto {
 }
 
 /// What a write does with a file of the same name in its folder.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Replace {
-    /// One question first, for all of them.
+    /// One question first, for all of them, counting those there.
     Asked,
-    /// Replaced at once: the workbench showed each of them as out of date before the press.
+    /// Replaced at once: the workbench showed each of them as out of date - its own bytes of before - before the press.
     Shown,
+    /// One question first, naming the files the workbench found changed outside the program: their bytes are not those
+    /// it wrote there last. They may be kept and the rest written.
+    Changed {
+        /// Their names in the folder, with their extensions.
+        names: Vec<String>,
+    },
 }
 
 /// A FOLDER ASKED OF THE PERSON for a row of a workbench's panel.

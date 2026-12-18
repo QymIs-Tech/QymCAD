@@ -50,8 +50,13 @@ pub(super) fn machine_in_hand(driver: &mut Driver) -> Result<(), String> {
 /// left corner of its top.
 pub(super) fn setup_in_hand(driver: &mut Driver) -> Result<(), String> {
     Fixture::BlockInMachining.build(driver).map_err(said)?;
+    top_taken(driver, code!("setup"), RunEnds::InHand)
+}
+
+/// The top of the copy of the block clicked and `command` taken on it, ending as `ends` says.
+fn top_taken(driver: &mut Driver, command: qymcad_value::Code, ends: RunEnds) -> Result<(), String> {
     let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::InHand }).map_err(said)
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends }).map_err(said)
 }
 
 /// The block on its setup, the top of its copy selected and "Cut contour" taken: the path drawn round the block, the
@@ -84,12 +89,11 @@ pub(super) fn contour_made(driver: &mut Driver) -> Result<(), String> {
 /// the menu of the first contour open over the plan.
 pub(super) fn plan_with_its_menu(driver: &mut Driver) -> Result<(), String> {
     on_the_top(driver, code!("contour"), RunEnds::Applied)?;
-    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
     for command in [code!("contour"), code!("setup")] {
         if command == code!("setup") {
             qymcad_harness::manual_step(driver, "Turn the clamp").map_err(said)?;
         }
-        qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends: RunEnds::Applied }).map_err(said)?;
+        top_taken(driver, command, RunEnds::Applied)?;
     }
     let contour = |driver: &Driver, place| {
         qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-contour-row"), place)
@@ -106,9 +110,7 @@ pub(super) fn plan_with_its_menu(driver: &mut Driver) -> Result<(), String> {
 /// its words in the field, its setup on the bar.
 pub(super) fn manual_step_in_hand(driver: &mut Driver) -> Result<(), String> {
     on_the_top(driver, code!("contour"), RunEnds::Applied)?;
-    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied })
-        .map_err(said)?;
+    top_taken(driver, code!("contour"), RunEnds::Applied)?;
     let words = "Turn the clamp";
     qymcad_harness::manual_step(driver, words).map_err(said)?;
     let second = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-contour-row"), 2);
@@ -155,8 +157,7 @@ pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {
 /// `command` run on the top of the copy of the block on its setup, ending as `ends` says.
 fn on_the_top(driver: &mut Driver, command: qymcad_value::Code, ends: RunEnds) -> Result<(), String> {
     Fixture::BlockOnSetup.build(driver).map_err(said)?;
-    let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
-    qymcad_harness::run_on(driver, RunOn { aim: &top, command, ends }).map_err(said)
+    top_taken(driver, command, ends)
 }
 
 /// The block with a hole on its setup, the top of its copy clicked at (5, 5) and "Clear pocket" taken: the rings of the
@@ -262,4 +263,49 @@ fn on_the_sketch(driver: &mut Driver, sketched: Sketched, command: qymcad_value:
     fixture.build(driver).map_err(said)?;
     let at = qymcad_math::Point3 { x: 15.0, y, z: qymcad_tool::kit::BLOCK.height };
     qymcad_harness::run_on_line(driver, command, at).map_err(said)
+}
+
+/// The lines the wheel is turned to zoom out before a clamp is put: the view the Machining opens on is framed on the
+/// block, and a strap over its edge stood past the right edge of the view.
+const ZOOMED_OUT: f32 = -6.0;
+
+/// THE CLAMP IN HAND BESIDE THE BLOCK ON ITS SETUP: the view zoomed out, "Clamp" taken with nothing selected, a strap
+/// moved 40 mm along X so it lies over the right edge of the stock, its sizes in the box by it, before Enter.
+pub(super) fn clamp_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::BlockOnSetup.build(driver).map_err(said)?;
+    driver.clear_selection().map_err(said)?;
+    let origin = driver.on_screen(qymcad_math::Point3::ORIGIN).ok_or("the origin off the screen")?;
+    driver.wheel(origin, ZOOMED_OUT).map_err(said)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("fixture")).map_err(said)?;
+    driver.settle().map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("move-x")), "40").map_err(said)?;
+    driver.settle().map_err(said)
+}
+
+/// THE TEMPLATE IN HAND ON THE TOP OF THE BLOCK: the contour of the top kept as a template and chosen on the bar of
+/// "Apply template", the top clicked - the operations of the template drawn on it before Enter.
+pub(super) fn template_in_hand(driver: &mut Driver) -> Result<(), String> {
+    Fixture::TemplateChosenOnSetup.build(driver).map_err(said)?;
+    // the line of the state says where the template was written, a folder of this machine: the contour undone and
+    // done again says its name instead
+    driver.undo().map_err(said)?;
+    driver.redo().map_err(said)?;
+    top_taken(driver, code!("apply-template"), RunEnds::InHand)
+}
+
+/// THE CONTOUR OF THE BLOCK IN A ROW OF THREE: its row selected, "Pattern" taken, "In a row" chosen, 3 typed and a step
+/// of 45 along X - the path of every copy drawn before Enter.
+pub(super) fn pattern_in_hand(driver: &mut Driver) -> Result<(), String> {
+    use qymcad_tool::{ChoiceKey, ModeIs, ModeKey};
+    Fixture::ContourOnSetup.build(driver).map_err(said)?;
+    let row = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-contour-row"), 1);
+    driver.press_words(&row).map_err(said)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("pattern")).map_err(said)?;
+    driver.settle().map_err(said)?;
+    let in_a_row = ModeIs { group: ModeKey::of(code!("copies")), choice: ChoiceKey::of(code!("row")) };
+    driver.set_mode(&in_a_row).map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("count")), "3").map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("step-x")), "45").map_err(said)?;
+    driver.type_field(&FieldKey::of(code!("step-y")), "0").map_err(said)?;
+    driver.settle().map_err(said)
 }

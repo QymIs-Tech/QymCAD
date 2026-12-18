@@ -157,7 +157,7 @@ impl MachineTool {
     /// THE LISTS OF THE BAR: the machines after none; the controllers after the usual one, which is named by the
     /// controller it is - that of the machine chosen.
     fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, machine: Option<&Machine>) -> Vec<LiveChoices> {
-        let usual = machine.map_or_else(qymcad_cam::Setup::first_controller, |machine| machine.controller().clone());
+        let usual = crate::kit::usual_controller(machine);
         let named = shelf_item(shelves, ResourceKind::Controller, &usual).map(|item| item.name.clone());
         let first = named.and_then(|name| Some(LiveChoice { key: ChoiceKey::new(USUAL).ok()?, name }));
         let machines = ShelfGroup {
@@ -318,7 +318,7 @@ pub(crate) fn row(view: &BenchView<'_>, section: &CamSection, own: &OwnSection) 
     } else if let Some(machine) = &picked.machine {
         Phrase::new(key!("cam-plan-machine-row")).with("name", name(ResourceKind::Machine, machine))
     } else {
-        let controller = picked.controller.unwrap_or_else(qymcad_cam::Setup::first_controller);
+        let controller = picked.controller_id(None);
         Phrase::new(key!("cam-plan-controller-row")).with("name", name(ResourceKind::Controller, &controller))
     };
     let mut row = crate::window_rows::plain(RowCode::new(ROW).ok()?, text);

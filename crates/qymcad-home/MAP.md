@@ -86,15 +86,28 @@ The kinds of resource a person brings, and how each lies in its folder: which fi
 
 ## `qymcad_home::on_disk`
 
-HOW A FILE STANDS ON THE DISK against the bytes the program would write into it: the mark a frame reads cheaply -
+HOW A FILE STANDS ON THE DISK against the bytes the program would write into it, and against what the program last
 
+- `const LEDGER: &str` - The name of the ledger in a folder the program writes files into: hidden where a leading dot hides a file.
+- `const MAX_LEDGER_BYTES: u64` - The largest ledger read, bytes: 64 a line (32 of digest, a space, a name of up to 30) for a thousand files.
+- `const DIGEST_DIGITS: usize` - The hex digits of a digest at the head of a line of the ledger.
 - `pub enum FileMark` - What a frame reads of a file to tell it changed since it was compared.
 - `impl FileMark`
   - `pub fn of(path: &Path) -> FileMark` - The mark of the file at `path`.
   - `pub fn key_bytes(self) -> Vec<u8>` - Its bytes for the key of a value made from the file: none for a file missing.
-- `pub enum OnDisk` - How a file stands against the bytes it should hold.
+- `pub enum OnDisk` - How a file stands against the bytes it should hold and the ledger of its folder.
 - `impl OnDisk`
-  - `pub fn of(path: &Path, bytes: &[u8]) -> OnDisk` - THE FILE AT `path` AGAINST `bytes`, read whole - off the window's thread, as a program runs to megabytes.
+  - `pub fn of(path: &Path, bytes: &[u8], ledger: &WrittenLedger) -> OnDisk` - THE FILE AT `path` AGAINST `bytes` AND `ledger`, read whole - off the window's thread, as a program runs to megabytes.
+- `struct Noted` - One file the program wrote into a folder: its name there and the digest of its bytes.
+- `pub struct WrittenLedger` - THE FILES THE PROGRAM WROTE INTO ONE FOLDER, by name, each with the digest of the bytes written last.
+- `impl WrittenLedger`
+  - `pub fn path_in(folder: &Path) -> PathBuf` - The path of the ledger of `folder`: what a frame marks ([`FileMark::of`]) to tell it changed.
+  - `pub fn read(folder: &Path) -> WrittenLedger` - THE LEDGER OF `folder`, as its file holds it; empty for none.
+  - `fn holds(&self, name: &std::ffi::OsStr, bytes: &[u8]) -> bool` - Whether the last bytes noted under `name` are `bytes`.
+  - `pub fn noted(&mut self, name: &str, bytes: &[u8])` - `bytes` noted as written under `name`, over what was noted under it before; the names kept in order, so two ledgers of the same files are equal however they were noted.
+  - `fn put(&mut self, noted: Noted)` - `noted` put in its place by name, over one of its name.
+  - `pub fn write(&self, folder: &Path) -> Result<(), Refusal>` - THE LEDGER WRITTEN INTO `folder`, whole, by the one atomic write.
+- `fn digest_of(bytes: &[u8]) -> u128` - The digest of `bytes`: the one hash of bytes of the program.
 
 ## `qymcad_home::os`
 

@@ -909,6 +909,7 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refusal>` - THE RAPIDS OF `machine` the time of a setup is counted by: those it says, else [`RAPID_UNKNOWN`].
 - `pub(crate) fn kit_of(section: &CamSection, at: KitAt<'_>) -> Result<KitRead, Refusal>` - THE MACHINE AND THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR: the copy kept, read from the side files of the section; the controller of the shelf of the id a kit of no machine names.
 - `pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Controller, Refusal>` - THE CONTROLLER THE SETUP `at` OF `section` IS WRITTEN FOR alone, its machine not read.
+- `fn controller_held(held: &KitHeld, from: KitFrom<'_>) -> Result<Controller, Refusal>` - THE CONTROLLER OF THE KIT `held`: off the shelf for a kit of no machine, out of the copy it keeps for one.
 - `struct SideOf` - A copy and what keeps it: its side files are named by both.
 - `impl SideOf<'_>`
   - `fn bytes(self, from: KitFrom<'_>, part: KitPart) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy, in the side files of the section; `None` when the section lost it.
@@ -918,12 +919,17 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
   - `pub(crate) fn of(choices: &[ModeIs]) -> Option<KitPicked>` - What `choices` choose; `None` where they say nothing of the machine.
   - `pub(crate) fn choices(&self) -> Vec<ModeIs>` - The choices that choose it.
   - `pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked` - The kit `held` as it is chosen: its controller the usual one where its machine names it.
+  - `pub(crate) fn controller_id(&self, machine: Option<&Machine>) -> ResourceId` - THE CONTROLLER IT NAMES: its own, else the usual one of `machine` ([`usual_controller`]).
   - `fn remembered(from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked>` - The kit the person chose last, as `settings` remember it; `None` for none, and for one whose machine is on the shelf no more, or whose controller is not.
+- `pub(crate) fn usual_controller(machine: Option<&Machine>) -> ResourceId` - THE USUAL CONTROLLER OF `machine`: the one its maker names; the first for no machine.
 - `pub(crate) fn held_by(section: &CamSection) -> KitHeld` - The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made.
 - `pub(crate) enum KitNow` - THE KIT WORK IS DONE WITH NOW.
 - `pub(crate) fn kit_now(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitNow>` - THE MACHINE AND THE CONTROLLER WORK IS DONE WITH NOW in `section`; `None` where none was ever chosen, and where setups were made with none chosen: they are written for no machine, so none is shown over them, whatever the person chose in another project.
+- `fn remembered_for(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked>` - The kit the person chose last, while `section` has none chosen and no setup made: the one the project takes with its first setup; `None` past that.
+- `pub(crate) fn kit_of_new(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> KitNow` - THE KIT A SETUP BEING MADE IN `section` WILL BE WRITTEN FOR: the project's - a new setup keeps no kit of its own, whatever the active one keeps; with no kit chosen for the project and no setup made yet, the one the person chose last, which the project takes with that first setup.
 - `impl KitNow`
   - `pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Machine>` - Its machine, for what is drawn; `None` for none and for one that does not read.
+  - `pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller>` - Its controller, for the words of the program; `None` for one that does not read.
 - `pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine>` - The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one that does not read.
 - `fn shelved_as(part: KitPart) -> ResourceKind` - The kind of the shelf `part` of a kit is listed under.
 - `fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>>` - THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is the same one.
@@ -1256,6 +1262,7 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `struct SetupRates` - The rates of the machine of a setup, read once a frame: its file is parsed for them.
 - `fn stands_up(camera: &Camera, laid: SetupLaid) -> bool` - Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated ([`crate::table::stand_of`]).
 - `pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase` - What the work offset of the setup `at` of `section` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
+- `pub(crate) fn offset_numbered(offset: WorkOffset) -> Phrase` - The work offset `offset` called by its number, where no controller gives it a word.
 - `pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
 - `pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay>` - A CLAMP of the setup `laid` as a veil over the parts and the stock, while it is placed: its own mesh where its shape has one, nothing for a copy of a part - the copy is drawn as the body it is.
 - `fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>>` - The round bar of `laid` along `axis` as a veil: turned about its axis in [`BAR_SIDES`] flats, its two rims over it; `None` where no mesh holds it.
@@ -1783,7 +1790,7 @@ THE PROGRAMS OF THE DOCUMENT AS THEY WOULD BE WRITTEN NOW, made off the window's
 - `pub(crate) struct ProgramsMade` - The programs made, and the key they were made under: what the state on the disk is keyed by in turn.
 - `pub(crate) enum FileStands` - How one file stands in the folder of programs.
 - `struct OperationPath` - The path of an operation the programs write, or why there is none: a refused path refuses its file, not the window.
-- `fn paths(section: &CamSection, plans: &[ProgramPlan], view: &BenchView<'_>) -> Seen<Vec<OperationPath>>` - THE PATHS OF EVERY OPERATION `plans` WRITE, as the view computed them; waiting while one is still computed.
+- `fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>>` - THE PATHS OF EVERY OPERATION `plans` WRITE, as the view computed them; waiting while one is still computed.
 - `pub(crate) struct ProgramsFrom` - Where the programs are made from beside the section: the side files of its copies and the shelf.
 - `pub(crate) fn programs_seen(section: &CamSection, from: ProgramsFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade>` - THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
 - `struct SetupKit` - The kit of a setup, or why it does not read.
@@ -1837,7 +1844,8 @@ THE WINDOW "PROGRAMS": every program of the document as a tree - a program over 
   - `fn folder_asked(&self, view: &BenchView<'_>) -> BenchAsk` - The folder of programs asked of the person, or why not: a project not saved has no place to keep it beside.
   - `fn folder_chosen(&self, view: &BenchView<'_>, chosen: &std::path::Path) -> BenchAsk` - The folder `chosen` made the folder of programs, beside the project file; why not, in words.
   - `fn written(&self, view: &BenchView<'_>, of: WindowOf<'_>, writes: &Writes) -> BenchAsk` - WHAT WRITING `writes` ASKS: every file of its programs, made already, written by the export's job into the folder of programs, those that stand written left out; a program is written whole or not at all - one file refused, being made or over an old copy not asked for refuses it in words, naming the operation, before a folder is asked for.
-- `fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes) -> Vec<BenchFile>` - THE FILES OF THE PROGRAMS `writes` CHOOSES THAT A PRESS WRITES: every one made, but those that stand written in the folder as `stands` says - in the order of every file of `made`; all of them while the folder is not read yet.
+- `struct Unwritten` - The files a press writes, and the names of those among them changed outside the program.
+- `fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes) -> Unwritten` - THE FILES OF THE PROGRAMS `writes` CHOOSES THAT A PRESS WRITES: every one made, but those that stand written in the folder as `stands` says - in the order of every file of `made`; all of them while the folder is not read yet.
 - `fn write_refused(made: &ProgramsMade, read: &RowsRead<'_>, section: &CamSection, writes: &Writes) -> Option<Refusal>` - WHY THE PROGRAMS `writes` CHOOSES ARE NOT WRITTEN: the first file of them refused, or cutting an old copy not asked for, naming its operation; `None` when every one may be written.
 - `struct Writes` - The programs a press writes, and whether over an old copy.
 - `fn from_of<'a>(view: &BenchView<'a>, own: &OwnSection) -> ProgramsFrom<'a>` - Where the programs are made from, for the section `own` of the view.
@@ -1845,7 +1853,7 @@ THE WINDOW "PROGRAMS": every program of the document as a tree - a program over 
 - `struct TreeOf` - What the tree is laid from.
 - `fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem>` - THE ITEMS OF THE TREE: each program, its files under it with their O-number and how they stand; a program says the worst of its files.
 - `fn number_words(number: u32) -> Phrase` - The words of an O-number.
-- `fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState` - How a file stands, said on its row: written, out of date, never written, refused with why, or no folder yet.
+- `fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState` - How a file stands, said on its row: written, out of date, changed outside the program, never written, refused with why, or no folder yet.
 - `fn rank(state: WorkState) -> u8` - How much a state of a file says over another: what its program says of them.
 - `fn shown_of(section: &CamSection, picked: &ListPicked) -> Option<Shown>` - The row of the tree `picked` names: a program by its place, a file by its place among every file.
 - `fn folder_of(section: &CamSection, view: &BenchView<'_>) -> Option<PathBuf>` - The folder of programs on this machine: the one chosen, beside the project file; none for a project never saved or no folder chosen.
@@ -1912,9 +1920,11 @@ WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether
   - `pub(crate) fn of(view: &BenchView<'a>, own: &RowsOf<'_>, section: &'a CamSection) -> RowsRead<'a>` - The rows of `section`, the one `own` reads of the document, as `view` stands.
   - `pub(crate) fn standing(&self, about: &RowCode) -> Option<Notice>` - The words the last rebuild left standing on the row `about`.
   - `pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, rates: Option<AxisFeeds>) -> RowSeen` - WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids `rates`: left out, its path refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, its tool striking a clamp or a part, or ready.
+  - `pub(crate) fn refused_said(&self, entry: OperationEntry<'_>, why: Phrase) -> Phrase` - WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought in again where that is the cause - a chain left on an old copy is refused by its path for being there, and the person mends it by picking again what is gone.
   - `pub(crate) fn old_copy_in(&self, setup: SetupId) -> Option<Notice>` - What the first operation worked in `setup` that cuts an old copy says, named by it.
   - `pub(crate) fn old_copy(&self, entry: OperationEntry<'_>) -> Option<Notice>` - What tells that `entry` cuts an old copy: its curves or a part it cuts changed in the CAD since it was brought in.
-  - `fn picks_lost(&self, entry: OperationEntry<'_>) -> Option<Notice>` - What of `entry` is gone from the copy its part holds now, when it lies on an earlier one ([`crate::carry::lost_of`]); `None` while that copy is not drawn - the path says it waits.
+  - `fn picks_lost(&self, entry: OperationEntry<'_>) -> Option<Notice>` - What of `entry` is gone from the copy its part holds now ([`LostRead::picks_lost`]).
+  - `fn lost_read(&self) -> LostRead<'a>` - What reads the picks of an operation lost, from what the rows read.
   - `pub(crate) fn sketch_moved(&self, entry: OperationEntry<'_>) -> Option<Notice>` - What tells that the sketch `entry` runs along changed in the CAD since its curves were taken, or is gone.
 - `pub(crate) struct SeenNamed` - What the row of an operation says, with the name it goes by.
 - `fn rank(state: WorkState) -> u8` - How much a state says over another, the worst the most: what a setup says of its operations.
@@ -1927,6 +1937,10 @@ WHAT THE ROW OF AN OPERATION OR OF A SETUP IN THE PLAN SAYS OF ITS WORK: whether
 - `struct TimeTold` - The time of a path, told off the window's thread.
 - `impl Derive for TimeTold`
   - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+- `pub(crate) struct LostRead` - WHAT READS WHETHER THE PICKS OF AN OPERATION ARE GONE from the part brought in again: the section, its side files with the copies of the parts, and what the view derived of them.
+- `impl LostRead<'_>`
+  - `pub(crate) fn picks_lost(self, entry: OperationEntry<'_>) -> Option<Notice>` - What of `entry` is gone from the copy its part holds now, when it lies on an earlier one ([`crate::carry::lost_of`]); `None` while that copy is not drawn - the path says it waits.
+  - `pub(crate) fn refused_said(self, entry: OperationEntry<'_>, why: Phrase) -> Phrase` - WHY THE PATH OF `entry` IS REFUSED, `why` as the path says it: what of its picks is gone from the part brought in again where that is the cause - a chain left on an old copy is refused by its path for being there, and the person mends it by picking again what is gone.
 
 ## `qymcad_machining::section`
 
@@ -1984,6 +1998,8 @@ The bodies a setup holds as the views and the checks of the Machining read them:
 - `const PART_LINE: f64` - The width of the edges of a part seen through the stock, points: thinner than a path, which is drawn at 1.5.
 - `pub(crate) struct BodiesOf` - Where the bodies of a setup are read from: the section and its side files, `None` when they are gone.
 - `pub(crate) struct PartDrawn` - A part of a setup as the view draws its copy.
+- `impl PartDrawn`
+  - `pub(crate) fn moved(&self, by: Vec3) -> PartDrawn` - The same drawing standing `by` further in the world.
 - `pub(crate) enum PartsRead` - The parts of a setup as the seat of drawings has them.
 - `pub(crate) fn drawn_of(of: BodiesOf<'_>, facts: &dyn DerivedFacts, parts: &[PartCopyId]) -> PartsRead` - THE COPIES OF `parts` drawn.
 - `impl PartDrawn`
@@ -2018,7 +2034,7 @@ THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data (
   - `fn tone(&self) -> Tone`
 - `pub(crate) fn sheet_file(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, setup: SetupId) -> Result<BenchFile, Refusal>` - THE FILE OF THE SHEET OF `setup`, named by the setup, or why not yet.
 - `struct FoundPath` - The path of an operation, as the plan derived it.
-- `fn paths_of(view: &BenchView<'_>, section: &CamSection, setup: SetupId) -> Result<Vec<FoundPath>, Refusal>` - THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
+- `fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, Refusal>` - THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
 - `struct Drawn` - What the pictures of a sheet are drawn of.
 - `fn pictures_of(drawn: &Drawn<'_>) -> Result<Vec<PagePicture>, Refusal>` - THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its stock veiled and its paths drawn as the view draws them.
 - `struct Saying` - What the words of a sheet are said from.
@@ -2139,7 +2155,7 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `fn face_down(value: &SlotValue, read: ChainRead<'_>) -> Option<FaceDown>` - The flat face `value` picks on a copy, set down: its outward normal carried to the world.
 - `pub(crate) fn offset_asked(request: &SectionRequest, was: WorkOffset) -> WorkOffset` - THE WORK OFFSET A REQUEST ASKS: the one chosen (its code is its number, `"1"` for the first), else as `was` holds it.
 - `pub(crate) fn offset_code(offset: WorkOffset) -> String` - The code of the choice of the offset `offset`: its number.
-- `pub(crate) fn offset_choices(controller: Option<&qymcad_post::Controller>) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE OFFSETS LISTED ON THE BAR: the words of `controller` - `G54` ... - or, with none read, the six standard ones by their numbers.
+- `pub(crate) fn offset_choices(controller: Option<&qymcad_post::Controller>, held: WorkOffset) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE OFFSETS LISTED ON THE BAR: those of `controller` by its words - `G54` ... and the extended ones past them - and the offset the setup holds, `held`, kept by its number where they do not name it (its controller unread, or a setup made for another): what is kept is not taken from the person, and nothing is offered that no controller names.
 - `pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs>` - THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of its rest, the place and the height of its zero, its work offset - what a setup reopened puts back.
 - `pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: every place across the top of the stock and every height of the zero, a box of its own, a bar along each axis, the parts turned over.
 - `pub(crate) fn second_click_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES THAT ASK A SECOND CLICK, each making a setup of one part by two clicks on its top: the first picks the part, the second names the copy that is the body of the stock, the face the parts are set down on, or the point of the zero on the part.

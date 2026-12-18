@@ -429,11 +429,15 @@ fn write_pressed(driver: &mut Driver, folder: &std::path::Path, making: &str) ->
     Ok(if made { Pressed::Done } else { Pressed::Again })
 }
 
-/// THE NAMES OF THE FILES OF `folder`, in order; none for a folder that does not read.
+/// THE NAMES OF THE FILES OF `folder` A PERSON SEES, in order: a hidden one - the ledger of the files the program
+/// wrote there - left out; none for a folder that does not read.
 #[must_use]
 pub fn files_in(folder: &std::path::Path) -> Vec<String> {
     let entries = std::fs::read_dir(folder).into_iter().flatten().filter_map(Result::ok);
-    let mut names: Vec<String> = entries.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    let mut names: Vec<String> = entries
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
     names.sort();
     names
 }

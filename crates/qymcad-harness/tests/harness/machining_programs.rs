@@ -2,7 +2,9 @@
 //! with no folder the program says so, "Choose folder" puts up the chooser of a folder beside the saved project and
 //! keeps it as one step; the files are then not written yet, "Write" writes one for each operation and they stand
 //! written; an operation changed makes its file out of date, "Write all" writes it again and leaves the other as it
-//! was; the folder is kept in the project, saved and opened again.
+//! was; the folder is kept in the project, saved and opened again. A file changed outside the program, or one it never
+//! wrote, is said so and replaced only after a question that names it - kept by "Keep them, write the rest"; a list of
+//! the files written that cannot be saved is said.
 
 use std::path::{Path, PathBuf};
 
@@ -201,4 +203,88 @@ fn the_folder_of_programs_chosen_is_undone_and_redone_as_one_step() {
     driver.settle().expect("the program comes to rest");
     assert_eq!(cam_section(&driver).programs_folder().cloned(), chosen, "redo does not choose the same folder");
     driver.quit();
+}
+
+/// How a file of a program comes to hold bytes the program did not write there last.
+#[derive(Clone, Copy, Debug)]
+enum Outside {
+    /// A line added to it by hand.
+    ChangedByHand,
+    /// Another's file of its name: the ledger of the folder gone, the bytes another's.
+    NeverWritten,
+}
+
+/// A FILE CHANGED OUTSIDE THE PROGRAM IS REPLACED ONLY AFTER A QUESTION THAT NAMES IT, for a file changed by hand and
+/// for one the program never wrote: written, then the first file changed outside - its row says so; "Write all" asks,
+/// naming the file; No - the bytes of the person stay; "Keep them, write the rest" - they stay still; Yes - the bytes
+/// of the program, the row says written.
+#[test]
+fn a_file_changed_outside_the_program_is_replaced_only_after_a_question_that_names_it() {
+    let mut driver = crate::start("machining-programs-outside");
+    let folder = two_contours_saved(&mut driver).join(NC);
+    programs_opened(&mut driver);
+    driver.press(key!("cam-programs-choose-folder")).expect("Choose folder");
+    driver.answer_file(&folder).expect("the folder chosen");
+    driver.press(key!("cam-program-write")).expect("Write");
+    driver.settle().expect("the files are written");
+    let files = qymcad_harness::files_in(&folder);
+    let first = folder.join(&files[0]);
+    let written = bytes(&first);
+    let said_written = driver.say(key!("cam-program-written"));
+    let changed = driver.say(key!("cam-program-changed-outside"));
+    let asked = Phrase::new(key!("replace-files-changed"))
+        .with("names", Arg::List(vec![Arg::Text(files[0].clone())]))
+        .with("folder", Arg::path(&folder));
+    let question = driver.harness().say(&asked);
+    for outside in [Outside::ChangedByHand, Outside::NeverWritten] {
+        let mine = match outside {
+            Outside::ChangedByHand => [written.as_slice(), b"(a line of mine)\n"].concat(),
+            Outside::NeverWritten => {
+                std::fs::remove_file(qymcad_home::WrittenLedger::path_in(&folder)).expect("the ledger taken away");
+                b"%\nO9999 (another's)\nM30\n%\n".to_vec()
+            }
+        };
+        std::fs::write(&first, &mine).expect("the file changed outside the program");
+        programs_closed(&mut driver);
+        programs_opened(&mut driver);
+        let row = RowLine { row: &files[0], says: &changed };
+        assert!(window_row_says(&mut driver, row), "{outside:?}: the file is not said changed outside the program");
+        for answer in [key!("confirm-no"), key!("replace-keep-changed")] {
+            driver.press(key!("cam-programs-write-all")).expect("Write all");
+            driver.settle().expect("the question stands");
+            assert!(!driver.widgets(&question).is_empty(), "{outside:?}: no question naming the file");
+            driver.press(answer).expect("the answer pressed");
+            driver.settle().expect("the program comes to rest");
+            assert_eq!(bytes(&first), mine, "{outside:?}: {answer:?} replaced the file changed outside");
+        }
+        driver.press(key!("cam-programs-write-all")).expect("Write all");
+        driver.settle().expect("the question stands");
+        driver.press(key!("confirm-yes")).expect("Yes");
+        driver.settle().expect("the files are written");
+        assert_eq!(bytes(&first), written, "{outside:?}: Yes did not write the program over the file");
+        let row = RowLine { row: &files[0], says: &said_written };
+        assert!(window_row_says(&mut driver, row), "{outside:?}: the file is not said written after Yes");
+    }
+    driver.quit();
+}
+
+/// A LIST OF THE FILES WRITTEN THAT CANNOT BE SAVED IS SAID: a folder in the place of the list of the folder of
+/// programs, "Write" - the files are written, and a warning names the folder.
+#[test]
+fn a_list_of_the_files_written_that_cannot_be_saved_is_said_and_the_files_still_written() {
+    let mut driver = crate::start("machining-programs-ledger-unwritten");
+    let folder = two_contours_saved(&mut driver).join(NC);
+    std::fs::create_dir_all(qymcad_home::WrittenLedger::path_in(&folder)).expect("a folder in the list's place");
+    programs_opened(&mut driver);
+    driver.press(key!("cam-programs-choose-folder")).expect("Choose folder");
+    driver.answer_file(&folder).expect("the folder chosen");
+    driver.press(key!("cam-program-write")).expect("Write");
+    driver.settle().expect("the files are written");
+    let warned =
+        driver.harness().say(&Phrase::new(key!("session-ledger-unwritten")).with("folder", Arg::path(&folder)));
+    let told = driver.harness().told().iter().any(|told| told.words == warned);
+    let files = qymcad_harness::files_in(&folder);
+    driver.quit();
+    assert_eq!(files.len(), 2, "the files are not written: {files:?}");
+    assert!(told, "the list of the files written that cannot be saved is not said");
 }

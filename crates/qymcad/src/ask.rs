@@ -82,7 +82,7 @@ pub enum Ask {
     /// The answer to the question before a tied component is moved by hand.
     Unlink(YesNo),
     /// The answer to the question before what is held for a yes: files replaced, a file of the person's own deleted.
-    Held(YesNo),
+    Held(HeldAnswer),
     /// The answer to the question about sketches whose support a step took away.
     SeatLost(SeatLostAsk),
     /// Everything of what is open selected: the geometry of the open sketch, else every row of the tree.
@@ -288,6 +288,17 @@ pub enum DeleteAsk {
     WithDependents,
     /// The person said no.
     Cancel,
+}
+
+/// The answer to the question before what is held for a yes ([`crate::program::held`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeldAnswer {
+    /// Do it: every file written, the file deleted.
+    Yes,
+    /// The files changed outside the program kept as they are, the rest written.
+    KeepChanged,
+    /// Leave everything as it is.
+    No,
 }
 
 /// The answer to a question of two answers ([`crate::panels::question`]).

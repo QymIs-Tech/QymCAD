@@ -1820,6 +1820,8 @@ about-copy-hint = Ақау туралы хабарлама үшін нұсқа �
 about-support = Авторды қолдау
 confirm-delete-what = { $what } жою керек пе?
 replace-files-there = { $folder } қалтасында мұндай атаулы файлдар бар: { $count }. Оларды ауыстыру керек пе?
+replace-files-changed = { $folder } қалтасындағы бұл файлдарды қазіргі түрінде бағдарлама жазбаған — қолмен түзетілген немесе бөтен: { $names }. Оларды ауыстыру керек пе?
+replace-keep-changed = Оларды қалдыру, қалғанын жазу
 msg-comp-array-cancelled = Компоненттер массиві болдырылмады
 
 io-open-error = Жобаны ашу мүмкін болмады: { $error }
@@ -3148,6 +3150,7 @@ cam-program-remove-hint = Осы бағдарламаны жою: оның оп�
 cam-program-file-lines = Жолдар: { $count }
 cam-program-written = Жазылған
 cam-program-out-of-date = Ескірген: дискідегі файл жоспармен сәйкес емес
+cam-program-changed-outside = Бағдарламадан тыс өзгертілген: тек сұрақтан кейін ауыстырылады
 cam-program-not-written = Әлі жазылмаған
 cam-program-refused = Жазу мүмкін емес: себебін көру үшін оны таңдаңыз
 cam-program-number-past = Бұл бағдарламаның нөмірлері 99999-дан асады: оған кішірек нөмір беріңіз.
@@ -3176,7 +3179,10 @@ cam-template-no-setup = Алдымен баптау жасаңыз: үлгі с�
 cam-template-nothing-found = Үлгінің бірде-бір қадамы геометрияны таппады: бөлшектің қисықтарын таңдаңыз.
 cam-template-missed = Ештеңе табылмаған қадамдар өткізілді: { $steps }
 cam-template-no-rows = Үлгі ретінде сақтау үшін жоспардың операцияларын белгілеңіз.
-cam-template-named = { $first } және тағы қадамдар: { $count }
+cam-template-named = { $count ->
+    [1] { $first }
+   *[other] { $first }, қадам саны: { $count }
+}
 cam-lib-my-templates = Менің үлгілерім
 cam-menu-save-template = Үлгі ретінде сақтау
 cam-menu-save-template-hint = Белгіленген операцияларды кітапханаларда үлгі ретінде сақтау

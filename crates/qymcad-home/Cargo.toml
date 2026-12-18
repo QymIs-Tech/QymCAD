@@ -12,6 +12,7 @@ license.workspace = true
 # as a `qymcad-phrase` phrase.
 [dependencies]
 qymcad-value.workspace = true
+qymcad-math.workspace = true
 qymcad-phrase.workspace = true
 qymcad-threads.workspace = true
 serde.workspace = true

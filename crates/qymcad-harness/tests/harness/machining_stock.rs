@@ -136,3 +136,43 @@ fn a_second_setup_takes_the_rest_of_the_first_as_its_stock() {
     assert_eq!(laid.form, StockForm::Rest(first), "the rest is not laid from the first setup");
     driver.quit();
 }
+
+/// The words the bar and the box of "Set up" show and their lists offer, taken on the copy of the block of a project
+/// with no setup yet; the tool put down again with nothing made.
+fn offsets_of_a_first_setup(driver: &mut Driver) -> Vec<String> {
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::InHand })
+        .expect("\"Set up\" run on the copy");
+    // a short group stands as buttons, a long one as a list: both are read
+    let mut listed = driver.listed_choices().expect("the lists of the bar read");
+    listed.extend(driver.harness().seen().nodes.iter().filter_map(|node| node.label.clone()));
+    driver.escape().expect("Esc");
+    driver.settle().expect("at rest");
+    listed
+}
+
+/// THE OFFSETS OF A FIRST SETUP ARE THE WORDS OF THE CONTROLLER IT WILL BE WRITTEN FOR: a project with no machine
+/// lists G54 .. G59 (the first controller); with the Fanuc 0i chosen for the project it lists G54.1 P1 past them - and
+/// neither lists a number of no controller.
+#[test]
+fn the_offsets_of_a_first_setup_are_the_words_of_the_controller_it_will_be_written_for() {
+    let mut driver = crate::start("machining-first-offsets");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought into the Machining");
+    let unchosen = offsets_of_a_first_setup(&mut driver);
+    let fanuc = ModeIs { group: ModeKey::of(code!("controller")), choice: ChoiceKey::of(code!("fanuc-0i")) };
+    qymcad_harness::choose_machine(&mut driver, &fanuc).expect("the Fanuc 0i chosen for the project");
+    let chosen = offsets_of_a_first_setup(&mut driver);
+    let made = cam_section(&driver).setups().count();
+    let numbered = driver.harness().say(
+        &qymcad_phrase::Phrase::new(qymcad_phrase::key!("cam-zero-offset"))
+            .with("number", qymcad_phrase::Arg::count(1)),
+    );
+    driver.quit();
+    assert_eq!(made, 0, "GUARD: no setup was made");
+    for listed in [&unchosen, &chosen] {
+        assert!(listed.iter().any(|word| word == "G54") && listed.iter().any(|word| word == "G59"), "{listed:?}");
+        assert!(!listed.contains(&numbered), "an offset of no controller listed: {listed:?}");
+    }
+    assert!(chosen.iter().any(|word| word == "G54.1 P1"), "the extended offsets of the Fanuc not listed: {chosen:?}");
+    assert!(!unchosen.iter().any(|word| word == "G54.1 P1"), "GRBL lists an offset it has not: {unchosen:?}");
+}

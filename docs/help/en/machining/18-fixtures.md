@@ -5,6 +5,8 @@ against them: the cutter, its shank and its holder must not touch a clamp, and t
 the part. A move that touches is drawn in a bright colour over the path, the row of the operation in the **Work plan**
 is marked, and the simulation stops there.
 
+![The tool Clamp in hand: a strap clamp and its bolt drawn beside the stock on the table, its box with the length, width and height, the bolt, the move and the turn.](img/machining-fixture.png)
+
 ## How to put a clamp
 
 1. Make a setup of the part (**Set up**).

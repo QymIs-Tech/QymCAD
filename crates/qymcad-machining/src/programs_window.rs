@@ -543,20 +543,32 @@ impl ProgramsWindow {
             Seen::Ready(stands) => Some(stands),
             Seen::Waiting | Seen::Refused(_) => None,
         };
-        let files = unwritten(&made, stands.as_deref(), writes);
+        let Unwritten { files, changed } = unwritten(&made, stands.as_deref(), writes);
         if files.is_empty() {
             return BenchAsk::Say(Notice { tone: Tone::Info, phrase: Phrase::new(key!("cam-programs-all-written")) });
         }
-        // the window showed every file it replaces as out of date; a state not read yet asks first
-        let replace = if stands.is_some() { Replace::Shown } else { Replace::Asked };
+        // the window showed every stale file it replaces as out of date; a file changed outside the program, or a
+        // state not read yet, asks first
+        let replace = match stands {
+            None => Replace::Asked,
+            Some(_) if changed.is_empty() => Replace::Shown,
+            Some(_) => Replace::Changed { names: changed },
+        };
         BenchAsk::WriteInto(WriteInto { files, folder, replace })
     }
 }
 
+/// The files a press writes, and the names of those among them changed outside the program.
+struct Unwritten {
+    files: Vec<BenchFile>,
+    changed: Vec<String>,
+}
+
 /// THE FILES OF THE PROGRAMS `writes` CHOOSES THAT A PRESS WRITES: every one made, but those that stand written in the
-/// folder as `stands` says - in the order of every file of `made`; all of them while the folder is not read yet.
-fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes) -> Vec<BenchFile> {
-    let mut files = Vec::new();
+/// folder as `stands` says - in the order of every file of `made`; all of them while the folder is not read yet. Those
+/// changed outside the program are named for the question.
+fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes) -> Unwritten {
+    let mut out = Unwritten { files: Vec::new(), changed: Vec::new() };
     let mut place = 0;
     for program in made.programs.iter() {
         let chosen = writes.programs.contains(&program.of);
@@ -567,11 +579,14 @@ fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes
                 && chosen
                 && now != Some(FileStands::Written)
             {
-                files.push((*bytes.file).clone());
+                if now == Some(FileStands::ChangedOutside) {
+                    out.changed.push(bytes.file.stem.with_extension(&bytes.file.extension));
+                }
+                out.files.push((*bytes.file).clone());
             }
         }
     }
-    files
+    out
 }
 
 /// WHY THE PROGRAMS `writes` CHOOSES ARE NOT WRITTEN: the first file of them refused, or cutting an old copy not asked
@@ -667,7 +682,8 @@ fn number_words(number: u32) -> Phrase {
     Phrase::new(key!("cam-program-o-number")).with("number", Arg::count(number))
 }
 
-/// How a file stands, said on its row: written, out of date, never written, refused with why, or no folder yet.
+/// How a file stands, said on its row: written, out of date, changed outside the program, never written, refused with
+/// why, or no folder yet.
 fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState {
     let says = |state, word| ItemState { state, said: Phrase::new(word) };
     if let Err(why) = &file.made {
@@ -676,6 +692,7 @@ fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState {
     match stands {
         Some(FileStands::Written) => says(WorkState::Ready, key!("cam-program-written")),
         Some(FileStands::OutOfDate) => says(WorkState::Outdated, key!("cam-program-out-of-date")),
+        Some(FileStands::ChangedOutside) => says(WorkState::Warned, key!("cam-program-changed-outside")),
         Some(FileStands::NotWritten) => says(WorkState::Warned, key!("cam-program-not-written")),
         Some(FileStands::NoFolder) => says(WorkState::Warned, key!("cam-programs-folder-none")),
         Some(FileStands::Refused) => says(WorkState::Refused, key!("cam-program-refused")),

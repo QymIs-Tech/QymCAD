@@ -22,6 +22,7 @@ use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
 use crate::marks::{offset_said, stock_veil};
 use crate::named::{name_of_setup, operation_name, worked_named};
 use crate::path_view::{PathFound, path_seen};
+use crate::row_state::LostRead;
 use crate::section::told;
 use crate::simulate_tool::clock;
 
@@ -87,7 +88,8 @@ pub(crate) fn sheet_file(
     section: &CamSection,
     setup: SetupId,
 ) -> Result<BenchFile, Refusal> {
-    let found = paths_of(view, section, setup)?;
+    let lost = LostRead { section, sides: KitFrom::of_view(view, own).sides, facts: view.facts };
+    let found = paths_of(lost, setup)?;
     let paths: Vec<SheetPath<'_>> =
         found.iter().map(|one| SheetPath { operation: one.operation, path: &one.found.path }).collect();
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };
@@ -117,14 +119,14 @@ struct FoundPath {
 /// # Errors
 ///
 /// One still being computed; one refused, named by its operation.
-fn paths_of(view: &BenchView<'_>, section: &CamSection, setup: SetupId) -> Result<Vec<FoundPath>, Refusal> {
+fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, Refusal> {
     let mut found = Vec::new();
-    for named in worked_named(section, setup) {
-        match path_seen(named.entry.op, section, view.facts) {
+    for named in worked_named(lost.section, setup) {
+        match path_seen(named.entry.op, lost.section, lost.facts) {
             Seen::Ready(path) => found.push(FoundPath { operation: named.entry.id, found: path }),
             Seen::Waiting => return Err(told(&SheetSaid::PathsComputing)),
             Seen::Refused(why) => {
-                let notice = qymcad_phrase::Notice { tone: Tone::Refusal, phrase: why };
+                let notice = qymcad_phrase::Notice { tone: Tone::Refusal, phrase: lost.refused_said(named.entry, why) };
                 return Err(told(&crate::row_state::said_in_setup(named.name, notice)));
             }
         }

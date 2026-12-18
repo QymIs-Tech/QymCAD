@@ -194,16 +194,24 @@ pub(crate) fn kit_of(section: &CamSection, at: KitAt<'_>) -> Result<KitRead, Ref
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
 pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Controller, Refusal> {
-    let held = section.kit_in(at.setup);
+    controller_held(&section.kit_in(at.setup), at.from)
+}
+
+/// THE CONTROLLER OF THE KIT `held`: off the shelf for a kit of no machine, out of the copy it keeps for one.
+///
+/// # Errors
+///
+/// The controller gone from the shelf, the copy lost or spoilt.
+fn controller_held(held: &KitHeld, from: KitFrom<'_>) -> Result<Controller, Refusal> {
     match &held.kit {
         SetupKit::Unbound { controller } => {
-            let bytes = shelf_bytes(at.from.shelves, ResourceKind::Controller, controller)
+            let bytes = shelf_bytes(from.shelves, ResourceKind::Controller, controller)
                 .ok_or_else(|| told(&KitSaid::NoController))?;
             Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))
         }
         SetupKit::Copied(copy) => {
             let side = SideOf { home: held.home, copy };
-            let bytes = side.bytes(at.from, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
+            let bytes = side.bytes(from, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
             Controller::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))
         }
     }
@@ -268,13 +276,17 @@ impl KitPicked {
 
     /// The kit `held` as it is chosen: its controller the usual one where its machine names it.
     pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked {
-        let usual = machine_read(held, from).ok().flatten();
-        let usual = usual.map_or_else(Setup::first_controller, |machine| machine.controller().clone());
+        let usual = usual_controller(machine_read(held, from).ok().flatten().as_ref());
         let controller = held.kit.controller();
         KitPicked {
             machine: held.kit.machine().cloned(),
             controller: (*controller != usual).then(|| controller.clone()),
         }
+    }
+
+    /// THE CONTROLLER IT NAMES: its own, else the usual one of `machine` ([`usual_controller`]).
+    pub(crate) fn controller_id(&self, machine: Option<&Machine>) -> ResourceId {
+        self.controller.clone().unwrap_or_else(|| usual_controller(machine))
     }
 
     /// The kit the person chose last, as `settings` remember it; `None` for none, and for one whose machine is on the
@@ -287,6 +299,11 @@ impl KitPicked {
         };
         (there(KitPart::Machine, &picked.machine) && there(KitPart::Controller, &picked.controller)).then_some(picked)
     }
+}
+
+/// THE USUAL CONTROLLER OF `machine`: the one its maker names; the first for no machine.
+pub(crate) fn usual_controller(machine: Option<&Machine>) -> ResourceId {
+    machine.map_or_else(Setup::first_controller, |machine| machine.controller().clone())
 }
 
 /// The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made. What a
@@ -312,10 +329,21 @@ pub(crate) fn kit_now(section: &CamSection, from: KitFrom<'_>, settings: &ToolSe
     if held.home != KitHome::Project || section.kit().is_some() {
         return Some(KitNow::Held(held));
     }
-    if section.setups().next().is_some() {
-        return None;
-    }
-    KitPicked::remembered(from, settings).map(KitNow::Remembered)
+    remembered_for(section, from, settings).map(KitNow::Remembered)
+}
+
+/// The kit the person chose last, while `section` has none chosen and no setup made: the one the project takes with
+/// its first setup; `None` past that.
+fn remembered_for(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked> {
+    let unchosen = section.kit().is_none() && section.setups().next().is_none();
+    if unchosen { KitPicked::remembered(from, settings) } else { None }
+}
+
+/// THE KIT A SETUP BEING MADE IN `section` WILL BE WRITTEN FOR: the project's - a new setup keeps no kit of its own,
+/// whatever the active one keeps; with no kit chosen for the project and no setup made yet, the one the person chose
+/// last, which the project takes with that first setup.
+pub(crate) fn kit_of_new(section: &CamSection, from: KitFrom<'_>, settings: &ToolSettings) -> KitNow {
+    remembered_for(section, from, settings).map_or_else(|| KitNow::Held(section.project_kit()), KitNow::Remembered)
 }
 
 impl KitNow {
@@ -324,6 +352,18 @@ impl KitNow {
         match self {
             KitNow::Held(held) => machine_read(held, from).ok()?,
             KitNow::Remembered(picked) => machine_picked(picked, None, from),
+        }
+    }
+
+    /// Its controller, for the words of the program; `None` for one that does not read. A kit picked of no controller
+    /// of its own takes the usual one of its machine, else the first.
+    pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller> {
+        match self {
+            KitNow::Held(held) => controller_held(held, from).ok(),
+            KitNow::Remembered(picked) => {
+                let id = picked.controller_id(machine_picked(picked, None, from).as_ref());
+                Controller::parse(&part_bytes(KitPart::Controller, &id, None, from)?).ok()
+            }
         }
     }
 }
@@ -383,14 +423,14 @@ pub(crate) fn asked_again(held: &KitHeld, from: KitFrom<'_>) -> Option<KitAsk> {
 /// The machine or the controller is on no shelf and in no copy, or does not read.
 pub(crate) fn kit_asked(picked: &KitPicked, held: &KitHeld, from: KitFrom<'_>) -> Result<KitAsk, Refusal> {
     let Some(machine) = &picked.machine else {
-        return Ok(KitAsk::Controller(picked.controller.clone().unwrap_or_else(Setup::first_controller)));
+        return Ok(KitAsk::Controller(picked.controller_id(None)));
     };
     let kept = kept_bytes(held, from);
     let machine_bytes =
         part_bytes(KitPart::Machine, machine, kept.as_ref(), from).ok_or_else(|| told(&KitSaid::MachineGone))?;
     let read = Machine::parse(&machine_bytes).map_err(|problem| told(&problem))?;
-    let controller = picked.controller.as_ref().unwrap_or_else(|| read.controller());
-    let driven = Driven::of(part_bytes(KitPart::Controller, controller, kept.as_ref(), from))?;
+    let controller = picked.controller_id(Some(&read));
+    let driven = Driven::of(part_bytes(KitPart::Controller, &controller, kept.as_ref(), from))?;
     Ok(KitAsk::Machine(KitBytes {
         machine: ResourceText { id: read.id().clone(), bytes: machine_bytes },
         controller: ResourceText { id: driven.controller.id().clone(), bytes: driven.bytes },

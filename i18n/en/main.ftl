@@ -1822,6 +1822,8 @@ about-copy-hint = Copy the build details for a problem report
 about-support = Support the author
 confirm-delete-what = Delete { $what }?
 replace-files-there = Files with these names already in the folder { $folder }: { $count }. Replace them?
+replace-files-changed = These files in the folder { $folder } were not written by the program as they stand - changed by hand, or another's: { $names }. Replace them?
+replace-keep-changed = Keep them, write the rest
 msg-comp-array-cancelled = The component pattern is cancelled
 
 io-open-error = Could not open the project: { $error }
@@ -3152,6 +3154,7 @@ cam-program-remove-hint = Remove this program: its operations go back to the pro
 cam-program-file-lines = { $count } lines
 cam-program-written = Written
 cam-program-out-of-date = Out of date: the file on the disk differs from the plan
+cam-program-changed-outside = Changed outside the program: written over only after a question
 cam-program-not-written = Not written yet
 cam-program-refused = Cannot be written: select it to see why
 cam-program-number-past = The numbers of this program run past 99999: give it a smaller number.
@@ -3180,7 +3183,10 @@ cam-template-no-setup = Make a setup first: the template is laid in it.
 cam-template-nothing-found = No step of the template found its geometry: select the curves of the part.
 cam-template-missed = Steps left out, nothing found for them: { $steps }
 cam-template-no-rows = Select operations of the plan to keep as a template.
-cam-template-named = { $first } and { $count } steps
+cam-template-named = { $count ->
+    [1] { $first }
+   *[other] { $first }, { $count } steps
+}
 cam-lib-my-templates = My templates
 cam-menu-save-template = Save as template
 cam-menu-save-template-hint = Keep the operations selected as a template in the libraries

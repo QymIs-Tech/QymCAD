@@ -37,6 +37,7 @@ use qymcad_notice::{Notice, Source};
 use qymcad_phrase::{Arg, DisplayName, Phrase, Tone, key};
 use qymcad_rebuild::{Derived, ExportItem, ExportShape, ExportTarget, KernelHost, Wanted, export_set};
 
+use crate::export_files::{Ledger, Noting, noted_in_ledgers};
 use crate::files::FileOutcome;
 use crate::output::{FileFailed, FileWhat, JobOut};
 use crate::session::Session;
@@ -164,6 +165,8 @@ pub(crate) struct Written {
     pub(crate) left_out: usize,
     /// What it holds: what is said once it is written.
     pub(crate) what: WrittenWhat,
+    /// Whether the ledger of the folder took the files written.
+    pub(crate) ledger: Ledger,
 }
 
 /// What an export wrote, for the words said after it.
@@ -461,10 +464,22 @@ fn write_out(files: &[FileOut]) -> Result<(), FileTrouble> {
     Ok(())
 }
 
-/// The export job: the bytes made, then every file written atomically.
+/// The export job: the bytes made, then every file written atomically; the files a workbench made noted in the ledger
+/// of their folder after, so a later write tells them from a file changed outside the program.
 fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>> {
     Box::new(move |_watch: &JobWatch<'_>| {
-        let done = files_out(work, &written.path).and_then(|files| write_out(&files)).map(|()| written);
+        let noting = match work {
+            ExportWork::Files { .. } => Noting::Noted,
+            ExportWork::Exact { .. } | ExportWork::Mesh { .. } | ExportWork::Drawing { .. } => Noting::NotAsked,
+        };
+        let done = files_out(work, &written.path).and_then(|files| {
+            write_out(&files)?;
+            let ledger = match noting {
+                Noting::Noted => noted_in_ledgers(&files),
+                Noting::NotAsked => Ledger::Kept,
+            };
+            Ok(Written { ledger, ..written })
+        });
         JobEnd::Finished(match done {
             Ok(written) => JobOut::Exported(written),
             Err(refusal) => JobOut::Failed(FileFailed { what: FileWhat::Export, refusal }),
@@ -629,8 +644,13 @@ impl Session {
             Err(trouble) => return self.refuse_file(&trouble),
         };
         let laid = lay(&Laying { view, derived: &derived, names: &ask.names, top }, &items, nesting_of(format));
-        let written =
-            Written { path, count: items.len(), left_out: all.saturating_sub(items.len()), what: WrittenWhat::Bodies };
+        let written = Written {
+            path,
+            count: items.len(),
+            left_out: all.saturating_sub(items.len()),
+            what: WrittenWhat::Bodies,
+            ledger: Ledger::Kept,
+        };
         let work = match self.export_work(writes, format.id, LaidBodies { laid, items, derived }, ask.detail) {
             Ok(work) => work,
             Err(trouble) => return self.refuse_file(&trouble),
@@ -691,8 +711,13 @@ impl Session {
             Ok(path) => path,
             Err(trouble) => return self.refuse_file(&trouble),
         };
-        let written =
-            Written { path, count: curves.len(), left_out: 0, what: WrittenWhat::Drawing { format: format.name } };
+        let written = Written {
+            path,
+            count: curves.len(),
+            left_out: 0,
+            what: WrittenWhat::Drawing { format: format.name },
+            ledger: Ledger::Kept,
+        };
         let work = ExportWork::Drawing { curves, format: format.id };
         self.export_started(export_spec(format), work, written)
     }
@@ -727,6 +752,10 @@ impl Session {
             let phrase = Phrase::new(key!("session-export-left-out"))
                 .with("file", file)
                 .with("count", Arg::count(written.left_out));
+            self.board.say(Notice { tone: Tone::Warning, phrase }, Source::File);
+        }
+        if written.ledger == Ledger::Unwritten {
+            let phrase = Phrase::new(key!("session-ledger-unwritten")).with("folder", Arg::path(&written.path));
             self.board.say(Notice { tone: Tone::Warning, phrase }, Source::File);
         }
     }

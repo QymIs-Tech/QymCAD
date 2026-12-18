@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use qymcad_cam::{CamSection, OperationId, ProgramOf, ProgramPlan, SetupId};
 use qymcad_doc::{Refusal, Section};
-use qymcad_home::{FileMark, OnDisk};
+use qymcad_home::{FileMark, OnDisk, WrittenLedger};
 use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, Keeps};
 use qymcad_phrase::{Arg, Notice, Phrase, ShownWords, key};
@@ -24,6 +24,7 @@ use crate::kit::{KitAt, KitFrom, KitRead, kit_of, shelf_in};
 use crate::kit_text::KitKind;
 use crate::output::{FileFrom, Numbered, file_from};
 use crate::path_view::{PathFound, path_seen};
+use crate::row_state::LostRead;
 
 /// What tells the files of the programs apart from another value the Machining derives; one set is kept at a time.
 const MADE_TAG: &str = "machining-programs";
@@ -73,8 +74,11 @@ pub(crate) struct ProgramsMade {
 pub(crate) enum FileStands {
     /// Written: the file there holds what would be written now.
     Written,
-    /// Out of date: the file there holds something else - written before a change, or changed by hand.
+    /// Out of date: the file there holds what the program wrote there before a change; written again with no question.
     OutOfDate,
+    /// Changed outside the program: the file there holds bytes the program did not write last - edited by hand, or
+    /// another's file of the same name; written over only after a yes.
+    ChangedOutside,
     /// Never written: no file of its name there.
     NotWritten,
     /// Refused: it would not be written ([`FileMade::made`] says why).
@@ -91,14 +95,14 @@ struct OperationPath {
 }
 
 /// THE PATHS OF EVERY OPERATION `plans` WRITE, as the view computed them; waiting while one is still computed.
-fn paths(section: &CamSection, plans: &[ProgramPlan], view: &BenchView<'_>) -> Seen<Vec<OperationPath>> {
+fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>> {
     let mut found = Vec::new();
     for file in plans.iter().flat_map(|plan| &plan.files) {
-        let Some(op) = section.operation(file.operation) else { continue };
-        let path = match path_seen(op, section, view.facts) {
+        let Some(entry) = lost.section.operation_entry(file.operation) else { continue };
+        let path = match path_seen(entry.op, lost.section, lost.facts) {
             Seen::Ready(path) => Ok(path),
             Seen::Waiting => return Seen::Waiting,
-            Seen::Refused(why) => Err(why),
+            Seen::Refused(why) => Err(lost.refused_said(entry, why)),
         };
         found.push(OperationPath { operation: file.operation, path });
     }
@@ -117,7 +121,8 @@ pub(crate) struct ProgramsFrom<'a> {
 /// THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
 pub(crate) fn programs_seen(section: &CamSection, from: ProgramsFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade> {
     let plans = section.program_plans();
-    let paths = match paths(section, &plans, view) {
+    let lost = LostRead { section, sides: from.sides, facts: view.facts };
+    let paths = match paths(lost, &plans) {
         Seen::Ready(paths) => paths,
         Seen::Waiting => return Seen::Waiting,
         Seen::Refused(why) => return Seen::Refused(why),
@@ -260,7 +265,10 @@ pub(crate) fn disk_seen(made: &ProgramsMade, folder: Option<&Path>, view: &Bench
         hash.bytes(target.path.as_os_str().as_encoded_bytes());
         hash.bytes(&FileMark::of(&target.path).key_bytes());
     }
-    let looked = || -> Arc<dyn Derive> { Arc::new(DiskLooked { targets: targets.clone() }) };
+    // a write notes the files in the ledger of the folder: the files are compared again when it changes
+    hash.bytes(&FileMark::of(&WrittenLedger::path_in(folder)).key_bytes());
+    let looked =
+        || -> Arc<dyn Derive> { Arc::new(DiskLooked { folder: folder.to_path_buf(), targets: targets.clone() }) };
     let asked = DeriveAsk { key: hash.value(), make: &looked, keeps: Keeps::Last(DISK_TAG) };
     seen(view.facts, &asked, key!("cam-programs-unfinished"))
 }
@@ -274,20 +282,24 @@ struct FileTarget {
 
 /// The comparison done off the window's thread.
 struct DiskLooked {
+    /// The folder of programs: where its ledger is read.
+    folder: PathBuf,
     /// The file of every file made in order; `None` for one refused.
     targets: Vec<Option<FileTarget>>,
 }
 
 impl Derive for DiskLooked {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let ledger = WrittenLedger::read(&self.folder);
         let stands: Arc<[FileStands]> = self
             .targets
             .iter()
             .map(|target| match target {
                 None => FileStands::Refused,
-                Some(target) => match OnDisk::of(&target.path, &target.file.bytes) {
+                Some(target) => match OnDisk::of(&target.path, &target.file.bytes, &ledger) {
                     OnDisk::Same => FileStands::Written,
-                    OnDisk::Differs => FileStands::OutOfDate,
+                    OnDisk::Stale => FileStands::OutOfDate,
+                    OnDisk::Foreign => FileStands::ChangedOutside,
                     OnDisk::Missing => FileStands::NotWritten,
                 },
             })

@@ -21,7 +21,8 @@ the **Cycle** on the bar:
 - **Peck** goes down in steps and out to clear the chips after each - type the **Peck**.
 - **Chip break** goes down in steps backing off a little after each - type the **Peck**.
 - **Tap** feeds a tap down at its pitch a turn, turns the spindle back at the bottom and feeds out. A controller with no
-  tapping cycle of its own refuses it when the program is written.
+  tapping cycle of its own refuses it when the program is written. The spindle turns as the cutting speed of the tap
+  asks, fewer when the machine cannot feed down that fast.
 - **Ream** feeds a reamer down and out again at the feed; **Ream and dwell** waits at the bottom first.
 
 Choose **Down to** on the bar: **The bottom of the hole**, chosen at first; **A width at the top** - a spot drill or
@@ -92,6 +93,8 @@ Enter to add a drilling for each diameter, as one step.
 - **"The drill ... is wider than the hole ...".** Type a smaller **Drill diameter**.
 - **"A tap of ... does not go into a hole of ...".** The hole is not drilled for the thread of the tap: choose the tap of
   the hole, or drill the hole for it first.
+- **"A tap of ... pitch goes down that much a turn".** Even at the slowest turns of the spindle the tap would be fed
+  faster than the machine feeds down. Mill the thread with a thread mill, or choose a machine with slower turns.
 - **"This cycle does not suit the tool".** A drill does not tap, a tap does not peck: choose the cycle of the cutter,
   or **By tool and depth**.
 - **"... cut with a cone".** **A width at the top** is cut by a spot drill or a countersink: choose one, or **The

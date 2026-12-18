@@ -8,7 +8,8 @@
 //! - [`safe_file_stem`]: the one rule that turns a title a person typed into a file name that cannot leave its folder.
 //! - [`write_atomically`]: the one write of a person's file: a whole new file or the old one, never half of either.
 //! - [`Watcher`], [`Survey`]: the one watcher of resource folders; a change is decided by content, not by a clock.
-//! - [`FileMark`], [`OnDisk`]: how a file a program writes stands on the disk against its bytes, by content.
+//! - [`FileMark`], [`OnDisk`], [`WrittenLedger`]: how a file a program writes stands on the disk against its bytes
+//!   and against what the program wrote there last, by content.
 //! - [`Os`]: the one door to the operating system (open, reveal, browse, choose a file, a message box), with a
 //!   [`Recording`] stand-in for runs that must not start anything on the desktop.
 //! - [`Refusal`]: what every failure of this crate and of the resource crates above it says to the person.
@@ -31,7 +32,7 @@ pub use file::{
 };
 pub use home::{APP_ID, Folder, Home, Portability, RunId};
 pub use kind::{Depth, EntryRule, ResourceKind};
-pub use on_disk::{FileMark, OnDisk};
+pub use on_disk::{FileMark, OnDisk, WrittenLedger};
 pub use os::{
     Answered, Chooser, Chosen, FileAsk, FileFilter, Os, OsCommand, OsTarget, Platform, Recording, command_for,
     start_on_system,

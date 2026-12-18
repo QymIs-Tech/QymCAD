@@ -4,6 +4,8 @@ A template keeps operations of the plan with their cutters and their values, wit
 roughing pocket, its finish and the chamfer of its rim; the drilling and the tapping of the M8 holes. Lay it on the
 next part and the same operations are made there in one step.
 
+![The tool Apply template in hand: the template chosen in the bar, its contour laid round the top face of the part selected.](img/machining-template.png)
+
 ## How to keep operations as a template
 
 1. In the **Work plan**, select the operations and the manual steps to keep (Ctrl or Shift for several), or a setup

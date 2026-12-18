@@ -8,10 +8,10 @@ use std::path::PathBuf;
 use qymcad_phrase::DisplayName;
 use qymcad_session::{FileRequest, FilesExportAsk, NamedBytes};
 use qymcad_shell::{DialogId, ShellRequest};
-use qymcad_tool::{BenchFile, ShelfAsk, ShelfDoor as _, ShelfRef};
+use qymcad_tool::{BenchFile, Replace, ShelfAsk, ShelfDoor as _, ShelfRef, WriteInto};
 
 use super::Program;
-use crate::ask::YesNo;
+use crate::ask::HeldAnswer;
 use crate::panels::dialogs::HELD;
 
 /// What is held for a yes.
@@ -37,8 +37,23 @@ pub(crate) struct Removing {
 pub(crate) struct Replacing {
     /// What is written on yes.
     pub(crate) ask: FilesExportAsk,
-    /// How many of the files are in the folder already.
-    pub(crate) there: usize,
+    /// Why the question is put.
+    pub(crate) why: ReplaceWhy,
+}
+
+/// Why files are held for the answer before they are written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReplaceWhy {
+    /// Files of their names are in the folder already.
+    There {
+        /// How many.
+        count: usize,
+    },
+    /// Files of their names hold bytes the program did not write there last: changed outside it, or another's.
+    Changed {
+        /// Their names in the folder.
+        names: Vec<String>,
+    },
 }
 
 /// The files a workbench made as the files door writes them into `folder`, each under the name it is offered under.
@@ -50,15 +65,23 @@ pub(crate) fn files_into(files: Vec<BenchFile>, folder: PathBuf) -> FilesExportA
     FilesExportAsk { files, folder }
 }
 
-/// `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
-pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf) {
+/// THE FILES OF `into` WRITTEN AS ITS `replace` SAYS: at once where the workbench showed each as its own of before,
+/// else held for the question while files of their names are in the folder - naming those changed outside the program.
+pub(crate) fn written_into(program: &mut Program, into: WriteInto) {
+    let WriteInto { files, folder, replace } = into;
     let ask = files_into(files, folder);
-    let there = ask.files.iter().filter(|file| ask.folder.join(&file.name).exists()).count();
-    if there == 0 {
-        program.file(FileRequest::ExportFiles(ask));
-        return;
+    let why = match replace {
+        Replace::Shown => None,
+        Replace::Changed { names } => Some(ReplaceWhy::Changed { names }),
+        Replace::Asked => {
+            let count = ask.files.iter().filter(|file| ask.folder.join(&file.name).exists()).count();
+            (count > 0).then_some(ReplaceWhy::There { count })
+        }
+    };
+    match why {
+        None => program.file(FileRequest::ExportFiles(ask)),
+        Some(why) => question(program, Held::Replace(Replacing { ask, why })),
     }
-    question(program, Held::Replace(Replacing { ask, there }));
 }
 
 /// THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
@@ -78,13 +101,34 @@ fn question(program: &mut Program, held: Held) {
     program.hand.shell_asks.push(ShellRequest::Open(DialogId::new(HELD)));
 }
 
-/// The answer: yes does what is held, no lets it go. The question closes either way.
-pub(crate) fn answered(program: &mut Program, answer: YesNo) {
+/// The answer: yes does what is held, no lets it go, keeping the files changed outside the program writes the rest.
+/// The question closes either way.
+pub(crate) fn answered(program: &mut Program, answer: HeldAnswer) {
     program.hand.shell_asks.push(ShellRequest::Close(DialogId::new(HELD)));
     let Some(held) = program.hand.held.take() else { return };
-    match (answer, held) {
-        (YesNo::Yes, Held::Replace(files)) => program.file(FileRequest::ExportFiles(files.ask)),
-        (YesNo::Yes, Held::Remove(gone)) => program.change_shelf(ShelfAsk::Remove(gone.file)),
-        (YesNo::No, _) => {}
+    match held {
+        Held::Replace(files) => {
+            let ask = match answer {
+                HeldAnswer::Yes => files.ask,
+                HeldAnswer::KeepChanged => kept_changed(files),
+                HeldAnswer::No => return,
+            };
+            if !ask.files.is_empty() {
+                program.file(FileRequest::ExportFiles(ask));
+            }
+        }
+        Held::Remove(gone) => match answer {
+            HeldAnswer::Yes => program.change_shelf(ShelfAsk::Remove(gone.file)),
+            HeldAnswer::KeepChanged | HeldAnswer::No => {}
+        },
     }
+}
+
+/// The files of `files` but those its question named changed outside the program.
+fn kept_changed(files: Replacing) -> FilesExportAsk {
+    let Replacing { mut ask, why } = files;
+    if let ReplaceWhy::Changed { names } = why {
+        ask.files.retain(|file| !names.contains(&file.name));
+    }
+    ask
 }

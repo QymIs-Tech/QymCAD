@@ -28,7 +28,8 @@ made in the background: the window says **The programs are being made...** until
 | State | What it means |
 | --- | --- |
 | **Written** | The file in the folder holds what would be written now. |
-| **Out of date** | The file differs: the operation, its cutter, the setup or the controller changed after it was written, or the file was edited. Press **Write**. |
+| **Out of date** | The file differs: the operation, its cutter, the setup or the controller changed after it was written. Press **Write**. |
+| **Changed outside the program** | The file was edited by hand, or another program wrote a file of its name. It is written over only after a question. |
 | **Not written yet** | There is no file of its name in the folder. |
 | **Cannot be written** | The file would not be written: click it to read why. |
 
@@ -40,6 +41,10 @@ Click a file: its text stands on the right with the count of its lines.
 - **Write all** does it for every program.
 - A program is written whole or not at all: one file refused writes no file of it, and the message line names the
   operation and says why. The other files of the folder are not touched.
+- When a file to write was changed outside the program, a question names it. **Yes** writes over it; **Keep them, write
+  the rest** leaves it as it is and writes the other files; **No** writes nothing.
+- The program keeps a list of the files it wrote in the folder, the hidden file `.qymcad-written`. When the list
+  cannot be saved, the message line says so, and the next write asks about those files: make the folder writable.
 
 ## A program of some operations
 

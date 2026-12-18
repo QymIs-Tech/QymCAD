@@ -171,7 +171,7 @@ THE EXPORT DOORS: the bodies of the document written into an exact or a mesh fil
 - `fn mesh_tree(laid: &[Laid], items: &[ExportItem], derived: &Derived, again: Option<&Again>, format: FormatId) -> Result<MeshTree, FileTrouble>` - The mesh tree of laid nodes, for a file of `format`.
 - `fn files_out(work: ExportWork, to: &Path) -> Result<Vec<FileOut>, FileTrouble>` - The files of an export of `to`: the one file made for it, or the files made already.
 - `fn write_out(files: &[FileOut]) -> Result<(), FileTrouble>` - `files` written atomically, each in turn.
-- `fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>>` - The export job: the bytes made, then every file written atomically.
+- `fn export_job(work: ExportWork, written: Written) -> Box<dyn Job<JobOut>>` - The export job: the bytes made, then every file written atomically; the files a workbench made noted in the ledger of their folder after, so a later write tells them from a file changed outside the program.
 - `enum Gathered` - The bodies an export writes, or a wait while a shape it needs is still coming.
 - `struct LaidBodies` - The bodies an export writes, laid as the file nests them, and the derived data they are read from.
 - `fn written_by(format: &Format) -> Option<Writes>` - What the format writes when it writes bodies: an exact shape or a mesh; `None` for a format of no bodies.
@@ -201,6 +201,9 @@ FILES WHOSE BYTES ARE MADE ALREADY, written as an export is - the same job, fold
 - `pub struct NamedBytes` - A file of an export into a folder.
 - `impl Session`
   - `pub(crate) fn export_files(&mut self, ask: FilesExportAsk) -> FileOutcome` - SEVERAL FILES MADE ALREADY written into one folder, by one job.
+- `pub(crate) enum Ledger` - Whether the ledger of the folder of an export took the files written.
+- `pub(crate) enum Noting` - Whether the files of an export are noted in the ledger of their folder.
+- `pub(crate) fn noted_in_ledgers(files: &[FileOut]) -> Ledger` - `files` NOTED IN THE LEDGER OF THEIR FOLDER, read first so the files written there before stay noted.
 
 ## `qymcad_session::facts`
 

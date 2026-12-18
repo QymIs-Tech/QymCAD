@@ -335,7 +335,7 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 
 ---
 
-### 7.5. Category `machining/` — Machining (16 icons)
+### 7.5. Category `machining/` — Machining (24 icons)
 
 | Icon Path | Function & Description |
 | :--- | :--- |
@@ -359,6 +359,10 @@ Below is the complete dictionary of icons recognized across the 6 categories:
 | `machining/face.svg` | **Face:** Take the top of the stock down to a face of a part, row by row: a stock with its top taken off, rows of a path over it, the cutter on them. |
 | `machining/flats.svg` | **Flat areas:** Clear every level area of a part: a part with steps at two levels, the cutter over one of them. |
 | `machining/slot.svg` | **Slot:** Cut a slot along a line or an edge: a part with a groove of round ends in its top, the line it runs along, the cutter at its end. |
+| `machining/fixture.svg` | **Clamp:** Hold the stock on the table by a strap, a vise jaw, a block or a bolt: a strap pressing the edge of a stock down. |
+| `machining/compare.svg` | **Compare with the CAD:** Compare the copy with the part as the CAD holds it now and carry the operations onto it: two outlines of a part, one over the other. |
+| `machining/template.svg` | **Apply template:** Lay a kept set of operations on a face of a part: a page of operations over a part. |
+| `machining/pattern.svg` | **Pattern:** Cut the operations selected again at copies: a path repeated three times in a row. |
 
 ---
 

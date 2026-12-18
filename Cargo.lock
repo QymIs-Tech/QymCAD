@@ -4322,6 +4322,7 @@ dependencies = [
  "chrono",
  "directories",
  "include_dir",
+ "qymcad-math",
  "qymcad-phrase",
  "qymcad-threads",
  "qymcad-value",

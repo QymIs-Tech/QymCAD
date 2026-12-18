@@ -1826,6 +1826,8 @@ about-copy-hint = Скопировать сведения о сборке для
 about-support = Поддержать автора
 confirm-delete-what = Удалить { $what }?
 replace-files-there = Файлов с такими именами уже в папке { $folder }: { $count }. Заменить их?
+replace-files-changed = Эти файлы в папке { $folder } в нынешнем виде записаны не программой — поправлены руками или чужие: { $names }. Заменить их?
+replace-keep-changed = Оставить их, записать остальные
 msg-comp-array-cancelled = Массив компонентов отменён
 
 io-open-error = Ошибка открытия проекта: { $error }
@@ -3153,6 +3155,7 @@ cam-program-remove-hint = Удалить эту программу: её опе�
 cam-program-file-lines = Строк: { $count }
 cam-program-written = Записана
 cam-program-out-of-date = Устарела: файл на диске расходится с планом
+cam-program-changed-outside = Изменён вне программы: будет заменён только после вопроса
 cam-program-not-written = Ещё не записана
 cam-program-refused = Не может быть записана: выберите её, чтобы увидеть причину
 cam-program-number-past = Номера этой программы уходят за 99999: дайте ей номер меньше.
@@ -3181,7 +3184,10 @@ cam-template-no-setup = Сначала создайте наладку: шабл
 cam-template-nothing-found = Ни один шаг шаблона не нашёл геометрию: выберите кривые детали.
 cam-template-missed = Пропущены шаги, для которых ничего не найдено: { $steps }
 cam-template-no-rows = Выделите операции плана, чтобы сохранить их шаблоном.
-cam-template-named = { $first } и ещё шагов: { $count }
+cam-template-named = { $count ->
+    [1] { $first }
+   *[other] { $first }, шагов: { $count }
+}
 cam-lib-my-templates = Мои шаблоны
 cam-menu-save-template = Сохранить как шаблон
 cam-menu-save-template-hint = Сохранить выделенные операции шаблоном в библиотеках

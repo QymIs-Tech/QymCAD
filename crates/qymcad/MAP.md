@@ -22,6 +22,7 @@ THE REQUEST TYPE OF THE PROGRAM: what a panel, a dialog, a key or the 3D view as
 - `pub enum PlaneFaceAsk` - The wait of a work plane for the face it is offset from, picked in the view.
 - `pub enum RenameAsk` - The rename of a row of the tree in place.
 - `pub enum DeleteAsk` - The delete of what is selected: asked first, then done.
+- `pub enum HeldAnswer` - The answer to the question before what is held for a yes ([`crate::program::held`]).
 - `pub enum YesNo` - The answer to a question of two answers ([`crate::panels::question`]).
 - `pub enum SeatLostAsk` - The answer to the question about sketches whose support a step took away ([`crate::program::seats`]).
 - `pub enum Opening` - A window of the program.
@@ -1616,11 +1617,13 @@ WHAT IS DONE ONLY AFTER A YES: the files a workbench made written into a folder 
 - `pub(crate) enum Held` - What is held for a yes.
 - `pub(crate) struct Removing` - The file to delete.
 - `pub(crate) struct Replacing` - The files held for the answer.
+- `pub(crate) enum ReplaceWhy` - Why files are held for the answer before they are written.
 - `pub(crate) fn files_into(files: Vec<BenchFile>, folder: PathBuf) -> FilesExportAsk` - The files a workbench made as the files door writes them into `folder`, each under the name it is offered under.
-- `pub(crate) fn written_into(program: &mut Program, files: Vec<BenchFile>, folder: PathBuf)` - `files` WRITTEN INTO `folder`, or held for the question while files of their names are in it.
+- `pub(crate) fn written_into(program: &mut Program, into: WriteInto)` - THE FILES OF `into` WRITTEN AS ITS `replace` SAYS: at once where the workbench showed each as its own of before, else held for the question while files of their names are in the folder - naming those changed outside the program.
 - `pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
 - `fn question(program: &mut Program, held: Held)` - The question about `held` put.
-- `pub(crate) fn answered(program: &mut Program, answer: YesNo)` - The answer: yes does what is held, no lets it go.
+- `pub(crate) fn answered(program: &mut Program, answer: HeldAnswer)` - The answer: yes does what is held, no lets it go, keeping the files changed outside the program writes the rest.
+- `fn kept_changed(files: Replacing) -> FilesExportAsk` - The files of `files` but those its question named changed outside the program.
 
 ## `qymcad::program::keys`
 

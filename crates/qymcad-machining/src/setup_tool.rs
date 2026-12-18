@@ -33,7 +33,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_now, machine_of};
+use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_of_new, machine_of};
 use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
 use crate::marks::stock_veil;
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
@@ -254,9 +254,9 @@ impl SetupTool {
     /// last, while none is chosen for the project; nothing after.
     fn first_machine(&self, read: &ToolRead<'_>) -> Vec<ModeIs> {
         let Ok(section) = self.section.held_in(read.doc) else { return Vec::new() };
-        match kit_now(&section, KitFrom::of_read(read, &self.section), read.settings) {
-            Some(KitNow::Remembered(picked)) => picked.choices(),
-            Some(KitNow::Held(_)) | None => Vec::new(),
+        match kit_of_new(&section, KitFrom::of_read(read, &self.section), read.settings) {
+            KitNow::Remembered(picked) => picked.choices(),
+            KitNow::Held(_) => Vec::new(),
         }
     }
 
@@ -286,10 +286,10 @@ impl SetupTool {
         let setup = asked(&request, SetupRead { chain, was: &was, changing }).ok()?;
         let laid = section.measured(&setup).ok()?;
         let from = KitFrom::of_read(read, &self.section);
-        let own = reopened::<SetupId>(state.editing).map(|named| named.id).filter(|_| was.kit.is_some());
-        let machine = match own {
+        // the machine the setup is written for: the kit of the one reopened, the project's for one being made
+        let machine = match changing {
             Some(setup) => machine_of(&section, KitAt { setup, from }),
-            None => kit_now(&section, from, read.settings).and_then(|kit| kit.machine(from)),
+            None => kit_of_new(&section, from, read.settings).machine(from),
         };
         let stand = stand_of(Stood { laid: Some(laid), section: &section, machine: machine.as_ref() });
         let says = machine.map(|machine| past(laid, &machine)).unwrap_or_default();
@@ -364,11 +364,14 @@ impl SetupTool {
         let mut choices = vec![self.materials(state, read)];
         let Ok(section) = self.section.held_in(read.doc) else { return choices };
         let changing = reopened::<SetupId>(state.editing).map(|named| named.id);
-        let written_for = changing.or_else(|| section.active_setup().map(|entry| entry.id));
         let from = KitFrom::of_read(read, &self.section);
-        let controller = written_for.and_then(|setup| controller_of(&section, KitAt { setup, from }).ok());
+        // the controller the setup is written for: the kit of the one reopened, the project's for one being made
+        let controller = match changing {
+            Some(setup) => controller_of(&section, KitAt { setup, from }).ok(),
+            None => kit_of_new(&section, from, read.settings).controller(from),
+        };
         choices.extend(rest_choices(&section, changing).ok());
-        choices.extend(offset_choices(controller.as_ref()).ok());
+        choices.extend(offset_choices(controller.as_ref(), self.was(state, read).offset).ok());
         choices
     }
 

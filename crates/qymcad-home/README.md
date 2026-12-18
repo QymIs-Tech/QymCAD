@@ -14,7 +14,7 @@ becomes a `Rejected` with its words, an id met twice is marked with a `Conflict`
 name, the atomic write (with or without the previous file kept as a backup), the watcher of resource folders, the name
 of one run of the program (`RunId`), a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the
 one door to the operating system: open a file or a page, show a folder, choose a file, put up a message box. It tells
-a file on the disk from the bytes the program would write into it by content (`OnDisk`), and reads the cheap mark a
+a file on the disk from the bytes the program would write into it by content and against what it wrote there last, kept in a hidden ledger of the folder (`OnDisk`, `WrittenLedger`), and reads the cheap mark a
 frame tells a change by - length and time changed, no byte read (`FileMark`).
 
 ## Doors
@@ -37,7 +37,7 @@ frame tells a change by - length and time changed, no byte read (`FileMark`).
 - `write_atomically`, `write_folder_atomically` - the one write of a person's file or folder: whole new or the old one
 - `write_keeping_previous`, `Kept` - the same write, the file it replaces kept as a backup
 - `made_folder` - a folder of the person's made where it is missing, so the system can show it
-- `OnDisk::of`, `OnDisk`, `FileMark::of`, `FileMark::key_bytes`, `FileMark` - how a file stands against the bytes it should hold (the same, other, missing), read whole off the window's thread; the mark a frame reads to tell it changed since, and its bytes for the key of a value made from the file
+- `OnDisk::of`, `OnDisk`, `FileMark::of`, `FileMark::key_bytes`, `FileMark`, `WrittenLedger::read`, `WrittenLedger::noted`, `WrittenLedger::write`, `WrittenLedger::path_in`, `WrittenLedger` - how a file stands against the bytes it should hold and the ledger of its folder (the same, the program's own stale bytes, another's, missing), read whole off the window's thread; the ledger of the files the program wrote into a folder, a hidden file of digests; the mark a frame reads to tell it changed since, and its bytes for the key of a value made from the file
 - `Watcher::start`, `Watcher::start_waking`, `Wake`, `Watcher::drain`, `Watcher::stop`, `Survey`, `ResourceEvent` - the one watcher of resource
   folders on a service thread; a change is decided by content, not by a clock
 - `Os`, `OsTarget`, `FileAsk`, `FileFilter`, `Chosen` - open, reveal, browse, choose a file, a message box; the

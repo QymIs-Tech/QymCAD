@@ -545,6 +545,7 @@ session-exported = { $count ->
    *[other] { $count } bodies or curves
 } written to { $file }
 session-files-written = Files written: { $count } -> { $folder }
+session-ledger-unwritten = The list of files written could not be saved in { $folder }: the next write will ask about these files as changed outside the program.
 session-files-not-all = { $why } Files written before it: { $written } of { $count }.
 session-export-left-out = { $count ->
     [one] One body was
@@ -1562,6 +1563,7 @@ toolpath-tip-past-diameter = A flat of { $tip } at the point does not fit a cutt
 toolpath-no-cutting-data = The material holds no cutting data for { $class } of this cutter material. Choose another material or type the speed and the feed.
 toolpath-no-spindle-max = The material asks a share of the highest spindle speed, and the machine does not say it. Choose a machine or type the speed.
 toolpath-rates-not-positive = The depth, the width of the cut or the numbers of the material give no speed or feed above zero. Check them.
+toolpath-tap-past-feed = A tap of { $pitch } pitch goes down that much a turn: at the slowest turns of the spindle it would be fed faster than the machine feeds down, { $feed } mm/min, and tear the thread. Mill the thread with a thread mill, or choose a machine with slower turns.
 toolpath-material-no-cutting = The material holds no cutting data: give it the data of at least one class of cutters.
 toolpath-material-table = The table of the chip per tooth for { $class } does not read: give rows by rising diameter, each low not past its high, every number above 0.
 toolpath-material-spindle = The spindle for { $class } is asked as a number not above 0, or a share past 1: enter a speed, turns above 0 or a share up to 1.
@@ -1733,6 +1735,7 @@ cam-setup-part-cut = An operation of the setup cuts this part: remove the operat
 cam-setup-margin-out-of-range = A margin of the stock must be from 0 to 1000 mm.
 cam-setup-box-under-parts = The box of the stock is smaller than the parts. Make it larger, or choose Around the parts.
 cam-setup-bar-under-parts = The bar is narrower or shorter than the parts. Make it larger, or leave its sizes untyped.
+cam-setup-body-under-parts = The body taken as stock does not hold the parts: a piece of them would stand in the air. Take a body round the parts, or another kind of stock.
 cam-setup-stock-is-part = The body of the stock is one of the parts to machine. Select another body.
 cam-setup-rest-not-before = The rest must be of a setup made before this one.
 cam-setup-zero-off-parts = The zero is on a part that is not in this setup. Select the zero again.

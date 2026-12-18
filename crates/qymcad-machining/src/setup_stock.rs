@@ -675,36 +675,24 @@ pub(crate) fn offset_code(offset: WorkOffset) -> String {
     offset.index().to_string()
 }
 
-/// THE OFFSETS LISTED ON THE BAR: the words of `controller` - `G54` ... - or, with none read, the six standard ones by
-/// their numbers.
+/// THE OFFSETS LISTED ON THE BAR: those of `controller` by its words - `G54` ... and the extended ones past them -
+/// and the offset the setup holds, `held`, kept by its number where they do not name it (its controller unread, or a
+/// setup made for another): what is kept is not taken from the person, and nothing is offered that no controller names.
 pub(crate) fn offset_choices(
     controller: Option<&qymcad_post::Controller>,
+    held: WorkOffset,
 ) -> Result<qymcad_tool::LiveChoices, KitFault> {
-    let words = controller.map(qymcad_post::Controller::offsets).unwrap_or_default();
-    let listed: Vec<qymcad_tool::LiveChoice> = if words.is_empty() {
-        (1..=6)
-            .filter_map(WorkOffset::new)
-            .filter_map(|offset| {
-                let named = Phrase::new(key!("cam-zero-offset"))
-                    .with("number", qymcad_phrase::Arg::count(u32::from(offset.index())));
-                Some(qymcad_tool::LiveChoice {
-                    key: ChoiceKey::new(&offset_code(offset)).ok()?,
-                    name: qymcad_phrase::DisplayName::Made(named),
-                })
-            })
-            .collect()
-    } else {
-        words
-            .into_iter()
-            .filter_map(|one| {
-                Some(qymcad_tool::LiveChoice {
-                    key: ChoiceKey::new(&offset_code(one.offset)).ok()?,
-                    name: qymcad_phrase::DisplayName::Given(one.word),
-                })
-            })
-            .collect()
+    let named = |offset: WorkOffset, name| {
+        Some(qymcad_tool::LiveChoice { key: ChoiceKey::new(&offset_code(offset)).ok()?, name })
     };
-    Ok(qymcad_tool::LiveChoices::keeping(ModeKey::new(OFFSET)?, listed, None))
+    let listed = controller
+        .map(qymcad_post::Controller::offsets)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|one| named(one.offset, qymcad_phrase::DisplayName::Given(one.word)))
+        .collect();
+    let kept = named(held, qymcad_phrase::DisplayName::Made(crate::marks::offset_numbered(held)));
+    Ok(qymcad_tool::LiveChoices::keeping(ModeKey::new(OFFSET)?, listed, kept))
 }
 
 /// THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of
