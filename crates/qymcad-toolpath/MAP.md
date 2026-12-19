@@ -1076,6 +1076,7 @@ How the refusals of the toolpath are told to the person: a catalogue key per var
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `pub fn class_word(class: CutterClass) -> Phrase` - THE WORD OF A CLASS OF CUTTERS.
+- `pub const fn class_key(class: CutterClass) -> Key` - THE KEY OF THE WORD OF A CLASS OF CUTTERS, for a table of choices built at compile time.
 - `impl Said for crate::BoreRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`

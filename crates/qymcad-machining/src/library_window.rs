@@ -1,5 +1,5 @@
-//! THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines with their controllers, one part
-//! at a time, chosen by the tabs at its top. The one job owned here: the window, its tabs, and the tools of the project
+//! THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines and the controllers, one part at
+//! a time, chosen by the tabs at its top. The one job owned here: the window, its tabs, and the tools of the project
 //! a cutter shown may be put in place of.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,7 +14,7 @@ use qymcad_tool::{
 use qymcad_toolpath::{Holder, MaterialRecord, ToolRecord};
 
 use crate::card_fields::FieldGiven;
-use crate::kit_text::KitTextSaid;
+use crate::kit_text::{KitKind, KitTextSaid};
 use crate::kit_window::KitWindow;
 use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord, record_item};
 use crate::named::{Named, ToolSort, put_of, request_on, used_by};
@@ -38,19 +38,21 @@ enum Part {
     Cutters,
     Holders,
     Materials,
-    Kits,
+    Machines,
+    Controllers,
 }
 
 impl Part {
     /// Every part, in the order of the tabs.
-    const ALL: [Part; 4] = [Part::Cutters, Part::Holders, Part::Materials, Part::Kits];
+    const ALL: [Part; 5] = [Part::Cutters, Part::Holders, Part::Materials, Part::Machines, Part::Controllers];
 
     fn code(self) -> &'static str {
         match self {
             Part::Cutters => "cutters",
             Part::Holders => "holders",
             Part::Materials => "materials",
-            Part::Kits => "kits",
+            Part::Machines => "machines",
+            Part::Controllers => "controllers",
         }
     }
 
@@ -59,7 +61,8 @@ impl Part {
             Part::Cutters => key!("cam-lib-cutters"),
             Part::Holders => key!("cam-lib-holders"),
             Part::Materials => key!("cam-lib-materials"),
-            Part::Kits => key!("cam-lib-kits"),
+            Part::Machines => key!("cam-kits-machines"),
+            Part::Controllers => key!("cam-kits-controllers"),
         }
     }
 }
@@ -77,7 +80,8 @@ pub(crate) struct LibraryWindow {
     in_place: RowCode,
     /// The list of the holders of the libraries under the card of a cutter of the person's.
     holders_offered: RowCode,
-    kits: KitWindow,
+    machines: KitWindow,
+    controllers: KitWindow,
     desk: Mutex<Desk>,
 }
 
@@ -117,7 +121,8 @@ impl LibraryWindow {
             tabs: RowCode::new("lib-tabs")?,
             in_place: RowCode::new("cutters-in-place")?,
             holders_offered: RowCode::new("cutter-holders")?,
-            kits: KitWindow::new()?,
+            machines: KitWindow::new(KitKind::Machine)?,
+            controllers: KitWindow::new(KitKind::Controller)?,
             desk: Mutex::new(desk),
         })
     }
@@ -152,9 +157,20 @@ impl LibraryWindow {
             }
             Part::Holders => desk.holders.rows(view, |_| Vec::new()),
             Part::Materials => desk.materials.rows(view, |_| Vec::new()),
-            Part::Kits => self.kits.rows(view, section),
+            Part::Machines | Part::Controllers => {
+                self.kit(desk.part).map(|kit| kit.rows(view, section)).unwrap_or_default()
+            }
         });
         rows
+    }
+
+    /// The tab of the files of `part`; `None` for a part of records.
+    fn kit(&self, part: Part) -> Option<&KitWindow> {
+        match part {
+            Part::Machines => Some(&self.machines),
+            Part::Controllers => Some(&self.controllers),
+            Part::Cutters | Part::Holders | Part::Materials => None,
+        }
     }
 
     /// The tabs, `part` standing.
@@ -229,6 +245,24 @@ impl LibraryWindow {
             .changed_by(view, desk.shown_number?, |cutter| Some(ToolRecord { holder: Some(holder), ..cutter.clone() }))
     }
 
+    /// AN ITEM OF A LIST OF THE WINDOW'S OWN PRESSED: a holder offered put on the cutter shown, or a tool of the
+    /// section replaced by it.
+    fn own_list_pressed(
+        &self,
+        desk: &mut Desk,
+        picked: &ListPicked,
+        view: &BenchView<'_>,
+        bench: &WorkbenchId,
+    ) -> Option<Vec<BenchAsk>> {
+        if picked.row == self.holders_offered {
+            return Some(Self::holder_put(desk, picked, view).into_iter().collect());
+        }
+        Some(match desk.cutters.shown_changed(view) {
+            Changed::NotWritten => vec![BenchAsk::Say(Notice::of(&KitTextSaid::WriteFirst))],
+            Changed::No => replaced(bench, picked, desk.shown.clone()?).into_iter().collect(),
+        })
+    }
+
     /// WHAT AN EVENT OF THE WINDOW ASKS of the workbench `bench`; `None` for an event of another panel.
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>> {
         let mut desk = self.desk();
@@ -247,23 +281,15 @@ impl LibraryWindow {
             return Some(Vec::new());
         }
         if let UiEvent::ListPressed(picked) = event
-            && picked.row == self.holders_offered
+            && [&self.holders_offered, &self.in_place].contains(&&picked.row)
         {
-            return Some(Self::holder_put(&mut desk, picked, view).into_iter().collect());
-        }
-        if let UiEvent::ListPressed(picked) = event
-            && picked.row == self.in_place
-        {
-            return Some(match desk.cutters.shown_changed(view) {
-                Changed::NotWritten => vec![BenchAsk::Say(Notice::of(&KitTextSaid::WriteFirst))],
-                Changed::No => replaced(bench, picked, desk.shown.clone()?).into_iter().collect(),
-            });
+            return self.own_list_pressed(&mut desk, picked, view, bench);
         }
         match desk.part {
             Part::Cutters => desk.cutters.event(event, view),
             Part::Holders => desk.holders.event(event, view),
             Part::Materials => desk.materials.event(event, view),
-            Part::Kits => self.kits.event(event, view),
+            Part::Machines | Part::Controllers => self.kit(desk.part)?.event(event, view),
         }
     }
 }

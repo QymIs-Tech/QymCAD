@@ -79,7 +79,7 @@ pub use gizmo::*;
 pub use grab::*;
 pub use handle::*;
 pub use host::*;
-pub use item_rows::{ItemCell, ItemPlace, ItemState, ItemTick, ItemUnder, PictureRow, TickCount, WorkState};
+pub use item_rows::{ItemCell, ItemPlace, ItemState, ItemTick, ItemUnder, ListHeads, PictureRow, TickCount, WorkState};
 pub use items::{ItemAt, ItemDoes, ItemEvent, ItemPick, SlotItem};
 pub use kinds::*;
 pub use laid_picture::{LaidPictureAsk, LaidPictureSeen, LaidPictures};

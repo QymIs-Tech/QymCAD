@@ -28,7 +28,7 @@ pub(crate) fn plain(id: RowCode, text: Phrase) -> ListItem {
 
 /// A list of `items`, not searched and not carried.
 pub(crate) fn list_of(id: &RowCode, items: Vec<ListItem>) -> ListRow {
-    ListRow { id: id.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed, search: None }
+    ListRow { id: id.clone(), items, picks: Vec::new(), carry: ListCarry::Fixed, search: None, heads: None }
 }
 
 /// A list under its title, folded by it.
@@ -56,6 +56,7 @@ pub(crate) fn button(code: &RowCode, face: &Face) -> ButtonRow {
         icon: None,
         does: ButtonDoes::Event(code.clone()),
         hint: Some(builtin(face.hint)),
+        can: qymcad_tool::ButtonCan::Pressable,
     }
 }
 

@@ -6,8 +6,8 @@
 use qymcad_phrase::{Arg, DisplayName, Key, MessageKey, Phrase, ShownWords, key};
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
-    ChoiceKey, ChoiceLook, ChoiceRow, ModeChoice, NameEmpty, NameRow, NumberRow, ReadoutRow, RowCode, ShelfFrom,
-    UiEvent, UiRow,
+    ButtonCan, ButtonDoes, ButtonRow, ChoiceKey, ChoiceLook, ChoiceRow, ItemCell, ModeChoice, NameEmpty, NameRow,
+    NumberEmpty, NumberRow, ReadoutRow, RowCode, ShelfFrom, UiEvent, UiRow,
 };
 use qymcad_tooling::Shelvable;
 use qymcad_toolpath::RecordName;
@@ -31,8 +31,12 @@ pub(crate) trait CardRecord: Shelvable {
     /// The record named `name`.
     fn named(&self, name: RecordName) -> Self;
 
-    /// The short values of its row of the table, left to right.
-    fn cells(&self) -> Vec<Phrase>;
+    /// The heads of the columns of the table after the name, left to right ([`CardRecord::cells`]).
+    const HEADS: &'static [Key];
+
+    /// The short values of its row of the table under [`CardRecord::HEADS`], left to right, each with the number its
+    /// column sorts by.
+    fn cells(&self) -> Vec<ItemCell>;
 
     /// What else a search finds it by, shown after its name.
     fn also(&self) -> Option<Phrase>;
@@ -55,10 +59,19 @@ pub(crate) struct FirstLibrary {
 pub(crate) enum CardPart {
     /// A heading over the fields under it.
     Title(Phrase),
-    /// Small words over the fields under it.
-    Note(Phrase),
     /// A field.
     Field(CardField),
+    /// A button of a record of the person's: a row or a part added or taken away. A built-in record has none.
+    Press(CardPress),
+}
+
+/// A button of a card: its code among the fields of the record, and its words.
+#[derive(Clone, Debug)]
+pub(crate) struct CardPress {
+    /// Its code among the fields of the record: a press of it is given to the record as [`Given::Pressed`].
+    pub(crate) code: String,
+    /// Its words.
+    pub(crate) word: Key,
 }
 
 /// A field of a card.
@@ -86,8 +99,18 @@ pub(crate) enum Holds {
 /// A number of a card and what it takes.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Numeric {
-    pub(crate) value: f64,
+    /// The number; `None` for one not known.
+    pub(crate) value: Option<f64>,
     pub(crate) spec: ValueSpec,
+    /// What the field left empty means.
+    pub(crate) empty: NumberEmpty,
+}
+
+impl Numeric {
+    /// A number that is always known: its field left empty changes nothing.
+    pub(crate) fn known(value: f64, spec: ValueSpec) -> Numeric {
+        Numeric { value: Some(value), spec, empty: NumberEmpty::Refused }
+    }
 }
 
 /// A text of a card and whether it may be left empty.
@@ -126,9 +149,19 @@ impl<T: Copy + PartialEq> Offered<T> {
         Offered { value, as_choice }
     }
 
+    /// The offer of `all` of `value`; `None` for a value not offered.
+    pub(crate) fn of(all: &[Offered<T>], value: T) -> Option<&Offered<T>> {
+        all.iter().find(|one| one.value == value)
+    }
+
+    /// The word `value` is offered by among `all`; `None` for a value not offered.
+    pub(crate) fn word_of(all: &[Offered<T>], value: T) -> Option<Key> {
+        Self::of(all, value).map(|one| one.as_choice.word)
+    }
+
     /// The field of `all` with `standing` chosen.
     pub(crate) fn field(all: &[Offered<T>], standing: T) -> Holds {
-        let chosen = all.iter().find(|one| one.value == standing).map_or("", |one| one.as_choice.code);
+        let chosen = Self::of(all, standing).map_or("", |one| one.as_choice.code);
         Holds::Choice(Chosen { codes: all.iter().map(|one| one.as_choice).collect(), standing: chosen })
     }
 
@@ -139,11 +172,22 @@ impl<T: Copy + PartialEq> Offered<T> {
     }
 }
 
+/// A cell of the table of the records that says `word`; an empty one for none, so a row has a cell under every head.
+pub(crate) fn word_cell(word: Option<Key>) -> ItemCell {
+    let words =
+        word.map_or_else(|| Phrase::new(key!("choice-named")).with("name", Arg::Text(String::new())), Phrase::new);
+    ItemCell { words, hint: None, order: None }
+}
+
 /// What was given in a field of a card.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Given {
     /// A number.
     Number(f64),
+    /// No number: the field left empty where that is a number not known.
+    Unknown,
+    /// A button of the card pressed.
+    Pressed,
     /// A text.
     Text(String),
     /// A choice.
@@ -187,11 +231,11 @@ impl FieldGiven {
             Some(FieldGiven { record: record.parse().ok()?, field: field.to_owned(), given })
         };
         match event {
-            UiEvent::Numbered(numbered) => of(&numbered.row, Given::Number(numbered.value)),
+            UiEvent::Numbered(numbered) => of(&numbered.row, numbered.value.map_or(Given::Unknown, Given::Number)),
             UiEvent::Renamed(renamed) => of(&renamed.row, Given::Text(renamed.text.clone())),
             UiEvent::ChoiceMade(made) => of(&made.row, Given::Choice(made.choice.clone())),
-            UiEvent::Button(_)
-            | UiEvent::Toggled(_)
+            UiEvent::Button(code) => of(code, Given::Pressed),
+            UiEvent::Toggled(_)
             | UiEvent::ListPicked(_)
             | UiEvent::ListOpened(_)
             | UiEvent::ListDeleted(_)
@@ -246,13 +290,28 @@ pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<Ui
     }
     rows.extend(record.parts().into_iter().filter_map(|part| match part {
         CardPart::Title(words) => Some(UiRow::Heading(words)),
-        CardPart::Note(words) => Some(UiRow::Note(words)),
         CardPart::Field(field) => match look.from {
             ShelfFrom::Own => edited(field, look),
             ShelfFrom::BuiltIn => read(&field, look),
         },
+        CardPart::Press(press) => match look.from {
+            ShelfFrom::Own => pressed_row(&press, look.record),
+            ShelfFrom::BuiltIn => None,
+        },
     }));
     rows
+}
+
+/// The button `press` of the card of the record numbered `record`.
+fn pressed_row(press: &CardPress, record: u64) -> Option<UiRow> {
+    let code = row_code(&press.code, record)?;
+    Some(UiRow::Button(ButtonRow {
+        word: builtin(press.word),
+        icon: None,
+        does: ButtonDoes::Event(code),
+        hint: None,
+        can: ButtonCan::Pressable,
+    }))
 }
 
 /// The code of the row of the field `field` of the record numbered `record`.
@@ -265,7 +324,7 @@ fn edited(field: CardField, look: CardLook<'_>) -> Option<UiRow> {
     let id = row_code(&field.code, look.record)?;
     let caption = builtin(field.caption);
     Some(match field.holds {
-        Holds::Number(Numeric { value, spec }) => UiRow::Number(NumberRow { id, caption, value, spec }),
+        Holds::Number(Numeric { value, spec, empty }) => UiRow::Number(NumberRow { id, caption, value, spec, empty }),
         Holds::Text(Worded { text, empty }) => {
             UiRow::Name(NameRow { id, caption, name: DisplayName::Given(text), empty })
         }
@@ -288,10 +347,7 @@ fn edited(field: CardField, look: CardLook<'_>) -> Option<UiRow> {
 /// The field read only; nothing for a text left empty, or a size not known.
 fn read(field: &CardField, look: CardLook<'_>) -> Option<UiRow> {
     let reads = match &field.holds {
-        Holds::Number(number) => {
-            let unknown = number.value == 0.0 && number.spec.zero == qymcad_value::ZeroRule::Point;
-            (!unknown).then(|| number_words(*number, look))?
-        }
+        Holds::Number(number) => number_words(*number, look)?,
         Holds::Text(Worded { text, .. }) => {
             (!text.is_empty()).then(|| Phrase::new(key!("choice-named")).with("name", Arg::Text(text.clone())))?
         }
@@ -303,11 +359,11 @@ fn read(field: &CardField, look: CardLook<'_>) -> Option<UiRow> {
 }
 
 /// A number with its unit, as the person reads numbers.
-fn number_words(number: Numeric, look: CardLook<'_>) -> Phrase {
-    let shown = format_value(&look.numbers, number.spec.quantity, number.value);
+fn number_words(number: Numeric, look: CardLook<'_>) -> Option<Phrase> {
+    let shown = format_value(&look.numbers, number.spec.quantity, number.value?);
     let text = shown.map_or_else(String::new, |shown| {
         let unit = shown.unit_key.map_or_else(String::new, |unit| look.words.say(&Phrase::new(unit)));
         format!("{}{unit}", shown.digits)
     });
-    Phrase::new(key!("choice-named")).with("name", Arg::Text(text))
+    Some(Phrase::new(key!("choice-named")).with("name", Arg::Text(text)))
 }

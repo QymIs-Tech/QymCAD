@@ -126,7 +126,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let played = play_the_setup(driver);
     watch.step(driver, "the setup simulated to its end: less of the stock is left, the document untouched", played);
     let edited = copy_the_controller(driver);
-    watch.step(driver, "a controller copied as the person's own in the window of the machines and controllers", edited);
+    watch.step(driver, "a controller copied as the person's own on the tab of the controllers", edited);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
@@ -182,12 +182,12 @@ fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<St
     Ok(StepKind::Edit)
 }
 
-/// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the
-/// libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
+/// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN on the tab of the controllers of the window of the libraries and
+/// the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.run_named(qymcad::harness::MACHINING, code!("kits"))?;
     driver.settle()?;
-    driver.press(key!("cam-lib-kits"))?;
+    driver.press(key!("cam-kits-controllers"))?;
     driver.settle()?;
     driver.press_words("GRBL 1.1")?;
     driver.press(key!("cam-kit-copy"))?;

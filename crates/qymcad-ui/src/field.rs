@@ -20,6 +20,8 @@
 mod caret;
 mod list;
 
+pub(crate) use list::Pressed;
+
 use std::ops::ControlFlow;
 
 use egui::{Id, Response, RichText, Ui};
@@ -348,7 +350,7 @@ fn read_keys(
         (Some(_), Completion::Not) => list::keys_without_list(ui),
         (None, Completion::Offered(_) | Completion::Not) => list::Keys::NONE,
     };
-    if let (Some(edit), list::Pressed::Yes) = (&mut next.edit, keys.escape) {
+    if let (Some(edit), Pressed::Yes) = (&mut next.edit, keys.escape) {
         // The first Escape closes an open list and the field stays; with the list closed Escape cancels the edit.
         match edit.list {
             ListState::Open(_) => edit.list = ListState::Closed,
@@ -384,7 +386,7 @@ fn edit_box(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext
 }
 
 /// The list of names under the box while a formula is typed; a click on a row gives the focus back to the field.
-fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: list::Pressed, ctx: &FieldContext<'_>) {
+fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: Pressed, ctx: &FieldContext<'_>) {
     let id = next.id;
     let mut picked = list::Picked::Nothing;
     if let (Some(edit), Completion::Offered(drivers)) = (&mut next.edit, ctx.completion) {

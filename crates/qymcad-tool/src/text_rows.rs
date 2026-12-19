@@ -1,10 +1,12 @@
 //! The declared rows of a window that works on a text: the text edited, words read line by line, the parts of a window
-//! beside each other, buttons on one line - and the key a window a workbench declared is opened by. The one job owned
-//! here: these rows as data, drawn by the interface as every declared row is.
+//! beside each other, a button and buttons on one line - and the key a window a workbench declared is opened by. The
+//! one job owned here: these rows as data, drawn by the interface as every declared row is.
 
 use std::sync::Arc;
 
-use crate::{ButtonRow, CodeError, DialogKey, PanelCode, RowCode, UiRow, WorkbenchId};
+use qymcad_phrase::MessageKey;
+
+use crate::{CodeError, CommandId, DialogKey, IconRef, PanelCode, RowCode, UiRow, WorkbenchId};
 
 /// THE KEY THE WINDOW `panel` OF THE WORKBENCH `bench` IS OPENED BY ([`crate::BenchAsk::Dialog`]): the one spelling,
 /// read by the workbench that asks for its window and by the program that holds it ([`crate::PanelSlot::Window`]).
@@ -57,6 +59,18 @@ pub struct Column {
     pub share: std::num::NonZeroU8,
     /// Its rows, top to bottom.
     pub rows: Vec<UiRow>,
+    /// How its rows stand in its height.
+    pub height: ColumnHeight,
+}
+
+/// How the rows of a column stand in its height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColumnHeight {
+    /// They scroll where they stand taller than the column: a card of many fields, its last ones reached.
+    Scrolled,
+    /// One of them takes the height left and scrolls itself: a list of many items, laid only where they are in sight,
+    /// or a text.
+    Held,
 }
 
 impl Column {
@@ -86,4 +100,41 @@ pub struct TextGiven {
     pub of: String,
     /// The text.
     pub text: String,
+}
+
+/// A button.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ButtonRow {
+    /// Its word.
+    pub word: MessageKey,
+    /// Its icon.
+    pub icon: Option<IconRef>,
+    /// What it does.
+    pub does: ButtonDoes,
+    /// What it says under the pointer.
+    pub hint: Option<MessageKey>,
+    /// Whether it may be pressed now.
+    pub can: ButtonCan,
+}
+
+/// Whether a button may be pressed now: one that may not stands greyed in its place and says why under the pointer,
+/// so a bar of buttons keeps its order whatever is chosen.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ButtonCan {
+    /// It may.
+    Pressable,
+    /// It may not, for the reason said.
+    Closed {
+        /// Why.
+        why: MessageKey,
+    },
+}
+
+/// What a button does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ButtonDoes {
+    /// Runs a command, through the one door of commands.
+    Command(CommandId),
+    /// Sends an event to its workbench.
+    Event(RowCode),
 }

@@ -6,7 +6,7 @@
 //! it and written with it.
 
 use qymcad_cam::{CamSection, OperationKind, ToolOrigin};
-use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
+use qymcad_harness::{Driver, Fixture, RunEnds, RunOn, Sight};
 use qymcad_home::{Folder, Home, Resource, ResourceBytes, ResourceKind};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, FieldKey, ModeKey, code};
@@ -151,6 +151,71 @@ fn a_material_is_found_by_its_grade_copied_and_its_numbers_written() {
     driver.quit();
     let names: Vec<_> = own.records().iter().map(|entry| entry.record.name.clone()).collect();
     assert_eq!(names, vec![qymcad_toolpath::RecordName::Typed("My alloy".to_owned())]);
+}
+
+/// The button of `word` on the card pressed - of several alike, the one nearest the middle of the window - the card
+/// wheeled first until it stands in the lower half of the window, clear of the bar over the card, as a person scrolls
+/// a long card to it.
+fn pressed_in_sight(driver: &mut Driver, word: Key) {
+    let words = driver.say(word);
+    let window = driver.window(&driver.say(key!("cam-kits-title"))).expect("the window of the libraries");
+    let sight = Sight {
+        words: &words,
+        // the lower half of the window: below the tabs, the bar and the heading of the card, above its foot
+        within: egui::Rect::from_x_y_ranges(window.x_range(), window.center().y..=window.max.y - 4.0),
+        // over the card, on the right of the window
+        over: egui::pos2(window.max.x - window.width() / 4.0, window.center().y),
+    };
+    let button = driver.wheeled_into_sight(&sight).expect("the button brought into the window");
+    driver.click(button.center()).expect("the button pressed");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The first material of the person's library: the number of its classes, and the diameters of the chip of each.
+fn first_material(driver: &Driver) -> Vec<Vec<f64>> {
+    let own = MaterialLibrary::read(own_bytes(driver, ResourceKind::MaterialLibrary)).expect("the library reads");
+    let material = own.records().first().map(|entry| entry.record.clone()).expect("a material of the person's");
+    material.cutting.iter().map(|data| data.chip_load.iter().map(|row| row.diameter).collect()).collect()
+}
+
+/// How many rows of the chip `classes` hold together.
+fn rows_of(classes: &[Vec<f64>]) -> usize {
+    classes.iter().map(Vec::len).sum()
+}
+
+#[test]
+fn a_material_is_given_a_diameter_of_the_chip_and_a_class_and_both_are_taken_away_by_their_buttons() {
+    let mut driver = crate::start("machining-library-material-rows");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-materials"));
+    driver.press_words(&driver.say(key!("cam-material-aluminium"))).expect("the aluminium in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    pressed(&mut driver, key!("cam-kit-save"));
+    let before = first_material(&driver);
+    pressed_in_sight(&mut driver, key!("cam-lib-chip-add"));
+    pressed_in_sight(&mut driver, key!("cam-lib-class-add"));
+    pressed(&mut driver, key!("cam-kit-save"));
+    let more = first_material(&driver);
+    pressed_in_sight(&mut driver, key!("cam-lib-chip-remove"));
+    pressed(&mut driver, key!("cam-kit-save"));
+    let dropped = first_material(&driver);
+    pressed_in_sight(&mut driver, key!("cam-lib-class-remove"));
+    pressed(&mut driver, key!("cam-kit-save"));
+    let fewer = first_material(&driver);
+    driver.quit();
+    // the diameter added to a class is twice its last, and stands last
+    let grown = before.iter().zip(&more).find(|pair| pair.1.len() == pair.0.len() + 1);
+    let doubled = grown.is_some_and(|pair| pair.1.last() == pair.0.last().map(|last| last * 2.0).as_ref());
+    assert_eq!(more.len(), before.len() + 1, "no class added: {before:?} -> {more:?}");
+    // the class added copies the last as it stood, its rows of the chip with it
+    assert_eq!(rows_of(&more), rows_of(&before) + more.last().map_or(0, Vec::len) + 1, "{before:?} -> {more:?}");
+    assert!(doubled, "the diameter added is not twice the last of its class: {before:?} -> {more:?}");
+    assert_eq!(rows_of(&dropped), rows_of(&more) - 1, "the diameter is not taken away: {more:?} -> {dropped:?}");
+    assert_eq!(fewer.len(), dropped.len() - 1, "the class is not taken away: {dropped:?} -> {fewer:?}");
+    // the class went with all its rows
+    let gone = rows_of(&dropped) - rows_of(&fewer);
+    assert!(dropped.iter().any(|class| class.len() == gone), "{dropped:?} -> {fewer:?}");
 }
 
 #[test]

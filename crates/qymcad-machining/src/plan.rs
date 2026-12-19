@@ -214,8 +214,14 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         items.extend(plan.setup(view, place, entry));
     }
     let Ok(id) = RowCode::new(PLAN) else { return Vec::new() };
-    let list =
-        UiRow::List(ListRow { id, items, picks: vec![WantKind::Body], carry: ListCarry::BetweenAndInto, search: None });
+    let list = UiRow::List(ListRow {
+        id,
+        items,
+        picks: vec![WantKind::Body],
+        carry: ListCarry::BetweenAndInto,
+        search: None,
+        heads: None,
+    });
     // the way on over the plan while there is nothing to play, under it once there is
     let mut rows = lead;
     rows.insert(if stage < Stage::Planned && stage != Stage::Empty { rows.len() } else { 0 }, list);
@@ -260,6 +266,7 @@ impl PlanRows<'_> {
                 ItemCell {
                     words: offset_said(self.section, at),
                     hint: Some(Phrase::new(key!("cam-cell-offset-hint"))),
+                    order: None,
                 },
                 time_cell(time_of(&seen)),
             ];
@@ -310,12 +317,12 @@ fn fixture_row(id: FixtureId, shape: FixtureShape, number: usize) -> Option<List
 
 /// A cell that says nothing, holding its column.
 fn no_cell() -> ItemCell {
-    ItemCell { words: Phrase::new(key!("cam-cell-none")), hint: None }
+    ItemCell { words: Phrase::new(key!("cam-cell-none")), hint: None, order: None }
 }
 
 /// The cell of the tool `tool`: its number and its diameter, its name under the pointer.
 fn tool_cell(tool: &CamTool) -> ItemCell {
-    ItemCell { words: tool_words(tool.number, tool.diameter()), hint: Some(tool_name(tool)) }
+    ItemCell { words: tool_words(tool.number, tool.diameter()), hint: Some(tool_name(tool)), order: None }
 }
 
 /// THE WORDS OF A TOOL IN A CELL: its number and its diameter ("T1 6 mm across"), in the plan and on a setup sheet.
@@ -331,7 +338,7 @@ fn time_cell(time: Option<SetupTime>) -> ItemCell {
         Some(SetupTime::Whole(seconds)) => Phrase::new(key!("cam-cell-time")).with("time", clock(seconds)),
         Some(SetupTime::From(seconds)) => Phrase::new(key!("cam-cell-time-from")).with("time", clock(seconds)),
     };
-    ItemCell { words, hint: Some(Phrase::new(key!("cam-cell-time-hint"))) }
+    ItemCell { words, hint: Some(Phrase::new(key!("cam-cell-time-hint"))), order: None }
 }
 
 /// What a double click on the row of a setup, of an operation, of a clamp or of the machine asks: its tool.

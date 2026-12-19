@@ -29,6 +29,9 @@ use qymcad_ui::{
 use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use qymcad_words::Words;
 
+#[path = "declared/heads.rs"]
+mod heads;
+
 #[path = "declared/icons_painted.rs"]
 mod icons_painted;
 
@@ -56,6 +59,10 @@ gear-second-note = held twice
 gear-second-stuck = cannot hold
 tree-item = Item { $n }
 tree-cell = Cell { $n }
+head-name = Name
+head-size = Size
+cell-mm = { $n } mm
+closed-why = Nothing is changed
 tree-long = A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item A name of an item 
 props-delete = Delete
 settings-search-empty = Nothing like it
@@ -106,18 +113,21 @@ fn card() -> DeclaredCard {
                 icon: Some(IconRef::Builtin(IconId::PartBox)),
                 does: ButtonDoes::Command(command()),
                 hint: None,
+                can: qymcad_tool::ButtonCan::Pressable,
             }),
             UiRow::Button(ButtonRow {
                 word: builtin(key!("gear-check")),
                 icon: None,
                 does: ButtonDoes::Event(row("check")),
                 hint: None,
+                can: qymcad_tool::ButtonCan::Pressable,
             }),
             UiRow::Value(ValueRow { key: teeth(), caption: builtin(key!("gear-teeth")) }),
             UiRow::Number(NumberRow {
                 id: row("place"),
                 caption: builtin(key!("gear-place")),
-                value: 7.0,
+                value: Some(7.0),
+                empty: qymcad_tool::NumberEmpty::Refused,
                 spec: ValueSpec {
                     quantity: Quantity::Count,
                     range: Range::new(1.0..=99.0).expect("a range"),
@@ -166,6 +176,7 @@ fn card() -> DeclaredCard {
                 picks: Vec::new(),
                 carry: ListCarry::Fixed,
                 search: None,
+                heads: None,
             }),
         ],
     }
@@ -489,7 +500,7 @@ fn a_value_typed_and_entered_is_the_documents_one_request_for_the_value() {
 #[test]
 fn a_number_typed_into_its_row_is_answered_once_it_is_another_the_row_takes() {
     let answer = |text| Bench::new().typed_over(&Typed { shown: "7", text });
-    let given = |value| DeclaredEvent::Row(UiEvent::Numbered(Numbered { row: row("place"), value }));
+    let given = |value| DeclaredEvent::Row(UiEvent::Numbered(Numbered { row: row("place"), value: Some(value) }));
     assert_eq!(answer("36"), vec![given(36.0)], "the number typed");
     for text in ["7", "0", "100", "2.5", "many"] {
         assert_eq!(answer(text), Vec::new(), "`{text}` typed");

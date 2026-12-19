@@ -103,7 +103,7 @@ pub use rate::{AxisFeeds, Feed, SpindleSpeed};
 pub use reach::{BodyHeld, BodyIs, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in};
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
 pub use relief::InnerCorners;
-pub use said::class_word;
+pub use said::{class_key, class_word};
 pub use spelt::CycleMove;
 pub use sweep::{Bottom, CutterSwept, Reach, Sweep3};
 pub use tabs::{Tabs, TabsSpec};

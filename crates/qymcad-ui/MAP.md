@@ -74,7 +74,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>` - An on/off row: its box and words, what it says under the pointer; a click flips it.
 - `pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent>` - A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a press runs its command or sends its event.
 - `pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words)` - Words weak and small: a row of a note, the note after an item's words.
-- `fn tabs(ui: &mut Ui, current: &qymcad_tool::ChoiceKey, items: &[Labelled<qymcad_tool::ChoiceKey>], words: &Words) -> Option<qymcad_tool::ChoiceKey>` - The choices of a row all on its line, the one standing lit; the one clicked when it is another.
+- `fn tabs(ui: &mut Ui, current: &qymcad_tool::ChoiceKey, items: &[Labelled<qymcad_tool::ChoiceKey>], words: &Words) -> Option<qymcad_tool::ChoiceKey>` - The choices of a row as the strip of tabs of a window ([`crate::tab_strip`]); the one clicked when it is another.
 - `fn name_row(ui: &mut Ui, row: &NameRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A name row: its caption and the name typed in place, given at every key that changes it, as the released field of a name gave it (`name_edit` -> `changed()`), when it is not the name held and not empty where an empty one is none.
 - `fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A number row: its caption and the field of the number ([`number_field`]), given when it is another than it held.
 - `fn value_row(ui: &mut Ui, row: &ValueRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - A value row: its caption and the field of the value.
@@ -125,7 +125,7 @@ The completion list of a value field: the keys it takes, the rows it shows, and 
 - `const LIST_MIN_WIDTH: f32` - The narrowest list in points: a row holds a name, its path and its number, which a narrow field cannot.
 - `const LIST_GAP: f32` - The gap between the field and the list below it, in points.
 - `const LIST_SALT: &str` - What the list's own area is told apart by, under the field's id.
-- `pub(crate) enum Pressed` - Whether a key was pressed in a frame.
+- `pub(crate) enum Pressed` - Whether a key, a button or a box was pressed in a frame.
 - `pub(crate) struct Keys` - The keys a field takes before its text box sees them.
 - `impl Keys`
   - `pub(crate) const NONE: Keys` - No key taken.
@@ -186,7 +186,7 @@ THE value field of the program: one text field for a number or a formula, used b
 - `fn frame(ui: &mut Ui, field: &FieldState, ctx: &FieldContext<'_>) -> FieldEvent` - One frame of the field: keys, the text box, the list, the end of the edit, the caption.
 - `fn read_keys(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> ControlFlow<FieldEvent, list::Keys>` - The keys the field takes before its text box: the first Escape closes an open list, the next ends the edit (the box drawn as the edit ends); the arrows move the row of the list.
 - `fn edit_box(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> Response` - The text box drawn with what the field shows; the focus taken begins an edit with the text selected, else the edit follows the box.
-- `fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: list::Pressed, ctx: &FieldContext<'_>)` - The list of names under the box while a formula is typed; a click on a row gives the focus back to the field.
+- `fn offer_list(ui: &mut Ui, next: &mut FieldState, field: egui::Rect, take: Pressed, ctx: &FieldContext<'_>)` - The list of names under the box while a formula is typed; a click on a row gives the focus back to the field.
 - `fn follow_box(edit: &mut Editing, text: String, caret: Caret, changed: Typed, completion: Completion<'_>)` - The state of an edited field after the text box was drawn: the text and caret as the box left them, the list opened by typing a name and closed by typing anything else.
 - `fn cancel(ui: &mut Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> FieldEvent` - The end of an edit by Escape: the document's text stands, as the person reads it, and the field lets the keyboard go.
 - `fn leave(ui: &Ui, next: &mut FieldState, stored: &str, ctx: &FieldContext<'_>) -> Option<FieldEvent>` - The focus left an edited field (Enter, Tab, a click elsewhere): commit what was typed when the judge takes it; keep the text and give the focus back when it does not.
@@ -545,12 +545,35 @@ THE TOOLS OF AN ICON THEME'S AUTHOR on the page of the icon themes, for a theme 
 - `pub(crate) fn folder_tools(ui: &mut Ui, view: &FolderTheme<'_>, form: &mut Option<PackagerForm>) -> Option<FolderAsk>` - THE TOOLS OF A FOLDER THEME: "Clean all icon SVGs" while it holds a file that does not pass, "Package" while it is turned on (as the released manager offered it), and the form of the packager.
 - `fn trimmed(fields: &ManifestFields) -> ManifestFields` - The fields with the spaces at their ends taken off, as the released packager took them.
 
+## `qymcad_ui::list_heads`
+
+THE HEADS OF THE COLUMNS OF A LIST and the order they put its items in: a list that declares its heads
+
+- `const ARROW_GAP: f32` - The gap between the words of a head and the arrow of the way the list is ordered by it, points.
+- `pub(crate) struct ListSort` - The order a person put the items of a list in by a head of it, and the order it came to last.
+- `struct SortChosen` - The head a list is ordered by and which way.
+- `struct KeptOrder` - The items a list was ordered as, in the language they were said in, and where each of them came in the order.
+- `enum SortBy` - The head a list is ordered by.
+- `enum SortWay` - Which way a list is ordered.
+- `struct Keyed` - An item with what it is ordered by, said once.
+- `pub(crate) fn sorted<'a>(list: &ListRow, items: Vec<&'a ListItem>, words: &Words, state: &mut DeclaredState) -> Vec<&'a ListItem>` - `items` of `list` in the order a person chose by its heads; as they came where none was chosen, the list has no heads or it is a tree (its order is the order of the tree).
+- `fn order_of(items: &[&ListItem], sort: SortChosen, words: &Words) -> Vec<usize>` - The places of `items` in the order `sort` puts them in.
+- `impl Keyed`
+  - `fn against(&self, other: &Keyed) -> Ordering` - This item against `other`: by their numbers where both have one, else by their words.
+- `pub(crate) fn heads_widths(ui: &Ui, heads: &ListHeads, words: &Words) -> Vec<f32>` - How wide the head of each column stands with the mark of its order: the columns are made at least as wide.
+- `fn head_text(ui: &Ui, key: Key, words: &Words) -> std::sync::Arc<egui::Galley>` - The head `key` laid on one line, small.
+- `pub(crate) struct HeadsOf` - A list with heads, as its columns are laid.
+- `pub(crate) fn heads_row(ui: &mut Ui, of: &HeadsOf<'_>, state: &mut DeclaredState)` - The row of the heads over the items: the head of the names on the left, the head of each column shown over it, right-aligned as its cells; the head the list is ordered by carries an arrow of the way.
+- `fn way_of(chosen: Option<SortChosen>, by: SortBy) -> Option<SortWay>` - The way `by` orders the list, where it is the head chosen.
+- `struct Head` - One head as it is drawn.
+- `fn head(ui: &mut Ui, head: &Head) -> Pressed` - One head: its words, pressed by a click, with the arrow of the way after them where the list is ordered by it; whether it was clicked.
+
 ## `qymcad_ui::list_rows`
 
 A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high each, with their marks, icons, words,
 
 - `const INDENT: f32` - How far an item under another of a tree is set in, in points: the step of the tree of the document.
-- `const COLUMN_GAP: f32` - The gap before a column on the right of the items, in points.
+- `pub(crate) const COLUMN_GAP: f32` - The gap before a column on the right of the items, in points.
 - `const NAME_KEPT: f32` - How much of the words of an item its columns leave whole, in points: some fourteen letters, the names the items are given by themselves ("Contour 12") and the short ones a person gives.
 - `const RENAME_LEAST: f32` - The least width of the field a name is typed over in, in points.
 - `const PICTURE_ROW: f32` - How high an item with a picture of a body stands, in points: the picture told apart from its neighbours' at a glance, some ten items in a window.
@@ -560,11 +583,13 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
 - `fn standing<'a>(list: &'a ListRow, words: &Words, state: &DeclaredState) -> Vec<&'a ListItem>` - The items of a list that stand: those its search keeps while something is typed into it, however they were folded; else those no folded item hides.
 - `fn fold_of(list: &ListRow, item: &ListItem, state: &DeclaredState) -> Option<Fold>` - How the items under `item` stand: as the person left them by its arrow, else as declared; `None` for an item with none under it.
 - `fn unfolded<'a>(list: &'a ListRow, state: &DeclaredState) -> Vec<&'a ListItem>` - The items of a list no folded item hides: those under one, deeper than it, up to the next as high.
-- `struct Columns` - The columns on the right of the items of a list, the same for every item of it: a list scrolled keeps them.
+- `pub(crate) struct Columns` - The columns on the right of the items of a list, the same for every item of it: a list scrolled keeps them.
 - `impl Columns`
   - `fn give_way(&mut self, ui: &Ui, names: f32)` - THE WORDS OF THE ITEMS COME BEFORE THE COLUMNS: where the list is too narrow for both, the first columns are let go one by one until `names` - the room the items take up to the end of their words - stands before the rest.
-  - `fn width(&self) -> f32` - The room they take of a row, the gap before each in it.
+  - `pub(crate) fn width(&self) -> f32` - The room they take of a row, the gap before each in it.
   - `fn kept(&self, ui: &Ui) -> f32` - The room of a row kept for them and the buttons after them, with the gap before them.
+- `fn step_of(list: &ListRow) -> f32` - How far an item under another of `list` is set in: none in a plain list.
+- `fn laid_columns(ui: &Ui, list: &ListRow, items: &[&ListItem], words: &Words, height: f32) -> Columns` - The columns the `items` of `list` are laid with, each at least as wide as its head, the first let go where the words of the items need their room ([`Columns::give_way`]); `height` is the height of an item.
 - `fn columns_of(ui: &Ui, items: &[&ListItem], words: &Words) -> Columns` - The columns the `items` of a list are laid with.
 - `fn after_words(ui: &Ui, item: &ListItem, words: &Words) -> f32` - The room the note and the field of the value of `item` take after its words.
 - `struct NameLaid` - What the words of the items of a list are laid with.
@@ -589,10 +614,9 @@ A LIST OF A DECLARED PANEL, drawn: its items in sight one row of a field high ea
 - `pub fn tick_box(ui: &mut Ui, tick: ItemTick) -> egui::Response` - THE BOX OF A TICK, pressed by itself: half ticked over items of which some are.
 - `pub(crate) struct PicturePlace` - A square a picture of a body is drawn in.
 - `pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: PicturePlace) -> Option<egui::Rect>` - THE PICTURE OF A BODY in a square of the line; while there is none, where the square stands, for the caller to show something in its place.
-- `enum Pressed` - Whether a delete or a tick was pressed.
 - `fn deleted(ui: &mut Ui, delete: ItemDelete, words: &Words) -> Pressed` - The delete of an item, as `delete` offers it, drawn and pressed.
 - `fn buttons_room(ui: &Ui, item: &ListItem) -> f32` - The room the buttons after the columns take on the line of `item`: a glyph on a small button each, the gap before it.
-- `fn row_edge(ui: &Ui) -> f32` - The right edge the panel shows of a row: a list scrolls, so its room may run on past it.
+- `pub(crate) fn row_edge(ui: &Ui) -> f32` - The right edge the panel shows of a row: a list scrolls, so its room may run on past it.
 - `struct Carried` - An item of a list as its carry takes it: the list, the item, its words.
 - `fn carry_item(label: egui::Response, item: Carried<'_>, state: &mut DeclaredState) -> egui::Response` - The label of an item of a carried list, sensing drags too (a selectable label senses clicks only), taken by the list's carry when its drag begins; the label as it was for a list whose items are not carried.
 - `fn drops_of(carry: ListCarry) -> Option<Drops>` - How a list takes a carried item; `None` for a list whose items are not carried.
@@ -665,11 +689,16 @@ A number with limits and no names to read - a setting, a scale factor - typed th
 - `pub struct NumberView` - What a number field is drawn from.
 - `pub enum NumberEvent` - What the person did to a number field.
 - `impl NumberEvent`
-  - `pub fn followed(self, field: &mut FieldState) -> Option<f64>` - THE NUMBER SET, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the number held shows again.
+  - `pub fn followed(self, field: &mut FieldState) -> Option<NumberGiven>` - THE NUMBER GIVEN, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the number held shows again.
+- `pub enum NumberGiven` - What a number field gave when its edit ended.
+- `impl NumberGiven`
+  - `pub fn number(self) -> Option<f64>` - The number given; `None` for none.
 - `pub(crate) const BOX_GLYPH: f32` - The size of the glyph of a button in a box, points: a step of a number field, a held switch (the lock of a freedom), so the glyphs of one box are one size.
 - `pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent` - Draws a number: the value field, the unit of its quantity, and the step buttons.
-- `fn judge_number(text: &str, spec: ValueSpec) -> Judged` - The judge of a number: the formula with no names to read, then the spec.
-- `fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, step: f64) -> Option<f64>` - The two step buttons: the number less and more by one step.
+- `struct Judging` - What a number field judges a text by.
+- `fn judge_number(text: &str, judging: Judging) -> Judged` - The judge of a number: an empty text taken where it is a number not known; else the formula with no names to read, then the spec.
+- `fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, stepping: Stepping) -> Option<f64>` - The two step buttons: the number less and more by one step.
+- `struct Stepping` - The number the step buttons step from, and their step.
 - `struct StepButton` - One step button: its glyph, its hover, and the number it sets, none when the spec refuses that number.
 
 ## `qymcad_ui::rebuild_sign`
@@ -817,6 +846,19 @@ THE SPLASH OF THE START: the window opens under the card of the program for [`ST
 - `fn first_frame_id() -> egui::Id` - Where the memory of the window keeps the first frame.
 - `pub fn start_splash_up(ctx: &egui::Context) -> bool` - Whether the splash of the start stands at this frame: [`START_SPLASH`] has not passed since the first frame.
 - `pub fn start_splash_passed_over(ctx: &egui::Context)` - The splash of the start passed over: a check of the window starts at the program, not at its card.
+
+## `qymcad_ui::tab_strip`
+
+THE STRIP OF TABS of a window that shows one part at a time: each tab a box rounded at its top, the one shown
+
+- `const PADDING: egui::Vec2` - How far the words of a tab stand in from its sides and from its top and foot, points.
+- `const ROUND: u8` - How round the top corners of a tab are, points.
+- `const GAP: f32` - The gap between two tabs, points: their edges told apart, the strip still read as one.
+- `pub(crate) struct Tab` - A tab of the strip: its words and whether it is the one shown.
+- `pub(crate) enum Shown` - Whether a tab's part is the one shown.
+- `pub(crate) fn tab_strip(ui: &mut Ui, tabs: &[Tab<'_>]) -> Option<usize>` - THE STRIP OF `tabs` drawn on its own line; the place among them of the tab clicked when it is not the one shown.
+- `struct FootLine` - The line along the foot of a strip, broken under the tab shown.
+- `fn foot_line(ui: &Ui, foot: &FootLine)` - The line `foot` drawn across the whole width the strip stands in.
 
 ## `qymcad_ui::text_rows`
 

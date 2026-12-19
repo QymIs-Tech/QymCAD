@@ -213,6 +213,7 @@ impl Card {
                         icon: Some(IconRef::Builtin(IconId::DatumPlane)),
                         does: ButtonDoes::Command(command),
                         hint: None,
+                        can: qymcad_tool::ButtonCan::Pressable,
                     })
                 })
                 .into_iter()

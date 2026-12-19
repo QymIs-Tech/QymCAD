@@ -4,6 +4,12 @@ The window **Libraries** holds the cutters, the holders, the materials, the mach
 from in the work. The built-in records are read only; your own copies are edited as you like. Open it with **Open
 libraries** on the bar of the Machining. The command you have open stays open.
 
+The tabs at the top choose what is shown: **Cutters**, **Holders**, **Materials**, **Machines**, **Controllers**. On
+the tabs of records one bar of buttons stands over the table: **New library**, **Take for the operation**, **Make my
+own copy**, **Delete**, **Write**, **Undo all edits**, **Delete library**. A button that cannot be pressed now is
+grey; hold the pointer over it to read why. Click the head of a column of the table to order the records by it, click
+it again to order them the other way.
+
 ## How to make your own cutter
 
 ![The window "Libraries" on its cutters: the libraries on the left, the table in the middle, the card of an own copy on the right, the tools of the project under it.](img/machining-libraries.png)
@@ -13,7 +19,8 @@ libraries** on the bar of the Machining. The command you have open stays open.
 2. Find one like yours: type its kind, its diameter, its maker or its article into the search.
 3. Press **Make my own copy**. The copy goes into your library and opens for editing.
 4. Type its name, its diameter, its flutes, its flute length, where the chips go. Under **Shank and length** and
-   **Where it is bought** stands the rest: how far it stands out of the collet, the maker, the article, the link.
+   **Where it is bought** stands the rest: how far it stands out of the collet, the maker, the article, the link. Leave
+   a size empty where the maker does not give it.
 5. Press **Write**.
 
 The cutter is at once in the list **Tool** on the bar of every operation that can cut with it.
@@ -21,8 +28,8 @@ The cutter is at once in the list **Tool** on the bar of every operation that ca
 ## How to take a cutter for an operation
 
 Open the window without closing the command of the operation, choose the cutter and press **Take for the operation**.
-The cutter is chosen on the bar of the command. Write a cutter of your own you changed first: until then there is no
-button.
+The cutter is chosen on the bar of the command. Write a cutter of your own you changed first: until then the button is
+grey.
 
 ## How to replace a cutter in the whole project
 
@@ -39,9 +46,14 @@ A copy of a material is edited as a copy of a cutter is:
 
 - **Speed** - a cutting speed, a share of the highest speed of the machine, or plain turns per minute;
 - **Plunge, share of the feed** - how much slower the cutter goes down;
-- **Chip at ...** - the thinnest and the thickest chip a tooth takes with a cutter of this diameter. A desktop machine
-  is offered a chip nearer the thin one, a rigid machine the thickest;
+- **Class of cutter** and **Made of** - the cutter these numbers are for;
+- **Diameter**, **Thinnest, mm** and **Thickest, mm** - the chip a tooth takes with a cutter of this diameter. A
+  desktop machine is offered a chip nearer the thin one, a rigid machine the thickest;
 - **Source of the numbers** - the catalogue or the page they come from.
+
+**Add a diameter** adds a row of the chip at twice the diameter, **Remove this diameter** removes the row. **Add a
+class of cutter** copies the last class for the next cutter the material has no numbers for; **Remove this class**
+removes the class with all its numbers. The rows stand by rising diameter. Scroll a long card with the mouse wheel.
 
 ## Holders
 
@@ -57,7 +69,7 @@ marks the holder the cutter stands in.
 ## When it did not work
 
 - **The fields of the card cannot be edited.** The record is built in. Press **Make my own copy**.
-- **There is no button "Take for the operation".** No command is open, the open one does not cut with such a cutter, or
+- **The button "Take for the operation" is grey.** No command is open, the open one does not cut with such a cutter, or
   the changes of the card are not written. Open an operation, press **Write**.
 - **The operation offers no feeds.** The material has no numbers for such a cutter, or the speeds of the machine are not
   known: the program says what is missing. Choose the material in the setup and the machine in **Choose machine**, or

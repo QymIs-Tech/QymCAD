@@ -1,7 +1,7 @@
-//! THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of the shelf in a list, the text of
-//! the one chosen - read only for a built-in, edited in place for the person's own - and beside it the program an
-//! operation of the plan would be written as with that text ([`crate::kit_sample`]). The one job owned here: what
-//! stands in the window and what a press of it asks. What was typed and not written yet is kept here by file, so
+//! THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: the files of its kind in a list,
+//! the text of the one chosen - read only for a built-in, edited in place for the person's own - and beside it the
+//! program an operation of the plan would be written as with that text ([`crate::kit_sample`]). The one job owned here:
+//! what stands in the window and what a press of it asks. What was typed and not written yet is kept here by file, so
 //! another file chosen or the window closed loses nothing.
 
 use std::collections::BTreeMap;
@@ -15,8 +15,8 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{
-    BenchAsk, BenchView, CodeRow, Column, ColumnsRow, ListItem, ListPicked, RowCode, ShelfAsk, ShelfFile, ShelfFrom,
-    ShelfItem, ShelfRef, TextGiven, TextRow, UiEvent, UiRow,
+    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, ListItem, ListPicked, RowCode, ShelfAsk, ShelfFile,
+    ShelfFrom, ShelfItem, ShelfRef, TextGiven, TextRow, UiEvent, UiRow,
 };
 
 use crate::derived::Seen;
@@ -26,8 +26,12 @@ use crate::kit_text::{CopyFrom, KitFile, KitKind, KitTextSaid, TextFault, copy_o
 use crate::named::name_of_operation;
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
 
-/// The shares of the width: the lists, the text, the sample.
-const SHARES: [NonZeroU8; 3] = [Column::share(3), Column::share(7), Column::share(5)];
+/// The share of the width of the lists.
+const LISTS_SHARE: NonZeroU8 = Column::share(3);
+/// The share of the width of the text.
+const TEXT_SHARE: NonZeroU8 = Column::share(7);
+/// The share of the width of the sample.
+const SAMPLE_SHARE: NonZeroU8 = Column::share(5);
 
 /// The rows of the window, as their events name them.
 #[derive(Clone, Debug)]
@@ -78,9 +82,11 @@ impl Codes {
 /// follows.
 const ITEM: &str = "kit-";
 
-/// The window of the machines and the controllers.
+/// The tab of the files of one kind: the machines, or the controllers.
 #[derive(Debug)]
 pub(crate) struct KitWindow {
+    /// The kind of the files it shows.
+    kind: KitKind,
     codes: Codes,
     desk: Mutex<Desk>,
 }
@@ -88,7 +94,7 @@ pub(crate) struct KitWindow {
 /// What the person has on the desk of the window.
 #[derive(Debug, Default)]
 struct Desk {
-    /// The file chosen; the first controller before one is.
+    /// The file chosen; the first of the kind before one is.
     chosen: Option<FileRef>,
     /// The copy asked to be written: chosen once the shelf holds it, so a copy refused moves nothing.
     awaited: Option<FileRef>,
@@ -162,13 +168,10 @@ struct Chosen<'a> {
     item: &'a ShelfItem,
 }
 
-/// Every file of the window, the controllers first.
-fn files<'a>(view: &BenchView<'a>) -> impl Iterator<Item = Chosen<'a>> + use<'a> {
-    let shelves = view.shelves;
-    KitKind::ALL.into_iter().flat_map(move |kind| {
-        let items = shelves.items(kind.resource()).iter();
-        items.map(move |item| Chosen { file: FileRef { kind, id: item.id.clone() }, item })
-    })
+/// Every file of `kind`, as the shelf lists them.
+fn files<'a>(view: &BenchView<'a>, kind: KitKind) -> impl Iterator<Item = Chosen<'a>> + use<'a> {
+    let items = view.shelves.items(kind.resource()).iter();
+    items.map(move |item| Chosen { file: FileRef { kind, id: item.id.clone() }, item })
 }
 
 /// The text of the file of `item`; nothing for a folder, which no kind of the window is.
@@ -180,8 +183,8 @@ fn text_of(item: &ShelfItem) -> Arc<str> {
 }
 
 impl Desk {
-    /// The file chosen with its text; the first controller when none is chosen or the one chosen is gone.
-    fn shown<'a>(&mut self, view: &BenchView<'a>) -> Option<Shown<'a>> {
+    /// The file of `kind` chosen with its text; the first of the kind when none is chosen or the one chosen is gone.
+    fn shown<'a>(&mut self, view: &BenchView<'a>, kind: KitKind) -> Option<Shown<'a>> {
         let held = |file: &FileRef| shelf_item(view.shelves, file.kind.resource(), &file.id);
         // a draft that says what its file says is no draft: the file written, or typed back. One of a file that is not
         // on the shelf stays: the file broken outside the program is back when it reads again
@@ -193,7 +196,7 @@ impl Desk {
             self.chosen = Some(copy);
         }
         let chosen = self.chosen.as_ref().and_then(|file| Some(Chosen { file: file.clone(), item: held(file)? }));
-        let Chosen { file, item } = chosen.or_else(|| files(view).next())?;
+        let Chosen { file, item } = chosen.or_else(|| files(view, kind).next())?;
         let saved = text_of(item);
         let text = self.drafts.get(&file).map_or_else(|| Arc::clone(&saved), Arc::clone);
         Some(Shown { file, item, saved, text })
@@ -212,13 +215,13 @@ impl Desk {
 }
 
 impl KitWindow {
-    /// An empty window.
+    /// The tab of the files of `kind`, nothing chosen.
     ///
     /// # Errors
     ///
     /// A code of the window that is no code.
-    pub(crate) fn new() -> Result<KitWindow, KitFault> {
-        Ok(KitWindow { codes: Codes::new()?, desk: Mutex::default() })
+    pub(crate) fn new(kind: KitKind) -> Result<KitWindow, KitFault> {
+        Ok(KitWindow { kind, codes: Codes::new()?, desk: Mutex::default() })
     }
 
     /// The desk; one a panic left is read as it stands.
@@ -230,36 +233,32 @@ impl KitWindow {
     pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow> {
         let mut desk = self.desk();
         let desk = &mut *desk;
-        let Some(shown) = desk.shown(view) else { return Vec::new() };
+        let Some(shown) = desk.shown(view, self.kind) else { return Vec::new() };
         let read = desk.read(&shown);
-        let parts = [
-            self.lists(desk, view, &Listed { shown: &shown, section }),
-            self.text(&shown, &read),
-            self.sample(desk, view, &Sampled { shown: &shown, section, read: &read }),
+        let lists = self.lists(desk, view, &Listed { shown: &shown, section });
+        let sample = self.sample(desk, view, &Sampled { shown: &shown, section, read: &read });
+        // the lists are short; the text and the sample scroll themselves
+        let columns = vec![
+            Column { share: LISTS_SHARE, rows: lists, height: ColumnHeight::Scrolled },
+            Column { share: TEXT_SHARE, rows: self.text(&shown, &read), height: ColumnHeight::Held },
+            Column { share: SAMPLE_SHARE, rows: sample, height: ColumnHeight::Held },
         ];
-        let columns = SHARES.into_iter().zip(parts).map(|(share, rows)| Column { share, rows }).collect();
         vec![UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
     }
 
-    /// The files of each kind, and the operations a sample is made of.
+    /// The files of the kind of the tab, and the operations a sample is made of.
     fn lists(&self, desk: &Desk, view: &BenchView<'_>, listed: &Listed<'_>) -> Vec<UiRow> {
-        let mut rows = Vec::new();
-        for kind in KitKind::ALL {
-            let title = match kind {
-                KitKind::Controller => key!("cam-kits-controllers"),
-                KitKind::Machine => key!("cam-kits-machines"),
-            };
-            let items = view.shelves.items(kind.resource()).iter().zip(0_u64..).filter_map(|(item, place)| {
-                let file = FileRef { kind, id: item.id.clone() };
-                let unsaved = desk.drafts.contains_key(&file).then(|| Phrase::new(key!("cam-kit-unsaved")));
-                let name = Phrase::new(key!("choice-named")).with("name", Arg::from(item.name.clone()));
-                let mut row = plain(RowCode::numbered(ITEM, place)?, name);
-                row.lit = lit_for(&file, Some(&listed.shown.file));
-                row.extras.note = unsaved;
-                Some(row)
-            });
-            rows.push(group(title, list_of(self.codes.list(kind), items.collect())));
-        }
+        let kind = self.kind;
+        let items = view.shelves.items(kind.resource()).iter().zip(0_u64..).filter_map(|(item, place)| {
+            let file = FileRef { kind, id: item.id.clone() };
+            let unsaved = desk.drafts.contains_key(&file).then(|| Phrase::new(key!("cam-kit-unsaved")));
+            let name = Phrase::new(key!("choice-named")).with("name", Arg::from(item.name.clone()));
+            let mut row = plain(RowCode::numbered(ITEM, place)?, name);
+            row.lit = lit_for(&file, Some(&listed.shown.file));
+            row.extras.note = unsaved;
+            Some(row)
+        });
+        let mut rows = vec![UiRow::List(list_of(self.codes.list(kind), items.collect()))];
         let operation = operation_of(desk, listed.section);
         let items = listed.section.operations().filter_map(|entry| {
             let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, name_of_operation(listed.section, entry.id)?);
@@ -353,7 +352,7 @@ impl KitWindow {
         match event {
             UiEvent::ListPicked(picked) | UiEvent::ListOpened(picked) => self.picked(&mut desk, picked, view),
             UiEvent::TextGiven(given) if given.row == self.codes.text => {
-                typed(&mut desk, given, view);
+                typed(&mut desk, given, &files(view, self.kind).collect::<Vec<_>>());
                 Some(Vec::new())
             }
             UiEvent::Button(code) => self.pressed(&mut desk, code, view),
@@ -379,7 +378,10 @@ impl KitWindow {
             desk.operation = Some(OperationId::of_raw(number));
             return Some(Vec::new());
         }
-        let kind = KitKind::ALL.into_iter().find(|kind| *self.codes.list(*kind) == picked.row)?;
+        let kind = self.kind;
+        if *self.codes.list(kind) != picked.row {
+            return None;
+        }
         let item = view.shelves.items(kind.resource()).get(usize::try_from(number).ok()?)?;
         desk.chosen = Some(FileRef { kind, id: item.id.clone() });
         desk.deleting = None;
@@ -393,7 +395,7 @@ impl KitWindow {
         if !ours.contains(&code) {
             return None;
         }
-        let Some(shown) = desk.shown(view) else { return Some(Vec::new()) };
+        let Some(shown) = desk.shown(view, self.kind) else { return Some(Vec::new()) };
         let ask = if *code == codes.copy {
             Some(copied(desk, &shown, view))
         } else if *code == codes.save {
@@ -452,11 +454,11 @@ fn stands(shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRo
     rows
 }
 
-/// What was typed into the text of the window kept as the draft of the file it is of.
-fn typed(desk: &mut Desk, given: &TextGiven, view: &BenchView<'_>) {
-    let own = |chosen: &Chosen<'_>| chosen.item.from == ShelfFrom::Own && chosen.file.text_key() == given.of;
-    if let Some(chosen) = files(view).find(own) {
-        desk.drafts.insert(chosen.file, Arc::from(given.text.as_str()));
+/// What was typed into the text of the window kept as the draft of the file of `listed` it is of.
+fn typed(desk: &mut Desk, given: &TextGiven, listed: &[Chosen<'_>]) {
+    let own = |chosen: &&Chosen<'_>| chosen.item.from == ShelfFrom::Own && chosen.file.text_key() == given.of;
+    if let Some(chosen) = listed.iter().find(own) {
+        let _was = desk.drafts.insert(chosen.file.clone(), Arc::from(given.text.as_str()));
     }
 }
 

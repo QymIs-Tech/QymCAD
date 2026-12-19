@@ -226,15 +226,18 @@ cutter holds its holder too (`cutter_card.rs`): how many steps and the height an
 top of each, the same fields as the card of a holder of the library (`holder_card.rs`); a step added copies the top
 one, or a usual collet chuck.
 
-The window "Libraries" (`library_window.rs`) has four tabs: the cutters, the holders, the materials, the machines and
-controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: the libraries on the left,
-their records under a search in the middle, the card of the record shown on the right, its fields named by the kind of
+The window "Libraries" (`library_window.rs`) has five tabs: the cutters, the holders, the materials, the machines, the
+controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: one bar of
+buttons over it, a button that may not be pressed now greyed with its reason; the libraries on the left, their records
+in a table under a search in the middle, its columns headed by the kind of the record (`CardRecord::HEADS`) and
+ordered by a click on a head, the card of the record shown on the right, a size not known an empty field, its fields named by the kind of
 the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`). A built-in record is read; a copy of it goes into a library of the
 person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
 operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
 the holders of every library are listed, and the button beside one puts the cutter in it, to be written.
-Its tab of the machines (`kit_window.rs`) lists the controllers and the machines of the shelf; a built-in
+Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
+of their kind; a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
 refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.

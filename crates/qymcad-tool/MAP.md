@@ -334,6 +334,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct DeclaredCard` - The content of a card.
 - `pub enum UiRow` - One row of a declared panel or card.
 - `pub struct NumberRow` - A number of a workbench edited in place.
+- `pub enum NumberEmpty` - What the field of a number row left empty means.
 - `pub struct NameRow` - A name edited in place.
 - `pub enum NameEmpty` - What a name row does with a text left empty.
 - `pub struct TintedRow` - Small words in the colour of a role of the scheme, with what they say under the pointer.
@@ -342,8 +343,6 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub struct ChoiceRow` - A choice among words.
 - `pub enum ChoiceLook` - How the choices of a row are laid.
 - `pub struct ToggleRow` - An on/off row.
-- `pub struct ButtonRow` - A button.
-- `pub enum ButtonDoes` - What a button does.
 - `pub struct ListRow` - A list.
 - `pub enum ListCarry` - Whether the items of a list are carried by dragging.
 - `pub struct ListItem` - One item of a list.
@@ -873,6 +872,7 @@ WHAT AN ITEM OF A LIST SAYS OF THE WORK IT STANDS FOR: where it stands in a list
   - `pub const ALL: [WorkState; 6]` - Every state.
 - `pub struct ItemState` - The state of an item and what it says under the pointer.
 - `pub struct ItemCell` - A short value in a column on the right of an item ("T1", "3:10"); the cells of the items of a list stand in columns counted from the left.
+- `pub struct ListHeads` - THE HEADS OF THE COLUMNS OF A LIST drawn as a table: a click on one sorts the items by its column, a second click the other way, as the table of a library of a CAM sorts.
 
 ## `qymcad_tool::items`
 
@@ -1498,10 +1498,14 @@ The declared rows of a window that works on a text: the text edited, words read 
 - `pub struct CodeRow` - Words read line by line in letters of one width, their lines numbered, not changed: a file that is only read, a program written.
 - `pub struct ColumnsRow` - Parts beside each other, each as high as its container has left: the last row of what holds them.
 - `pub struct Column` - One of the parts beside each other.
+- `pub enum ColumnHeight` - How the rows of a column stand in its height.
 - `impl Column`
   - `pub const fn share(of: u8) -> std::num::NonZeroU8` - A share `of` the width, for a table of shares known beforehand; one for none.
 - `pub struct ButtonsRow` - Buttons on one line, going on to the next where the width ends.
 - `pub struct TextGiven` - A text given in a text row.
+- `pub struct ButtonRow` - A button.
+- `pub enum ButtonCan` - Whether a button may be pressed now: one that may not stands greyed in its place and says why under the pointer, so a bar of buttons keeps its order whatever is chosen.
+- `pub enum ButtonDoes` - What a button does.
 
 ## `qymcad_tool::tool::product`
 

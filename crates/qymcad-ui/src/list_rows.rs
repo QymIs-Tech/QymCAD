@@ -21,8 +21,10 @@ use crate::declared::{
     DeclaredEvent, DeclaredLook, DeclaredState, ItemLetGo, ItemRenamed, ItemRenaming, ItemSelected, MenuPlace,
     PictureAsk, PictureSide, ROW_ICON, RenameOpen, fold_caret, note, value_field,
 };
+use crate::field::Pressed;
 use crate::found::{FieldWidth, FoundName, FoundRow, Kept, SearchField, kept_rows};
 use crate::icon::icon_widget;
+use crate::list_heads::{HeadsOf, heads_row, heads_widths, sorted};
 use crate::look::{left_out, work_look};
 use crate::rename_row::{RenameLook, RenameNews, RowRename};
 use crate::voice::{NoticeSize, notice_job, tone_mark};
@@ -30,7 +32,7 @@ use crate::voice::{NoticeSize, notice_job, tone_mark};
 /// How far an item under another of a tree is set in, in points: the step of the tree of the document.
 const INDENT: f32 = 14.0;
 /// The gap before a column on the right of the items, in points.
-const COLUMN_GAP: f32 = 8.0;
+pub(crate) const COLUMN_GAP: f32 = 8.0;
 /// How much of the words of an item its columns leave whole, in points: some fourteen letters, the names the items are
 /// given by themselves ("Contour 12") and the short ones a person gives.
 const NAME_KEPT: f32 = 96.0;
@@ -57,11 +59,16 @@ pub(crate) fn list_row(
     let mut events = Vec::new();
     let id = state.id.with(("list", list.id.as_str()));
     let items = searched(ui, &Searched { list, id }, look.words, state);
+    let items = sorted(list, items, look.words, state);
     let pictured = list.items.iter().any(|item| item.extras.picture.is_some());
     // only the items in sight are laid out, as the released list of a sketch laid them: every item of the 1 089
     // constraints of the sample of the report laid out took 0.68 s of each frame of the test build at rest, its words
     // said again for each
     let height = if pictured { PICTURE_ROW } else { ui.spacing().interact_size.y };
+    let columns = laid_columns(ui, list, &items, look.words, height);
+    if let Some(heads) = &list.heads {
+        heads_row(ui, &HeadsOf { list, heads, columns: &columns, words: look.words }, state);
+    }
     let _list = ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show_rows(
         ui,
         height,
@@ -70,13 +77,8 @@ pub(crate) fn list_row(
             ui.spacing_mut().interact_size.y = height;
             let mut laid: Vec<LaidRow<RowCode>> = Vec::new();
             let selectable: Vec<LaidRef> = items.iter().filter_map(|item| item.extras.selects).collect();
-            let tree = list.items.iter().any(|item| item.extras.place.under != ItemUnder::Nothing);
-            let step = if tree { INDENT } else { 0.0 };
+            let step = step_of(list);
             let ticks = TickRoom::of(&items, height);
-            let mut columns = columns_of(ui, &items, look.words);
-            if !columns.cells.is_empty() {
-                columns.give_way(ui, names_room(ui, &items, &NameLaid { words: look.words, step, ticks: &ticks }));
-            }
             let items = items.get(in_sight).unwrap_or_default();
             let drawn = RowsDrawn { list, look, columns, selectable: &selectable, step, ticks: &ticks };
             for item in items {
@@ -161,15 +163,15 @@ fn unfolded<'a>(list: &'a ListRow, state: &DeclaredState) -> Vec<&'a ListItem> {
 }
 
 /// The columns on the right of the items of a list, the same for every item of it: a list scrolled keeps them.
-struct Columns {
-    /// How wide each column of cells shown is: its widest cell.
-    cells: Vec<f32>,
+pub(crate) struct Columns {
+    /// How wide each column of cells shown is: its widest cell, or its head where it is wider.
+    pub(crate) cells: Vec<f32>,
     /// How many columns before those shown gave their room to the words of the items.
-    gone: usize,
+    pub(crate) gone: usize,
     /// The room of the marks of the states; none where no item has one.
     state: f32,
     /// The room of the buttons and the deletes after them: the widest of an item's.
-    buttons: f32,
+    pub(crate) buttons: f32,
 }
 
 impl Columns {
@@ -184,7 +186,7 @@ impl Columns {
     }
 
     /// The room they take of a row, the gap before each in it.
-    fn width(&self) -> f32 {
+    pub(crate) fn width(&self) -> f32 {
         self.cells.iter().map(|cell| cell + COLUMN_GAP).sum::<f32>() + self.state
     }
 
@@ -192,6 +194,29 @@ impl Columns {
     fn kept(&self, ui: &Ui) -> f32 {
         self.width() + self.buttons + ui.spacing().item_spacing.x
     }
+}
+
+/// How far an item under another of `list` is set in: none in a plain list.
+fn step_of(list: &ListRow) -> f32 {
+    let tree = list.items.iter().any(|item| item.extras.place.under != ItemUnder::Nothing);
+    if tree { INDENT } else { 0.0 }
+}
+
+/// The columns the `items` of `list` are laid with, each at least as wide as its head, the first let go where the
+/// words of the items need their room ([`Columns::give_way`]); `height` is the height of an item.
+fn laid_columns(ui: &Ui, list: &ListRow, items: &[&ListItem], words: &Words, height: f32) -> Columns {
+    let mut columns = columns_of(ui, items, words);
+    if let Some(heads) = &list.heads {
+        let widths = heads_widths(ui, heads, words);
+        for (column, head) in columns.cells.iter_mut().zip(widths) {
+            *column = column.max(head);
+        }
+    }
+    if !columns.cells.is_empty() {
+        let ticks = TickRoom::of(items, height);
+        columns.give_way(ui, names_room(ui, items, &NameLaid { words, step: step_of(list), ticks: &ticks }));
+    }
+    columns
 }
 
 /// The columns the `items` of a list are laid with.
@@ -541,15 +566,6 @@ pub(crate) fn picture_missing(ui: &mut Ui, look: &DeclaredLook<'_>, place: Pictu
     None
 }
 
-/// Whether a delete or a tick was pressed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Pressed {
-    /// It was.
-    Yes,
-    /// It was not, or none is offered.
-    No,
-}
-
 /// The delete of an item, as `delete` offers it, drawn and pressed.
 fn deleted(ui: &mut Ui, delete: ItemDelete, words: &Words) -> Pressed {
     let drawn = |ui: &mut Ui, glyph, hint| {
@@ -572,7 +588,7 @@ fn buttons_room(ui: &Ui, item: &ListItem) -> f32 {
 }
 
 /// The right edge the panel shows of a row: a list scrolls, so its room may run on past it.
-fn row_edge(ui: &Ui) -> f32 {
+pub(crate) fn row_edge(ui: &Ui) -> f32 {
     ui.clip_rect().right().min(ui.max_rect().right())
 }
 

@@ -20,17 +20,23 @@ THE CARD OF A RECORD OF A LIBRARY: the fields a record is read and changed by, e
 - `pub(crate) trait CardRecord` - A record a library window shows a card of.
 - `pub(crate) struct FirstLibrary` - The library a first record of the person's is put into when they have none.
 - `pub(crate) enum CardPart` - A part of a card.
+- `pub(crate) struct CardPress` - A button of a card: its code among the fields of the record, and its words.
 - `pub(crate) struct CardField` - A field of a card.
 - `pub(crate) enum Holds` - What a field of a card holds.
 - `pub(crate) struct Numeric` - A number of a card and what it takes.
+- `impl Numeric`
+  - `pub(crate) fn known(value: f64, spec: ValueSpec) -> Numeric` - A number that is always known: its field left empty changes nothing.
 - `pub(crate) struct Worded` - A text of a card and whether it may be left empty.
 - `pub(crate) struct Chosen` - The choices of a field and the one standing.
 - `pub(crate) struct Choosable` - A choice of a field.
 - `pub(crate) struct Offered` - A value a field of a card offers, with its choice.
 - `impl<T: Copy + PartialEq> Offered<T>`
   - `pub(crate) const fn new(value: T, as_choice: Choosable) -> Offered<T>` - `value` offered by the code `code` under the word `word`.
+  - `pub(crate) fn of(all: &[Offered<T>], value: T) -> Option<&Offered<T>>` - The offer of `all` of `value`; `None` for a value not offered.
+  - `pub(crate) fn word_of(all: &[Offered<T>], value: T) -> Option<Key>` - The word `value` is offered by among `all`; `None` for a value not offered.
   - `pub(crate) fn field(all: &[Offered<T>], standing: T) -> Holds` - The field of `all` with `standing` chosen.
   - `pub(crate) fn given(all: &[Offered<T>], given: &Given) -> Option<T>` - The value of `all` `given` chooses.
+- `pub(crate) fn word_cell(word: Option<Key>) -> ItemCell` - A cell of the table of the records that says `word`; an empty one for none, so a row has a cell under every head.
 - `pub(crate) enum Given` - What was given in a field of a card.
 - `impl Given`
   - `pub(crate) fn number(&self) -> Option<f64>` - The number given.
@@ -43,10 +49,11 @@ THE CARD OF A RECORD OF A LIBRARY: the fields a record is read and changed by, e
   - `pub(crate) fn put_in<R: CardRecord>(&self, record: &R) -> Option<R>` - `record` WITH WHAT WAS GIVEN in its field: its name, or a field of its kind.
 - `pub(crate) struct CardLook` - How the fields of a card are drawn.
 - `pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<UiRow>` - THE ROWS OF THE FIELDS OF `record`: its name first, then the parts of its kind.
+- `fn pressed_row(press: &CardPress, record: u64) -> Option<UiRow>` - The button `press` of the card of the record numbered `record`.
 - `fn row_code(field: &str, record: u64) -> Option<RowCode>` - The code of the row of the field `field` of the record numbered `record`.
 - `fn edited(field: CardField, look: CardLook<'_>) -> Option<UiRow>` - The field edited in place.
 - `fn read(field: &CardField, look: CardLook<'_>) -> Option<UiRow>` - The field read only; nothing for a text left empty, or a size not known.
-- `fn number_words(number: Numeric, look: CardLook<'_>) -> Phrase` - A number with its unit, as the person reads numbers.
+- `fn number_words(number: Numeric, look: CardLook<'_>) -> Option<Phrase>` - A number with its unit, as the person reads numbers.
 
 ## `qymcad_machining::carry`
 
@@ -357,7 +364,7 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
 - `const fn choice(code: &'static str, word: Key) -> Choosable` - A choice of the code `code` read as `word`.
 - `const KINDS: [Offered<Kind>; 12]`
 - `const HANDS: [Offered<Hand>; 2]`
-- `const MADE_OF: [Offered<CutterMaterial>; 2]`
+- `pub(crate) const MADE_OF: [Offered<CutterMaterial>; 2]` - What a cutter is made of.
 - `const CHIPS: [Offered<ChipFlow>; 4]`
 - `struct Sizes` - Every size of every kind, a size a kind has not at the value it is given when the cutter is made one that has it.
 - `enum Size` - A size of a cutter.
@@ -368,7 +375,7 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
   - `fn code(self) -> &'static str`
   - `fn caption(self) -> Key`
   - `fn spec(self) -> ValueSpec`
-- `fn body_spec() -> ValueSpec` - What a size of the body takes: a length, or zero for one not known.
+- `fn body_spec() -> ValueSpec` - What a size of the body takes: a length past zero; one not known is a field left empty.
 - `impl Sizes`
   - `fn of(shape: &CutterShape) -> Sizes` - The sizes of `shape`.
   - `fn read(&self, size: Size) -> f64`
@@ -376,7 +383,7 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
   - `fn shape(self, kind: Kind) -> CutterShape` - The cutter of `kind` of these sizes.
 - `fn kind_of(shape: &CutterShape) -> Kind` - The kind of `shape`.
 - `fn field(code: &str, caption: Key, holds: Holds) -> CardPart` - A field of the card that holds `holds`.
-- `fn body(size: Option<Length>) -> Holds` - A size of the body: zero while it is not known.
+- `fn body(size: Option<Length>) -> Holds` - A size of the body: its field empty while it is not known.
 - `const HOLDER_STEPS: StepsOn` - Where the steps of the holder of a cutter stand on its card: no step is no holder told.
 - `fn holder_steps(record: &ToolRecord) -> &[HolderStep]` - The steps of the holder of `record`; none for no holder.
 - `fn holder_on(record: &ToolRecord, steps: Vec<HolderStep>) -> Option<Holder>` - THE HOLDER OF `record` ON THE STEPS `steps`: its name kept, or the name of the cutter for a holder told first; no holder where no step is left.
@@ -387,7 +394,8 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
   - `fn changed(&self, field: &str, given: &Given) -> Option<ToolRecord>`
   - `fn name(&self) -> &RecordName`
   - `fn named(&self, name: RecordName) -> ToolRecord`
-  - `fn cells(&self) -> Vec<Phrase>`
+  - `const HEADS: &'static [Key]`
+  - `fn cells(&self) -> Vec<ItemCell>`
   - `fn also(&self) -> Option<Phrase>`
   - `fn taken_by(&self, tool: &str) -> Option<&'static str>`
 
@@ -850,7 +858,8 @@ THE STEPS OF A HOLDER ON A CARD: how many, and of each its height and its diamet
   - `fn changed(&self, field: &str, given: &Given) -> Option<Holder>`
   - `fn name(&self) -> &RecordName`
   - `fn named(&self, name: RecordName) -> Holder`
-  - `fn cells(&self) -> Vec<Phrase>`
+  - `const HEADS: &'static [Key]`
+  - `fn cells(&self) -> Vec<ItemCell>`
   - `fn also(&self) -> Option<Phrase>`
   - `fn taken_by(&self, _tool: &str) -> Option<&'static str>`
 
@@ -893,7 +902,8 @@ THE WINDOW "BRING PARTS IN" and its command: the project as a tree under a searc
 - `pub(crate) const HEAD: CommandHead` - The head of "Bring part in".
 - `const PANEL: &str` - The code of the window among the panels of the Machining.
 - `const BODIES: &str` - The slot of what is brought in, in the request on the section.
-- `const SHARES: [NonZeroU8; 2]` - The shares of the width: the tree, the part shown.
+- `const TREE_SHARE: NonZeroU8` - The share of the width of the tree.
+- `const SHOWN_SHARE: NonZeroU8` - The share of the width of the part shown.
 - `struct Codes` - The rows of the window, as their events name them.
 - `pub(crate) struct ImportWindow` - The window the parts are chosen in.
 - `struct Desk` - What the person has on the desk of the window, of one document.
@@ -1058,15 +1068,17 @@ A MACHINE OR A CONTROLLER AS A TEXT BEING EDITED. The one job owned here: the fi
 
 ## `qymcad_machining::kit_window`
 
-THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of the shelf in a list, the text of
+THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: the files of its kind in a list,
 
-- `const SHARES: [NonZeroU8; 3]` - The shares of the width: the lists, the text, the sample.
+- `const LISTS_SHARE: NonZeroU8` - The share of the width of the lists.
+- `const TEXT_SHARE: NonZeroU8` - The share of the width of the text.
+- `const SAMPLE_SHARE: NonZeroU8` - The share of the width of the sample.
 - `struct Codes` - The rows of the window, as their events name them.
 - `impl Codes`
   - `fn new() -> Result<Codes, KitFault>`
   - `fn list(&self, kind: KitKind) -> &RowCode` - The list of the files of `kind`.
 - `const ITEM: &str` - The beginning of the code of an item of a list of the window: its place in the list, or the number of its operation, follows.
-- `pub(crate) struct KitWindow` - The window of the machines and the controllers.
+- `pub(crate) struct KitWindow` - The tab of the files of one kind: the machines, or the controllers.
 - `struct Desk` - What the person has on the desk of the window.
 - `struct FileRef` - A file of the window.
 - `impl FileRef`
@@ -1077,16 +1089,16 @@ THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of
 - `struct SampledWhat` - What a sample is of: the sample made last stays for it while its text does not read, or the next is being made.
 - `struct Shown` - The file chosen as the window shows it.
 - `struct Chosen` - A file of the window and its item on the shelf.
-- `fn files<'a>(view: &BenchView<'a>) -> impl Iterator<Item = Chosen<'a>> + use<'a>` - Every file of the window, the controllers first.
+- `fn files<'a>(view: &BenchView<'a>, kind: KitKind) -> impl Iterator<Item = Chosen<'a>> + use<'a>` - Every file of `kind`, as the shelf lists them.
 - `fn text_of(item: &ShelfItem) -> Arc<str>` - The text of the file of `item`; nothing for a folder, which no kind of the window is.
 - `impl Desk`
-  - `fn shown<'a>(&mut self, view: &BenchView<'a>) -> Option<Shown<'a>>` - The file chosen with its text; the first controller when none is chosen or the one chosen is gone.
+  - `fn shown<'a>(&mut self, view: &BenchView<'a>, kind: KitKind) -> Option<Shown<'a>>` - The file of `kind` chosen with its text; the first of the kind when none is chosen or the one chosen is gone.
   - `fn read(&mut self, shown: &Shown<'_>) -> Result<Arc<KitFile>, TextFault>` - The text of `shown` read, once for a text.
 - `impl KitWindow`
-  - `pub(crate) fn new() -> Result<KitWindow, KitFault>` - An empty window.
+  - `pub(crate) fn new(kind: KitKind) -> Result<KitWindow, KitFault>` - The tab of the files of `kind`, nothing chosen.
   - `fn desk(&self) -> MutexGuard<'_, Desk>` - The desk; one a panic left is read as it stands.
   - `pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow>` - THE ROWS OF THE WINDOW: the lists, the text and the sample beside each other.
-  - `fn lists(&self, desk: &Desk, view: &BenchView<'_>, listed: &Listed<'_>) -> Vec<UiRow>` - The files of each kind, and the operations a sample is made of.
+  - `fn lists(&self, desk: &Desk, view: &BenchView<'_>, listed: &Listed<'_>) -> Vec<UiRow>` - The files of the kind of the tab, and the operations a sample is made of.
   - `fn text(&self, shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - The text of the file, what may be done with it and what is said of it.
   - `fn sample(&self, desk: &mut Desk, view: &BenchView<'_>, of: &Sampled<'_>) -> Vec<UiRow>` - The program of the operation chosen as the text would write it; while the text does not read, or the next one is being made, the program made before it stays.
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
@@ -1096,7 +1108,7 @@ THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES: the files of
 - `struct Sampled` - What the sample of the window is made by.
 - `fn operation_of(desk: &Desk, section: &CamSection) -> Option<OperationId>` - The operation the sample is of: the one chosen while the plan holds it, else the first of the plan.
 - `fn stands(shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - What is said of the file as it stands: why it does not read, that it is built in, or whether it is written - and, of the person's own, when a setup takes a change of it.
-- `fn typed(desk: &mut Desk, given: &TextGiven, view: &BenchView<'_>)` - What was typed into the text of the window kept as the draft of the file it is of.
+- `fn typed(desk: &mut Desk, given: &TextGiven, listed: &[Chosen<'_>])` - What was typed into the text of the window kept as the draft of the file of `listed` it is of.
 - `fn saved(desk: &mut Desk, shown: &Shown<'_>) -> BenchAsk` - The file shown written as it stands, or why it is not.
 - `fn copied(desk: &mut Desk, shown: &Shown<'_>, view: &BenchView<'_>) -> BenchAsk` - A copy of the file shown written as the person's own and chosen, or why none is made.
 - `fn write(kind: KitKind, bytes: Vec<u8>) -> BenchAsk` - The ask that writes `bytes` into the person's folder of `kind`.
@@ -1188,7 +1200,9 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 
 THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library and which record are shown, and the
 
-- `const SHARES: [std::num::NonZeroU8; 3]` - The shares of the width: the libraries, the records, the card.
+- `const LIBRARIES_SHARE: std::num::NonZeroU8` - The share of the width of the libraries.
+- `const RECORDS_SHARE: std::num::NonZeroU8` - The share of the width of the table of records.
+- `const CARD_SHARE: std::num::NonZeroU8` - The share of the width of the card.
 - `const ITEM: &str` - The beginning of the code of an item of a list of the window: its place, or the number of its record, follows.
 - `pub(crate) struct DeskCodes` - The rows of a kind of records, as their events name them.
 - `impl DeskCodes`
@@ -1204,10 +1218,11 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
   - `pub(crate) fn every(&mut self, view: &BenchView<'_>) -> Vec<ShownRecord<R>>` - EVERY RECORD OF EVERY LIBRARY OF THE SHELF, the person's own first, each as changed on the desk: what another card offers to take from this kind.
   - `fn shown<'a>(&self, listed: &'a [ShownRecord<R>]) -> Option<&'a ShownRecord<R>>` - The record whose card is shown among `listed`.
   - `pub(crate) fn shown_changed(&mut self, view: &BenchView<'_>) -> Changed` - Whether the record whose card is shown is changed and not written.
-  - `pub(crate) fn rows(&mut self, view: &BenchView<'_>, under: impl FnOnce(&ShownRecord<R>) -> Vec<UiRow>) -> Vec<UiRow>` - THE ROWS OF THE DESK: what is not written, then the libraries, the records and the card beside each other; `under` makes the rows under the card.
+  - `pub(crate) fn rows(&mut self, view: &BenchView<'_>, under: impl FnOnce(&ShownRecord<R>) -> Vec<UiRow>) -> Vec<UiRow>` - THE ROWS OF THE DESK: the bar of what may be done, then the libraries, the records and the card beside each other; `under` makes the rows under the card.
+  - `fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow` - THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a library begun, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken back, the library chosen deleted.
   - `fn libraries(&self, held: &[Held<R>], view: &BenchView<'_>) -> Vec<UiRow>` - The list of the libraries, what may be done with the one chosen, and the buttons that write.
   - `fn records(&self, listed: &[ShownRecord<R>], shown: Option<&ShownRecord<R>>) -> Vec<UiRow>` - The table of the records, searched.
-  - `fn card(&self, shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow>` - The card of the record shown: its name, what may be done with it and its fields.
+  - `fn card(shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow>` - The card of the record shown: its name and its fields.
   - `pub(crate) fn event(&mut self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE DESK ASKS; `None` for an event of another part of the window.
   - `fn put(&mut self, library: Library<R>)` - The library `library` as it stands on the desk, not written yet.
   - `pub(crate) fn given(&mut self, given: &FieldGiven, view: &BenchView<'_>) -> Option<BenchAsk>` - A field of the card of a record of the person's given: the library with the record so, or why it is not; nothing for a record of another desk.
@@ -1226,14 +1241,14 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
 
 ## `qymcad_machining::library_window`
 
-THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines with their controllers, one part
+THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines and the controllers, one part at
 
 - `const PANEL: &str` - The code of the window among the panels of the Machining.
 - `const TOOL: &str` - The beginning of the code of an item of the list of the tools of the project: the number of the tool follows.
 - `const HOLDER: &str` - The beginning of the code of an item of the list of the holders a cutter may be put in: the number of the holder among the records of the libraries follows.
 - `enum Part` - The parts of the window.
 - `impl Part`
-  - `const ALL: [Part; 4]` - Every part, in the order of the tabs.
+  - `const ALL: [Part; 5]` - Every part, in the order of the tabs.
   - `fn code(self) -> &'static str`
   - `fn word(self) -> Key`
 - `pub(crate) struct LibraryWindow` - The window of the libraries.
@@ -1243,10 +1258,12 @@ THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machin
   - `pub(crate) fn opened(&self) -> BenchAsk` - What opens the window.
   - `fn desk(&self) -> MutexGuard<'_, Desk>` - The desk; one a panic left is read as it stands.
   - `pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow>` - THE ROWS OF THE WINDOW: its tabs and the part chosen.
+  - `fn kit(&self, part: Part) -> Option<&KitWindow>` - The tab of the files of `part`; `None` for a part of records.
   - `fn tab_row(&self, part: Part) -> Option<UiRow>` - The tabs, `part` standing.
   - `fn in_place_of(&self, cutter: &ShownRecord<ToolRecord>, section: &CamSection) -> Option<UiRow>` - THE TOOLS OF THE PROJECT `cutter` may be put in place of: each with the operations that cut with it and the button that replaces it in every one of them.
   - `fn holders_of(&self, cutter: &ShownRecord<ToolRecord>, holders: &[ShownRecord<Holder>]) -> Option<UiRow>` - THE HOLDERS OF THE LIBRARIES a cutter of the person's may be put in, the one it stands in marked; none for a cutter of a library the person cannot change.
   - `fn holder_put(desk: &mut Desk, picked: &ListPicked, view: &BenchView<'_>) -> Option<BenchAsk>` - THE CUTTER SHOWN PUT IN THE HOLDER `picked` NAMES: the library of the cutter changed, not written yet.
+  - `fn own_list_pressed(&self, desk: &mut Desk, picked: &ListPicked, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>>` - AN ITEM OF A LIST OF THE WINDOW'S OWN PRESSED: a holder offered put on the cutter shown, or a tool of the section replaced by it.
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS of the workbench `bench`; `None` for an event of another panel.
 - `fn replaced(bench: &WorkbenchId, picked: &ListPicked, cutter: ChoiceKey) -> Option<BenchAsk>` - The request that puts the cutter `cutter` of a library in place of the tool `picked` names, as one step.
 
@@ -1371,6 +1388,9 @@ THE CARD OF A MATERIAL. The one job owned here: the fields of a material - its f
 
 - `const fn family(family: MaterialFamily, code: &'static str, word: Key) -> Offered<MaterialFamily>` - `family` offered by the code `code` under `word`.
 - `const FAMILIES: [Offered<MaterialFamily>; 15]` - The families of materials.
+- `const fn class(class: CutterClass, code: &'static str) -> Offered<CutterClass>` - `class` offered by the code `code`, under its one word.
+- `const CLASSES: [Offered<CutterClass>; 9]` - The classes of cutters a material gives its numbers for.
+- `const NEXT_DIAMETER: f64` - How much larger the diameter of a row of the chip added is than the last row's.
 - `enum Speed` - How the speed of a class is given.
 - `const SPEEDS: [Offered<Speed>; 3]`
 - `impl Speed`
@@ -1384,14 +1404,22 @@ THE CARD OF A MATERIAL. The one job owned here: the fields of a material - its f
 - `const BETWEEN: &str` - The words joined in the field of what else a material is called.
 - `fn field(code: String, caption: Key, holds: Holds) -> CardPart` - A field of the card.
 - `fn class_parts(at: usize, data: &MaterialCutting) -> Vec<CardPart>` - The fields of the data `data` of the class at `at`.
+- `fn next_row(data: &MaterialCutting) -> Option<ChipLoadPoint>` - The row of the chip added after the last of `data`: its chip at twice its diameter; `None` past the largest diameter a row holds, where the field of the row could not show it.
+- `fn row_of(row: Option<&str>) -> Option<usize>` - The number of the row of the chip the code of a field ends with.
+- `const MOST_DIAMETER: f64` - The largest diameter of a row of the chip, mm: a face mill of a mill.
+- `fn press(code: String, word: Key) -> CardPart` - A button of the card.
+- `struct ClassMade` - A class of cutter and what the cutter is made of: what the data of a material are given for, once each.
+- `fn class_added(record: &MaterialRecord) -> Option<MaterialCutting>` - The data of the first class of cutter and material of the cutter `record` gives none for: a copy of its last data, as a step added to a holder copies the top one; `None` where every pair is given.
 - `fn class_changed(data: &mut MaterialCutting, name: &str, row: Option<&str>, given: &Given) -> Option<()>` - `data` with `given` in its field `name`, of the row `row` of its chips for a chip.
+- `fn class_field_changed(record: &mut MaterialRecord, of_class: &str, given: &Given) -> Option<()>` - `record` with `given` in the field `of_class` of one of its classes (`<name>-<class>[-<row>]`), or that class taken away.
 - `impl CardRecord for MaterialRecord`
   - `const FIRST: FirstLibrary`
   - `fn parts(&self) -> Vec<CardPart>`
   - `fn changed(&self, field: &str, given: &Given) -> Option<MaterialRecord>`
   - `fn name(&self) -> &RecordName`
   - `fn named(&self, name: RecordName) -> MaterialRecord`
-  - `fn cells(&self) -> Vec<Phrase>`
+  - `const HEADS: &'static [Key]`
+  - `fn cells(&self) -> Vec<ItemCell>`
   - `fn also(&self) -> Option<Phrase>`
   - `fn taken_by(&self, tool: &str) -> Option<&'static str>`
 

@@ -44,7 +44,7 @@ pub use contract::{
 };
 pub use driver::{
     Button, ClipKey, CommandButton, DoorTaken, DragPath, Driver, Entry, KeyGiven, LanguageSwitch, MoreList, MoreRow,
-    Wanted, words_of,
+    Sight, Wanted, words_of,
 };
 pub use error::{DriverError, StillRuns};
 pub use fixture::machining::{

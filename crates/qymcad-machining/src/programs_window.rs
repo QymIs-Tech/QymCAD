@@ -17,9 +17,9 @@ use qymcad_doc::{Name, Refusal};
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, CodeRow, Column, ColumnsRow, DialogKey, FolderAsk, ItemPlace, ItemState, ListItem, ListPicked,
-    Lit, NameEmpty, NameRow, NumberRow, PanelCode, ReadoutRow, Replace, RowCode, ToggleRow, UiEvent, UiRow, WorkState,
-    WorkbenchId, WriteInto, window_key,
+    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, DialogKey, FolderAsk, ItemPlace, ItemState,
+    ListItem, ListPicked, Lit, NameEmpty, NameRow, NumberRow, PanelCode, ReadoutRow, Replace, RowCode, ToggleRow,
+    UiEvent, UiRow, WorkState, WorkbenchId, WriteInto, window_key,
 };
 
 use crate::derived::Seen;
@@ -240,14 +240,22 @@ impl ProgramsWindow {
         let tree = UiRow::List(list_of(&self.codes.tree, items));
         let read = RowsRead::of(view, &RowsOf { bench: &self.bench, own: of.own }, of.section);
         let beside = match desk.shown {
-            Some(Shown::Program(program)) => {
-                self.program_rows(of.section, &read, program, KitFrom::of_view(view, of.own))
+            Some(Shown::Program(program)) => Column {
+                share: CHOSEN_SHARE,
+                rows: self.program_rows(of.section, &read, program, KitFrom::of_view(view, of.own)),
+                height: ColumnHeight::Scrolled,
+            },
+            // the text of the file scrolls itself
+            Some(Shown::File(at)) => {
+                Column { share: CHOSEN_SHARE, rows: self.file_rows(&made, at), height: ColumnHeight::Held }
             }
-            Some(Shown::File(at)) => self.file_rows(&made, at),
-            None => vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))],
+            None => Column {
+                share: CHOSEN_SHARE,
+                rows: vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))],
+                height: ColumnHeight::Scrolled,
+            },
         };
-        let columns =
-            vec![Column { share: TREE_SHARE, rows: vec![tree] }, Column { share: CHOSEN_SHARE, rows: beside }];
+        let columns = vec![Column { share: TREE_SHARE, rows: vec![tree], height: ColumnHeight::Held }, beside];
         vec![
             UiRow::Readout(ReadoutRow {
                 caption: builtin(key!("cam-programs-folder")),
@@ -297,8 +305,9 @@ impl ProgramsWindow {
             UiRow::Number(NumberRow {
                 id: self.codes.number.clone(),
                 caption: builtin(key!("cam-program-number")),
-                value: f64::from(held.number.get()),
+                value: Some(f64::from(held.number.get())),
                 spec: crate::tool_parts::count_spec(ProgramNumber::LAST),
+                empty: qymcad_tool::NumberEmpty::Refused,
             }),
             UiRow::Toggle(ToggleRow {
                 id: self.codes.whole.clone(),
@@ -389,11 +398,9 @@ impl ProgramsWindow {
                 change(&|held| NcProgram { name: name.clone(), ..held })
             }
             UiEvent::Numbered(numbered) if numbered.row == self.codes.number => {
-                let number = qymcad_value::count_of(
-                    numbered.value,
-                    qymcad_value::CountRange { min: 1, max: ProgramNumber::LAST },
-                )
-                .and_then(ProgramNumber::new);
+                let range = qymcad_value::CountRange { min: 1, max: ProgramNumber::LAST };
+                let number =
+                    numbered.value.and_then(|value| qymcad_value::count_of(value, range)).and_then(ProgramNumber::new);
                 let Some(number) = number else {
                     return Some(vec![said(&crate::program_asks::ProgramSaid::NoNumber)]);
                 };
@@ -615,7 +622,8 @@ fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
         let mut row = plain(id, program_name(tree.section, &held));
         row.lit = crate::window_rows::lit_for(&Shown::Program(program.of), tree.shown.as_ref());
         row.extras.place = if program.files.is_empty() { ItemPlace::at(0) } else { ItemPlace::over(0) };
-        row.extras.cells = vec![qymcad_tool::ItemCell { words: number_words(held.number.get()), hint: None }];
+        row.extras.cells =
+            vec![qymcad_tool::ItemCell { words: number_words(held.number.get()), hint: None, order: None }];
         let mut worst: Option<ItemState> = None;
         let mut under = Vec::new();
         for file in &program.files {
@@ -640,7 +648,8 @@ fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
             item.extras.place = ItemPlace::at(1);
             item.extras.state = Some(state);
             if let Ok(bytes) = &file.made {
-                item.extras.cells = vec![qymcad_tool::ItemCell { words: number_words(bytes.number), hint: None }];
+                item.extras.cells =
+                    vec![qymcad_tool::ItemCell { words: number_words(bytes.number), hint: None, order: None }];
             }
             under.push(item);
         }

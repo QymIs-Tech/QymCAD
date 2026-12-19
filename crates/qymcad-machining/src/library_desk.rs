@@ -7,12 +7,12 @@ use std::collections::BTreeMap;
 use qymcad_cam::LibraryRecord;
 use qymcad_home::ResourceId;
 use qymcad_notice::Notice;
-use qymcad_phrase::{Arg, DisplayName, Phrase, key};
+use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, Column, ColumnsRow, ItemCell, ListItem, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty,
-    NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef, ToolRequest, UiEvent, UiRow, copied_id,
-    copied_name,
+    BenchAsk, BenchView, ButtonCan, ButtonRow, Column, ColumnHeight, ColumnsRow, ListHeads, ListItem, ListPicked,
+    ListRow, ModeIs, ModeKey, NameEmpty, NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef,
+    ToolRequest, UiEvent, UiRow, copied_id, copied_name,
 };
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
@@ -22,8 +22,12 @@ use crate::kit_text::KitTextSaid;
 use crate::shelved::{record_number, shelved_key};
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
 
-/// The shares of the width: the libraries, the records, the card.
-const SHARES: [std::num::NonZeroU8; 3] = [Column::share(3), Column::share(5), Column::share(6)];
+/// The share of the width of the libraries.
+const LIBRARIES_SHARE: std::num::NonZeroU8 = Column::share(3);
+/// The share of the width of the table of records.
+const RECORDS_SHARE: std::num::NonZeroU8 = Column::share(5);
+/// The share of the width of the card.
+const CARD_SHARE: std::num::NonZeroU8 = Column::share(6);
 
 /// The beginning of the code of an item of a list of the window: its place, or the number of its record, follows.
 const ITEM: &str = "lib-";
@@ -166,8 +170,8 @@ impl<R: CardRecord> RecordDesk<R> {
         self.shown(&self.listed(&held)).map_or(Changed::No, |shown| shown.changed)
     }
 
-    /// THE ROWS OF THE DESK: what is not written, then the libraries, the records and the card beside each other;
-    /// `under` makes the rows under the card.
+    /// THE ROWS OF THE DESK: the bar of what may be done, then the libraries, the records and the card beside each
+    /// other; `under` makes the rows under the card.
     pub(crate) fn rows(
         &mut self,
         view: &BenchView<'_>,
@@ -176,11 +180,60 @@ impl<R: CardRecord> RecordDesk<R> {
         let held = self.held(view.shelves);
         let listed = self.listed(&held);
         let shown = self.shown(&listed);
-        let mut card = shown.map(|shown| self.card(shown, view)).unwrap_or_default();
+        let mut card = shown.map(|shown| Self::card(shown, view)).unwrap_or_default();
         card.extend(shown.map(under).unwrap_or_default());
-        let parts = [self.libraries(&held, view), self.records(&listed, shown), card];
-        let columns = SHARES.into_iter().zip(parts).map(|(share, rows)| Column { share, rows }).collect();
-        vec![UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
+        let bar = self.bar(&held, shown, view);
+        // the table lays only the records in sight, so it holds its own height; the libraries and the card scroll
+        let columns = vec![
+            Column { share: LIBRARIES_SHARE, rows: self.libraries(&held, view), height: ColumnHeight::Scrolled },
+            Column { share: RECORDS_SHARE, rows: self.records(&listed, shown), height: ColumnHeight::Held },
+            Column { share: CARD_SHARE, rows: card, height: ColumnHeight::Scrolled },
+        ];
+        vec![bar, UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
+    }
+
+    /// THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a
+    /// library begun, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken
+    /// back, the library chosen deleted. One that may not be pressed now stands greyed and says why.
+    fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow {
+        let codes = &self.codes;
+        let can = |why: Option<Key>| match why {
+            None => ButtonCan::Pressable,
+            Some(why) => ButtonCan::Closed { why: builtin(why) },
+        };
+        let with = |code: &RowCode, face: &Face, why: Option<Key>| ButtonRow { can: can(why), ..button(code, face) };
+        let none_shown = shown.is_none().then_some(key!("cam-lib-closed-no-record"));
+        let unwritten =
+            shown.filter(|shown| shown.changed == Changed::NotWritten).map(|_| key!("cam-lib-closed-unwritten"));
+        let taken = shown.and_then(|shown| shown.entry.record.taken_by(view.in_hand?.tool.as_str()));
+        let untaken = taken.map_or(Some(key!("cam-lib-closed-no-tool")), |_| None);
+        let built_in = shown.filter(|shown| shown.whose == ShelfFrom::BuiltIn).map(|_| key!("cam-lib-closed-built-in"));
+        let chosen = self.library.as_ref();
+        let own = held.iter().any(|one| Some(one.library.id()) == chosen && one.from == ShelfFrom::Own);
+        let no_own = (!own).then_some(key!("cam-lib-closed-no-library"));
+        buttons(vec![
+            with(&codes.begin, &Face { word: key!("cam-lib-new"), hint: key!("cam-lib-new-hint") }, None),
+            with(
+                &codes.take,
+                &Face { word: key!("cam-lib-take"), hint: key!("cam-lib-take-hint") },
+                none_shown.or(unwritten).or(untaken),
+            ),
+            with(&codes.copy, &Face { word: key!("cam-kit-copy"), hint: key!("cam-lib-copy-hint") }, none_shown),
+            with(
+                &codes.delete,
+                &Face { word: key!("cam-kit-delete"), hint: key!("cam-lib-delete-hint") },
+                none_shown.or(built_in),
+            ),
+            // never greyed: a number typed and left by the click on one is given in the frame of the click, after the
+            // bar was laid
+            with(&codes.save, &Face { word: key!("cam-kit-save"), hint: key!("cam-lib-save-hint") }, None),
+            with(&codes.revert, &Face { word: key!("cam-kit-revert"), hint: key!("cam-lib-revert-hint") }, None),
+            with(
+                &codes.delete_library,
+                &Face { word: key!("cam-lib-delete-library"), hint: key!("cam-lib-delete-library-hint") },
+                no_own,
+            ),
+        ])
     }
 
     /// The list of the libraries, what may be done with the one chosen, and the buttons that write.
@@ -205,8 +258,7 @@ impl<R: CardRecord> RecordDesk<R> {
             Some(item)
         });
         let list = list_of(&codes.libraries, all.into_iter().chain(each).collect());
-        let begin = Face { word: key!("cam-lib-new"), hint: key!("cam-lib-new-hint") };
-        let mut rows = vec![group(key!("cam-lib-libraries"), list), buttons(vec![button(&codes.begin, &begin)])];
+        let mut rows = vec![group(key!("cam-lib-libraries"), list)];
         if let Some(own) = held.iter().find(|one| Some(one.library.id()) == chosen && one.from == ShelfFrom::Own) {
             let name = DisplayName::Given(view.words.name(&own.library.shown()));
             rows.push(UiRow::Name(NameRow {
@@ -215,17 +267,11 @@ impl<R: CardRecord> RecordDesk<R> {
                 name,
                 empty: NameEmpty::Refused,
             }));
-            let face = Face { word: key!("cam-lib-delete-library"), hint: key!("cam-lib-delete-library-hint") };
-            rows.push(buttons(vec![button(&codes.delete_library, &face)]));
         }
         rows.push(UiRow::Line);
         let changed = held.iter().any(|one| one.changed == Changed::NotWritten);
         let stands = if changed { key!("cam-lib-changed") } else { key!("cam-lib-written") };
         rows.push(UiRow::Note(Phrase::new(stands)));
-        rows.push(buttons(vec![
-            button(&codes.save, &Face { word: key!("cam-kit-save"), hint: key!("cam-lib-save-hint") }),
-            button(&codes.revert, &Face { word: key!("cam-kit-revert"), hint: key!("cam-lib-revert-hint") }),
-        ]));
         rows
     }
 
@@ -241,24 +287,14 @@ impl<R: CardRecord> RecordDesk<R> {
         if listed.is_empty() {
             return vec![UiRow::Note(Phrase::new(key!("cam-lib-empty")))];
         }
-        vec![UiRow::List(ListRow { search: Some(key!("cam-lib-search")), ..list })]
+        let heads = ListHeads { name: key!("cam-lib-head-name"), cells: R::HEADS.to_vec() };
+        vec![UiRow::List(ListRow { search: Some(key!("cam-lib-search")), heads: Some(heads), ..list })]
     }
 
-    /// The card of the record shown: its name, what may be done with it and its fields.
-    fn card(&self, shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow> {
-        let codes = &self.codes;
+    /// The card of the record shown: its name and its fields.
+    fn card(shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow> {
         let name = shown.entry.shown();
-        let mut row = Vec::new();
-        let taken = view.in_hand.and_then(|tool| shown.entry.record.taken_by(tool.tool.as_str()));
-        if taken.is_some() && shown.changed == Changed::No {
-            row.push(button(&codes.take, &Face { word: key!("cam-lib-take"), hint: key!("cam-lib-take-hint") }));
-        }
-        row.push(button(&codes.copy, &Face { word: key!("cam-kit-copy"), hint: key!("cam-lib-copy-hint") }));
-        if shown.whose == ShelfFrom::Own {
-            row.push(button(&codes.delete, &Face { word: key!("cam-kit-delete"), hint: key!("cam-lib-delete-hint") }));
-        }
-        let mut rows =
-            vec![UiRow::Heading(Phrase::new(key!("choice-named")).with("name", Arg::from(name.clone()))), buttons(row)];
+        let mut rows = vec![UiRow::Heading(Phrase::new(key!("choice-named")).with("name", Arg::from(name.clone())))];
         if shown.whose == ShelfFrom::BuiltIn {
             rows.push(UiRow::Note(Phrase::new(key!("cam-lib-record-built-in"))));
         }
@@ -466,7 +502,7 @@ impl<R: CardRecord> Held<R> {
 pub(crate) fn record_item<R: CardRecord>(prefix: &str, one: &ShownRecord<R>) -> Option<ListItem> {
     let name = Phrase::new(key!("choice-named")).with("name", Arg::from(one.entry.shown()));
     let mut item = plain(RowCode::numbered(prefix, record_number(&one.from))?, name);
-    item.extras.cells = one.entry.record.cells().into_iter().map(|words| ItemCell { words, hint: None }).collect();
+    item.extras.cells = one.entry.record.cells();
     Some(item)
 }
 

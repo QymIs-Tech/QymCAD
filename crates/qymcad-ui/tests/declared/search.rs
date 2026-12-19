@@ -32,6 +32,7 @@ fn searched() -> Bench {
         picks: Vec::new(),
         carry: ListCarry::OntoView,
         search: Some(key!("gear-make")),
+        heads: None,
     };
     let mut bench = Bench::new();
     bench.card = DeclaredCard { title: Phrase::new(key!("card-title")), rows: vec![UiRow::List(list)] };

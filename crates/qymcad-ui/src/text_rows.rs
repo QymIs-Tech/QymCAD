@@ -8,7 +8,7 @@ use std::sync::Arc;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, FontId, Id, Label, RichText, ScrollArea, TextEdit, TextStyle, Ui, UiBuilder};
 use qymcad_scheme::Role;
-use qymcad_tool::{ButtonsRow, CodeRow, ColumnsRow, TextGiven, TextRow, UiEvent};
+use qymcad_tool::{ButtonsRow, CodeRow, ColumnHeight, ColumnsRow, TextGiven, TextRow, UiEvent};
 
 use crate::declared::{DeclaredEvent, DeclaredLook, DeclaredState, button_row, rows};
 use crate::look::role_colour;
@@ -158,7 +158,8 @@ fn code_lines(ui: &mut Ui, row: &CodeRow, under: Id) {
 }
 
 /// Parts beside each other, each of its share of the width and as high as what is left, each clipped to its own room:
-/// what one holds never widens it, so the window keeps the size it was dragged to.
+/// what one holds never widens it, so the window keeps the size it was dragged to. A part of [`ColumnHeight::Scrolled`]
+/// scrolls where its rows stand taller than it.
 pub(crate) fn columns_row(
     ui: &mut Ui,
     row: &ColumnsRow,
@@ -181,7 +182,14 @@ pub(crate) fn columns_row(
             .layout(egui::Layout::top_down(Align::Min));
         let mut inside = ui.new_child(builder);
         inside.shrink_clip_rect(part);
-        events.extend(rows(&mut inside, &column.rows, look, state));
+        events.extend(match column.height {
+            ColumnHeight::Held => rows(&mut inside, &column.rows, look, state),
+            ColumnHeight::Scrolled => {
+                let salt = state.id.with(("column-scroll", row.id.as_str(), at));
+                let area = ScrollArea::vertical().id_salt(salt).auto_shrink([false, false]);
+                area.show(&mut inside, |ui| rows(ui, &column.rows, look, state)).inner
+            }
+        });
         left += width + gap;
     }
     events

@@ -3,7 +3,7 @@
 //! workbench on the extras of an item ([`crate::ItemExtras`]) and drawn one way for every workbench.
 
 use qymcad_doc::BodyRef;
-use qymcad_phrase::Phrase;
+use qymcad_phrase::{Key, Phrase};
 
 use crate::Fold;
 
@@ -132,4 +132,17 @@ pub struct ItemCell {
     pub words: Phrase,
     /// What it says under the pointer.
     pub hint: Option<Phrase>,
+    /// The number its column is sorted by ([`ListHeads`]): a size sorts as a size, not as words; `None`: by its words.
+    pub order: Option<f64>,
+}
+
+/// THE HEADS OF THE COLUMNS OF A LIST drawn as a table: a click on one sorts the items by its column, a second click
+/// the other way, as the table of a library of a CAM sorts. The order is the interface's own; the list keeps its items
+/// as declared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ListHeads {
+    /// The head of the words of the items.
+    pub name: Key,
+    /// The heads of the columns of cells, left to right ([`ItemCell`]).
+    pub cells: Vec<Key>,
 }

@@ -251,6 +251,7 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
         picks: vec![WantKind::Body],
         carry: ListCarry::Fixed,
         search: None,
+        heads: None,
     }));
     // a grounding that does not hold is said under the list, as released: a part grounded inside a sub-assembly a
     // joint moves travels with it (measured on a machine: a frame part grounded in the X beam went 100 mm with it)
@@ -293,6 +294,7 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
         picks: Vec::new(),
         carry: ListCarry::Fixed,
         search: None,
+        heads: None,
     }));
     let items = rule_items(view, &all);
     rows.push(UiRow::List(ListRow {
@@ -301,6 +303,7 @@ pub(crate) fn rows(view: &BenchView<'_>, names: &PanelRows, at: Id<ComponentRec>
         picks: Vec::new(),
         carry: ListCarry::Fixed,
         search: None,
+        heads: None,
     }));
     for rule in &all {
         rows.extend(states(view, *rule));

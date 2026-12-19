@@ -67,6 +67,7 @@ pub(crate) fn card(
         icon: Some(IconRef::Glyph(ItemGlyph::Pencil)),
         does: ButtonDoes::Event(codes.edit.clone()),
         hint: None,
+        can: qymcad_tool::ButtonCan::Pressable,
     }));
     rows.push(UiRow::Note(Phrase::new(key!("sk-body-from-sketch"))));
     rows.push(UiRow::Line);
@@ -75,6 +76,7 @@ pub(crate) fn card(
         icon: Some(IconRef::Glyph(ItemGlyph::Trash)),
         does: ButtonDoes::Event(codes.delete.clone()),
         hint: None,
+        can: qymcad_tool::ButtonCan::Pressable,
     }));
     Some(DeclaredCard { title: Phrase::new(key!("sk-props")), rows })
 }

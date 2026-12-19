@@ -139,12 +139,14 @@ pub(crate) fn content(view: &BenchView<'_>, codes: &CardCodes, known: impl Fn(&S
         icon: Some(IconRef::Glyph(ItemGlyph::Function)),
         does: ButtonDoes::Event(codes.params.clone()),
         hint: Some(MessageKey::Builtin(key!("sk-params-hint"))),
+        can: qymcad_tool::ButtonCan::Pressable,
     }));
     rows.push(UiRow::Button(ButtonRow {
         word: MessageKey::Builtin(key!("sk-stitch-btn")),
         icon: Some(IconRef::Glyph(ItemGlyph::Link)),
         does: ButtonDoes::Event(codes.stitch.clone()),
         hint: Some(MessageKey::Builtin(key!("sk-merge-ends-hint"))),
+        can: qymcad_tool::ButtonCan::Pressable,
     }));
     rows.push(UiRow::Note(Phrase::new(key!("sk-welcome"))));
     rows.push(UiRow::Line);
@@ -507,6 +509,7 @@ fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: 
         picks,
         carry: qymcad_tool::ListCarry::Fixed,
         search: None,
+        heads: None,
     })]
 }
 

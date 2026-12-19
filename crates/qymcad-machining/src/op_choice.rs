@@ -26,13 +26,13 @@ pub(crate) struct OpChoice<T: 'static> {
 impl<T: Copy + PartialEq> OpChoice<T> {
     /// The key of the choice of `value`.
     pub(crate) fn key_of(&self, value: T) -> Result<ChoiceKey, KitFault> {
-        let code = self.all.iter().find(|one| one.value == value).map_or("", |one| one.as_choice.code);
+        let code = Offered::of(self.all, value).map_or("", |one| one.as_choice.code);
         Ok(ChoiceKey::new(code)?)
     }
 
     /// The word `value` is offered by; `None` for a value not offered.
     pub(crate) fn word_of(&self, value: T) -> Option<Key> {
-        self.all.iter().find(|one| one.value == value).map(|one| one.as_choice.word)
+        Offered::word_of(self.all, value)
     }
 
     /// The group as the spec of a tool holds it.

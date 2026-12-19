@@ -4,7 +4,7 @@
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Phrase, key};
-use qymcad_tool::NameEmpty;
+use qymcad_tool::{ItemCell, NameEmpty, NumberEmpty};
 use qymcad_toolpath::{
     Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, Holder,
     HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord,
@@ -13,7 +13,7 @@ use qymcad_toolpath::{
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
 use crate::card_fields::{
-    CardField, CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded,
+    CardField, CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded, word_cell,
 };
 use crate::holder_card::{NoSteps, StepsOn, step_changed, step_parts};
 use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range, in_degrees};
@@ -66,7 +66,8 @@ const HANDS: [Offered<Hand>; 2] = [
     Offered::new(Hand::Left, choice("left", key!("cam-lib-hand-left"))),
 ];
 
-const MADE_OF: [Offered<CutterMaterial>; 2] = [
+/// What a cutter is made of.
+pub(crate) const MADE_OF: [Offered<CutterMaterial>; 2] = [
     Offered::new(CutterMaterial::Carbide, choice("carbide", key!("cam-cutter-made-carbide"))),
     Offered::new(CutterMaterial::Hss, choice("hss", key!("cam-cutter-made-hss"))),
 ];
@@ -195,9 +196,9 @@ impl Size {
     }
 }
 
-/// What a size of the body takes: a length, or zero for one not known.
+/// What a size of the body takes: a length past zero; one not known is a field left empty.
 fn body_spec() -> ValueSpec {
-    ValueSpec { zero: ZeroRule::Point, ..bounded_spec(Quantity::Length, MOST_LENGTH) }
+    ValueSpec { zero: ZeroRule::Refused, ..bounded_spec(Quantity::Length, MOST_LENGTH) }
 }
 
 impl Sizes {
@@ -329,9 +330,9 @@ fn field(code: &str, caption: Key, holds: Holds) -> CardPart {
     CardPart::Field(CardField { code: code.to_owned(), caption, holds })
 }
 
-/// A size of the body: zero while it is not known.
+/// A size of the body: its field empty while it is not known.
 fn body(size: Option<Length>) -> Holds {
-    Holds::Number(Numeric { value: size.map_or(0.0, |size| size.mm), spec: body_spec() })
+    Holds::Number(Numeric { value: size.map(|size| size.mm), spec: body_spec(), empty: NumberEmpty::Unknown })
 }
 
 /// Where the steps of the holder of a cutter stand on its card: no step is no holder told.
@@ -365,7 +366,7 @@ impl CardRecord for ToolRecord {
         let sizes = Sizes::of(&self.shape);
         let mut parts = vec![field("kind", key!("cam-lib-field-kind"), Offered::field(&KINDS, kind))];
         parts.extend(Size::ALL.into_iter().filter(|size| size.of(kind)).map(|size| {
-            field(size.code(), size.caption(), Holds::Number(Numeric { value: sizes.read(size), spec: size.spec() }))
+            field(size.code(), size.caption(), Holds::Number(Numeric::known(sizes.read(size), size.spec())))
         }));
         parts.push(field("made-of", key!("cam-tool-card-made-of"), Offered::field(&MADE_OF, self.made_of)));
         if kind == Kind::FlatEnd {
@@ -401,7 +402,11 @@ impl CardRecord for ToolRecord {
             let shape = sizes.put(size, given.number()?)?.shape(kind);
             return Some(ToolRecord { shape, ..self.clone() });
         }
-        let known = || given.number().map(|value| (value > 0.0).then_some(Length::mm(value)));
+        let known = || match given {
+            Given::Number(value) => Some(Some(Length::mm(*value))),
+            Given::Unknown => Some(None),
+            Given::Text(_) | Given::Choice(_) | Given::Pressed => None,
+        };
         let text = || given.text().map(str::to_owned);
         let mut record = self.clone();
         match field {
@@ -429,10 +434,22 @@ impl CardRecord for ToolRecord {
         ToolRecord { name, ..self.clone() }
     }
 
-    fn cells(&self) -> Vec<Phrase> {
+    const HEADS: &'static [Key] =
+        &[key!("cam-lib-head-kind"), key!("cam-lib-head-diameter"), key!("cam-lib-head-flutes")];
+
+    fn cells(&self) -> Vec<ItemCell> {
         let reads = |arg| Phrase::new(key!("choice-named")).with("name", arg);
-        let flutes = Phrase::new(key!("cam-lib-cell-flutes")).with("flutes", Arg::count(self.shape.flutes()));
-        vec![reads(Arg::length(self.shape.diameter().mm)), flutes]
+        let diameter = self.shape.diameter().mm;
+        let flutes = self.shape.flutes();
+        vec![
+            word_cell(Offered::word_of(&KINDS, kind_of(&self.shape))),
+            ItemCell { words: reads(Arg::length(diameter)), hint: None, order: Some(diameter) },
+            ItemCell {
+                words: Phrase::new(key!("cam-lib-cell-flutes")).with("flutes", Arg::count(flutes)),
+                hint: None,
+                order: Some(f64::from(flutes)),
+            },
+        ]
     }
 
     fn also(&self) -> Option<Phrase> {

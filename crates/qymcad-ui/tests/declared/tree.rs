@@ -39,6 +39,7 @@ fn tree_card(leaves: &[Leaf]) -> DeclaredCard {
             cells: vec![ItemCell {
                 words: Phrase::new(key!("tree-cell")).with("n", Arg::count(leaf.number)),
                 hint: None,
+                order: None,
             }],
             selects: Some(record(leaf.number)),
             ..ItemExtras::default()
@@ -50,6 +51,7 @@ fn tree_card(leaves: &[Leaf]) -> DeclaredCard {
         picks: Vec::new(),
         carry: ListCarry::BetweenAndInto,
         search: None,
+        heads: None,
     };
     DeclaredCard { title: Phrase::new(key!("card-title")), rows: vec![UiRow::List(list)] }
 }
@@ -209,7 +211,7 @@ fn narrowed(wide: f32) -> Narrow {
     let UiRow::List(list) = &mut bench.card.rows[0] else { panic!("the card holds its list") };
     for (item, number) in list.items.iter_mut().zip(1_u32..) {
         let second = Phrase::new(key!("tree-item")).with("n", Arg::count(900 + number));
-        item.extras.cells.push(ItemCell { words: second, hint: None });
+        item.extras.cells.push(ItemCell { words: second, hint: None, order: None });
     }
     bench.screen.x = wide;
     let _settle = bench.frame(Vec::new());

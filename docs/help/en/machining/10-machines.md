@@ -2,15 +2,15 @@
 
 A controller describes how your machine reads G-code: its words, the format of its numbers, the beginning and the end of
 a program. A machine is the travel of its axes, its table, the speeds of its spindle and the controller that drives it.
-Both are text files. In the window **Libraries**, on the tab **Machines and controllers**, you read them, make your
-own copy and edit it, and see at once what the program becomes.
+Both are text files. In the window **Libraries**, on the tabs **Machines** and **Controllers**, you read them, make
+your own copy and edit it, and see at once what the program becomes.
 
 ## How to make your own controller
 
-![The tab "Machines and controllers" of the window "Libraries": the lists on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
+![The tab "Controllers" of the window "Libraries": the list on the left, the text of an own copy of a controller in the middle, the program of a contour with that text on the right.](img/machining-kits.png)
 
 1. Add at least one operation to the **Work plan**: it shows what every edit changes.
-2. Press **Open libraries** on the bar of the Machining and choose the tab **Machines and controllers**.
+2. Press **Open libraries** on the bar of the Machining and choose the tab **Controllers**.
 3. Choose on the left the controller most like yours.
 4. Press **Make my own copy**. The copy appears in the list and its text can be edited. The built-in file does not
    change.
@@ -19,9 +19,9 @@ own copy and edit it, and see at once what the program becomes.
 6. Press **Write**.
 7. Press **Choose machine** on the bar, choose your controller and press Enter.
 
-A machine of your own is made the same way: copy one of the **Machines** and write in the travels, the speeds and the
-feeds. In the line `controller` give the id of the controller, as the line `id` of its file says it. Press **Write**,
-then **Choose machine**, choose yours and press Enter. After that a program that does not fit the travels of
+A machine of your own is made the same way on the tab **Machines**: copy one and write in the travels, the speeds and
+the feeds. In the line `controller` give the id of the controller, as the line `id` of its file says it. Press
+**Write**, then **Choose machine**, choose yours and press Enter. After that a program that does not fit the travels of
 the machine is not written, and the message says why.
 
 The nose of the spindle under the holder is checked against the part and the clamps when the file of the machine

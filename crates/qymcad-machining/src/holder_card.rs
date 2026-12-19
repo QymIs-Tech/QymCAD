@@ -4,6 +4,7 @@
 
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, Key, Phrase, key};
+use qymcad_tool::ItemCell;
 use qymcad_toolpath::{Holder, HolderStep, RecordName};
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of, count32};
 
@@ -181,7 +182,7 @@ fn number_of(n: usize) -> f64 {
 
 /// A field of a number.
 fn number(code: String, caption: Key, value: f64, spec: ValueSpec) -> CardPart {
-    CardPart::Field(CardField { code, caption, holds: Holds::Number(Numeric { value, spec }) })
+    CardPart::Field(CardField { code, caption, holds: Holds::Number(Numeric::known(value, spec)) })
 }
 
 /// Where the steps of a holder of a library stand on its card.
@@ -207,13 +208,24 @@ impl CardRecord for Holder {
         Holder { name, ..self.clone() }
     }
 
-    fn cells(&self) -> Vec<Phrase> {
+    const HEADS: &'static [Key] = &[key!("cam-lib-head-steps"), key!("cam-lib-head-size")];
+
+    fn cells(&self) -> Vec<ItemCell> {
         let widest = self.steps.iter().map(|step| step.bottom.mm.max(step.top.mm)).fold(0.0, f64::max);
+        let steps = self.steps.len();
         vec![
-            Phrase::new(key!("cam-holder-cell-steps")).with("n", Arg::count(self.steps.len())),
-            Phrase::new(key!("cam-holder-cell-size"))
-                .with("diameter", Arg::length(widest))
-                .with("height", Arg::length(self.height().mm)),
+            ItemCell {
+                words: Phrase::new(key!("cam-holder-cell-steps")).with("n", Arg::count(steps)),
+                hint: None,
+                order: u32::try_from(steps).ok().map(f64::from),
+            },
+            ItemCell {
+                words: Phrase::new(key!("cam-holder-cell-size"))
+                    .with("diameter", Arg::length(widest))
+                    .with("height", Arg::length(self.height().mm)),
+                hint: None,
+                order: Some(widest),
+            },
         ]
     }
 

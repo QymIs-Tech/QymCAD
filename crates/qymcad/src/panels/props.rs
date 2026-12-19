@@ -388,14 +388,15 @@ pub(super) fn typed_number(ui: &mut egui::Ui, state: &mut FieldState, look: &Num
     let world = &look.program.world;
     let view = NumberView {
         field: state,
-        value: look.value,
+        value: Some(look.value),
         spec: look.spec,
+        empty: qymcad_tool::NumberEmpty::Refused,
         step: Step::None,
         width: look.width,
         words: &world.words,
         palette: &world.looks.palette,
     };
-    qymcad_ui::number_field(ui, &view).followed(state)
+    qymcad_ui::number_field(ui, &view).followed(state).and_then(qymcad_ui::NumberGiven::number)
 }
 
 /// Three numbers typed along X, Y, Z through the one value field: the id their fields hang on, the numbers as they

@@ -130,26 +130,35 @@ pub(super) fn setup_simulated(driver: &mut Driver) -> Result<(), String> {
     driver.settle().map_err(said)
 }
 
-/// The block on its setup with a contour round its top, the window of the machines and the controllers open: GRBL
-/// copied as the person's own, the text of the copy, the program of the contour beside it.
+/// The block on its setup with a contour round its top, the window of the libraries open on the tab of the
+/// controllers: GRBL copied as the person's own, the text of the copy, the program of the contour beside it.
 pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
-    on_the_top(driver, code!("contour"), RunEnds::Applied)?;
-    driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
-    driver.settle().map_err(said)?;
-    driver.press(qymcad_phrase::key!("cam-lib-kits")).map_err(said)?;
-    driver.settle().map_err(said)?;
-    driver.press_words("GRBL 1.1").map_err(said)?;
-    driver.press(qymcad_phrase::key!("cam-kit-copy")).map_err(said)?;
-    driver.settle().map_err(said)
+    copied_in_library(driver, &Copied { tab: Some(qymcad_phrase::key!("cam-kits-controllers")), row: "GRBL 1.1" })
 }
 
 /// The block on its setup with a contour round its top, the window of the libraries open on its cutters: a cutter
 /// copied as the person's own, its card beside the table, the tool of the project it may be put in place of.
 pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {
+    copied_in_library(driver, &Copied { tab: None, row: "Flat end mill 8 mm, 2 flutes" })
+}
+
+/// What is copied in the window of the libraries: the tab it is on, none for the first, and the row of its table.
+struct Copied<'a> {
+    tab: Option<qymcad_phrase::Key>,
+    row: &'a str,
+}
+
+/// The block on its setup with a contour round its top, the window of the libraries open on the tab of `copied`, its
+/// row copied as the person's own.
+fn copied_in_library(driver: &mut Driver, copied: &Copied<'_>) -> Result<(), String> {
     on_the_top(driver, code!("contour"), RunEnds::Applied)?;
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).map_err(said)?;
     driver.settle().map_err(said)?;
-    driver.press_words("Flat end mill 8 mm, 2 flutes").map_err(said)?;
+    if let Some(tab) = copied.tab {
+        driver.press(tab).map_err(said)?;
+        driver.settle().map_err(said)?;
+    }
+    driver.press_words(copied.row).map_err(said)?;
     driver.press(qymcad_phrase::key!("cam-kit-copy")).map_err(said)?;
     driver.settle().map_err(said)
 }

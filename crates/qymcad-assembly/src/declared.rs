@@ -242,6 +242,7 @@ pub(crate) fn panel(code: &PanelCode, view: &BenchView<'_>, names: &Rows) -> Dec
                     icon: Some(IconRef::Builtin(IconId::AssemblyJoint)),
                     does: ButtonDoes::Command(names.joint.clone()),
                     hint: Some(builtin(key!("jp-start-joint-hint"))),
+                    can: qymcad_tool::ButtonCan::Pressable,
                 }));
             } else {
                 rows.push(UiRow::Note(Phrase::new(key!("jp-need-two-parts"))));
@@ -253,6 +254,7 @@ pub(crate) fn panel(code: &PanelCode, view: &BenchView<'_>, names: &Rows) -> Dec
                 icon: Some(IconRef::Builtin(IconId::DatumPoint)),
                 does: ButtonDoes::Event(names.new_connector.clone()),
                 hint: Some(builtin(key!("j-conn-new-hint"))),
+                can: qymcad_tool::ButtonCan::Pressable,
             });
             rows.extend(panel::rows(view, &names.lists, assembly, new_connector));
         }

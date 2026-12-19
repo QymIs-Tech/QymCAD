@@ -32,7 +32,7 @@ pub(crate) const NUMBER: &str = "number";
 /// What a number typed on the card of a tool asks: the tool numbered so, as one step; `None` for another row.
 pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<BenchAsk> {
     let id = CamToolId::of_raw(given.row.number(NUMBER_ROW)?);
-    let set = FieldSet { field: FieldKey::new(NUMBER).ok()?, input: ValueInput::Literal(given.value) };
+    let set = FieldSet { field: FieldKey::new(NUMBER).ok()?, input: ValueInput::Literal(given.value?) };
     Some(BenchAsk::Section(SectionRequest {
         picks: vec![put_of(Named { id, sort: ToolSort::Tool })?],
         values: vec![set],
@@ -53,7 +53,8 @@ pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
     }
     let Ok(id) = RowCode::new(CamToolId::ROWS) else { return Vec::new() };
     let items = tools.iter().filter_map(|entry| row_of(*entry)).collect();
-    let mut rows = vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed, search: None })];
+    let mut rows =
+        vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed, search: None, heads: None })];
     rows.extend(tools.iter().filter_map(|entry| card_of(view.shelves, &section, *entry)));
     rows
 }
@@ -84,8 +85,9 @@ fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) 
         UiRow::Number(NumberRow {
             id: RowCode::numbered(NUMBER_ROW, entry.id.raw())?,
             caption: MessageKey::Builtin(key!("cam-tool-card-number")),
-            value: f64::from(entry.tool.number),
+            value: Some(f64::from(entry.tool.number)),
             spec: count_spec(ToolNumber::MOST),
+            empty: qymcad_tool::NumberEmpty::Refused,
         }),
         readout(key!("cam-tool-card-cutter"), described(&entry.tool.record)),
         readout(key!("cam-tool-card-made-of"), made_of(entry.tool.record.made_of)),

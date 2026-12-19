@@ -83,6 +83,7 @@ fn offset_button(code: &RowCode, word: qymcad_phrase::Key) -> UiRow {
         icon: None,
         does: ButtonDoes::Event(code.clone()),
         hint: Some(MessageKey::Builtin(key!("cp-offset-hint"))),
+        can: qymcad_tool::ButtonCan::Pressable,
     })
 }
 

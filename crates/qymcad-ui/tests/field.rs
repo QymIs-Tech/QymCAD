@@ -23,9 +23,10 @@ use qymcad_math::Placement;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
+use qymcad_tool::NumberEmpty;
 use qymcad_ui::{
     Completion, Drivers, FieldContext, FieldEvent, FieldState, Focus, Judged, ListRow, ListState, NumberEvent,
-    NumberView, Step as NumberStep, expr_field, number_field,
+    NumberGiven, NumberView, Step as NumberStep, expr_field, number_field,
 };
 use qymcad_value::{Ident, NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use qymcad_words::Words;
@@ -667,12 +668,23 @@ fn a_plain_number_has_no_caption_and_a_refused_text_says_why_once_under_the_fiel
 }
 
 #[test]
-fn a_number_field_sets_the_number_a_formula_comes_to_and_refuses_one_out_of_range() {
+fn a_number_field_sets_the_number_a_formula_comes_to_refuses_one_out_of_range_and_empties_only_an_unknown_one() {
+    /// A text typed over the number held (an empty one erases it) and what the field answers.
     struct Typed {
         text: &'static str,
+        held: Option<f64>,
+        empty: NumberEmpty,
         want: NumberEvent,
     }
-    let rows = [Typed { text: "30*2", want: NumberEvent::Set(60.0) }, Typed { text: "2000", want: NumberEvent::None }];
+    let typed = |text, empty, want| Typed { text, held: Some(5.0), empty, want };
+    let rows = [
+        typed("30*2", NumberEmpty::Refused, NumberEvent::Set(60.0)),
+        typed("2000", NumberEmpty::Refused, NumberEvent::None),
+        typed("", NumberEmpty::Refused, NumberEvent::None),
+        typed("", NumberEmpty::Unknown, NumberEvent::Emptied),
+        typed("30*2", NumberEmpty::Unknown, NumberEvent::Set(60.0)),
+        Typed { text: "7", held: None, empty: NumberEmpty::Unknown, want: NumberEvent::Set(7.0) },
+    ];
     let words = words();
     let palette = dark();
     for row in rows {
@@ -687,15 +699,16 @@ fn a_number_field_sets_the_number_a_formula_comes_to_and_refuses_one_out_of_rang
             vec![click(Button::Up)],
         ]
         .into_iter()
-        .chain([vec![Event::Text(row.text.to_owned())], vec![press(Key::Enter)]]);
+        .chain([erased_or_typed(row.text), vec![press(Key::Enter)]]);
         for events in frames {
             let input = RawInput { events, ..RawInput::default() };
             let mut event = NumberEvent::None;
             let _output = ctx.run_ui(input, |ui| {
                 let view = NumberView {
                     field: &state,
-                    value: 5.0,
+                    value: row.held,
                     spec: length_spec(),
+                    empty: row.empty,
                     step: NumberStep::None,
                     width: WIDTH,
                     words: &words,
@@ -705,20 +718,34 @@ fn a_number_field_sets_the_number_a_formula_comes_to_and_refuses_one_out_of_rang
             });
             match &event {
                 NumberEvent::Typing(next) => state.clone_from(next),
-                NumberEvent::Set(_) | NumberEvent::Cancel => state.follow(&FieldEvent::Cancel),
+                NumberEvent::Set(_) | NumberEvent::Emptied | NumberEvent::Cancel => state.follow(&FieldEvent::Cancel),
                 NumberEvent::None => {}
             }
             last = event;
         }
         let refused_typing = matches!(&last, NumberEvent::None | NumberEvent::Typing(_));
+        let given = match row.want {
+            NumberEvent::Set(value) => Some(NumberGiven::Number(value)),
+            NumberEvent::Emptied => Some(NumberGiven::Unknown),
+            NumberEvent::None | NumberEvent::Typing(_) | NumberEvent::Cancel => None,
+        };
+        assert_eq!(last.clone().followed(&mut state.clone()), given, "{:?}: what is given", row.text);
         match row.want {
-            NumberEvent::Set(_) => assert_eq!(last, row.want, "{}", row.text),
+            NumberEvent::Set(_) | NumberEvent::Emptied => assert_eq!(last, row.want, "{}", row.text),
             NumberEvent::None | NumberEvent::Typing(_) | NumberEvent::Cancel => {
                 assert!(refused_typing, "{}: {last:?}", row.text);
                 assert_eq!(state.editing(), Some(row.text), "{}: the refused text is kept", row.text);
             }
         }
     }
+}
+
+/// The events of a text typed into a field: an empty text is the one character of the number held erased.
+fn erased_or_typed(text: &str) -> Vec<Event> {
+    if text.is_empty() {
+        return vec![press(Key::Backspace)];
+    }
+    vec![Event::Text(text.to_owned())]
 }
 
 /// A move of the primary button.

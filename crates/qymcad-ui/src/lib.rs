@@ -35,6 +35,7 @@ mod frame;
 mod icon;
 mod icon_page;
 mod icon_tools;
+mod list_heads;
 mod list_rows;
 mod look;
 mod markdown;
@@ -46,6 +47,7 @@ mod scheme_page;
 mod settings;
 mod spinner;
 mod start_splash;
+mod tab_strip;
 mod text_rows;
 mod voice;
 
@@ -77,7 +79,7 @@ pub use list_rows::{glyph_of, tick_box};
 pub use look::{INTERFACE_ROLES, Look, colour, left_out, look_of, tone_colour_in, visuals_of, work_look};
 pub use markdown::{MarkdownView, Pictures, markdown};
 pub use names::{Listed, NamedRow, names_matching, names_under};
-pub use number::{NumberEvent, NumberView, Step, number_field};
+pub use number::{NumberEvent, NumberGiven, NumberView, Step, number_field};
 pub use rebuild_sign::{
     REBUILD_SIGN, RebuildRunning, RebuildSign, SAVE_WAIT, SIGN_AFTER, SIGN_HOLDS, SignLook, SignMoment, SignTimes,
     rebuild_sign, rebuild_sign_now, rebuild_sign_shown, save_wait_now, sign_since,

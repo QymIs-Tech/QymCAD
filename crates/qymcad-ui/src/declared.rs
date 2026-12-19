@@ -18,8 +18,8 @@ use qymcad_phrase::{DisplayName, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    ButtonDoes, ButtonRow, ChoiceLook, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ListPicked, Lit,
-    NameEmpty, NameRow, NumberRow, Numbered, PictureRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow,
+    ButtonCan, ButtonDoes, ButtonRow, ChoiceLook, ChoiceMade, CommandId, DeclaredCard, DeclaredPanel, Fold, ListPicked,
+    Lit, NameEmpty, NameRow, NumberRow, Numbered, PictureRow, Renamed, RowCode, ToggleRow, Toggled, UiEvent, UiRow,
     ValueRow, value_request,
 };
 use qymcad_value::{Ident, Quantity};
@@ -30,10 +30,12 @@ use crate::choice::{ChoiceList, Labelled, choice};
 use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judged, expr_field};
 use crate::frame::ToolIcons;
 use crate::icon::{Shape, worded_button};
+use crate::list_heads::ListSort;
 use crate::list_rows::{PicturePlace, list_row, picture_missing};
 use crate::look::role_colour;
-use crate::number::{NumberView, Step, number_field};
+use crate::number::{NumberGiven, NumberView, Step, number_field};
 use crate::rename_row::RowRename;
+use crate::tab_strip::{Shown, Tab, tab_strip};
 use crate::text_rows::{TypedText, buttons_row, code_row, columns_row, text_row};
 use crate::voice::{NoticeSize, say};
 
@@ -199,6 +201,8 @@ pub struct DeclaredState {
     pub(crate) texts: BTreeMap<RowCode, TypedText>,
     /// What is typed into the search of each list that has one, by row.
     pub(crate) searches: BTreeMap<RowCode, String>,
+    /// The order a person put each list with heads in, by row.
+    pub(crate) sorts: BTreeMap<RowCode, ListSort>,
     /// The name of an item being typed over.
     pub(crate) renaming: Option<RenameOpen>,
 }
@@ -231,6 +235,7 @@ impl DeclaredState {
             carries: BTreeMap::new(),
             texts: BTreeMap::new(),
             searches: BTreeMap::new(),
+            sorts: BTreeMap::new(),
             renaming: None,
         }
     }
@@ -435,15 +440,21 @@ fn toggle_row(ui: &mut Ui, row: &ToggleRow, words: &Words) -> Vec<DeclaredEvent>
 }
 
 /// A button: its icon (a glyph of the font of icons or a theme's icon) and words, what it says under the pointer; a
-/// press runs its command or sends its event.
+/// press runs its command or sends its event. One that may not be pressed stands greyed and says why under the pointer.
 pub(crate) fn button_row(ui: &mut Ui, row: &ButtonRow, look: &DeclaredLook<'_>) -> Vec<DeclaredEvent> {
     let words = look.words;
     let icon = row.icon.as_ref().and_then(|icon| look.icons.icon(icon));
+    let said = words.say(&Phrase::of_key(row.word.clone()));
+    let pressable = matches!(row.can, ButtonCan::Pressable);
     let button =
-        worded_button(ui, icon, words.say(&Phrase::of_key(row.word.clone())), Shape { size: ROW_ICON, lit: Lit::Off });
+        ui.add_enabled_ui(pressable, |ui| worded_button(ui, icon, said, Shape { size: ROW_ICON, lit: Lit::Off }));
     let button = match &row.hint {
-        Some(hint) => button.on_hover_text(words.say(&Phrase::of_key(hint.clone()))),
-        None => button,
+        Some(hint) => button.inner.on_hover_text(words.say(&Phrase::of_key(hint.clone()))),
+        None => button.inner,
+    };
+    let button = match &row.can {
+        ButtonCan::Closed { why } => button.on_disabled_hover_text(words.say(&Phrase::of_key(why.clone()))),
+        ButtonCan::Pressable => button,
     };
     if button.clicked() {
         vec![match &row.does {
@@ -460,21 +471,22 @@ pub(crate) fn note(ui: &mut Ui, phrase: &Phrase, words: &Words) {
     ui.label(RichText::new(words.say(phrase)).weak().small());
 }
 
-/// The choices of a row all on its line, the one standing lit; the one clicked when it is another.
+/// The choices of a row as the strip of tabs of a window ([`crate::tab_strip`]); the one clicked when it is another.
 fn tabs(
     ui: &mut Ui,
     current: &qymcad_tool::ChoiceKey,
     items: &[Labelled<qymcad_tool::ChoiceKey>],
     words: &Words,
 ) -> Option<qymcad_tool::ChoiceKey> {
-    let mut picked = None;
+    let names: Vec<String> = items.iter().map(|item| words.name(&item.label)).collect();
+    let mut strip: Vec<Tab<'_>> = Vec::with_capacity(items.len());
     for item in items {
-        let here = item.value == *current;
-        if ui.selectable_label(here, RichText::new(words.name(&item.label)).strong()).clicked() && !here {
-            picked = Some(item.value.clone());
-        }
+        let shown = if item.value == *current { Shown::Yes } else { Shown::No };
+        let place = strip.len();
+        strip.push(Tab { words: &names[place], shown });
     }
-    picked
+    let place = tab_strip(ui, &strip)?;
+    items.get(place).map(|item| item.value.clone())
 }
 
 /// A name row: its caption and the name typed in place, given at every key that changes it, as the released field of
@@ -513,6 +525,7 @@ fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut
                 field: &*field,
                 value: row.value,
                 spec: row.spec,
+                empty: row.empty,
                 step: Step::None,
                 width: VALUE_WIDTH,
                 words: look.words,
@@ -521,9 +534,14 @@ fn number_row(ui: &mut Ui, row: &NumberRow, look: &DeclaredLook<'_>, state: &mut
             number_field(ui, &view)
         })
         .inner;
-    given
-        .followed(field)
-        .filter(|value| value.total_cmp(&row.value).is_ne())
+    let value = given.followed(field).map(NumberGiven::number);
+    // a number given as it stood is no change
+    let changed = value.filter(|value| match (value, row.value) {
+        (Some(given), Some(held)) => given.total_cmp(&held).is_ne(),
+        (None, None) => false,
+        (Some(_), None) | (None, Some(_)) => true,
+    });
+    changed
         .map(|value| DeclaredEvent::Row(UiEvent::Numbered(Numbered { row: row.id.clone(), value })))
         .into_iter()
         .collect()

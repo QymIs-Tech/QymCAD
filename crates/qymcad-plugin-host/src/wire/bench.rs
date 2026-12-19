@@ -258,6 +258,7 @@ impl Scope<'_> {
                     wit_uit::ButtonDoes::Event(event) => ButtonDoes::Event(RowCode::new(event).ok()?),
                 },
                 hint: None,
+                can: qymcad_tool::ButtonCan::Pressable,
             }),
             wit_uit::UiRow::List(list) => UiRow::List(ListRow {
                 id: RowCode::new(&list.id).ok()?,
@@ -266,6 +267,7 @@ impl Scope<'_> {
                 // a package's list declares no carry: its items are picked only
                 carry: qymcad_tool::ListCarry::Fixed,
                 search: None,
+                heads: None,
             }),
             wit_uit::UiRow::Group(group) => {
                 let span = usize::try_from(group.span).ok()?;

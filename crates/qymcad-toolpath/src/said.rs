@@ -560,16 +560,22 @@ impl Said for CuttingRemark {
 /// THE WORD OF A CLASS OF CUTTERS.
 #[must_use]
 pub fn class_word(class: CutterClass) -> Phrase {
+    Phrase::new(class_key(class))
+}
+
+/// THE KEY OF THE WORD OF A CLASS OF CUTTERS, for a table of choices built at compile time.
+#[must_use]
+pub const fn class_key(class: CutterClass) -> Key {
     match class {
-        CutterClass::EndMill => Phrase::new(key!("toolpath-class-end-mill")),
-        CutterClass::SingleFlute => Phrase::new(key!("toolpath-class-single-flute")),
-        CutterClass::Compression => Phrase::new(key!("toolpath-class-compression")),
-        CutterClass::Ball => Phrase::new(key!("toolpath-class-ball")),
-        CutterClass::Cone => Phrase::new(key!("toolpath-class-cone")),
-        CutterClass::Drill => Phrase::new(key!("toolpath-class-drill")),
-        CutterClass::Tap => Phrase::new(key!("toolpath-class-tap")),
-        CutterClass::Reamer => Phrase::new(key!("toolpath-class-reamer")),
-        CutterClass::ThreadMill => Phrase::new(key!("toolpath-class-thread-mill")),
+        CutterClass::EndMill => key!("toolpath-class-end-mill"),
+        CutterClass::SingleFlute => key!("toolpath-class-single-flute"),
+        CutterClass::Compression => key!("toolpath-class-compression"),
+        CutterClass::Ball => key!("toolpath-class-ball"),
+        CutterClass::Cone => key!("toolpath-class-cone"),
+        CutterClass::Drill => key!("toolpath-class-drill"),
+        CutterClass::Tap => key!("toolpath-class-tap"),
+        CutterClass::Reamer => key!("toolpath-class-reamer"),
+        CutterClass::ThreadMill => key!("toolpath-class-thread-mill"),
     }
 }
 

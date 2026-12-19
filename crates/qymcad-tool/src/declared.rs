@@ -15,8 +15,9 @@ use qymcad_scheme::Role;
 use qymcad_settings::{FieldId, SettingRow, SettingValue, SettingsChange, SettingsStore, Switched};
 
 use crate::{
-    ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, CommandId, IconRef, ItemCell, ItemPlace, ItemState,
-    ItemTick, Lit, ModeChoice, Owned, PanelCode, PictureRow, RowCode, SwitchKey, TextGiven, TextRow, WorkbenchId,
+    ButtonRow, ButtonsRow, CardKey, ChoiceKey, Code, CodeRow, ColumnsRow, IconRef, ItemCell, ItemPlace, ItemState,
+    ItemTick, ListHeads, Lit, ModeChoice, Owned, PanelCode, PictureRow, RowCode, SwitchKey, TextGiven, TextRow,
+    WorkbenchId,
 };
 
 /// A card of the properties a workbench declares: shown when the selection holds things of these kinds.
@@ -257,10 +258,21 @@ pub struct NumberRow {
     pub id: RowCode,
     /// Its caption.
     pub caption: MessageKey,
-    /// The number held.
-    pub value: f64,
+    /// The number held; `None` for one not known, its field empty.
+    pub value: Option<f64>,
     /// What it takes.
     pub spec: qymcad_value::ValueSpec,
+    /// What its field left empty means.
+    pub empty: NumberEmpty,
+}
+
+/// What the field of a number row left empty means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NumberEmpty {
+    /// Nothing: the number held stands.
+    Refused,
+    /// The number is not known ([`Numbered::value`] `None`): a size of a cutter the maker does not give.
+    Unknown,
 }
 
 /// A name edited in place.
@@ -353,28 +365,6 @@ pub struct ToggleRow {
     pub hint: Option<MessageKey>,
 }
 
-/// A button.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ButtonRow {
-    /// Its word.
-    pub word: MessageKey,
-    /// Its icon.
-    pub icon: Option<IconRef>,
-    /// What it does.
-    pub does: ButtonDoes,
-    /// What it says under the pointer.
-    pub hint: Option<MessageKey>,
-}
-
-/// What a button does.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ButtonDoes {
-    /// Runs a command, through the one door of commands.
-    Command(CommandId),
-    /// Sends an event to its workbench.
-    Event(RowCode),
-}
-
 /// A list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ListRow {
@@ -389,6 +379,8 @@ pub struct ListRow {
     /// What the field of a search over its items says while nothing is typed; `None`: no search. The items whose words
     /// hold what is typed stand with those over them.
     pub search: Option<Key>,
+    /// The heads of its columns, the items sorted by a click on one; `None`: no heads, the items as declared.
+    pub heads: Option<ListHeads>,
 }
 
 /// Whether the items of a list are carried by dragging.
@@ -679,8 +671,8 @@ pub struct ListCarried {
 pub struct Numbered {
     /// The row.
     pub row: RowCode,
-    /// The number.
-    pub value: f64,
+    /// The number; `None` for a field of [`NumberEmpty::Unknown`] left empty.
+    pub value: Option<f64>,
 }
 
 /// A name given in a name row.

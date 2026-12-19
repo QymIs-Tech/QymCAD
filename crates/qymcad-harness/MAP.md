@@ -609,6 +609,12 @@ THE POINTER: it comes over a place, rests there, and presses and lets go, each i
   - `fn carry(&mut self, path: &DragPath, mut each: impl FnMut(&mut Driver))` - The pointer carried from `path.from` to `path.to` in even steps, a frame each, the buttons held as they are; `each` runs after every step.
   - `fn drag_watched(&mut self, path: &DragPath, mut seen: impl FnMut(&mut Driver)) -> Result<(), DriverError>` - The drag of [`Driver::drag_seen`] with the modifiers as they are held.
   - `pub fn wheel(&mut self, at: egui::Pos2, lines: f32) -> Result<(), DriverError>` - THE WHEEL turned `lines` lines (up is positive) with the pointer at `at`.
+- `pub struct Sight` - WHERE A WIDGET IS WHEELED TO by [`Driver::wheeled_into_sight`]: its words, the part of the screen it must stand in whole, and the point the wheel is turned over - the part that scrolls, as a person turns it over a long page.
+- `const SIGHT_TURNS: u32` - The most turns of the wheel that bring a widget into sight: a card of some forty rows wheeled a line at a time.
+- `const LINE_POINTS: f32` - The points one line of the wheel scrolls, near enough: the toolkit's line is some forty points of a list.
+- `const MOST_LINES: f32` - The most lines of one turn, so a turn never overshoots a widget far off by a whole page and back.
+- `impl Driver`
+  - `pub fn wheeled_into_sight(&mut self, sight: &Sight<'_>) -> Result<egui::Rect, DriverError>` - THE WIDGET OF `sight.words` WHEELED INTO SIGHT: the wheel turned over `sight.over` by the lines that bring the widget nearest the middle of `sight.within` to it, until it stands there whole; its place then.
 - `enum Press` - Whether a button goes down or comes up.
 - `fn pressing(at: egui::Pos2, button: Button, state: Press, modifiers: egui::Modifiers) -> egui::Event` - The event of `button` going down or up at `at`.
 - `impl Driver`
@@ -1150,7 +1156,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housing: Option<AnyId>)` - THE HOUSING BROUGHT INTO THE MACHINING AND SET UP: switched on, chosen, the side of the housing selected and brought in as one step, the copy measured as the housing, its copy in the section; its copy clicked and a setup made of it, one record more; the inner wall cut as a contour inside its floor, one record more; the CAD worked in again after.
 - `fn work_the_sketch(driver: &mut Driver, watch: &mut Watch, housing: AnyId)` - THE SKETCH UNDER THE HOUSING WORKED: a slot along it out of reach of the flutes said and not made; the centre of its rectangle drilled through the housing and undone; the sketch selected by its row in the CAD and engraved, one record more; selected again and V-carved, one more, and undone.
 - `fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - ANOTHER PART THAN `housing` BROUGHT IN FROM THE WINDOW OF THE PARTS: the command with nothing selected opens it, the row of the part double-clicked brings the part in as one step, and Esc closes the window.
-- `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN in the part "Machines and controllers" of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
+- `fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN on the tab of the controllers of the window of the libraries and the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
 - `fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
 - `fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.

@@ -25,7 +25,7 @@ const LIST_GAP: f32 = 2.0;
 /// What the list's own area is told apart by, under the field's id.
 const LIST_SALT: &str = "completion";
 
-/// Whether a key was pressed in a frame.
+/// Whether a key, a button or a box was pressed in a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Pressed {
     /// Pressed.

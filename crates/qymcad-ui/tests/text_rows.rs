@@ -1,7 +1,8 @@
 //! The rows of a window that works on a text, through real frames of the toolkit: a text typed into answers the whole
 //! text at every key, another thing named by the row shows its own text and undoes its own edits alone, words of many
 //! lines lay out the lines in sight alone, the line at fault alone is washed, the parts beside each other keep the
-//! shares of the width they declare.
+//! shares of the width they declare, and a part taller than the window scrolls under the wheel where it is declared
+//! to.
 
 #[path = "common/words.rs"]
 mod english;
@@ -14,7 +15,9 @@ use egui::{Context, Event, Id, Key, Modifiers, PointerButton, Pos2, RawInput, Re
 use qymcad_doc::ValueKey;
 use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::{Palette, dark};
-use qymcad_tool::{CodeRow, Column, ColumnsRow, DeclaredPanel, IconRef, RowCode, TextGiven, TextRow, UiEvent, UiRow};
+use qymcad_tool::{
+    CodeRow, Column, ColumnHeight, ColumnsRow, DeclaredPanel, IconRef, RowCode, TextGiven, TextRow, UiEvent, UiRow,
+};
 use qymcad_ui::{
     ButtonIcon, Completion, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, Judged, ToolIcons,
     declared_panel,
@@ -231,8 +234,12 @@ fn parts_beside_each_other_keep_their_shares_whatever_they_hold() {
         let mut screen = Screen::new();
         let left = UiRow::Code(CodeRow { id: row("code"), lines: Arc::from([wide.to_owned()]) });
         let columns = vec![
-            Column { share: share(1), rows: vec![left] },
-            Column { share: share(3), rows: vec![UiRow::Note(Phrase::new(key!("right-part")))] },
+            Column { share: share(1), rows: vec![left], height: ColumnHeight::Held },
+            Column {
+                share: share(3),
+                rows: vec![UiRow::Note(Phrase::new(key!("right-part")))],
+                height: ColumnHeight::Scrolled,
+            },
         ];
         let rows = vec![UiRow::Columns(ColumnsRow { id: row("columns"), columns })];
         let frame = screen.frame(rows, Vec::new());
@@ -242,4 +249,36 @@ fn parts_beside_each_other_keep_their_shares_whatever_they_hold() {
     let [narrow, wide] = begins[..] else { panic!("two windows") };
     assert!((narrow - wide).abs() < 0.5, "the words of the first part moved the second: {narrow} -> {wide}");
     assert!((narrow / SCREEN.x - 0.25).abs() < 0.03, "the second part begins at {narrow}");
+}
+
+/// A part of forty notes and a last one, taller than the window, wheeled down over it: the last note comes into the
+/// window where the part scrolls, and stays below it where its rows hold the height themselves.
+#[test]
+fn a_part_taller_than_the_window_scrolls_to_its_last_row_where_it_is_declared_to() {
+    let share = NonZeroU8::new(1).expect("a share");
+    let mut reached = Vec::new();
+    for height in [ColumnHeight::Scrolled, ColumnHeight::Held] {
+        let mut screen = Screen::new();
+        let notes = std::iter::repeat_n(key!("right-part"), 40).chain([key!("left-part")]);
+        let rows = notes.map(|note| UiRow::Note(Phrase::new(note))).collect();
+        let columns = || {
+            let column = Column { share, rows: Vec::clone(&rows), height };
+            vec![UiRow::Columns(ColumnsRow { id: row("columns"), columns: vec![column] })]
+        };
+        let over = Pos2::new(SCREEN.x / 2.0, SCREEN.y / 2.0);
+        let _moved = screen.frame(columns(), vec![Event::PointerMoved(over)]);
+        let wheel = || Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0.0, -20.0),
+            modifiers: Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        };
+        for _turn in 0..10 {
+            let _wheeled = screen.frame(columns(), vec![wheel()]);
+        }
+        let frame = screen.frame(columns(), Vec::new());
+        let last = frame.words.iter().find(|drawn| drawn.text == "Left").map(|drawn| drawn.at.y);
+        reached.push(last.is_some_and(|y| y < SCREEN.y));
+    }
+    assert_eq!(reached, [true, false], "the last note reached where the part scrolls, and only there");
 }

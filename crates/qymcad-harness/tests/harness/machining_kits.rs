@@ -1,7 +1,7 @@
-//! THE PART "MACHINES AND CONTROLLERS" OF THE WINDOW OF THE LIBRARIES, from the click: a built-in controller copied
-//! as the person's own, edited with the program of an operation beside it, written, offered by "Choose machine" with
-//! no restart, deleted after one question; a text that does not read said and not written; what is not written kept
-//! while the window is closed.
+//! THE TABS OF THE MACHINES AND OF THE CONTROLLERS OF THE WINDOW OF THE LIBRARIES, from the click: a built-in
+//! controller copied as the person's own, edited with the program of an operation beside it, written, offered by
+//! "Choose machine" with no restart, deleted after one question; a text that does not read said and not written; what
+//! is not written kept while the window is closed.
 
 use qymcad_harness::Driver;
 use qymcad_home::{Folder, Home, ResourceKind};
@@ -16,19 +16,19 @@ fn text_in(driver: &Driver, kind: ResourceKind, name: &str) -> String {
     std::fs::read_to_string(folder.join(name)).unwrap_or_default()
 }
 
-/// The program with a contour of the block, the window of the machines and the controllers open over it.
+/// The program with a contour of the block, the window of the libraries open over it on the tab of the controllers.
 fn window_over_a_contour(name: &str) -> Driver {
     let mut driver = crate::contour_on_the_block(name);
     open(&mut driver);
     driver
 }
 
-/// The window opened by its command.
+/// The window opened by its command, on the tab of the controllers.
 fn open(driver: &mut Driver) {
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
     driver.settle().expect("the program comes to rest");
     assert!(driver.harness().dialog_open("machining-kits"), "the window did not open");
-    driver.press(key!("cam-lib-kits")).expect("the tab of the machines and the controllers");
+    driver.press(key!("cam-kits-controllers")).expect("the tab of the controllers");
     driver.settle().expect("the program comes to rest");
 }
 
@@ -174,6 +174,8 @@ fn a_file_of_the_persons_is_deleted_only_after_the_question() {
 #[test]
 fn a_machine_too_small_for_the_path_is_said_beside_its_text() {
     let mut driver = window_over_a_contour("machining-kits-machine");
+    driver.press(key!("cam-kits-machines")).expect("the tab of the machines");
+    driver.settle().expect("the program comes to rest");
     driver.press_words(&driver.say(key!("cam-machine-generic-router"))).expect("the router in the list");
     driver.press(key!("cam-kit-copy")).expect("Make my own copy");
     driver.settle().expect("the program comes to rest");
@@ -225,10 +227,15 @@ fn what_is_not_written_outlives_the_workbenches_built_again() {
     let machining = driver.say(key!("wb-machining"));
     driver.settings_page(key!("settings-sec-addons")).expect("the page of the add-ons");
     for _twice in 0..2 {
-        driver.press_words(&machining).expect("the tick of the Machining");
+        // the tick on the page, not the button of the Machining on the path bar behind the settings
+        let tick = crate::settings_pages::page_button(&mut driver, &machining);
+        driver.click(tick.center()).expect("the tick of the Machining");
         driver.settle().expect("the program comes to rest");
     }
     driver.close_settings_if_open().expect("the settings closed");
+    // the add-on switched off is left, and switched on again it is not worked in until chosen
+    let left = driver.harness().bench().is_none_or(|bench| bench.as_str() != qymcad::harness::MACHINING);
+    assert!(left, "the Machining switched off and on is still worked in");
     qymcad_harness::press_machining(&mut driver).expect("the Machining chosen again");
     open(&mut driver);
     driver.press_words("GRBL 1.1 (copy)").expect("the copy in the list");

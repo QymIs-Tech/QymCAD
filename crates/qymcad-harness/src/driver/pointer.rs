@@ -227,6 +227,51 @@ impl Driver {
     }
 }
 
+/// WHERE A WIDGET IS WHEELED TO by [`Driver::wheeled_into_sight`]: its words, the part of the screen it must stand in
+/// whole, and the point the wheel is turned over - the part that scrolls, as a person turns it over a long page.
+#[derive(Clone, Copy, Debug)]
+pub struct Sight<'a> {
+    /// The words of the widget.
+    pub words: &'a str,
+    /// Where it must stand whole; of several alike across it, the one nearest its middle is wheeled to.
+    pub within: egui::Rect,
+    /// Where the pointer turns the wheel.
+    pub over: egui::Pos2,
+}
+
+/// The most turns of the wheel that bring a widget into sight: a card of some forty rows wheeled a line at a time.
+const SIGHT_TURNS: u32 = 40;
+
+/// The points one line of the wheel scrolls, near enough: the toolkit's line is some forty points of a list.
+const LINE_POINTS: f32 = 40.0;
+
+/// The most lines of one turn, so a turn never overshoots a widget far off by a whole page and back.
+const MOST_LINES: f32 = 5.0;
+
+impl Driver {
+    /// THE WIDGET OF `sight.words` WHEELED INTO SIGHT: the wheel turned over `sight.over` by the lines that bring the
+    /// widget nearest the middle of `sight.within` to it, until it stands there whole; its place then.
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when no widget across `sight.within` shows the words, or none comes into it.
+    pub fn wheeled_into_sight(&mut self, sight: &Sight<'_>) -> Result<egui::Rect, DriverError> {
+        let within = sight.within;
+        let off = |rect: &egui::Rect| (rect.center().y - within.center().y).abs();
+        for _turn in 0..SIGHT_TURNS {
+            let found = self.widgets(sight.words).into_iter().filter_map(|node| node.bounds);
+            let across = found.filter(|rect| within.x_range().contains(rect.center().x));
+            let Some(rect) = across.min_by(|one, other| off(one).total_cmp(&off(other))) else { break };
+            if within.contains_rect(rect) {
+                return Ok(rect);
+            }
+            // a gap under one line is still a line: a widget half out is brought in, not left
+            let gap = (within.center().y - rect.center().y) / LINE_POINTS;
+            self.wheel(sight.over, gap.signum() * gap.abs().round().clamp(1.0, MOST_LINES))?;
+        }
+        Err(DriverError::NoSuchWords { words: sight.words.to_owned() })
+    }
+}
+
 /// Whether a button goes down or comes up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Press {

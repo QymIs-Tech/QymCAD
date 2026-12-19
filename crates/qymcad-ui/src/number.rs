@@ -13,6 +13,7 @@ use qymcad_doc::{ValueInput, ValueRefusal};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, key};
 use qymcad_scheme::Palette;
+use qymcad_tool::NumberEmpty;
 use qymcad_value::{Formula, Ident, ValueSpec};
 use qymcad_words::Words;
 
@@ -32,10 +33,12 @@ pub enum Step {
 pub struct NumberView<'a> {
     /// The field's state, owned by the caller.
     pub field: &'a FieldState,
-    /// The number as it stands.
-    pub value: f64,
+    /// The number as it stands; `None` for one not known, the field empty.
+    pub value: Option<f64>,
     /// What the number takes: its quantity, range, whole or real, zero or not.
     pub spec: ValueSpec,
+    /// What the field left empty means.
+    pub empty: NumberEmpty,
     /// The step of its buttons.
     pub step: Step,
     /// The width of the text box, in points.
@@ -55,14 +58,16 @@ pub enum NumberEvent {
     Typing(FieldState),
     /// The number is set to this value, judged by the spec.
     Set(f64),
+    /// The field was left empty where that is a number not known ([`NumberEmpty::Unknown`]).
+    Emptied,
     /// The edit ended and the number stands.
     Cancel,
 }
 
 impl NumberEvent {
-    /// THE NUMBER SET, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the
+    /// THE NUMBER GIVEN, if one is, `field` following what was done as it asks: a commit or Esc ends the edit, so the
     /// number held shows again.
-    pub fn followed(self, field: &mut FieldState) -> Option<f64> {
+    pub fn followed(self, field: &mut FieldState) -> Option<NumberGiven> {
         match self {
             NumberEvent::Typing(next) => {
                 *field = next;
@@ -70,13 +75,37 @@ impl NumberEvent {
             }
             NumberEvent::Set(value) => {
                 field.follow(&FieldEvent::Cancel);
-                Some(value)
+                Some(NumberGiven::Number(value))
+            }
+            NumberEvent::Emptied => {
+                field.follow(&FieldEvent::Cancel);
+                Some(NumberGiven::Unknown)
             }
             NumberEvent::Cancel => {
                 field.follow(&FieldEvent::Cancel);
                 None
             }
             NumberEvent::None => None,
+        }
+    }
+}
+
+/// What a number field gave when its edit ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NumberGiven {
+    /// This number.
+    Number(f64),
+    /// No number: the field left empty where that is a number not known.
+    Unknown,
+}
+
+impl NumberGiven {
+    /// The number given; `None` for none.
+    #[must_use]
+    pub fn number(self) -> Option<f64> {
+        match self {
+            NumberGiven::Number(value) => Some(value),
+            NumberGiven::Unknown => None,
         }
     }
 }
@@ -90,9 +119,11 @@ pub(crate) const BOX_GLYPH: f32 = 14.0;
 /// judged again by the spec before it is answered as a number.
 pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
     let spec = view.spec;
-    let shown = view.value * qymcad_value::shown_per_stored(spec.quantity);
-    let stored = Formula::literal(shown).map(|formula| formula.text().to_owned()).unwrap_or_default();
-    let judge = move |text: &str| judge_number(text, spec);
+    let per = qymcad_value::shown_per_stored(spec.quantity);
+    let literal = |value: f64| Formula::literal(value * per).map(|formula| formula.text().to_owned());
+    let stored = view.value.and_then(literal).unwrap_or_default();
+    let empty = view.empty;
+    let judge = move |text: &str| judge_number(text, Judging { spec, empty });
     let hint = Phrase::new(key!("f-number-or-expr"));
     let ctx = FieldContext {
         stored: &stored,
@@ -112,17 +143,19 @@ pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
         if !unit.is_empty() {
             ui.label(RichText::new(unit).weak());
         }
+        // an empty field has nothing to step from, so it shows no step buttons
         let stepped = match view.step {
+            Step::By(step) => view.value.and_then(|value| step_buttons(ui, view, Stepping { value, step })),
             Step::None => None,
-            Step::By(step) => step_buttons(ui, view, step),
         };
         match (stepped, event) {
             (Some(value), FieldEvent::None | FieldEvent::Typing(_) | FieldEvent::Cancel | FieldEvent::Escaped) => {
                 NumberEvent::Set(value)
             }
-            (_, FieldEvent::Commit(text)) => match judge_number(&text, spec) {
+            (_, FieldEvent::Commit(text)) => match judge_number(&text, Judging { spec, empty }) {
                 Judged::Number(value) => NumberEvent::Set(value),
-                Judged::Taken | Judged::Refused(_) => NumberEvent::Cancel,
+                Judged::Taken => NumberEvent::Emptied,
+                Judged::Refused(_) => NumberEvent::Cancel,
             },
             (None, FieldEvent::None) => NumberEvent::None,
             (None, FieldEvent::Typing(next)) => NumberEvent::Typing(next),
@@ -132,8 +165,20 @@ pub fn number_field(ui: &mut Ui, view: &NumberView<'_>) -> NumberEvent {
     .inner
 }
 
-/// The judge of a number: the formula with no names to read, then the spec.
-fn judge_number(text: &str, spec: ValueSpec) -> Judged {
+/// What a number field judges a text by.
+#[derive(Clone, Copy)]
+struct Judging {
+    spec: ValueSpec,
+    empty: NumberEmpty,
+}
+
+/// The judge of a number: an empty text taken where it is a number not known; else the formula with no names to read,
+/// then the spec.
+fn judge_number(text: &str, judging: Judging) -> Judged {
+    let Judging { spec, empty } = judging;
+    if empty == NumberEmpty::Unknown && text.trim().is_empty() {
+        return Judged::Taken;
+    }
     let nothing: BTreeMap<Ident, f64> = BTreeMap::new();
     let read = ValueInput::of_shown_text(text, spec.quantity).map_err(ValueRefusal::Expr);
     match read.and_then(|input| input.judged(&spec, &nothing)) {
@@ -144,17 +189,18 @@ fn judge_number(text: &str, spec: ValueSpec) -> Judged {
 
 /// The two step buttons: the number less and more by one step. A button whose number the spec would refuse is
 /// disabled, so a press never does nothing silently.
-fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, step: f64) -> Option<f64> {
+fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, stepping: Stepping) -> Option<f64> {
+    let Stepping { value, step } = stepping;
     let buttons = [
         StepButton {
             glyph: ph::MINUS,
             tip: Phrase::new(key!("field-step-down")),
-            target: view.spec.judge(view.value - step).ok(),
+            target: view.spec.judge(value - step).ok(),
         },
         StepButton {
             glyph: ph::PLUS,
             tip: Phrase::new(key!("field-step-up")),
-            target: view.spec.judge(view.value + step).ok(),
+            target: view.spec.judge(value + step).ok(),
         },
     ];
     let mut set = None;
@@ -172,6 +218,13 @@ fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, step: f64) -> Option<f64> {
         }
     }
     set
+}
+
+/// The number the step buttons step from, and their step.
+#[derive(Clone, Copy)]
+struct Stepping {
+    value: f64,
+    step: f64,
 }
 
 /// One step button: its glyph, its hover, and the number it sets, none when the spec refuses that number.

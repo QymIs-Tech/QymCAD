@@ -17,10 +17,10 @@ use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, LengthArg, Phrase, Tone, UnitWritten, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnsRow, CommandRow, DialogKey, FieldKey, FieldSet, IconId,
-    IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid, ItemTick,
-    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode, SectionRequest,
-    SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
+    BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnHeight, ColumnsRow, CommandRow, DialogKey, FieldKey,
+    FieldSet, IconId, IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid,
+    ItemTick, ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode,
+    SectionRequest, SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
@@ -46,8 +46,10 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 const PANEL: &str = "import";
 /// The slot of what is brought in, in the request on the section.
 const BODIES: &str = "bodies";
-/// The shares of the width: the tree, the part shown.
-const SHARES: [NonZeroU8; 2] = [Column::share(7), Column::share(4)];
+/// The share of the width of the tree.
+const TREE_SHARE: NonZeroU8 = Column::share(7);
+/// The share of the width of the part shown.
+const SHOWN_SHARE: NonZeroU8 = Column::share(4);
 
 /// The rows of the window, as their events name them.
 #[derive(Clone, Debug)]
@@ -184,9 +186,12 @@ impl ImportWindow {
         let items = (0..project.rows.len()).filter_map(|at| project.item(&desk, at)).collect();
         let search = Some(key!("cam-import-search"));
         let id = self.codes.tree.clone();
-        let tree = UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::OntoView, search });
-        let columns = SHARES.into_iter().zip([vec![tree], self.beside(&desk, &project)]);
-        let columns = columns.map(|(share, rows)| Column { share, rows }).collect();
+        let tree =
+            UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::OntoView, search, heads: None });
+        let columns = vec![
+            Column { share: TREE_SHARE, rows: vec![tree], height: ColumnHeight::Held },
+            Column { share: SHOWN_SHARE, rows: self.beside(&desk, &project), height: ColumnHeight::Scrolled },
+        ];
         vec![UiRow::Columns(ColumnsRow { id: self.codes.columns.clone(), columns })]
     }
 
@@ -207,6 +212,7 @@ impl ImportWindow {
                 icon: None,
                 does: ButtonDoes::Event(self.codes.again.clone()),
                 hint: Some(builtin(key!("cam-reimport-hint"))),
+                can: qymcad_tool::ButtonCan::Pressable,
             }));
         }
         rows.push(UiRow::Line);
@@ -225,6 +231,7 @@ impl ImportWindow {
             icon: Some(IconRef::Builtin(IconId::MachiningBringIn)),
             does: ButtonDoes::Event(self.codes.take.clone()),
             hint: Some(builtin(key!("cam-import-take-hint"))),
+            can: qymcad_tool::ButtonCan::Pressable,
         }));
         rows
     }
@@ -271,11 +278,11 @@ impl ImportWindow {
                     self.brought(Bringing { sources, thickness: Some(desk.thickness()) })
                 }
             }
-            UiEvent::Numbered(Numbered { row, value }) if *row == self.codes.thickness => {
+            UiEvent::Numbered(Numbered { row, value: Some(value) }) if *row == self.codes.thickness => {
                 self.desk(view).thickness = Some(Length::mm(*value));
                 None
             }
-            UiEvent::Numbered(Numbered { row, value }) if *row == self.codes.held_thickness => {
+            UiEvent::Numbered(Numbered { row, value: Some(value) }) if *row == self.codes.held_thickness => {
                 let project = Project::of(view, section);
                 let shown = self.desk(view).shown.clone();
                 self.thickened(section, shown.and_then(|id| project.row(&id)), Length::mm(*value))
@@ -374,8 +381,9 @@ fn thickness_row(id: &RowCode, thickness: Length) -> UiRow {
     UiRow::Number(NumberRow {
         id: id.clone(),
         caption: builtin(key!("cam-sheet-thickness")),
-        value: thickness.mm,
+        value: Some(thickness.mm),
         spec: ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Refused },
+        empty: qymcad_tool::NumberEmpty::Refused,
     })
 }
 
@@ -409,7 +417,7 @@ impl<'a> Project<'a> {
         let ticked = fresh_of(&self.rows, at).filter(|of| desk.ticked.contains(of)).count();
         let shape = row.shape();
         let over = matches!(row.sort, ImportSort::Assembly | ImportSort::Several);
-        let size = shape.and_then(|one| self.size(one, desk)).map(|words| ItemCell { words, hint: None });
+        let size = shape.and_then(|one| self.size(one, desk)).map(|words| ItemCell { words, hint: None, order: None });
         let again =
             || ItemButton { glyph: ItemGlyph::Turn, hint: Phrase::new(key!("cam-reimport-hint")), menu: Vec::new() };
         Some(ListItem {

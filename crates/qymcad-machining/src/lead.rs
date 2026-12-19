@@ -43,6 +43,7 @@ fn buttons(heads: Vec<CommandHead>, bench: &WorkbenchId) -> UiRow {
             icon: Some(IconRef::Builtin(head.icon)),
             does: ButtonDoes::Command(CommandId { bench: bench.clone(), command }),
             hint: None,
+            can: qymcad_tool::ButtonCan::Pressable,
         })
     };
     UiRow::Buttons(ButtonsRow { buttons: heads.into_iter().filter_map(button).collect() })
