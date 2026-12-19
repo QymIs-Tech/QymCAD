@@ -3103,6 +3103,7 @@ cam-fixture-height = Биіктігі
 cam-fixture-diameter = Болт диаметрі
 cam-fixture-bolt-height = Болт биіктігі
 cam-fixture-ask-body = Дайындаманы ұстайтын денені таңдаңыз
+cam-fixture-ask-place = Қысқыш тұратын жерді шертіңіз
 cam-fixture-not-number = Қысқыштың өлшемі сан болуы керек.
 cam-fixture-no-setup = Қысқыш баптауда тұрады: алдымен баптау жасаңыз.
 cam-no-fixture-picked = Қысқышты таңдаңыз.

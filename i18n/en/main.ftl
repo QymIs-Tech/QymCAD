@@ -3107,6 +3107,7 @@ cam-fixture-height = Height
 cam-fixture-diameter = Bolt diameter
 cam-fixture-bolt-height = Bolt height
 cam-fixture-ask-body = Select the body that holds the stock
+cam-fixture-ask-place = Click where the clamp stands
 cam-fixture-not-number = A size of the clamp must be a number.
 cam-fixture-no-setup = A clamp stands in a setup: make a setup first.
 cam-no-fixture-picked = Select a clamp.

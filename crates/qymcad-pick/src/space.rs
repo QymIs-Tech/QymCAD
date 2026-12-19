@@ -106,6 +106,16 @@ pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &
         .or_else(|| surfaces::plane(&probe))
 }
 
+/// THE POINT OF THE FIRST SURFACE DRAWN SOLID under the screen point `at`, seen from its front, of whatever item -
+/// the table under the stock as well, which no wish takes as a thing; `None` over empty space.
+#[must_use]
+pub fn surface_under(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<qymcad_math::Point3> {
+    let wants = Wants { kinds: Vec::new(), scope: PickScope::AnyVisible };
+    let reach = ReachTable { precision: qymcad_settings::PickPrecision::Normal };
+    let probe = probe::Probe::new(scene, at, &wants, &reach);
+    probe.surface_at(at, probe::Surfaces::Hiding).map(|hit| hit.at)
+}
+
 /// EVERY FACE UNDER THE POINTER at `at`, nearest first, each once, of what `wants` looks at: the faces "Select other"
 /// steps through, the one stepped to lit and taken by the click as the hit under the pointer would be. None when
 /// `wants` takes no face: what the pointer may not take, "Select other" does not offer either (the faces of a body

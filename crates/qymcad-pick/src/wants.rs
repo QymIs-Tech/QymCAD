@@ -168,12 +168,15 @@ impl Wants {
         self.kinds.contains(&WantKind::SharpEdge) && !self.kinds.contains(&WantKind::Edge)
     }
 
-    /// THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one its scope takes ([`PickScope::takes`]), and
-    /// what a workbench lays only when the wish takes it ([`WantKind::Laid`]).
+    /// THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one taken at all ([`qymcad_scene::Pickable`]), one
+    /// its scope takes ([`PickScope::takes`]), and what a workbench lays only when the wish takes it
+    /// ([`WantKind::Laid`]).
     #[must_use]
     pub fn takes_item(&self, item: &qymcad_scene::SceneItem) -> bool {
         let laid = matches!(item.item(), ItemRef::Laid(_));
-        self.scope.takes(item.standing()) && (!laid || self.takes(WantKind::Laid))
+        item.pickable() == qymcad_scene::Pickable::Taken
+            && self.scope.takes(item.standing())
+            && (!laid || self.takes(WantKind::Laid))
     }
 
     /// Whether anything of a sketch of `kind` is taken.

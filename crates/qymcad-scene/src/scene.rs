@@ -22,6 +22,7 @@ use crate::bvh::{Bvh, span_of};
 use crate::cache::FacesSource;
 use crate::datum::{DATUM_PLANE_HALF, DatumShape, DrawnSquare, SceneBasePlane, plane_half, shape_of};
 use crate::free::{SceneFreeContour, free_contours_of};
+use crate::laid::Pickable;
 use crate::look::{BodyOf, FaceColours, FileColours, asked, clash_tint, covers_body, lifted, look_of};
 use crate::shown::Rules;
 use crate::sketch::{SceneSketch, SketchPointRole, sketches_of};
@@ -66,6 +67,7 @@ pub struct SceneItem {
     pub(crate) item: ItemRef,
     pub(crate) body: Option<BodyRef>,
     pub(crate) elements: Option<ElementOf>,
+    pub(crate) pickable: Pickable,
     pub(crate) owner: Id<ComponentRec>,
     pub(crate) above: Vec<Id<ComponentRec>>,
     pub(crate) world: Placement,
@@ -107,10 +109,18 @@ impl SceneItem {
     }
 
     /// WHAT ITS FACES, EDGES AND VERTICES BELONG TO when they are picked one by one: the body of the CAD drawn, or the
-    /// copy a workbench lays ([`crate::LaidLook::offers_elements`]); `None` for what is picked whole only (the table).
+    /// copy a workbench lays ([`crate::LaidLook::offers_elements`]); `None` for what is picked whole only (a stock, a
+    /// clamp).
     #[must_use]
     pub fn element_of(&self) -> Option<ElementOf> {
         self.elements
+    }
+
+    /// Whether the pick takes it: every body of the CAD and every laid thing but the table
+    /// ([`crate::LaidLook::pickable`]).
+    #[must_use]
+    pub fn pickable(&self) -> Pickable {
+        self.pickable
     }
 
     /// The part it stands in: the body's part, the copy for a copy of a pattern.
@@ -487,6 +497,7 @@ fn scene_item(rules: &Rules<'_>, item: ItemRef, standing: Standing, cache: &mut 
         item,
         body,
         elements: body.map(ElementOf::Body),
+        pickable: Pickable::Taken,
         owner,
         above,
         world: drawn.world,

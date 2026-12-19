@@ -347,3 +347,32 @@ fn a_second_part_over_the_first_is_laid_beside_it_on_the_table() {
         "the second hangs off the table: {first:?}, {second:?}"
     );
 }
+
+/// THE TABLE IS NEVER LIT UNDER THE POINTER: with nothing in hand the pointer rested on the copy of the part lights
+/// it, rested on the table beside it lights nothing. Reported behaviour: the table was lit as a body under the
+/// pointer, the whole view flashing as the pointer crossed the edges of the part on it.
+#[test]
+fn the_pointer_rested_on_the_table_lights_nothing_while_on_the_part_it_lights_the_part() {
+    let mut driver = crate::start("machining-table-not-lit");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    driver.put_down().expect("nothing in hand");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    let seen = laid(&mut driver);
+    let on = copy_and_table(&seen);
+    let copy = on.copy.whole;
+    let table = on.table.whole;
+    let on_copy = Point3 { x: copy.min.x.midpoint(copy.max.x), y: copy.min.y.midpoint(copy.max.y), z: copy.max.z };
+    let beside = Point3 { x: copy.max.x.midpoint(table.max.x), y: on_copy.y, z: table.max.z };
+    assert!(beside.x < table.max.x, "GUARD: the place beside the block stands on the table");
+    let clear = driver.view().expect("the view").clear;
+    let lit = |driver: &mut Driver, at: Point3| {
+        let at = driver.on_screen(at).expect("the place on screen");
+        crate::sketch::lit_at_rest(driver, at, clear)
+    };
+    let lit_copy = lit(&mut driver, on_copy);
+    let lit_table = lit(&mut driver, beside);
+    driver.quit();
+    assert!(lit_copy > 0, "GUARD: the pointer rested on the copy lights it");
+    assert_eq!(lit_table, 0, "the pointer rested on the table lit {lit_table} pixels");
+}

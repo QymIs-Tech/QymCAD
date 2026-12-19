@@ -501,8 +501,9 @@ impl Tool for SetupTool {
         Ok(state)
     }
 
-    /// A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the
-    /// table) is refused at the click. While the zero is asked on a part, the click names the point it landed on.
+    /// A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (a
+    /// stock, a clamp) is refused at the click. While the zero is asked on a part, the click names the point it landed
+    /// on.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
         if let Some(point) = space_hit(&self.spec, state, PointHit { pick, slot: crate::setup_zero::ZERO_POINT }) {
             return point;

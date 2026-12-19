@@ -10,7 +10,7 @@ use qymcad_doc::{Axis3, Refusal, ValueInput};
 use qymcad_math::Point3;
 use qymcad_ops::PlacementField;
 use qymcad_phrase::{Notice, key};
-use qymcad_pick::WantKind;
+use qymcad_pick::{PlaceKind, WantKind};
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -159,7 +159,7 @@ impl FixtureTool {
             modes: vec![group_of(KIND, key!("cam-fixture-kind"), &kinds)?, setup.spec()?],
             switches: Vec::new(),
             presses: Vec::new(),
-            slots: vec![body_slot()?],
+            slots: vec![body_slot()?, place_slot()?],
             fields,
             handles: gizmo.handles(),
             ends: Ends::ApplyCancel,
@@ -298,9 +298,22 @@ fn place_spec(number: PlacementField) -> ValueSpec {
     ValueSpec { quantity, range: field_range(-most..=most), number: NumberKind::Real, zero: ZeroRule::Takes }
 }
 
+/// The code of the slot of the place a click puts the clamp at.
+const PLACE: &str = "fixture-place";
+
 /// The slot of the copy of a body that is the clamp, shown while a body is chosen.
 fn body_slot() -> Result<SlotSpec, KitFault> {
     one_slot(BODY, key!("cam-fixture-ask-body"), vec![WantKind::Body, WantKind::Laid], FixtureKind::Body.chosen()?)
+}
+
+/// THE SLOT OF THE PLACE the clamp stands at, taking clicks while the slot of the body does not: a click on the stock,
+/// a part or the table lands on the surface under it ([`WantKind::Place`]). The table is never picked as a thing, so
+/// the place is the only way a click on it reaches the tool; the slot holds nothing, the click moves the clamp.
+fn place_slot() -> Result<SlotSpec, KitFault> {
+    let body = SlotKey::new(BODY)?;
+    let body_asked = Condition::All(vec![FixtureKind::Body.chosen()?, Condition::Empty(body)]);
+    let wants = vec![WantKind::Place(PlaceKind::Space)];
+    one_slot(PLACE, key!("cam-fixture-ask-place"), wants, Condition::Not(Box::new(body_asked)))
 }
 
 impl Tool for FixtureTool {
@@ -320,7 +333,7 @@ impl Tool for FixtureTool {
     /// A click on a copy fills the slot of the body while it is asked; any other click on the stock, the table or a
     /// part puts the clamp there.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        let takes_body = self.spec.slots.iter().any(|slot| slot.takes_clicks(state));
+        let takes_body = self.spec.slots.iter().any(|slot| slot.key == self.body && slot.takes_clicks(state));
         if takes_body {
             return usual::fill_by_wants(&self.spec, state, pick);
         }

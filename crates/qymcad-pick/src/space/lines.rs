@@ -51,7 +51,7 @@ fn edges(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) {
         if off > within {
             continue;
         }
-        // what is picked whole only (the table a workbench lays) is never taken by an edge
+        // what is picked whole only (a stock or a clamp a workbench lays) is never taken by an edge
         let Some(of) = item.element_of() else { continue };
         let sub = SubRef::on(of, TopoKind::Edge, segment.edge.name);
         let straight = || probe.scene.edge(segment.edge).is_none_or(|e| e.is_straight());

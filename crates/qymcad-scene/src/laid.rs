@@ -140,15 +140,37 @@ pub enum LaidLook {
     Fixture,
 }
 
+/// Whether the pick takes an item of the scene ([`crate::SceneItem::pickable`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pickable {
+    /// Under the pointer it is lit and a click picks it, as the wish of the pick asks.
+    Taken,
+    /// The pointer passes through it: it is drawn only, never lit nor picked.
+    Passed,
+}
+
 impl LaidLook {
     /// WHETHER ITS FACES, EDGES AND VERTICES ARE PICKED ONE BY ONE, as those of a body of the CAD are: the copy of a
-    /// part, whose faces and edges an operation machines and whose vertex a zero is put on; the table is picked whole
-    /// only, no geometry of a part.
+    /// part, whose faces and edges an operation machines and whose vertex a zero is put on; a stock or a clamp is
+    /// picked whole only, the table not at all ([`LaidLook::pickable`]).
     #[must_use]
     pub fn offers_elements(self) -> bool {
         match self {
             LaidLook::Part { .. } => true,
             LaidLook::Table | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => false,
+        }
+    }
+
+    /// WHETHER THE PICK TAKES IT AT ALL: the table under the stock is what everything stands on, never a thing picked -
+    /// as large as the view and taken, it lit the whole view as a body under the pointer, off and on again as the
+    /// pointer crossed the edges of the parts on it.
+    #[must_use]
+    pub fn pickable(self) -> Pickable {
+        match self {
+            LaidLook::Table => Pickable::Passed,
+            LaidLook::Part { .. } | LaidLook::Stock | LaidLook::Cutter | LaidLook::Gouge | LaidLook::Fixture => {
+                Pickable::Taken
+            }
         }
     }
 
@@ -204,6 +226,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         item,
         body: None,
         elements: laid.look.offers_elements().then_some(ElementOf::Laid(laid.item)),
+        pickable: laid.look.pickable(),
         owner: rules.view.root(),
         above: Vec::new(),
         world: laid.world,

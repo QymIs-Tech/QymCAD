@@ -1,8 +1,8 @@
 //! THE FACES AND EDGES OF A COPY ARE PICKED ONE BY ONE in the Machining, as those of a body of the CAD are: with
 //! nothing in hand, a click on the top of the copy of the block selects that face of the copy - by the very name the
 //! face of the block has in the CAD, which the copy carries - and lights it; a click on an edge selects the edge of the
-//! copy; a click on the table takes the table whole. An element of a copy brought in again that the new copy no longer
-//! has is let go of.
+//! copy; a click on the table selects nothing, the table being no thing to pick. An element of a copy brought in again
+//! that the new copy no longer has is let go of.
 
 use qymcad_doc::{ElementOf, ItemRef, TopoKind};
 use qymcad_harness::{Against, Driver, Fixture};
@@ -62,7 +62,7 @@ fn a_click_on_the_top_of_a_copy_selects_its_face_by_the_name_of_the_face_of_the_
 }
 
 #[test]
-fn a_click_on_an_edge_of_a_copy_selects_the_edge_and_a_click_on_the_table_takes_it_whole() {
+fn a_click_on_an_edge_of_a_copy_selects_the_edge_and_a_click_on_the_table_selects_nothing() {
     let BroughtIn { mut driver, .. } = block_brought_in("machining-pick-edge");
     let copy = copy_item(cam_section(&driver).parts().next().expect("the part").id);
     // the front edge of the top of the block, at its middle
@@ -73,16 +73,14 @@ fn a_click_on_an_edge_of_a_copy_selects_the_edge_and_a_click_on_the_table_takes_
     assert_eq!(now.iter().map(|picked| picked.item).collect::<Vec<_>>(), vec![copy], "the edge is of the copy");
     let sub = now[0].sub.expect("the click selected the copy whole, not its edge");
     assert_eq!(sub.kind(), TopoKind::Edge, "the click selected another element than an edge");
-    // the table, 3 mm past the right side of the block: what a workbench lays without elements is taken whole
-    driver.clear_selection().expect("nothing selected");
-    driver
-        .click_aim(&Aim::Face(Point3 { x: block.width + 3.0, y: block.depth / 2.0, z: 0.0 }))
-        .expect("the table clicked");
+    // the table, 3 mm past the right side of the block: the ground the copy stands on, never a thing picked - the
+    // click lets the edge go as a click on nothing does
+    let table =
+        driver.on_screen(Point3 { x: block.width + 3.0, y: block.depth / 2.0, z: 0.0 }).expect("the table seen");
+    driver.click(table).expect("the table clicked");
     driver.settle().expect("the program comes to rest");
     let now = picked(&driver);
-    assert_eq!(now.len(), 1, "one thing is selected: {now:?}");
-    assert!(matches!(now[0].item, ItemRef::Laid(_)) && now[0].item != copy, "the click did not take the table");
-    assert_eq!(now[0].sub, None, "the table is taken by a face, not whole");
+    assert!(now.is_empty(), "a click on the table selected {now:?}");
 }
 
 /// AN ELEMENT OF A COPY BROUGHT IN AGAIN STAYS SELECTED WHILE THE NEW COPY HAS IT, AND IS LET GO OF WHEN IT HAS NOT:

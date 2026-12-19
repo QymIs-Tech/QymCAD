@@ -5,7 +5,7 @@
 
 use qymcad_cam::FixtureShape;
 use qymcad_harness::{Against, Driver, Fixture};
-use qymcad_math::tol;
+use qymcad_math::{Point3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
@@ -55,7 +55,7 @@ fn every_kind_of_clamp_is_drawn_before_enter_put_as_one_step_and_taken_out_by_un
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     driver.clear_selection().expect("nothing selected");
     // the view the Machining opens on is framed on the block: zoomed out, as a person does, so a clamp beside it shows
-    let origin = driver.on_screen(qymcad_math::Point3::ORIGIN).expect("the origin on screen");
+    let origin = driver.on_screen(Point3::ORIGIN).expect("the origin on screen");
     driver.wheel(origin, ZOOMED_OUT).expect("zoomed out");
     let bare = crate::view_picture(&mut driver);
     let setup = cam_section(&driver).setups().next().expect("the setup").id;
@@ -125,4 +125,33 @@ fn a_clamp_reopened_from_its_row_is_changed_in_one_step() {
     driver.settle().expect("the program comes to rest");
     assert_eq!(shapes(&driver), put, "undo does not give back the strap as it was put");
     driver.quit();
+}
+
+/// A CLICK ON THE TABLE PUTS THE CLAMP THERE: the table is no thing to pick, yet a click on it beside the stock lands
+/// on its top - two clicks 3 mm apart put the strap 3 mm apart.
+#[test]
+fn a_click_on_the_table_beside_the_stock_puts_the_clamp_where_it_lands() {
+    let mut driver = crate::start("machining-clamp-on-table");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let seen = crate::machining::laid(&mut driver);
+    let table = seen.laid.iter().map(|one| one.whole).min_by(|a, b| a.max.z.total_cmp(&b.max.z)).expect("a table");
+    let beyond = seen.laid.iter().map(|one| one.whole.max.x).filter(|x| *x < table.max.x).fold(f64::MIN, f64::max);
+    let first = Point3 { x: beyond.midpoint(table.max.x), y: table.min.y.midpoint(table.max.y), z: table.max.z };
+    let second = Point3 { y: first.y + 3.0, ..first };
+    let put_at = |driver: &mut Driver, at: Point3| {
+        clamp_taken(driver, "strap");
+        let on_screen = driver.on_screen(at).expect("the table beside the stock on screen");
+        driver.click(on_screen).expect("the table clicked");
+        driver.settle().expect("the program comes to rest");
+        enter(driver);
+        driver.put_down().expect("the clamp tool put down");
+        cam_section(driver).fixtures().last().expect("a clamp put").fixture.at
+    };
+    let one = put_at(&mut driver, first);
+    // The first clamp is taken back: 3 mm away the second click would land on its strap, not on the table.
+    driver.undo().expect("the first clamp undone");
+    let other = put_at(&mut driver, second);
+    driver.quit();
+    let apart = (other.x.mm - one.x.mm).hypot(other.y.mm - one.y.mm);
+    assert!((apart - 3.0).abs() < 0.01, "two clicks 3 mm apart on the table put the clamps {apart} mm apart");
 }

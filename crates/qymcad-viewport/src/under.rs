@@ -14,7 +14,7 @@
 
 use qymcad_doc::{Id, SketchPointRec};
 use qymcad_math::{Best, Point2, Point3};
-use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_clicked_handle, pick_space};
+use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_clicked_handle, pick_space, surface_under};
 use qymcad_pick::{
     EmptyPlace, Hit, PickScope, PlaceKind, PointerAt, ReachTable, ScreenBox, SheetScene, SketchHit, SnapAsk,
     SnapSettings, Snapped, WantKind, Wants, in_box_sheet, pick_sheet, snap_sheet,
@@ -216,17 +216,18 @@ pub fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3> {
     }
 }
 
-/// THE POINT UNDER the screen point `at` that the view turns about, a pan grabs, a zoom holds and a middle click looks
-/// at: the point of the face of a body seen there; over empty space the point of the ray there at the depth of the
-/// body whose box lands nearest to `at` on the screen, of the bodies wholly in front of the eye; and only with no body
-/// in sight, the point of the plane through the centre square to the view.
+/// THE POINT UNDER the screen point `at` that the view turns about, a pan grabs, a zoom holds, a middle click looks at
+/// and a tool placed in space is put at: the point of the face of a body seen there, else of any surface drawn solid
+/// there ([`qymcad_pick::space::surface_under`]: the table under the stock, picked as no thing); over empty space the
+/// point of the ray there at the depth of the body whose box lands nearest to `at` on the screen, of the bodies wholly
+/// in front of the eye; and only with no body in sight, the point of the plane through the centre square to the view.
 ///
 /// The plane through the centre alone answered over empty space, and after a view framed at 4 m was wheeled down to a
 /// part, that centre stood metres away from anything on the screen: the view turned about a point far off the part.
 #[must_use]
 pub fn point_under(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Point3 {
     let bare = SpaceScene { scene, camera, layouts: &[], sketch: None, faces: FacesSeen::Front };
-    if let Some(point) = face_at(&bare, at) {
+    if let Some(point) = face_at(&bare, at).or_else(|| surface_under(&bare, at)) {
         return point;
     }
     let depth = nearest_body_depth(scene, camera, at).unwrap_or(Depth::CENTRE);

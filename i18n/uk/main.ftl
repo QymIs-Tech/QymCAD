@@ -3092,6 +3092,7 @@ cam-fixture-height = Висота
 cam-fixture-diameter = Діаметр болта
 cam-fixture-bolt-height = Висота болта
 cam-fixture-ask-body = Виберіть тіло, що тримає заготовку
+cam-fixture-ask-place = Клацніть, де стоїть притиск
 cam-fixture-not-number = Розмір притиску має бути числом.
 cam-fixture-no-setup = Притиск стоїть у налагодженні: спершу створіть налагодження.
 cam-no-fixture-picked = Виберіть притиск.

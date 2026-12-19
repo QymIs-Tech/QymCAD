@@ -266,7 +266,6 @@ fn a_click_on_nothing_with_a_tool_in_hand_says_no_fault() {
 /// behaviour: the pointer over the empty room of the tree lit the faces under it and the wheel there zoomed the view.
 #[test]
 fn a_panel_over_the_view_takes_the_hover_and_the_wheel_on_all_of_itself() {
-    use qymcad_harness::Driver;
     let mut driver = start("panel-takes-the-hover");
     Fixture::Block.build(&mut driver).expect("the block");
     driver.clear_selection().expect("nothing selected");
@@ -277,19 +276,8 @@ fn a_panel_over_the_view_takes_the_hover_and_the_wheel_on_all_of_itself() {
     let block = driver.on_screen(Point3 { x: 20.0, y: 15.0, z: 10.0 }).expect("the block on screen");
     driver.wheel(block, 40.0).expect("zoomed in on the block");
     driver.settle().expect("settled");
-    // the pointer first rests in the corner of the window, off the view: the hover lights nothing there
-    let away = egui::pos2(2.0, 2.0);
-    let rest = |driver: &mut Driver, at: egui::Pos2| {
-        driver.rest_over(away);
-        driver.calm_frames();
-        let before = driver.harness().window_picture().expect("a picture").picture;
-        driver.rest_over(at);
-        driver.calm_frames();
-        let after = driver.harness().window_picture().expect("a picture").picture;
-        changed_in(&crate::sketch::Shots { before: &before, after: &after }, clear)
-    };
-    let lit_in_view = rest(&mut driver, in_view);
-    let lit_under_panel = rest(&mut driver, under_panel);
+    let lit_in_view = crate::sketch::lit_at_rest(&mut driver, in_view, clear);
+    let lit_under_panel = crate::sketch::lit_at_rest(&mut driver, under_panel, clear);
     let camera = driver.view().expect("the view").camera;
     driver.wheel(under_panel, -10.0).expect("the wheel on the panel");
     driver.settle().expect("settled");
@@ -303,22 +291,4 @@ fn a_panel_over_the_view_takes_the_hover_and_the_wheel_on_all_of_itself() {
     assert!(after_view.scale != after_panel.scale, "GUARD: the wheel in the view zooms");
     assert_eq!(lit_under_panel, 0, "the pointer on the panel lit {lit_under_panel} pixels about it");
     assert!(after_panel.scale == camera.scale, "the wheel on the panel zoomed the view");
-}
-
-/// How many pixels of the room `clear` differ between two pictures of the window (one pixel a point).
-fn changed_in(shots: &crate::sketch::Shots<'_>, clear: qymcad_view::ScreenRect) -> usize {
-    let crate::sketch::Shots { before, after } = shots;
-    let size = before.size();
-    let mut changed = 0;
-    for row in 0..size.height {
-        for column in 0..size.width {
-            let inside = (clear.min.x..clear.max.x).contains(&f64::from(column))
-                && (clear.min.y..clear.max.y).contains(&f64::from(row));
-            let pixel = qymcad_raster::PixelAt { column, row };
-            if inside && before.at(pixel) != after.at(pixel) {
-                changed += 1;
-            }
-        }
-    }
-    changed
 }

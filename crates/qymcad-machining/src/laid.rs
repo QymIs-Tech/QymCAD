@@ -152,7 +152,7 @@ pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<Slot
 }
 
 /// `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means
-/// ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
+/// ([`copy_meant`]); what means no copy - a stock, a clamp, a sketch of no part brought in - refused in words.
 pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer {
     let meant = |put: SlotPut| copy_meant(&put.value, read).map(|value| SlotPut { value, ..put });
     let refused = || HitAnswer::Refuse(told(&SetupSaid::PickNoCopy));

@@ -313,7 +313,7 @@ impl Tool for PatternTool {
     }
 
     /// A click on a path in the view or on the row of an operation of the plan - the row a click with the tool in hand
-    /// gives as the record itself - toggles the operation; a click on a copy of a part or the table is no operation
+    /// gives as the record itself - toggles the operation; a click on a copy of a part or a clamp is no operation
     /// and is not taken.
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         match usual::fill_by_wants(&self.spec, state, pick) {

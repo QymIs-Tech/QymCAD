@@ -343,6 +343,36 @@ pub(crate) struct Shots<'a> {
     pub(crate) after: &'a qymcad_raster::Picture,
 }
 
+/// How many pixels of the room `clear` differ between two pictures of the window (one pixel a point).
+pub(crate) fn changed_in(shots: &Shots<'_>, clear: qymcad_view::ScreenRect) -> usize {
+    let Shots { before, after } = shots;
+    let size = before.size();
+    let mut changed = 0;
+    for row in 0..size.height {
+        for column in 0..size.width {
+            let inside = (clear.min.x..clear.max.x).contains(&f64::from(column))
+                && (clear.min.y..clear.max.y).contains(&f64::from(row));
+            let pixel = qymcad_raster::PixelAt { column, row };
+            if inside && before.at(pixel) != after.at(pixel) {
+                changed += 1;
+            }
+        }
+    }
+    changed
+}
+
+/// How many pixels of the room `clear` light up when the pointer comes to rest at `at` from the corner of the window,
+/// off the view, where the hover lights nothing.
+pub(crate) fn lit_at_rest(driver: &mut Driver, at: egui::Pos2, clear: qymcad_view::ScreenRect) -> usize {
+    driver.rest_over(egui::pos2(2.0, 2.0));
+    driver.calm_frames();
+    let before = driver.harness().window_picture().expect("a picture").picture;
+    driver.rest_over(at);
+    driver.calm_frames();
+    let after = driver.harness().window_picture().expect("a picture").picture;
+    changed_in(&Shots { before: &before, after: &after }, clear)
+}
+
 /// How many pixels of the window differ between the two shots within `reach` pixels of `at` (a point of the window,
 /// one pixel a point: the harness draws at one pixel a point).
 pub(crate) fn changed_near(shots: &Shots<'_>, at: egui::Pos2, reach: f64) -> usize {

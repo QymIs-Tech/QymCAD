@@ -643,7 +643,9 @@ The tool "Clamp": a strap, a jaw of a vise, a block, a bolt or the copy of a bod
 - `fn size_of(shape: FixtureShape, code: &str) -> Option<f64>` - The size of `shape` the field `code` holds; `None` for a field the shape has not.
 - `fn place_number(fixture: Fixture, which: PlacementField) -> f64` - The number `which` of the place of `fixture`, as its field shows it: from the middle of the stock, mm, or the turn, deg.
 - `fn place_spec(number: PlacementField) -> ValueSpec` - The spec of a number of the place of a clamp: a length to the longest table either way, an angle to a whole turn either way.
+- `const PLACE: &str` - The code of the slot of the place a click puts the clamp at.
 - `fn body_slot() -> Result<SlotSpec, KitFault>` - The slot of the copy of a body that is the clamp, shown while a body is chosen.
+- `fn place_slot() -> Result<SlotSpec, KitFault>` - THE SLOT OF THE PLACE the clamp stands at, taking clicks while the slot of the body does not: a click on the stock, a part or the table lands on the surface under it ([`WantKind::Place`]).
 - `impl Tool for FixtureTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - Opens on the active setup with a strap; with no setup made the tool is not taken, and says what to do first.
@@ -1041,7 +1043,7 @@ What the Machining lays in the view: the copy of every part brought in, where th
 - `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
 - `pub(crate) struct CopiesRead` - What copies are read of.
 - `pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue>` - WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in it the copy of its part ([`part_meant`]).
-- `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - the table, a sketch of no part brought in - refused in words.
+- `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - a stock, a clamp, a sketch of no part brought in - refused in words.
 
 ## `qymcad_machining::lead`
 
@@ -1665,7 +1667,7 @@ The tool "Pattern": operations of the plan cut again at copies laid in a row, a 
 - `impl Tool for PatternTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - The operations selected before the command are taken at once; anything else selected is passed over by the reading of the request ([`crate::named::every_named`]).
-  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - A click on a path in the view or on the row of an operation of the plan - the row a click with the tool in hand gives as the record itself - toggles the operation; a click on a copy of a part or the table is no operation and is not taken.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer` - A click on a path in the view or on the row of an operation of the plan - the row a click with the tool in hand gives as the record itself - toggles the operation; a click on a copy of a part or a clamp is no operation and is not taken.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path of every operation at every copy; copies that break their law said.
@@ -2221,7 +2223,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it.
-  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the table) is refused at the click.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (a stock, a clamp) is refused at the click.
   - `fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - A ball of the box of the stock clicked: the zero put at its point.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`

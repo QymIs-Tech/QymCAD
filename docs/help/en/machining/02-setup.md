@@ -125,7 +125,8 @@ button; its parts stay brought in. **Undo** takes either back.
 ## When it did not work
 
 - **"Missed: click a part on the table".** The click was on empty space. Click a part brought in, or press Esc.
-- **"Select a part on the table".** What was picked is not a part brought into the machining: the table, for one.
+- **"Select a part on the table".** What was picked is not a part brought into the machining: the stock or a clamp,
+  for one.
 - **"A margin of the stock must be from 0 to 1000 mm".** Type a smaller margin.
 - **"The box of the stock is smaller than the parts"**, **"The bar is narrower or shorter than the parts"**. Type
   larger sizes, or clear them to take the sizes offered.

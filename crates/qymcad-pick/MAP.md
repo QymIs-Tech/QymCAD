@@ -506,6 +506,7 @@ The hit in the 3D view: [`pick_space`] and [`in_box`] over the scene and the cam
 - `pub enum FacesSeen` - HOW A TOOL WAITING FOR A FACE TAKES ONE: the nearest face seen from its front, or - with the bodies drawn see-through - the face behind the near ones, the back wall seen from inside, as the setting of the Part asks.
 - `pub fn pick_clicked_handle(scene: &SpaceScene<'_>, at: ScreenPoint, reach: &ReachTable) -> Option<Hit>` - THE HANDLE ONLY CLICKED UNDER `at` in the 3D view (the end a share counts from, the first leg of a bevel), the nearest of them within reach: what a click takes before what lies under it, whatever handle that drags stands as near (an arrow of the radius at the same vertex).
 - `pub fn pick_space(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - THE HIT the pointer takes in the 3D view, for the tool's wish; `None` where nothing it takes is within reach.
+- `pub fn surface_under(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<qymcad_math::Point3>` - THE POINT OF THE FIRST SURFACE DRAWN SOLID under the screen point `at`, seen from its front, of whatever item - the table under the stock as well, which no wish takes as a thing; `None` over empty space.
 - `pub fn faces_under(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Vec<Hit>` - EVERY FACE UNDER THE POINTER at `at`, nearest first, each once, of what `wants` looks at: the faces "Select other" steps through, the one stepped to lit and taken by the click as the hit under the pointer would be.
 - `pub fn beyond_context(scene: &SpaceScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - WHAT A CLICK REFUSED STOOD ON: the thing of a component beside the one worked in that the pointer at `at` would take by the kinds of `wants` if the wish looked at anything shown.
 
@@ -538,7 +539,7 @@ What the tool in hand takes. The one job owned here: the declared wish of a tool
 - `impl Wants`
   - `pub fn takes(&self, kind: WantKind) -> bool` - Whether a hit of `kind` is taken.
   - `pub fn sharp_edges_only(&self) -> bool` - Whether only the sharp edges are taken: the wish holds [`WantKind::SharpEdge`] and not [`WantKind::Edge`].
-  - `pub fn takes_item(&self, item: &qymcad_scene::SceneItem) -> bool` - THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one its scope takes ([`PickScope::takes`]), and what a workbench lays only when the wish takes it ([`WantKind::Laid`]).
+  - `pub fn takes_item(&self, item: &qymcad_scene::SceneItem) -> bool` - THE ONE RULE OF WHICH ITEM OF THE SCENE THE PICK MAY TAKE: one taken at all ([`qymcad_scene::Pickable`]), one its scope takes ([`PickScope::takes`]), and what a workbench lays only when the wish takes it ([`WantKind::Laid`]).
   - `pub fn takes_sketch(&self, kind: SketchKind) -> bool` - Whether anything of a sketch of `kind` is taken.
   - `fn kinds_of(picked: &Picked) -> Vec<WantKind>` - The kinds a selected thing may be taken as.
 - `impl Accepts for Wants`

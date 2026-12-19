@@ -26,6 +26,8 @@ The hit under the pointer:
   a wish with `WantKind::Opening`
 - `space::pick_clicked_handle` - the handle that is only clicked under a click, taken before what lies under it
 - `space::faces_under` - every face under the pointer along the ray, nearest first: what "Select other" steps through
+- `space::surface_under` - the point of the nearest solid surface of any item under the pointer, one never picked
+  (the table of a machine) included: where a click on empty-looking ground lands
 - `space::beyond_context` - what a refused click stood on: the thing of a component beside the one worked in
 - `Hover`, `PointerAt` - what the pointer stands over this frame; where the pointer is and which modifier keys are held
 
@@ -64,8 +66,9 @@ How far the pointer reaches:
 What the tool in hand takes:
 - `Wants`, `Wants::takes`, `Wants::takes_item`, `Wants::takes_sketch`, `Wants::sharp_edges_only`, `accepts` - the
   declared wish of a tool, read by the pick and by the hand-over of what was selected before the tool was taken;
-  `Wants::takes_item` is the one rule of which item of the scene a pick may take: one its scope takes, and what a
-  workbench lays (a copy, its faces, edges and vertices, its table) only for a wish with `WantKind::Laid`
+  `Wants::takes_item` is the one rule of which item of the scene a pick may take: one taken at all (the table of a
+  machine never, `qymcad_scene::Pickable`), one its scope takes, and what a workbench lays (a copy, its faces, edges
+  and vertices) only for a wish with `WantKind::Laid`
 - `WantKind`, `SketchKind`, `SketchKind::ALL`, `PlaceKind`, `PickScope`, `PickScope::takes` (whether a scope takes a thing standing as it does) - the kinds of things, of sketch items and of
   empty places a tool takes, and where it looks (anything shown, or only the component worked in)
 

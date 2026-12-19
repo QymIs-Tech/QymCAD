@@ -3108,6 +3108,7 @@ cam-fixture-height = Высота
 cam-fixture-diameter = Диаметр болта
 cam-fixture-bolt-height = Высота болта
 cam-fixture-ask-body = Выберите тело, которое держит заготовку
+cam-fixture-ask-place = Щёлкните, где стоит прижим
 cam-fixture-not-number = Размер прижима должен быть числом.
 cam-fixture-no-setup = Прижим стоит в наладке: сначала создайте наладку.
 cam-no-fixture-picked = Выберите прижим.

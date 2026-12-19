@@ -136,7 +136,7 @@ fn item_hits(probe: &Probe<'_>, judge: &Judge, item: &SceneItem, taken: &mut Vec
     if wants.takes(WantKind::Body) && body_taken(probe, judge, item) {
         taken.push(Hit::Body { item: item.item() });
     }
-    // what is picked whole only (the table a workbench lays) gives no face, edge or vertex
+    // what is picked whole only (a stock or a clamp a workbench lays) gives no face, edge or vertex
     let Some(of) = item.element_of() else { return };
     let boxed = Boxed { probe, judge, item, of };
     if wants.takes(WantKind::Face) {
