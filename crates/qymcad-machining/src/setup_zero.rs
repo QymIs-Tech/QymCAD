@@ -201,7 +201,7 @@ fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
         let drawn = copy_drawn(entry, read).ok()?;
         match sub.kind() {
             TopoKind::Edge => {
-                let edge = drawn.built.edges().iter().find(|edge| edge.name == sub.name())?;
+                let edge = drawn.built.edge_named(&sub.name())?;
                 if edge.is_circular() {
                     return Some(edge.axis().origin);
                 }

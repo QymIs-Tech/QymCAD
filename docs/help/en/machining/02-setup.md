@@ -66,6 +66,11 @@ To set the parts on the table on another face, choose **Part: On a face** and cl
 table. The parts turn so that face is down; the stock, the zero and the cutter are laid as on the machine. A face that
 is not flat is refused: click a flat one.
 
+The X axis of the setup runs as near the X axis of the model as it can (**X axis: As in the model**). To lay it along
+an edge, choose **X axis: Along an edge** and click a straight or round edge of a part: X runs along it (along the
+axis of a round one). **Against an edge** turns X the other way. A round edge lays X along its axis, so the rim of a
+hole in the face itself is refused: click a straight edge of the face, or a round edge of a side wall.
+
 ## The place on the table
 
 A new setup lies in the middle of the table. To move it, drag the two arrows in the middle of the stock or type the

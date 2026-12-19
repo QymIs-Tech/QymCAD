@@ -1129,6 +1129,14 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
 
+## `qymcad_harness::user_case::machining::setup_steps`
+
+THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row of the plan, its side margin typed
+
+- `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
+- `pub(super) fn change_and_set_down(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE SETUP OF THE HOUSING CHANGED: reopened by its row, side margin 5 and the zero on the middle of its top; reopened again, set down on the side `side` with its X along the top edge of it, and that undone.
+- `fn set_down_by_an_edge(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - THE SETUP SET DOWN BY A FACE, ITS X ALONG AN EDGE: reopened by its row, "On a face", the side `side` of the housing clicked, X "Along an edge" and the top edge of that side clicked, Enter - the setup stands on that side, its X along the edge (the world's Y).
+
 ## `qymcad_harness::user_case::machining`
 
 THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path
@@ -1158,7 +1166,6 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError>` - HOLES SOUGHT ON THE HOUSING FROM THE TOP OF ITS SETUP: its side clicked, "Find holes" run - its holes go through the front, along Y, so none is drilled from the top: that is said and Enter adds nothing; Esc puts the tool down.
 - `fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError>` - THE SKETCH OF THE HOUSING CUT ALONG BY `command`, SELECTED BEFORE IT: the CAD worked in, the housing stepped into and the sketch it was extruded from - on XY, level in the setup - selected by its row of the tree, the Machining chosen again, the command taken - it takes the sketch at once, every run of its curves - and Enter.
 - `fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, DriverError>` - A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands higher over that bottom than the flutes of the cutter are long - said in words, and Enter makes none.
-- `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `fn compare_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - "COMPARE WITH THE CAD" ON THE HOUSING AS IT CAME IN: taken on its copy, the bar says the part has not changed; Esc puts the tool down and the section holds what it held.
 - `fn put_a_strap(driver: &mut Driver) -> Result<(), DriverError>` - A STRAP PUT BY THE STOCK OF THE ACTIVE SETUP: "Clamp" taken with nothing selected, "Strap" chosen on its bar, Enter.
 - `const COPY_STEP: f64` - How far the second copy of the contour stands from the first along X, mm: clear of the housing.

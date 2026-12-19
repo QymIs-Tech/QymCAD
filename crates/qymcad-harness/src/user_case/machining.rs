@@ -14,6 +14,8 @@ use qymcad_toolpath::{ClearBy, Coolant};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
+mod setup_steps;
+
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 const FLOOR: f64 = 2.0;
 use crate::check::{StepKind, Watch};
@@ -46,8 +48,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let set_up = run_on(driver, RunOn { aim: &side, command: code!("setup"), ends: RunEnds::Applied })
         .and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
-    let changed = change_the_setup(driver);
-    watch.step(driver, "the setup reopened by its row, side margin 5, the zero on the middle of its top", changed);
+    setup_steps::change_and_set_down(driver, watch, &side);
     compare_and_clamp(driver, watch, &side);
     activate_the_first_of_two(driver, watch, &side);
     let faced = cut_the_floor(
@@ -462,33 +463,6 @@ fn slot_out_of_reach(driver: &mut Driver, housing: AnyId) -> Result<StepKind, Dr
     driver.escape()?;
     driver.settle()?;
     if shown { holds(driver, 4).map(|_| StepKind::Look) } else { Err(DriverError::NoSuchWords { words: said }) }
-}
-
-/// THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter -
-/// the one setup has the side margin 5.
-fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
-    driver.double_click_words(&words)?;
-    driver.settle()?;
-    driver.type_field(&FieldKey::of(code!("side")), "5")?;
-    // the zero put on the middle of the top of the stock by its ball
-    let ball = qymcad_tool::HandleKey::of(code!("zero-middle-middle-most"));
-    let top = Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_TALLER };
-    driver.click_aim(&Aim::Handle { handle: ball, near: top })?;
-    driver.settle()?;
-    driver.enter()?;
-    driver.settle()?;
-    let setup = machining_section(driver).and_then(|section| section.setups().next().map(|entry| entry.setup.clone()));
-    let side = setup.as_ref().and_then(|setup| Some(setup.stock.margins()?.side().mm));
-    let zero = setup.map(|setup| setup.zero);
-    let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
-    let middle_of_top =
-        qymcad_cam::BoxPoint { x: qymcad_cam::Along::Middle, y: qymcad_cam::Along::Middle, z: qymcad_cam::Along::Most };
-    if five && zero == Some(qymcad_cam::ZeroAt::Stock(middle_of_top)) {
-        holds(driver, 2)
-    } else {
-        Err(DriverError::SetupNotChanged { side, zero })
-    }
 }
 
 /// "COMPARE WITH THE CAD" ON THE HOUSING AS IT CAME IN: taken on its copy, the bar says the part has not changed; Esc

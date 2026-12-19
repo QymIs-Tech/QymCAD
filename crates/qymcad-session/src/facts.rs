@@ -456,7 +456,7 @@ impl DerivedFacts for Facts {
         let key = BodyKey::from(body);
         let derived = self.derived.body(key)?;
         let name = self.one_name(edge, key)?;
-        let found = derived.built.edges().iter().find(|e| e.name == name)?;
+        let found = derived.built.edge_named(&name)?;
         let world = self.world_of_body(key)?;
         let length = derived
             .lines

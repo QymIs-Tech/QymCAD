@@ -920,10 +920,14 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `pub const PLAIN: [SetupSide; 2]` - The two sides a tool offers as choices of their own, the top first: the third is a face picked.
   - `pub fn turn(self) -> Rotation3` - The turn from the axes of the setup to the world's: for a face, the one [`FaceDown::new`] made.
 - `pub struct FaceDown` - A FLAT FACE A SETUP SETS ITS PARTS DOWN ON: its outward normal in the world the copies are laid in, and the turn that lays it down, made once by [`FaceDown::new`] so no reader of the side can fail to make it.
-- `struct FaceDownStored` - How a file keeps a face down: the part and the normal; the turn is made again on reading.
+- `pub enum XAlong` - WHICH WAY THE X OF A SETUP SET DOWN BY A FACE RUNS.
+- `pub struct FaceAsk` - What a face set down is asked of.
+- `struct FaceDownStored` - How a file keeps a face down: the part, the normal and the way of X; the turn is made again on reading.
+- `fn by_world(x: &XAlong) -> bool` - Whether X runs by the world: what a file leaves unwritten.
 - `const LYING_ALONG_X: f64` - How near the world's X the way up of a face set down may lie for X still to lay the X of the setup along the face: cos 45 deg.
 - `impl FaceDown`
-  - `pub fn new(part: PartCopyId, normal: Unit3) -> Option<FaceDown>` - THE FACE OF `part` WHOSE OUTWARD NORMAL IN THE WORLD IS `normal`, set down: the setup's Z the reverse of the normal - the spindle over the side the face turns from - its X as near the world's X as the face lets (the world's Y where the face looks along X).
+  - `pub fn new(ask: FaceAsk) -> Option<FaceDown>` - THE FACE `ask` NAMES, set down: the setup's Z the reverse of its normal - the spindle over the side the face turns from - its X the part of the way picked square to Z, or as near the world's X as the face lets (the world's Y where the face looks along X).
+  - `pub fn x(self) -> XAlong` - Which way its X runs.
   - `pub fn part(self) -> PartCopyId` - The part whose face it is.
   - `pub fn normal(self) -> Unit3` - Its outward normal, in the world.
 - `impl TryFrom<FaceDownStored> for FaceDown`

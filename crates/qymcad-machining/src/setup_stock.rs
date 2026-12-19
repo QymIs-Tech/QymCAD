@@ -1,28 +1,26 @@
-//! THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the bar, the fields at
+//! THE STOCK, THE ZERO AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the bar, the fields at
 //! the arrows on the stock, the slots a click on a copy fills, and what a request of them asks. The one job owned
 //! here: those parts of the tool's spec and their reading into a [`qymcad_cam::Setup`] for [`crate::setups::asked`].
 
 use qymcad_cam::{
-    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, CamRefusal, FaceDown, FixedBox, Margins, MarginsAsked, PartsAt,
-    RestStock, RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
+    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, CamRefusal, FixedBox, Margins, MarginsAsked, PartsAt, RestStock,
+    RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
 };
-use qymcad_doc::{ItemRef, Refusal, TopoKind};
+use qymcad_doc::Refusal;
 use qymcad_math::{Length, Span3};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     ChoiceKey, Condition, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Reset, SectionRequest, Shown, SlotKey,
-    SlotSpec, SlotValue, Takes, TakesBefore,
+    SlotSpec, Takes, TakesBefore,
 };
 use qymcad_toolpath::WorkOffset;
 
-use crate::chain::{ChainRead, copy_drawn};
-use crate::laid::copy_of;
+use crate::chain::ChainRead;
 use crate::named::{chosen_in, picks_in};
-use crate::rim::flat_plane;
 use crate::section::{told, typed};
+use crate::setup_face::{ON_FACE, side_code};
 use crate::setup_zero::{ON_PART, ON_STOCK, ZERO_POINT, point_group, zero_chosen, zero_on_part};
 use crate::tool_parts::ChoiceOf;
 
@@ -50,10 +48,6 @@ pub(crate) const DIAMETER: &str = "diameter";
 pub(crate) const LENGTH: &str = "length";
 /// The slot of the copy brought in as the body of the stock.
 pub(crate) const BODY: &str = "stock-body";
-/// The slot of the face the parts are set down on.
-pub(crate) const FACE_DOWN: &str = "face-down";
-/// The code of the side of a face set down.
-pub(crate) const ON_FACE: &str = "face";
 /// The code of the rest of the setup just before.
 const JUST_BEFORE: &str = "just-before";
 
@@ -125,15 +119,6 @@ pub(crate) fn bar_axis_code(axis: BarAxis) -> &'static str {
     }
 }
 
-/// The code of the choice of the side `side`.
-pub(crate) fn side_code(side: SetupSide) -> &'static str {
-    match side {
-        SetupSide::Top => "top",
-        SetupSide::Bottom => "bottom",
-        SetupSide::OnFace(_) => ON_FACE,
-    }
-}
-
 /// A group of the bar of the codes and words `choices`, the first chosen in a fresh take.
 pub(crate) fn group_of(group: &str, caption: qymcad_phrase::Key, choices: &[Offer]) -> Result<ModeGroup, KitFault> {
     let listed = choices
@@ -165,11 +150,6 @@ pub(crate) struct Offer {
 ///
 /// A code is no code: a fault of this crate's own data.
 pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
-    let sides = [
-        Offer { code: side_code(SetupSide::Top), word: key!("cam-setup-from-top") },
-        Offer { code: side_code(SetupSide::Bottom), word: key!("cam-setup-from-bottom") },
-        Offer { code: ON_FACE, word: key!("cam-setup-from-face") },
-    ];
     let kinds: Vec<Offer> =
         StockKind::ALL.into_iter().map(|kind| Offer { code: kind.code(), word: kind.word() }).collect();
     let axes = [
@@ -184,8 +164,8 @@ pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
         Offer { code: ON_STOCK, word: key!("cam-zero-on-stock") },
         Offer { code: ON_PART, word: key!("cam-zero-on-part") },
     ];
-    Ok(vec![
-        group_of(crate::setups::FROM, key!("cam-setup-from"), &sides)?,
+    let mut groups = crate::setup_face::side_groups()?;
+    groups.extend([
         group_of(STOCK, key!("cam-setup-stock"), &kinds)?,
         ModeGroup {
             shown: Shown::When(StockKind::Bar.chosen()?),
@@ -198,12 +178,8 @@ pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
         group_of(crate::setups::ZERO, key!("cam-setup-zero"), &zeros)?,
         point_group()?,
         group_of(OFFSET, key!("cam-setup-offset"), &first_offset)?,
-    ])
-}
-
-/// The condition "the parts are set down on a face".
-fn on_face() -> Result<Condition, KitFault> {
-    Ok(Condition::Mode(ModeIs { group: ModeKey::new(crate::setups::FROM)?, choice: ChoiceKey::new(ON_FACE)? }))
+    ]);
+    Ok(groups)
 }
 
 /// A slot of one thing a click on a copy names, asked with `ask`, shown while `shown` holds and taking clicks while it
@@ -233,9 +209,9 @@ pub(crate) fn one_slot(
 }
 
 /// THE SLOTS the stock, the zero and the side bring, each shown while the bar asks for it, once `parts` are picked: the
-/// copy that is the body of the stock; the point of the zero on a copy - a round edge names its centre, a hole, and
-/// another edge the end of it nearest the click; the flat face of a copy the parts are set down on. While one of them
-/// is asked and empty, a click fills it rather than the parts.
+/// copy that is the body of the stock; the flat face of a copy the parts are set down on and the edge their X runs
+/// along; the point of the zero on a copy - a round edge names its centre, a hole, and another edge the end of it
+/// nearest the click. While one of them is asked and empty, a click fills it rather than the parts.
 ///
 /// # Errors
 ///
@@ -244,16 +220,17 @@ pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault> {
     let with_parts = |condition: Condition| Condition::All(vec![Condition::Filled(parts.clone()), condition]);
     // a vertex, an edge or a face of a copy is laid by the Machining: a wish without Laid takes none of them
     let point_on_copy = vec![WantKind::AnyVertex, WantKind::Edge, WantKind::Face, WantKind::Laid];
-    Ok(vec![
-        one_slot(
-            BODY,
-            key!("cam-stock-body-ask"),
-            vec![WantKind::Body, WantKind::Laid],
-            with_parts(StockKind::Body.chosen()?),
-        )?,
-        one_slot(ZERO_POINT, key!("cam-zero-pick-ask"), point_on_copy, with_parts(zero_on_part()?))?,
-        one_slot(FACE_DOWN, key!("cam-setup-face-ask"), vec![WantKind::Face, WantKind::Laid], with_parts(on_face()?))?,
-    ])
+    // the face and the edge of the side before the point of the zero: a click fills the first slot that takes it, and
+    // the zero takes faces and edges too
+    let mut all = vec![one_slot(
+        BODY,
+        key!("cam-stock-body-ask"),
+        vec![WantKind::Body, WantKind::Laid],
+        with_parts(StockKind::Body.chosen()?),
+    )?];
+    all.extend(crate::setup_face::side_slots(parts)?);
+    all.push(one_slot(ZERO_POINT, key!("cam-zero-pick-ask"), point_on_copy, with_parts(zero_on_part()?))?);
+    Ok(all)
 }
 
 /// THE CONDITION THE PARTS TAKE CLICKS ON: no slot of `slots` asking for its one pick.
@@ -265,7 +242,7 @@ pub(crate) fn parts_take(slots: &[SlotSpec]) -> Condition {
     Condition::Not(Box::new(Condition::Any(asking.collect())))
 }
 
-/// Why a request names a stock, a zero, a face or an offset the CAM cannot take.
+/// Why a request names a stock, a zero or an offset the CAM cannot take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StockSaid {
     /// A size typed as a formula over names: the tool works it out before it asks.
@@ -274,8 +251,6 @@ pub(crate) enum StockSaid {
     SizeOutOfRange,
     /// The point picked for the zero is on no copy of the section.
     ZeroNotPoint,
-    /// The face picked to set the parts down on is not flat, or is of no copy.
-    FaceNotFlat,
     /// No setup stands before this one: there is no rest to take.
     NoSetupBefore,
     /// The copy picked for the body is no copy of the section.
@@ -288,7 +263,6 @@ impl Said for StockSaid {
             StockSaid::SizeNotNumber => Phrase::new(key!("cam-stock-size-not-number")),
             StockSaid::SizeOutOfRange => Phrase::new(key!("cam-stock-size-out-of-range")),
             StockSaid::ZeroNotPoint => Phrase::new(key!("cam-zero-not-point")),
-            StockSaid::FaceNotFlat => Phrase::new(key!("cam-setup-face-not-flat")),
             StockSaid::NoSetupBefore => Phrase::new(key!("cam-stock-no-setup-before")),
             StockSaid::BodyNoCopy => Phrase::new(key!("cam-pick-not-a-copy")),
         }
@@ -299,7 +273,6 @@ impl Said for StockSaid {
             StockSaid::SizeNotNumber
             | StockSaid::SizeOutOfRange
             | StockSaid::ZeroNotPoint
-            | StockSaid::FaceNotFlat
             | StockSaid::NoSetupBefore
             | StockSaid::BodyNoCopy => Tone::Refusal,
         }
@@ -474,43 +447,6 @@ pub(crate) fn rest_choices(
     Ok(qymcad_tool::LiveChoices::keeping(ModeKey::new(REST_OF)?, std::iter::once(first).chain(setups).collect(), None))
 }
 
-/// THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down; what it does not name as `was`
-/// holds.
-///
-/// # Errors
-///
-/// The face picked is not flat or is on no copy of the section.
-pub(crate) fn side_asked(read: StockRead<'_>) -> Result<SetupSide, Refusal> {
-    let was = read.was.side;
-    match read.chosen(crate::setups::FROM) {
-        None => Ok(was),
-        Some(ON_FACE) => match picks_in(read.request, FACE_DOWN).into_iter().next() {
-            Some(value) => {
-                face_down(&value, read.chain).map(SetupSide::OnFace).ok_or_else(|| told(&StockSaid::FaceNotFlat))
-            }
-            None => match was {
-                SetupSide::OnFace(face) => Ok(SetupSide::OnFace(face)),
-                SetupSide::Top | SetupSide::Bottom => Err(told(&StockSaid::FaceNotFlat)),
-            },
-        },
-        Some(code) => Ok(SetupSide::PLAIN.into_iter().find(|side| side_code(*side) == code).unwrap_or(was)),
-    }
-}
-
-/// The flat face `value` picks on a copy, set down: its outward normal carried to the world.
-fn face_down(value: &SlotValue, read: ChainRead<'_>) -> Option<FaceDown> {
-    let SlotValue::Item(Picked { item: ItemRef::Laid(laid), sub: Some(sub) }) = value else { return None };
-    if sub.kind() != TopoKind::Face {
-        return None;
-    }
-    let part = copy_of(*laid, read.own)?;
-    let entry = read.section.parts().find(|entry| entry.id == part)?;
-    let drawn = copy_drawn(entry, read).ok()?;
-    let body = qymcad_ops::BodyDrawn { built: &drawn.built, lines: &drawn.lines };
-    let plane = flat_plane(body, sub.name())?;
-    FaceDown::new(part, entry.part.placed.rotation.apply_unit(plane.normal))
-}
-
 /// THE WORK OFFSET A REQUEST ASKS: the one chosen (its code is its number, `"1"` for the first), else as `was` holds
 /// it. Past the offsets of the controller the program is refused where it is written: a setup made for one controller
 /// stays when the machine is changed.
@@ -549,11 +485,11 @@ pub(crate) fn offset_choices(
 /// THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of
 /// its rest, the point of its zero, its work offset - what a setup reopened puts back.
 pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs> {
-    let mut chosen: Vec<ChoiceOf> = vec![
-        ChoiceOf::of(crate::setups::FROM, side_code(setup.side)),
+    let mut chosen: Vec<ChoiceOf> = crate::setup_face::side_chosen(setup.side);
+    chosen.extend([
         ChoiceOf::of(STOCK, StockKind::of(setup.stock).code()),
         ChoiceOf { group: OFFSET, code: offset_code(setup.offset) },
-    ];
+    ]);
     match setup.stock {
         Stock::Bar(bar) => chosen.push(ChoiceOf::of(BAR_AXIS, bar_axis_code(bar.axis()))),
         Stock::Rest(rest) => {

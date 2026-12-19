@@ -178,6 +178,15 @@ impl<T> Built<T> {
         &self.edges
     }
 
+    /// THE EDGE NAMED `name`: the one lookup of an edge by its name. `None` for a name no edge bears.
+    #[must_use]
+    pub fn edge_named(&self, name: &T) -> Option<&MeshEdge<T>>
+    where
+        T: PartialEq,
+    {
+        self.edges.iter().find(|edge| edge.name == *name)
+    }
+
     /// THE CORNERS OF THE TRIANGLES OF THE FACES NAMED `name`, as built: the one walk the box, the span along an axis,
     /// the fitted sphere and the points in the world of a named face are read off. Empty for a name no face holds.
     pub fn face_corners<'a>(&'a self, name: &'a T) -> impl Iterator<Item = Point3> + 'a

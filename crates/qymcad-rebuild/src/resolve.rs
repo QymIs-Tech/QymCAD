@@ -137,7 +137,7 @@ impl Live<'_> {
     }
 
     fn edge(&self, name: NameId) -> Option<&MeshEdge<NameId>> {
-        self.built.edges().iter().find(|e| e.name == name)
+        self.built.edge_named(&name)
     }
 
     /// Where an element stands and which way it faces: the point and normal of a face ([`Live::face_point`]), the

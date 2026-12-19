@@ -360,7 +360,7 @@ fn rim_radius(body: BodyDrawn<'_>, face: NameId) -> Option<Length> {
 fn rims(body: BodyDrawn<'_>, face: NameId) -> Vec<Rim> {
     lines_on(body.lines, face)
         .filter_map(|line| {
-            let edge = body.built.edges().iter().find(|edge| edge.name == line.name)?;
+            let edge = body.built.edge_named(&line.name)?;
             let EdgeShape::Circular(circle) = edge.shape else { return None };
             Some(Rim { centre: circle.centre, radius: circle.radius, faces: line.faces.clone() })
         })

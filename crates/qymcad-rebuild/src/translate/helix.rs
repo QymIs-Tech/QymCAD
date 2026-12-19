@@ -27,7 +27,7 @@ use crate::{BodyKey, Found, RebuildRefusal};
 fn rim(ctx: &Ctx<'_>, body: BodyKey, edge: &TopoRef) -> Result<Rim, Refusal> {
     let one = ctx.resolve_one(edge, body, what(key!("rebuild-what-rim")))?;
     let derived = ctx.body(body)?;
-    let found = derived.built.edges().iter().find(|e| e.name == one.name);
+    let found = derived.built.edge_named(&one.name);
     let Some(EdgeShape::Circular(circle)) = found.map(|e| e.shape) else {
         return Err(RebuildRefusal::EdgeNotRound.of_node(body.node));
     };

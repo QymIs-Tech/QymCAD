@@ -151,6 +151,11 @@ pub enum DriverError {
         /// The zero it holds; `None` when no setup stands.
         zero: Option<qymcad_cam::ZeroAt>,
     },
+    /// The setup set down by a face with its X along an edge stands on another side, or its X runs another way.
+    SetupNotSetDown {
+        /// The way its X runs in the world; `None` when no setup stands on a face.
+        x: Option<qymcad_math::Unit3>,
+    },
     /// Another setup than the one meant takes new work.
     SetupNotActive {
         /// The place of the one that takes it among the setups, from 0; `None` when there is none.
@@ -278,6 +283,7 @@ impl fmt::Display for DriverError {
             DriverError::SetupNotChanged { side, zero } => {
                 write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")
             }
+            DriverError::SetupNotSetDown { x } => write!(f, "the setup set down by an edge runs its X along {x:?}"),
             DriverError::SetupNotActive { found } => write!(f, "new work goes into the setup at {found:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),

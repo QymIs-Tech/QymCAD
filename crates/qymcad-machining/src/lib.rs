@@ -71,6 +71,7 @@ mod rim;
 mod row_state;
 mod section;
 mod setup_bodies;
+mod setup_face;
 mod setup_sheet;
 mod setup_sizes;
 mod setup_stock;

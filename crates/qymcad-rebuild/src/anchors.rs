@@ -70,7 +70,7 @@ fn anchor_frame(ctx: &OnBodies<'_>, anchor: &ConnectorAnchor, point: AttachPoint
         }
         ConnectorAnchor::EdgeMiddle { body, edge } => {
             let OnBody { derived, name } = resolved(ctx, *body, edge)?;
-            let found = derived.built.edges().iter().find(|e| e.name == name).ok_or(AnchorLost::NoFrame)?;
+            let found = derived.built.edge_named(&name).ok_or(AnchorLost::NoFrame)?;
             let axis = found.axis();
             let origin = match point {
                 AttachPoint::Middle => axis.origin,
@@ -82,8 +82,7 @@ fn anchor_frame(ctx: &OnBodies<'_>, anchor: &ConnectorAnchor, point: AttachPoint
         }
         ConnectorAnchor::Vertex { body, edge, end } => {
             let OnBody { derived, name } = resolved(ctx, *body, edge)?;
-            let found: &MeshEdge<qymcad_doc::NameId> =
-                derived.built.edges().iter().find(|e| e.name == name).ok_or(AnchorLost::NoFrame)?;
+            let found: &MeshEdge<qymcad_doc::NameId> = derived.built.edge_named(&name).ok_or(AnchorLost::NoFrame)?;
             let origin = match end {
                 AnchorEnd::Start => found.start,
                 AnchorEnd::Finish => found.end,

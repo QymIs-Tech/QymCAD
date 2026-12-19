@@ -109,15 +109,46 @@ impl SetupSide {
 pub struct FaceDown {
     part: PartCopyId,
     normal: Unit3,
+    x: XAlong,
     turn: Rotation3,
 }
 
-/// How a file keeps a face down: the part and the normal; the turn is made again on reading.
+/// WHICH WAY THE X OF A SETUP SET DOWN BY A FACE RUNS.
+#[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
+pub enum XAlong {
+    /// As near the world's X as the face lets (the world's Y where the face looks along X).
+    #[default]
+    World,
+    /// Along a way in the world - an edge picked on the parts, reversed where the person flips it - taken square to
+    /// the face.
+    Picked(Unit3),
+}
+
+/// What a face set down is asked of.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FaceAsk {
+    /// The part whose face it is.
+    pub part: PartCopyId,
+    /// Its outward normal, in the world.
+    pub normal: Unit3,
+    /// Which way the X of the setup runs.
+    pub x: XAlong,
+}
+
+/// How a file keeps a face down: the part, the normal and the way of X; the turn is made again on reading. A file
+/// whose X runs by the world carries no `x`, as one written before X could be picked.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FaceDownStored {
     part: PartCopyId,
     normal: Unit3,
+    #[serde(default, skip_serializing_if = "by_world")]
+    x: XAlong,
+}
+
+/// Whether X runs by the world: what a file leaves unwritten.
+fn by_world(x: &XAlong) -> bool {
+    *x == XAlong::World
 }
 
 /// How near the world's X the way up of a face set down may lie for X still to lay the X of the setup along the face:
@@ -126,17 +157,33 @@ struct FaceDownStored {
 const LYING_ALONG_X: f64 = std::f64::consts::FRAC_1_SQRT_2;
 
 impl FaceDown {
-    /// THE FACE OF `part` WHOSE OUTWARD NORMAL IN THE WORLD IS `normal`, set down: the setup's Z the reverse of the
-    /// normal - the spindle over the side the face turns from - its X as near the world's X as the face lets (the
-    /// world's Y where the face looks along X). The bottom face set down is the top of the parts as they stood; the top
-    /// face set down is the parts turned over about X. `None` where the axes lay no frame, which the choice of the hint
-    /// rules out.
+    /// THE FACE `ask` NAMES, set down: the setup's Z the reverse of its normal - the spindle over the side the face
+    /// turns from - its X the part of the way picked square to Z, or as near the world's X as the face lets (the
+    /// world's Y where the face looks along X). The bottom face set down by the world is the top of the parts as they
+    /// stood; the top face is the parts turned over about X. `None` where the way picked runs along the normal: it
+    /// lays no X.
     #[must_use]
-    pub fn new(part: PartCopyId, normal: Unit3) -> Option<FaceDown> {
+    pub fn new(ask: FaceAsk) -> Option<FaceDown> {
+        let FaceAsk { part, normal, x } = ask;
         let up = normal.reversed();
-        let x_hint = if up.get().dot(Unit3::X.get()).abs() >= LYING_ALONG_X { Unit3::Y } else { Unit3::X };
+        let x_hint = match x {
+            // |along x up| is the sine of their angle: within the angle two faces meet tangentially (1e-4 rad) the part
+            // of the way square to Z is noise of the edge as drawn, and X would turn by it - refused, not laid at random
+            XAlong::Picked(along) if along.get().cross(up.get()).length() <= tol::TANGENT.to_radians() => {
+                return None;
+            }
+            XAlong::Picked(along) => along,
+            XAlong::World if up.get().dot(Unit3::X.get()).abs() >= LYING_ALONG_X => Unit3::Y,
+            XAlong::World => Unit3::X,
+        };
         let turn = Rotation3::from_axes(FrameAxes { normal: up, x_hint })?;
-        Some(FaceDown { part, normal, turn })
+        Some(FaceDown { part, normal, x, turn })
+    }
+
+    /// Which way its X runs.
+    #[must_use]
+    pub fn x(self) -> XAlong {
+        self.x
     }
 
     /// The part whose face it is.
@@ -156,13 +203,13 @@ impl TryFrom<FaceDownStored> for FaceDown {
     type Error = StoredFault;
 
     fn try_from(stored: FaceDownStored) -> Result<FaceDown, StoredFault> {
-        FaceDown::new(stored.part, stored.normal).ok_or(StoredFault::NoFace)
+        FaceDown::new(FaceAsk { part: stored.part, normal: stored.normal, x: stored.x }).ok_or(StoredFault::NoFace)
     }
 }
 
 impl From<FaceDown> for FaceDownStored {
     fn from(face: FaceDown) -> FaceDownStored {
-        FaceDownStored { part: face.part, normal: face.normal }
+        FaceDownStored { part: face.part, normal: face.normal, x: face.x }
     }
 }
 

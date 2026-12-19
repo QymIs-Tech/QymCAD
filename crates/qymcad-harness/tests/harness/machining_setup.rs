@@ -9,7 +9,7 @@ use crate::machining::{cam_section, copy_item, same_span};
 use crate::selected;
 use qymcad_harness::{Against, Driver, Fixture};
 use qymcad_math::{Point2, Point3, Span3, tol};
-use qymcad_tool::{Aim, code};
+use qymcad_tool::{Aim, ChoiceKey, ModeIs, ModeKey, code};
 
 /// The block brought into the Machining, its copy on the table, nothing selected.
 fn block_in_machining(name: &str) -> Driver {
@@ -289,8 +289,8 @@ fn turned_in_hand(driver: &mut Driver) -> String {
     let row = qymcad_harness::plan_row_words(driver, qymcad_phrase::key!("cam-plan-setup-row"), 1);
     driver.double_click_words(&row).expect("the row of the setup double-clicked");
     driver.settle().expect("the program comes to rest");
-    let from = qymcad_tool::ModeKey::of(code!("from"));
-    let bottom = qymcad_tool::ModeIs { group: from, choice: qymcad_tool::ChoiceKey::of(code!("bottom")) };
+    let from = ModeKey::of(code!("from"));
+    let bottom = ModeIs { group: from, choice: ChoiceKey::of(code!("bottom")) };
     driver.set_mode(&bottom).expect("the bottom chosen on the bar");
     driver.settle().expect("the program comes to rest");
     row
@@ -304,7 +304,7 @@ fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock(
     let mut driver = crate::start("machining-setup-turned-over");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     let row = turned_over(&mut driver);
-    let from = qymcad_tool::ModeKey::of(code!("from"));
+    let from = ModeKey::of(code!("from"));
     let section = cam_section(&driver);
     let setup = section.setups().next().map(|entry| entry.setup.clone()).expect("the setup");
     let laid = section.measured(&setup).expect("it measures");
@@ -317,7 +317,7 @@ fn a_setup_turned_over_cuts_from_the_bottom_its_zero_on_the_bottom_of_the_stock(
         (laid.zero.z - crate::machining::stock_of(laid).min.z).abs() <= tol::SAME_POINT.mm,
         "the zero is not on the bottom: {laid:?}"
     );
-    assert_eq!(stands, Some(qymcad_tool::ChoiceKey::of(code!("bottom"))), "the setup reopened does not stand on it");
+    assert_eq!(stands, Some(ChoiceKey::of(code!("bottom"))), "the setup reopened does not stand on it");
 }
 
 /// How the part lies in the view: which of its faces is the upper one on the screen.
@@ -429,10 +429,8 @@ fn a_corner_of_a_copy_clicked_with_nothing_in_hand_stays_selected_as_that_vertex
 fn the_zero_put_on_a_vertex_of_the_part_stands_on_that_vertex() {
     let mut driver = block_in_machining("machining-setup-zero-vertex");
     let block = qymcad_tool::kit::BLOCK;
-    let on_part = qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::new("zero").expect("a code"),
-        choice: qymcad_tool::ChoiceKey::new("on-part").expect("a code"),
-    };
+    let on_part =
+        ModeIs { group: ModeKey::new("zero").expect("a code"), choice: ChoiceKey::new("on-part").expect("a code") };
     let near =
         [Point2 { x: 0.0, y: 0.0 }, Point2 { x: block.width, y: 0.0 }, Point2 { x: block.width, y: block.depth }];
     let corners = near.iter().flat_map(|at| [Point3::at(*at, block.height), Point3::at(*at, 0.0)]);
@@ -513,4 +511,62 @@ fn every_ball_of_the_box_of_the_stock_clicked_puts_the_zero_on_its_point() {
     }
     driver.quit();
     assert!(off.is_empty(), "the zero stands off the ball clicked: {off:?}");
+}
+
+/// THE X OF A SETUP SET DOWN BY A FACE FOLLOWS THE EDGE PICKED: "Set up" on the copy of the block, "On a face", its
+/// front face clicked, X "Along an edge" and an edge of the front face clicked, Enter - the setup stands on the front
+/// face, the spindle over the back, its X along that edge; "Against an edge" on the same edge turns X round and keeps
+/// Z. Each edge: the top one along the world's X, the one at the left along the world's Z.
+#[test]
+fn a_part_set_down_on_its_front_face_takes_its_x_along_the_edge_picked_and_flipped_the_other_way() {
+    let mut driver = block_in_machining("machining-setup-x-edge");
+    let block = qymcad_tool::kit::BLOCK;
+    let edges =
+        [Point3 { x: block.width / 2.0, y: 0.0, z: block.height }, Point3 { x: 0.0, y: 0.0, z: block.height / 2.0 }];
+    let mut off = Vec::new();
+    for edge in edges {
+        let mut made = Vec::new();
+        for way in [code!("x-along"), code!("x-against")] {
+            setup_on_the_copy(&mut driver);
+            let on_face = ModeIs { group: ModeKey::of(code!("from")), choice: ChoiceKey::of(code!("face")) };
+            driver.set_mode(&on_face).expect("On a face");
+            driver.click_aim(&Aim::Face(block.front())).expect("the front face clicked");
+            driver.settle().expect("the program comes to rest");
+            driver
+                .set_mode(&ModeIs { group: ModeKey::of(code!("x-way")), choice: ChoiceKey::of(way.clone()) })
+                .expect("X by an edge");
+            driver.click_aim(&Aim::Edge(edge)).expect("the edge clicked");
+            driver.settle().expect("the program comes to rest");
+            driver.enter().expect("Enter");
+            driver.settle().expect("the program comes to rest");
+            let section = cam_section(&driver);
+            let side = section.setups().next().map(|entry| entry.setup.side);
+            driver.undo().expect("undo");
+            driver.settle().expect("the program comes to rest");
+            assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: undo takes the setup back");
+            let Some(qymcad_cam::SetupSide::OnFace(face)) = side else {
+                off.push(format!("{edge:?} {way:?}: no setup on a face, {side:?}"));
+                continue;
+            };
+            let turn = qymcad_cam::SetupSide::OnFace(face).turn();
+            made.push(turn);
+            let up = turn.apply_unit(qymcad_math::Unit3::Z).get();
+            if (up - qymcad_math::Unit3::Y.get()).length() > tol::SAME_WAY {
+                off.push(format!("{edge:?} {way:?}: the spindle stands along {up:?}, not over the back"));
+            }
+            let x = turn.apply_unit(qymcad_math::Unit3::X).get();
+            let lying = if edge.z < block.height { qymcad_math::Unit3::Z } else { qymcad_math::Unit3::X };
+            if x.cross(lying.get()).length() > tol::SAME_WAY {
+                off.push(format!("{edge:?} {way:?}: X runs along {x:?}, not along the edge"));
+            }
+        }
+        if let [along, against] = made.as_slice() {
+            let sum = along.apply_unit(qymcad_math::Unit3::X).get() + against.apply_unit(qymcad_math::Unit3::X).get();
+            if sum.length() > tol::SAME_WAY {
+                off.push(format!("{edge:?}: X against the edge is not X along it turned round"));
+            }
+        }
+    }
+    driver.quit();
+    assert!(off.is_empty(), "the X of the setup does not follow the edge picked: {off:?}");
 }

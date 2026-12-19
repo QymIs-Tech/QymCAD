@@ -11,10 +11,10 @@ use common::{Brought, brought, span};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Along, BarAxis, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamOp, CamRefusal, CamSection, FaceDown, FixedBox,
-    Made, Margins, MarginsAsked, PartCopyId, PartExtent, PartPoint, PartsAt, RecordOp, RestStock, RoundBar, Setup,
-    SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, ZeroAt, apply, check,
-    read_section, write_section,
+    Along, BarAxis, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamOp, CamRefusal, CamSection, FaceAsk, FaceDown,
+    FixedBox, Made, Margins, MarginsAsked, PartCopyId, PartExtent, PartPoint, PartsAt, RecordOp, RestStock, RoundBar,
+    Setup, SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, XAlong, ZeroAt,
+    apply, check, read_section, write_section,
 };
 use qymcad_math::{Angle, Box3, Length, Point3, Span3, Unit3, Vec3, tol};
 use qymcad_toolpath::WorkOffset;
@@ -320,7 +320,8 @@ fn the_parts_set_down_on_any_face_rest_that_face_on_the_bottom_of_the_stock() {
     let world = bench.world_box(bench.part);
     let middle = world.centre();
     for normal in normals {
-        let face = FaceDown::new(bench.part, normal).expect("a face of the box lays a frame");
+        let face = FaceDown::new(FaceAsk { part: bench.part, normal, x: XAlong::World })
+            .expect("a face of the box lays a frame");
         let laid = plain(SetupSide::OnFace(face));
         let corners = world.corners();
         let parts = seen_in(laid, &corners);
@@ -339,7 +340,8 @@ fn the_parts_set_down_on_any_face_rest_that_face_on_the_bottom_of_the_stock() {
         SideFace { normal: Unit3::Z.reversed(), side: SetupSide::Top },
         SideFace { normal: Unit3::Z, side: SetupSide::Bottom },
     ] {
-        let face = FaceDown::new(bench.part, normal).expect("a face of the box lays a frame");
+        let face = FaceDown::new(FaceAsk { part: bench.part, normal, x: XAlong::World })
+            .expect("a face of the box lays a frame");
         let on_face = plain(SetupSide::OnFace(face));
         let by_side = plain(side);
         assert!(on_face.block.corners_off(by_side.block) <= tol::SAME_POINT.mm, "{side:?}: another stock");
@@ -438,7 +440,7 @@ fn every_setup_that_cannot_stand_is_refused_where_its_check_says_and_nothing_cha
     let flat = "(sizes: (x: (mm: 0.0), y: (mm: 50.0), z: (mm: 20.0)), parts_at: (over_bottom: (mm: 0.0)))";
     let flat_box: FixedBox = ron::from_str(flat).expect("a box as a file holds it");
     let no_offset: WorkOffset = ron::from_str("(index: 0)").expect("an offset as a file holds it");
-    let face = FaceDown::new(body, Unit3::Z.reversed()).expect("a face");
+    let face = FaceDown::new(FaceAsk { part: body, normal: Unit3::Z.reversed(), x: XAlong::World }).expect("a face");
     let far_place = TablePlace { x: mm(TablePlace::MOST.mm + 1.0), ..TablePlace::default() };
     let add = |setup| CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(setup))));
     let rows = [

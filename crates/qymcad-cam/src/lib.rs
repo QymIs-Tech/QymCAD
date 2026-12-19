@@ -122,7 +122,7 @@ pub use records::{
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, SetupFor, copy_name};
-pub use setup::{FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace};
+pub use setup::{FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong};
 pub use sheet::{
     CutHeights, SetupSheet, SheetAsk, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes, SheetTool,
     SheetZero, StandsOut,

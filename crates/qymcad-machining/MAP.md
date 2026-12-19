@@ -78,7 +78,7 @@ The loops of a copy as the person picked them: a flat face of it - its outer loo
 - `pub(crate) enum LoopsOf` - What loops of a copy were laid from.
 - `pub(crate) struct LoopsAsk` - What the loops of a copy are asked for.
 - `pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoops, Refusal>` - THE LOOPS THE FACE OR THE EDGES PICKED ON ONE COPY ARE: one flat face - its outer loop, and with what is inside it asked the holes round which the part stands up - or its edges joined end to end into runs.
-- `fn loops_whole(on: RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal>` - THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops they lie on ([`RimOn::of_edges`]), with what stands under them ([`RimOn::under`]).
+- `fn loops_whole(on: &RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal>` - THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops they lie on ([`RimOn::of_edges`]), with what stands under them ([`RimOn::under`]).
 - `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
 - `pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal>` - THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
 - `pub(crate) fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal>` - The copy of `picked` as the view draws it.
@@ -88,7 +88,7 @@ The loops of a copy as the person picked them: a flat face of it - its outer loo
 - `pub(crate) fn copies_picked(picks: &[SlotValue], own: &OwnSection) -> Result<Vec<CopyPicked>, Refusal>` - THE COPIES `picks` LIE ON, each with the faces and the edges picked on it, in the order the copies were first picked: the one reading of picks on copies, for a contour of several parts and a cut of one alike.
 - `pub(crate) fn level(placed: Placement, normal: Unit3) -> bool` - Whether a plane of normal `normal` in the frame of a copy placed by `placed` lies level on the table.
 - `struct FacePicked` - The face picked on a copy, and where the copy stands.
-- `fn face_loops(on: RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal>` - The outer loop of the flat face picked of the copy, in the face's plane; with what is inside it asked, the holes round which the part stands up ([`stands_up`]) too, and those going down into the part where they are gone round.
+- `fn face_loops(on: &RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal>` - The outer loop of the flat face picked of the copy, in the face's plane; with what is inside it asked, the holes round which the part stands up ([`stands_up`]) too, and those going down into the part where they are gone round.
 - `pub(crate) struct FaceHole` - A hole of a flat face: the face, its plane and the loop of the hole.
 - `pub(crate) fn stands_up(body: BodyDrawn<'_>, at: FaceHole<'_>) -> bool` - WHETHER THE PART STANDS UP INSIDE A HOLE OF A FACE - a boss, which a pocket on the face goes round - rather than only goes down into it - a drilled hole, a window, which it passes over: a face beyond an edge of the hole reaches above the level, that of the face, or any corner of the part above it stands inside the hole - a boss within a groove, whose wall goes down from the edge.
 - `struct EdgesPicked` - The edges picked on a copy, and where the copy stands.
@@ -2021,6 +2021,39 @@ The bodies a setup holds as the views and the checks of the Machining read them:
 - `struct FixtureDrawn` - A clamp drawn: its drawing and where the drawing stands in the frame of its clamp.
 - `fn copy_home(copy: &PartDrawn, laid: SetupLaid) -> Option<Placement>` - WHERE THE COPY `copy` STANDS AS A CLAMP in its own frame: carried from where it lies in the world into the axes of the setup `laid`, the middle of its box over the origin and its bottom at zero; `None` for a copy of no triangle.
 
+## `qymcad_machining::setup_face`
+
+THE SIDE OF THE PARTS OF THE TOOL "SET UP": their top, their bottom, or a flat face of one set down, the X of the
+
+- `const FACE_DOWN: &str` - The slot of the flat face of a copy the parts are set down on.
+- `pub(crate) const ON_FACE: &str` - The choice of the side: a face picked set down.
+- `const X_WAY: &str` - The group of the way the X of a setup set down by a face runs.
+- `const X_WORLD: &str` - The choice of X as near the world's X as the face lets.
+- `const X_ALONG: &str` - The choice of X along the edge picked, from its start to its end.
+- `const X_AGAINST: &str` - The choice of X against the edge picked: "flip X".
+- `const X_EDGE: &str` - The slot of the edge the X of a setup set down by a face runs along.
+- `pub(crate) enum FaceSaid` - Why a request names a side the CAM cannot take.
+- `impl Said for FaceSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn side_code(side: SetupSide) -> &'static str` - The code of the choice of the side `side`.
+- `fn x_code(x: XAlong) -> &'static str` - The code of the choice of the way of X `x`: a way picked is offered as "along" it, so flipping turns it round.
+- `pub(crate) fn side_groups() -> Result<Vec<ModeGroup>, KitFault>` - THE GROUPS OF THE BAR the side brings, in their order: the side of the parts (top, bottom, a face set down) and, while a face is, the way of its X.
+- `fn on_face() -> Result<Condition, KitFault>` - The condition "the parts are set down on a face".
+- `fn x_by_edge() -> Result<Condition, KitFault>` - The condition "X runs along an edge picked", either way.
+- `pub(crate) fn side_slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault>` - THE SLOTS the side brings, each shown, once `parts` are picked, while the bar asks for it: the flat face of a copy the parts are set down on, and the edge their X runs along.
+- `pub(crate) fn side_chosen(side: SetupSide) -> Vec<ChoiceOf>` - The choices of the bar that ask the side `side` as it is: the side and, for a face, the way of its X.
+- `pub(crate) fn side_asked(read: StockRead<'_>) -> Result<SetupSide, Refusal>` - THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down with its X; what it does not name as the setup it changes holds it - its face while no new face is picked, and the way of its X while neither a face nor an edge is: a face picked anew takes X by the world until an edge of it is picked.
+- `struct PartNormal` - A flat face of a part: the part and the outward normal of the face, in the world.
+- `impl PartNormal`
+  - `fn of(face: FaceDown) -> PartNormal` - The face `face` is set down on.
+- `struct FaceKept` - The face a request sets the parts down on and the way of X it keeps while no edge is picked.
+- `fn x_asked(read: StockRead<'_>, kept: XAlong) -> Result<XAlong, Refusal>` - THE WAY OF X A REQUEST ASKS: by the world, along the edge picked or against it; with no edge picked, along or against the way `kept`.
+- `fn kept_way(kept: XAlong) -> Option<Unit3>` - The way `kept` holds, `None` for X by the world.
+- `enum Way` - Which way X runs along a way picked.
+- `fn face_picked(value: &SlotValue, read: ChainRead<'_>) -> Option<PartNormal>` - The flat face `value` picks on a copy: its part and its outward normal carried to the world.
+- `fn edge_way(value: &SlotValue, read: ChainRead<'_>) -> Option<Unit3>` - THE WAY OF THE EDGE `value` PICKS ON A COPY, in the world: a straight edge from its start to its end, a round one along its axis.
+
 ## `qymcad_machining::setup_sheet`
 
 THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data ([`qymcad_cam::CamSection::sheet`])
@@ -2089,7 +2122,7 @@ THE FIELDS OF THE STOCK OF THE TOOL "SET UP" beside its two margins: the margin 
 
 ## `qymcad_machining::setup_stock`
 
-THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the bar, the fields at
+THE STOCK, THE ZERO AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the bar, the fields at
 
 - `pub(crate) const STOCK: &str` - The mode group of the kind of stock.
 - `pub(crate) const BAR_AXIS: &str` - The mode group of the axis of a round bar.
@@ -2103,8 +2136,6 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `pub(crate) const DIAMETER: &str` - The field of the diameter of a round bar.
 - `pub(crate) const LENGTH: &str` - The field of the length of a round bar.
 - `pub(crate) const BODY: &str` - The slot of the copy brought in as the body of the stock.
-- `pub(crate) const FACE_DOWN: &str` - The slot of the face the parts are set down on.
-- `pub(crate) const ON_FACE: &str` - The code of the side of a face set down.
 - `const JUST_BEFORE: &str` - The code of the rest of the setup just before.
 - `pub(crate) enum StockKind` - A kind of stock as the bar offers it.
 - `impl StockKind`
@@ -2114,15 +2145,13 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
   - `pub(crate) fn of(stock: Stock) -> StockKind` - The kind of `stock`.
   - `pub(crate) fn chosen(self) -> Result<Condition, KitFault>` - The condition "the stock is of this kind": what shows its fields and its slot alone.
 - `pub(crate) fn bar_axis_code(axis: BarAxis) -> &'static str` - The code of the axis of a bar on the bar of the tool.
-- `pub(crate) fn side_code(side: SetupSide) -> &'static str` - The code of the choice of the side `side`.
 - `pub(crate) fn group_of(group: &str, caption: qymcad_phrase::Key, choices: &[Offer]) -> Result<ModeGroup, KitFault>` - A group of the bar of the codes and words `choices`, the first chosen in a fresh take.
 - `pub(crate) struct Offer` - A choice of a group: its code and its word.
 - `pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault>` - THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a face set down), the kind of stock and the axis of a bar, the zero on the stock or on a part and the point of the box a ball names.
-- `fn on_face() -> Result<Condition, KitFault>` - The condition "the parts are set down on a face".
 - `pub(crate) fn one_slot(code: &str, ask: qymcad_phrase::Key, wants: Vec<WantKind>, shown: Condition) -> Result<SlotSpec, KitFault>` - A slot of one thing a click on a copy names, asked with `ask`, shown while `shown` holds and taking clicks while it holds and the slot is empty: a slot filled leaves the clicks to the parts.
-- `pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault>` - THE SLOTS the stock, the zero and the side bring, each shown while the bar asks for it, once `parts` are picked: the copy that is the body of the stock; the point of the zero on a copy - a round edge names its centre, a hole, and another edge the end of it nearest the click; the flat face of a copy the parts are set down on.
+- `pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault>` - THE SLOTS the stock, the zero and the side bring, each shown while the bar asks for it, once `parts` are picked: the copy that is the body of the stock; the flat face of a copy the parts are set down on and the edge their X runs along; the point of the zero on a copy - a round edge names its centre, a hole, and another edge the end of it nearest the click.
 - `pub(crate) fn parts_take(slots: &[SlotSpec]) -> Condition` - THE CONDITION THE PARTS TAKE CLICKS ON: no slot of `slots` asking for its one pick.
-- `pub(crate) enum StockSaid` - Why a request names a stock, a zero, a face or an offset the CAM cannot take.
+- `pub(crate) enum StockSaid` - Why a request names a stock, a zero or an offset the CAM cannot take.
 - `impl Said for StockSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -2138,8 +2167,6 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `fn body_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The body of the stock: the copy picked in its slot, else the one `was` holds.
 - `fn rest_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The rest of the setup chosen; of the one just before the setup in hand where that is chosen.
 - `pub(crate) fn rest_choices(section: &qymcad_cam::CamSection, changing: Option<SetupId>) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE LIVE CHOICES OF THE REST: the one just before first, then every setup made before the one in hand by its name.
-- `pub(crate) fn side_asked(read: StockRead<'_>) -> Result<SetupSide, Refusal>` - THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down; what it does not name as `was` holds.
-- `fn face_down(value: &SlotValue, read: ChainRead<'_>) -> Option<FaceDown>` - The flat face `value` picks on a copy, set down: its outward normal carried to the world.
 - `pub(crate) fn offset_asked(request: &SectionRequest, was: WorkOffset) -> WorkOffset` - THE WORK OFFSET A REQUEST ASKS: the one chosen (its code is its number, `"1"` for the first), else as `was` holds it.
 - `pub(crate) fn offset_code(offset: WorkOffset) -> String` - The code of the choice of the offset `offset`: its number.
 - `pub(crate) fn offset_choices(controller: Option<&qymcad_post::Controller>, held: WorkOffset) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE OFFSETS LISTED ON THE BAR: those of `controller` by its words - `G54` ... and the extended ones past them - and the offset the setup holds, `held`, kept by its number where they do not name it (its controller unread, or a setup made for another): what is kept is not taken from the person, and nothing is offered that no controller names.

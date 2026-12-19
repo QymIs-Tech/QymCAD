@@ -8,7 +8,9 @@
 mod common;
 
 use common::{brought, rates, span};
-use qymcad_cam::{FaceDown, FixturesLaid, RestBefore, Setup, SetupLaid, SetupSide, SimAsk, StockStart, simulate};
+use qymcad_cam::{
+    FaceAsk, FaceDown, FixturesLaid, RestBefore, Setup, SetupLaid, SetupSide, SimAsk, StockStart, XAlong, simulate,
+};
 use qymcad_math::{Length, Point2, Point3, Unit3, Vec3};
 use qymcad_toolpath::{BlockAsk, BlockLeft};
 
@@ -45,7 +47,7 @@ fn the_rest_read_from_a_side_keeps_the_material_behind_a_notch_cut_through_at_it
     let left = notched(first);
     let sides = [Unit3::X, Unit3::X.reversed(), Unit3::Y, Unit3::Y.reversed(), Unit3::Z];
     for down in sides {
-        let face = FaceDown::new(part, down).expect("a face");
+        let face = FaceDown::new(FaceAsk { part, normal: down, x: XAlong::World }).expect("a face");
         let setup = Setup { side: SetupSide::OnFace(face), ..Setup::of(vec![part]) };
         let second = held.section.measured(&setup).expect("the second setup");
         let run = simulate(SimAsk {

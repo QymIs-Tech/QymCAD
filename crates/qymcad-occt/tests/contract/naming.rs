@@ -192,7 +192,7 @@ pub(crate) fn listed_vertices(landed: &Landed) -> BTreeSet<NameId> {
         let name = VertexName::of_meetings(&vertex.edges, edges);
         assert_eq!(vertex.name, NameId::of_vertex(&name), "a vertex is named by the edges meeting");
         for met in &vertex.edges {
-            let edge = landed.built.edges().iter().find(|e| e.name == met.edge).expect("a meeting edge is on the body");
+            let edge = landed.built.edge_named(&met.edge).expect("a meeting edge is on the body");
             let ends = [edge.start, edge.end].iter().filter(|p| p.distance(vertex.at) < 1e-9).count();
             let expected = ends_standing(met.ends);
             assert_eq!(ends, expected, "the edge ends at the vertex as many times as it says");
@@ -226,7 +226,7 @@ fn the_two_poles_of_a_sphere_wear_two_names_each_at_its_own_pole() {
     assert_ne!(poles[0].name, poles[1].name, "the two poles wear one name");
     for pole in &poles {
         let [MeetingEdge { edge, ends }] = pole.edges.as_slice() else { panic!("a pole is met by its seam alone") };
-        let seam = landed.built.edges().iter().find(|e| e.name == *edge).expect("the seam is on the body");
+        let seam = landed.built.edge_named(edge).expect("the seam is on the body");
         let at = match ends {
             EdgeEnds::Start => seam.start,
             EdgeEnds::Finish => seam.end,

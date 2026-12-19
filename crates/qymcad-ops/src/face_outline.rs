@@ -34,7 +34,7 @@ pub fn line_named(lines: &[EdgeLine], name: NameId) -> Option<&EdgeLine> {
 /// or an edge standing along the normal of the plane.
 #[must_use]
 pub fn flat_edge_named(body: BodyDrawn<'_>, name: NameId, on: FaceLaidOn) -> Option<qymcad_curve2::Curve> {
-    let edge = body.built.edges().iter().find(|edge| edge.name == name)?;
+    let edge = body.built.edge_named(&name)?;
     let line = line_named(body.lines, name);
     crate::flat_edge(edge, line, on.frame, on.carry)
 }

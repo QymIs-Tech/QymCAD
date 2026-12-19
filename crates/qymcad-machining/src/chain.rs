@@ -203,7 +203,7 @@ pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoo
     let alone = if picked.edges.is_empty() { picked.faces.as_slice() } else { &[] };
     match alone {
         [face] if ask.curves.open == OpenRuns::Taken || !on.is_wall(*face) => {
-            return face_loops(on, FacePicked { face: *face, placed });
+            return face_loops(&on, FacePicked { face: *face, placed });
         }
         [] | [_, ..] => {}
     }
@@ -222,13 +222,13 @@ pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoo
         let rim = on.rim_of_wall(*wall).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?;
         edges.push(rim);
     }
-    loops_whole(on, &edges, edge_loops(body, EdgesPicked { names: &edges, placed }))
+    loops_whole(&on, &edges, edge_loops(body, EdgesPicked { names: &edges, placed }))
 }
 
 /// THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops
 /// they lie on ([`RimOn::of_edges`]), with what stands under them ([`RimOn::under`]). An edge picked alone stands for
 /// its loop though it closes of itself, round a round window. What bounds no level face stays as laid.
-fn loops_whole(on: RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal> {
+fn loops_whole(on: &RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal> {
     let closes = |laid: &LaidLoops| laid.loops.iter().all(|run| run.closure() == Closure::Closed);
     let laid = match laid {
         Ok(laid) if closes(&laid) && edges.len() > 1 => laid,
@@ -350,7 +350,7 @@ struct FacePicked {
 
 /// The outer loop of the flat face picked of the copy, in the face's plane; with what is inside it asked, the holes
 /// round which the part stands up ([`stands_up`]) too, and those going down into the part where they are gone round.
-fn face_loops(on: RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal> {
+fn face_loops(on: &RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal> {
     let FacePicked { face, placed } = picked;
     let body = on.body;
     let plane = flat_plane(body, face).ok_or_else(|| told(&ChainSaid::FaceNotFlat))?;
