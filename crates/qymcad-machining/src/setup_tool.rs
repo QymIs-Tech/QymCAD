@@ -35,7 +35,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_of_new, machine_of};
 use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
-use crate::marks::stock_veil;
+use crate::marks::{MachineRates, ShapeRead, StockShape, stock_shape, stock_veil};
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
 use crate::setup_sizes::{StockFields, shown_with};
@@ -526,7 +526,14 @@ impl Tool for SetupTool {
         defaults.extend(self.sized.defaults(&setup, laid));
         let SetupLaid { block, frame, .. } = laid;
         let longest = (block.max.x - block.min.x).max(block.max.y - block.min.y).max(block.max.z - block.min.z);
-        let inputs = stock_veil(laid)
+        let shape = match self.section.held_in(read.doc) {
+            Ok(section) => {
+                let from = KitFrom::of_read(read, &self.section);
+                stock_shape(&setup, ShapeRead { held: &section, from, facts: read.facts }, &mut MachineRates::default())
+            }
+            Err(_) => StockShape::Measured,
+        };
+        let inputs = stock_veil(laid, &shape)
             .into_iter()
             .chain(axes_in_world(laid, longest * AXIS_SHARE))
             .fold(OverlayList::default(), OverlayList::with);

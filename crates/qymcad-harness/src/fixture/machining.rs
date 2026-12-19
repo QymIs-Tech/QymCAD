@@ -6,6 +6,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, ModeIs, code};
 
 use super::Setup;
+use super::steps::{Corners, Round, block_part, cylinder, part_in_assembly};
 use crate::driver::Driver;
 use crate::error::DriverError;
 
@@ -124,7 +125,12 @@ pub fn run_on(driver: &mut Driver, run: RunOn<'_>) -> Result<(), DriverError> {
     driver.settle()?;
     driver.run_named(qymcad::harness::MACHINING, run.command)?;
     driver.settle()?;
-    match run.ends {
+    ended(driver, run.ends)
+}
+
+/// The tool taken left in hand, or Enter pressed and the selection let go, as `ends` asks.
+fn ended(driver: &mut Driver, ends: RunEnds) -> Result<(), DriverError> {
+    match ends {
         RunEnds::InHand => Ok(()),
         RunEnds::Applied => {
             driver.enter()?;
@@ -133,6 +139,47 @@ pub fn run_on(driver: &mut Driver, run: RunOn<'_>) -> Result<(), DriverError> {
             driver.settle()
         }
     }
+}
+
+/// A command of the Machining run on the sketch of a part.
+#[derive(Clone, Debug)]
+pub(crate) struct SketchRun {
+    /// The part: its first sketch is run on.
+    pub(crate) part: qymcad_doc::Id<qymcad_doc::ComponentRec>,
+    /// The command.
+    pub(crate) command: qymcad_value::Code,
+    /// Where it ends.
+    pub(crate) ends: RunEnds,
+}
+
+/// A COMMAND OF THE MACHINING RUN ON THE SKETCH OF A PART, SELECTED BEFORE IT: the part stepped into by its row of the
+/// tree - its sketch is listed under it - the sketch the part holds selected by its row, the Machining chosen again,
+/// the command taken - it takes the sketch at once - and, where asked, Enter.
+///
+/// # Errors
+/// The part holds no sketch; the first gesture that could not be made.
+pub(crate) fn run_on_sketch(driver: &mut Driver, run: SketchRun) -> Result<(), DriverError> {
+    let SketchRun { part, command, ends } = run;
+    let sketch = driver
+        .harness()
+        .read(|read| {
+            let doc = read.doc();
+            let of_part = |sketch: &&qymcad_doc::SketchRec| {
+                let item = qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Sketch(sketch.id));
+                qymcad_doc::item_owner(doc, item).ok() == Some(part)
+            };
+            doc.sketches().iter().find(of_part).map(|sketch| sketch.id)
+        })
+        .flatten()
+        .ok_or(DriverError::NoOpenSketch)?;
+    driver.open_row(qymcad_doc::AnyId::Component(part))?;
+    driver.settle()?;
+    driver.select_row(qymcad_doc::AnyId::Sketch(sketch))?;
+    driver.settle()?;
+    press_machining(driver)?;
+    driver.run_named(qymcad::harness::MACHINING, command)?;
+    driver.settle()?;
+    ended(driver, ends)
 }
 
 /// THE BLOCK ON A SETUP: the block brought into the Machining, the top of its copy clicked, "Set up" run on it and
@@ -296,7 +343,7 @@ pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: 
     match drawn {
         Drawn::Line => super::steps::lines(driver, &[at(5.0, 5.0), at(25.0, 5.0)])?,
         Drawn::Stroke => {
-            super::steps::rectangle(driver, super::steps::Corners { from: at(5.0, 3.0), to: at(25.0, 7.0) })?;
+            super::steps::rectangle(driver, Corners { from: at(5.0, 3.0), to: at(25.0, 7.0) })?;
         }
         Drawn::Spots => {
             super::steps::circle(driver, SPOT_CIRCLE, SPOT_RADIUS)?;
@@ -327,6 +374,58 @@ pub(super) fn sketch_selected_on_setup(driver: &mut Driver, setup: Setup, drawn:
     driver.select_row(qymcad_doc::AnyId::Sketch(sketch.ok_or(DriverError::NoOpenSketch)?))?;
     driver.settle()?;
     press_machining(driver)
+}
+
+/// The round body brought in round the block of [`block_in_drum_on_setup`]: its axis upright through the middle of the
+/// block, its top 20 over the table.
+pub const DRUM: Drum =
+    Drum { round: Round { centre: qymcad_math::Point2 { x: 20.0, y: 15.0 }, radius: 30.0 }, height: 20.0 };
+
+/// A round body standing upright on the table.
+#[derive(Clone, Copy, Debug)]
+pub struct Drum {
+    /// Its foot.
+    pub round: Round,
+    /// Its height, mm.
+    pub height: f64,
+}
+
+/// THE BLOCK IN A ROUND BODY ON A SETUP, as a person makes it: an assembly, the block a part of it brought in by its
+/// top; back in the CAD a second part, [`DRUM`] round the block, brought in by its top; the block's sketch selected
+/// by its row - the block is hidden in the drum - and "Set up" run on it, "Body" chosen for the stock and the copy of
+/// the drum clicked where it lies on the table, Enter.
+pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    super::assembly::empty_assembly(driver, setup)?;
+    block_part(driver, 0.0)?;
+    machining_on(driver)?;
+    bring_in_at(driver, &Aim::Face(qymcad_tool::kit::BLOCK.top()))?;
+    leave_machining(driver)?;
+    part_in_assembly(driver, |driver| cylinder(driver, DRUM.round, DRUM.height))?;
+    let top = qymcad_math::Point3::at(DRUM.round.centre, DRUM.height);
+    bring_in_at(driver, &Aim::Face(top))?;
+    leave_machining(driver)?;
+    // the block is the part of the copy brought in first, and its sketch the one that part holds
+    let not_made = || DriverError::SetupNotMade { said: None };
+    let inner = machining_section(driver)
+        .and_then(|section| section.parts().next().map(|entry| entry.part.source.component))
+        .ok_or_else(not_made)?;
+    run_on_sketch(driver, SketchRun { part: inner, command: code!("setup"), ends: RunEnds::InHand })?;
+    let body =
+        ModeIs { group: qymcad_tool::ModeKey::of(code!("stock")), choice: qymcad_tool::ChoiceKey::of(code!("body")) };
+    driver.set_mode(&body)?;
+    driver.settle()?;
+    // the copy of the drum is laid aside on the table: its top is clicked where it lies
+    let drum_copy = machining_section(driver).and_then(|section| section.parts().nth(1).map(|entry| entry.part.placed));
+    driver.click_aim(&Aim::Face(drum_copy.ok_or_else(not_made)?.point(top)))?;
+    driver.settle()?;
+    driver.enter()?;
+    driver.settle()?;
+    if machining_section(driver).is_none_or(|section| section.setups().next().is_none()) {
+        let said = driver.harness().told().last().map(|told| told.words.clone());
+        return Err(DriverError::SetupNotMade { said });
+    }
+    driver.clear_selection()?;
+    driver.settle()
 }
 
 /// THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the

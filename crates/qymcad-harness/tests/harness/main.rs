@@ -690,6 +690,17 @@ pub(crate) struct Look {
     pub(crate) camera: qymcad_view::Camera,
 }
 
+/// THE COLOUR OF THE PICTURE OF THE VIEW where `at` stands, drawn at `look`; `None` off the picture.
+pub(crate) fn colour_at(driver: &mut Driver, look: &Look, at: qymcad_math::Point3) -> Option<qymcad_raster::Rgba8> {
+    let screen = look.camera.project(at).screen;
+    if screen.x < 0.0 || screen.y < 0.0 {
+        return None;
+    }
+    let column = whole(screen.x);
+    let row = whole(screen.y);
+    driver.picture(look.size).ok()?.at(qymcad_raster::PixelAt { column, row })
+}
+
 pub(crate) fn look(driver: &mut Driver) -> Look {
     let mut camera = driver.view().expect("the view").camera;
     let size =

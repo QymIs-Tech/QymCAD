@@ -22,9 +22,9 @@ use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
 use crate::error::DriverError;
 use crate::fixture::machining::{
-    ProgramsInto, RowCarried, RunEnds, RunOn, active_setup_place, bring_in_at, carry_plan_row, choose_machine,
-    choose_setup, laid_volume, machining_on, machining_section, manual_step, number_tool, plan_row_words,
-    press_machining, programs_written, run_on, tool_row_words,
+    ProgramsInto, RowCarried, RunEnds, RunOn, SketchRun, active_setup_place, bring_in_at, carry_plan_row,
+    choose_machine, choose_setup, laid_volume, machining_on, machining_section, manual_step, number_tool,
+    plan_row_words, press_machining, programs_written, run_on, run_on_sketch, tool_row_words,
 };
 use crate::person::RowEntry;
 
@@ -426,29 +426,7 @@ fn no_holes_from_the_top(driver: &mut Driver) -> Result<(), DriverError> {
 fn run_on_the_sketch(driver: &mut Driver, housing: AnyId, command: qymcad_value::Code) -> Result<(), DriverError> {
     press_machining(driver)?;
     let AnyId::Component(part) = housing else { return Err(DriverError::NoOpenSketch) };
-    let sketch = driver
-        .harness()
-        .read(|read| {
-            let doc = read.doc();
-            let of_housing = |sketch: &&qymcad_doc::SketchRec| {
-                qymcad_doc::item_owner(doc, qymcad_doc::ItemRef::Record(AnyId::Sketch(sketch.id))).ok() == Some(part)
-            };
-            doc.sketches().iter().find(of_housing).map(|sketch| sketch.id)
-        })
-        .flatten()
-        .ok_or(DriverError::NoOpenSketch)?;
-    // the sketch is listed under its part: the housing stepped into, as a person opens it to reach its sketch
-    driver.open_row(housing)?;
-    driver.settle()?;
-    driver.select_row(AnyId::Sketch(sketch))?;
-    driver.settle()?;
-    press_machining(driver)?;
-    driver.run_named(qymcad::harness::MACHINING, command)?;
-    driver.settle()?;
-    driver.enter()?;
-    driver.settle()?;
-    driver.clear_selection()?;
-    driver.settle()
+    run_on_sketch(driver, SketchRun { part, command, ends: RunEnds::Applied })
 }
 
 /// A SLOT ASKED ALONG THE SKETCH OF THE HOUSING, which lies at the table, 3 under it: the top of the stock stands

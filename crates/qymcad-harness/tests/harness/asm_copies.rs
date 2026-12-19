@@ -4,7 +4,7 @@
 use qymcad_doc::{AnyId, FeatureKind};
 use qymcad_harness::{Driver, DriverError, Fixture, ToolUse, Typed};
 use qymcad_math::Point3;
-use qymcad_raster::{PixelAt, Rgba8};
+use qymcad_raster::Rgba8;
 use qymcad_tool::{Aim, ModeIs, code};
 
 use crate::start;
@@ -21,16 +21,6 @@ struct Copying {
     name: &'static str,
     using: fn(&mut Driver) -> Result<(), DriverError>,
     tops: Vec<Point3>,
-}
-
-/// The colour of the picture where `at` stands, `None` off the picture.
-fn colour_at(driver: &mut Driver, look: &crate::Look, at: Point3) -> Option<Rgba8> {
-    let screen = look.camera.project(at).screen;
-    if screen.x < 0.0 || screen.y < 0.0 {
-        return None;
-    }
-    let (column, row) = (crate::whole(screen.x), crate::whole(screen.y));
-    driver.picture(look.size).ok()?.at(PixelAt { column, row })
 }
 
 /// The pattern of components on the block, linear as its tool opens: three 45 mm apart.
@@ -139,7 +129,8 @@ fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
         let origin = driver.on_screen(Point3::ORIGIN).expect("the origin on screen");
         driver.wheel(origin, -3.0).expect("zoomed out");
         let look = crate::look(&mut driver);
-        let before: Vec<Option<Rgba8>> = row.tops.iter().map(|top| colour_at(&mut driver, &look, *top)).collect();
+        let before: Vec<Option<Rgba8>> =
+            row.tops.iter().map(|top| crate::colour_at(&mut driver, &look, *top)).collect();
         if let Err(error) = (row.using)(&mut driver) {
             faults.push(format!("{}: {error}", row.name));
             driver.quit();
@@ -147,7 +138,7 @@ fn the_copies_of_a_part_are_drawn_and_picked_where_they_stand() {
         }
         driver.put_down().expect("put down");
         driver.settle().expect("settled");
-        let after: Vec<Option<Rgba8>> = row.tops.iter().map(|top| colour_at(&mut driver, &look, *top)).collect();
+        let after: Vec<Option<Rgba8>> = row.tops.iter().map(|top| crate::colour_at(&mut driver, &look, *top)).collect();
         for ((top, was), now) in row.tops.iter().zip(&before).zip(&after) {
             if was.is_none() || was == now {
                 faults.push(format!(

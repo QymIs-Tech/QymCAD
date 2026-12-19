@@ -1253,6 +1253,7 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `const TIP_RADIUS: f64` - The radius of the dot at the tip of an axis, points.
 - `const LETTER_PAST: f64` - How far past its tip the letter of an axis stands, points.
 - `const STOCK_EDGE: f64` - The width of the edges of a stock, points.
+- `pub(crate) const STOCK_LOOK: VeilLook` - How a stock is veiled: the parts in it read through, its edges over them.
 - `const BAR_SIDES: u32` - How many flats a round bar of stock is drawn with: one of 100 mm across sags 0.06 mm between two, under the width of an edge on the screen.
 - `const OFFSET_BESIDE: ScreenVec` - Where the words of the work offset stand from the zero on the screen, points: below and to the left of it, clear of its three arrows, which leave it up, right and towards the eye.
 - `const LETTERS: f64` - The size of the letters of a zero, points: the size of the captions of dimensions by factory.
@@ -1260,10 +1261,16 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `impl SetupMarks`
   - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
 - `struct SetupRates` - The rates of the machine of a setup, read once a frame: its file is parsed for them.
+- `pub(crate) struct MachineRates` - THE RATES OF THE MACHINES OF THE SETUPS read so far in one frame: the file of a machine is parsed for them, once for each setup.
+- `impl MachineRates`
+  - `pub(crate) fn of(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<qymcad_toolpath::AxisFeeds>` - How fast the machine of the setup `at` goes through the air; `None` when its machine does not read.
 - `fn stands_up(camera: &Camera, laid: SetupLaid) -> bool` - Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated ([`crate::table::stand_of`]).
 - `pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase` - What the work offset of the setup `at` of `section` is called: by the word its controller writes it with, as the display of the machine shows it; by its number where the controller does not read or has no such offset.
 - `pub(crate) fn offset_numbered(offset: WorkOffset) -> Phrase` - The work offset `offset` called by its number, where no controller gives it a word.
-- `pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
+- `pub(crate) enum StockShape` - WHAT THE STOCK OF A SETUP IS DRAWN AS.
+- `pub(crate) struct ShapeRead` - Where the shape of a stock is read from.
+- `pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut MachineRates) -> StockShape` - THE SHAPE THE STOCK OF `setup` IS DRAWN AS: the copy of its body standing round the parts as in the CAD - its copy is laid aside on the table - and the block the setup before leaves at the end of its run, each where the seat of derived values has it; its measure for a box, a bar, and a body or a rest still being made.
+- `pub(crate) fn stock_veil(laid: SetupLaid, shape: &StockShape) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
 - `pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay>` - A CLAMP of the setup `laid` as a veil over the parts and the stock, while it is placed: its own mesh where its shape has one, nothing for a copy of a part - the copy is drawn as the body it is.
 - `fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>>` - The round bar of `laid` along `axis` as a veil: turned about its axis in [`BAR_SIDES`] flats, its two rims over it; `None` where no mesh holds it.
 - `struct BarAlong` - How a bar of a setup lies: its radius, its length and the turn from Z to its axis.
@@ -2004,6 +2011,7 @@ The bodies a setup holds as the views and the checks of the Machining read them:
 - `pub(crate) fn drawn_of(of: BodiesOf<'_>, facts: &dyn DerivedFacts, parts: &[PartCopyId]) -> PartsRead` - THE COPIES OF `parts` drawn.
 - `impl PartDrawn`
   - `pub(crate) fn key_in(&self, hash: &mut Fnv128)` - What a value derived from the part depends on, put into its key: its shape, how finely it is drawn and where it stands.
+  - `pub(crate) fn veil(&self, look: VeilLook) -> Vec<Overlay>` - ITS MESH AND ITS EDGES AS A VEIL `look` of the world, the seams of its round faces left out: what the stock that is the copy of a body is drawn as.
   - `pub(crate) fn outline(&self) -> impl Iterator<Item = Overlay> + '_` - Its edges as lines of the world, the seams of its round faces left out: they are no corner of it.
 - `pub(crate) fn parts_of(drawn: &[PartDrawn], frame: Placement) -> SimParts` - THE TRIANGLES OF THE PARTS `drawn`, carried to the axes `frame` of their setup.
 - `pub(crate) struct FixturesHeld` - THE CLAMPS OF A SETUP as the checks read them: the records, and the copies of the bodies among them drawn.
@@ -2317,6 +2325,7 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 
 - `const RUN_TAG: &str` - What tells the run of a setup apart from another value the Machining derives under its digest.
 - `const STOCK: &str` - The tag the tiles of a stock being cut are laid under, each by its number.
+- `const REST_TAG: &str` - The name the rest a setup leaves is kept under among the derived values.
 - `const GOUGE: &str` - The tag the places of a tile cut into a part are laid under, by the number of the tile.
 - `const FIXTURE: &str` - The tag the clamps of a run are laid under, each by its id: a tag of its own, so a clamp of the run is no record of the plan the view selects.
 - `const CUTTER: &str` - The tag the cutter is laid under.
@@ -2324,6 +2333,13 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 - `const CUTTER_SIDES: u32` - How many flats the cutter drawn has round it: one of 20 mm is 0.005 mm off round between.
 - `pub(crate) struct RunAsked` - What a run is asked of.
 - `pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RunShown>>, CamRefusal>` - THE RUN OF A SETUP `asked`, computed once for what it is run from and read by every frame after.
+- `pub(crate) fn rest_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RestShown>>, CamRefusal>` - THE REST THE SETUP `asked` LEAVES: its run made to its end, the block left as the veils of its tiles - what the stock of a setup after it is drawn as.
+- `pub(crate) struct RestShown` - THE BLOCK A SETUP LEAVES, as the veils of its tiles in the world, laid once when its run is made: a rest of a fine grid holds millions of triangles, and the view draws it at every frame.
+- `impl RestShown`
+  - `pub(crate) fn veils(&self) -> Vec<Overlay>` - Its tiles as veils of the stock in the world: shared, not laid again.
+- `struct RestMade` - The run of a setup made to tell what it leaves.
+- `impl Derive for RestMade`
+  - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 - `struct Planned` - A run ready to be made: the key of what it is made from, and all of it but its operations.
 - `impl Planned`
   - `fn made(self, held: &CamSection) -> RunMade` - The run, its operations drafted off `held`.
@@ -2332,6 +2348,7 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 - `struct RunMade` - The run of a setup, computed off the window's thread.
 - `enum StartMade` - What the stock of a run starts from beside its box.
 - `impl RunMade`
+  - `fn left_at_end(&self) -> Result<StockAt, CamRefusal>` - THE STOCK THE RUN LEAVES AT ITS END: what the setup after it starts from, and is drawn as.
   - `fn simulated(&self, parts: Option<&SimParts>) -> Result<Simulation, CamRefusal>` - THE RUN, from its stock as it starts: the box or the bar, the body laid from its triangles, or what the run of the setup before leaves at its end.
 - `impl Derive for RunMade`
   - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
@@ -2355,6 +2372,8 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
   - `fn retile(&self, left: &BlockLeft, tiles: &mut Vec<TileDrawn>)` - The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
   - `fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
 - `fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh` - The tile of `left` that begins at the cell `first`, `heights` its heights, as a mesh.
+- `fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a>` - THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a block left is laid out for a mesh.
+- `fn tile_first(left: &BlockLeft, number: usize) -> CellAt` - The cell a tile `number` of `left` begins at.
 - `fn cutter_drawn(shape: CutterShape, tall: Length) -> Result<qymcad_kernel_port::Drawn, MeshRefusal>` - The cutter `shape`, `tall` mm high, its lowest point at the origin.
 - `fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal>` - `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces; `None` for a tile cut through whole, which has nothing to show.
 

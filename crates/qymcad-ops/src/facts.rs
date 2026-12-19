@@ -433,8 +433,20 @@ pub enum Keeps {
     Document,
     /// Until another value of this name is asked: a big one shown alone, as the run of a whole setup.
     Last(&'static str),
+    /// Until another of this name and subject is asked: a big one, one of each subject, as the rest of each setup. Two
+    /// keys of one subject asked in a frame forget each other; the last of a subject no longer asked stays.
+    LastOf(LastOf),
     /// Until it is answered: whoever asked keeps what it made of it, as a picture turned into a texture.
     Once,
+}
+
+/// The name and the subject a value of [`Keeps::LastOf`] is kept under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastOf {
+    /// The name of the kind of value.
+    pub name: &'static str,
+    /// What it is of, as the raw id of a setup.
+    pub of: u128,
 }
 
 /// What the seat of derived values answers of one key ([`DerivedFacts::derived`]).

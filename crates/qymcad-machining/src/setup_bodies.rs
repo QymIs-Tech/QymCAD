@@ -12,11 +12,11 @@ use qymcad_cam::{
 };
 use qymcad_doc::{LaidRef, Section};
 use qymcad_kernel_port::{Junction, NodeKey};
-use qymcad_math::{Box3, Fnv128, Length, Placement, Vec3};
+use qymcad_math::{Box3, Fnv128, Length, Placement, Point3, Vec3};
 use qymcad_mesh::Triangle3;
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, key};
-use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
+use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke, VeilLook, mesh_veil};
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
 
@@ -97,6 +97,14 @@ impl PartDrawn {
         for value in self.placed.rows().values {
             hash.bytes(&value.to_le_bytes());
         }
+    }
+
+    /// ITS MESH AND ITS EDGES AS A VEIL `look` of the world, the seams of its round faces left out: what the stock that
+    /// is the copy of a body is drawn as.
+    pub(crate) fn veil(&self, look: VeilLook) -> Vec<Overlay> {
+        let lines = self.drawn.lines.iter().filter(|line| line.junction != Junction::Seam);
+        let outline: Vec<Vec<Point3>> = lines.map(|line| line.points.clone()).collect();
+        mesh_veil(self.drawn.built.mesh(), self.placed, &outline, look)
     }
 
     /// Its edges as lines of the world, the seams of its round faces left out: they are no corner of it.

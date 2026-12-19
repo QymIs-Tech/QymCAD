@@ -151,6 +151,11 @@ pub enum DriverError {
         /// The zero it holds; `None` when no setup stands.
         zero: Option<qymcad_cam::ZeroAt>,
     },
+    /// The setup was not made: a copy it is made of not brought in, or Enter made none.
+    SetupNotMade {
+        /// The last words the program told, a refusal among them.
+        said: Option<String>,
+    },
     /// The setup set down by a face with its X along an edge stands on another side, or its X runs another way.
     SetupNotSetDown {
         /// The way its X runs in the world; `None` when no setup stands on a face.
@@ -283,6 +288,7 @@ impl fmt::Display for DriverError {
             DriverError::SetupNotChanged { side, zero } => {
                 write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")
             }
+            DriverError::SetupNotMade { said } => write!(f, "the setup was not made; the program last said {said:?}"),
             DriverError::SetupNotSetDown { x } => write!(f, "the setup set down by an edge runs its X along {x:?}"),
             DriverError::SetupNotActive { found } => write!(f, "new work goes into the setup at {found:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),

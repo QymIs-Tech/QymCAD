@@ -83,7 +83,9 @@ face of a part clicked, its X as in the model or along an edge clicked, either w
 (`setup_zero.rs`) - or at a vertex, a hole, an edge or a face of a part clicked, and the work offset among those the controller has words for, chosen on its bar; Enter makes the
 setup as one step,
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
-every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,
+every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside -
+a box and a bar by their measure, a body by the copy of it standing round the parts as in the CAD, a rest by the block
+the setup before leaves at the end of its run (`marks.rs` `stock_shape`, `sim_view.rs` `rest_seen`) -
 its zero three arrows of a constant size with their letters and the word its controller writes its work offset by
 ("G54"), the number of the offset ("Offset 1") where the controller does not read or has no such word.
 The tools "Face", "Cut contour", "Clear pocket", "Clear flat areas" and "Cut slot" (one tool of each sort of cut, `cut_tool.rs`) and the tool "Engrave" take their

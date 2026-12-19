@@ -33,9 +33,11 @@ Choose what the parts are cut from in **Stock** on the bar:
 - **Round bar** - choose its **Axis**: **Standing** (a disc, a bar cut on its end), **Along X** or **Along Y**. Its
   **Diameter** and **Length** are offered round the parts; type them to set the bar you have.
 - **Body** - a blank of its own shape (a casting, a part cut before): bring its body in with **Bring part in**, then
-  choose **Body** and click it on the table. It is not machined as a part.
+  choose **Body** and click it on the table. It is not machined as a part. The stock is drawn as the body, where it
+  stands round the parts in the CAD.
 - **Rest of a setup** - what an earlier setup leaves: choose the setup in **Rest of**. The simulation starts from what
-  that setup cut, seen from the side this setup works from.
+  that setup cut, seen from the side this setup works from, and the stock is drawn as that shape. While the earlier
+  setup is worked out, its box is shown.
 
 If the parts do not fit in the box or the bar you typed, the tool says so and the setup is not made: make the stock
 larger.

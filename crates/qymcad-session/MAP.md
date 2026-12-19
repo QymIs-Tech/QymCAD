@@ -95,6 +95,7 @@ The exact shapes of bodies, and of plates cut by sketches, as the kernel saves t
 The seat of the values the add-ons derive off the window's thread: the path of an operation laid for the view, the
 
 - `pub(crate) struct DerivedSeat` - The values asked, by their key.
+- `struct LastUnder` - What the key asked last is kept under: a name alone, or a name and a subject.
 - `pub(crate) struct DerivedLanded` - A value landed, with the work its job did on its own thread, counted on the thread it lands on.
 - `impl std::fmt::Debug for DerivedLanded`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`

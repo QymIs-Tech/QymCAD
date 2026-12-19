@@ -17,8 +17,15 @@ use crate::seat::{Asked, JobOf, JobSeat};
 #[derive(Default)]
 pub(crate) struct DerivedSeat {
     seat: JobSeat<u128, Arc<dyn Derive>, DerivedAnswer>,
-    /// The key asked last under each name of [`Keeps::Last`].
-    last: BTreeMap<&'static str, u128>,
+    /// The key asked last under each name of [`Keeps::Last`] and each name and subject of [`Keeps::LastOf`].
+    last: BTreeMap<LastUnder, u128>,
+}
+
+/// What the key asked last is kept under: a name alone, or a name and a subject.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct LastUnder {
+    name: &'static str,
+    of: Option<u128>,
 }
 
 /// A value landed, with the work its job did on its own thread, counted on the thread it lands on.
@@ -37,8 +44,13 @@ impl DerivedSeat {
     /// The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made
     /// then.
     pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer {
-        if let Keeps::Last(name) = ask.keeps
-            && let Some(was) = self.last.insert(name, ask.key)
+        let under = match ask.keeps {
+            Keeps::Last(name) => Some(LastUnder { name, of: None }),
+            Keeps::LastOf(last) => Some(LastUnder { name: last.name, of: Some(last.of) }),
+            Keeps::Document | Keeps::Once => None,
+        };
+        if let Some(under) = under
+            && let Some(was) = self.last.insert(under, ask.key)
             && was != ask.key
         {
             self.seat.forget(&was);

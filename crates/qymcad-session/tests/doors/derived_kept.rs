@@ -1,13 +1,13 @@
 //! THE VALUES DERIVED AND HOW LONG THEY ARE KEPT: one kept for the document is computed once and answers ever after;
-//! one kept until another of its name is asked is let go then, also while its job still runs, and computed again when
-//! it is asked again.
+//! one kept until another of its name - or of its name and subject - is asked is let go then, also while its job still
+//! runs, and computed again when it is asked again.
 
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 
-use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps};
+use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::Phrase;
 
 use crate::bench::{Bench, Jobs};
@@ -67,6 +67,23 @@ fn a_value_is_kept_for_the_document_or_until_another_of_its_name_is_asked() {
     assert_eq!(told.times.load(Ordering::SeqCst), 4, "a value is computed more than once");
     let _again = landed(&mut bench, 2, Keeps::Last("run"), &told);
     assert_eq!(told.times.load(Ordering::SeqCst), 5, "a value let go is not computed again");
+}
+
+#[test]
+fn a_value_kept_for_its_subject_lets_go_only_the_one_before_of_that_subject() {
+    let mut bench = Bench::new("derived-kept-of");
+    let told = Arc::new(Told::default());
+    let of = |subject: u128| Keeps::LastOf(LastOf { name: "rest", of: subject });
+    let one = landed(&mut bench, 1, of(7), &told);
+    let other = landed(&mut bench, 2, of(8), &told);
+    let alone = landed(&mut bench, 3, Keeps::Last("rest"), &told);
+    assert!(one.upgrade().is_some(), "a value of another subject, or of its name alone, lets it go");
+    let again = landed(&mut bench, 4, of(7), &told);
+    assert!(one.upgrade().is_none(), "the value before it of the same subject is still held");
+    for held in [&other, &alone, &again] {
+        assert!(held.upgrade().is_some(), "a value of another subject is let go");
+    }
+    assert_eq!(told.times.load(Ordering::SeqCst), 4, "a value is computed more than once");
 }
 
 #[test]

@@ -588,6 +588,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub trait Derive` - WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value comes back as `Any`, read back by the add-on that asked under its own key.
 - `pub struct DeriveAsk` - A value an add-on asks derived: its key - the add-on's digest of everything the value is computed from, so equal keys are equal values - and what computes it when the key is new.
 - `pub enum Keeps` - How long a derived value is kept.
+- `pub struct LastOf` - The name and the subject a value of [`Keeps::LastOf`] is kept under.
 - `pub enum DerivedAnswer` - What the seat of derived values answers of one key ([`DerivedFacts::derived`]).
 - `pub enum ShapeDrawn` - What the seat of drawings answers of one shape ([`DerivedFacts::drawn_shape`]).
 - `pub enum KindFacts` - The regions of each kind of surface a mesh body holds ([`DerivedFacts::surface_kinds`]).

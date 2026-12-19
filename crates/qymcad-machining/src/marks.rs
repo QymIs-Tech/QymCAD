@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{BarAxis, CamSection, Fixture, SetupLaid, StockForm};
+use qymcad_cam::{BarAxis, CamSection, Fixture, Setup, SetupLaid, Stock, StockForm};
 use qymcad_doc::Axis3;
 use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3, Vec3};
 use qymcad_mesh::Mesh;
@@ -25,7 +25,8 @@ use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, controller_of, machine_of, rapid_rates};
 use crate::path_view::{PathAt, aside, path_seen, setup_measured};
 use crate::picked::{PathLook, PlanPicked};
-use crate::setup_bodies::BodiesOf;
+use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of};
+use crate::sim_view::{RestShown, RunAsked, rest_seen};
 
 /// The number of the layout of the setups among the layouts drawn over the view: the tool's handles are 1, the
 /// layouts of the sketch 2 to 6, the glyphs of the joints 7.
@@ -42,6 +43,9 @@ const TIP_RADIUS: f64 = 2.5;
 const LETTER_PAST: f64 = 9.0;
 /// The width of the edges of a stock, points.
 const STOCK_EDGE: f64 = 1.2;
+/// How a stock is veiled: the parts in it read through, its edges over them.
+pub(crate) const STOCK_LOOK: VeilLook =
+    VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
 /// How many flats a round bar of stock is drawn with: one of 100 mm across sags 0.06 mm between two, under the width
 /// of an edge on the screen.
 const BAR_SIDES: u32 = 64;
@@ -64,6 +68,7 @@ impl SetupMarks {
         let camera = over.space?;
         let section = own.held_in(view.doc).ok()?;
         let mut marks = Vec::new();
+        let mut rates = MachineRates::default();
         // the setup the tool in hand changes is shown by its preview, as it will stand
         let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
         for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
@@ -75,7 +80,8 @@ impl SetupMarks {
             }
             // a stock being cut stands in place of its box
             if view.laid_by == LaidBy::Workbench {
-                marks.extend(stock_veil(laid));
+                let read = ShapeRead { held: &section, from: KitFrom::of_view(view, own), facts: view.facts };
+                marks.extend(stock_veil(laid, &stock_shape(entry.setup, read, &mut rates)));
             }
             let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, own) };
             marks.extend(zero_marks(camera, laid, offset_said(&section, at)));
@@ -87,7 +93,6 @@ impl SetupMarks {
         let picked = PlanPicked::of(view.selection.items(), own);
         let mut bright = Vec::new();
         let mut struck = Vec::new();
-        let mut rates: Vec<SetupRates> = Vec::new();
         let of = BodiesOf { held: &section, sides: KitFrom::of_view(view, own).sides };
         for entry in section.worked().filter(|entry| Some(entry.id) != changed) {
             let up = setup_measured(entry.op.setup, &section).is_ok_and(|laid| stands_up(camera, laid));
@@ -99,15 +104,8 @@ impl SetupMarks {
                 PathLook::Bright => bright.extend(found.runs.iter().cloned()),
                 PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
             }
-            let setup = entry.op.setup;
-            let known = rates.iter().find(|known| known.setup == setup).map(|known| known.rates);
-            let feeds = known.unwrap_or_else(|| {
-                let at = KitAt { setup, from: KitFrom::of_view(view, own) };
-                let feeds = rapid_rates(machine_of(&section, at).as_ref()).ok().map(|rapids| rapids.rates);
-                rates.push(SetupRates { setup, rates: feeds });
-                feeds
-            });
-            let Some(feeds) = feeds else { continue };
+            let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
+            let Some(feeds) = rates.of(&section, at) else { continue };
             let Ok(at) = PathAt::of(entry.op, &section) else { continue };
             if let Seen::Ready(clashes) = clashes_seen(&at, &found, ClashRead { of, facts: view.facts, rates: feeds }) {
                 struck.extend(clashes.runs.iter().cloned());
@@ -124,6 +122,26 @@ impl SetupMarks {
 struct SetupRates {
     setup: qymcad_cam::SetupId,
     rates: Option<qymcad_toolpath::AxisFeeds>,
+}
+
+/// THE RATES OF THE MACHINES OF THE SETUPS read so far in one frame: the file of a machine is parsed for them, once
+/// for each setup.
+#[derive(Default)]
+pub(crate) struct MachineRates {
+    known: Vec<SetupRates>,
+}
+
+impl MachineRates {
+    /// How fast the machine of the setup `at` goes through the air; `None` when its machine does not read.
+    pub(crate) fn of(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<qymcad_toolpath::AxisFeeds> {
+        if let Some(known) = self.known.iter().find(|known| known.setup == at.setup) {
+            return known.rates;
+        }
+        let setup = at.setup;
+        let rates = rapid_rates(machine_of(section, at).as_ref()).ok().map(|rapids| rapids.rates);
+        self.known.push(SetupRates { setup, rates });
+        rates
+    }
 }
 
 /// Whether a setup laid as `laid` stands up in the view of `camera`: turned as the view is seated
@@ -147,11 +165,67 @@ pub(crate) fn offset_numbered(offset: WorkOffset) -> Phrase {
     Phrase::new(key!("cam-zero-offset")).with("number", Arg::count(u32::from(offset.index())))
 }
 
+/// WHAT THE STOCK OF A SETUP IS DRAWN AS.
+pub(crate) enum StockShape {
+    /// Its measure: a box or a bar.
+    Measured,
+    /// A body or a rest whose own shape is still being made, or that the run before does not make: its measure
+    /// stands in for it meanwhile.
+    Waiting,
+    /// The copy of the body it is, as the view draws it.
+    Body(PartDrawn),
+    /// What the setup before leaves, at the end of its run.
+    Rest(Arc<RestShown>),
+}
+
+/// Where the shape of a stock is read from.
+#[derive(Clone, Copy)]
+pub(crate) struct ShapeRead<'a> {
+    /// The section.
+    pub(crate) held: &'a CamSection,
+    /// The side files of the copies and the shelf of the machines.
+    pub(crate) from: KitFrom<'a>,
+    /// The seat of drawings and of derived values.
+    pub(crate) facts: &'a dyn qymcad_ops::DerivedFacts,
+}
+
+/// THE SHAPE THE STOCK OF `setup` IS DRAWN AS: the copy of its body standing round the parts as in the CAD - its copy
+/// is laid aside on the table - and the block the setup before leaves at the end of its run, each where the seat of
+/// derived values has it; its measure for a box, a bar, and a body or a rest still being made.
+pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut MachineRates) -> StockShape {
+    let ShapeRead { held, from, facts } = read;
+    match setup.stock {
+        Stock::Body(body) => {
+            let Ok(by) = held.body_stands_by(setup) else { return StockShape::Waiting };
+            match drawn_of(BodiesOf { held, sides: from.sides }, facts, &[body.copy]) {
+                PartsRead::Drawn(drawn) => {
+                    drawn.first().map_or(StockShape::Waiting, |one| StockShape::Body(one.moved(by)))
+                }
+                PartsRead::Waiting | PartsRead::Unread => StockShape::Waiting,
+            }
+        }
+        Stock::Rest(rest) => {
+            let Some(feeds) = rates.of(held, KitAt { setup: rest.after, from }) else { return StockShape::Waiting };
+            let asked = RunAsked { setup: rest.after, held, sides: from.sides, rates: feeds };
+            match rest_seen(asked, facts) {
+                Ok(Seen::Ready(shown)) => StockShape::Rest(shown),
+                Ok(Seen::Waiting | Seen::Refused(_)) | Err(_) => StockShape::Waiting,
+            }
+        }
+        Stock::AroundParts(_) | Stock::Box(_) | Stock::Bar(_) => StockShape::Measured,
+    }
+}
+
 /// THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike. A
-/// round bar is drawn round with its two rims; any other its box - a body and a rest are shown by the run itself.
-pub(crate) fn stock_veil(laid: SetupLaid) -> Vec<Overlay> {
-    let look =
-        VeilLook { fill: OverlayRole::Stock, cover: Cover::Veil, outline: OverlayRole::Stock, width: STOCK_EDGE };
+/// round bar is drawn round with its two rims, a body as its copy is drawn, a rest as the block the setup before
+/// leaves, any other its box.
+pub(crate) fn stock_veil(laid: SetupLaid, shape: &StockShape) -> Vec<Overlay> {
+    let look = STOCK_LOOK;
+    match shape {
+        StockShape::Body(body) => return body.veil(look),
+        StockShape::Rest(rest) => return rest.veils(),
+        StockShape::Measured | StockShape::Waiting => {}
+    }
     match laid.form {
         StockForm::Bar(axis) => bar_veil(laid, axis, look).unwrap_or_else(|| box_veil(laid.block, laid.frame, look)),
         StockForm::Block | StockForm::Body(_) | StockForm::Rest(_) => box_veil(laid.block, laid.frame, look),

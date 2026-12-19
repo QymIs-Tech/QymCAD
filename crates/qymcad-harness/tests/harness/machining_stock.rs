@@ -4,8 +4,8 @@
 //! second setup takes the rest of the first as its stock.
 
 use qymcad_cam::{BarAxis, BarSizes, RestStock, SetupLaid, Stock, StockForm};
-use qymcad_harness::{Against, Driver, Fixture, RunEnds, RunOn};
-use qymcad_math::{Point3, tol};
+use qymcad_harness::{Against, Driver, Fixture, Round, RunEnds, RunOn};
+use qymcad_math::{Point3, Span3, tol};
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, ModeIs, ModeKey, code};
 
 use crate::machining::{cam_section, enter, reopened};
@@ -135,6 +135,72 @@ fn a_second_setup_takes_the_rest_of_the_first_as_its_stock() {
     assert_eq!(rest, Stock::Rest(RestStock { after: first }), "the second setup does not take the rest of the first");
     assert_eq!(laid.form, StockForm::Rest(first), "the rest is not laid from the first setup");
     driver.quit();
+}
+
+/// A second setup drawn: the view, and the box its stock measures.
+struct SecondDrawn {
+    picture: qymcad_raster::Picture,
+    block: Span3,
+}
+
+/// A second setup of the block made by "Set up" on its top, the kind of stock `code` chosen, Enter; the view drawn
+/// with nothing selected.
+fn second_setup_drawn(driver: &mut Driver, code: &str) -> SecondDrawn {
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::InHand })
+        .expect("Set up taken on the top");
+    stock_chosen(driver, code);
+    enter(driver);
+    assert_eq!(cam_section(driver).setups().count(), 2, "GUARD: the second setup is made");
+    driver.clear_selection().expect("nothing selected");
+    driver.settle().expect("the program comes to rest");
+    SecondDrawn { picture: crate::view_picture(driver), block: stock_of(driver, 1).laid.block }
+}
+
+/// A REST IS DRAWN AS THE STOCK THE FIRST SETUP LEFT, NOT AS ITS BOX: the block on its setup with its contour cut, a
+/// second setup made with "Rest of a setup" - the view; undone, a second setup made round the part, its box the box
+/// of the first - the view again: the two differ, where a rest drawn as its box would draw the very same box.
+#[test]
+fn a_rest_is_drawn_as_the_stock_the_first_setup_left_not_as_its_box() {
+    let mut driver = crate::start("machining-stock-rest-drawn");
+    Fixture::ContourOnSetup.build(&mut driver).expect("the block on its setup, its contour cut");
+    let rest = second_setup_drawn(&mut driver, "rest");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    assert_eq!(cam_section(&driver).setups().count(), 1, "GUARD: undo takes the second setup back");
+    let round = second_setup_drawn(&mut driver, "around");
+    let off = crate::pictures_apart(Against { want: &round.picture, got: &rest.picture });
+    driver.quit();
+    let same_box = rest.block.min.distance(round.block.min) < tol::SAME_POINT.mm
+        && rest.block.max.distance(round.block.max) < tol::SAME_POINT.mm;
+    assert!(same_box, "GUARD: the rest measures the box round the part: {:?} and {:?}", rest.block, round.block);
+    assert!(off > crate::SAME_SHARE, "the rest is drawn as the box round the part: {:.3} % apart", off * 100.0);
+}
+
+/// A BODY ROUND THE PART TAKEN AS STOCK IS DRAWN BY ITS OWN SHAPE, NOT ITS BOX: the block in a drum, the drum the
+/// stock of the block's setup - the corner of the box of the drum, outside the drum, is drawn as a place just past
+/// that box is, where a stock drawn as its box veils the corner over.
+#[test]
+fn a_body_round_the_part_taken_as_stock_is_drawn_by_its_own_shape_not_its_box() {
+    let mut driver = crate::start("machining-stock-body-drawn");
+    Fixture::BlockInDrumOnSetup.build(&mut driver).expect("the block in its drum on a setup");
+    let setup = cam_section(&driver).setups().next().map(|entry| entry.setup.stock);
+    assert!(matches!(setup, Some(Stock::Body(_))), "GUARD: the stock of the setup is the drum: {setup:?}");
+    let drum = qymcad_harness::DRUM;
+    let look = crate::look(&mut driver);
+    // a corner of the box of the drum on its top, a millimetre in, and the place a millimetre past it
+    let Round { centre, radius } = drum.round;
+    let corner = Point3 { x: centre.x - radius + 1.0, y: centre.y - radius + 1.0, z: drum.height };
+    let past = Point3 { x: corner.x - 2.0, y: corner.y - 2.0, z: drum.height };
+    // a place of the top of the drum off the block: the stock alone stands there, the copy lies aside
+    let on_drum = Point3 { x: centre.x - radius + 5.0, y: centre.y, z: drum.height };
+    let in_box = crate::colour_at(&mut driver, &look, corner);
+    let out_of_box = crate::colour_at(&mut driver, &look, past);
+    let in_drum = crate::colour_at(&mut driver, &look, on_drum);
+    driver.quit();
+    assert!(in_box.is_some() && out_of_box.is_some(), "GUARD: the corner of the box is in the picture");
+    assert_ne!(in_drum, out_of_box, "the drum is not drawn: its top shows as the place past it");
+    assert_eq!(in_box, out_of_box, "the drum is drawn as its box: its corner is veiled");
 }
 
 /// The words the bar and the box of "Set up" show and their lists offer, taken on the copy of the block of a project

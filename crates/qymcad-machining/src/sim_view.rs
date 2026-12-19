@@ -14,7 +14,7 @@ use qymcad_doc::{LaidRef, NameId, Section};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3};
 use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal, Triangle3};
-use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::Overlay;
 use qymcad_rebuild::drawn_mesh;
@@ -22,6 +22,7 @@ use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_toolpath::{AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE};
 
 use crate::derived::{Seen, seen};
+use crate::marks::STOCK_LOOK;
 use crate::path_view::{PathAsked, operation_in, setup_in, setup_measured};
 use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 
@@ -29,6 +30,8 @@ use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of
 const RUN_TAG: &str = "machining-run";
 /// The tag the tiles of a stock being cut are laid under, each by its number.
 const STOCK: &str = "machining-stock";
+/// The name the rest a setup leaves is kept under among the derived values.
+const REST_TAG: &str = "machining-rest";
 /// The tag the places of a tile cut into a part are laid under, by the number of the tile.
 const GOUGE: &str = "machining-gouge";
 /// The tag the clamps of a run are laid under, each by its id: a tag of its own, so a clamp of the run is no record
@@ -67,6 +70,61 @@ pub(crate) fn run_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<
     // one setup is shown at once, and a run holds its stock at many times and its meshes: the one before is let go
     let ask = DeriveAsk { key, make: &make, keeps: Keeps::Last(RUN_TAG) };
     Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
+}
+
+/// THE REST THE SETUP `asked` LEAVES: its run made to its end, the block left as the veils of its tiles - what the
+/// stock of a setup after it is drawn as. One kept for each setup: the view asks it at every frame for each setup that
+/// takes a rest, beside the run of the setup shown; an edit asks another key and lets the one before of that setup go.
+///
+/// # Errors
+///
+/// The setup is gone or does not measure, the tool of one of its operations is gone.
+pub(crate) fn rest_seen(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Seen<Arc<RestShown>>, CamRefusal> {
+    let Some(planned) = run_planned(asked, facts)? else { return Ok(Seen::Waiting) };
+    let mut hash = Fnv128::new();
+    hash.bytes(REST_TAG.as_bytes());
+    hash.bytes(&planned.key.to_le_bytes());
+    let make = || -> Arc<dyn Derive> { Arc::new(RestMade { run: planned.clone().made(asked.held) }) };
+    let keeps = Keeps::LastOf(LastOf { name: REST_TAG, of: u128::from(asked.setup.raw()) });
+    let ask = DeriveAsk { key: hash.value(), make: &make, keeps };
+    Ok(seen(facts, &ask, key!("cam-sim-unfinished")))
+}
+
+/// THE BLOCK A SETUP LEAVES, as the veils of its tiles in the world, laid once when its run is made: a rest of a fine
+/// grid holds millions of triangles, and the view draws it at every frame.
+#[derive(Debug)]
+pub(crate) struct RestShown {
+    veils: Vec<Overlay>,
+}
+
+impl RestShown {
+    /// Its tiles as veils of the stock in the world: shared, not laid again.
+    pub(crate) fn veils(&self) -> Vec<Overlay> {
+        self.veils.clone()
+    }
+}
+
+/// The run of a setup made to tell what it leaves.
+struct RestMade {
+    run: RunMade,
+}
+
+impl Derive for RestMade {
+    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let end = self.run.left_at_end().map_err(|refusal| refusal.phrase())?;
+        let left = end.left();
+        let frame = self.run.setup.frame;
+        let veils = left
+            .tiles()
+            .iter()
+            .enumerate()
+            .filter_map(|(number, tile)| {
+                Mesh::of_heights(&height_field(left, tile_first(left, number), tile.heights())).ok()
+            })
+            .flat_map(|mesh| qymcad_raster::mesh_veil(&mesh, frame, &[], STOCK_LOOK))
+            .collect();
+        Ok(Arc::new(Arc::new(RestShown { veils })))
+    }
 }
 
 /// A run ready to be made: the key of what it is made from, and all of it but its operations.
@@ -198,6 +256,16 @@ enum StartMade {
 }
 
 impl RunMade {
+    /// THE STOCK THE RUN LEAVES AT ITS END: what the setup after it starts from, and is drawn as.
+    ///
+    /// # Errors
+    ///
+    /// The stock lays no grid.
+    fn left_at_end(&self) -> Result<StockAt, CamRefusal> {
+        let run = self.simulated(None)?;
+        Ok(run.stock_at(run.total(), None))
+    }
+
     /// THE RUN, from its stock as it starts: the box or the bar, the body laid from its triangles, or what the run of
     /// the setup before leaves at its end.
     ///
@@ -215,8 +283,7 @@ impl RunMade {
                 StockStart::Body(&body)
             }
             StartMade::Rest(before) => {
-                let run = before.simulated(None)?;
-                left = run.stock_at(run.total(), None);
+                left = before.left_at_end()?;
                 StockStart::Rest(RestBefore { left: left.left(), frame: before.setup.frame })
             }
         };
@@ -405,8 +472,7 @@ impl RunShown {
 
     /// The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
     fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn {
-        let across = left.grid().tiles_across();
-        let first = CellAt { column: number % across * TILE, row: number / across * TILE };
+        let first = tile_first(left, number);
         let part_of = |place: usize| {
             let at = CellAt { column: first.column + place % TILE, row: first.row + place / TILE };
             if self.run.gouged(left, at) { TilePart::Gouged } else { TilePart::Sound }
@@ -433,8 +499,14 @@ impl RunShown {
 
 /// The tile of `left` that begins at the cell `first`, `heights` its heights, as a mesh.
 fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh {
+    Mesh::of_heights(&height_field(left, first, heights)).and_then(one_face)
+}
+
+/// THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a
+/// block left is laid out for a mesh.
+fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a> {
     let grid = left.grid();
-    let field = HeightField {
+    HeightField {
         heights,
         stride: TILE,
         columns: (grid.columns() - first.column).min(TILE),
@@ -443,8 +515,13 @@ fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh {
         corner: grid.corner_of(first),
         far: grid.far(),
         bottom: left.bottom(),
-    };
-    Mesh::of_heights(&field).and_then(one_face)
+    }
+}
+
+/// The cell a tile `number` of `left` begins at.
+fn tile_first(left: &BlockLeft, number: usize) -> CellAt {
+    let across = left.grid().tiles_across();
+    CellAt { column: number % across * TILE, row: number / across * TILE }
 }
 
 /// The cutter `shape`, `tall` mm high, its lowest point at the origin.

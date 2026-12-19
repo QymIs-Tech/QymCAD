@@ -19,7 +19,7 @@ use qymcad_view::StandardView;
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
-use crate::marks::{offset_said, stock_veil};
+use crate::marks::{MachineRates, ShapeRead, StockShape, offset_said, stock_shape, stock_veil};
 use crate::named::{name_of_setup, operation_name, worked_named};
 use crate::path_view::{PathFound, path_seen};
 use crate::row_state::LostRead;
@@ -156,7 +156,13 @@ fn pictures_of(drawn: &Drawn<'_>) -> Result<Vec<PagePicture>, Refusal> {
     let measured = section.measured(setup).map_err(|refusal| told(&refusal))?;
     let laid = crate::laid::setup_laid(view, own, section, sheet.setup);
     let frame = laid.stand.map_or(Placement::IDENTITY, |stand| stand.frame);
-    let mut marks = stock_veil(measured);
+    let read = ShapeRead { held: section, from: KitFrom::of_view(view, own), facts: view.facts };
+    let shape = stock_shape(setup, read, &mut MachineRates::default());
+    // a picture made while the stock is still being made would be kept with its box
+    if matches!(shape, StockShape::Waiting) {
+        return Err(told(&SheetSaid::PictureDrawing));
+    }
+    let mut marks = stock_veil(measured, &shape);
     marks.extend(found.iter().flat_map(|one| one.found.runs.iter().cloned()));
     let overlays = OverlayList { items: marks };
     let mut pictures = Vec::new();

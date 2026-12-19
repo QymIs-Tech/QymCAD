@@ -167,11 +167,14 @@ pub enum Fixture {
     ChangedBlockOnSetup,
     /// The block on a setup with its contour kept as a template, the template chosen on the bar of "Apply template".
     TemplateChosenOnSetup,
+    /// The block of an assembly and a round body round it ([`machining::DRUM`]), another part, both brought into the
+    /// Machining; a setup of the block whose stock is the copy of the drum; nothing selected.
+    BlockInDrumOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 60] = [
+    pub const ALL: [Fixture; 61] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -232,6 +235,7 @@ impl Fixture {
         Fixture::ContourOnSetup,
         Fixture::ChangedBlockOnSetup,
         Fixture::TemplateChosenOnSetup,
+        Fixture::BlockInDrumOnSetup,
     ];
 
     /// The code a contract names the fixture by.
@@ -298,6 +302,7 @@ impl Fixture {
             Fixture::ContourOnSetup => "contour-on-setup",
             Fixture::ChangedBlockOnSetup => "changed-block-on-setup",
             Fixture::TemplateChosenOnSetup => "template-chosen-on-setup",
+            Fixture::BlockInDrumOnSetup => "block-in-drum-on-setup",
         }
     }
 
@@ -436,6 +441,7 @@ impl Fixture {
             Fixture::ContourOnSetup => machining::contour_on_setup(driver, setup),
             Fixture::ChangedBlockOnSetup => machining::changed_block_on_setup(driver, setup),
             Fixture::TemplateChosenOnSetup => machining::template_chosen_on_setup(driver, setup),
+            Fixture::BlockInDrumOnSetup => machining::block_in_drum_on_setup(driver, setup),
         }
     }
 
