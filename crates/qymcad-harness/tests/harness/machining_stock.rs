@@ -4,8 +4,9 @@
 //! second setup takes the rest of the first as its stock.
 
 use qymcad_cam::{BarAxis, BarSizes, RestStock, SetupLaid, Stock, StockForm};
-use qymcad_harness::{Against, Driver, Fixture, Round, RunEnds, RunOn};
+use qymcad_harness::{Against, Driver, Fixture, RunEnds, RunOn};
 use qymcad_math::{Point3, Span3, tol};
+use qymcad_tool::kit::DrumSize;
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, ModeIs, ModeKey, code};
 
 use crate::machining::{cam_section, enter, reopened};
@@ -186,10 +187,10 @@ fn a_body_round_the_part_taken_as_stock_is_drawn_by_its_own_shape_not_its_box() 
     Fixture::BlockInDrumOnSetup.build(&mut driver).expect("the block in its drum on a setup");
     let setup = cam_section(&driver).setups().next().map(|entry| entry.setup.stock);
     assert!(matches!(setup, Some(Stock::Body(_))), "GUARD: the stock of the setup is the drum: {setup:?}");
-    let drum = qymcad_harness::DRUM;
+    let drum = qymcad_tool::kit::DRUM;
     let look = crate::look(&mut driver);
     // a corner of the box of the drum on its top, a millimetre in, and the place a millimetre past it
-    let Round { centre, radius } = drum.round;
+    let DrumSize { centre, radius, .. } = drum;
     let corner = Point3 { x: centre.x - radius + 1.0, y: centre.y - radius + 1.0, z: drum.height };
     let past = Point3 { x: corner.x - 2.0, y: corner.y - 2.0, z: drum.height };
     // a place of the top of the drum off the block: the stock alone stands there, the copy lies aside

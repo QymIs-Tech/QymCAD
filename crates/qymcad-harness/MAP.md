@@ -758,9 +758,8 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn sketched_block_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError>` - THE BLOCK WITH A SKETCH ON A SETUP: the block brought into the Machining by a click on its top, the CAD worked in again to draw a sketch on its top holding `drawn`, the Machining chosen again and a setup made by a click on the top of the copy at (35, 25); nothing selected.
 - `pub(super) fn line_selected_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`lined_block_on_setup`], the CAD worked in, the sketch of the line selected by its row of the tree, and the Machining chosen again holding it selected.
 - `pub(super) fn sketch_selected_on_setup(driver: &mut Driver, setup: Setup, drawn: Drawn) -> Result<(), DriverError>` - THE BLOCK WITH ITS SKETCH SELECTED ON A SETUP: [`sketched_block_on_setup`] of `drawn`, the CAD worked in, the sketch selected by its row of the tree, and the Machining chosen again holding it selected.
-- `pub const DRUM: Drum` - The round body brought in round the block of [`block_in_drum_on_setup`]: its axis upright through the middle of the block, its top 20 over the table.
-- `pub struct Drum` - A round body standing upright on the table.
-- `pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK IN A ROUND BODY ON A SETUP, as a person makes it: an assembly, the block a part of it brought in by its top; back in the CAD a second part, [`DRUM`] round the block, brought in by its top; the block's sketch selected by its row - the block is hidden in the drum - and "Set up" run on it, "Body" chosen for the stock and the copy of the drum clicked where it lies on the table, Enter.
+- `pub(super) fn block_and_drum_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK AND A ROUND BODY ROUND IT, BOTH BROUGHT INTO THE MACHINING, as a person makes them: an assembly, the block a part of it brought in by its top; back in the CAD a second part, [`qymcad_tool::kit::DRUM`] round the block, brought in by its top - its copy laid beside the block on the table, as it stands round it in the CAD; the Machining worked in with nothing selected.
+- `pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK IN A ROUND BODY ON A SETUP: [`block_and_drum_in_machining`]; back in the CAD the block's sketch selected by its row - the block is hidden in the drum there - and "Set up" run on it, "Body" chosen for the stock and the copy of the drum clicked where it lies on the table, Enter.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
 - `pub fn active_setup_place(driver: &Driver) -> Option<usize>` - THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
@@ -785,7 +784,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 61]` - Every fixture.
+  - `pub const ALL: [Fixture; 62]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.

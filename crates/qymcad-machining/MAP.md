@@ -2211,6 +2211,8 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn material_chosen(&self, state: &mut ToolState, setup: &Setup)` - The material of `setup` chosen in `state`.
   - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
 - `pub(crate) const CLEAR_OF_BALLS: Point3` - Where the contract clicks the top of its block, 40 x 30 x 10 mm: a quarter of the way in, clear of the balls of the points of the stock - the one over the middle of the top stands 1 mm over its middle and takes a click there.
+- `const DRUM_LAID_TOP: Point3` - Where the contract clicks the top of the copy of [`qymcad_tool::kit::DRUM`] brought in after the block: it stands round the block in the CAD, so its copy is laid beside the parts on the table, 10 mm right of the block, its front at the front of the block - the middle of its top a radius past each (80, 30 for the drum of radius 30).
+- `const LAID_BESIDE: f64` - How far beside the parts on the table a part standing over them in the CAD is laid, mm, as bringing it in lays it.
 - `fn box_layout(material: &ModeKey) -> BoxLayout` - THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar after the zero.
 - `fn on_table(parts: &SlotKey) -> GizmoMoves` - What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
 - `fn place_spec(number: PlacementField) -> ValueSpec` - The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole turn either way.

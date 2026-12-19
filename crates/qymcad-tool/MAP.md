@@ -955,6 +955,10 @@ The kit every workbench builds its tools, its contracts and its declarations wit
   - `pub const fn front(self) -> qymcad_math::Point3` - The middle of its front face, the one facing -Y.
   - `pub const fn far_top_corner(self) -> qymcad_math::Point3` - The corner of its top at the far end of X and Y.
 - `pub const BLOCK: BlockSize` - THE BLOCK OF THE CONTRACT FIXTURES: a 40 x 30 rectangle on XY from the origin, its first dimension the width along X, extruded 10 - the one place its size is written; the harness builds it, the contracts of the workbenches click it and state what the tools make of it.
+- `pub struct DrumSize` - The size of a round body standing upright on XY.
+- `impl DrumSize`
+  - `pub const fn top(self) -> qymcad_math::Point3` - The middle of its top.
+- `pub const DRUM: DrumSize` - THE DRUM ROUND THE BLOCK of the fixtures that take a body round the part as its stock: its axis upright through the middle of [`BLOCK`], its radius 30 and its top 20 - the block stands inside it whole; the one place its size is written.
 - `pub const WIDER: f64` - The width the first dimension of the fixtures' rectangle takes in the contracts' change upstream, mm (40 as built).
 - `pub const NOWHERE: qymcad_math::Point3` - A point of empty space above every fixture and inside the view the fixtures are seen in (the window's view shows some 130 mm about the origin at the 2.5 points per mm it opens at): a click there hits nothing.
 

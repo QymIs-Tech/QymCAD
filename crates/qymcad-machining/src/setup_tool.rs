@@ -395,6 +395,17 @@ impl SetupTool {
 /// points of the stock - the one over the middle of the top stands 1 mm over its middle and takes a click there.
 pub(crate) const CLEAR_OF_BALLS: Point3 = qymcad_tool::kit::BLOCK.on_top(qymcad_math::Point2 { x: 10.0, y: 8.0 });
 
+/// Where the contract clicks the top of the copy of [`qymcad_tool::kit::DRUM`] brought in after the block: it stands
+/// round the block in the CAD, so its copy is laid beside the parts on the table, 10 mm right of the block, its front
+/// at the front of the block - the middle of its top a radius past each (80, 30 for the drum of radius 30).
+const DRUM_LAID_TOP: Point3 = Point3 {
+    x: qymcad_tool::kit::BLOCK.width + LAID_BESIDE + qymcad_tool::kit::DRUM.radius,
+    y: qymcad_tool::kit::DRUM.radius,
+    z: qymcad_tool::kit::DRUM.height,
+};
+/// How far beside the parts on the table a part standing over them in the CAD is laid, mm, as bringing it in lays it.
+const LAID_BESIDE: f64 = 10.0;
+
 /// THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar
 /// after the zero. Its six offsets as a row of buttons in the box made the box 310 points wide, and in a window of 1280
 /// x 800 no place by the stock was left for it clear of the 27 balls of the points of the stock.
@@ -644,7 +655,8 @@ impl crate::command::Offered for SetupTool {
     }
 
     /// THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one
-    /// record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
+    /// record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss. On the
+    /// block with a drum round it, the drum chosen as the body of the stock makes the setup too.
     ///
     /// # Errors
     ///
@@ -689,6 +701,19 @@ impl crate::command::Offered for SetupTool {
                     }
                 })
                 .chain(crate::setup_zero::ball_sequences(&made)?)
+                // the block and the drum laid beside it: Body chosen, the block clicked, then the drum's copy - a
+                // setup whose stock is another body round the part
+                .chain(std::iter::once(SequenceCase {
+                    fixture: Some(qymcad_tool::kit::fixture("block-and-drum-in-machining")?),
+                    mode: Some(body.clone()),
+                    switch: None,
+                    clicks: vec![Aim::Face(CLEAR_OF_BALLS), Aim::Face(DRUM_LAID_TOP)],
+                    outcome: SequenceOutcome::Builds(Outcome::Section(SectionOutcome {
+                        code: crate::CODE.to_owned(),
+                        sides: 2,
+                        records: 3,
+                    })),
+                }))
                 .collect(),
             reopened: Vec::new(),
             words: Vec::new(),

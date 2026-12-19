@@ -383,6 +383,30 @@ impl BlockSize {
 /// it and state what the tools make of it.
 pub const BLOCK: BlockSize = BlockSize { width: 40.0, depth: 30.0, height: 10.0 };
 
+/// The size of a round body standing upright on XY.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrumSize {
+    /// The middle of its foot.
+    pub centre: qymcad_math::Point2,
+    /// Its radius, mm.
+    pub radius: f64,
+    /// Its height, mm.
+    pub height: f64,
+}
+
+impl DrumSize {
+    /// The middle of its top.
+    #[must_use]
+    pub const fn top(self) -> qymcad_math::Point3 {
+        qymcad_math::Point3 { x: self.centre.x, y: self.centre.y, z: self.height }
+    }
+}
+
+/// THE DRUM ROUND THE BLOCK of the fixtures that take a body round the part as its stock: its axis upright through the
+/// middle of [`BLOCK`], its radius 30 and its top 20 - the block stands inside it whole; the one place its size is
+/// written.
+pub const DRUM: DrumSize = DrumSize { centre: qymcad_math::Point2 { x: 20.0, y: 15.0 }, radius: 30.0, height: 20.0 };
+
 /// The width the first dimension of the fixtures' rectangle takes in the contracts' change upstream, mm (40 as built).
 pub const WIDER: f64 = 50.0;
 

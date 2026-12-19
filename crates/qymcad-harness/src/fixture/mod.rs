@@ -167,14 +167,17 @@ pub enum Fixture {
     ChangedBlockOnSetup,
     /// The block on a setup with its contour kept as a template, the template chosen on the bar of "Apply template".
     TemplateChosenOnSetup,
-    /// The block of an assembly and a round body round it ([`machining::DRUM`]), another part, both brought into the
-    /// Machining; a setup of the block whose stock is the copy of the drum; nothing selected.
+    /// The block of an assembly and a round body round it ([`qymcad_tool::kit::DRUM`]), another part, both brought into
+    /// the Machining, the copy of the drum laid beside the block; nothing selected.
+    BlockAndDrumInMachining,
+    /// [`Fixture::BlockAndDrumInMachining`] with a setup of the block whose stock is the copy of the drum; nothing
+    /// selected.
     BlockInDrumOnSetup,
 }
 
 impl Fixture {
     /// Every fixture.
-    pub const ALL: [Fixture; 61] = [
+    pub const ALL: [Fixture; 62] = [
         Fixture::RectangleInSketch,
         Fixture::SizedRectangleInSketch,
         Fixture::RectangleSidePicked,
@@ -235,6 +238,7 @@ impl Fixture {
         Fixture::ContourOnSetup,
         Fixture::ChangedBlockOnSetup,
         Fixture::TemplateChosenOnSetup,
+        Fixture::BlockAndDrumInMachining,
         Fixture::BlockInDrumOnSetup,
     ];
 
@@ -302,6 +306,7 @@ impl Fixture {
             Fixture::ContourOnSetup => "contour-on-setup",
             Fixture::ChangedBlockOnSetup => "changed-block-on-setup",
             Fixture::TemplateChosenOnSetup => "template-chosen-on-setup",
+            Fixture::BlockAndDrumInMachining => "block-and-drum-in-machining",
             Fixture::BlockInDrumOnSetup => "block-in-drum-on-setup",
         }
     }
@@ -441,6 +446,7 @@ impl Fixture {
             Fixture::ContourOnSetup => machining::contour_on_setup(driver, setup),
             Fixture::ChangedBlockOnSetup => machining::changed_block_on_setup(driver, setup),
             Fixture::TemplateChosenOnSetup => machining::template_chosen_on_setup(driver, setup),
+            Fixture::BlockAndDrumInMachining => machining::block_and_drum_in_machining(driver, setup),
             Fixture::BlockInDrumOnSetup => machining::block_in_drum_on_setup(driver, setup),
         }
     }

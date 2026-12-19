@@ -376,33 +376,27 @@ pub(super) fn sketch_selected_on_setup(driver: &mut Driver, setup: Setup, drawn:
     press_machining(driver)
 }
 
-/// The round body brought in round the block of [`block_in_drum_on_setup`]: its axis upright through the middle of the
-/// block, its top 20 over the table.
-pub const DRUM: Drum =
-    Drum { round: Round { centre: qymcad_math::Point2 { x: 20.0, y: 15.0 }, radius: 30.0 }, height: 20.0 };
-
-/// A round body standing upright on the table.
-#[derive(Clone, Copy, Debug)]
-pub struct Drum {
-    /// Its foot.
-    pub round: Round,
-    /// Its height, mm.
-    pub height: f64,
-}
-
-/// THE BLOCK IN A ROUND BODY ON A SETUP, as a person makes it: an assembly, the block a part of it brought in by its
-/// top; back in the CAD a second part, [`DRUM`] round the block, brought in by its top; the block's sketch selected
-/// by its row - the block is hidden in the drum - and "Set up" run on it, "Body" chosen for the stock and the copy of
-/// the drum clicked where it lies on the table, Enter.
-pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+/// THE BLOCK AND A ROUND BODY ROUND IT, BOTH BROUGHT INTO THE MACHINING, as a person makes them: an assembly, the
+/// block a part of it brought in by its top; back in the CAD a second part, [`qymcad_tool::kit::DRUM`] round the
+/// block, brought in by its top - its copy laid beside the block on the table, as it stands round it in the CAD; the
+/// Machining worked in with nothing selected.
+pub(super) fn block_and_drum_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    let drum = qymcad_tool::kit::DRUM;
     super::assembly::empty_assembly(driver, setup)?;
     block_part(driver, 0.0)?;
     machining_on(driver)?;
     bring_in_at(driver, &Aim::Face(qymcad_tool::kit::BLOCK.top()))?;
     leave_machining(driver)?;
-    part_in_assembly(driver, |driver| cylinder(driver, DRUM.round, DRUM.height))?;
-    let top = qymcad_math::Point3::at(DRUM.round.centre, DRUM.height);
-    bring_in_at(driver, &Aim::Face(top))?;
+    let round = Round { centre: drum.centre, radius: drum.radius };
+    part_in_assembly(driver, |driver| cylinder(driver, round, drum.height))?;
+    bring_in_at(driver, &Aim::Face(drum.top()))
+}
+
+/// THE BLOCK IN A ROUND BODY ON A SETUP: [`block_and_drum_in_machining`]; back in the CAD the block's sketch selected
+/// by its row - the block is hidden in the drum there - and "Set up" run on it, "Body" chosen for the stock and the
+/// copy of the drum clicked where it lies on the table, Enter.
+pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    block_and_drum_in_machining(driver, setup)?;
     leave_machining(driver)?;
     // the block is the part of the copy brought in first, and its sketch the one that part holds
     let not_made = || DriverError::SetupNotMade { said: None };
@@ -416,7 +410,7 @@ pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Resul
     driver.settle()?;
     // the copy of the drum is laid aside on the table: its top is clicked where it lies
     let drum_copy = machining_section(driver).and_then(|section| section.parts().nth(1).map(|entry| entry.part.placed));
-    driver.click_aim(&Aim::Face(drum_copy.ok_or_else(not_made)?.point(top)))?;
+    driver.click_aim(&Aim::Face(drum_copy.ok_or_else(not_made)?.point(qymcad_tool::kit::DRUM.top())))?;
     driver.settle()?;
     driver.enter()?;
     driver.settle()?;
