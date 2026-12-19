@@ -20,7 +20,7 @@ use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
 use qymcad_math::work::{WorkDone, WorkKind, counted};
 use qymcad_math::{Frame3, Length, Point2, Point3, Unit3, Vec3};
-use qymcad_mesh::{HeightField, Mesh, Triangle3};
+use qymcad_mesh::{Floors, HeightField, Mesh, Triangle3};
 use qymcad_toolpath::{BlockLeft, BlockRefusal, CellAt, Coolant, Spent, Sweep3};
 use qymcad_value::CellSide;
 
@@ -152,6 +152,7 @@ impl Bench {
             corner: Point2 { x: 0.0, y: 0.0 },
             far: Point2 { x: 20.0, y: 20.0 },
             bottom: 0.0,
+            floors: Floors::Flat,
         };
         let mesh = Mesh::of_heights(&field).expect("a mesh");
         let stands = |one: Triangle3| Triangle3 { corners: one.corners.map(|corner| self.setup.in_setup(corner)) };

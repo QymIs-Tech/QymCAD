@@ -87,24 +87,33 @@ Faces of a mesh: groups of triangles with their area-weighted normal, centroid a
 A field of heights made a closed mesh: what is left of a block of material cut from above, drawn. The one job owned
 
 - `pub struct HeightField` - A FIELD OF HEIGHTS: one for every square cell of a grid, over a common bottom.
+- `pub enum Floors` - WHAT THE MATERIAL OF A FIELD STANDS ON.
+- `struct Stand` - The material of one cell: from its floor up to its top, none where the top is no higher.
+- `enum Owner` - Which side of a line of the grid a piece of wall belongs to: it faces the other.
+- `struct Piece` - A piece of a wall: from a height up to another, belonging to the side `owner`.
 - `struct Cell` - A cell of the field by its column and row.
 - `struct Cells` - A rectangle of cells: from a column and a row up to others, these not among them.
-- `struct Step` - The heights on the two sides of a line of the grid, looking along it.
+- `struct Step` - The material on the two sides of a line of the grid, looking along it.
 - `struct Wall` - A piece of a line of the grid with one step all along it, from its start to its finish.
 - `struct Run` - Cells of a side of the grid that stand one after another, the last not among them, and the step beside them.
 - `struct Faces` - The corners and the triangles written so far.
 - `impl Faces`
   - `fn quad(&mut self, corners: [Point3; 4]) -> Result<(), MeshRefusal>` - Four corners in turn, counter-clockwise seen from outside.
-  - `fn wall(&mut self, wall: Wall) -> Result<(), MeshRefusal>` - A wall, its face to the lower side: walked from its start on the height of the right and back on that of the left, it turns over by itself where the left is the lower.
+  - `fn wall(&mut self, wall: Wall) -> Result<(), MeshRefusal>` - A wall: every piece of the material of one side the other side does not hold, facing that other side.
+- `impl Stand`
+  - `fn is_empty(self) -> bool` - Whether it holds no material.
+  - `fn same(self, other: Stand) -> bool` - Whether two are one, to the bit.
+  - `fn bare_beside(self, other: Stand, owner: Owner) -> impl Iterator<Item = Piece>` - The pieces of it `other` beside it does not hold, at most two: over the top of the other and under its floor, or the whole of it where the two do not meet.
 - `impl Step`
-  - `fn is_level(self) -> bool` - Whether both sides stand at one height, to the bit.
+  - `fn pieces(self) -> impl Iterator<Item = Piece>` - The pieces of wall along it: of each side, what the other does not hold.
+  - `fn is_level(self) -> bool` - Whether no wall stands along it.
   - `fn same(self, other: Step) -> bool` - Whether two steps are one, to the bit.
 - `fn raised(at: Point2, z: f32) -> Point3` - The point over `at` at the height `z`.
 - `fn runs(count: usize, step: impl Fn(usize) -> Step) -> Vec<Run>` - The runs of one step along `count` cells, those with no step between their sides left out.
 - `impl Mesh`
   - `pub fn of_heights(field: &HeightField<'_>) -> Result<Mesh, MeshRefusal>` - A FIELD OF HEIGHTS as a closed mesh: its tops and its floor in rectangles of level cells, a wall at every step and around the field down to its bottom, each facing out.
 - `impl HeightField<'_>`
-  - `fn at(&self, at: Cell) -> f32` - The height over a cell; the bottom for one off the field.
+  - `fn stand(&self, at: Cell) -> Stand` - The material of a cell: from its floor up to its height; none for one off the field.
   - `fn x(&self, column: usize) -> f64` - The X of the line before the column `column`.
   - `fn y(&self, row: usize) -> f64` - The Y of the line before the row `row`.
   - `fn rectangles(&self, height: impl Fn(Cell) -> Option<f32>) -> Vec<Cells>` - The cells `height` answers one height for, in rectangles as long and then as high as they go; a cell it answers none for is in no rectangle.

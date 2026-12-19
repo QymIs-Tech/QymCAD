@@ -16,8 +16,8 @@ use crate::sweep::Reach;
 const UP: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 1.0 };
 
 impl BlockLeft {
-    /// THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to the
-    /// bottom of the block; at the bottom where none is.
+    /// THE BODY OF `triangles` ON THE GRID OF THIS BLOCK: over the middle of every cell the highest of them, held to
+    /// the bottom of the block; at the bottom where none is.
     #[must_use]
     pub fn standing(&self, triangles: &[Triangle3]) -> BlockLeft {
         let mut body = self.laid(|_| self.bottom);
@@ -28,8 +28,8 @@ impl BlockLeft {
     }
 
     /// A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held
-    /// between the bottom and the top of the box; the bottom where `top` gives none. The stock of a round bar is laid so;
-    /// a box is [`BlockLeft::whole`], a body [`BlockLeft::standing`], the rest of a setup before
+    /// between the bottom and the top of the box; the bottom where `top` gives none. The stock of a round bar is laid
+    /// so; a box is [`BlockLeft::whole`], a body [`BlockLeft::standing`], the rest of a setup before
     /// [`BlockLeft::columned`].
     ///
     /// # Errors
@@ -71,14 +71,12 @@ impl BlockLeft {
             .fold(f32::INFINITY, f32::min)
     }
 
-    /// A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of the
-    /// parts and the blocks made of them by [`BlockLeft::drawn_in`] and [`BlockLeft::with_cells_of`] have none.
+    /// A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of
+    /// the parts and the blocks made of them by [`BlockLeft::drawn_in`] and [`BlockLeft::with_cells_of`] have none.
     pub(crate) fn laid(&self, mut height: impl FnMut(CellAt) -> f32) -> BlockLeft {
-        let across = self.grid.tiles_across();
         let tile = |number: usize| {
-            let first = CellAt { column: number % across * TILE, row: number / across * TILE };
             let places = (0..TILE * TILE).map(|place| {
-                let at = CellAt { column: first.column + place % TILE, row: first.row + place / TILE };
+                let at = self.grid.tile_cell(super::TilePlace { number, place });
                 if self.grid.kept(at).is_some() { height(at) } else { self.bottom }
             });
             Arc::new(HeightTile { heights: places.collect() })

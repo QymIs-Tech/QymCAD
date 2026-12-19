@@ -40,7 +40,7 @@ pub mod subdiv;
 pub use borders::BorderRun;
 pub use built::{Built, BuiltParts, EdgeCircle, EdgeShape, FaceTriangles, MeshEdge, NamedFace};
 pub use faces::{MeshFace, Outline};
-pub use heights::HeightField;
+pub use heights::{Floors, HeightField};
 pub use mesh::{Facet, Mesh, MeshRefusal, Triangle, Triangle3, TriangleIndex, VertexIndex};
 pub use section::{CapRegion, SectionCap};
 pub use triangulate::{Corner2, Ring, RingCorner, Triangle2, TriangulateRefusal, flatten, triangulate};

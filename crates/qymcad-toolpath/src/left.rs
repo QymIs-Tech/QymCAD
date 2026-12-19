@@ -15,7 +15,7 @@ mod hollows;
 mod raised;
 
 use hollows::{CellCut, Hollows};
-pub use hollows::{Column, Gap};
+pub use hollows::{Column, Gap, TileLayer, TileMaterial};
 
 /// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
 /// tiles for every 6.4 mm of its way, and only those are drawn again.
@@ -31,6 +31,15 @@ pub struct BlockAsk {
     pub span: Span3,
     /// The side of a cell asked; a longer one is taken where the grid would pass 2048 cells a side.
     pub cell: Length,
+}
+
+/// A cell by its tile and its place in it, both counted row by row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TilePlace {
+    /// The tile.
+    pub number: usize,
+    /// The place in it, [`TILE`] a row.
+    pub place: usize,
 }
 
 /// A cell by its column and row from the lower corner.
@@ -158,6 +167,14 @@ impl BlockGrid {
     #[must_use]
     pub fn tiles_across(&self) -> usize {
         self.columns.div_ceil(TILE)
+    }
+
+    /// The cell at a place of a tile, both counted row by row: the place 0 is the first cell of the tile.
+    #[must_use]
+    pub fn tile_cell(&self, at: TilePlace) -> CellAt {
+        let TilePlace { number, place } = at;
+        let across = self.tiles_across();
+        CellAt { column: number % across * TILE + place % TILE, row: number / across * TILE + place / TILE }
     }
 
     /// The place of the cell `at` in the grid, row by row: where its hollows are kept.

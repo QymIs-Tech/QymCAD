@@ -7,6 +7,7 @@ use qymcad_math::{Length, Point2, Point3, Span3, work};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
     ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Column, Course, CutterSwept, Gap, Helix, Reach, Sweep3,
+    TileMaterial, TilePlace,
 };
 
 /// The box of the block of the probes: 40 x 30 x 10 with its top at 0.
@@ -306,6 +307,60 @@ proptest! {
             prop_assert!((held - top).abs() < 1e-5, "{at:?}: {held} against {top}");
             prop_assert_eq!(left.gaps(at), wanted.gaps.as_slice(), "{:?}", at);
             prop_assert_eq!(left.height(at), turned.height(at), "{:?} in the other order", at);
+        }
+    }
+}
+
+/// One layer of a tile, a cell after another: what it stands on, and up to where.
+struct Slab {
+    floors: Vec<f32>,
+    tops: Vec<f32>,
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 32, ..ProptestConfig::default() })]
+
+    /// THE LAYERS OF A TILE HOLD ITS MATERIAL AND NOTHING OF ITS HOLLOWS: the block with a hollow, cut, laid in layers
+    /// tile by tile - over every cell the layers stand one over another, apart, and hold together its height over the
+    /// bottom less the gaps it keeps.
+    #[test]
+    fn the_layers_of_a_tile_hold_its_material_and_nothing_of_its_hollows(
+        hollow in hollow(),
+        cuts in proptest::collection::vec(cut(), 0..4),
+    ) {
+        let mut left = hollowed(&hollow);
+        for one in &cuts {
+            left.cut(one);
+        }
+        let bottom = f64::from(left.bottom());
+        for (number, tile) in left.tiles().iter().enumerate() {
+            let layers = match left.tile_material(number, tile.heights()) {
+                TileMaterial::Whole => {
+                    vec![Slab { floors: vec![left.bottom(); tile.heights().len()], tops: tile.heights().to_vec() }]
+                }
+                TileMaterial::Layered(layers) => layers
+                    .iter()
+                    .map(|layer| Slab { floors: layer.floors().to_vec(), tops: layer.tops().to_vec() })
+                    .collect(),
+            };
+            for place in 0..tile.heights().len() {
+                let at = left.grid().tile_cell(TilePlace { number, place });
+                let Some(height) = left.height(at) else { continue };
+                let gaps: f64 = left.gaps(at).iter().map(|gap| f64::from(gap.high()) - f64::from(gap.low())).sum();
+                let wanted = (f64::from(height) - bottom - gaps).max(0.0);
+                let mut held = 0.0;
+                let mut under = bottom;
+                for layer in &layers {
+                    let floor = f64::from(layer.floors[place]);
+                    let top = f64::from(layer.tops[place]);
+                    if top > floor {
+                        prop_assert!(floor >= under - 1e-6, "{:?}: a layer from {} under the one before", at, floor);
+                        held += top - floor;
+                        under = top;
+                    }
+                }
+                prop_assert!((held - wanted).abs() < 1e-4, "{:?}: the layers hold {} of {}", at, held, wanted);
+            }
         }
     }
 }

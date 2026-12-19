@@ -13,13 +13,15 @@ use qymcad_cam::{
 use qymcad_doc::{LaidRef, NameId, Section};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3};
-use qymcad_mesh::{Built, FaceTriangles, HeightField, Mesh, MeshRefusal, Triangle3};
+use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, Mesh, MeshRefusal, Triangle3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::Overlay;
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
-use qymcad_toolpath::{AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE};
+use qymcad_toolpath::{
+    AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE, TileLayer, TileMaterial, TilePlace,
+};
 
 use crate::derived::{Seen, seen};
 use crate::marks::STOCK_LOOK;
@@ -118,9 +120,7 @@ impl Derive for RestMade {
             .tiles()
             .iter()
             .enumerate()
-            .filter_map(|(number, tile)| {
-                Mesh::of_heights(&height_field(left, tile_first(left, number), tile.heights())).ok()
-            })
+            .filter_map(|(number, tile)| tile_solid(left, number, tile.heights()).ok())
             .flat_map(|mesh| qymcad_raster::mesh_veil(&mesh, frame, &[], STOCK_LOOK))
             .collect();
         Ok(Arc::new(Arc::new(RestShown { veils })))
@@ -472,14 +472,13 @@ impl RunShown {
 
     /// The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
     fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn {
-        let first = tile_first(left, number);
         let part_of = |place: usize| {
-            let at = CellAt { column: first.column + place % TILE, row: first.row + place / TILE };
+            let at = left.grid().tile_cell(TilePlace { number, place });
             if self.run.gouged(left, at) { TilePart::Gouged } else { TilePart::Sound }
         };
         let parts: Vec<TilePart> = (0..heights.heights().len()).map(part_of).collect();
         if !parts.contains(&TilePart::Gouged) {
-            let sound = tile_mesh(left, first, heights.heights());
+            let sound = tile_mesh(left, number, heights.heights());
             return TileDrawn { heights: Arc::clone(heights), sound, gouged: Ok(None) };
         }
         // a cell at the bottom holds nothing: those of the other part are open in this one, and one cut through the
@@ -491,15 +490,31 @@ impl RunShown {
         };
         TileDrawn {
             heights: Arc::clone(heights),
-            sound: tile_mesh(left, first, &only(TilePart::Sound, left.bottom())),
-            gouged: tile_mesh(left, first, &only(TilePart::Gouged, skin)),
+            sound: tile_mesh(left, number, &only(TilePart::Sound, left.bottom())),
+            gouged: tile_mesh(left, number, &only(TilePart::Gouged, skin)),
         }
     }
 }
 
-/// The tile of `left` that begins at the cell `first`, `heights` its heights, as a mesh.
-fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh {
-    Mesh::of_heights(&height_field(left, first, heights)).and_then(one_face)
+/// The tile `number` of `left`, `heights` its heights, as a mesh.
+fn tile_mesh(left: &BlockLeft, number: usize, heights: &[f32]) -> TileMesh {
+    tile_solid(left, number, heights).and_then(one_face)
+}
+
+/// THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or
+/// its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or
+/// cut into from above shows as air.
+fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal> {
+    let field = height_field(left, left.grid().tile_cell(TilePlace { number, place: 0 }), heights);
+    match left.tile_material(number, heights) {
+        TileMaterial::Whole => Mesh::of_heights(&field),
+        TileMaterial::Layered(layers) => {
+            let slab = |layer: &TileLayer| {
+                Mesh::of_heights(&HeightField { heights: layer.tops(), floors: Floors::Cells(layer.floors()), ..field })
+            };
+            Mesh::joined(&layers.iter().map(slab).collect::<Result<Vec<Mesh>, MeshRefusal>>()?)
+        }
+    }
 }
 
 /// THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a
@@ -515,13 +530,8 @@ fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> Heig
         corner: grid.corner_of(first),
         far: grid.far(),
         bottom: left.bottom(),
+        floors: Floors::Flat,
     }
-}
-
-/// The cell a tile `number` of `left` begins at.
-fn tile_first(left: &BlockLeft, number: usize) -> CellAt {
-    let across = left.grid().tiles_across();
-    CellAt { column: number % across * TILE, row: number / across * TILE }
 }
 
 /// The cutter `shape`, `tall` mm high, its lowest point at the origin.

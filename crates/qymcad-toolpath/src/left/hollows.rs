@@ -112,7 +112,77 @@ pub(crate) struct Lowered {
     pub(crate) air: f32,
 }
 
+/// ONE LAYER OF THE MATERIAL OF A TILE: over every cell of the tile, row by row as its heights, the floor it stands on
+/// and the top it reaches - none where the top is no higher.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TileLayer {
+    floors: Vec<f32>,
+    tops: Vec<f32>,
+}
+
+impl TileLayer {
+    /// The floors, row by row, [`crate::TILE`] a row.
+    #[must_use]
+    pub fn floors(&self) -> &[f32] {
+        &self.floors
+    }
+
+    /// The tops, row by row, [`crate::TILE`] a row.
+    #[must_use]
+    pub fn tops(&self) -> &[f32] {
+        &self.tops
+    }
+}
+
+/// THE MATERIAL OF A TILE as it is drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TileMaterial {
+    /// No cell of it keeps a gap: its heights over the bottom are the whole of it.
+    Whole,
+    /// In layers one over another, each a slab closed by itself.
+    Layered(Vec<TileLayer>),
+}
+
 impl BlockLeft {
+    /// THE MATERIAL OF THE TILE `number`, its heights `heights` - those of the tile, or of a part of its cells with the
+    /// others at the bottom - in layers where a cell of it keeps a gap: under the lowest gap of each cell, between a
+    /// gap and the next, over the highest up to its top. A cell at the bottom holds no layer. What a hollow is drawn
+    /// by.
+    #[must_use]
+    pub fn tile_material(&self, number: usize, heights: &[f32]) -> TileMaterial {
+        let gaps: Vec<&[Gap]> = heights
+            .iter()
+            .enumerate()
+            .map(|(place, height)| {
+                if *height > self.bottom {
+                    self.gaps(self.grid.tile_cell(super::TilePlace { number, place }))
+                } else {
+                    &[]
+                }
+            })
+            .collect();
+        let deepest = gaps.iter().map(|gaps| gaps.len()).max().unwrap_or(0);
+        if deepest == 0 {
+            return TileMaterial::Whole;
+        }
+        let layers = (0..=deepest)
+            .map(|layer| {
+                let mut floors = Vec::with_capacity(heights.len());
+                let mut tops = Vec::with_capacity(heights.len());
+                for (height, gaps) in heights.iter().zip(&gaps) {
+                    // it stands on the gap under it, the bottom for the first; up to the gap over it, the top for the
+                    // last; a cell of fewer gaps holds none of it
+                    let floor =
+                        layer.checked_sub(1).map_or(Some(self.bottom), |under| gaps.get(under).map(|gap| gap.high));
+                    floors.push(floor.unwrap_or(self.bottom));
+                    tops.push(floor.map_or(self.bottom, |_| gaps.get(layer).map_or(*height, |gap| gap.low)));
+                }
+                TileLayer { floors, tops }
+            })
+            .collect();
+        TileMaterial::Layered(layers)
+    }
+
     /// A BLOCK OF THE BOX `ask` WHOSE COLUMNS `column` READS: over the middle of every cell the top of its material,
     /// held between the bottom and the top of the box, the bottom where it has none; and the gaps of air under that
     /// top, those of the box alone. The rest of a setup before seen from a side or from under is laid so.

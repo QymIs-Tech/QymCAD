@@ -1,6 +1,7 @@
 //! A field of heights made a closed mesh: what is left of a block of material cut from above, drawn. The one job owned
 //! here: level places merged into rectangles, the steps between places into walls, every field closed down to its
-//! bottom by itself, so a field is laid with no look at the ones beside it.
+//! floor by itself, so a field is laid with no look at the ones beside it. A floor of its own under every cell makes a
+//! slab: the layer of a block over a hollow.
 
 use qymcad_math::{Point2, Point3};
 use qymcad_value::{CellSide, real};
@@ -27,6 +28,40 @@ pub struct HeightField<'a> {
     pub far: Point2,
     /// The bottom.
     pub bottom: f32,
+    /// What the material of every cell stands on.
+    pub floors: Floors<'a>,
+}
+
+/// WHAT THE MATERIAL OF A FIELD STANDS ON.
+#[derive(Clone, Copy, Debug)]
+pub enum Floors<'a> {
+    /// The bottom of the field, under every cell.
+    Flat,
+    /// A floor a cell, row by row as the heights are kept: a cell holds its material from its floor up to its height,
+    /// nothing where the height is no higher; one missing, no number or under the bottom stands at the bottom.
+    Cells(&'a [f32]),
+}
+
+/// The material of one cell: from its floor up to its top, none where the top is no higher.
+#[derive(Clone, Copy, Debug)]
+struct Stand {
+    floor: f32,
+    top: f32,
+}
+
+/// Which side of a line of the grid a piece of wall belongs to: it faces the other.
+#[derive(Clone, Copy, Debug)]
+enum Owner {
+    Left,
+    Right,
+}
+
+/// A piece of a wall: from a height up to another, belonging to the side `owner`.
+#[derive(Clone, Copy, Debug)]
+struct Piece {
+    low: f32,
+    high: f32,
+    owner: Owner,
 }
 
 /// A cell of the field by its column and row.
@@ -45,11 +80,11 @@ struct Cells {
     high: usize,
 }
 
-/// The heights on the two sides of a line of the grid, looking along it.
+/// The material on the two sides of a line of the grid, looking along it.
 #[derive(Clone, Copy, Debug)]
 struct Step {
-    left: f32,
-    right: f32,
+    left: Stand,
+    right: Stand,
 }
 
 /// A piece of a line of the grid with one step all along it, from its start to its finish.
@@ -86,23 +121,61 @@ impl Faces {
         Ok(())
     }
 
-    /// A wall, its face to the lower side: walked from its start on the height of the right and back on that of the
-    /// left, it turns over by itself where the left is the lower.
+    /// A wall: every piece of the material of one side the other side does not hold, facing that other side.
     fn wall(&mut self, wall: Wall) -> Result<(), MeshRefusal> {
-        let Wall { start, finish, step: Step { left, right } } = wall;
-        self.quad([raised(start, right), raised(finish, right), raised(finish, left), raised(start, left)])
+        let Wall { start, finish, step } = wall;
+        for Piece { low, high, owner } in step.pieces() {
+            let corners = match owner {
+                Owner::Left => [raised(start, low), raised(finish, low), raised(finish, high), raised(start, high)],
+                Owner::Right => [raised(start, high), raised(finish, high), raised(finish, low), raised(start, low)],
+            };
+            self.quad(corners)?;
+        }
+        Ok(())
+    }
+}
+
+impl Stand {
+    /// Whether it holds no material.
+    fn is_empty(self) -> bool {
+        self.top <= self.floor
+    }
+
+    /// Whether two are one, to the bit.
+    fn same(self, other: Stand) -> bool {
+        self.floor.total_cmp(&other.floor).is_eq() && self.top.total_cmp(&other.top).is_eq()
+    }
+
+    /// The pieces of it `other` beside it does not hold, at most two: over the top of the other and under its floor,
+    /// or the whole of it where the two do not meet.
+    fn bare_beside(self, other: Stand, owner: Owner) -> impl Iterator<Item = Piece> {
+        let piece = |low: f32, high: f32| (high > low).then_some(Piece { low, high, owner });
+        let apart = other.is_empty() || other.top <= self.floor || other.floor >= self.top;
+        let pieces = if self.is_empty() {
+            [None, None]
+        } else if apart {
+            [piece(self.floor, self.top), None]
+        } else {
+            [piece(other.top.max(self.floor), self.top), piece(self.floor, other.floor.min(self.top))]
+        };
+        pieces.into_iter().flatten()
     }
 }
 
 impl Step {
-    /// Whether both sides stand at one height, to the bit.
+    /// The pieces of wall along it: of each side, what the other does not hold.
+    fn pieces(self) -> impl Iterator<Item = Piece> {
+        self.left.bare_beside(self.right, Owner::Left).chain(self.right.bare_beside(self.left, Owner::Right))
+    }
+
+    /// Whether no wall stands along it.
     fn is_level(self) -> bool {
-        self.left.total_cmp(&self.right).is_eq()
+        self.pieces().next().is_none()
     }
 
     /// Whether two steps are one, to the bit.
     fn same(self, other: Step) -> bool {
-        self.left.total_cmp(&other.left).is_eq() && self.right.total_cmp(&other.right).is_eq()
+        self.left.same(other.left) && self.right.same(other.right)
     }
 }
 
@@ -138,13 +211,14 @@ impl Mesh {
     /// [`MeshRefusal`] for a height or a corner past where a mesh reaches, or more corners than it counts.
     pub fn of_heights(field: &HeightField<'_>) -> Result<Mesh, MeshRefusal> {
         let mut faces = Faces::default();
-        let solid = |at: Cell| Some(field.at(at)).filter(|height| *height > field.bottom);
-        for cells in field.rectangles(solid) {
-            let top = field.at(Cell { column: cells.left, row: cells.low });
+        let solid = |at: Cell| Some(field.stand(at)).filter(|stand| !stand.is_empty());
+        for cells in field.rectangles(|at| solid(at).map(|stand| stand.top)) {
+            let top = field.stand(Cell { column: cells.left, row: cells.low }).top;
             faces.quad(field.corners(cells).map(|at| raised(at, top)))?;
         }
-        for cells in field.rectangles(|at| solid(at).map(|_| field.bottom)) {
-            let [a, b, c, d] = field.corners(cells).map(|at| raised(at, field.bottom));
+        for cells in field.rectangles(|at| solid(at).map(|stand| stand.floor)) {
+            let floor = field.stand(Cell { column: cells.left, row: cells.low }).floor;
+            let [a, b, c, d] = field.corners(cells).map(|at| raised(at, floor));
             faces.quad([a, d, c, b])?;
         }
         for wall in field.walls() {
@@ -155,13 +229,20 @@ impl Mesh {
 }
 
 impl HeightField<'_> {
-    /// The height over a cell; the bottom for one off the field.
-    fn at(&self, at: Cell) -> f32 {
+    /// The material of a cell: from its floor up to its height; none for one off the field.
+    fn stand(&self, at: Cell) -> Stand {
         let Cell { column, row } = at;
+        let none = Stand { floor: self.bottom, top: self.bottom };
         if column >= self.columns || row >= self.rows {
-            return self.bottom;
+            return none;
         }
-        self.heights.get(row * self.stride + column).copied().unwrap_or(self.bottom).max(self.bottom)
+        let place = row * self.stride + column;
+        let top = self.heights.get(place).copied().unwrap_or(self.bottom).max(self.bottom);
+        let floor = match self.floors {
+            Floors::Flat => self.bottom,
+            Floors::Cells(floors) => floors.get(place).copied().unwrap_or(self.bottom).max(self.bottom),
+        };
+        Stand { floor, top }
     }
 
     /// The X of the line before the column `column`.
@@ -218,11 +299,12 @@ impl HeightField<'_> {
     /// Every wall: along the lines between columns, up, then along the lines between rows, to the right.
     fn walls(&self) -> Vec<Wall> {
         let mut found = Vec::new();
+        let none = Stand { floor: self.bottom, top: self.bottom };
         for line in 0..=self.columns {
             let before = line.checked_sub(1);
             let step = |row: usize| Step {
-                left: before.map_or(self.bottom, |column| self.at(Cell { column, row })),
-                right: self.at(Cell { column: line, row }),
+                left: before.map_or(none, |column| self.stand(Cell { column, row })),
+                right: self.stand(Cell { column: line, row }),
             };
             let at = |row: usize| Point2 { x: self.x(line), y: self.y(row) };
             found.extend(runs(self.rows, step).into_iter().map(|run| Wall {
@@ -234,8 +316,8 @@ impl HeightField<'_> {
         for line in 0..=self.rows {
             let before = line.checked_sub(1);
             let step = |column: usize| Step {
-                left: self.at(Cell { column, row: line }),
-                right: before.map_or(self.bottom, |row| self.at(Cell { column, row })),
+                left: self.stand(Cell { column, row: line }),
+                right: before.map_or(none, |row| self.stand(Cell { column, row })),
             };
             let at = |column: usize| Point2 { x: self.x(column), y: self.y(line) };
             found.extend(runs(self.columns, step).into_iter().map(|run| Wall {

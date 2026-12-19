@@ -9,7 +9,7 @@ Triangle meshes: what the kernel hands back for a body, what a mesh file brings 
 - `Mesh::new`, `Mesh::with_normals` - the checked constructor (deserialisation goes through the same check), and the surface's own normals at the vertices
 - `Mesh::crossed` - the stretch of a line inside a mesh, from where it first crosses a triangle to where it last does: how deep a part stands under a place
 - `Mesh::cuboid` - a box as a closed mesh, a plate a view lays with no kernel behind it
-- `Mesh::of_heights`, `HeightField` - a field of heights over a bottom as a closed mesh, level places merged: what is left of a block cut from above
+- `Mesh::of_heights`, `HeightField`, `Floors` - a field of heights over a bottom, or over a floor of each cell, as a closed mesh, level places merged: what is left of a block cut from above, and a layer of it over a hollow
 - `Mesh::turned` - a body turned about Z from its outline as a closed mesh: a cutter
 - `Mesh::vertices`, `Mesh::triangles`, `Mesh::normals`, `Mesh::is_empty`, `Mesh::triangle_indices` - what a mesh holds
 - `Mesh::placed`, `Mesh::placed_triangles`, `Triangle3::area`, `Triangle3::centroid`, `Triangle3::area_vector`, `Triangle3::facet`, `Triangle3::holds`, `Triangle3::meets`, `Triangle3::moved`, `Facet` - triangles placed in space, what each is as a piece of surface, whether a point lies on one, where a line meets one, and one carried by a placement

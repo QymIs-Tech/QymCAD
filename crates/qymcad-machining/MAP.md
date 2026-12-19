@@ -2373,9 +2373,9 @@ THE RUN OF A SETUP AS THE VIEW SHOWS IT: computed off the window's thread by the
 - `impl RunShown`
   - `fn retile(&self, left: &BlockLeft, tiles: &mut Vec<TileDrawn>)` - The tiles of `left` drawn into `tiles`: those whose heights are the very ones drawn last are kept.
   - `fn tile_drawn(&self, left: &BlockLeft, number: usize, heights: &Arc<HeightTile>) -> TileDrawn` - The tile `number` of `left`, its heights `heights`, drawn: the cells cut into a part by themselves.
-- `fn tile_mesh(left: &BlockLeft, first: CellAt, heights: &[f32]) -> TileMesh` - The tile of `left` that begins at the cell `first`, `heights` its heights, as a mesh.
+- `fn tile_mesh(left: &BlockLeft, number: usize, heights: &[f32]) -> TileMesh` - The tile `number` of `left`, `heights` its heights, as a mesh.
+- `fn tile_solid(left: &BlockLeft, number: usize, heights: &[f32]) -> Result<Mesh, MeshRefusal>` - THE MATERIAL OF THE TILE `number` of `left`, `heights` its heights, as one mesh: its heights over the bottom, or its layers ([`BlockLeft::tile_material`]) each a slab closed by itself, so a hollow open on a wall of the block or cut into from above shows as air.
 - `fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> HeightField<'a>` - THE FIELD OF THE TILE of `left` that begins at the cell `first`, `heights` its heights: the one place a tile of a block left is laid out for a mesh.
-- `fn tile_first(left: &BlockLeft, number: usize) -> CellAt` - The cell a tile `number` of `left` begins at.
 - `fn cutter_drawn(shape: CutterShape, tall: Length) -> Result<qymcad_kernel_port::Drawn, MeshRefusal>` - The cutter `shape`, `tall` mm high, its lowest point at the origin.
 - `fn one_face(mesh: Mesh) -> Result<Option<Arc<Built<NameId>>>, MeshRefusal>` - `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces; `None` for a tile cut through whole, which has nothing to show.
 

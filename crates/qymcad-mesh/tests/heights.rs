@@ -1,9 +1,9 @@
-//! A field of heights as a mesh: it holds exactly the material under the heights, it is closed, and level places take
-//! no more triangles than their shape needs.
+//! A field of heights as a mesh: it holds exactly the material under the heights - over the bottom, or over a floor of
+//! each cell - it is closed, and level places take no more triangles than their shape needs.
 
 use proptest::prelude::{Strategy, prop, prop_assert, proptest};
 use qymcad_math::{Box3, Point2};
-use qymcad_mesh::{HeightField, Mesh, MeshRefusal};
+use qymcad_mesh::{Floors, HeightField, Mesh, MeshRefusal};
 use qymcad_value::{CellSide, real};
 
 #[path = "common/leaning.rs"]
@@ -26,6 +26,7 @@ fn field(heights: &[f32]) -> HeightField<'_> {
         corner: Point2 { x: -1.0, y: 2.0 },
         far: Point2 { x: 2.3, y: 4.4 },
         bottom: -3.0,
+        floors: Floors::Flat,
     }
 }
 
@@ -37,8 +38,13 @@ fn material(field: &HeightField<'_>) -> f64 {
         for column in 0..field.columns {
             let wide = side.min(field.far.x - field.corner.x - real(column) * side);
             let deep = side.min(field.far.y - field.corner.y - real(row) * side);
-            let height = field.heights[row * field.stride + column].max(field.bottom);
-            sum += wide * deep * (f64::from(height) - f64::from(field.bottom));
+            let place = row * field.stride + column;
+            let height = field.heights[place].max(field.bottom);
+            let floor = match field.floors {
+                Floors::Flat => field.bottom,
+                Floors::Cells(floors) => floors[place].max(field.bottom),
+            };
+            sum += wide * deep * (f64::from(height) - f64::from(floor)).max(0.0);
         }
     }
     sum
@@ -53,6 +59,17 @@ proptest! {
     #[test]
     fn a_field_of_heights_holds_the_material_under_them_and_is_closed(heights in heights()) {
         let field = field(&heights);
+        let mesh = Mesh::of_heights(&field).unwrap();
+        prop_assert!((mesh.volume() - material(&field)).abs() < 1e-9, "{} of {}", mesh.volume(), material(&field));
+        prop_assert!(leaning(&mesh).length() < 1e-9, "the surface is open by {:?}", leaning(&mesh));
+    }
+
+    #[test]
+    fn a_field_on_floors_of_its_own_holds_the_material_between_and_is_closed(
+        heights in heights(),
+        floors in heights(),
+    ) {
+        let field = HeightField { floors: Floors::Cells(&floors), ..field(&heights) };
         let mesh = Mesh::of_heights(&field).unwrap();
         prop_assert!((mesh.volume() - material(&field)).abs() < 1e-9, "{} of {}", mesh.volume(), material(&field));
         prop_assert!(leaning(&mesh).length() < 1e-9, "the surface is open by {:?}", leaning(&mesh));

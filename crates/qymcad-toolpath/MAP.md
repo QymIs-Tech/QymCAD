@@ -533,7 +533,13 @@ THE HOLLOWS OF A BLOCK: the gaps of air a column keeps under its top - a pocket 
   - `pub(crate) fn lowered(&mut self, place: usize, cut: CellCut) -> Lowered` - THE CELL AT `place` WHEN A CUT FROM ABOVE LOWERS ITS TOP `cut.was` TO `cut.level`: a level inside a gap finds no material under it down to the bottom of that gap, so the top falls there; every gap at or over the new top is gone, those under it kept; the air the cut passed through between the two heights is told apart from the material.
 - `pub(crate) struct CellCut` - A cut of one cell: its top before, and the level the cutter went down to.
 - `pub(crate) struct Lowered` - A cell after a cut: its new top, and how much of what the cutter went through was the air of its gaps.
+- `pub struct TileLayer` - ONE LAYER OF THE MATERIAL OF A TILE: over every cell of the tile, row by row as its heights, the floor it stands on and the top it reaches - none where the top is no higher.
+- `impl TileLayer`
+  - `pub fn floors(&self) -> &[f32]` - The floors, row by row, [`crate::TILE`] a row.
+  - `pub fn tops(&self) -> &[f32]` - The tops, row by row, [`crate::TILE`] a row.
+- `pub enum TileMaterial` - THE MATERIAL OF A TILE as it is drawn.
 - `impl BlockLeft`
+  - `pub fn tile_material(&self, number: usize, heights: &[f32]) -> TileMaterial` - THE MATERIAL OF THE TILE `number`, its heights `heights` - those of the tile, or of a part of its cells with the others at the bottom - in layers where a cell of it keeps a gap: under the lowest gap of each cell, between a gap and the next, over the highest up to its top.
   - `pub fn columned(ask: BlockAsk, column: impl Fn(Point2) -> Column) -> Result<BlockLeft, BlockRefusal>` - A BLOCK OF THE BOX `ask` WHOSE COLUMNS `column` READS: over the middle of every cell the top of its material, held between the bottom and the top of the box, the bottom where it has none; and the gaps of air under that top, those of the box alone.
   - `pub fn gaps(&self, at: CellAt) -> &[Gap]` - The gaps of air under the top of the cell `at`, low to high: none for a cell no hollow reaches, or off the grid.
   - `pub fn in_hollow(&self, at: Point3) -> bool` - WHETHER `at`, a point in the axes of the block, STANDS IN A HOLLOW of the cell under it.
@@ -560,6 +566,7 @@ What is left of a block of material as a cutter passes over it: one height for e
 - `pub const TILE: usize` - Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four tiles for every 6.4 mm of its way, and only those are drawn again.
 - `const MOST_CELLS: u32` - The most cells along a side of a grid: the heights of a block take at most 16 MiB.
 - `pub struct BlockAsk` - What a block is laid from.
+- `pub struct TilePlace` - A cell by its tile and its place in it, both counted row by row.
 - `pub struct CellAt` - A cell by its column and row from the lower corner.
 - `pub struct BlockGrid` - The grid of a block: its two corners, the side of a cell, the cells along X and along Y.
 - `pub struct HeightTile` - One tile of heights, row by row; those past the edge of the block are kept and never read.
@@ -577,6 +584,7 @@ What is left of a block of material as a cutter passes over it: one height for e
   - `pub fn middle_of(&self, at: CellAt) -> Point2` - The middle of what the cell `at` holds of the block: where its height is read.
   - `pub fn cell_under(&self, at: Point2) -> Option<CellAt>` - THE CELL UNDER `at`: the one whose square holds it; `None` off the grid.
   - `pub fn tiles_across(&self) -> usize` - How many tiles stand along X.
+  - `pub fn tile_cell(&self, at: TilePlace) -> CellAt` - The cell at a place of a tile, both counted row by row: the place 0 is the first cell of the tile.
   - `fn place(&self, at: CellAt) -> usize` - The place of the cell `at` in the grid, row by row: where its hollows are kept.
   - `fn kept(&self, at: CellAt) -> Option<Kept>`
   - `fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, Point2)) -> u32` - Every cell whose middle the band of the cutter `swept` may cover given to `each` with that middle; how many were tried.
