@@ -5,32 +5,38 @@
 //! as one step, Esc lets it go; a double click on its row reopens it. The one job owned here: the tool, its spec, its
 //! command and its contract; what it makes is a request on the Machining's section, read by [`crate::fixtures`].
 
-use qymcad_cam::{Fixture, FixtureId, FixtureShape, SetupLaid};
+use qymcad_cam::{Fixture, FixtureBoxOf, FixtureId, FixtureShape, FixtureStands, SetupLaid};
 use qymcad_doc::{Axis3, Refusal, ValueInput};
-use qymcad_math::Point3;
+use qymcad_math::{Placement, Point3, Span3, tol};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::{Notice, key};
 use qymcad_pick::{PlaceKind, WantKind};
 use qymcad_raster::OverlayList;
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
-    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
-    Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldOrigin, FieldSet, FieldSpec, FieldValue, Flow,
-    Follow, GizmoFrame, GizmoMoves, HitAnswer, IconId, Made, ModeCase, ModeIs, ModeKey, ModeOutcome, MoveGizmo, Naming,
-    OpCode, Outcome, Pick, PointerPlace, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet,
-    RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec,
-    TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim,
-    gizmo_typical, usual,
+    After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, ContractPoint,
+    Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldOrigin, FieldSet,
+    FieldSpec, FieldValue, Flow, Follow, GizmoFrame, GizmoMoves, HandleKey, HandleKind, HandlePlace, HandleRate,
+    HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeIs, ModeKey, ModeOutcome, MoveGizmo, Naming, OpCode, Outcome,
+    Pick, PointerPlace, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember,
+    ReopenTarget, Reopens, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, TakenBy,
+    Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
+use crate::box_arrows::{ArrowOnBox, BoxFace, TopIn, arrow_at, arrow_handle};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
-use crate::fixtures::{BODY, BOLT, BOLT_HEIGHT, FixtureKind, FixtureSaid, HEIGHT, KIND, LENGTH, WIDTH};
+use crate::fixture_strikes::{StrikesRead, strikes_said};
+use crate::fixtures::{
+    BODY, BOLT, BOLT_HEIGHT, FixtureKind, FixtureSaid, HEIGHT, KIND, LENGTH, OVER, STANDS, StandsOn, WIDTH,
+};
 use crate::kept::OwnSection;
-use crate::marks::fixture_veil;
+use crate::kit::KitAt;
+use crate::marks::{MachineRates, fixture_veil};
 use crate::named::{FixtureSort, kind_of, put_of, record_of, reopened};
 use crate::op_setup::SetupChoice;
 use crate::section::{CamStep, told};
+use crate::setup_bodies::{BodiesOf, CopyAt, HandClamp, copy_drawn_at};
 use crate::setup_stock::{Offer, group_of, one_slot};
 use crate::tool_parts::{field_range, kept};
 
@@ -48,44 +54,110 @@ const MOST_SIZE: f64 = 2_000.0;
 /// The farthest a clamp is put from the middle of the stock, mm: the longest table ([`qymcad_cam::TablePlace::MOST`]).
 const MOST_OFF: f64 = 10_000.0;
 
-/// A field of the sizes of a clamp: its code, its caption and the kinds it is shown for.
+/// A field of the sizes of a clamp: its code, its caption, the kinds it is shown for, and the arrow that drives it -
+/// on which face of which box of the clamp, and how much of the size a drag of the face moves.
+#[derive(Clone, Copy)]
 struct SizeField {
     code: &'static str,
     caption: qymcad_phrase::Key,
     kinds: &'static [FixtureKind],
+    arrow: &'static str,
+    on: FixtureBoxOf,
+    face: BoxFace,
+    /// The size a drag of 1 mm moves: 2 for a size across the middle of the clamp, whose two faces move apart, 1 for
+    /// a height over its bottom.
+    per: f64,
     /// The value the contract types into it: a strap of 30 mm each way over the edge of the block, its bolt 10 mm
     /// across standing 20 mm over the bar.
     typical: f64,
 }
 
+/// A field of the sizes of a clamp with the arrow that drives it.
+struct SizeArrow {
+    field: FieldKey,
+    arrow: HandleKey,
+    of: SizeField,
+}
+
+/// The fields of the sizes of a clamp, their keys, and the arrows that drive them.
+struct SizeFields {
+    fields: Vec<FieldSpec>,
+    sizes: Vec<FieldKey>,
+    arrows: Vec<SizeArrow>,
+}
+
+/// THE FIELDS OF THE SIZES of a clamp, each of `spec`, shown for the kinds it sizes, at the arrow that drives it.
+fn size_fields(spec: ValueSpec) -> Result<SizeFields, KitFault> {
+    let mut made = SizeFields { fields: Vec::new(), sizes: Vec::new(), arrows: Vec::new() };
+    for size in SIZES {
+        let key = FieldKey::new(size.code)?;
+        let shown = size.kinds.iter().map(|one| one.chosen()).collect::<Result<Vec<Condition>, KitFault>>()?;
+        made.fields.push(FieldSpec {
+            key: key.clone(),
+            caption: builtin(size.caption),
+            value: FieldValue::Own(spec),
+            default: FieldDefault::Derived,
+            anchor: FieldAnchor::AtHandle(HandleKey::new(size.arrow)?),
+            naming: Naming::Plain,
+            shown: Shown::When(Condition::Any(shown)),
+        });
+        made.arrows.push(SizeArrow { field: key.clone(), arrow: HandleKey::new(size.arrow)?, of: size });
+        made.sizes.push(key);
+    }
+    Ok(made)
+}
+
+/// The arrow of the height of the face a clamp stands on, on the middle of its bottom.
+const OVER_ARROW: &str = "fixture-over-arrow";
+
 /// The fields of the sizes, in the order of the box.
 const SIZES: [SizeField; 5] = [
     SizeField {
         code: LENGTH,
+        arrow: "fixture-length-arrow",
+        on: FixtureBoxOf::Bar,
+        face: BoxFace::Right,
+        per: 2.0,
         caption: key!("cam-fixture-length"),
         kinds: &[FixtureKind::Strap, FixtureKind::ViseJaw, FixtureKind::Block],
         typical: 30.0,
     },
     SizeField {
         code: WIDTH,
+        arrow: "fixture-width-arrow",
+        on: FixtureBoxOf::Bar,
+        face: BoxFace::Back,
+        per: 2.0,
         caption: key!("cam-fixture-width"),
         kinds: &[FixtureKind::Strap, FixtureKind::ViseJaw, FixtureKind::Block],
         typical: 30.0,
     },
     SizeField {
         code: HEIGHT,
+        arrow: "fixture-height-arrow",
+        on: FixtureBoxOf::Bar,
+        face: BoxFace::Top(TopIn::Left),
+        per: 1.0,
         caption: key!("cam-fixture-height"),
         kinds: &[FixtureKind::Strap, FixtureKind::ViseJaw, FixtureKind::Block],
         typical: 30.0,
     },
     SizeField {
         code: BOLT,
+        arrow: "fixture-bolt-arrow",
+        on: FixtureBoxOf::Bolt,
+        face: BoxFace::Right,
+        per: 2.0,
         caption: key!("cam-fixture-diameter"),
         kinds: &[FixtureKind::Strap, FixtureKind::Bolt],
         typical: 10.0,
     },
     SizeField {
         code: BOLT_HEIGHT,
+        arrow: "fixture-bolt-height-arrow",
+        on: FixtureBoxOf::Bolt,
+        face: BoxFace::Top(TopIn::Front),
+        per: 1.0,
         caption: key!("cam-fixture-bolt-height"),
         kinds: &[FixtureKind::Strap, FixtureKind::Bolt],
         typical: 20.0,
@@ -101,8 +173,12 @@ pub(crate) struct FixtureTool {
     bench: WorkbenchId,
     setup: SetupChoice,
     kind: ModeKey,
+    stands: ModeKey,
+    over: FieldKey,
     body: SlotKey,
     sizes: Vec<FieldKey>,
+    arrows: Vec<SizeArrow>,
+    over_arrow: HandleKey,
     gizmo: MoveGizmo,
     add: OpCode,
     change: OpCode,
@@ -118,64 +194,90 @@ impl FixtureTool {
     pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<FixtureTool, KitFault> {
         let setup = SetupChoice::new()?;
         let kind = ModeKey::new(KIND)?;
+        let stands = ModeKey::new(STANDS)?;
+        let over = FieldKey::new(OVER)?;
         let body = SlotKey::new(BODY)?;
         let gizmo = MoveGizmo::in_plane()?;
         let add = OpCode::new(CamStep::AddFixture.code())?;
         let change = OpCode::new(CamStep::ChangeFixture.code())?;
         let kinds: Vec<Offer> =
             FixtureKind::ALL.into_iter().map(|one| Offer { code: one.code(), word: one.word() }).collect();
+        let standings: Vec<Offer> =
+            StandsOn::ALL.into_iter().map(|one| Offer { code: one.code(), word: one.word() }).collect();
         let size_spec = ValueSpec {
             quantity: Quantity::Length,
             range: field_range(0.0..=MOST_SIZE),
             number: NumberKind::Real,
             zero: ZeroRule::Refused,
         };
-        let mut fields = Vec::new();
-        let mut sizes = Vec::new();
-        for size in &SIZES {
-            let key = FieldKey::new(size.code)?;
-            let shown = size.kinds.iter().map(|one| one.chosen()).collect::<Result<Vec<Condition>, KitFault>>()?;
-            fields.push(FieldSpec {
-                key: key.clone(),
-                caption: builtin(size.caption),
-                value: FieldValue::Own(size_spec),
-                default: FieldDefault::Derived,
-                anchor: FieldAnchor::InBox,
-                naming: Naming::Plain,
-                shown: Shown::When(Condition::Any(shown)),
-            });
-            sizes.push(key);
-        }
+        let over_arrow = HandleKey::new(OVER_ARROW)?;
+        let SizeFields { mut fields, sizes, arrows } = size_fields(size_spec)?;
+        fields.push(FieldSpec {
+            key: over.clone(),
+            caption: builtin(key!("cam-fixture-over")),
+            value: FieldValue::Own(ValueSpec { zero: ZeroRule::Takes, ..size_spec }),
+            default: FieldDefault::Derived,
+            anchor: FieldAnchor::AtHandle(over_arrow.clone()),
+            naming: Naming::Plain,
+            shown: Shown::When(StandsOn::Face.chosen()?),
+        });
         fields.extend(gizmo.fields(&GizmoMoves {
             value: |number| FieldValue::Own(place_spec(number)),
             naming: Naming::Plain,
             shown: Shown::Always,
             default: FieldDefault::Derived,
         }));
-        let spec = ToolSpec {
-            id: qymcad_tool::kit::tool_id(bench, TOOL)?,
-            head: HEAD.tool_head()?,
-            flow: Flow::Command,
-            modes: vec![group_of(KIND, key!("cam-fixture-kind"), &kinds)?, setup.spec()?],
-            switches: Vec::new(),
-            presses: Vec::new(),
-            slots: vec![body_slot()?, place_slot()?],
-            fields,
-            handles: gizmo.handles(),
-            ends: Ends::ApplyCancel,
-            after_apply: AfterApply::Fresh,
-            product: ProductKind::Several(ProductSet::of(vec![
-                ProductKind::Section(add.clone()),
-                ProductKind::Section(change.clone()),
-            ])?),
-            reopens: vec![Reopens::AddOn(kind_of::<FixtureId>(FixtureSort::Fixture))],
-            remembers: Remember::Nothing,
-            box_place: BoxPlace::ViewCorner,
-            preview: PreviewKind::InputsOnly,
-            layout: BoxLayout::default(),
-        };
+        let spec =
+            ToolSpec {
+                id: qymcad_tool::kit::tool_id(bench, TOOL)?,
+                head: HEAD.tool_head()?,
+                flow: Flow::Command,
+                modes: vec![
+                    group_of(KIND, key!("cam-fixture-kind"), &kinds)?,
+                    group_of(STANDS, key!("cam-fixture-stands"), &standings)?,
+                    setup.spec()?,
+                ],
+                switches: Vec::new(),
+                presses: Vec::new(),
+                slots: vec![body_slot()?, place_slot()?],
+                fields,
+                handles: gizmo
+                    .handles()
+                    .into_iter()
+                    .chain(arrows.iter().map(|one| {
+                        HandleSpec::of_command(&one.arrow, HandleKind::Arrow, Drives::Field(one.field.clone()))
+                    }))
+                    .chain([HandleSpec::of_command(&over_arrow, HandleKind::Arrow, Drives::Field(over.clone()))])
+                    .collect(),
+                ends: Ends::ApplyCancel,
+                after_apply: AfterApply::Fresh,
+                product: ProductKind::Several(ProductSet::of(vec![
+                    ProductKind::Section(add.clone()),
+                    ProductKind::Section(change.clone()),
+                ])?),
+                reopens: vec![Reopens::AddOn(kind_of::<FixtureId>(FixtureSort::Fixture))],
+                remembers: Remember::Nothing,
+                box_place: BoxPlace::ViewCorner,
+                preview: PreviewKind::InputsOnly,
+                layout: BoxLayout::default(),
+            };
         let section = section.clone();
-        Ok(FixtureTool { spec, bench: bench.clone(), setup, kind, body, sizes, gizmo, add, change, section })
+        Ok(FixtureTool {
+            spec,
+            bench: bench.clone(),
+            setup,
+            kind,
+            stands,
+            over,
+            body,
+            sizes,
+            arrows,
+            over_arrow,
+            gizmo,
+            add,
+            change,
+            section,
+        })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW: the kind and the setup chosen, the sizes and the place typed, the copy picked
@@ -186,6 +288,7 @@ impl FixtureTool {
         let values = self
             .sizes
             .iter()
+            .chain([&self.over])
             .chain(placed)
             // a size or a place the tool derived stays the tool's: a kind chosen after stands where and as large as
             // that kind first stands, not where the strap derived before it stood
@@ -200,7 +303,12 @@ impl FixtureTool {
         let named = reopened::<FixtureId>(state.editing).and_then(put_of);
         let op = if named.is_some() { self.change.clone() } else { self.add.clone() };
         picks.extend(named);
-        let choices = state.chosen(&self.kind).into_iter().chain(self.setup.asked(state)).collect();
+        let choices = state
+            .chosen(&self.kind)
+            .into_iter()
+            .chain(state.chosen(&self.stands))
+            .chain(self.setup.asked(state))
+            .collect();
         SectionRequest { choices, values, picks, ..SectionRequest::of(&self.bench, &op) }
     }
 
@@ -223,25 +331,78 @@ impl FixtureTool {
             .filter_map(|field| size_of(fixture.shape, field.as_str()).map(|number| set(field, number)))
             .collect();
         defaults.extend(self.gizmo.numbers().iter().map(|one| set(&one.field, place_number(fixture, one.number))));
+        if let FixtureStands::Face { over } = fixture.at.stands {
+            defaults.push(set(&self.over, over.mm));
+        }
         defaults
     }
 
+    /// WHERE THE ARROWS OF THE SIZES OF `fixture` STAND in the world, its frame there `world`: each on the face of the
+    /// box of the clamp it drives, pointing out - the arrow of the height of the face it stands on under its bottom.
+    fn arrows_placed(&self, fixture: Fixture, world: Placement) -> Vec<HandlePlace> {
+        let kind = FixtureKind::of(fixture.shape);
+        let boxes = fixture.shape.boxes();
+        let place = |handle: &HandleKey, arrow: ArrowOnBox, per: f64| {
+            arrow_handle(handle, arrow, world, HandleRate::Scaled { per })
+        };
+        let mut placed: Vec<HandlePlace> = self
+            .arrows
+            .iter()
+            .filter(|one| one.of.kinds.contains(&kind))
+            .filter_map(|one| {
+                let on = boxes.iter().find(|one_box| one_box.of == one.of.on)?;
+                Some(place(&one.arrow, arrow_at(one.of.face, on.span), one.of.per))
+            })
+            .collect();
+        let on_face = matches!(fixture.at.stands, FixtureStands::Face { .. });
+        if let Some(lowest) = boxes.first().filter(|_| on_face) {
+            // dragged down, the arrow lowers the bottom: the height over the stock falls
+            placed.push(place(&self.over_arrow, arrow_at(BoxFace::Bottom, lowest.span), -1.0));
+        }
+        placed
+    }
+
     /// `state` with the place of the clamp at the point `at` of the world, the clamp drafted standing by the stock
-    /// `laid`: its middle there, seen from above.
+    /// `laid`: its middle there, seen from above, standing on what the point is on - the top of the stock (a point
+    /// within it seen from above, the top of a part included), the table, or a face at its height (the top of a copy,
+    /// of another clamp).
     fn put_at(&self, state: &ToolState, at: Point3, laid: SetupLaid) -> ToolState {
         let local = laid.frame.inverse().point(at);
         let middle = laid.block.centre();
         let mut next = state.clone();
-        let mut put = |axis: Axis3, number: f64| {
-            if let Some(field) = self.gizmo.field(PlacementField::Shift(axis)) {
-                let entry = qymcad_tool::FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Typed);
-                next.fields.insert(field.clone(), entry);
-            }
+        let mut put = |field: &FieldKey, number: f64| {
+            let entry = qymcad_tool::FieldEntry::of_input(&ValueInput::Literal(number), FieldOrigin::Typed);
+            next.fields.insert(field.clone(), entry);
         };
-        put(Axis3::X, local.x - middle.x);
-        put(Axis3::Y, local.y - middle.y);
+        if let Some(field) = self.gizmo.field(PlacementField::Shift(Axis3::X)) {
+            put(field, local.x - middle.x);
+        }
+        if let Some(field) = self.gizmo.field(PlacementField::Shift(Axis3::Y)) {
+            put(field, local.y - middle.y);
+        }
+        let over = local.z - laid.block.min.z;
+        // a click within the stock seen from above, no higher than its top, is on the stock: the top of a part shows
+        // there, under the top of the stock by its margin
+        let within = laid.block.gap_from_above(Span3 { min: local, max: local }) <= tol::WELD.mm;
+        let on = if within && local.z <= laid.block.max.z + tol::WELD.mm {
+            StandsOn::Stock
+        } else if over <= tol::WELD.mm {
+            StandsOn::Table
+        } else {
+            put(&self.over, over);
+            StandsOn::Face
+        };
+        if let Ok(choice) = qymcad_tool::ChoiceKey::new(on.code()) {
+            next.modes.insert(self.stands.clone(), choice);
+        }
         next
     }
+}
+
+/// A group of the bar and the code of the choice it is reopened with.
+struct ModeChosen<'a> {
+    group: &'a ModeKey,
+    code: &'static str,
 }
 
 /// The clamp the tool holds and the stock of its setup.
@@ -363,9 +524,21 @@ impl Tool for FixtureTool {
             Ok(drafted) => {
                 let DraftedFixture { fixture, laid } = drafted;
                 let inputs = fixture_veil(fixture, laid).into_iter().fold(OverlayList::default(), OverlayList::with);
-                let middle = fixture.frame(laid).then(laid.frame);
-                let handles = self.gizmo.placed(GizmoFrame { at: middle.point(Point3::ORIGIN), axes: middle.rotation });
-                Derived { inputs, handles, choices, defaults: self.defaults(&drafted), ..Derived::default() }
+                let of = BodiesOf { held: &section, sides: read.doc.section(self.section.code()) };
+                let drawn = copy_drawn_at(of, read.facts, &CopyAt { fixture, laid });
+                let middle = fixture.frame(laid, drawn).then(laid.frame);
+                let mut handles =
+                    self.gizmo.placed(GizmoFrame { at: middle.point(Point3::ORIGIN), axes: middle.rotation });
+                handles.extend(self.arrows_placed(fixture, middle));
+                // the operations it would be struck by, as the rows will say after Enter; nothing for a machine that
+                // does not read
+                let hand = HandClamp { fixture, replaces: reopened::<FixtureId>(state.editing).map(|named| named.id) };
+                let flying =
+                    MachineRates::default().flying(&section, KitAt::of_read(read, &self.section, fixture.setup));
+                let says =
+                    flying.iter().map(|flying| strikes_said(hand, StrikesRead { of, facts: read.facts, flying }));
+                let says = says.collect();
+                Derived { inputs, handles, choices, says, defaults: self.defaults(&drafted), ..Derived::default() }
             }
             Err(refusal) => Derived { choices, says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
@@ -374,8 +547,8 @@ impl Tool for FixtureTool {
 
     /// The clamp held, made as one request on the section; reopened on a clamp, it changes that clamp.
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let chosen = state.chosen(&self.kind);
-        let body = chosen.is_some_and(|is| is.choice.as_str() == FixtureKind::Body.code());
+        let chosen = state.choice(&self.kind).map(qymcad_tool::ChoiceKey::as_str);
+        let body = named_choice(FixtureKind::ALL, FixtureKind::code, chosen) == Some(FixtureKind::Body);
         let named = reopened::<FixtureId>(state.editing).is_some();
         if body && state.values(&self.body).is_empty() && !named {
             return Draft::Waiting(Wanted::Slot(self.body.clone()));
@@ -401,8 +574,14 @@ impl Tool for FixtureTool {
             record_of::<FixtureId>(item).and_then(|named| section.fixture(named.id)).ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        if let Ok(choice) = qymcad_tool::ChoiceKey::new(FixtureKind::of(fixture.shape).code()) {
-            state.modes.insert(self.kind.clone(), choice);
+        let modes = [
+            ModeChosen { group: &self.kind, code: FixtureKind::of(fixture.shape).code() },
+            ModeChosen { group: &self.stands, code: StandsOn::of(fixture.at.stands).code() },
+        ];
+        for mode in modes {
+            if let Ok(choice) = qymcad_tool::ChoiceKey::new(mode.code) {
+                state.modes.insert(mode.group.clone(), choice);
+            }
         }
         let setup = section.setup(fixture.setup).ok_or_else(|| target.gone())?;
         let laid = section.measured(setup).map_err(|refusal| told(&refusal))?;
@@ -450,6 +629,18 @@ impl crate::command::Offered for FixtureTool {
                 },
                 outcome: ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("cam-fixture-ask-body")))),
             })))
+            .chain(StandsOn::ALL.into_iter().map(|one| {
+                // the strap it opens with lies over the edge of the stock: on the table, or on a face under the top
+                // of the stock, it stands in the stock
+                let outcome = match one {
+                    StandsOn::ByKind | StandsOn::Stock => ModeOutcome::Builds(made.clone()),
+                    StandsOn::Table | StandsOn::Face => {
+                        ModeOutcome::Refuses(RefusalKind::Said(builtin(key!("cam-fixture-inside-stock"))))
+                    }
+                };
+                let chosen = ModeIs { group: self.stands.clone(), choice: qymcad_tool::ChoiceKey::new(one.code())? };
+                Ok(ModeCase { mode: chosen, outcome })
+            }))
             .collect::<Result<Vec<ModeCase>, KitFault>>()?;
         let typical = self
             .sizes
@@ -489,7 +680,8 @@ impl crate::command::Offered for FixtureTool {
             contexts: vec![ContextCase { context: ContextKind::RootPart, outcome: ModeOutcome::Builds(made) }],
             curves: Vec::new(),
             budget: crate::tool_parts::CONTRACT_BUDGET,
-            skips: Vec::new(),
+            // the height over the table is shown only standing on a face; that stand is made by its mode case
+            skips: vec![Skip { point: ContractPoint::ValidValues, why: SkipWhy::HiddenByDefault }],
         })
     }
 }

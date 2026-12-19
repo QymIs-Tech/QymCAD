@@ -6,7 +6,9 @@
 
 use qymcad_math::{Box2, Length, Point2};
 
-use crate::{BlockLeft, Bottom, Course, CutterShape, CutterSwept, Holder, Spent, Sweep3, ToolBody};
+use crate::{
+    BlockLeft, Bottom, Course, CutterShape, CutterSwept, Holder, Spent, SpindleNose, StepOver, Sweep3, ToolBody,
+};
 
 /// How deep a piece may meet a body and say nothing, mm, under it and at its side: a surface cut before is met again
 /// to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a hair more than
@@ -22,14 +24,28 @@ pub enum ToolPiece {
     Shank,
     /// The holder.
     Holder,
+    /// The nose of the spindle over the holder.
+    Spindle,
 }
 
-/// One band of the tool: a piece, how high its bottom stands over the tip, and its shape turned about the axis.
+/// One band of the tool: a piece, how high its bottom stands over the tip, its shape turned about the axis as the check
+/// meets it, and how it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Band {
     piece: ToolPiece,
     lift: f64,
     swept: CutterSwept,
+    look: BandLook,
+}
+
+/// How a band is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum BandLook {
+    /// As the check meets it.
+    AsChecked,
+    /// A step of the holder narrowing upward, met as a cylinder of its bottom: drawn as the cone it is told, from its
+    /// bottom radius (the swept one) to the radius `top` at `height` over its bottom.
+    Narrowing { top: Length, height: Length },
 }
 
 /// THE WHOLE TOOL, its pieces from the tip up. Made by [`ToolReach::of`].
@@ -37,6 +53,8 @@ struct Band {
 pub struct ToolReach {
     bands: Vec<Band>,
     known: Known,
+    /// How high over the tip the holder ends: where a spindle nose stands; `None` where the holder is not known.
+    holder_top: Option<f64>,
 }
 
 /// What of the tool past its flutes is known.
@@ -97,14 +115,15 @@ impl BodyHeld {
 impl ToolReach {
     /// THE TOOL OF `shape` with the body `body` in the holder `holder`. The shank stands from the top of the flutes to
     /// the holder, as wide as the record says, as the cutter where it says nothing; a cone, which cuts by its flanks
-    /// and has no flutes told, has its shank from the top of its cone. A step of the holder is a cone from its bottom
-    /// up: a [`Bottom::Pointed`] whose flat is the bottom of the step.
+    /// and has no flutes told, has its shank from the top of its cone. A step of the holder widening upward is a cone
+    /// from its bottom up, a [`Bottom::Pointed`] whose flat is the bottom of the step; one narrowing upward is met as
+    /// a cylinder of its bottom and drawn as the cone it is.
     #[must_use]
     pub fn of(shape: &CutterShape, body: ToolBody, holder: Option<&Holder>) -> ToolReach {
         let cutter = shape.swept();
-        let mut bands = vec![Band { piece: ToolPiece::Flutes, lift: 0.0, swept: cutter }];
+        let mut bands = vec![Band { piece: ToolPiece::Flutes, lift: 0.0, swept: cutter, look: BandLook::AsChecked }];
         let Some(stickout) = body.stickout else {
-            return ToolReach { bands, known: Known::NoStickout };
+            return ToolReach { bands, known: Known::NoStickout, holder_top: None };
         };
         let flutes = shape.flute_length().map_or_else(|| cutter.over(cutter.radius.mm), |length| length.mm);
         let shank = body.shank.map_or(cutter.radius, |shank| Length::mm(shank.mm / 2.0));
@@ -113,25 +132,25 @@ impl ToolReach {
                 piece: ToolPiece::Shank,
                 lift: flutes,
                 swept: CutterSwept { radius: shank, bottom: Bottom::Flat },
+                look: BandLook::AsChecked,
             });
         }
         let Some(holder) = holder else {
-            return ToolReach { bands, known: Known::NoHolder };
+            return ToolReach { bands, known: Known::NoHolder, holder_top: None };
         };
-        bands.extend(holder.over_tip(stickout).into_iter().map(|over| {
-            let low = over.step.bottom.mm / 2.0;
-            let high = over.step.top.mm / 2.0;
-            // a step that narrows upward is held by the wider bottom: the band reaches up without end, so the narrower
-            // top adds nothing a cylinder of its bottom does not hold
-            let swept = if high > low {
-                let rise = over.step.height.mm / (high - low);
-                CutterSwept { radius: Length::mm(high), bottom: Bottom::Pointed { tip: Length::mm(low), rise } }
-            } else {
-                CutterSwept { radius: Length::mm(low), bottom: Bottom::Flat }
-            };
-            Band { piece: ToolPiece::Holder, lift: over.lift.mm, swept }
-        }));
-        ToolReach { bands, known: Known::Whole }
+        bands.extend(holder.over_tip(stickout).into_iter().map(|over| step_band(ToolPiece::Holder, over)));
+        ToolReach { bands, known: Known::Whole, holder_top: Some(stickout.mm + holder.height().mm) }
+    }
+
+    /// THE TOOL UNDER THE NOSE `nose` of its spindle: the steps of the nose over the top of the holder, met and drawn
+    /// as the holder's are; the tool as it was where its holder is not known - where the nose stands is not known then.
+    #[must_use]
+    pub fn under(mut self, nose: &SpindleNose) -> ToolReach {
+        if let Some(top) = self.holder_top {
+            let over = nose.over_tip(Length::mm(top));
+            self.bands.extend(over.into_iter().map(|over| step_band(ToolPiece::Spindle, over)));
+        }
+        self
     }
 
     /// What of it is known.
@@ -167,14 +186,18 @@ impl ToolReach {
 
     /// THE OUTLINE THE TOOL IS DRAWN BY, turned about its axis: how far from the axis and how high over the tip, from
     /// the tip up to `tall` over it, every piece known - what the simulation draws, so the holder the check meets is
-    /// the
-    /// one the person sees.
+    /// the one the person sees; a step narrowing upward drawn as the cone it is told.
     #[must_use]
     pub fn outline(&self, tall: Length) -> Vec<Point2> {
         let mut outline = vec![Point2 { x: 0.0, y: 0.0 }];
-        let tops = self.bands.iter().skip(1).map(|band| band.lift).chain([f64::INFINITY]);
-        for (band, next) in self.bands.iter().zip(tops) {
+        let mut above = self.bands.iter().skip(1);
+        for band in &self.bands {
+            let next = above.next().map_or(f64::INFINITY, |over| over.lift);
             let top = next.min(tall.mm.max(band.lift));
+            if let BandLook::Narrowing { top: narrow, height } = band.look {
+                outline.extend(narrowing(band, Narrow { radius: narrow, height }, top));
+                continue;
+            }
             let own = band.swept.outline(Length::mm(top - band.lift));
             // the axis points of each band's outline are dropped: one axis runs the whole tool
             outline.extend(own.into_iter().filter(|at| at.x > 0.0).map(|at| Point2 { x: at.x, y: at.y + band.lift }));
@@ -183,6 +206,49 @@ impl ToolReach {
         outline.push(Point2 { x: 0.0, y: top });
         outline
     }
+}
+
+/// The band of the step `over` of a turned body over the cutter - of the holder or of the spindle nose - as the piece
+/// `piece`: a step widening upward a cone from its bottom up, a [`Bottom::Pointed`] whose flat is its bottom; one
+/// narrowing upward held by its wider bottom - the band reaches up without end, so the narrower top adds nothing a
+/// cylinder of its bottom does not hold - and drawn as the cone it is told.
+fn step_band(piece: ToolPiece, over: StepOver) -> Band {
+    let low = over.step.bottom.mm / 2.0;
+    let high = over.step.top.mm / 2.0;
+    let swept = if high > low {
+        let rise = over.step.height.mm / (high - low);
+        CutterSwept { radius: Length::mm(high), bottom: Bottom::Pointed { tip: Length::mm(low), rise } }
+    } else {
+        CutterSwept { radius: Length::mm(low), bottom: Bottom::Flat }
+    };
+    let look = if high < low {
+        BandLook::Narrowing { top: Length::mm(high), height: over.step.height }
+    } else {
+        BandLook::AsChecked
+    };
+    Band { piece, lift: over.lift.mm, swept, look }
+}
+
+/// The top of a step narrowing upward: its radius and how high over its bottom.
+#[derive(Clone, Copy)]
+struct Narrow {
+    radius: Length,
+    height: Length,
+}
+
+/// The outline of the narrowing band `band` up to `top` over the tip: its bottom radius at its bottom, straight in to
+/// the radius of `narrow` at its height, then upright - the cone cut where the drawing stops below its top.
+fn narrowing(band: &Band, narrow: Narrow, top: f64) -> Vec<Point2> {
+    let low = band.swept.radius.mm;
+    let up = (top - band.lift).max(0.0);
+    let rise = narrow.height.mm.min(up);
+    // the height of a step is above zero: a holder of a step without one is refused
+    let across = low + (narrow.radius.mm - low) * rise / narrow.height.mm;
+    let mut outline = vec![Point2 { x: low, y: band.lift }, Point2 { x: across, y: band.lift + rise }];
+    if up > rise {
+        outline.push(Point2 { x: narrow.radius.mm, y: top });
+    }
+    outline
 }
 
 /// Which pieces of the tool a check asks about.
@@ -224,6 +290,8 @@ pub enum Wrong {
     ShankIn,
     /// The holder strikes it.
     HolderIn,
+    /// The nose of the spindle strikes it.
+    SpindleIn,
 }
 
 /// WHAT A MOVE THROUGH A BODY IS, by what it spends its time on and the piece that goes in; `None`: nothing wrong -
@@ -233,6 +301,7 @@ pub fn wrong_in(spent: Spent, reached: Reached, into: BodyIs) -> Option<Wrong> {
     match reached.piece {
         ToolPiece::Shank => Some(Wrong::ShankIn),
         ToolPiece::Holder => Some(Wrong::HolderIn),
+        ToolPiece::Spindle => Some(Wrong::SpindleIn),
         ToolPiece::Flutes => match spent {
             Spent::Air => Some(Wrong::RapidIn),
             Spent::Feed | Spent::Pause => match into {

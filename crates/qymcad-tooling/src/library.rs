@@ -4,10 +4,10 @@
 
 use qymcad_home::{Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{DisplayName, Said};
-use qymcad_toolpath::{MaterialRecord, RecordName, ToolRecord};
+use qymcad_toolpath::{Holder, MaterialRecord, RecordName, ToolRecord};
 use serde::{Deserialize, Serialize};
 
-use crate::{LibraryProblem, shown_material, shown_tool};
+use crate::{LibraryProblem, shown_material, shown_or_key, shown_tool};
 
 /// The format of a library file this build reads and writes: a newer one is refused in words.
 const FORMAT: u32 = 1;
@@ -221,6 +221,23 @@ struct ToolFile {
     tools: Vec<ToolRow>,
 }
 
+/// A holder of a library as its file writes it.
+#[derive(Serialize, Deserialize)]
+struct HolderRow {
+    key: String,
+    holder: Holder,
+}
+
+/// A library of holders as its file writes it.
+#[derive(Serialize, Deserialize)]
+#[serde(rename = "HolderLibrary")]
+struct HolderFile {
+    format: u32,
+    id: String,
+    name: RecordName,
+    holders: Vec<HolderRow>,
+}
+
 /// A material of a library as its file writes it.
 #[derive(Serialize, Deserialize)]
 struct MaterialRow {
@@ -259,6 +276,30 @@ impl Shelvable for ToolRecord {
         let LibraryFile { format, id, name, records } = file;
         let tools = records.into_iter().map(|entry| ToolRow { key: entry.key, tool: entry.record }).collect();
         to_ron(&ToolFile { format, id, name, tools })
+    }
+}
+
+impl Shelvable for Holder {
+    const KIND: ResourceKind = ResourceKind::HolderLibrary;
+
+    fn wrong(&self, key: &str) -> Option<LibraryProblem> {
+        self.refused().map(|refusal| LibraryProblem::Record { key: key.to_owned(), why: refusal.phrase() })
+    }
+
+    fn shown(&self, key: &str) -> DisplayName {
+        shown_or_key(&self.name, key)
+    }
+
+    fn read(text: &str) -> Result<LibraryFile<Holder>, LibraryProblem> {
+        let HolderFile { format, id, name, holders } = of_ron(text)?;
+        let records = holders.into_iter().map(|row| LibraryEntry { key: row.key, record: row.holder }).collect();
+        Ok(LibraryFile { format, id, name, records })
+    }
+
+    fn write(file: LibraryFile<Holder>) -> Result<String, LibraryProblem> {
+        let LibraryFile { format, id, name, records } = file;
+        let holders = records.into_iter().map(|entry| HolderRow { key: entry.key, holder: entry.record }).collect();
+        to_ron(&HolderFile { format, id, name, holders })
     }
 }
 

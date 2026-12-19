@@ -51,6 +51,13 @@ pub(crate) enum OutputSaid {
         /// What tells it.
         why: Phrase,
     },
+    /// Paths of the programs strike a clamp or a part: written only when the person asks for that.
+    Clashes {
+        /// The operations, as their rows of the plan name them.
+        operations: Vec<Phrase>,
+        /// What the first of them strikes, in words.
+        why: Phrase,
+    },
     /// An operation of the setup is refused, so none of the setup is written.
     NotWritten {
         /// The operation, as its row of the plan names it.
@@ -72,6 +79,12 @@ impl Said for OutputSaid {
             OutputSaid::OldCopy { why } => {
                 Phrase::new(key!("cam-write-old-copy")).with("why", Arg::Phrase(Box::new(why.clone())))
             }
+            OutputSaid::Clashes { operations, why } => Phrase::new(key!("cam-write-clashes"))
+                .with(
+                    "operations",
+                    Arg::List(operations.iter().map(|name| Arg::Phrase(Box::new(name.clone()))).collect()),
+                )
+                .with("why", Arg::Phrase(Box::new(why.clone()))),
             OutputSaid::NotWritten { operation, why } => Phrase::new(key!("cam-setup-not-written"))
                 .with("operation", Arg::Phrase(Box::new(operation.clone())))
                 .with("why", Arg::Phrase(Box::new(why.clone()))),
@@ -85,6 +98,7 @@ impl Said for OutputSaid {
             | OutputSaid::EmptySetup
             | OutputSaid::NumberTwice { .. }
             | OutputSaid::OldCopy { .. }
+            | OutputSaid::Clashes { .. }
             | OutputSaid::NotWritten { .. } => Tone::Refusal,
         }
     }

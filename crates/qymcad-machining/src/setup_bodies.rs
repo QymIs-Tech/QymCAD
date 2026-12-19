@@ -7,13 +7,12 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamSection, Fixture, FixtureId, FixtureShape, FixturesAsk, FixturesLaid, PartCopyId, SetupId, SetupLaid, SimParts,
-    fixtures_laid,
+    CamSection, CopyLaid, Fixture, FixtureId, FixtureShape, FixturesAsk, FixturesLaid, PartCopyId, SetupId, SetupLaid,
+    SimParts, fixtures_laid,
 };
 use qymcad_doc::{LaidRef, Section};
 use qymcad_kernel_port::{Junction, NodeKey};
 use qymcad_math::{Box3, Fnv128, Length, Placement, Point3, Vec3};
-use qymcad_mesh::Triangle3;
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, key};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke, VeilLook, mesh_veil};
@@ -140,11 +139,49 @@ pub(crate) struct FixturesHeld {
     copies: Vec<PartDrawn>,
 }
 
-/// The clamps of the setup `setup`; `None` while the copy of a body among them is being drawn. A copy with no shape to
-/// read is left out of the copies, and its clamp is counted unread when laid.
-pub(crate) fn fixtures_held(of: BodiesOf<'_>, facts: &dyn DerivedFacts, setup: SetupId) -> Option<FixturesHeld> {
-    let ids: Vec<FixtureId> = of.held.fixtures_of(setup).map(|entry| entry.id).collect();
-    let fixtures: Vec<Fixture> = of.held.fixtures_of(setup).map(|entry| *entry.fixture).collect();
+/// Whose clamps are read: those a setup keeps, or those it will keep once the clamp in hand is put.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ClampsOf {
+    /// Those the setup keeps.
+    Kept(SetupId),
+    /// Those of the setup of the clamp in hand, with it.
+    InHand(HandClamp),
+}
+
+/// The clamp in hand, before Enter: the clamp, and the clamp of the section it changes where it was reopened on one.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HandClamp {
+    /// The clamp.
+    pub(crate) fixture: Fixture,
+    /// The clamp it changes; `None` for a new one.
+    pub(crate) replaces: Option<FixtureId>,
+}
+
+/// THE CLAMPS `clamps` names; `None` while the copy of a body among them is being drawn. A copy with no shape to read
+/// is left out of the copies, and its clamp is counted unread when laid. The clamp in hand stands where the section
+/// will keep it: in the place of the one it changes, else after the others - so what is checked before Enter is what
+/// is checked after it, under the same key.
+pub(crate) fn fixtures_held(of: BodiesOf<'_>, facts: &dyn DerivedFacts, clamps: ClampsOf) -> Option<FixturesHeld> {
+    let setup = match clamps {
+        ClampsOf::Kept(setup) => setup,
+        ClampsOf::InHand(hand) => hand.fixture.setup,
+    };
+    let mut ids: Vec<FixtureId> = Vec::new();
+    let mut fixtures: Vec<Fixture> = Vec::new();
+    for entry in of.held.fixtures_of(setup) {
+        ids.push(entry.id);
+        let changed = match clamps {
+            ClampsOf::InHand(hand) if hand.replaces == Some(entry.id) => hand.fixture,
+            ClampsOf::InHand(_) | ClampsOf::Kept(_) => *entry.fixture,
+        };
+        fixtures.push(changed);
+    }
+    // a new clamp has no id yet: it stands last, past the ids, and the view draws only those of the section
+    if let ClampsOf::InHand(hand) = clamps
+        && hand.replaces.is_none()
+    {
+        fixtures.push(hand.fixture);
+    }
     let wanted: Vec<PartCopyId> = fixtures
         .iter()
         .filter_map(|fixture| match fixture.shape {
@@ -155,7 +192,7 @@ pub(crate) fn fixtures_held(of: BodiesOf<'_>, facts: &dyn DerivedFacts, setup: S
     let mut copies = Vec::new();
     for part in wanted {
         match drawn_of(of, facts, &[part]) {
-            PartsRead::Drawn(drawn) => copies.extend(drawn),
+            PartsRead::Drawn(drawn) => copies.extend(drawn.iter().map(|copy| as_drawn(of, setup, copy))),
             PartsRead::Waiting => return None,
             PartsRead::Unread => {}
         }
@@ -175,12 +212,14 @@ impl FixturesHeld {
     }
 
     /// THE CLAMPS LAID in the axes of the setup `laid` ([`fixtures_laid`]): a copy stands with the middle of its box
-    /// over its place and its bottom on what it stands on, as a simple shape does.
+    /// over its place and its bottom on what it stands on, as a simple shape does, or where its body is drawn.
     pub(crate) fn laid(&self, laid: SetupLaid) -> FixturesLaid {
-        let copy = |part: PartCopyId| -> Option<Vec<Triangle3>> {
+        let copy = |part: PartCopyId| -> Option<CopyLaid> {
             let copy = self.copies.iter().find(|copy| copy.part == part)?;
             let home = copy_home(copy, laid)?;
-            Some(copy.drawn.built.mesh().placed_triangles().map(|triangle| triangle.moved(home)).collect())
+            let triangles =
+                copy.drawn.built.mesh().placed_triangles().map(|triangle| triangle.moved(home.home)).collect();
+            Some(CopyLaid { triangles, drawn: home.drawn })
         };
         fixtures_laid(FixturesAsk { laid, fixtures: &self.fixtures, copy: &copy })
     }
@@ -200,11 +239,12 @@ impl FixturesHeld {
                 kinds: drawn.drawn.faces.clone(),
                 lines: Arc::clone(&drawn.drawn.lines),
                 vertices: Arc::default(),
-                world: drawn.home.then(fixture.frame(laid)).then(laid.frame),
+                world: drawn.home.then(fixture.frame(laid, drawn.at)).then(laid.frame),
                 look: LaidLook::Fixture,
             })
         };
-        self.ids.iter().zip(&self.fixtures).filter_map(|(id, fixture)| body(*id, fixture)).collect()
+        let mut ids = self.ids.iter();
+        self.fixtures.iter().filter_map(|fixture| body(*ids.next()?, fixture)).collect()
     }
 
     /// The clamp of `shape` drawn, with where its drawing stands in the frame of the clamp.
@@ -212,11 +252,12 @@ impl FixturesHeld {
         match shape {
             FixtureShape::Copy(part) => {
                 let copy = self.copies.iter().find(|copy| copy.part == part)?;
-                Some(FixtureDrawn { drawn: Arc::clone(&copy.drawn), home: copy_home(copy, laid)? })
+                let home = copy_home(copy, laid)?;
+                Some(FixtureDrawn { drawn: Arc::clone(&copy.drawn), home: home.home, at: Some(home.drawn) })
             }
             FixtureShape::Strap(_) | FixtureShape::ViseJaw(_) | FixtureShape::Block(_) | FixtureShape::Bolt(_) => {
                 let drawn = drawn_mesh(shape.mesh().ok()??, NodeKey::from_bits(0)).ok()?;
-                Some(FixtureDrawn { drawn: Arc::new(drawn), home: Placement::IDENTITY })
+                Some(FixtureDrawn { drawn: Arc::new(drawn), home: Placement::IDENTITY, at: None })
             }
         }
     }
@@ -230,7 +271,7 @@ const AT_REST_TAG: &str = "machining-fixtures-at-rest";
 /// meshes, are being made.
 pub(crate) fn fixtures_at_rest(of: BodiesOf<'_>, facts: &dyn DerivedFacts, setup: SetupId) -> Vec<LaidBody> {
     let Some(laid) = of.held.setup(setup).and_then(|kept| of.held.measured(kept).ok()) else { return Vec::new() };
-    let Some(held) = fixtures_held(of, facts, setup) else { return Vec::new() };
+    let Some(held) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Vec::new() };
     if held.fixtures.is_empty() {
         return Vec::new();
     }
@@ -260,18 +301,53 @@ impl Derive for AtRest {
     }
 }
 
-/// A clamp drawn: its drawing and where the drawing stands in the frame of its clamp.
+/// The copy `copy` moved back to where its body stands by the parts of `setup` in the CAD: where a clamp standing as
+/// drawn stands; as it lies where the setup has no part.
+fn as_drawn(of: BodiesOf<'_>, setup: SetupId, copy: &PartDrawn) -> PartDrawn {
+    let by = of.held.setup(setup).and_then(|kept| of.held.copy_stands_by(kept, copy.part).ok());
+    copy.moved(by.unwrap_or(Vec3::ZERO))
+}
+
+/// A clamp of a setup and how its stock is laid.
+#[derive(Clone, Copy)]
+pub(crate) struct CopyAt {
+    /// The clamp.
+    pub(crate) fixture: Fixture,
+    /// The stock of its setup.
+    pub(crate) laid: SetupLaid,
+}
+
+/// WHERE THE COPY OF THE CLAMP OF `at` STANDS AS DRAWN, in the axes of its setup: the middle of the bottom of its box
+/// as its body stands by the parts in the CAD ([`Fixture::frame`]); `None` for a simple shape, or a copy being drawn
+/// or of no shape.
+pub(crate) fn copy_drawn_at(of: BodiesOf<'_>, facts: &dyn DerivedFacts, at: &CopyAt) -> Option<Point3> {
+    let FixtureShape::Copy(part) = at.fixture.shape else { return None };
+    let PartsRead::Drawn(drawn) = drawn_of(of, facts, &[part]) else { return None };
+    let copy = as_drawn(of, at.fixture.setup, drawn.first()?);
+    copy_home(&copy, at.laid).map(|home| home.drawn)
+}
+
+/// A clamp drawn: its drawing, where the drawing stands in the frame of its clamp, and where a copy stands as drawn.
 struct FixtureDrawn {
     drawn: Arc<qymcad_kernel_port::Drawn>,
     home: Placement,
+    at: Option<Point3>,
+}
+
+/// Where a copy stands as a clamp in its own frame, and where its frame stands as its body is drawn.
+struct CopyHome {
+    home: Placement,
+    drawn: Point3,
 }
 
 /// WHERE THE COPY `copy` STANDS AS A CLAMP in its own frame: carried from where it lies in the world into the axes of
-/// the setup `laid`, the middle of its box over the origin and its bottom at zero; `None` for a copy of no triangle.
-fn copy_home(copy: &PartDrawn, laid: SetupLaid) -> Option<Placement> {
+/// the setup `laid`, the middle of its box over the origin and its bottom at zero - with the middle of the bottom of
+/// its box where it is carried, as drawn; `None` for a copy of no triangle.
+fn copy_home(copy: &PartDrawn, laid: SetupLaid) -> Option<CopyHome> {
     let to_setup = copy.placed.then(laid.frame.inverse());
     let corners = copy.drawn.built.mesh().placed_triangles().flat_map(|triangle| triangle.moved(to_setup).corners);
     let Box3::Spanned(span) = Box3::of_points(corners) else { return None };
     let middle = span.centre();
-    Some(to_setup.then(Placement::shift(Vec3 { x: -middle.x, y: -middle.y, z: -span.min.z })))
+    let home = to_setup.then(Placement::shift(Vec3 { x: -middle.x, y: -middle.y, z: -span.min.z }));
+    Some(CopyHome { home, drawn: Point3 { z: span.min.z, ..middle } })
 }

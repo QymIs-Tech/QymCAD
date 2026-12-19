@@ -239,7 +239,8 @@ proptest! {
         let setup = Setup { stock, side, place, zero: ZeroAt::Stock(point), ..Setup::of(vec![bench.part]) };
         let laid = bench.section.measured(&setup).expect("measured");
         let parts = seen_in(laid, &bench.held_corners(stock));
-        prop_assert!(holds_near(Held { outer: laid.block, inner: parts }), "{stock:?}: {:?} does not hold {parts:?}", laid.block);
+        let held = Held { outer: laid.block, inner: parts };
+        prop_assert!(holds_near(held), "{stock:?}: {:?} does not hold {parts:?}", laid.block);
         // the box is counted from the zero: the point the zero names on it is the origin
         let off = point.on(laid.block).to_vec().length();
         prop_assert!(off <= tol::SAME_POINT.mm, "{point:?} stands {off} mm off the zero on {:?}", laid.block);
@@ -264,7 +265,8 @@ proptest! {
         let off = laid.zero.distance(wanted);
         prop_assert!(off <= tol::SAME_POINT.mm, "the zero {:?} is {off} mm off {wanted:?}", laid.zero);
         let parts = seen_in(laid, &bench.held_corners(stock));
-        prop_assert!(holds_near(Held { outer: laid.block, inner: parts }), "{stock:?}: {:?} does not hold {parts:?}", laid.block);
+        let held = Held { outer: laid.block, inner: parts };
+        prop_assert!(holds_near(held), "{stock:?}: {:?} does not hold {parts:?}", laid.block);
     }
 
     /// ROUND TRIP: a setup changed to any stock, zero, side and offset and changed back is the section it was, byte for
@@ -557,6 +559,7 @@ fn a_body_taken_as_stock_starts_the_run_round_the_part_as_it_stands_in_the_cad()
         parts: None,
         start: qymcad_cam::StockStart::Body(&triangles),
         fixtures: &qymcad_cam::FixturesLaid::default(),
+        nose: None,
     })
     .expect("a run of nothing");
     let start = run.stock_at(0.0, None);

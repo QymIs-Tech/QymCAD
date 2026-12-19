@@ -19,14 +19,13 @@ use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::Overlay;
 use qymcad_rebuild::drawn_mesh;
 use qymcad_scene::{LaidBody, LaidLook};
-use qymcad_toolpath::{
-    AxisFeeds, BlockLeft, CellAt, CutterShape, HeightTile, TILE, TileLayer, TileMaterial, TilePlace,
-};
+use qymcad_toolpath::{BlockLeft, CellAt, CutterShape, HeightTile, TILE, TileLayer, TileMaterial, TilePlace};
 
 use crate::derived::{Seen, seen};
+use crate::kit::Flying;
 use crate::marks::STOCK_LOOK;
 use crate::path_view::{PathAsked, operation_in, setup_in, setup_measured};
-use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
+use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
 const RUN_TAG: &str = "machining-run";
@@ -55,8 +54,8 @@ pub(crate) struct RunAsked<'a> {
     pub(crate) held: &'a CamSection,
     /// The section as the document keeps it, with the copies of the parts; `None` when it is gone.
     pub(crate) sides: Option<&'a Section>,
-    /// How fast its machine goes through the air.
-    pub(crate) rates: AxisFeeds,
+    /// How fast its machine goes through the air, and the nose of its spindle.
+    pub(crate) flying: &'a Flying,
 }
 
 /// THE RUN OF A SETUP `asked`, computed once for what it is run from and read by every frame after.
@@ -133,7 +132,7 @@ struct Planned {
     key: u128,
     setup: SetupId,
     laid: SetupLaid,
-    rates: AxisFeeds,
+    flying: Flying,
     parts: Option<Vec<PartDrawn>>,
     start: StartMade,
     fixtures: FixturesHeld,
@@ -153,7 +152,7 @@ impl Planned {
         RunMade {
             setup: self.laid,
             operations,
-            rates: self.rates,
+            flying: self.flying,
             parts: self.parts,
             start: self.start,
             fixtures,
@@ -170,7 +169,7 @@ impl Planned {
 ///
 /// The setup is gone or does not measure, the tool of one of its operations is gone.
 fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<Planned>, CamRefusal> {
-    let RunAsked { setup, held, rates, .. } = asked;
+    let RunAsked { setup, held, flying, .. } = asked;
     let laid = setup_measured(setup, held)?;
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
@@ -180,12 +179,10 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
         operation_in(&mut hash, PathAsked { op: entry.op, tool }, held);
     }
     setup_in(&mut hash, laid);
-    for rate in [rates.xy, rates.z] {
-        hash.bytes(&rate.mm_per_min().to_le_bytes());
-    }
+    flying.key_in(&mut hash);
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let of = BodiesOf { held, sides: asked.sides };
-    let Some(fixtures) = fixtures_held(of, facts, setup) else { return Ok(None) };
+    let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
     fixtures.key_in(&mut hash);
     let parts = match drawn_of(of, facts, &on) {
         PartsRead::Drawn(parts) => Some(parts),
@@ -195,13 +192,31 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     for part in parts.iter().flatten() {
         part.key_in(&mut hash);
     }
-    let start = match laid.form {
+    let Some(start) = start_of(asked, laid.form, facts, &mut hash)? else { return Ok(None) };
+    Ok(Some(Planned { key: hash.value(), setup, laid, flying: flying.clone(), parts, start, fixtures }))
+}
+
+/// THE STOCK THE RUN OF `asked` STARTS FROM, its stock of the form `form`, put in `hash`: the copy of a body drawn, or
+/// the run of the setup whose rest it takes; `None` while a copy is being drawn.
+///
+/// # Errors
+///
+/// The setup before is gone or does not measure, the tool of one of its operations is gone.
+fn start_of(
+    asked: RunAsked<'_>,
+    form: StockForm,
+    facts: &dyn DerivedFacts,
+    hash: &mut Fnv128,
+) -> Result<Option<StartMade>, CamRefusal> {
+    let RunAsked { setup, held, .. } = asked;
+    let of = BodiesOf { held, sides: asked.sides };
+    let start = match form {
         StockForm::Block | StockForm::Bar(_) => StartMade::OfSetup,
         // a body not drawn starts the run from its box: more stock than there is, never less
         StockForm::Body(copy) => match drawn_of(of, facts, &[copy]) {
             PartsRead::Drawn(body) => {
                 for part in &body {
-                    part.key_in(&mut hash);
+                    part.key_in(hash);
                 }
                 // the body stands round the parts as in the CAD, not where its copy lies on the table
                 let by = held.setup(setup).map_or(Ok(qymcad_math::Vec3::ZERO), |kept| held.body_stands_by(kept))?;
@@ -216,7 +231,7 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
             StartMade::Rest(Box::new(before.made(held)))
         }
     };
-    Ok(Some(Planned { key: hash.value(), setup, laid, rates, parts, start, fixtures }))
+    Ok(Some(start))
 }
 
 /// Whether the cuts of a run are held against its parts.
@@ -233,7 +248,7 @@ pub(crate) enum PartsSeen {
 struct RunMade {
     setup: SetupLaid,
     operations: Vec<SimOperation>,
-    rates: AxisFeeds,
+    flying: Flying,
     /// Its parts; `None` for parts with no shape to read.
     parts: Option<Vec<PartDrawn>>,
     /// What its stock starts from beside its box.
@@ -290,10 +305,11 @@ impl RunMade {
         let ask = SimAsk {
             setup: self.setup,
             operations: &self.operations,
-            rates: self.rates,
+            rates: self.flying.rapids.rates,
             parts,
             start,
             fixtures: &self.fixtures,
+            nose: self.flying.nose.as_ref(),
         };
         qymcad_cam::simulate(ask)
     }
@@ -351,10 +367,10 @@ struct TileDrawn {
 /// A mesh of a tile; none for one with nothing to show.
 type TileMesh = Result<Option<Arc<Built<NameId>>>, MeshRefusal>;
 
-/// A cutter drawn, its lowest point at the origin.
+/// The tool of an operation drawn whole - its cutter, shank and holder as the run checks them - its tip at the origin.
 #[derive(Debug)]
 struct CutterDrawn {
-    shape: CutterShape,
+    operation: qymcad_cam::OperationId,
     drawn: Result<qymcad_kernel_port::Drawn, MeshRefusal>,
 }
 
@@ -423,10 +439,18 @@ impl RunShown {
         laid
     }
 
-    /// The cutter where it stands `at`, drawn again into `held` when it is another one.
+    /// The tool where it stands `at`, drawn again into `held` when it is the tool of another operation: whole, as the
+    /// run checks it, where the run holds its operation; its cutter alone where it does not.
     fn cutter_laid<'a>(&self, at: CutterAt, held: &'a mut Option<CutterDrawn>) -> Result<LaidBody, &'a MeshRefusal> {
-        let fresh = || CutterDrawn { shape: at.cutter, drawn: cutter_drawn(at.cutter, self.tall(at.cutter)) };
-        if held.as_ref().is_some_and(|held| held.shape != at.cutter) {
+        let fresh = || {
+            let tall = self.tall(at.cutter);
+            let outline = match self.run.runs().iter().find(|run| run.operation == at.operation) {
+                Some(run) => run.reach.outline(tall),
+                None => at.cutter.swept().outline(tall),
+            };
+            CutterDrawn { operation: at.operation, drawn: cutter_drawn(&outline) }
+        };
+        if held.as_ref().is_some_and(|held| held.operation != at.operation) {
             *held = None;
         }
         let drawn = held.get_or_insert_with(fresh).drawn.as_ref()?;
@@ -534,9 +558,9 @@ fn height_field<'a>(left: &BlockLeft, first: CellAt, heights: &'a [f32]) -> Heig
     }
 }
 
-/// The cutter `shape`, `tall` mm high, its lowest point at the origin.
-fn cutter_drawn(shape: CutterShape, tall: Length) -> Result<qymcad_kernel_port::Drawn, MeshRefusal> {
-    drawn_mesh(Mesh::turned(&shape.swept().outline(tall), CUTTER_SIDES)?, NodeKey::from_bits(0))
+/// The tool turned from `outline`, its tip at the origin.
+fn cutter_drawn(outline: &[qymcad_math::Point2]) -> Result<qymcad_kernel_port::Drawn, MeshRefusal> {
+    drawn_mesh(Mesh::turned(outline, CUTTER_SIDES)?, NodeKey::from_bits(0))
 }
 
 /// `mesh` of a tile as a body of one face: it has no edges to be found, and nothing of it is picked by its faces;

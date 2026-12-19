@@ -1,18 +1,19 @@
-//! THE LIBRARIES OF CUTTERS AND MATERIALS, from their bytes: the built-in ones read (thirty-six cutters, twenty-two
-//! materials), every cutter rated in every material on every kind of machine or refused for no data, every name of
-//! the catalogue they name said in English; and every way a file is no library refused by its own cause, said in its
-//! own words.
+//! THE LIBRARIES OF CUTTERS, HOLDERS AND MATERIALS, from their bytes: the built-in ones read (thirty-six cutters, six
+//! holders, twenty-two materials), every cutter rated in every material on every kind of machine or refused for no
+//! data, every name of the catalogue they name said in English; and every way a file is no library refused by its own
+//! cause, said in its own words.
 
 use qymcad_home::{Resource, ResourceBytes};
 use qymcad_math::Length;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_tooling::{
-    LibraryEntry, LibraryProblem, MaterialLibrary, ToolLibrary, built_in_material_libraries, built_in_tool_libraries,
+    HolderLibrary, LibraryEntry, LibraryProblem, MaterialLibrary, ToolLibrary, built_in_holder_libraries,
+    built_in_material_libraries, built_in_tool_libraries,
 };
 use qymcad_toolpath::{
-    ChipLoadPoint, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingRefusal, Engagement, InputRefusal,
-    MachineFrame, MachineLimits, MaterialCutting, MaterialFamily, MaterialProblem, MaterialRecord, RecordName,
-    SpindleIntent, SpindleLimits, ToolRecord, cutting_rates,
+    ChipLoadPoint, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingRefusal, Engagement, Holder,
+    HolderStep, InputRefusal, MachineFrame, MachineLimits, MaterialCutting, MaterialFamily, MaterialProblem,
+    MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord, cutting_rates,
 };
 
 /// The built-in library of cutters, read.
@@ -20,6 +21,13 @@ fn tools() -> ToolLibrary {
     let built_in = built_in_tool_libraries();
     assert_eq!(built_in.len(), 1, "one built-in library of cutters");
     ToolLibrary::read(built_in[0].bytes.clone()).expect("the built-in cutters read")
+}
+
+/// The built-in library of holders, read.
+fn holders() -> HolderLibrary {
+    let built_in = built_in_holder_libraries();
+    assert_eq!(built_in.len(), 1, "one built-in library of holders");
+    HolderLibrary::read(built_in[0].bytes.clone()).expect("the built-in holders read")
 }
 
 /// The built-in library of materials, read.
@@ -374,4 +382,49 @@ fn a_library_changed_record_by_record_is_written_and_read_back_as_it_stands() {
     assert!(matches!(refused, Err(LibraryProblem::Cutter { .. })), "{refused:?}");
     let bad_key = own.with(LibraryEntry { key: "Bad key".to_owned(), record: other });
     assert!(matches!(bad_key, Err(LibraryProblem::BadKey { .. })), "{bad_key:?}");
+}
+
+/// THE HOLDERS, from their bytes and back: the built-in ones read, each sound and named by the catalogue; a library of
+/// the person's changed holder by holder reads back as it stands; a holder of no step or a step of no height is
+/// refused by the law of a holder, in its words, and the library asked stands.
+#[test]
+fn a_library_of_holders_reads_its_holders_and_refuses_one_a_holder_could_not_be() {
+    let built_in = holders();
+    assert_eq!(built_in.records().len(), 6, "five nuts of ER collets and a chuck of BT30");
+    for entry in built_in.records() {
+        assert_eq!(entry.record.refused(), None, "{} is a holder", entry.key);
+        assert!(matches!(entry.shown(), DisplayName::Made(_)), "{} is named by the catalogue", entry.key);
+    }
+    assert!(matches!(built_in.shown(), DisplayName::Made(_)), "the library is named by the catalogue");
+    let back = |library: &HolderLibrary| {
+        HolderLibrary::parse(library.written().expect("written").as_bytes()).expect("its own text reads")
+    };
+    assert_eq!(back(&built_in), built_in, "the built-in holders");
+    let id = qymcad_home::ResourceId::new("my-holders").expect("an id");
+    let mut own = HolderLibrary::new(id, RecordName::Typed("My holders".to_owned()));
+    for entry in built_in.records() {
+        own = own.with(entry.clone()).expect("a sound holder");
+        assert_eq!(back(&own), own, "{} put", entry.key);
+    }
+    let first = &built_in.records()[0];
+    let step = HolderStep { height: Length::mm(30.0), bottom: Length::mm(40.0), top: Length::mm(30.0) };
+    let narrowing = Holder { steps: vec![step; 3], ..first.record.clone() };
+    let put = own.with(LibraryEntry { key: first.key.clone(), record: narrowing.clone() }).expect("three cones");
+    assert_eq!(back(&put).record(&first.key).map(|entry| &entry.record), Some(&narrowing), "read back");
+    let refusals = [
+        Holder { steps: Vec::new(), ..first.record.clone() },
+        Holder { steps: vec![HolderStep { height: Length::mm(0.0), ..step }], ..first.record.clone() },
+    ];
+    for holder in refusals {
+        let why = holder.refused().map(|refusal| refusal.phrase());
+        let refused = own.with(LibraryEntry { key: first.key.clone(), record: holder.clone() });
+        let said = refused.as_ref().err().map(|problem| problem.phrase().key.text().to_owned());
+        assert_eq!(said.as_deref(), Some("tooling-record-refused"), "{holder:?}");
+        let told = match &refused {
+            Err(LibraryProblem::Record { key, why: told }) if *key == first.key => Some(told),
+            Ok(_) | Err(_) => None,
+        };
+        assert_eq!(told, why.as_ref(), "{refused:?}");
+    }
+    assert_eq!(own.record(&first.key).map(|entry| &entry.record), Some(&first.record), "the library asked stands");
 }

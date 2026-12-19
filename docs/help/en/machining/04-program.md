@@ -41,6 +41,9 @@ Click a file: its text stands on the right with the count of its lines.
 - **Write all** does it for every program.
 - A program is written whole or not at all: one file refused writes no file of it, and the message line names the
   operation and says why. The other files of the folder are not touched.
+- A program whose path strikes a clamp or a part (a mark on the row of the operation in the **Work plan**) is not
+  written: the message line names the operations and says what strikes. Mend the path or move the clamp. To write it
+  anyway, press **Write with clashes** beside the program.
 - When a file to write was changed outside the program, a question names it. **Yes** writes over it; **Keep them, write
   the rest** leaves it as it is and writes the other files; **No** writes nothing.
 - The program keeps a list of the files it wrote in the folder, the hidden file `.qymcad-written`. When the list
@@ -113,6 +116,7 @@ rises to the clearance height, then goes across to the cut.
   open the operation from its row and mend what the message at the tool says.
 - **"No program of the setup is written".** One operation of the program is refused; the message names it and says
   why. Mend it and press **Write** again.
+- **"The paths are still being checked for clashes".** Wait a moment, then press **Write** again.
 - **"The project is not saved yet".** The folder is kept beside the project file: save the project, then choose the
   folder.
 - **"The folder of the programs must lie beside the project file".** Choose a folder near the project, at most eight

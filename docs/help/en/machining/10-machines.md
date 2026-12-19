@@ -24,6 +24,13 @@ feeds. In the line `controller` give the id of the controller, as the line `id` 
 then **Choose machine**, choose yours and press Enter. After that a program that does not fit the travels of
 the machine is not written, and the message says why.
 
+The nose of the spindle under the holder is checked against the part and the clamps when the file of the machine
+gives it, steps from the face of the spindle up, in millimetres:
+
+    spindle_nose: Steps(steps: [(height_mm: 40.0, bottom_mm: 80.0, top_mm: 80.0)]),
+
+Without this line the nose is not known and not checked.
+
 ## What the buttons do
 
 - **Write** puts the text into the file of your folder. Until then the list says **not written** beside the file.

@@ -4,6 +4,7 @@
 //! settings and its help come with it. It holds its head, its panels "Work plan" and
 //! "Tools", its window the parts are brought in from and its window of the libraries.
 
+mod box_arrows;
 mod card_fields;
 mod carry;
 mod chain;
@@ -25,12 +26,14 @@ mod engrave_tool;
 mod engraves;
 mod entry_fields;
 mod find_tool;
+mod fixture_strikes;
 mod fixture_tool;
 mod fixtures;
 mod flats;
 mod foot;
 mod helical_tool;
 mod helicals;
+mod holder_card;
 mod import_rows;
 mod import_window;
 mod kept;
@@ -65,6 +68,7 @@ mod picked;
 mod plan;
 mod program_asks;
 mod program_records;
+mod program_writes;
 mod programs;
 mod programs_window;
 mod rim;
@@ -191,13 +195,13 @@ impl MachiningBench {
 
     /// WHAT OPENS THE WINDOW OF THE PROGRAMS on the one thing selected: the program of a setup, the file of an
     /// operation, a program over an old copy written as `old` says; `None` for nothing that is cut.
-    fn picked_opened(&self, view: &BenchView<'_>, old: programs_window::OldCopy) -> Option<BenchAsk> {
+    fn picked_opened(&self, view: &BenchView<'_>, asked: program_writes::WriteAsked) -> Option<BenchAsk> {
         let on = match self.picked(view).one()? {
             OnePicked::Part(_) => return None,
             OnePicked::Setup(setup) => programs_window::OpenedOn::Setup(setup),
             OnePicked::Row(row) => programs_window::OpenedOn::Operation(menu::is_cut(row)?),
         };
-        Some(self.programs_opened(view, on, old))
+        Some(self.programs_opened(view, on, asked))
     }
 
     /// WHAT WRITES THE SETUP SHEET of the one setup selected; `None` for anything else selected.
@@ -229,10 +233,10 @@ impl MachiningBench {
         &self,
         view: &BenchView<'_>,
         on: programs_window::OpenedOn,
-        old: programs_window::OldCopy,
+        asked: program_writes::WriteAsked,
     ) -> BenchAsk {
         match self.section.held_in(view.doc) {
-            Ok(section) => self.programs.opened(view, &section, on, old),
+            Ok(section) => self.programs.opened(view, &section, on, asked),
             Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
         }
     }
@@ -248,7 +252,7 @@ impl MachiningBench {
                 view,
                 &section,
                 programs_window::OpenedOn::Setup(active.id),
-                programs_window::OldCopy::Refused,
+                program_writes::WriteAsked::default(),
             ),
             None => BenchAsk::Say(Notice::of(&section::told(&output::OutputSaid::EmptySetup))),
         }
@@ -366,8 +370,11 @@ impl Workbench for MachiningBench {
             },
             KITS => Some(self.libraries.opened()),
             WRITE => Some(self.active_opened(view)),
-            menu::WRITE_PICKED => self.picked_opened(view, programs_window::OldCopy::Refused),
-            menu::WRITE_COPIED => self.picked_opened(view, programs_window::OldCopy::Written),
+            menu::WRITE_PICKED => self.picked_opened(view, program_writes::WriteAsked::default()),
+            menu::WRITE_COPIED => self.picked_opened(
+                view,
+                program_writes::WriteAsked { old: program_writes::Asked::Written, ..Default::default() },
+            ),
             menu::WRITE_SHEET => self.picked_sheet(view),
             menu::SAVE_TEMPLATE => Some(self.template_saved(view)),
             menu::DUPLICATE => self.menu.duplicated(&self.picked(view)),

@@ -22,7 +22,7 @@ use qymcad_view::{ArrowAt, Camera, ScreenVec};
 use crate::clash_view::{ClashRead, clashes_seen};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, KitFrom, controller_of, machine_of, rapid_rates};
+use crate::kit::{Flying, KitAt, KitFrom, controller_of, flying_of, machine_of};
 use crate::path_view::{PathAt, aside, path_seen, setup_measured};
 use crate::picked::{PathLook, PlanPicked};
 use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of};
@@ -105,9 +105,11 @@ impl SetupMarks {
                 PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
             }
             let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
-            let Some(feeds) = rates.of(&section, at) else { continue };
+            let Some(flying) = rates.flying(&section, at) else { continue };
             let Ok(at) = PathAt::of(entry.op, &section) else { continue };
-            if let Seen::Ready(clashes) = clashes_seen(&at, &found, ClashRead { of, facts: view.facts, rates: feeds }) {
+            if let Seen::Ready(clashes) =
+                clashes_seen(&at, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
+            {
                 struck.extend(clashes.runs.iter().cloned());
             }
         }
@@ -118,10 +120,10 @@ impl SetupMarks {
     }
 }
 
-/// The rates of the machine of a setup, read once a frame: its file is parsed for them.
+/// What the check of a path reads of the machine of a setup, read once a frame: its file is parsed for it.
 struct SetupRates {
     setup: qymcad_cam::SetupId,
-    rates: Option<qymcad_toolpath::AxisFeeds>,
+    flying: Option<Flying>,
 }
 
 /// THE RATES OF THE MACHINES OF THE SETUPS read so far in one frame: the file of a machine is parsed for them, once
@@ -132,15 +134,15 @@ pub(crate) struct MachineRates {
 }
 
 impl MachineRates {
-    /// How fast the machine of the setup `at` goes through the air; `None` when its machine does not read.
-    pub(crate) fn of(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<qymcad_toolpath::AxisFeeds> {
+    /// What the check of a path reads of the machine of the setup `at` ([`Flying`]); `None` when it does not read.
+    pub(crate) fn flying(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<Flying> {
         if let Some(known) = self.known.iter().find(|known| known.setup == at.setup) {
-            return known.rates;
+            return known.flying.clone();
         }
         let setup = at.setup;
-        let rates = rapid_rates(machine_of(section, at).as_ref()).ok().map(|rapids| rapids.rates);
-        self.known.push(SetupRates { setup, rates });
-        rates
+        let flying = flying_of(machine_of(section, at).as_ref()).ok();
+        self.known.push(SetupRates { setup, flying: flying.clone() });
+        flying
     }
 }
 
@@ -205,8 +207,10 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
             }
         }
         Stock::Rest(rest) => {
-            let Some(feeds) = rates.of(held, KitAt { setup: rest.after, from }) else { return StockShape::Waiting };
-            let asked = RunAsked { setup: rest.after, held, sides: from.sides, rates: feeds };
+            let Some(flying) = rates.flying(held, KitAt { setup: rest.after, from }) else {
+                return StockShape::Waiting;
+            };
+            let asked = RunAsked { setup: rest.after, held, sides: from.sides, flying: &flying };
             match rest_seen(asked, facts) {
                 Ok(Seen::Ready(shown)) => StockShape::Rest(shown),
                 Ok(Seen::Waiting | Seen::Refused(_)) | Err(_) => StockShape::Waiting,
@@ -238,7 +242,7 @@ pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay> {
     let look =
         VeilLook { fill: OverlayRole::Fixture, cover: Cover::Veil, outline: OverlayRole::Fixture, width: STOCK_EDGE };
     match fixture.shape.mesh() {
-        Ok(Some(mesh)) => mesh_veil(&mesh, fixture.frame(laid).then(laid.frame), &[], look),
+        Ok(Some(mesh)) => mesh_veil(&mesh, fixture.frame(laid, None).then(laid.frame), &[], look),
         Ok(None) | Err(_) => Vec::new(),
     }
 }

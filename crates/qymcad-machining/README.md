@@ -44,7 +44,9 @@ folder of programs: written, out of date, never written, refused with why - and 
 its first number and its operations ticked, for a file its text by its numbered lines; a change of a program is a step
 of the section (`program_asks.rs`). The folder of programs is chosen once, beside the project file and kept relative
 to it; "Write all" writes every program not written or out of date into it by the export's job
-(`BenchAsk::WriteInto`), a file shown out of date replaced at once, others of the same names after one question. The
+(`BenchAsk::WriteInto`), a file shown out of date replaced at once, others of the same names after one question. A
+program whose path strikes a clamp or a part is refused in words naming its operations, and written only by "Write with
+clashes" beside it (`program_writes.rs`). The
 files are made off the window's thread under the key of what they are made of, and each is held against the file of its
 name on the disk by a second small job (`programs.rs`, `qymcad_home::OnDisk`). The menu of a setup writes its setup
 sheet (`setup_sheet.rs`): the sheet of `qymcad_cam::CamSection::sheet` in the person's words, with two pictures of the
@@ -153,10 +155,14 @@ chosen, or, for a part the active one does not hold, the only setup that does, s
 setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) in its box under the speeds. The floor of a pocket picked by its face
 gives for islands only the holes round which the part stands up; a hole going down into it is passed over, or gone round where "Round windows" is on.
 The tool "Clamp" (`fixture_tool.rs`, `fixtures.rs`) puts a strap, a jaw of a vise, a block, a bolt or the copy of a body
-by the stock of a setup: it opens on the active setup with a strap over the right edge of the stock, the kind and the
-setup on its bar, the sizes in its box; a click on the stock or the table puts it there, two arrows and a ring move and
-turn it; Enter puts it as one step, its row under its setup reopens it. Every path of the setup is checked against its
-clamps, and the simulation holds the tool against them. The parts and the clamps of a setup are read once for the
+by the stock of a setup: it opens on the active setup with a strap over the right edge of the stock, the kind, what it
+stands on and the setup on its bar; a click on the stock, the table or any face between puts it there and says what it
+stands on - the table, the top of the stock or a face at its height over the table; a body stands where it is drawn.
+Its sizes are fields at arrows on its faces (`box_arrows.rs`, shared with the stock of "Set up"), two arrows and a ring
+move and turn it; before Enter the plate counts the operations of the setup whose paths strike it
+(`fixture_strikes.rs`); Enter puts it as one step, its row under its setup reopens it. Every path of the setup is
+checked against its clamps and against the nose of the spindle a machine tells, and the simulation holds the tool
+against them. The parts and the clamps of a setup are read once for the
 simulation, the check of a path and the preview of a tool (`setup_bodies.rs`).
 The walls of a contour are told to the controller by the compensation chosen at its tool (`op_compensation.rs`): in
 the computer, in the control, by the wear or by the wear turned round.
@@ -216,16 +222,18 @@ takes out a tool no operation cuts with and, for a tool copied from a library, i
 as the library of the shelf holds it now (the operation of the section "tool-update", one change of the tool for every
 operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
 from, and takes its number, its place in the changer (the operation of the section "tool-number"). The card of a
-cutter holds its holder too (`cutter_card.rs`): the diameter and the height of its lowest step, the other taken from a
-usual collet chuck where only one is typed.
+cutter holds its holder too (`cutter_card.rs`): how many steps and the height and the diameters at the bottom and the
+top of each, the same fields as the card of a holder of the library (`holder_card.rs`); a step added copies the top
+one, or a usual collet chuck.
 
-The window "Libraries" (`library_window.rs`) has three tabs: the cutters, the materials, the machines and controllers.
-The first two are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: the libraries on the left,
+The window "Libraries" (`library_window.rs`) has four tabs: the cutters, the holders, the materials, the machines and
+controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: the libraries on the left,
 their records under a search in the middle, the card of the record shown on the right, its fields named by the kind of
-the record (`CardRecord`: `cutter_card.rs`, `material_card.rs`). A built-in record is read; a copy of it goes into a library of the
+the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`). A built-in record is read; a copy of it goes into a library of the
 person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
 operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
-cuts with it, as one step (the operation of the section "tool-replace").
+cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
+the holders of every library are listed, and the button beside one puts the cutter in it, to be written.
 Its tab of the machines (`kit_window.rs`) lists the controllers and the machines of the shelf; a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is

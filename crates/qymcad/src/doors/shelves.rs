@@ -17,7 +17,7 @@ use qymcad_home::{
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
 use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem};
-use qymcad_tooling::{Library, MaterialLibrary, Shelvable, ToolLibrary};
+use qymcad_tooling::{HolderLibrary, Library, MaterialLibrary, Shelvable, ToolLibrary};
 
 /// The shelves of the person's resources a workbench reads.
 pub(crate) struct ResourceShelves {
@@ -27,6 +27,8 @@ pub(crate) struct ResourceShelves {
     machines: Vec<ShelfItem>,
     /// The libraries of cutters.
     tools: Vec<ShelfItem>,
+    /// The libraries of holders.
+    holders: Vec<ShelfItem>,
     /// The libraries of materials.
     materials: Vec<ShelfItem>,
     /// The libraries of templates of operations.
@@ -42,9 +44,10 @@ impl ResourceShelves {
         let controllers = loaded::<Controller>(home, &qymcad_post::built_in_controllers(), &mut told);
         let machines = loaded::<Machine>(home, &qymcad_post::built_in_machines(), &mut told);
         let tools = loaded::<ToolLibrary>(home, &qymcad_tooling::built_in_tool_libraries(), &mut told);
+        let holders = loaded::<HolderLibrary>(home, &qymcad_tooling::built_in_holder_libraries(), &mut told);
         let materials = loaded::<MaterialLibrary>(home, &qymcad_tooling::built_in_material_libraries(), &mut told);
         let templates = loaded::<TemplateLibrary>(home, &[], &mut told);
-        ResourceShelves { controllers, machines, tools, materials, templates, told }
+        ResourceShelves { controllers, machines, tools, holders, materials, templates, told }
     }
 
     /// THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not
@@ -76,6 +79,9 @@ impl ResourceShelves {
             ResourceKind::Machine => change.made::<Machine>(&qymcad_post::built_in_machines(), &mut self.machines),
             ResourceKind::ToolLibrary => {
                 change.made::<ToolLibrary>(&qymcad_tooling::built_in_tool_libraries(), &mut self.tools)
+            }
+            ResourceKind::HolderLibrary => {
+                change.made::<HolderLibrary>(&qymcad_tooling::built_in_holder_libraries(), &mut self.holders)
             }
             ResourceKind::MaterialLibrary => {
                 change.made::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries(), &mut self.materials)
@@ -178,6 +184,7 @@ impl ShelfDoor for ResourceShelves {
             ResourceKind::Controller => &self.controllers,
             ResourceKind::Machine => &self.machines,
             ResourceKind::ToolLibrary => &self.tools,
+            ResourceKind::HolderLibrary => &self.holders,
             ResourceKind::MaterialLibrary => &self.materials,
             ResourceKind::OpTemplate => &self.templates,
             ResourceKind::Scheme

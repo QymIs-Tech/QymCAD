@@ -19,16 +19,22 @@ pub use names::{described, made_of, shown_material, shown_or_key, shown_tool};
 use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, ResourceKind};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
-use qymcad_toolpath::{InputRefusal, MaterialProblem, MaterialRecord, ToolRecord};
+use qymcad_toolpath::{Holder, InputRefusal, MaterialProblem, MaterialRecord, ToolRecord};
 
 /// The built-in libraries of cutters, embedded at build time. Read only.
 static BUILT_IN_TOOLS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/libraries/tools");
+
+/// The built-in libraries of holders, embedded at build time. Read only.
+static BUILT_IN_HOLDERS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/libraries/holders");
 
 /// The built-in libraries of materials, embedded at build time. Read only.
 static BUILT_IN_MATERIALS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/libraries/materials");
 
 /// A library of cutters.
 pub type ToolLibrary = Library<ToolRecord>;
+
+/// A library of holders.
+pub type HolderLibrary = Library<Holder>;
 
 /// A library of materials.
 pub type MaterialLibrary = Library<MaterialRecord>;
@@ -37,6 +43,12 @@ pub type MaterialLibrary = Library<MaterialRecord>;
 #[must_use]
 pub fn built_in_tool_libraries() -> Vec<BuiltIn> {
     BuiltIn::all_in(&BUILT_IN_TOOLS, ResourceKind::ToolLibrary)
+}
+
+/// The built-in libraries of holders as the resource engine takes them.
+#[must_use]
+pub fn built_in_holder_libraries() -> Vec<BuiltIn> {
+    BuiltIn::all_in(&BUILT_IN_HOLDERS, ResourceKind::HolderLibrary)
 }
 
 /// The built-in libraries of materials as the resource engine takes them.

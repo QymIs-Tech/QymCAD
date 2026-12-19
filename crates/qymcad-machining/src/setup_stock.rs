@@ -10,7 +10,7 @@ use qymcad_doc::Refusal;
 use qymcad_math::{Length, Span3};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
     ChoiceKey, Condition, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Reset, SectionRequest, Shown, SlotKey,
     SlotSpec, Takes, TakesBefore,
@@ -319,7 +319,7 @@ impl StockRead<'_> {
 pub(crate) fn stock_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal> {
     let kind = read
         .chosen(STOCK)
-        .and_then(|code| StockKind::ALL.into_iter().find(|kind| kind.code() == code))
+        .and_then(|code| named_choice(StockKind::ALL, StockKind::code, Some(code)))
         .unwrap_or(StockKind::of(read.was.stock));
     let margins_was = read.was.stock.margins().unwrap_or(Margins::DEFAULT);
     let margins = || -> Result<Margins, Refusal> {
@@ -372,7 +372,7 @@ fn bar_asked(read: StockRead<'_>, so_far: &Setup, margins: Margins) -> Result<St
     };
     let axis = read
         .chosen(BAR_AXIS)
-        .and_then(|code| BarAxis::ALL.into_iter().find(|axis| bar_axis_code(*axis) == code))
+        .and_then(|code| named_choice(BarAxis::ALL, bar_axis_code, Some(code)))
         .or(was_axis)
         .unwrap_or(BarAxis::Z);
     let around = RoundBar::new(axis, BarSizes::Around(margins)).ok_or_else(|| told(&StockSaid::SizeOutOfRange))?;

@@ -14,7 +14,7 @@ use qymcad_phrase::{Arg, Key, Measure, Notice, Phrase, Precision, Said, Tone, ke
 use qymcad_post::AxisRates;
 use qymcad_raster::OverlayList;
 use qymcad_tool::IconId;
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
     After, AfterApply, Animates, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow,
     Condition, Derived, Draft, Ends, FactKey, FieldAnchor, FieldCase, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
@@ -29,7 +29,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, RAPID_UNKNOWN, machine_of, rapid_rates};
+use crate::kit::{KitAt, RAPID_UNKNOWN, flying_of, machine_of};
 use crate::laid::copy_of;
 use crate::named::name_of_operation;
 use crate::op_setup::SetupChoice;
@@ -158,15 +158,29 @@ impl Said for SimulateSaid {
 /// holder in the material and anything of the tool in a clamp break the tool or the clamp; a plunge of a cutter that
 /// does not cut at its centre may break it.
 fn event_said(kind: SimEventKind) -> Notice {
-    let (tone, phrase) = match kind {
-        SimEventKind::RapidInStock => (Tone::Error, key!("cam-sim-rapid-in-stock")),
-        SimEventKind::Gouge => (Tone::Error, key!("cam-sim-gouge")),
-        SimEventKind::PlungeInStock => (Tone::Warning, key!("cam-sim-plunge-in-stock")),
-        SimEventKind::ShankInStock => (Tone::Error, key!("cam-sim-shank-in-stock")),
-        SimEventKind::HolderInStock => (Tone::Error, key!("cam-sim-holder-in-stock")),
-        SimEventKind::CutterInFixture => (Tone::Error, key!("cam-sim-cutter-in-fixture")),
-        SimEventKind::RapidInFixture => (Tone::Error, key!("cam-sim-rapid-in-fixture")),
-        SimEventKind::HolderInFixture => (Tone::Error, key!("cam-sim-holder-in-fixture")),
+    let tone = match kind {
+        SimEventKind::PlungeInStock => Tone::Warning,
+        SimEventKind::RapidInStock
+        | SimEventKind::Gouge
+        | SimEventKind::ShankInStock
+        | SimEventKind::HolderInStock
+        | SimEventKind::CutterInFixture
+        | SimEventKind::RapidInFixture
+        | SimEventKind::HolderInFixture
+        | SimEventKind::SpindleInStock
+        | SimEventKind::SpindleInFixture => Tone::Error,
+    };
+    let phrase = match kind {
+        SimEventKind::RapidInStock => key!("cam-sim-rapid-in-stock"),
+        SimEventKind::Gouge => key!("cam-sim-gouge"),
+        SimEventKind::PlungeInStock => key!("cam-sim-plunge-in-stock"),
+        SimEventKind::ShankInStock => key!("cam-sim-shank-in-stock"),
+        SimEventKind::HolderInStock => key!("cam-sim-holder-in-stock"),
+        SimEventKind::CutterInFixture => key!("cam-sim-cutter-in-fixture"),
+        SimEventKind::RapidInFixture => key!("cam-sim-rapid-in-fixture"),
+        SimEventKind::HolderInFixture => key!("cam-sim-holder-in-fixture"),
+        SimEventKind::SpindleInStock => key!("cam-sim-spindle-in-stock"),
+        SimEventKind::SpindleInFixture => key!("cam-sim-spindle-in-fixture"),
     };
     Notice { tone, phrase: Phrase::new(phrase) }
 }
@@ -347,12 +361,12 @@ impl SimulateTool {
         let at = KitAt::of_read(read, &self.section, setup);
         // a setup whose controller is gone still plays: only what writes its program is lost
         let machine = machine_of(&section, at);
-        let rapids = rapid_rates(machine.as_ref())?;
+        let flying = flying_of(machine.as_ref())?;
         let stand = stand_in(&section, at);
         let facts: &dyn DerivedFacts = read.facts;
-        let run = run_seen(RunAsked { setup, held: &section, sides: at.from.sides, rates: rapids.rates }, facts)
+        let run = run_seen(RunAsked { setup, held: &section, sides: at.from.sides, flying: &flying }, facts)
             .map_err(|refusal| told(&refusal))?;
-        Ok(Showing { section, stand, rapids: rapids.told, run })
+        Ok(Showing { section, stand, rapids: flying.rapids.told, run })
     }
 
     /// The time the field holds, seconds, a formula worked out, held to the run `run`; the start while it does not
@@ -405,10 +419,8 @@ impl SimulateTool {
     fn played(&self, state: &ToolState, at: At<'_>, since: Duration) -> ToolState {
         let run = at.run;
         let now = self.time(state, at);
-        let speed = SPEEDS
-            .iter()
-            .find(|speed| state.choice(&self.speed).is_some_and(|choice| choice.as_str() == speed.code))
-            .map_or(1.0, |speed| speed.times);
+        let chosen = state.choice(&self.speed).map(ChoiceKey::as_str);
+        let speed = named_choice(&SPEEDS, |speed| speed.code, chosen).map_or(1.0, |speed| speed.times);
         let on = now + since.as_secs_f64() * speed;
         let stop = match state.lit(&self.stops) {
             Lit::On => run.events().iter().map(|event| event.time).find(|time| *time > now && *time <= on),

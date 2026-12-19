@@ -1,7 +1,9 @@
 //! THE CLAMPS OF A SETUP AS STEPS OF THE SECTION: a clamp put, changed and taken out, each one step that writes the
 //! bytes the section after it reads back from, a change changed back ending where it began and an id never given
 //! twice; a setup taken out takes its clamps, one copied copies them; every clamp that cannot hold the stock is
-//! refused where its check says, and nothing changes.
+//! refused where its check says, and nothing changes. A clamp stands with its bottom on the table, on the top of the
+//! stock, on the face it was put on or where its copy is drawn, its middle off the middle of the stock as put; its
+//! boxes are those of its sizes.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -10,11 +12,11 @@ use common::{Brought, brought, span};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    BlockSize, BoltSize, CamOp, CamRefusal, CamSection, Fixture, FixtureAt, FixtureChangeAsk, FixtureId,
-    FixtureRefusal, FixtureShape, FixtureStands, Made, PartCopyId, RecordOp, RemoveAsk, Setup, SetupAsk, SetupCopyAsk,
-    SetupId, StrapSize, apply, check, read_section, write_section,
+    BlockSize, BoltSize, CamOp, CamRefusal, CamSection, Fixture, FixtureAt, FixtureBox, FixtureBoxOf, FixtureChangeAsk,
+    FixtureId, FixtureRefusal, FixtureShape, FixtureStands, Made, PartCopyId, RecordOp, RemoveAsk, Setup, SetupAsk,
+    SetupCopyAsk, SetupId, StrapSize, apply, check, read_section, write_section,
 };
-use qymcad_math::{Angle, Length, Point3, Vec3};
+use qymcad_math::{Angle, Box3, Length, Point3, Span3, Vec3, tol};
 
 /// Two parts of 10 mm a side, the first on a setup, the second brought in to be the copy a clamp is.
 struct Bench {
@@ -75,10 +77,14 @@ fn shape() -> impl Strategy<Value = FixtureShape> {
     ]
 }
 
-/// A place 40 to 500 mm from the middle of the stock, any way round and any turn, on the table or on the stock: past
-/// the 7 mm the stock reaches from its middle and the 22 a clamp of 30 mm reaches from its own.
+/// A place 40 to 500 mm from the middle of the stock, any way round and any turn, on the table, on the stock or on a
+/// face up to 50 mm over the table: past the 7 mm the stock reaches from its middle and the 22 a clamp of 30 mm reaches
+/// from its own.
 fn beside() -> impl Strategy<Value = FixtureAt> {
-    let stands = prop::sample::select(FixtureStands::ALL.to_vec());
+    let stands = prop_oneof![
+        prop::sample::select(FixtureStands::ALL.to_vec()),
+        (0.0..50.0_f64).prop_map(|over| FixtureStands::Face { over: Length::mm(over) }),
+    ];
     (40.0..500.0_f64, 0.0..360.0_f64, -180.0..180.0_f64, stands).prop_map(|(off, way, turn, stands)| FixtureAt {
         x: Length::mm(off * way.to_radians().cos()),
         y: Length::mm(off * way.to_radians().sin()),
@@ -160,6 +166,53 @@ struct Asked<'a> {
     held: PartCopyId,
     setup: SetupId,
     copy: FixtureId,
+}
+
+/// The clamps standing on a face over the table asked of `asked` and what each meets: inside the stock under its top
+/// refused, beside it or over its top put, under the table refused.
+fn face_rows(asked: &Asked<'_>) -> Vec<Row> {
+    let mm = Length::mm;
+    let most = mm(2000.0);
+    let jaw = block(Vec3 { x: 30.0, y: 10.0, z: 20.0 });
+    let fixture = |shape, at| Fixture { setup: asked.setup, shape, at };
+    let table = |x: f64, y: f64| FixtureAt { x: mm(x), y: mm(y), ..FixtureAt::default() };
+    let add = |fixture| RecordOp::AddFixture(fixture);
+    let row = |what, op, refused| Row { what, op, refused };
+    let clamp = |refused| Some(CamRefusal::Fixture { fixture: refused });
+    vec![
+        row(
+            "a jaw on a face under the top of the stock, inside it",
+            add(fixture(
+                FixtureShape::ViseJaw(jaw),
+                FixtureAt { stands: FixtureStands::Face { over: mm(5.0) }, ..table(0.0, 0.0) },
+            )),
+            clamp(FixtureRefusal::InsideStock),
+        ),
+        row(
+            "a jaw on a face under the top of the stock, beside it",
+            add(fixture(
+                FixtureShape::ViseJaw(jaw),
+                FixtureAt { stands: FixtureStands::Face { over: mm(5.0) }, ..table(0.0, 20.0) },
+            )),
+            None,
+        ),
+        row(
+            "a block on a face over the top of the stock",
+            add(fixture(
+                FixtureShape::Block(jaw),
+                FixtureAt { stands: FixtureStands::Face { over: mm(30.0) }, ..table(0.0, 0.0) },
+            )),
+            None,
+        ),
+        row(
+            "a jaw on a face under the table",
+            add(fixture(
+                FixtureShape::ViseJaw(jaw),
+                FixtureAt { stands: FixtureStands::Face { over: mm(-1.0) }, ..table(0.0, 20.0) },
+            )),
+            clamp(FixtureRefusal::SizeOutOfRange { size: mm(-1.0), most }),
+        ),
+    ]
 }
 
 /// The steps of a clamp asked of `asked` and what each meets.
@@ -262,7 +315,8 @@ fn every_clamp_that_cannot_hold_the_stock_is_refused_where_its_check_says_and_no
     let Bench { cut, held, setup, .. } = bench;
     let copy = put(&bench.section, Fixture { setup, shape: FixtureShape::Copy(held), at: FixtureAt::default() });
     let section = &copy.section;
-    let rows = rows(&Asked { section, cut, held, setup, copy: copy.id });
+    let asked = Asked { section, cut, held, setup, copy: copy.id };
+    let rows = rows(&asked).into_iter().chain(face_rows(&asked));
     let bytes = write_section(section).expect("written");
     for Row { what, op, refused } in rows {
         let op = CamOp::Record(op);
@@ -275,4 +329,81 @@ fn every_clamp_that_cannot_hold_the_stock_is_refused_where_its_check_says_and_no
     let taken = CamOp::Remove(RemoveAsk { part: held });
     assert_eq!(check(section, &taken), Some(CamRefusal::PartIsFixture { part: held, fixture: copy.id }));
     assert_eq!(write_section(section), Ok(bytes), "a refusal changed the section");
+}
+
+/// A CLAMP STANDS WHERE IT IS PUT: its bottom on the table, on the top of the stock, on a face `over` the table, or
+/// where its copy is drawn - on the table while that is not known; its middle off the middle of the stock by its x and
+/// y, the drawn place moved the same.
+#[test]
+fn a_clamp_stands_on_the_table_the_stock_a_face_or_where_it_is_drawn() {
+    let bench = bench();
+    let setup = bench.section.setup(bench.setup).expect("the setup");
+    let laid = bench.section.measured(setup).expect("measured");
+    let middle = laid.block.centre();
+    let drawn = Point3 { x: 40.0, y: -15.0, z: 3.0 };
+    let at = |stands| FixtureAt { x: Length::mm(12.0), y: Length::mm(-7.0), turn: Angle::ZERO, stands };
+    let off = Vec3 { x: 12.0, y: -7.0, z: 0.0 };
+    let stood = |stands, drawn, law| Stood { stands, drawn, law };
+    let rows = [
+        stood(FixtureStands::Table, None, Point3 { z: laid.block.min.z, ..middle }),
+        stood(FixtureStands::Stock, None, Point3 { z: laid.block.max.z, ..middle }),
+        stood(FixtureStands::Face { over: Length::mm(4.5) }, None, Point3 { z: laid.block.min.z + 4.5, ..middle }),
+        stood(FixtureStands::AsDrawn, Some(drawn), drawn),
+        stood(FixtureStands::AsDrawn, None, Point3 { z: laid.block.min.z, ..middle }),
+    ];
+    for row in rows {
+        let fixture = Fixture { setup: bench.setup, shape: FixtureShape::Copy(bench.held), at: at(row.stands) };
+        let law = row.law + off;
+        let at = fixture.frame(laid, row.drawn).point(Point3::ORIGIN);
+        assert!(at.distance(law) < 1e-9, "{:?} drawn {:?}: {at:?}, the law {law:?}", row.stands, row.drawn);
+    }
+}
+
+/// Where a clamp standing on `stands`, its copy drawn at `drawn`, has the middle of its bottom by the law, before its
+/// x and y move it.
+struct Stood {
+    stands: FixtureStands,
+    drawn: Option<Point3>,
+    law: Point3,
+}
+
+/// THE BOXES OF A CLAMP are those of its sizes: a bar round its middle from its bottom up, a bolt of its diameter over
+/// the bar of a strap or from the bottom of a bolt alone; none for a copy.
+#[test]
+fn the_boxes_of_a_clamp_are_those_of_its_sizes() {
+    let bar = block(Vec3 { x: 30.0, y: 10.0, z: 6.0 });
+    let bolt = BoltSize { diameter: Length::mm(8.0), height: Length::mm(20.0) };
+    let span = |min: Vec3, max: Vec3| Span3 { min: Point3::ORIGIN + min, max: Point3::ORIGIN + max };
+    let bar_box = FixtureBox {
+        of: FixtureBoxOf::Bar,
+        span: span(Vec3 { x: -15.0, y: -5.0, z: 0.0 }, Vec3 { x: 15.0, y: 5.0, z: 6.0 }),
+    };
+    let bolt_over = |bottom: f64| FixtureBox {
+        of: FixtureBoxOf::Bolt,
+        span: span(Vec3 { x: -4.0, y: -4.0, z: bottom }, Vec3 { x: 4.0, y: 4.0, z: bottom + 20.0 }),
+    };
+    assert_eq!(FixtureShape::Block(bar).boxes(), vec![bar_box]);
+    assert_eq!(FixtureShape::ViseJaw(bar).boxes(), vec![bar_box]);
+    assert_eq!(FixtureShape::Bolt(bolt).boxes(), vec![bolt_over(0.0)]);
+    assert_eq!(FixtureShape::Strap(StrapSize { bar, bolt }).boxes(), vec![bar_box, bolt_over(6.0)]);
+    let bench = bench();
+    assert_eq!(FixtureShape::Copy(bench.held).boxes(), Vec::new());
+}
+
+proptest! {
+    /// THE BOXES OF ANY SIMPLE CLAMP HOLD ITS MESH AND NOTHING MORE: the box the union of its boxes spans is the box of
+    /// its mesh, the bottom of the first box at zero.
+    #[test]
+    fn the_boxes_of_any_clamp_together_span_the_box_of_its_mesh(clamp in shape()) {
+        let mesh = clamp.mesh().expect("meshed").expect("a simple clamp has its mesh");
+        let Box3::Spanned(meshed) = mesh.bounds() else { panic!("a clamp of no point") };
+        let boxes = clamp.boxes();
+        prop_assert!(!boxes.is_empty());
+        let together = boxes.iter().fold(Box3::Empty, |all, one| all.union(Box3::Spanned(one.span)));
+        let Box3::Spanned(together) = together else { panic!("no box") };
+        let near = |one: Point3, other: Point3| (one - other).length() <= tol::SAME_POINT.mm;
+        prop_assert!(near(together.min, meshed.min), "{:?} under {:?}", together, meshed);
+        prop_assert!(near(together.max, meshed.max), "{:?} over {:?}", together, meshed);
+        prop_assert!(boxes[0].span.min.z.abs() <= tol::SAME_POINT.mm);
+    }
 }

@@ -3096,6 +3096,18 @@ cam-family-titanium = Titanium
 cam-fixture = Clamp
 cam-fixture-hint = Put a clamp, a vise jaw, a block or a bolt by the stock, so the paths are checked against it
 cam-fixture-kind = Clamp
+cam-fixture-stands = Stands on
+cam-fixture-stands-by-kind = As its kind
+cam-fixture-stands-table = Table
+cam-fixture-stands-stock = Stock top
+cam-fixture-stands-face = Face clicked
+cam-fixture-over = Height of the face
+cam-fixture-strikes = { $n ->
+    [one] One operation of the setup strikes this clamp: { $operations }. Move the clamp, or change the path.
+   *[other] { $n } operations of the setup strike this clamp: { $operations }. Move the clamp, or change the paths.
+}
+cam-fixture-strikes-none = No operation of the setup strikes this clamp.
+cam-fixture-strikes-counting = The operations of the setup are being checked against this clamp.
 cam-fixture-strap = Strap
 cam-fixture-vise-jaw = Vise jaw
 cam-fixture-block = Block
@@ -3117,14 +3129,37 @@ cam-clash-shank-in-part = The shank rubs the part on { $n } runs of moves: the f
 cam-clash-cutter-in-fixture = The cutter cuts into a clamp on { $n } runs of moves. Move the clamp or the operation.
 cam-clash-rapid-in-fixture = A rapid move goes through a clamp on { $n } runs of moves. Raise the clearance height or move the clamp.
 cam-clash-holder-in-fixture = The holder or the shank strikes a clamp on { $n } runs of moves. Move the clamp.
+cam-clash-spindle-in-part = The spindle nose strikes the part on { $n } runs of moves. Take a longer holder, or let the cutter stand farther out.
+cam-clash-spindle-in-fixture = The spindle nose strikes a clamp on { $n } runs of moves. Move the clamp, or take a longer holder.
 cam-sim-shank-in-stock = Here the shank above the flutes goes into the material: the cut is deeper than the flutes are long. Take a cutter with longer flutes or cut less deep.
 cam-sim-holder-in-stock = Here the holder strikes the material. Let the cutter stand farther out of the holder, or take a smaller holder.
 cam-sim-cutter-in-fixture = Here the cutter cuts into a clamp. Move the clamp, or change the operation so it keeps away from it.
 cam-sim-rapid-in-fixture = A rapid move goes through a clamp. Raise the clearance height of the operation, or move the clamp.
 cam-sim-holder-in-fixture = Here the holder or the shank strikes a clamp. Move the clamp, or let the cutter stand farther out.
+cam-sim-spindle-in-stock = Here the spindle nose strikes the material. Take a longer holder, or let the cutter stand farther out.
+cam-sim-spindle-in-fixture = Here the spindle nose strikes a clamp. Move the clamp, or take a longer holder.
 cam-lib-field-holder = Holder
-cam-lib-field-holder-diameter = Holder diameter
-cam-lib-field-holder-height = Holder height
+cam-holder-steps = Steps
+cam-holder-step = Step { $n }
+cam-holder-step-height = Height
+cam-holder-step-bottom = Diameter at the bottom
+cam-holder-step-top = Diameter at the top
+cam-holder-cell-steps = { $n ->
+    [one] { $n } step
+   *[other] { $n } steps
+}
+cam-holder-cell-size = { $diameter } x { $height }
+cam-lib-holders = Holders
+cam-lib-my-holders = My holders
+cam-lib-holders-offered = Holders of the libraries
+cam-lib-holder-put-hint = Put the cutter in this holder
+cam-lib-holders-start = Typical holders
+cam-holder-er11-nut = ER11 nut
+cam-holder-er16-nut = ER16 nut
+cam-holder-er20-nut = ER20 nut
+cam-holder-er25-nut = ER25 nut
+cam-holder-er32-nut = ER32 nut
+cam-holder-bt30-er32 = BT30 ER32 chuck
 scheme-color-machine-fixture = Clamp
 scheme-color-toolpath-clash = Toolpath: collision
 
@@ -3157,6 +3192,8 @@ cam-program-whole-hint = The program holds every operation of its setup, the one
 cam-program-write = Write
 cam-program-write-hint = Write the files of this program into the folder
 cam-program-write-old-hint = Write the files of this program by the copy as it was brought in, though the part has changed in the CAD
+cam-write-clashed = Write with clashes
+cam-program-write-clashed-hint = Write the files of this program though a path of it strikes a clamp or a part
 cam-program-remove = Remove
 cam-program-remove-hint = Remove this program: its operations go back to the program of the whole setup
 cam-program-file-lines = { $count } lines

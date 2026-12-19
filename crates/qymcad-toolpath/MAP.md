@@ -439,9 +439,17 @@ The holder of a cutter as a library and a document keep it: a body turned about 
 - `pub struct Holder` - A HOLDER: its name and its steps from the face the cutter stands out of, up to the spindle.
 - `pub struct StepOver` - A step of a holder as it stands over the tip of the cutter: how high its bottom is and the step.
 - `impl Holder`
+  - `pub const MOST_STEPS: usize` - The most steps a holder is told in.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY IT IS NO HOLDER, or `None`: no step, more than sixteen, or a size of a step that is not above zero.
   - `pub fn over_tip(&self, stickout: Length) -> Vec<StepOver>` - EVERY STEP AS IT STANDS OVER THE TIP of a cutter that stands `stickout` out of it, the lowest first.
   - `pub fn height(&self) -> Length` - How tall it is, all its steps.
+- `pub struct SpindleNose` - THE NOSE OF A SPINDLE over the holder, as the maker of the machine tells it: steps of the same law as a holder's, from the face the holder stands out of up.
+- `impl SpindleNose`
+  - `pub fn of(steps: Vec<HolderStep>) -> Result<SpindleNose, InputRefusal>` - The nose of the steps `steps`, the lowest first.
+  - `pub fn steps(&self) -> &[HolderStep]` - Its steps, the lowest first.
+  - `pub fn over_tip(&self, under: Length) -> Vec<StepOver>` - Every step as it stands over the tip of a cutter whose holder ends `under` over it, the lowest first.
+- `fn steps_refused(steps: &[HolderStep]) -> Option<InputRefusal>` - Why `steps` are not the steps of a turned body, or `None`: none, more than sixteen, or a size that is not above zero - the one law of the steps of a holder and of a spindle nose.
+- `fn steps_over(steps: &[HolderStep], from: Length) -> Vec<StepOver>` - Every step of `steps` as it stands over the tip, the lowest with its bottom `from` over it.
 
 ## `qymcad_toolpath::hole_cutter`
 
@@ -912,7 +920,8 @@ The whole tool as what it passes sees it: the cutter, its shank over the flutes 
 
 - `pub const TOUCHED: f64` - How deep a piece may meet a body and say nothing, mm, under it and at its side: a surface cut before is met again to the rounding of its height, 8e-6 at 100 mm, and the wall of a cut to the rounding of its end, so a hair more than that - one value for the simulation, whose cutter flies this much narrower than it cuts, and the check of a path.
 - `pub enum ToolPiece` - A piece of the tool.
-- `struct Band` - One band of the tool: a piece, how high its bottom stands over the tip, and its shape turned about the axis.
+- `struct Band` - One band of the tool: a piece, how high its bottom stands over the tip, its shape turned about the axis as the check meets it, and how it is drawn.
+- `enum BandLook` - How a band is drawn.
 - `pub struct ToolReach` - THE WHOLE TOOL, its pieces from the tip up.
 - `pub enum Known` - What of the tool past its flutes is known.
 - `pub struct Reached` - A piece of the tool gone into a body on a move: which, and how deep, mm.
@@ -923,10 +932,14 @@ The whole tool as what it passes sees it: the cutter, its shank over the flutes 
   - `pub fn ground(&self) -> Ground<'_>` - The body as a check reads it.
 - `impl ToolReach`
   - `pub fn of(shape: &CutterShape, body: ToolBody, holder: Option<&Holder>) -> ToolReach` - THE TOOL OF `shape` with the body `body` in the holder `holder`.
+  - `pub fn under(mut self, nose: &SpindleNose) -> ToolReach` - THE TOOL UNDER THE NOSE `nose` of its spindle: the steps of the nose over the top of the holder, met and drawn as the holder's are; the tool as it was where its holder is not known - where the nose stands is not known then.
   - `pub fn known(&self) -> Known` - What of it is known.
   - `pub fn widest(&self) -> Length` - The widest it is: how far from its axis any piece reaches.
   - `pub fn met(&self, course: Course, body: Ground<'_>, pieces: Pieces) -> Option<Reached>` - THE LOWEST PIECE THAT GOES INTO `body` ON THE WAY `course`, of those `pieces` names, and how deep; `None` where none goes in past [`TOUCHED`].
-  - `pub fn outline(&self, tall: Length) -> Vec<Point2>` - THE OUTLINE THE TOOL IS DRAWN BY, turned about its axis: how far from the axis and how high over the tip, from the tip up to `tall` over it, every piece known - what the simulation draws, so the holder the check meets is the one the person sees.
+  - `pub fn outline(&self, tall: Length) -> Vec<Point2>` - THE OUTLINE THE TOOL IS DRAWN BY, turned about its axis: how far from the axis and how high over the tip, from the tip up to `tall` over it, every piece known - what the simulation draws, so the holder the check meets is the one the person sees; a step narrowing upward drawn as the cone it is told.
+- `fn step_band(piece: ToolPiece, over: StepOver) -> Band` - The band of the step `over` of a turned body over the cutter - of the holder or of the spindle nose - as the piece `piece`: a step widening upward a cone from its bottom up, a [`Bottom::Pointed`] whose flat is its bottom; one narrowing upward held by its wider bottom - the band reaches up without end, so the narrower top adds nothing a cylinder of its bottom does not hold - and drawn as the cone it is told.
+- `struct Narrow` - The top of a step narrowing upward: its radius and how high over its bottom.
+- `fn narrowing(band: &Band, narrow: Narrow, top: f64) -> Vec<Point2>` - The outline of the narrowing band `band` up to `top` over the tip: its bottom radius at its bottom, straight in to the radius of `narrow` at its height, then upright - the cone cut where the drawing stops below its top.
 - `pub enum Pieces` - Which pieces of the tool a check asks about.
 - `impl Pieces`
   - `fn holds(self, piece: ToolPiece) -> bool` - Whether it names `piece`.

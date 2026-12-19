@@ -72,7 +72,7 @@ The kinds of resource a person brings, and how each lies in its folder: which fi
 - `pub enum EntryRule` - Which entries of a kind's folder are resources of that kind.
 - `pub enum Depth` - Whether sub-folders of a kind's folder are categories to descend into.
 - `impl ResourceKind`
-  - `pub const ALL: [ResourceKind; 13]` - Every kind, in the order the program lists them.
+  - `pub const ALL: [ResourceKind; 14]` - Every kind, in the order the program lists them.
   - `pub const fn subfolder(self) -> &'static str` - The folder of this kind under the program's folder, `/`-separated.
   - `pub const fn entries(self) -> EntryRule` - Which entries of the folder are resources of this kind.
   - `pub const fn depth(self) -> Depth` - Whether sub-folders are categories.

@@ -6,7 +6,7 @@
 use std::any::Any;
 use std::sync::Arc;
 
-use qymcad_cam::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, SetupLaid, path_clashes};
+use qymcad_cam::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, SetupLaid, path_clashes, with_nose};
 use qymcad_math::{Fnv128, tol};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Arg, Phrase, Said, key};
@@ -14,8 +14,11 @@ use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_toolpath::{AxisFeeds, ToolReach};
 
 use crate::derived::{Seen, seen};
+use crate::kit::Flying;
 use crate::path_view::{PathAt, PathFound};
-use crate::setup_bodies::{BodiesOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
+use crate::setup_bodies::{
+    BodiesOf, ClampsOf, FixturesHeld, HandClamp, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of,
+};
 
 /// The width of a move gone wrong drawn, points: twice the path, so it reads over the cut it lies on.
 const CLASH_LINE: f64 = 3.0;
@@ -39,15 +42,19 @@ pub(crate) struct ClashRead<'a> {
     pub(crate) of: BodiesOf<'a>,
     /// The seat of derived values.
     pub(crate) facts: &'a dyn DerivedFacts,
-    /// How fast the machine flies: the moves are told by the stretches the simulation plays.
-    pub(crate) rates: AxisFeeds,
+    /// How fast the machine flies - the moves are told by the stretches the simulation plays - and the nose of its
+    /// spindle.
+    pub(crate) flying: &'a Flying,
+    /// The clamp in hand, checked as the section will keep it; `None` for the clamps it keeps.
+    pub(crate) hand: Option<HandClamp>,
 }
 
 /// THE MOVES OF THE PATH `found` OF THE OPERATION `at` THAT GO WRONG, checked once for what they are checked against;
 /// waiting while a part or the body of a clamp is being drawn.
 pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashRead<'_>) -> Seen<Arc<Clashes>> {
     let setup = at.asked().op.setup;
-    let Some(fixtures) = fixtures_held(read.of, read.facts, setup) else { return Seen::Waiting };
+    let clamps = read.hand.map_or(ClampsOf::Kept(setup), ClampsOf::InHand);
+    let Some(fixtures) = fixtures_held(read.of, read.facts, clamps) else { return Seen::Waiting };
     let on = read.of.held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
     let parts = match drawn_of(read.of, read.facts, &on) {
         PartsRead::Drawn(parts) => Some(parts),
@@ -61,10 +68,8 @@ pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashR
     for part in parts.iter().flatten() {
         part.key_in(&mut hash);
     }
-    for rate in [read.rates.xy, read.rates.z] {
-        hash.bytes(&rate.mm_per_min().to_le_bytes());
-    }
-    let reach = at.asked().tool.record.reach();
+    read.flying.key_in(&mut hash);
+    let reach = with_nose(at.asked().tool.record.reach(), read.flying.nose.as_ref());
     let laid = at.laid();
     let make = || -> Arc<dyn Derive> {
         let found = Arc::clone(found);
@@ -74,7 +79,7 @@ pub(crate) fn clashes_seen(at: &PathAt<'_>, found: &Arc<PathFound>, read: ClashR
             laid,
             parts: parts.clone(),
             fixtures: fixtures.clone(),
-            rates: read.rates,
+            rates: read.flying.rapids.rates,
         })
     };
     seen(read.facts, &DeriveAsk { key: hash.value(), make: &make, keeps: Keeps::Document }, key!("cam-path-unfinished"))
@@ -137,6 +142,8 @@ pub(crate) fn clashes_said(clashes: &Clashes) -> Option<Phrase> {
         ClashKind::CutterInFixture => key!("cam-clash-cutter-in-fixture"),
         ClashKind::RapidInFixture => key!("cam-clash-rapid-in-fixture"),
         ClashKind::HolderInFixture => key!("cam-clash-holder-in-fixture"),
+        ClashKind::SpindleInPart => key!("cam-clash-spindle-in-part"),
+        ClashKind::SpindleInFixture => key!("cam-clash-spindle-in-fixture"),
     };
     Some(Phrase::new(key).with("n", Arg::count(clashes.found.len())))
 }

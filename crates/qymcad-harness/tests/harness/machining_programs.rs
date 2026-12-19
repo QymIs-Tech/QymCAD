@@ -4,7 +4,8 @@
 //! written; an operation changed makes its file out of date, "Write all" writes it again and leaves the other as it
 //! was; the folder is kept in the project, saved and opened again. A file changed outside the program, or one it never
 //! wrote, is said so and replaced only after a question that names it - kept by "Keep them, write the rest"; a list of
-//! the files written that cannot be saved is said.
+//! the files written that cannot be saved is said. A program whose path strikes a clamp is not written, said as a
+//! refusal; "Write with clashes" beside it writes it.
 
 use std::path::{Path, PathBuf};
 
@@ -287,4 +288,48 @@ fn a_list_of_the_files_written_that_cannot_be_saved_is_said_and_the_files_still_
     driver.quit();
     assert_eq!(files.len(), 2, "the files are not written: {files:?}");
     assert!(told, "the list of the files written that cannot be saved is not said");
+}
+
+/// A PROGRAM THAT STRIKES A CLAMP IS WRITTEN ONLY WHEN ASKED WITH THE CLASHES: a strap put across the contours,
+/// "Write" - no file, a refusal said; "Write with clashes" beside the program - both files written.
+#[test]
+fn a_program_that_strikes_a_clamp_is_refused_and_written_only_by_write_with_clashes() {
+    let mut driver = crate::start("machining-programs-clashed");
+    let folder = two_contours_saved(&mut driver).join(NC);
+    crate::machining_clamps::strap_over_the_contour(&mut driver);
+    let struck = crate::machining_clamps::strikes_on_the_plate(&mut driver);
+    assert_eq!(struck.phrase.key.text(), "cam-fixture-strikes", "GUARD: the strap strikes the contours: {struck:?}");
+    enter(&mut driver);
+    driver.put_down().expect("the clamp tool put down");
+    programs_opened(&mut driver);
+    driver.press(key!("cam-programs-choose-folder")).expect("Choose folder");
+    driver.answer_file(&folder).expect("the folder chosen");
+    driver.settle().expect("the program comes to rest");
+    let told = driver.harness().told().len();
+    let refused =
+        |driver: &Driver| driver.harness().told().iter().skip(told).any(|one| one.tone == qymcad_phrase::Tone::Refusal);
+    for _ in 0..60 {
+        driver.press(key!("cam-program-write")).expect("Write");
+        driver.settle().expect("the program comes to rest");
+        if refused(&driver) {
+            break;
+        }
+    }
+    let refused_now = refused(&driver);
+    let unwritten = qymcad_harness::files_in(&folder);
+    // the window offers the button once its own check of the paths against the clamp is done, frames after the refusal
+    let button = driver.harness().say(&Phrase::new(key!("cam-write-clashed")));
+    for _ in 0..60 {
+        if !driver.widgets(&button).is_empty() {
+            break;
+        }
+        driver.settle().expect("the program comes to rest");
+    }
+    driver.press(key!("cam-write-clashed")).expect("Write with clashes");
+    driver.settle().expect("the files are written");
+    let written = qymcad_harness::files_in(&folder);
+    driver.quit();
+    assert!(refused_now, "a program that strikes a clamp is not refused");
+    assert!(unwritten.is_empty(), "files written past the clash: {unwritten:?}");
+    assert_eq!(written.len(), 2, "\"Write with clashes\" does not write the program: {written:?}");
 }

@@ -90,8 +90,9 @@ pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
 pub use entries::{OpEntry, OpLead};
 pub use face::FaceRecord;
 pub use fixture::{
-    BlockSize, BoltSize, Fixture, FixtureAt, FixtureChangeAsk, FixtureEntry, FixtureId, FixtureRecord, FixtureRefusal,
-    FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize, fixtures_laid,
+    BlockSize, BoltSize, CopyLaid, Fixture, FixtureAt, FixtureBox, FixtureBoxOf, FixtureChangeAsk, FixtureEntry,
+    FixtureId, FixtureRecord, FixtureRefusal, FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize,
+    fixtures_laid,
 };
 pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
 pub use geometry::{GeometryMisfit, OpGeometry};
@@ -129,7 +130,7 @@ pub use sheet::{
 };
 pub use simulate::{
     CutterAt, RestBefore, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep,
-    Simulation, StockAt, StockStart, simulate,
+    Simulation, StockAt, StockStart, simulate, with_nose,
 };
 pub use slot::SlotRecord;
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};

@@ -70,17 +70,25 @@ pub struct BoltSize {
 }
 
 /// What a clamp stands on.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum FixtureStands {
     /// The table: its bottom at the bottom of the stock.
     #[default]
     Table,
     /// The top of the stock: a strap over its edge.
     Stock,
+    /// A face clicked - the top of a copy, of another clamp, of a step: its bottom this far over the bottom of the
+    /// stock.
+    Face {
+        /// How far over the bottom of the stock.
+        over: Length,
+    },
+    /// The copy of a body where the body stands in the CAD by the parts of the setup; its place moves it from there.
+    AsDrawn,
 }
 
 impl FixtureStands {
-    /// Every one, in the order they are offered.
+    /// The table and the top of the stock, the two standings of no height of their own.
     pub const ALL: [FixtureStands; 2] = [FixtureStands::Table, FixtureStands::Stock];
 }
 
@@ -186,7 +194,52 @@ impl BoltSize {
     }
 }
 
+/// What a box of a clamp is the box of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FixtureBoxOf {
+    /// The bar of a strap, a jaw, a block.
+    Bar,
+    /// A bolt, alone or standing out of the bar of a strap.
+    Bolt,
+}
+
+/// A BOX OF A CLAMP in its own frame: what it is of and its span.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FixtureBox {
+    /// What it is the box of.
+    pub of: FixtureBoxOf,
+    /// Its span, the middle of the clamp at the origin seen from above, its bottom at zero.
+    pub span: Span3,
+}
+
 impl FixtureShape {
+    /// THE BOXES IT IS MADE OF in its own frame, as its mesh stands ([`FixtureShape::mesh`]): the bar, then the bolt
+    /// over it; none for a copy. What the arrows of its sizes stand on.
+    #[must_use]
+    pub fn boxes(self) -> Vec<FixtureBox> {
+        let bolt = |size: BoltSize, bottom: f64| {
+            let half = size.diameter.mm / 2.0;
+            FixtureBox {
+                of: FixtureBoxOf::Bolt,
+                span: Span3 {
+                    min: Point3 { x: -half, y: -half, z: bottom },
+                    max: Point3 { x: half, y: half, z: bottom + size.height.mm },
+                },
+            }
+        };
+        match self {
+            FixtureShape::Strap(strap) => vec![
+                FixtureBox { of: FixtureBoxOf::Bar, span: strap.bar.span(0.0) },
+                bolt(strap.bolt, strap.bar.height.mm),
+            ],
+            FixtureShape::ViseJaw(size) | FixtureShape::Block(size) => {
+                vec![FixtureBox { of: FixtureBoxOf::Bar, span: size.span(0.0) }]
+            }
+            FixtureShape::Bolt(size) => vec![bolt(size, 0.0)],
+            FixtureShape::Copy(_) => Vec::new(),
+        }
+    }
+
     /// The sizes it is made of; none for a copy.
     fn sizes(self) -> Vec<Length> {
         match self {
@@ -230,8 +283,10 @@ impl Fixture {
     pub fn refused(&self, laid: SetupLaid) -> Option<FixtureRefusal> {
         self.kept_refused().or_else(|| {
             let simple = !matches!(self.shape, FixtureShape::Copy(_));
+            // a bottom under the top of the stock, over it seen from above, stands in the stock
+            let low = self.frame(laid, None).shift.z < laid.block.max.z - tol::SAME_POINT.mm;
             let inside = simple
-                && self.at.stands == FixtureStands::Table
+                && low
                 && self.box_in(laid).is_some_and(|span| overlaps_from_above(TwoBoxes { one: span, other: laid.block }));
             inside.then_some(FixtureRefusal::InsideStock)
         })
@@ -245,29 +300,38 @@ impl Fixture {
         if let Some(size) = self.shape.sizes().into_iter().find(wrong) {
             return Some(FixtureRefusal::SizeOutOfRange { size, most: MOST });
         }
+        if let FixtureStands::Face { over } = self.at.stands
+            && !(over.mm.is_finite() && (0.0..=MOST.mm).contains(&over.mm))
+        {
+            return Some(FixtureRefusal::SizeOutOfRange { size: over, most: MOST });
+        }
         let off = self.at.x.mm.hypot(self.at.y.mm);
         let placed = off.is_finite() && off <= TablePlace::MOST.mm && self.at.turn.to_radians().is_finite();
         (!placed).then_some(FixtureRefusal::TooFar { off: Length::mm(off) })
     }
 
     /// WHERE ITS FRAME STANDS IN THE AXES OF THE SETUP `laid`: its middle from the middle of the stock, its bottom on
-    /// the table or on the top of the stock.
+    /// the table, on the top of the stock or on the face it was put on; a copy standing as drawn from `drawn`, the
+    /// middle of the bottom of its copy as its body stands in the CAD (on the table at the middle of the stock while
+    /// that is not known).
     #[must_use]
-    pub fn frame(&self, laid: SetupLaid) -> Placement {
+    pub fn frame(&self, laid: SetupLaid, drawn: Option<Point3>) -> Placement {
         let middle = laid.block.centre();
-        let bottom = match self.at.stands {
-            FixtureStands::Table => laid.block.min.z,
-            FixtureStands::Stock => laid.block.max.z,
+        let from = match self.at.stands {
+            FixtureStands::Table => Point3 { z: laid.block.min.z, ..middle },
+            FixtureStands::Stock => Point3 { z: laid.block.max.z, ..middle },
+            FixtureStands::Face { over } => Point3 { z: laid.block.min.z + over.mm, ..middle },
+            FixtureStands::AsDrawn => drawn.unwrap_or(Point3 { z: laid.block.min.z, ..middle }),
         };
         Placement {
             rotation: Rotation3::about(Unit3::Z, self.at.turn),
-            shift: Vec3 { x: middle.x + self.at.x.mm, y: middle.y + self.at.y.mm, z: bottom },
+            shift: Vec3 { x: from.x + self.at.x.mm, y: from.y + self.at.y.mm, z: from.z },
         }
     }
 
     /// The box of a simple shape in the axes of the setup `laid`; `None` for a copy.
     fn box_in(&self, laid: SetupLaid) -> Option<Span3> {
-        let frame = self.frame(laid);
+        let frame = self.frame(laid, None);
         let mesh = self.shape.mesh().ok()??;
         let corners = mesh.placed_triangles().flat_map(|triangle| triangle.moved(frame).corners).collect::<Vec<_>>();
         match Box3::of_points(corners) {
@@ -313,9 +377,24 @@ pub struct FixturesAsk<'a> {
     pub laid: SetupLaid,
     /// Its clamps.
     pub fixtures: &'a [Fixture],
-    /// The triangles of the copy of a part in the axes of the setup, its box's middle at the origin seen from above
-    /// and its bottom at zero.
-    pub copy: &'a dyn Fn(PartCopyId) -> Option<Vec<Triangle3>>,
+    /// The copy of a part laid for a clamp.
+    pub copy: &'a dyn Fn(PartCopyId) -> Option<CopyLaid>,
+}
+
+/// THE COPY OF A PART LAID FOR A CLAMP: its triangles in the axes of the setup, the middle of its box at the origin
+/// seen from above and its bottom at zero, and where that point stands as its body stands in the CAD.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CopyLaid {
+    /// Its triangles.
+    pub triangles: Vec<Triangle3>,
+    /// The middle of the bottom of its box as drawn, in the axes of the setup.
+    pub drawn: Point3,
+}
+
+/// The triangles of one clamp in its own frame, and where a copy among them stands as drawn.
+struct Own {
+    triangles: Vec<Triangle3>,
+    drawn: Option<Point3>,
 }
 
 /// THE CLAMPS OF A SETUP LAID in its axes: the one door the check of a path, the simulation and the view read them by.
@@ -324,19 +403,26 @@ pub struct FixturesAsk<'a> {
 pub fn fixtures_laid(ask: FixturesAsk<'_>) -> FixturesLaid {
     let mut laid = FixturesLaid::default();
     for fixture in ask.fixtures {
-        let frame = fixture.frame(ask.laid);
-        let own: Option<Vec<Triangle3>> = match fixture.shape {
-            FixtureShape::Copy(part) => (ask.copy)(part),
+        // a simple shape has no drawing to stand as: only a copy stands where its body is drawn
+        let own: Option<Own> = match fixture.shape {
+            FixtureShape::Copy(part) => {
+                (ask.copy)(part).map(|copy| Own { triangles: copy.triangles, drawn: Some(copy.drawn) })
+            }
             shape @ (FixtureShape::Strap(_)
             | FixtureShape::ViseJaw(_)
             | FixtureShape::Block(_)
-            | FixtureShape::Bolt(_)) => shape.mesh().ok().flatten().map(|mesh| mesh.placed_triangles().collect()),
+            | FixtureShape::Bolt(_)) => shape
+                .mesh()
+                .ok()
+                .flatten()
+                .map(|mesh| Own { triangles: mesh.placed_triangles().collect(), drawn: None }),
         };
         let Some(own) = own else {
             laid.unread = laid.unread.saturating_add(1);
             continue;
         };
-        laid.triangles.extend(own.into_iter().map(|triangle| triangle.moved(frame)));
+        let frame = fixture.frame(ask.laid, own.drawn);
+        laid.triangles.extend(own.triangles.into_iter().map(|triangle| triangle.moved(frame)));
     }
     laid.span = match Box3::of_points(laid.triangles.iter().flat_map(|triangle| triangle.corners)) {
         Box3::Spanned(span) => Some(span),

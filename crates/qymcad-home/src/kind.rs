@@ -32,6 +32,8 @@ pub enum ResourceKind {
     Machine,
     /// A library of cutters of a machining add-on (`.ron`): cutters with their sizes, read by `qymcad-tooling`.
     ToolLibrary,
+    /// A library of holders of a machining add-on (`.ron`): holders by their steps, read by `qymcad-tooling`.
+    HolderLibrary,
     /// A library of materials of a machining add-on (`.ron`): materials with their cutting data, read by
     /// `qymcad-tooling`.
     MaterialLibrary,
@@ -76,7 +78,7 @@ pub enum Depth {
 
 impl ResourceKind {
     /// Every kind, in the order the program lists them.
-    pub const ALL: [ResourceKind; 13] = [
+    pub const ALL: [ResourceKind; 14] = [
         ResourceKind::Scheme,
         ResourceKind::IconTheme,
         ResourceKind::Template,
@@ -88,6 +90,7 @@ impl ResourceKind {
         ResourceKind::Controller,
         ResourceKind::Machine,
         ResourceKind::ToolLibrary,
+        ResourceKind::HolderLibrary,
         ResourceKind::MaterialLibrary,
         ResourceKind::OpTemplate,
     ];
@@ -107,6 +110,7 @@ impl ResourceKind {
             ResourceKind::Controller => "controllers",
             ResourceKind::Machine => "machines",
             ResourceKind::ToolLibrary => "cam/tools",
+            ResourceKind::HolderLibrary => "cam/holders",
             ResourceKind::MaterialLibrary => "cam/materials",
             ResourceKind::OpTemplate => "cam/templates",
         }
@@ -121,6 +125,7 @@ impl ResourceKind {
             | ResourceKind::Controller
             | ResourceKind::Machine
             | ResourceKind::ToolLibrary
+            | ResourceKind::HolderLibrary
             | ResourceKind::MaterialLibrary
             | ResourceKind::OpTemplate => EntryRule::Files { extensions: &["ron"] },
             ResourceKind::IconTheme => EntryRule::FilesOrFolders { extensions: &["qicons"], mistaken: &["zip"] },
@@ -147,6 +152,7 @@ impl ResourceKind {
             | ResourceKind::Controller
             | ResourceKind::Machine
             | ResourceKind::ToolLibrary
+            | ResourceKind::HolderLibrary
             | ResourceKind::MaterialLibrary
             | ResourceKind::OpTemplate => Depth::Flat,
         }

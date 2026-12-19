@@ -26,16 +26,22 @@ pub enum ClashKind {
     RapidInFixture,
     /// The shank or the holder strikes a clamp.
     HolderInFixture,
+    /// The nose of the spindle strikes a part.
+    SpindleInPart,
+    /// The nose of the spindle strikes a clamp.
+    SpindleInFixture,
 }
 
 impl ClashKind {
     /// Every one, in the order they are told.
-    pub const ALL: [ClashKind; 5] = [
+    pub const ALL: [ClashKind; 7] = [
         ClashKind::HolderInPart,
         ClashKind::ShankInPart,
         ClashKind::CutterInFixture,
         ClashKind::RapidInFixture,
         ClashKind::HolderInFixture,
+        ClashKind::SpindleInPart,
+        ClashKind::SpindleInFixture,
     ];
 }
 
@@ -131,6 +137,7 @@ pub(crate) fn struck(reach: &ToolReach, grounds: &ClashGrounds, stretch: &qymcad
             Wrong::RapidIn => ClashKind::RapidInFixture,
             Wrong::CutterIn => ClashKind::CutterInFixture,
             Wrong::ShankIn | Wrong::HolderIn => ClashKind::HolderInFixture,
+            Wrong::SpindleIn => ClashKind::SpindleInFixture,
         };
         Some(Struck { kind, depth: reached.depth })
     };
@@ -138,6 +145,7 @@ pub(crate) fn struck(reach: &ToolReach, grounds: &ClashGrounds, stretch: &qymcad
         let reached = reach.met(stretch.course, grounds.parts.as_ref()?.ground(), Pieces::PastFlutes)?;
         let kind = match reached.piece {
             ToolPiece::Holder => ClashKind::HolderInPart,
+            ToolPiece::Spindle => ClashKind::SpindleInPart,
             ToolPiece::Shank | ToolPiece::Flutes => ClashKind::ShankInPart,
         };
         Some(Struck { kind, depth: reached.depth })

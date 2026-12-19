@@ -1,25 +1,25 @@
-//! THE WINDOW OF THE LIBRARIES: the cutters, the materials, the machines with their controllers, one part at a time,
-//! chosen by the tabs at its top. The one job owned here: the window, its tabs, and the tools of the project a cutter
-//! shown may be put in place of.
+//! THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machines with their controllers, one part
+//! at a time, chosen by the tabs at its top. The one job owned here: the window, its tabs, and the tools of the project
+//! a cutter shown may be put in place of.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use qymcad_cam::{CamSection, CamToolId};
 use qymcad_phrase::{Arg, Key, Notice, Phrase, key};
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
     BenchAsk, BenchView, ChoiceKey, ChoiceLook, ChoiceRow, DialogKey, ItemButton, ItemGlyph, ListPicked, ModeChoice,
-    ModeIs, ModeKey, PanelCode, RowCode, SectionRequest, UiEvent, UiRow, WorkbenchId, window_key,
+    ModeIs, ModeKey, PanelCode, RowCode, SectionRequest, ShelfFrom, UiEvent, UiRow, WorkbenchId, window_key,
 };
-use qymcad_toolpath::{MaterialRecord, ToolRecord};
+use qymcad_toolpath::{Holder, MaterialRecord, ToolRecord};
 
 use crate::card_fields::FieldGiven;
 use crate::kit_text::KitTextSaid;
 use crate::kit_window::KitWindow;
-use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord};
+use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord, record_item};
 use crate::named::{Named, ToolSort, put_of, request_on, used_by};
 use crate::section::CamStep;
-use crate::shelved::shelved_key;
+use crate::shelved::{record_number, shelved_key};
 use crate::tools::{GROUP, tool_name};
 use crate::window_rows::{group, list_of, plain};
 
@@ -27,23 +27,28 @@ use crate::window_rows::{group, list_of, plain};
 const PANEL: &str = "kits";
 /// The beginning of the code of an item of the list of the tools of the project: the number of the tool follows.
 const TOOL: &str = "in-place-";
+/// The beginning of the code of an item of the list of the holders a cutter may be put in: the number of the holder
+/// among the records of the libraries follows.
+const HOLDER: &str = "holder-of-";
 
 /// The parts of the window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Part {
     #[default]
     Cutters,
+    Holders,
     Materials,
     Kits,
 }
 
 impl Part {
     /// Every part, in the order of the tabs.
-    const ALL: [Part; 3] = [Part::Cutters, Part::Materials, Part::Kits];
+    const ALL: [Part; 4] = [Part::Cutters, Part::Holders, Part::Materials, Part::Kits];
 
     fn code(self) -> &'static str {
         match self {
             Part::Cutters => "cutters",
+            Part::Holders => "holders",
             Part::Materials => "materials",
             Part::Kits => "kits",
         }
@@ -52,6 +57,7 @@ impl Part {
     fn word(self) -> Key {
         match self {
             Part::Cutters => key!("cam-lib-cutters"),
+            Part::Holders => key!("cam-lib-holders"),
             Part::Materials => key!("cam-lib-materials"),
             Part::Kits => key!("cam-lib-kits"),
         }
@@ -69,6 +75,8 @@ pub(crate) struct LibraryWindow {
     tabs: RowCode,
     /// The list of the tools of the project under the card of a cutter.
     in_place: RowCode,
+    /// The list of the holders of the libraries under the card of a cutter of the person's.
+    holders_offered: RowCode,
     kits: KitWindow,
     desk: Mutex<Desk>,
 }
@@ -78,9 +86,12 @@ pub(crate) struct LibraryWindow {
 struct Desk {
     part: Part,
     cutters: RecordDesk<ToolRecord>,
+    holders: RecordDesk<Holder>,
     materials: RecordDesk<MaterialRecord>,
     /// The cutter whose card is shown: the one a tool of the project is replaced by.
     shown: Option<ChoiceKey>,
+    /// The number of the cutter whose card is shown, among the records of the libraries.
+    shown_number: Option<u64>,
 }
 
 impl LibraryWindow {
@@ -95,14 +106,17 @@ impl LibraryWindow {
         let desk = Desk {
             part: Part::default(),
             cutters: RecordDesk::new(DeskCodes::new(Part::Cutters.code())?),
+            holders: RecordDesk::new(DeskCodes::new(Part::Holders.code())?),
             materials: RecordDesk::new(DeskCodes::new(Part::Materials.code())?),
             shown: None,
+            shown_number: None,
         };
         Ok(LibraryWindow {
             panel,
             key,
             tabs: RowCode::new("lib-tabs")?,
             in_place: RowCode::new("cutters-in-place")?,
+            holders_offered: RowCode::new("cutter-holders")?,
             kits: KitWindow::new()?,
             desk: Mutex::new(desk),
         })
@@ -126,12 +140,17 @@ impl LibraryWindow {
         rows.push(UiRow::Line);
         rows.extend(match desk.part {
             Part::Cutters => {
+                let holders = desk.holders.every(view);
                 let shown = &mut desk.shown;
+                let shown_number = &mut desk.shown_number;
                 desk.cutters.rows(view, |cutter| {
                     *shown = shelved_key(&cutter.from);
-                    self.in_place_of(cutter, section).into_iter().collect()
+                    *shown_number = Some(record_number(&cutter.from));
+                    let in_place = self.in_place_of(cutter, section);
+                    in_place.into_iter().chain(self.holders_of(cutter, &holders)).collect()
                 })
             }
+            Part::Holders => desk.holders.rows(view, |_| Vec::new()),
             Part::Materials => desk.materials.rows(view, |_| Vec::new()),
             Part::Kits => self.kits.rows(view, section),
         });
@@ -178,20 +197,59 @@ impl LibraryWindow {
         (!items.is_empty()).then(|| group(key!("cam-lib-in-project"), list_of(&self.in_place, items)))
     }
 
+    /// THE HOLDERS OF THE LIBRARIES a cutter of the person's may be put in, the one it stands in marked; none for a
+    /// cutter of a library the person cannot change.
+    fn holders_of(&self, cutter: &ShownRecord<ToolRecord>, holders: &[ShownRecord<Holder>]) -> Option<UiRow> {
+        if cutter.whose != ShelfFrom::Own || holders.is_empty() {
+            return None;
+        }
+        let items = holders
+            .iter()
+            .filter_map(|holder| {
+                let mut item = record_item(HOLDER, holder)?;
+                let standing =
+                    cutter.entry.record.holder.as_ref().is_some_and(|on| on.steps == holder.entry.record.steps);
+                item.extras.button = Some(ItemButton {
+                    glyph: if standing { ItemGlyph::Chosen } else { ItemGlyph::Unchosen },
+                    hint: Phrase::new(key!("cam-lib-holder-put-hint")),
+                    menu: Vec::new(),
+                });
+                Some(item)
+            })
+            .collect();
+        Some(group(key!("cam-lib-holders-offered"), list_of(&self.holders_offered, items)))
+    }
+
+    /// THE CUTTER SHOWN PUT IN THE HOLDER `picked` NAMES: the library of the cutter changed, not written yet.
+    fn holder_put(desk: &mut Desk, picked: &ListPicked, view: &BenchView<'_>) -> Option<BenchAsk> {
+        let number = picked.item.number(HOLDER)?;
+        let holders = desk.holders.every(view);
+        let holder = holders.into_iter().find(|holder| record_number(&holder.from) == number)?.entry.record;
+        desk.cutters
+            .changed_by(view, desk.shown_number?, |cutter| Some(ToolRecord { holder: Some(holder), ..cutter.clone() }))
+    }
+
     /// WHAT AN EVENT OF THE WINDOW ASKS of the workbench `bench`; `None` for an event of another panel.
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>> {
         let mut desk = self.desk();
         // a number typed and left by a click on a tab is told after the tab stands: it names its record by itself
         if let Some(given) = FieldGiven::of(event) {
             let of_cutter = desk.cutters.given(&given, view);
-            return Some(of_cutter.or_else(|| desk.materials.given(&given, view)).into_iter().collect());
+            let of_any =
+                of_cutter.or_else(|| desk.holders.given(&given, view)).or_else(|| desk.materials.given(&given, view));
+            return Some(of_any.into_iter().collect());
         }
         if let UiEvent::ChoiceMade(made) = event
             && made.row == self.tabs
         {
-            let part = Part::ALL.into_iter().find(|part| part.code() == made.choice.as_str())?;
+            let part = named_choice(Part::ALL, Part::code, Some(made.choice.as_str()))?;
             desk.part = part;
             return Some(Vec::new());
+        }
+        if let UiEvent::ListPressed(picked) = event
+            && picked.row == self.holders_offered
+        {
+            return Some(Self::holder_put(&mut desk, picked, view).into_iter().collect());
         }
         if let UiEvent::ListPressed(picked) = event
             && picked.row == self.in_place
@@ -203,6 +261,7 @@ impl LibraryWindow {
         }
         match desk.part {
             Part::Cutters => desk.cutters.event(event, view),
+            Part::Holders => desk.holders.event(event, view),
             Part::Materials => desk.materials.event(event, view),
             Part::Kits => self.kits.event(event, view),
         }

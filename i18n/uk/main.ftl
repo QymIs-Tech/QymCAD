@@ -3081,6 +3081,19 @@ cam-family-titanium = Титан
 cam-fixture = Притиск
 cam-fixture-hint = Поставте біля заготовки притиск, губку лещат, брусок або болт, щоб шляхи перевірялися проти них
 cam-fixture-kind = Притиск
+cam-fixture-stands = Стоїть на
+cam-fixture-stands-by-kind = Як у виду
+cam-fixture-stands-table = Стіл
+cam-fixture-stands-stock = Верх заготовки
+cam-fixture-stands-face = Грань клацання
+cam-fixture-over = Висота грані
+cam-fixture-strikes = { $n ->
+    [one] Цей притиск зачіпає { $n } операція налагодження: { $operations }. Переставте притиск або змініть шлях.
+    [few] Цей притиск зачіпають { $n } операції налагодження: { $operations }. Переставте притиск або змініть шляхи.
+   *[other] Цей притиск зачіпають { $n } операцій налагодження: { $operations }. Переставте притиск або змініть шляхи.
+}
+cam-fixture-strikes-none = Жодна операція налагодження не зачіпає цей притиск.
+cam-fixture-strikes-counting = Операції налагодження перевіряються на цей притиск.
 cam-fixture-strap = Планка
 cam-fixture-vise-jaw = Губка лещат
 cam-fixture-block = Брусок
@@ -3102,14 +3115,38 @@ cam-clash-shank-in-part = Хвостовик тре деталь на { $n } д�
 cam-clash-cutter-in-fixture = Фреза ріже притиск на { $n } ділянках шляху. Переставте притиск або змініть операцію.
 cam-clash-rapid-in-fixture = Холостий хід іде крізь притиск на { $n } ділянках шляху. Підніміть безпечну висоту або переставте притиск.
 cam-clash-holder-in-fixture = Оправка або хвостовик б'є в притиск на { $n } ділянках шляху. Переставте притиск.
+cam-clash-spindle-in-part = Ніс шпинделя б'є в деталь на { $n } ділянках шляху. Візьміть довшу оправку або збільште виліт фрези.
+cam-clash-spindle-in-fixture = Ніс шпинделя б'є в притиск на { $n } ділянках шляху. Переставте притиск або візьміть довшу оправку.
 cam-sim-shank-in-stock = Тут хвостовик над різальною частиною входить у матеріал: прохід глибший, ніж довжина різальної частини. Візьміть фрезу з довшою різальною частиною або ріжте мілкіше.
 cam-sim-holder-in-stock = Тут оправка б'є в матеріал. Збільште виліт фрези з цанги або візьміть меншу оправку.
 cam-sim-cutter-in-fixture = Тут фреза ріже притиск. Переставте притиск або змініть операцію, щоб вона його оминала.
 cam-sim-rapid-in-fixture = Холостий хід іде крізь притиск. Підніміть безпечну висоту операції або переставте притиск.
 cam-sim-holder-in-fixture = Тут оправка або хвостовик б'є в притиск. Переставте притиск або збільште виліт фрези.
+cam-sim-spindle-in-stock = Тут ніс шпинделя б'є в матеріал. Візьміть довшу оправку або збільште виліт фрези.
+cam-sim-spindle-in-fixture = Тут ніс шпинделя б'є в притиск. Переставте притиск або візьміть довшу оправку.
 cam-lib-field-holder = Оправка
-cam-lib-field-holder-diameter = Діаметр оправки
-cam-lib-field-holder-height = Висота оправки
+cam-holder-steps = Сходинки
+cam-holder-step = Сходинка { $n }
+cam-holder-step-height = Висота
+cam-holder-step-bottom = Діаметр знизу
+cam-holder-step-top = Діаметр згори
+cam-holder-cell-steps = { $n ->
+    [one] { $n } сходинка
+    [few] { $n } сходинки
+   *[other] { $n } сходинок
+}
+cam-holder-cell-size = { $diameter } x { $height }
+cam-lib-holders = Оправки
+cam-lib-my-holders = Мої оправки
+cam-lib-holders-offered = Оправки з бібліотек
+cam-lib-holder-put-hint = Поставити фрезу в цю оправку
+cam-lib-holders-start = Типові оправки
+cam-holder-er11-nut = Гайка ER11
+cam-holder-er16-nut = Гайка ER16
+cam-holder-er20-nut = Гайка ER20
+cam-holder-er25-nut = Гайка ER25
+cam-holder-er32-nut = Гайка ER32
+cam-holder-bt30-er32 = Патрон BT30 ER32
 scheme-color-machine-fixture = Притиск
 scheme-color-toolpath-clash = Траєкторія: зіткнення
 
@@ -3142,6 +3179,8 @@ cam-program-whole-hint = Програма містить усі операції
 cam-program-write = Записати
 cam-program-write-hint = Записати файли цієї програми в теку
 cam-program-write-old-hint = Записати файли цієї програми за попередньою копією, хоча деталь у CAD змінилася
+cam-write-clashed = Записати із зіткненнями
+cam-program-write-clashed-hint = Записати файли цієї програми, хоча її шлях зачіпає притиск або деталь
 cam-program-remove = Видалити
 cam-program-remove-hint = Видалити цю програму: її операції повернуться до програми всього налагодження
 cam-program-file-lines = Рядків: { $count }

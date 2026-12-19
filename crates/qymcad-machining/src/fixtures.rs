@@ -9,7 +9,7 @@ use qymcad_cam::{
 use qymcad_doc::Refusal;
 use qymcad_math::{Angle, Length, Span3, Vec3};
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
-use qymcad_tool::kit::KitFault;
+use qymcad_tool::kit::{KitFault, named_choice};
 use qymcad_tool::{ChoiceKey, Condition, ModeIs, ModeKey, SectionRequest};
 
 use crate::kept::OwnSection;
@@ -30,6 +30,69 @@ pub(crate) const HEIGHT: &str = "fixture-height";
 pub(crate) const BOLT: &str = "fixture-bolt";
 /// How high a bolt stands over what it stands on.
 pub(crate) const BOLT_HEIGHT: &str = "fixture-bolt-height";
+/// The group of what the clamp stands on.
+pub(crate) const STANDS: &str = "fixture-stands";
+/// The field of how high over the bottom of the stock the face it stands on is.
+pub(crate) const OVER: &str = "fixture-over";
+
+/// What a clamp stands on as the bar offers it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StandsOn {
+    /// As its kind stands: a strap on the top of the stock, a body as drawn, the rest on the table.
+    ByKind,
+    /// The table.
+    Table,
+    /// The top of the stock.
+    Stock,
+    /// A face at the height the field says: the top of a copy, of another clamp.
+    Face,
+}
+
+impl StandsOn {
+    /// Every one, in the order of the bar.
+    pub(crate) const ALL: [StandsOn; 4] = [StandsOn::ByKind, StandsOn::Table, StandsOn::Stock, StandsOn::Face];
+
+    /// The choice a clamp standing so is reopened with: one standing as drawn reads as its kind.
+    pub(crate) fn of(stands: FixtureStands) -> StandsOn {
+        match stands {
+            FixtureStands::Table => StandsOn::Table,
+            FixtureStands::Stock => StandsOn::Stock,
+            FixtureStands::Face { .. } => StandsOn::Face,
+            FixtureStands::AsDrawn => StandsOn::ByKind,
+        }
+    }
+
+    /// Its code on the bar.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            StandsOn::ByKind => "by-kind",
+            StandsOn::Table => "table",
+            StandsOn::Stock => "stock",
+            StandsOn::Face => "face",
+        }
+    }
+
+    /// Its word on the bar.
+    pub(crate) fn word(self) -> Key {
+        match self {
+            StandsOn::ByKind => key!("cam-fixture-stands-by-kind"),
+            StandsOn::Table => key!("cam-fixture-stands-table"),
+            StandsOn::Stock => key!("cam-fixture-stands-stock"),
+            StandsOn::Face => key!("cam-fixture-stands-face"),
+        }
+    }
+
+    /// The condition "the clamp stands on this".
+    pub(crate) fn chosen(self) -> Result<Condition, KitFault> {
+        Ok(Condition::Mode(ModeIs { group: ModeKey::new(STANDS)?, choice: ChoiceKey::new(self.code())? }))
+    }
+
+    /// What `request` asks the clamp to stand on: as its kind where it says nothing.
+    fn asked(request: &SectionRequest) -> StandsOn {
+        let chosen = chosen_in(&request.choices, STANDS).map(|is| is.choice.as_str());
+        named_choice(StandsOn::ALL, StandsOn::code, chosen).unwrap_or(StandsOn::ByKind)
+    }
+}
 
 /// A kind of clamp as the bar offers it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,11 +152,13 @@ impl FixtureKind {
         Ok(Condition::Mode(ModeIs { group: ModeKey::new(KIND)?, choice: ChoiceKey::new(self.code())? }))
     }
 
-    /// What a clamp of the kind stands on: a strap on the top of the stock, the rest on the table.
+    /// What a clamp of the kind stands on: a strap on the top of the stock, the copy of a body where its body stands
+    /// in the CAD, the rest on the table.
     fn stands(self) -> FixtureStands {
         match self {
             FixtureKind::Strap => FixtureStands::Stock,
-            FixtureKind::ViseJaw | FixtureKind::Block | FixtureKind::Bolt | FixtureKind::Body => FixtureStands::Table,
+            FixtureKind::Body => FixtureStands::AsDrawn,
+            FixtureKind::ViseJaw | FixtureKind::Block | FixtureKind::Bolt => FixtureStands::Table,
         }
     }
 
@@ -120,7 +185,7 @@ impl FixtureKind {
 /// The kind `request` chooses, a strap where it chooses none.
 pub(crate) fn kind_asked(request: &SectionRequest) -> FixtureKind {
     let chosen = chosen_in(&request.choices, KIND).map(|is| is.choice.as_str());
-    FixtureKind::ALL.into_iter().find(|kind| Some(kind.code()) == chosen).unwrap_or(FixtureKind::Strap)
+    named_choice(FixtureKind::ALL, FixtureKind::code, chosen).unwrap_or(FixtureKind::Strap)
 }
 
 /// Why a request makes no clamp.
@@ -241,9 +306,22 @@ pub(crate) fn first_at(shape: FixtureShape, block: Span3) -> FixtureAt {
     }
 }
 
-/// Where `request` asks the clamp to stand, `was` where it does not say; on what the kind `kind` stands on.
+/// Where `request` asks the clamp to stand, `was` where it does not say; on what the bar chooses - on what the kind
+/// `kind` stands on where it chooses that - a face at the height typed, or as high as it was.
 fn at_asked(request: &SectionRequest, was: FixtureAt, kind: FixtureKind) -> Result<FixtureAt, Refusal> {
     let on_table = qymcad_cam::TablePlace { x: was.x, y: was.y, turn: was.turn };
     let placed = crate::setups::placed_asked(request, on_table, &FixtureSaid::NotNumber)?;
-    Ok(FixtureAt { x: placed.x, y: placed.y, turn: placed.turn, stands: kind.stands() })
+    let stands = match StandsOn::asked(request) {
+        StandsOn::ByKind => kind.stands(),
+        StandsOn::Table => FixtureStands::Table,
+        StandsOn::Stock => FixtureStands::Stock,
+        StandsOn::Face => {
+            let high = match was.stands {
+                FixtureStands::Face { over } => over,
+                FixtureStands::Table | FixtureStands::Stock | FixtureStands::AsDrawn => Length::mm(0.0),
+            };
+            FixtureStands::Face { over: typed(request, OVER, &FixtureSaid::NotNumber)?.map_or(high, Length::mm) }
+        }
+    };
+    Ok(FixtureAt { x: placed.x, y: placed.y, turn: placed.turn, stands })
 }

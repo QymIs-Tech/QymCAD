@@ -168,7 +168,8 @@ impl FaceDown {
         let up = normal.reversed();
         let x_hint = match x {
             // |along x up| is the sine of their angle: within the angle two faces meet tangentially (1e-4 rad) the part
-            // of the way square to Z is noise of the edge as drawn, and X would turn by it - refused, not laid at random
+            // of the way square to Z is noise of the edge as drawn, and X would turn by it - refused, not laid at
+            // random
             XAlong::Picked(along) if along.get().cross(up.get()).length() <= tol::TANGENT.to_radians() => {
                 return None;
             }
@@ -549,10 +550,21 @@ impl CamSection {
     /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part or a body gone.
     pub fn body_stands_by(&self, setup: &Setup) -> Result<Vec3, CamRefusal> {
         let Stock::Body(body) = setup.stock else { return Ok(Vec3::ZERO) };
+        self.copy_stands_by(setup, body.copy)
+    }
+
+    /// HOW FAR THE COPY `copy` OF A BODY STANDS FROM WHERE IT LIES ON THE TABLE to stand by the parts of `setup` as it
+    /// stands by them in the CAD: every copy was laid aside when it was brought in, so it is moved back by what tells
+    /// its landing from that of the first part - the stock of a body and a clamp drawn in the CAD alike.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::NoParts`] for a setup of no part, [`CamRefusal::NoSuchPart`] for a part or the copy gone.
+    pub fn copy_stands_by(&self, setup: &Setup, copy: PartCopyId) -> Result<Vec3, CamRefusal> {
         let laid_by =
             |id: PartCopyId| self.part(id).map(|part| part.laid_by).ok_or(CamRefusal::NoSuchPart { part: id });
         let first = setup.parts.first().copied().ok_or(CamRefusal::NoParts)?;
-        Ok(laid_by(first)? - laid_by(body.copy)?)
+        Ok(laid_by(first)? - laid_by(copy)?)
     }
 
     /// THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the

@@ -192,11 +192,14 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `struct MachineFile` - A profile as the file writes it.
+- `enum NoseFile` - The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
+- `struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
 - `enum ToolChangeFile` - The tool change as the file writes it.
 - `enum TravelsFile` - The travels as the file writes them.
 - `enum TableFile` - The table as the file writes it.
 - `enum SpindleFile` - The spindle as the file writes it.
 - `enum RatesFile` - Rates as the file writes them.
+- `fn nose_of(file: NoseFile) -> Result<Option<SpindleNose>, MachineProblem>` - The nose of the spindle a file tells, checked by the law of the steps of a holder; `None` where it is not told.
 - `fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem>` - `mm` as a length above zero.
 - `fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem>` - The travels of the file, each above zero.
 - `fn table_of(file: TableFile) -> Result<Table, MachineProblem>` - The table of the file, each size above zero.
@@ -216,6 +219,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn rapid(&self) -> AxisRates` - Its rapids.
   - `pub fn feed_most(&self) -> AxisRates` - Its fastest feeds.
   - `pub fn tool_change(&self) -> ToolChange` - How a tool is changed on it.
+  - `pub fn spindle_nose(&self) -> Option<&SpindleNose>` - The nose of its spindle over the holder, where the maker tells it.
 - `impl Resource for Machine`
   - `const KIND: ResourceKind`
   - `const LIMITS: Limits`

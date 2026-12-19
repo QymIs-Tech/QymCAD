@@ -10,7 +10,10 @@ use include_dir::{Dir, include_dir};
 use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
-use qymcad_toolpath::{AxisFeeds, Feed, MachineFrame, MachineLimits, RecordName, SpindleLimits, SpindleSpeed};
+use qymcad_toolpath::{
+    AxisFeeds, Feed, HolderStep, InputRefusal, MachineFrame, MachineLimits, RecordName, SpindleLimits, SpindleNose,
+    SpindleSpeed,
+};
 use serde::Deserialize;
 
 use crate::copy::{CopyAs, Put, quoted, with_values};
@@ -54,6 +57,7 @@ pub struct Machine {
     feed_most: AxisRates,
     frame: MachineFrame,
     tool_change: ToolChange,
+    spindle_nose: Option<SpindleNose>,
     source: String,
 }
 
@@ -197,7 +201,7 @@ pub enum ToolChange {
 }
 
 /// Why a file is no profile of a machine.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum MachineProblem {
     /// A folder was given where a profile is one file.
     NotAFile,
@@ -236,6 +240,11 @@ pub enum MachineProblem {
     RateNotPositive,
     /// A changer of no pockets.
     NoPockets,
+    /// The nose of the spindle has no step, more than sixteen, or a size not above zero.
+    NoseBad {
+        /// What of its steps does not hold, in the words of the law of a holder.
+        why: InputRefusal,
+    },
 }
 
 impl From<crate::file::FileFault> for MachineProblem {
@@ -270,6 +279,9 @@ impl Said for MachineProblem {
             MachineProblem::SpindleRangeBad => Phrase::new(key!("machine-problem-spindle-range-bad")),
             MachineProblem::RateNotPositive => Phrase::new(key!("machine-problem-rate-not-positive")),
             MachineProblem::NoPockets => Phrase::new(key!("machine-problem-no-pockets")),
+            MachineProblem::NoseBad { why } => {
+                Phrase::new(key!("machine-problem-nose-bad")).with("why", Arg::Phrase(Box::new(why.phrase())))
+            }
         }
     }
 
@@ -286,7 +298,8 @@ impl Said for MachineProblem {
             | MachineProblem::PlateNotPositive
             | MachineProblem::SpindleRangeBad
             | MachineProblem::RateNotPositive
-            | MachineProblem::NoPockets => Tone::Refusal,
+            | MachineProblem::NoPockets
+            | MachineProblem::NoseBad { .. } => Tone::Refusal,
         }
     }
 }
@@ -308,7 +321,29 @@ struct MachineFile {
     frame: MachineFrame,
     tool_change: ToolChangeFile,
     #[serde(default)]
+    spindle_nose: NoseFile,
+    #[serde(default)]
     source: String,
+}
+
+/// The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
+#[derive(Clone, Default, Deserialize)]
+enum NoseFile {
+    #[default]
+    Unknown,
+    Steps {
+        steps: Vec<NoseStepFile>,
+    },
+}
+
+/// A step of the nose as the file writes it, from the face of the spindle up.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[expect(clippy::struct_field_names, reason = "every size of the file of a machine names its unit, as its others do")]
+struct NoseStepFile {
+    height_mm: f64,
+    bottom_mm: f64,
+    top_mm: f64,
 }
 
 /// The tool change as the file writes it.
@@ -352,6 +387,24 @@ enum SpindleFile {
 enum RatesFile {
     Unknown,
     Known { xy_mm_min: f64, z_mm_min: f64 },
+}
+
+/// The nose of the spindle a file tells, checked by the law of the steps of a holder; `None` where it is not told.
+fn nose_of(file: NoseFile) -> Result<Option<SpindleNose>, MachineProblem> {
+    match file {
+        NoseFile::Unknown => Ok(None),
+        NoseFile::Steps { steps } => {
+            let steps = steps
+                .into_iter()
+                .map(|step| HolderStep {
+                    height: Length::mm(step.height_mm),
+                    bottom: Length::mm(step.bottom_mm),
+                    top: Length::mm(step.top_mm),
+                })
+                .collect();
+            SpindleNose::of(steps).map(Some).map_err(|why| MachineProblem::NoseBad { why })
+        }
+    }
 }
 
 /// `mm` as a length above zero.
@@ -442,6 +495,7 @@ impl Machine {
             rapid: rates_of(file.rapid)?,
             feed_most: rates_of(file.feed_most)?,
             frame: file.frame,
+            spindle_nose: nose_of(file.spindle_nose)?,
             source: file.source,
             tool_change: match file.tool_change {
                 ToolChangeFile::ByHand => ToolChange::ByHand,
@@ -546,6 +600,12 @@ impl Machine {
     #[must_use]
     pub fn tool_change(&self) -> ToolChange {
         self.tool_change
+    }
+
+    /// The nose of its spindle over the holder, where the maker tells it.
+    #[must_use]
+    pub fn spindle_nose(&self) -> Option<&SpindleNose> {
+        self.spindle_nose.as_ref()
     }
 }
 

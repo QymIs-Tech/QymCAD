@@ -31,7 +31,7 @@ What of the tool strikes what on the path of one operation, before any simulatio
 
 - `pub enum ClashKind` - What goes wrong on a move, and with what.
 - `impl ClashKind`
-  - `pub const ALL: [ClashKind; 5]` - Every one, in the order they are told.
+  - `pub const ALL: [ClashKind; 7]` - Every one, in the order they are told.
 - `pub struct PathClash` - A run of moves of a path gone wrong alike: the places of its first and last stretch of the path against the clock ([`PathOf::clocked`]), what, and how deep at most.
 - `pub struct ClashGrounds` - What a path is held against: the parts and the clamps of its setup, each read from above on one grid.
 - `pub struct GroundsAsk` - What the grounds of a check are made of.
@@ -222,7 +222,7 @@ The clamps of a setup: what holds the stock on the table - a strap over its edge
 - `pub struct BoltSize` - The sizes of a bolt: across its head or nut, and how high it stands over what it stands on.
 - `pub enum FixtureStands` - What a clamp stands on.
 - `impl FixtureStands`
-  - `pub const ALL: [FixtureStands; 2]` - Every one, in the order they are offered.
+  - `pub const ALL: [FixtureStands; 2]` - The table and the top of the stock, the two standings of no height of their own.
 - `pub struct FixtureAt` - WHERE A CLAMP STANDS: its middle from the middle of the stock seen from above, in the axes of the setup, turned about its middle - so a stock made larger or moved on the table carries its clamps along.
 - `pub struct Fixture` - A CLAMP OF A SETUP.
 - `pub struct FixtureEntry` - A clamp of the section with its id.
@@ -233,18 +233,23 @@ The clamps of a setup: what holds the stock on the table - a strap over its edge
   - `fn span(self, bottom: f64) -> Span3` - The box of it, its middle at the origin seen from above, its bottom at `bottom`.
 - `impl BoltSize`
   - `fn mesh(self, bottom: f64) -> Result<Mesh, qymcad_mesh::MeshRefusal>` - The bolt turned about its axis, its bottom at `bottom`.
+- `pub enum FixtureBoxOf` - What a box of a clamp is the box of.
+- `pub struct FixtureBox` - A BOX OF A CLAMP in its own frame: what it is of and its span.
 - `impl FixtureShape`
+  - `pub fn boxes(self) -> Vec<FixtureBox>` - THE BOXES IT IS MADE OF in its own frame, as its mesh stands ([`FixtureShape::mesh`]): the bar, then the bolt over it; none for a copy.
   - `fn sizes(self) -> Vec<Length>` - The sizes it is made of; none for a copy.
   - `pub fn mesh(self) -> Result<Option<Mesh>, qymcad_mesh::MeshRefusal>` - THE MESH IT IS MADE OF in its own frame, its middle at the origin seen from above, its bottom at zero; `None` for a copy, whose triangles the caller reads off its side file.
 - `impl Fixture`
   - `pub fn refused(&self, laid: SetupLaid) -> Option<FixtureRefusal>` - WHY IT IS NO CLAMP of a setup whose stock is `laid`, or `None`: its sizes and place ([`Fixture::kept_refused`]), or a simple shape on the table inside the stock.
   - `pub fn kept_refused(&self) -> Option<FixtureRefusal>` - Why it is no clamp whatever its stock: a size not above zero or past the most, a place farther than a table.
-  - `pub fn frame(&self, laid: SetupLaid) -> Placement` - WHERE ITS FRAME STANDS IN THE AXES OF THE SETUP `laid`: its middle from the middle of the stock, its bottom on the table or on the top of the stock.
+  - `pub fn frame(&self, laid: SetupLaid, drawn: Option<Point3>) -> Placement` - WHERE ITS FRAME STANDS IN THE AXES OF THE SETUP `laid`: its middle from the middle of the stock, its bottom on the table, on the top of the stock or on the face it was put on; a copy standing as drawn from `drawn`, the middle of the bottom of its copy as its body stands in the CAD (on the table at the middle of the stock while that is not known).
   - `fn box_in(&self, laid: SetupLaid) -> Option<Span3>` - The box of a simple shape in the axes of the setup `laid`; `None` for a copy.
 - `struct TwoBoxes` - Two boxes seen from above.
 - `fn overlaps_from_above(boxes: TwoBoxes) -> bool` - Whether the two boxes of `boxes` share more than a touch seen from above.
 - `pub struct FixturesLaid` - THE CLAMPS OF A SETUP as a check reads them: their triangles in the axes of the setup and their box.
 - `pub struct FixturesAsk` - What the clamps of a setup are laid from: the setup measured, its clamps, and the triangles of the copies among them in the frames of their copies, read by the caller off their side files as the simulation reads its parts.
+- `pub struct CopyLaid` - THE COPY OF A PART LAID FOR A CLAMP: its triangles in the axes of the setup, the middle of its box at the origin seen from above and its bottom at zero, and where that point stands as its body stands in the CAD.
+- `struct Own` - The triangles of one clamp in its own frame, and where a copy among them stands as drawn.
 - `pub fn fixtures_laid(ask: FixturesAsk<'_>) -> FixturesLaid` - THE CLAMPS OF A SETUP LAID in its axes: the one door the check of a path, the simulation and the view read them by.
 - `impl CamSection`
   - `pub fn fixture_refused(&self, fixture: &Fixture) -> Option<CamRefusal>` - WHY `fixture` MAY NOT BE PUT INTO THE SECTION: what it must hold to be kept ([`CamSection::fixture_kept_refused`]), its setup not measured, or its own check against the stock ([`Fixture::refused`]).
@@ -967,6 +972,7 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `fn measured_within(&self, setup: &Setup, depth: usize) -> Result<SetupLaid, CamRefusal>` - The measure of `setup`, a rest of a setup before measured through at most `depth` setups more: the setups a rest is of run back through the section, so a chain that loops is refused, never measured for ever.
   - `fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement, by: Vec3) -> Result<Span3, CamRefusal>` - The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table, each moved by `by` on the table first.
   - `pub fn body_stands_by(&self, setup: &Setup) -> Result<Vec3, CamRefusal>` - HOW FAR THE BODY TAKEN AS THE STOCK OF `setup` STANDS FROM ITS COPY on the table: it stands round the parts as it stands round them in the CAD, and its copy was laid aside when it was brought in, so it is moved back by what tells its landing from that of the first part.
+  - `pub fn copy_stands_by(&self, setup: &Setup, copy: PartCopyId) -> Result<Vec3, CamRefusal>` - HOW FAR THE COPY `copy` OF A BODY STANDS FROM WHERE IT LIES ON THE TABLE to stand by the parts of `setup` as it stands by them in the CAD: every copy was laid aside when it was brought in, so it is moved back by what tells its landing from that of the first part - the stock of a body and a clamp drawn in the CAD alike.
   - `fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal>` - THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the box of the copy of the body as it stands round them in the CAD - refused where it does not hold them - or of the stock of the setup before carried into the axes of this one, so the stock holds the parts as every stock does.
 - `struct StockSeen` - What a stock grown from the section is seen through: the turn into the axes of the setup, and how many setups more a rest may run back through.
 
@@ -1028,7 +1034,7 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `pub struct SimLeftOut` - An operation left out of the run, its path refused.
 - `pub enum SimEventKind` - What goes wrong in a run.
 - `impl SimEventKind`
-  - `pub const ALL: [SimEventKind; 8]` - Every one, in the order they are told.
+  - `pub const ALL: [SimEventKind; 10]` - Every one, in the order they are told.
 - `pub struct SimEvent` - One thing gone wrong: what, in which operation, and the moves in a row it goes wrong on.
 - `pub struct StockAt` - THE STOCK AS IT IS LEFT AT A TIME of one run ([`Simulation::stock_at`]).
 - `struct RunMark` - What tells a run from any other: every one has a mark of its own.
@@ -1071,6 +1077,7 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
   - `pub fn stock_at(&self, time: f64, held: Option<&StockAt>) -> StockAt` - WHAT IS LEFT OF THE STOCK `time` seconds from the start, held between the two ends of the work: cut on from `held` when that is of this run and the nearest before it, as a run played on is, else from the nearest place kept.
 - `pub enum SimStep` - A step along a run ([`Simulation::stepped`]).
 - `struct Standing` - The run and the stretch the work stands in, and how far along the stretch.
+- `pub fn with_nose(reach: ToolReach, nose: Option<&SpindleNose>) -> ToolReach` - THE TOOL `reach` UNDER THE NOSE `nose` of the spindle of its machine, where one is told: the one way a run and the check of a path put the nose over a tool.
 
 ## `qymcad_cam::slot`
 

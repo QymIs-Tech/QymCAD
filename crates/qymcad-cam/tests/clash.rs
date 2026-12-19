@@ -1,6 +1,8 @@
 //! THE PATH OF AN OPERATION HELD AGAINST THE CLAMPS OF ITS SETUP: a clamp stood on the course of the cutter, at any
 //! place of the cut drawn, is told as the cutter fed into it, by the check of the path and by the simulation alike; a
-//! clamp of any shape stood clear of the path, at any place round it, is told by neither.
+//! clamp of any shape stood clear of the path, at any place round it, is told by neither. A tall clamp the holder
+//! passes clear of but the nose of the spindle over it does not is told as the spindle struck by both, and by neither
+//! where the machine tells no nose.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -11,14 +13,13 @@ use std::collections::HashSet;
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    BlockSize, BoltSize, ClashAsk, ClashGrounds, ClashKind, Fixture, FixtureAt, FixtureShape, FixtureStands,
+    BlockSize, BoltSize, ClashAsk, ClashGrounds, ClashKind, CopyLaid, Fixture, FixtureAt, FixtureShape, FixtureStands,
     FixturesAsk, FixturesLaid, GroundsAsk, OperationDraft, OperationId, OperationParts, PartCopyId, PathClash, PathOf,
     SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation, StockStart, StrapSize, fixtures_laid, path_clashes,
-    simulate,
+    simulate, with_nose,
 };
 use qymcad_math::{Angle, Length, Point3, tol};
-use qymcad_mesh::Triangle3;
-use qymcad_toolpath::{RunKind, ToolReach};
+use qymcad_toolpath::{Holder, HolderStep, RecordName, RunKind, SpindleNose, ToolReach};
 
 /// A contour of a part of 10 mm a side on its setup, its path and its tool whole.
 struct Bench {
@@ -41,7 +42,7 @@ fn bench() -> Bench {
 }
 
 /// A clamp of no copy: the shape of a copy is never read here.
-fn no_copy(_: PartCopyId) -> Option<Vec<Triangle3>> {
+fn no_copy(_: PartCopyId) -> Option<CopyLaid> {
     None
 }
 
@@ -59,8 +60,14 @@ impl Bench {
         path_clashes(ClashAsk { path: &self.path, reach: &self.reach, grounds: &grounds, rates: rates() })
     }
 
-    /// What goes wrong in the run of the contour against the clamps `fixtures`, the clamps' kinds alone.
+    /// What goes wrong in the run of the contour against the clamps `fixtures`, the clamps' kinds alone, no nose told.
     fn simulated(&self, fixtures: &[Fixture]) -> HashSet<SimEventKind> {
+        self.simulated_under(fixtures, None)
+    }
+
+    /// What goes wrong in the run of the contour against the clamps `fixtures` under the nose `nose`, the clamps' kinds
+    /// alone.
+    fn simulated_under(&self, fixtures: &[Fixture], nose: Option<&SpindleNose>) -> HashSet<SimEventKind> {
         let clamps = self.laid_clamps(fixtures);
         let parts = OperationParts::of(&self.held.section, &self.draft.kind);
         let operations = [SimOperation { id: OperationId::of_raw(1), asked: self.draft.clone(), parts }];
@@ -71,9 +78,15 @@ impl Bench {
             parts: None,
             start: StockStart::OfSetup,
             fixtures: &clamps,
+            nose,
         })
         .expect("a run");
-        let of_clamps = [SimEventKind::CutterInFixture, SimEventKind::RapidInFixture, SimEventKind::HolderInFixture];
+        let of_clamps = [
+            SimEventKind::CutterInFixture,
+            SimEventKind::RapidInFixture,
+            SimEventKind::HolderInFixture,
+            SimEventKind::SpindleInFixture,
+        ];
         run.events().iter().map(|event| event.kind).filter(|kind| of_clamps.contains(kind)).collect()
     }
 
@@ -100,13 +113,49 @@ impl Bench {
     }
 }
 
+/// The bench with its cutter 20 mm out of a holder of one step 20 tall and 30 across; its tool under `nose`.
+fn held_under(nose: Option<&SpindleNose>) -> Bench {
+    let mut bench = bench();
+    let record = &mut bench.draft.tool.record;
+    record.body.stickout = Some(Length::mm(20.0));
+    let step = HolderStep { height: Length::mm(20.0), bottom: Length::mm(30.0), top: Length::mm(30.0) };
+    record.holder = Some(Holder { name: RecordName::Described, steps: vec![step] });
+    bench.reach = with_nose(record.reach(), nose);
+    bench
+}
+
+#[test]
+fn a_tall_clamp_clear_of_the_holder_is_struck_by_the_nose_of_the_spindle_where_one_is_told() {
+    let wide = HolderStep { height: Length::mm(40.0), bottom: Length::mm(300.0), top: Length::mm(300.0) };
+    let nose = SpindleNose::of(vec![wide]).expect("a nose");
+    let tall = BlockSize { length: Length::mm(10.0), width: Length::mm(10.0), height: Length::mm(100.0) };
+    for way in [0.0, 90.0, 180.0, 270.0_f64] {
+        let bare = held_under(None);
+        let at = FixtureAt {
+            x: Length::mm(60.0 * way.to_radians().cos()),
+            y: Length::mm(60.0 * way.to_radians().sin()),
+            turn: Angle::ZERO,
+            stands: FixtureStands::Table,
+        };
+        let clamp = Fixture { setup: bare.held.setups[0], shape: FixtureShape::Block(tall), at };
+        assert_eq!(bare.clashes(&[clamp]), Vec::new(), "{way} deg: no nose, the holder passes clear");
+        assert_eq!(bare.simulated(&[clamp]), HashSet::new(), "{way} deg: no nose, nothing in the run");
+        let under = held_under(Some(&nose));
+        let kinds: HashSet<ClashKind> = under.clashes(&[clamp]).iter().map(|clash| clash.kind).collect();
+        assert_eq!(kinds, HashSet::from([ClashKind::SpindleInFixture]), "{way} deg");
+        let simulated = under.simulated_under(&[clamp], Some(&nose));
+        assert_eq!(simulated, HashSet::from([SimEventKind::SpindleInFixture]), "{way} deg");
+    }
+}
+
 /// The simulation's name of what the check of a path tells of a clamp.
 fn as_simulated(kind: ClashKind) -> Option<SimEventKind> {
     match kind {
         ClashKind::CutterInFixture => Some(SimEventKind::CutterInFixture),
         ClashKind::RapidInFixture => Some(SimEventKind::RapidInFixture),
         ClashKind::HolderInFixture => Some(SimEventKind::HolderInFixture),
-        ClashKind::HolderInPart | ClashKind::ShankInPart => None,
+        ClashKind::SpindleInFixture => Some(SimEventKind::SpindleInFixture),
+        ClashKind::HolderInPart | ClashKind::ShankInPart | ClashKind::SpindleInPart => None,
     }
 }
 

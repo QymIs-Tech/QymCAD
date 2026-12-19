@@ -71,6 +71,7 @@ fn the_rest_read_from_a_side_keeps_the_material_behind_a_notch_cut_through_at_it
             parts: None,
             start: StockStart::Rest(RestBefore { left: &left, frame: first.frame }),
             fixtures: &FixturesLaid::default(),
+            nose: None,
         })
         .expect("a run of nothing");
         let start = run.stock_at(0.0, None);
@@ -140,6 +141,7 @@ fn read_down(down: Unit3) -> Read {
         parts: None,
         start: StockStart::Rest(RestBefore { left: &left, frame: first.frame }),
         fixtures: &FixturesLaid::default(),
+        nose: None,
     })
     .expect("a run of nothing");
     let start = run.stock_at(0.0, None).left().clone();

@@ -33,7 +33,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   it left as it stands, the comments with it
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
-  `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Travels`, `TravelBox`, `Table`,
+  `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Machine::spindle_nose`, `Travels`, `TravelBox`, `Table`,
   `PlateSize`, `SpindleRange`, `SpindleRange::ends`, `RpmRange`, `AxisRates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
 - `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its

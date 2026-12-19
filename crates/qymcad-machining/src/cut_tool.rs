@@ -23,14 +23,15 @@ use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Flow,
-    Follow, FrameHooks, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, Lit,
-    Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet,
-    RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs,
-    SwitchKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
+    Follow, FrameHooks, HandleKey, HandleKind, HandleRate, HandleSpec, HitAnswer, IconId, Lit, Made, ModeOutcome,
+    Naming, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, ProductKind, ProductSet, RefusalKind, Remember,
+    ReopenTarget, Reopens, SectionOutcome, Shown, SlotFill, SlotKey, SwitchCase, SwitchIs, SwitchKey, TakenBy, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim, usual,
 };
 use qymcad_toolpath::FaceRows;
 use qymcad_value::Quantity;
 
+use crate::box_arrows::{ArrowOnBox, arrow_handle};
 use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{CutSort, DEPTH, DIAMETER, INSIDE, ONE_WAY, OperationAsked, STEP, STEPOVER, into_part_on_ways};
@@ -252,13 +253,8 @@ impl CutTool {
             let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
             let past = over.and_then(|over| PastPart::of(over, CutAt { refs, cut, sort: self.sort }));
             derived.says.extend(past.map(|past| past.notice()));
-            derived.handles = vec![HandlePlace {
-                handle: self.depth_arrow.clone(),
-                at: laid.frame.point(Point3 { z: bottom, ..laid.in_setup(centre) }),
-                dir: laid.frame.rotation.apply_unit(Unit3::Z.reversed()),
-                rate: HandleRate::AsDragged,
-                item: HandleItem::Whole,
-            }];
+            let arrow = ArrowOnBox { at: Point3 { z: bottom, ..laid.in_setup(centre) }, dir: Unit3::Z.reversed() };
+            derived.handles = vec![arrow_handle(&self.depth_arrow, arrow, laid.frame, HandleRate::AsDragged)];
         }
         let hangs = path.as_ref().ok().filter(|path| crate::cuts::hangs_in_the_way(asked, path, from));
         derived.says.extend(hangs.map(|_| Notice::of(&flats::FlatsSaid::Hangs)));

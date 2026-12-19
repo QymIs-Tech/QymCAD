@@ -80,7 +80,7 @@ pub use drill::{DrillJob, HoleAt};
 pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
 pub use flats::{FlatArea, FlatsJob};
-pub use holder::{Holder, HolderStep, StepOver};
+pub use holder::{Holder, HolderStep, SpindleNose, StepOver};
 pub use hole_cutter::{HoleCutter, Tap, ThreadMill};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
 pub use left::{

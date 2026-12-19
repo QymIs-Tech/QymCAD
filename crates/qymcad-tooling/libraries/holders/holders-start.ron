@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The starting set of holders: typical sizes of the standard nuts of ER collets (DIN 6499) and of holders of a taper,
+// no maker's article - measure the holder of the machine and make one of its own. Steps from the face the cutter
+// stands out of, up; each a cone from the diameter at its bottom to that at its top over its height.
+HolderLibrary(
+    format: 1,
+    id: "holders-start",
+    name: Catalogue("cam-lib-holders-start"),
+    holders: [
+        // the nut of the collet on the spindle of a router: the nose of the spindle stands over it
+        (key: "er11-nut", holder: (name: Catalogue("cam-holder-er11-nut"), steps: [(height: (mm: 11.5), bottom: (mm: 19.0), top: (mm: 19.0))])),
+        (key: "er16-nut", holder: (name: Catalogue("cam-holder-er16-nut"), steps: [(height: (mm: 17.5), bottom: (mm: 28.0), top: (mm: 28.0))])),
+        (key: "er20-nut", holder: (name: Catalogue("cam-holder-er20-nut"), steps: [(height: (mm: 19.5), bottom: (mm: 34.0), top: (mm: 34.0))])),
+        (key: "er25-nut", holder: (name: Catalogue("cam-holder-er25-nut"), steps: [(height: (mm: 20.0), bottom: (mm: 42.0), top: (mm: 42.0))])),
+        (key: "er32-nut", holder: (name: Catalogue("cam-holder-er32-nut"), steps: [(height: (mm: 22.5), bottom: (mm: 50.0), top: (mm: 50.0))])),
+        // a chuck of ER32 on a BT30 taper of a mill, 70 mm from its gauge line: the nut, then its body narrowing to
+        // the flange
+        (key: "bt30-er32", holder: (name: Catalogue("cam-holder-bt30-er32"), steps: [
+            (height: (mm: 22.5), bottom: (mm: 50.0), top: (mm: 50.0)),
+            (height: (mm: 47.5), bottom: (mm: 50.0), top: (mm: 46.0)),
+        ])),
+    ],
+)

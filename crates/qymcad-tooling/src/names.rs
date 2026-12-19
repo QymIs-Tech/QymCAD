@@ -9,8 +9,15 @@ use crate::{Library, Shelvable};
 
 /// The keys of the catalogue the built-in records name themselves by: a key written in a file of the person's that is
 /// not here is shown as written.
-const KNOWN_NAMES: [Key; 27] = [
+const KNOWN_NAMES: [Key; 34] = [
     key!("cam-lib-router-start"),
+    key!("cam-lib-holders-start"),
+    key!("cam-holder-er11-nut"),
+    key!("cam-holder-er16-nut"),
+    key!("cam-holder-er20-nut"),
+    key!("cam-holder-er25-nut"),
+    key!("cam-holder-er32-nut"),
+    key!("cam-holder-bt30-er32"),
     key!("cam-lib-materials-start"),
     key!("cam-tool-compression"),
     key!("cam-tool-o-flute"),

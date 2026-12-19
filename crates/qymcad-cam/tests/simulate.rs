@@ -124,6 +124,7 @@ impl Bench {
             parts: None,
             start: StockStart::OfSetup,
             fixtures: &FixturesLaid::default(),
+            nose: None,
         })
         .expect("a run")
     }
@@ -137,6 +138,7 @@ impl Bench {
             parts: Some(shape),
             start: StockStart::OfSetup,
             fixtures: &FixturesLaid::default(),
+            nose: None,
         })
         .expect("a run")
     }
@@ -530,6 +532,7 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
         parts: None,
         start: StockStart::OfSetup,
         fixtures: &FixturesLaid::default(),
+        nose: None,
     })
     .map(|run| run.total());
     assert_eq!(refused, Err(CamRefusal::Block { block: BlockRefusal::NoBox }));

@@ -5,21 +5,17 @@
 
 use qymcad_cam::{BarAxis, BarSizes, FixedBox, Setup, SetupLaid, Stock, StockForm};
 use qymcad_doc::ValueInput;
-use qymcad_math::{Point3, Span3, Unit3};
 use qymcad_phrase::key;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Condition, Drives, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, HandleItem, HandleKey,
-    HandleKind, HandlePlace, HandleRate, HandleSpec, Naming, Shown, ToolRead, ToolState, usual,
+    Condition, Drives, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, HandleKey, HandleKind,
+    HandlePlace, HandleRate, HandleSpec, Naming, Shown, ToolRead, ToolState, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
+use crate::box_arrows::{BoxFace, TopIn, arrow_at, arrow_handle};
 use crate::setup_stock::{BOTTOM, DIAMETER, LENGTH, SIZE_X, SIZE_Y, SIZE_Z, StockKind, UNDER};
 use crate::tool_parts::{field_range, kept};
-
-/// How far in from the front of the top of the stock the arrow of a size along Z stands, as a share of its depth: the
-/// arrow of the top margin stands a quarter in from the back.
-const TOP_ARROW_IN: f64 = 0.25;
 
 /// The arrow on the bottom of the stock that drives the bottom margin.
 const BOTTOM_ARROW: &str = "bottom-arrow";
@@ -49,7 +45,7 @@ struct SizedOf {
     what: What,
     field: &'static str,
     arrow: &'static str,
-    at: SizeAt,
+    at: BoxFace,
     caption: qymcad_phrase::Key,
     kinds: &'static [StockKind],
     least: Least,
@@ -89,7 +85,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::BottomMargin,
         field: BOTTOM,
         arrow: BOTTOM_ARROW,
-        at: SizeAt::Bottom,
+        at: BoxFace::Bottom,
         caption: key!("cam-setup-bottom"),
         kinds: &[StockKind::AroundParts, StockKind::Bar],
         least: Least::Zero,
@@ -98,7 +94,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::SizeX,
         field: SIZE_X,
         arrow: SIZE_X_ARROW,
-        at: SizeAt::Right,
+        at: BoxFace::Right,
         caption: key!("cam-stock-size-x"),
         kinds: &[StockKind::Box],
         least: Least::OverZero,
@@ -107,7 +103,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::SizeY,
         field: SIZE_Y,
         arrow: SIZE_Y_ARROW,
-        at: SizeAt::Back,
+        at: BoxFace::Back,
         caption: key!("cam-stock-size-y"),
         kinds: &[StockKind::Box],
         least: Least::OverZero,
@@ -116,7 +112,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::SizeZ,
         field: SIZE_Z,
         arrow: SIZE_Z_ARROW,
-        at: SizeAt::Top,
+        at: BoxFace::Top(TopIn::Front),
         caption: key!("cam-stock-size-z"),
         kinds: &[StockKind::Box],
         least: Least::OverZero,
@@ -125,7 +121,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::Under,
         field: UNDER,
         arrow: UNDER_ARROW,
-        at: SizeAt::Bottom,
+        at: BoxFace::Bottom,
         caption: key!("cam-stock-under"),
         kinds: &[StockKind::Box],
         least: Least::Zero,
@@ -134,7 +130,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::Diameter,
         field: DIAMETER,
         arrow: DIAMETER_ARROW,
-        at: SizeAt::Right,
+        at: BoxFace::Right,
         caption: key!("cam-stock-diameter"),
         kinds: &[StockKind::Bar],
         least: Least::OverZero,
@@ -143,7 +139,7 @@ const SIZED: [SizedOf; 7] = [
         what: What::Length,
         field: LENGTH,
         arrow: LENGTH_ARROW,
-        at: SizeAt::Top,
+        at: BoxFace::Top(TopIn::Front),
         caption: key!("cam-stock-length"),
         kinds: &[StockKind::Bar],
         least: Least::OverZero,
@@ -162,19 +158,6 @@ fn size_spec(least: Least) -> ValueSpec {
         number: NumberKind::Real,
         zero,
     }
-}
-
-/// Where the arrow of a field of the stock stands on its box.
-#[derive(Clone, Copy)]
-enum SizeAt {
-    /// On the middle of the face toward +X.
-    Right,
-    /// On the middle of the face toward +Y.
-    Back,
-    /// On the top, at the front quarter: clear of the arrow of the top margin.
-    Top,
-    /// On the middle of the bottom, pointing down.
-    Bottom,
 }
 
 /// The condition "the parts are picked and the stock is of one of `kinds`".
@@ -244,16 +227,8 @@ impl StockFields {
     pub(crate) fn placed(&self, kind: StockKind, laid: SetupLaid) -> Vec<HandlePlace> {
         let block = laid.block;
         let shown = |one: &&Sized| one.of.kinds.contains(&kind);
-        let place = |one: &Sized| {
-            let arrow = arrow_at(one.of.at, block);
-            HandlePlace {
-                handle: one.arrow.clone(),
-                at: laid.frame.point(arrow.at),
-                dir: laid.frame.rotation.apply_unit(arrow.dir),
-                rate: HandleRate::AsDragged,
-                item: HandleItem::Whole,
-            }
-        };
+        let place =
+            |one: &Sized| arrow_handle(&one.arrow, arrow_at(one.of.at, block), laid.frame, HandleRate::AsDragged);
         self.sized.iter().filter(shown).map(place).collect()
     }
 
@@ -325,25 +300,5 @@ fn margin_of(margins: Option<qymcad_cam::Margins>, what: What) -> Option<f64> {
     match what {
         What::BottomMargin => margins.map(|margins| margins.bottom().mm),
         What::SizeX | What::SizeY | What::SizeZ | What::Under | What::Diameter | What::Length => None,
-    }
-}
-
-/// Where an arrow stands on a box and which way it points, in the axes of the setup.
-struct ArrowAt {
-    at: Point3,
-    dir: Unit3,
-}
-
-/// The arrow standing `at` on the box `block`.
-fn arrow_at(at: SizeAt, block: Span3) -> ArrowAt {
-    let middle = block.centre();
-    match at {
-        SizeAt::Right => ArrowAt { at: Point3 { x: block.max.x, ..middle }, dir: Unit3::X },
-        SizeAt::Back => ArrowAt { at: Point3 { y: block.max.y, ..middle }, dir: Unit3::Y },
-        SizeAt::Top => {
-            let y = block.min.y + (block.max.y - block.min.y) * TOP_ARROW_IN;
-            ArrowAt { at: Point3 { y, z: block.max.z, ..middle }, dir: Unit3::Z }
-        }
-        SizeAt::Bottom => ArrowAt { at: Point3 { z: block.min.z, ..middle }, dir: Unit3::Z.reversed() },
     }
 }

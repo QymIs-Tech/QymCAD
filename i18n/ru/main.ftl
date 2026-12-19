@@ -3097,6 +3097,19 @@ cam-family-titanium = Титан
 cam-fixture = Прижим
 cam-fixture-hint = Поставьте у заготовки прижим, губку тисков, брусок или болт, чтобы пути проверялись против них
 cam-fixture-kind = Прижим
+cam-fixture-stands = Стоит на
+cam-fixture-stands-by-kind = Как у вида
+cam-fixture-stands-table = Стол
+cam-fixture-stands-stock = Верх заготовки
+cam-fixture-stands-face = Грань щелчка
+cam-fixture-over = Высота грани
+cam-fixture-strikes = { $n ->
+    [one] Этот прижим задевает { $n } операция наладки: { $operations }. Переставьте прижим или измените путь.
+    [few] Этот прижим задевают { $n } операции наладки: { $operations }. Переставьте прижим или измените пути.
+   *[other] Этот прижим задевают { $n } операций наладки: { $operations }. Переставьте прижим или измените пути.
+}
+cam-fixture-strikes-none = Ни одна операция наладки не задевает этот прижим.
+cam-fixture-strikes-counting = Операции наладки проверяются на этот прижим.
 cam-fixture-strap = Планка
 cam-fixture-vise-jaw = Губка тисков
 cam-fixture-block = Брусок
@@ -3118,14 +3131,38 @@ cam-clash-shank-in-part = Хвостовик трёт деталь на { $n } �
 cam-clash-cutter-in-fixture = Фреза режет прижим на { $n } участках пути. Переставьте прижим или измените операцию.
 cam-clash-rapid-in-fixture = Холостой ход идёт сквозь прижим на { $n } участках пути. Поднимите безопасную высоту или переставьте прижим.
 cam-clash-holder-in-fixture = Державка или хвостовик бьёт в прижим на { $n } участках пути. Переставьте прижим.
+cam-clash-spindle-in-part = Нос шпинделя бьёт в деталь на { $n } участках пути. Возьмите державку длиннее или увеличьте вылет фрезы.
+cam-clash-spindle-in-fixture = Нос шпинделя бьёт в прижим на { $n } участках пути. Переставьте прижим или возьмите державку длиннее.
 cam-sim-shank-in-stock = Здесь хвостовик над режущей частью входит в материал: проход глубже, чем длина режущей части. Возьмите фрезу с более длинной режущей частью или режьте мельче.
 cam-sim-holder-in-stock = Здесь державка бьёт в материал. Увеличьте вылет фрезы из цанги или возьмите державку поменьше.
 cam-sim-cutter-in-fixture = Здесь фреза режет прижим. Переставьте прижим или измените операцию, чтобы она его обходила.
 cam-sim-rapid-in-fixture = Холостой ход идёт сквозь прижим. Поднимите безопасную высоту операции или переставьте прижим.
 cam-sim-holder-in-fixture = Здесь державка или хвостовик бьёт в прижим. Переставьте прижим или увеличьте вылет фрезы.
+cam-sim-spindle-in-stock = Здесь нос шпинделя бьёт в материал. Возьмите державку длиннее или увеличьте вылет фрезы.
+cam-sim-spindle-in-fixture = Здесь нос шпинделя бьёт в прижим. Переставьте прижим или возьмите державку длиннее.
 cam-lib-field-holder = Державка
-cam-lib-field-holder-diameter = Диаметр державки
-cam-lib-field-holder-height = Высота державки
+cam-holder-steps = Ступени
+cam-holder-step = Ступень { $n }
+cam-holder-step-height = Высота
+cam-holder-step-bottom = Диаметр снизу
+cam-holder-step-top = Диаметр сверху
+cam-holder-cell-steps = { $n ->
+    [one] { $n } ступень
+    [few] { $n } ступени
+   *[other] { $n } ступеней
+}
+cam-holder-cell-size = { $diameter } x { $height }
+cam-lib-holders = Державки
+cam-lib-my-holders = Мои державки
+cam-lib-holders-offered = Державки из библиотек
+cam-lib-holder-put-hint = Поставить фрезу в эту державку
+cam-lib-holders-start = Типовые державки
+cam-holder-er11-nut = Гайка ER11
+cam-holder-er16-nut = Гайка ER16
+cam-holder-er20-nut = Гайка ER20
+cam-holder-er25-nut = Гайка ER25
+cam-holder-er32-nut = Гайка ER32
+cam-holder-bt30-er32 = Патрон BT30 ER32
 scheme-color-machine-fixture = Прижим
 scheme-color-toolpath-clash = Траектория: столкновение
 
@@ -3158,6 +3195,8 @@ cam-program-whole-hint = Программа держит все операции
 cam-program-write = Записать
 cam-program-write-hint = Записать файлы этой программы в папку
 cam-program-write-old-hint = Записать файлы этой программы по прежней копии, хотя деталь в CAD изменилась
+cam-write-clashed = Записать со столкновениями
+cam-program-write-clashed-hint = Записать файлы этой программы, хотя её путь задевает прижим или деталь
 cam-program-remove = Удалить
 cam-program-remove-hint = Удалить эту программу: её операции вернутся в программу всей наладки
 cam-program-file-lines = Строк: { $count }

@@ -1,6 +1,7 @@
 //! A profile of a machine is read whole or refused with the problem that names what does not hold: the built-in ones
 //! read and name a built-in controller, every problem is reached by its file and says its own words, and a size or a
-//! rate reads exactly when it is above zero.
+//! rate reads exactly when it is above zero. The nose of the spindle is not known until the file tells its steps,
+//! and its steps read back as told.
 
 #[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
 mod common;
@@ -10,11 +11,13 @@ use std::num::NonZeroU16;
 
 use proptest::prelude::*;
 use qymcad_home::{BuiltIn, Resource, ResourceBytes};
+use qymcad_math::Length;
 use qymcad_phrase::{Said, Tone};
 use qymcad_post::{
     AxisRates, Machine, MachineProblem, RonWrong, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
     built_in_machines,
 };
+use qymcad_toolpath::{HolderStep, InputRefusal, SpindleNose};
 
 /// The text of the built-in profile of a router, the one every row of the tables changes.
 fn router() -> String {
@@ -99,6 +102,16 @@ fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
         row("spindle: Unknown", "spindle: Range(min_rpm: 12000.0, max_rpm: 8000.0)", MachineProblem::SpindleRangeBad),
         row("rapid: Unknown", "rapid: Known(xy_mm_min: 2000.0, z_mm_min: 0.0)", MachineProblem::RateNotPositive),
         row("tool_change: ByHand", "tool_change: Changer(pockets: 0)", MachineProblem::NoPockets),
+        row(
+            "tool_change: ByHand,",
+            "tool_change: ByHand, spindle_nose: Steps(steps: []),",
+            MachineProblem::NoseBad { why: InputRefusal::HolderEmpty },
+        ),
+        row(
+            "tool_change: ByHand,",
+            "tool_change: ByHand, spindle_nose: Steps(steps: [(height_mm: 0.0, bottom_mm: 80.0, top_mm: 80.0)]),",
+            MachineProblem::NoseBad { why: InputRefusal::HolderStepNotPositive { size: Length::mm(0.0) } },
+        ),
     ];
     let mut faults = Vec::new();
     for row in &rows {
@@ -123,12 +136,36 @@ fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
             Some(MachineProblem::NotAFile)
         ]
     );
-    let problems: Vec<MachineProblem> =
+    let mut problems: Vec<MachineProblem> =
         rows.iter().map(|row| row.problem.clone()).chain(unread.into_iter().flatten()).collect();
+    // a problem reached by two files says the words of its kind once
+    problems.dedup_by(|one, other| one.phrase().key == other.phrase().key);
     let keys: BTreeSet<String> = problems.iter().map(|problem| problem.phrase().key.text().to_owned()).collect();
     assert_eq!(keys.len(), problems.len(), "two problems say the same words: {keys:?}");
     assert!(problems.iter().all(|problem| problem.tone() == Tone::Refusal));
     assert!(faults.is_empty(), "{faults:#?}");
+}
+
+#[test]
+fn the_nose_of_the_spindle_is_unknown_until_told_and_reads_back_its_steps() {
+    let plain = Machine::parse(router().as_bytes()).expect("the router reads");
+    assert_eq!(plain.spindle_nose(), None, "no line: no nose");
+    let told = router().replacen(
+        "tool_change: ByHand,",
+        "tool_change: ByHand, spindle_nose: Steps(steps: [(height_mm: 40.0, bottom_mm: 80.0, top_mm: 80.0), \
+         (height_mm: 60.0, bottom_mm: 100.0, top_mm: 120.0)]),",
+        1,
+    );
+    let machine = Machine::parse(told.as_bytes()).expect("a nose of two steps reads");
+    let step = |height, bottom, top| HolderStep {
+        height: Length::mm(height),
+        bottom: Length::mm(bottom),
+        top: Length::mm(top),
+    };
+    assert_eq!(
+        machine.spindle_nose().map(SpindleNose::steps),
+        Some(&[step(40.0, 80.0, 80.0), step(60.0, 100.0, 120.0)][..])
+    );
 }
 
 /// A number of the whole range of a size, a speed or a rate: zero, below it, above it, and not a number.

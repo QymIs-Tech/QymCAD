@@ -17,6 +17,7 @@ use qymcad_toolpath::AxisFeeds;
 use crate::clash_view::{ClashRead, clashes_said, clashes_seen};
 use crate::derived::{Seen, seen};
 use crate::kept::OwnSection;
+use crate::kit::Flying;
 use crate::named::{OperationSort, RowSort, SectionRecord, worked_named};
 use crate::path_view::{PathAt, PathFound};
 use crate::setup_bodies::BodiesOf;
@@ -85,10 +86,10 @@ impl<'a> RowsRead<'a> {
         self.standing.iter().find(|watched| watched.about == *about).and_then(|watched| watched.notice.clone())
     }
 
-    /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids `rates`: left out, its path
-    /// refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece nothing holds, its
-    /// tool striking a clamp or a part, or ready.
-    pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, rates: Option<AxisFeeds>) -> RowSeen {
+    /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids of its machine `machine`: left
+    /// out, its path refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece
+    /// nothing holds, its tool striking a clamp or a part, or ready.
+    pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, machine: Option<&Flying>) -> RowSeen {
         let says = |state, said| RowSeen { state: ItemState { state, said }, seconds: None };
         if used == RowUse::Suppressed {
             return says(WorkState::Suppressed, Phrase::new(key!("cam-state-suppressed")));
@@ -101,24 +102,18 @@ impl<'a> RowsRead<'a> {
             Seen::Refused(why) => says(WorkState::Refused, self.refused_said(entry, why)),
             Seen::Waiting => says(WorkState::Computing, Phrase::new(key!("cam-state-computing"))),
             Seen::Ready(found) => {
-                let seconds = rates.and_then(|rates| match time_seen(&at, &found, rates, self.facts) {
-                    Seen::Ready(seconds) => Some(seconds),
-                    Seen::Waiting | Seen::Refused(_) => None,
-                });
+                let seconds =
+                    machine.and_then(|machine| match time_seen(&at, &found, machine.rapids.rates, self.facts) {
+                        Seen::Ready(seconds) => Some(seconds),
+                        Seen::Waiting | Seen::Refused(_) => None,
+                    });
                 let let_go = || {
                     let loose = self.loose.iter().find(|loose| loose.operation == entry.id)?;
                     crate::let_go::said(self.section, loose.by)
                 };
-                let clashed = || {
-                    let read = ClashRead {
-                        of: BodiesOf { held: self.section, sides: self.sides },
-                        facts: self.facts,
-                        rates: rates?,
-                    };
-                    match clashes_seen(&at, &found, read) {
-                        Seen::Ready(clashes) => clashes_said(&clashes),
-                        Seen::Waiting | Seen::Refused(_) => None,
-                    }
+                let clashed = || match self.clashes_of(&at, &found, machine?) {
+                    Seen::Ready(said) => said,
+                    Seen::Waiting | Seen::Refused(_) => None,
                 };
                 let state = if let Some(old) = self.old_copy(entry) {
                     ItemState { state: WorkState::Outdated, said: old.phrase }
@@ -131,6 +126,29 @@ impl<'a> RowsRead<'a> {
                 };
                 RowSeen { state, seconds }
             }
+        }
+    }
+
+    /// WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none;
+    /// waiting while its path, a part or the body of a clamp is being computed, so nothing is taken as clean unchecked.
+    pub(crate) fn clashed(&self, entry: OperationEntry<'_>, flying: &Flying) -> Seen<Option<Phrase>> {
+        let Ok(at) = PathAt::of(entry.op, self.section) else { return Seen::Ready(None) };
+        match at.seen(self.facts) {
+            Seen::Ready(found) => self.clashes_of(&at, &found, flying),
+            Seen::Waiting => Seen::Waiting,
+            Seen::Refused(_) => Seen::Ready(None),
+        }
+    }
+
+    /// What the moves of the path `found` of `at` strike on the machine `flying`, in words; the one reading of a clash
+    /// the row and the writing of a program share.
+    fn clashes_of(&self, at: &PathAt<'_>, found: &Arc<PathFound>, flying: &Flying) -> Seen<Option<Phrase>> {
+        let read =
+            ClashRead { of: BodiesOf { held: self.section, sides: self.sides }, facts: self.facts, flying, hand: None };
+        match clashes_seen(at, found, read) {
+            Seen::Ready(clashes) => Seen::Ready(clashes_said(&clashes)),
+            Seen::Waiting => Seen::Waiting,
+            Seen::Refused(_) => Seen::Ready(None),
         }
     }
 

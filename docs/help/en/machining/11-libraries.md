@@ -1,8 +1,8 @@
-# Libraries of cutters and materials
+# Libraries of cutters, holders and materials
 
-The window **Libraries** holds the cutters, the materials, the machines and the controllers you choose from in
-the work. The built-in records are read only; your own copies are edited as you like. Open it with
-**Open libraries** on the bar of the Machining. The command you have open stays open.
+The window **Libraries** holds the cutters, the holders, the materials, the machines and the controllers you choose
+from in the work. The built-in records are read only; your own copies are edited as you like. Open it with **Open
+libraries** on the bar of the Machining. The command you have open stays open.
 
 ## How to make your own cutter
 
@@ -42,6 +42,17 @@ A copy of a material is edited as a copy of a cutter is:
 - **Chip at ...** - the thinnest and the thickest chip a tooth takes with a cutter of this diameter. A desktop machine
   is offered a chip nearer the thin one, a rigid machine the thickest;
 - **Source of the numbers** - the catalogue or the page they come from.
+
+## Holders
+
+On the tab **Holders** a record is the holder a cutter stands out of: its **Steps** from the nut up, each with its
+**Height**, its **Diameter at the bottom** and its **Diameter at the top**. The built-in ones are the usual sizes of
+the nuts of ER collets and of a BT30 chuck; measure your own holder and make your own copy of the nearest one. Type
+the number of **Steps** to add or remove steps: a step added copies the top one.
+
+To put a cutter in a holder, show the card of your own cutter on the tab **Cutters**: under it the list
+**Holders of the libraries** holds every holder. Press the round button of one, then **Write**. The filled button
+marks the holder the cutter stands in.
 
 ## When it did not work
 

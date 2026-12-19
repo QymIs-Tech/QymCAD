@@ -10,6 +10,7 @@ use qymcad_cam::{
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Name, Refusal, shown_name};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use qymcad_select::Picked;
+use qymcad_tool::kit::named_choice;
 use qymcad_tool::{
     BenchAsk, Editing, IconId, IconRef, ItemDelete, ItemExtras, ItemLit, ListItem, ListPicked, OpCode, ReopenTarget,
     RowCode, SectionRequest, SlotKey, SlotPut, SlotValue, ToolRequest, WorkbenchId,
@@ -613,9 +614,8 @@ pub(crate) fn chosen_in<'a>(choices: &'a [qymcad_tool::ModeIs], group: &str) -> 
 /// No place chosen, or one of no code.
 pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal> {
     let chosen = chosen_in(&request.choices, PLACE);
-    let place = chosen.and_then(|chosen| {
-        [RowPlace::Before, RowPlace::After].into_iter().find(|place| place_code(*place) == chosen.choice.as_str())
-    });
+    let chosen = chosen.map(|chosen| chosen.choice.as_str());
+    let place = named_choice([RowPlace::Before, RowPlace::After], place_code, chosen);
     place.ok_or_else(|| told(&RecordSaid::Place))
 }
 

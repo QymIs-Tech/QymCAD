@@ -7,7 +7,7 @@
 
 use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid, TablePlace};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
-use qymcad_math::{Length, Point3, Unit3};
+use qymcad_math::{Length, Point3};
 use qymcad_notice::Notice;
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
@@ -18,18 +18,18 @@ use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow, Condition,
     ContextCase, ContextKind, Derived, Draft, Drives, Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey,
-    FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, GizmoFrame, GizmoMoves, HandleItem, HandleKey,
-    HandleKind, HandlePlace, HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase,
-    ModeIs, ModeKey, ModeOutcome, MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind,
-    Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome,
-    SectionRequest, SequenceCase, SequenceOutcome, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand,
-    TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId,
-    WrongAim, gizmo_typical, usual,
+    FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, GizmoFrame, GizmoMoves, HandleKey, HandleKind,
+    HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeIs, ModeKey, ModeOutcome,
+    MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
+    ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest, SequenceCase,
+    SequenceOutcome, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_tool::{ContractPoint, Skip, SkipWhy};
 use qymcad_tooling::shown_material;
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
+use crate::box_arrows::{BoxFace, TopIn, arrow_at, arrow_handle};
 use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
@@ -63,9 +63,6 @@ const TOP_ARROW: &str = "top-arrow";
 /// of its least side gave 2.75 mm, under the width of the edges). At rest the zero is drawn at a size of the screen
 /// ([`crate::marks`]).
 const AXIS_SHARE: f64 = 0.25;
-/// How far in from the back of the top of the stock the arrow of the top margin stands, as a share of its depth: off
-/// the middle, where the axis Z of a zero at the middle of the top stands.
-const TOP_ARROW_IN: f64 = 0.25;
 /// The width of an axis of the zero drawn while the tool is in hand, points.
 const AXIS_WIDTH: f64 = 2.0;
 
@@ -312,13 +309,6 @@ struct DraftedSetup {
 /// No material, first in the group "Material".
 const NO_MATERIAL_CHOICE: FirstChoice = FirstChoice { code: NO_MATERIAL, word: key!("cam-setup-material-none") };
 
-/// Where the arrow of the top margin stands in the axes of the setup: on the face of the stock toward the spindle, over
-/// its middle across, a quarter of its depth in from its back.
-fn top_arrow_at(laid: SetupLaid) -> Point3 {
-    let block = laid.block;
-    Point3 { y: block.max.y - (block.max.y - block.min.y) * TOP_ARROW_IN, z: block.max.z, ..block.centre() }
-}
-
 /// The slot of the copies of the parts: a copy laid on the table is picked whole, as a body is; what was selected
 /// before the command is taken at once.
 fn parts_slot(parts: &SlotKey) -> SlotSpec {
@@ -553,22 +543,10 @@ impl Tool for SetupTool {
         let kind = StockKind::of(setup.stock);
         let mut handles = match kind {
             StockKind::AroundParts | StockKind::Bar => vec![
-                HandlePlace {
-                    handle: self.side_arrow.clone(),
-                    at: frame.point(Point3 { x: block.max.x, ..middle }),
-                    dir: frame.rotation.apply_unit(Unit3::X),
-                    rate: HandleRate::AsDragged,
-                    item: HandleItem::Whole,
-                },
-                HandlePlace {
-                    handle: self.top_arrow.clone(),
-                    // on the face toward the spindle, a quarter of the depth in from its back: clear of the axis Z of
-                    // a zero at its middle
-                    at: frame.point(top_arrow_at(laid)),
-                    dir: frame.rotation.apply_unit(Unit3::Z),
-                    rate: HandleRate::AsDragged,
-                    item: HandleItem::Whole,
-                },
+                arrow_handle(&self.side_arrow, arrow_at(BoxFace::Right, block), frame, HandleRate::AsDragged),
+                // on the face toward the spindle, a quarter of the depth in from its back: clear of the axis Z of a
+                // zero at its middle
+                arrow_handle(&self.top_arrow, arrow_at(BoxFace::Top(TopIn::Back), block), frame, HandleRate::AsDragged),
             ],
             StockKind::Box | StockKind::Body | StockKind::Rest => Vec::new(),
         };
@@ -637,8 +615,8 @@ impl FrameHooks for SetupTool {
 /// A point of empty space over the table of the block brought in, inside the view the Machining frames on the table
 /// (the view of the CAD's [`qymcad_tool::kit::NOWHERE`] lies past its top): 20 mm over the middle of the block. Seen
 /// from the eye of the view, up over the front right, the line of sight through it runs down past the back of the block
-/// (at y = 35 where it reaches the top of the block, past the 30 of the block and the 32 of its stock) and past the back
-/// of the table (at y = 45 where it reaches the top of the table, past its 36): it meets nothing.
+/// (at y = 35 where it reaches the top of the block, past the 30 of the block and the 32 of its stock) and past the
+/// back of the table (at y = 45 where it reaches the top of the table, past its 36): it meets nothing.
 pub(crate) const ABOVE_THE_TABLE: Point3 = Point3 { x: 20.0, y: 15.0, z: 30.0 };
 /// A margin the contract types: 5 mm, a stock sawn wider than the offered 2 mm.
 const TYPICAL_MARGIN: Length = Length::mm(5.0);

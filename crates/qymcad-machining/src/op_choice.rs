@@ -3,7 +3,7 @@
 //! box, the condition a field is shown by, the cases of a contract, and read back from a request and a record.
 
 use qymcad_phrase::Key;
-use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::kit::{KitFault, builtin, named_choice};
 use qymcad_tool::{
     BoxOption, BoxRow, ChoiceKey, Condition, ModeCase, ModeChoice, ModeGroup, ModeIs, ModeKey, ModeOutcome, Outcome,
     SectionRequest, ToolSpec, ToolState,
@@ -94,7 +94,7 @@ impl<T: Copy + PartialEq> OpChoice<T> {
     /// WHAT `request` ASKS; the usual one where it says nothing of it.
     pub(crate) fn asked(&self, request: &SectionRequest) -> T {
         let chosen = crate::named::chosen_in(&request.choices, self.group);
-        let found = chosen.and_then(|is| self.all.iter().find(|one| one.as_choice.code == is.choice.as_str()));
+        let found = named_choice(self.all, |one| one.as_choice.code, chosen.map(|is| is.choice.as_str()));
         found.map_or(self.usual, |one| one.value)
     }
 

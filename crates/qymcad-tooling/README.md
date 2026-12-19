@@ -4,8 +4,9 @@ Layer: resources (4)
 
 ## Owns
 
-The libraries of cutters and of materials a machining reads, as resources a person brings: a library is one RON file
-of records each keyed within it - cutters (`ToolRecord`: a kind with its sizes and what it is made of) or materials
+The libraries of cutters, of holders and of materials a machining reads, as resources a person brings: a library is
+one RON file of records each keyed within it - cutters (`ToolRecord`: a kind with its sizes and what it is made of),
+holders (`Holder`: the steps of cones a cutter stands out of) or materials
 (`MaterialRecord`: a family, other names it goes by, cutting data by class of cutter, each with the source of its
 numbers) - read at the boundary by its parse and checked record by record by the one law of `qymcad-toolpath`. One
 shape serves both (`Library<R>`, what differs in `Shelvable`): a library is changed record by record into another one
@@ -18,10 +19,10 @@ the same reader and writer of RON (`of_ron`, `to_ron`), its records refused by t
 
 ## Doors
 
-- `Library`, `Library::parse`, `Library::id`, `Library::name`, `Library::records`, `Library::record`, `LibraryEntry`, `LibraryFile`, `Shelvable`, `ToolLibrary`, `MaterialLibrary` - a library read: of cutters, of materials
+- `Library`, `Library::parse`, `Library::id`, `Library::name`, `Library::records`, `Library::record`, `LibraryEntry`, `LibraryFile`, `Shelvable`, `ToolLibrary`, `HolderLibrary`, `MaterialLibrary` - a library read: of cutters, of holders, of materials
 - `Library::new`, `Library::with`, `Library::without`, `Library::named`, `Library::written` - a library begun, changed by one record or renamed, and the text of its file
 - `of_ron`, `to_ron` - the file of a library read as RON, its fault placed by line and column, and its text written, every record on lines of its own: what every `Shelvable` reads and writes with
-- `built_in_tool_libraries`, `built_in_material_libraries` - the built-in libraries as the resource engine takes them
+- `built_in_tool_libraries`, `built_in_holder_libraries`, `built_in_material_libraries` - the built-in libraries as the resource engine takes them
 - `LibraryProblem` - why a file is no library, a record of it is refused by its own law (`LibraryProblem::Record`), or a library is not written, said
 - `shown_tool`, `shown_material`, `shown_or_key` (a record by its name, else its key: a material, a template of operations), `LibraryEntry::shown`, `Library::shown`, `described`, `made_of` - the names a person reads: typed as typed, built-in by the catalogue, a cutter with no name by its kind and sizes, what a cutter is made of
 

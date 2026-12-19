@@ -46,36 +46,19 @@ pub struct StepOver {
 }
 
 impl Holder {
+    /// The most steps a holder is told in.
+    pub const MOST_STEPS: usize = MOST_STEPS;
+
     /// WHY IT IS NO HOLDER, or `None`: no step, more than sixteen, or a size of a step that is not above zero.
     #[must_use]
     pub fn refused(&self) -> Option<InputRefusal> {
-        if self.steps.is_empty() {
-            return Some(InputRefusal::HolderEmpty);
-        }
-        if self.steps.len() > MOST_STEPS {
-            let most = u32::try_from(MOST_STEPS).unwrap_or(u32::MAX);
-            let count = u32::try_from(self.steps.len()).unwrap_or(u32::MAX);
-            return Some(InputRefusal::HolderTooManySteps { count, most });
-        }
-        self.steps
-            .iter()
-            .flat_map(|step| [step.height, step.bottom, step.top])
-            .find(|size| not_above_zero(*size))
-            .map(|size| InputRefusal::HolderStepNotPositive { size })
+        steps_refused(&self.steps)
     }
 
     /// EVERY STEP AS IT STANDS OVER THE TIP of a cutter that stands `stickout` out of it, the lowest first.
     #[must_use]
     pub fn over_tip(&self, stickout: Length) -> Vec<StepOver> {
-        let mut lift = stickout.mm;
-        self.steps
-            .iter()
-            .map(|step| {
-                let over = StepOver { lift: Length::mm(lift), step: *step };
-                lift += step.height.mm;
-                over
-            })
-            .collect()
+        steps_over(&self.steps, stickout)
     }
 
     /// How tall it is, all its steps.
@@ -83,4 +66,69 @@ impl Holder {
     pub fn height(&self) -> Length {
         Length::mm(self.steps.iter().map(|step| step.height.mm).sum())
     }
+}
+
+/// THE NOSE OF A SPINDLE over the holder, as the maker of the machine tells it: steps of the same law as a holder's,
+/// from the face the holder stands out of up. Made only by [`SpindleNose::of`], so every one holds steps a holder
+/// could.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpindleNose {
+    steps: Vec<HolderStep>,
+}
+
+impl SpindleNose {
+    /// The nose of the steps `steps`, the lowest first.
+    ///
+    /// # Errors
+    ///
+    /// No step, more than sixteen, or a size of a step that is not above zero.
+    pub fn of(steps: Vec<HolderStep>) -> Result<SpindleNose, InputRefusal> {
+        match steps_refused(&steps) {
+            Some(refusal) => Err(refusal),
+            None => Ok(SpindleNose { steps }),
+        }
+    }
+
+    /// Its steps, the lowest first.
+    #[must_use]
+    pub fn steps(&self) -> &[HolderStep] {
+        &self.steps
+    }
+
+    /// Every step as it stands over the tip of a cutter whose holder ends `under` over it, the lowest first.
+    #[must_use]
+    pub fn over_tip(&self, under: Length) -> Vec<StepOver> {
+        steps_over(&self.steps, under)
+    }
+}
+
+/// Why `steps` are not the steps of a turned body, or `None`: none, more than sixteen, or a size that is not above
+/// zero - the one law of the steps of a holder and of a spindle nose.
+fn steps_refused(steps: &[HolderStep]) -> Option<InputRefusal> {
+    if steps.is_empty() {
+        return Some(InputRefusal::HolderEmpty);
+    }
+    if steps.len() > MOST_STEPS {
+        let most = u32::try_from(MOST_STEPS).unwrap_or(u32::MAX);
+        let count = u32::try_from(steps.len()).unwrap_or(u32::MAX);
+        return Some(InputRefusal::HolderTooManySteps { count, most });
+    }
+    steps
+        .iter()
+        .flat_map(|step| [step.height, step.bottom, step.top])
+        .find(|size| not_above_zero(*size))
+        .map(|size| InputRefusal::HolderStepNotPositive { size })
+}
+
+/// Every step of `steps` as it stands over the tip, the lowest with its bottom `from` over it.
+fn steps_over(steps: &[HolderStep], from: Length) -> Vec<StepOver> {
+    let mut lift = from.mm;
+    steps
+        .iter()
+        .map(|step| {
+            let over = StepOver { lift: Length::mm(lift), step: *step };
+            lift += step.height.mm;
+            over
+        })
+        .collect()
 }

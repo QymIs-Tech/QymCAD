@@ -1,14 +1,16 @@
 //! THE WINDOW OF THE LIBRARIES AND THE MATERIAL OF A SETUP, from the click: a built-in cutter copied into the person's
 //! own library, its sizes typed and written, taken from the window for the operation in hand, put in place of a tool
 //! of the project; a material chosen in "Set up" offers the feeds and the speed of its operations, in one step, and
-//! keeps the ones typed; the search of a long list leaves what it finds.
+//! keeps the ones typed; the search of a long list leaves what it finds. A built-in holder copied is given another
+//! step and a height and written; a cutter of the person's is put in a holder of the libraries by the button beside
+//! it and written with it.
 
 use qymcad_cam::{CamSection, OperationKind, ToolOrigin};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_home::{Folder, Home, Resource, ResourceBytes, ResourceKind};
 use qymcad_phrase::{Key, key};
 use qymcad_tool::{Aim, FieldKey, ModeKey, code};
-use qymcad_tooling::{MaterialLibrary, ToolLibrary};
+use qymcad_tooling::{HolderLibrary, MaterialLibrary, ToolLibrary, built_in_holder_libraries};
 
 use crate::machining::{block_in_hand, cam_section};
 
@@ -252,4 +254,46 @@ fn a_feed_typed_before_and_taken_out_of_a_reopened_operation_is_the_one_offered(
     let section = cam_section(&driver);
     driver.quit();
     assert!((rates(&section, 0)[0] - 777.0).abs() > 1.0, "the number taken out came back as offered");
+}
+
+/// A HOLDER COPIED IS GIVEN STEPS AND A CUTTER IS PUT IN A HOLDER: on the tab "Holders" the nut of ER25 copied, the
+/// height of its one step typed 30 and its steps typed 2, written - two steps in the file, the first the nut 30 tall,
+/// the second added as the top one; a cutter copied on the tab "Cutters", the round button beside the nut of ER11
+/// pressed and written - the cutter in the file stands in that holder.
+#[test]
+fn a_holder_copied_is_given_steps_and_a_cutter_of_my_own_is_put_in_a_holder_of_the_libraries() {
+    let mut driver = crate::start("machining-library-holder");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let built_in = HolderLibrary::read(built_in_holder_libraries()[0].bytes.clone()).expect("the built-in holders");
+    let holder = |key: &str| built_in.record(key).map(|entry| entry.record.clone()).expect("a built-in holder");
+    open(&mut driver, key!("cam-lib-holders"));
+    driver.press_words(&driver.say(key!("cam-holder-er25-nut"))).expect("the nut of ER25 in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    typed(&mut driver, key!("cam-holder-step-height"), "30");
+    typed(&mut driver, key!("cam-holder-steps"), "2");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let own = HolderLibrary::read(own_bytes(&driver, ResourceKind::HolderLibrary)).expect("my holders read");
+    let steps = own.records().first().map(|entry| entry.record.steps.clone()).unwrap_or_default();
+    let nut = holder("er25-nut").steps[0];
+
+    pressed(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let er11 = driver.say(key!("cam-holder-er11-nut"));
+    driver
+        .press_row_button(qymcad_harness::RowButton { words: &er11, glyph: egui_phosphor::regular::CIRCLE })
+        .expect("the cutter put in the nut of ER11");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let cutters = ToolLibrary::read(own_bytes(&driver, ResourceKind::ToolLibrary)).expect("my cutters read");
+    let held = cutters.records().first().and_then(|entry| entry.record.holder.clone());
+    driver.quit();
+    assert_eq!(steps.len(), 2, "two steps typed: {steps:?}");
+    assert!((steps[0].height.mm - 30.0).abs() < 1e-9, "the first step is not 30 tall: {steps:?}");
+    let copied = qymcad_toolpath::HolderStep { height: steps[0].height, ..nut };
+    assert_eq!(steps[0], copied, "the first step is not the nut copied");
+    assert_eq!(steps[1], steps[0], "the step added is not the top one");
+    assert_eq!(held, Some(holder("er11-nut")), "the cutter does not stand in the nut of ER11");
 }

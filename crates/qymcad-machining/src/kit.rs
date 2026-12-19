@@ -14,7 +14,7 @@ use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
 use qymcad_tool::{BenchView, ModeIs, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
-use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits};
+use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits, SpindleNose};
 
 use crate::kept::OwnSection;
 use crate::section::told;
@@ -151,8 +151,41 @@ fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Re
     }
 }
 
+/// WHAT THE CHECK AND THE RUN OF A PATH READ OF THE MACHINE OF A SETUP: how fast it flies through the air, and the
+/// nose of its spindle over the holder where its maker tells it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Flying {
+    /// Its rapids ([`rapid_rates`]).
+    pub(crate) rapids: RapidRates,
+    /// The nose of its spindle.
+    pub(crate) nose: Option<SpindleNose>,
+}
+
+impl Flying {
+    /// It put in `hash`: its rapids and the steps of the nose, what a check or a run read of it is keyed by.
+    pub(crate) fn key_in(&self, hash: &mut qymcad_math::Fnv128) {
+        for rate in [self.rapids.rates.xy, self.rapids.rates.z] {
+            hash.bytes(&rate.mm_per_min().to_le_bytes());
+        }
+        for step in self.nose.iter().flat_map(SpindleNose::steps) {
+            for size in [step.height, step.bottom, step.top] {
+                hash.bytes(&size.mm.to_le_bytes());
+            }
+        }
+    }
+}
+
+/// What the check of a path reads of `machine` ([`Flying`]): no machine flies at [`RAPID_UNKNOWN`] with no nose.
+///
+/// # Errors
+///
+/// The rate assumed is no feed: a fault of this crate's own data.
+pub(crate) fn flying_of(machine: Option<&Machine>) -> Result<Flying, Refusal> {
+    Ok(Flying { rapids: rapid_rates(machine)?, nose: machine.and_then(Machine::spindle_nose).cloned() })
+}
+
 /// HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct RapidRates {
     /// The rates counted by.
     pub(crate) rates: AxisFeeds,

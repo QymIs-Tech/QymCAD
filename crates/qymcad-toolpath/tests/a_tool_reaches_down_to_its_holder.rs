@@ -5,14 +5,16 @@
 //! passes it and the lowest piece wider meets the top as deep as the tip goes past the bottom of that piece; a step
 //! narrowing upward is held as a cylinder of its bottom, one widening meets where its cone grows wider than the hole.
 //! Over seeded cutters, shanks, stick-outs and holders the depth met never falls as the tip goes deeper, and the
-//! outline drawn is as wide as the widest piece checked.
+//! outline drawn is as wide as the widest piece checked; every step of seeded cones, widening or narrowing, is drawn
+//! from its bottom to its top as told. The nose of the spindle stands over the top of the holder and is met as the
+//! spindle where it goes into a body; with no holder known it is not placed.
 
 use proptest::prelude::*;
 use qymcad_math::{Box2, Length, Point2, Point3, Span3};
 use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
     BlockAsk, BlockLeft, Bottom, Course, CutterShape, CutterSwept, FlatEndMillSize, Ground, Holder, HolderStep,
-    InputRefusal, Known, Pieces, Reached, RecordName, Sweep3, TOUCHED, ToolBody, ToolPiece, ToolReach,
+    InputRefusal, Known, Pieces, Reached, RecordName, SpindleNose, Sweep3, TOUCHED, ToolBody, ToolPiece, ToolReach,
 };
 
 /// The diameter of every cutter here, mm.
@@ -178,8 +180,52 @@ fn asked() -> impl Strategy<Value = Asked> {
     })
 }
 
+/// How far from the axis the outline `outline` stands at the height `y`: on the first of its sides that rises through
+/// that height; `None` where none does.
+fn drawn_at(outline: &[Point2], y: f64) -> Option<f64> {
+    outline.windows(2).find_map(|side| {
+        let [low, high] = side else { return None };
+        (high.y > low.y && low.y <= y && y <= high.y).then(|| low.x + (high.x - low.x) * (y - low.y) / (high.y - low.y))
+    })
+}
+
+/// Seeded steps of a holder: one to four cones of 5 to 25 tall, each from 8 to 40 across at its bottom to 8 to 40 at
+/// its top - widening, narrowing or straight.
+fn cones() -> impl Strategy<Value = Vec<HolderStep>> {
+    proptest::collection::vec((5.0..25.0_f64, 8.0..40.0_f64, 8.0..40.0_f64), 1..=4).prop_map(|seeds| {
+        seeds
+            .into_iter()
+            .map(|seed| HolderStep { height: Length::mm(seed.0), bottom: Length::mm(seed.1), top: Length::mm(seed.2) })
+            .collect()
+    })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 24, ..ProptestConfig::default() })]
+
+    #[test]
+    fn every_step_of_a_holder_is_drawn_from_its_bottom_to_its_top_as_it_is_told(
+        tool in asked(),
+        steps in cones(),
+    ) {
+        let tool = Asked { steps, ..tool };
+        let reach = tool.reach();
+        let tall = tool.stickout + tool.steps.iter().map(|step| step.height.mm).sum::<f64>();
+        let outline = reach.outline(Length::mm(tall + 10.0));
+        let mut lift = tool.stickout;
+        for step in &tool.steps {
+            for share in [0.1, 0.5, 0.9] {
+                let y = lift + share * step.height.mm;
+                let law = step.bottom.mm / 2.0 + (step.top.mm - step.bottom.mm) / 2.0 * share;
+                let drawn = drawn_at(&outline, y);
+                prop_assert!(
+                    drawn.is_some_and(|x| (x - law).abs() <= HELD),
+                    "{step:?} at {share} of its height: drawn {drawn:?}, told {law}"
+                );
+            }
+            lift += step.height.mm;
+        }
+    }
 
     #[test]
     fn a_tool_plunged_into_a_block_meets_it_by_its_flutes_then_past_them_from_the_flutes_or_the_stick_out(
@@ -199,7 +245,8 @@ proptest! {
             prop_assert!(alike(MetAndLaw { met: all, law }), "{depth}, every piece: met {all:?}, the law {law:?}");
             let past = reach.met(plunge(depth), ground(&solid), Pieces::PastFlutes);
             let law = by_the_law(0.0, &bands, depth, Pieces::PastFlutes);
-            prop_assert!(alike(MetAndLaw { met: past, law }), "{depth}, past the flutes: met {past:?}, the law {law:?}");
+            let both = MetAndLaw { met: past, law };
+            prop_assert!(alike(both), "{depth}, past the flutes: met {past:?}, the law {law:?}");
             let reaches = tool.flutes.min(tool.stickout);
             prop_assert_eq!(past.is_some(), depth > reaches, "{} deep, the flutes reach {}", depth, reaches);
             let now = past.map_or(0.0, |met| met.depth);
@@ -213,7 +260,11 @@ proptest! {
         tool in asked(),
         hole in 5.0..14.0_f64,
     ) {
-        let steps = tool.steps.iter().map(|step| cylinder(Cylinder { height: step.height.mm, diameter: clear_of(PieceInHole { diameter: step.bottom.mm, hole }) })).collect();
+        let cleared = |step: &HolderStep| Cylinder {
+            height: step.height.mm,
+            diameter: clear_of(PieceInHole { diameter: step.bottom.mm, hole }),
+        };
+        let steps = tool.steps.iter().map(|step| cylinder(cleared(step))).collect();
         let tool = Asked { shank: clear_of(PieceInHole { diameter: tool.shank, hole }), steps, ..tool };
         let drilled = block(hole);
         let reach = tool.reach();
@@ -390,4 +441,46 @@ fn every_refusal_of_a_holder_is_reached_by_its_input_and_says_its_own_key() {
         None,
         "any size above zero is taken"
     );
+}
+
+/// A nose of one cylinder of 40 tall and 80 across.
+fn nose() -> SpindleNose {
+    SpindleNose::of(vec![cylinder(Cylinder { height: 40.0, diameter: 80.0 })]).expect("a nose of one step")
+}
+
+#[test]
+fn the_nose_of_the_spindle_stands_over_the_holder_and_is_met_as_the_spindle() {
+    // a hole of 40 across: the holder of 30 goes down it, the nose of 80 meets its top
+    let drilled = block(20.0);
+    let out = ToolBody { shank: Some(Length::mm(6.0)), length: None, stickout: Some(Length::mm(30.0)) };
+    let held = holder(vec![cylinder(Cylinder { height: 20.0, diameter: 30.0 })]);
+    let bare = ToolReach::of(&mill(20.0), out, Some(&held));
+    let under = bare.clone().under(&nose());
+    assert!((under.widest().mm - 40.0).abs() <= HELD, "the nose is the widest: {}", under.widest().mm);
+    for depth in [10.0, 30.0, 49.0] {
+        assert_eq!(under.met(plunge(depth), ground(&drilled), Pieces::PastFlutes), None, "{depth} deep");
+    }
+    for depth in [55.0, 65.0] {
+        let met = under.met(plunge(depth), ground(&drilled), Pieces::PastFlutes).expect("the nose meets the top");
+        assert_eq!(met.piece, ToolPiece::Spindle, "{depth} deep");
+        assert!((met.depth - (depth - 50.0)).abs() <= HELD, "{depth} deep: {}", met.depth);
+        assert_eq!(bare.met(plunge(depth), ground(&drilled), Pieces::PastFlutes), None, "no nose, {depth} deep");
+    }
+    let outline = under.outline(Length::mm(100.0));
+    assert_eq!(drawn_at(&outline, 70.0).map(|x| (x - 40.0).abs() <= HELD), Some(true), "the nose drawn over 50");
+    let unheld = ToolReach::of(&mill(20.0), out, None);
+    assert_eq!(unheld.clone().under(&nose()).widest(), unheld.widest(), "no holder: where the nose stands is unknown");
+}
+
+#[test]
+fn a_nose_is_refused_as_a_holder_is() {
+    assert_eq!(SpindleNose::of(Vec::new()).err(), Some(InputRefusal::HolderEmpty));
+    let sound = cylinder(Cylinder { height: 10.0, diameter: 20.0 });
+    assert_eq!(SpindleNose::of(vec![sound; 17]).err(), Some(InputRefusal::HolderTooManySteps { count: 17, most: 16 }));
+    let flat = HolderStep { height: Length::mm(0.0), ..sound };
+    assert_eq!(
+        SpindleNose::of(vec![sound, flat]).err(),
+        Some(InputRefusal::HolderStepNotPositive { size: Length::mm(0.0) })
+    );
+    assert_eq!(SpindleNose::of(vec![sound; 16]).map(|nose| nose.steps().len()), Ok(16));
 }

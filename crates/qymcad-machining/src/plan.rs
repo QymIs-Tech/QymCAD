@@ -22,7 +22,7 @@ use qymcad_tool::{
 use crate::fixtures::FixtureKind;
 use crate::import_rows::{source_put, sources_now};
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
+use crate::kit::{KitAt, KitFrom, flying_of, machine_of};
 use crate::laid::copy_item;
 use crate::marks::offset_said;
 use crate::named::{
@@ -228,7 +228,7 @@ impl PlanRows<'_> {
     fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem> {
         let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, self.own) };
         // read once for the setup: the file of its machine is parsed for it
-        let rates = rapid_rates(machine_of(self.section, at).as_ref()).ok().map(|rapids| rapids.rates);
+        let machine = flying_of(machine_of(self.section, at).as_ref()).ok();
         let mut under: Vec<ListItem> = self
             .section
             .fixtures_of(entry.id)
@@ -242,7 +242,7 @@ impl PlanRows<'_> {
             match row.row {
                 PlanRow::Operation(op) => {
                     let Some(name) = called.next() else { continue };
-                    let says = self.read.operation(OperationEntry { id: row.id, op }, row.used, rates);
+                    let says = self.read.operation(OperationEntry { id: row.id, op }, row.used, machine.as_ref());
                     let says = SeenNamed { name, seen: says };
                     under.extend(self.operation(named, op, &says));
                     seen.push(says);

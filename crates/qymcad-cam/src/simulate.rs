@@ -13,7 +13,7 @@ use qymcad_math::{Box2, Length, Point3, Span3, tol};
 use qymcad_mesh::Triangle3;
 use qymcad_toolpath::{
     AxisFeeds, BlockLeft, CellAt, Clocked, CutDone, CutterShape, CutterSwept, DrillCycle, Ground, HoleCutter, Pieces,
-    Spent, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
+    Spent, SpindleNose, Stretch, Sweep3, TOUCHED, ToolPiece, ToolReach,
 };
 
 pub use start::{RestBefore, StockStart};
@@ -72,6 +72,8 @@ pub struct SimAsk<'a> {
     pub start: StockStart<'a>,
     /// Its clamps, laid in its axes ([`crate::fixtures_laid`]).
     pub fixtures: &'a FixturesLaid,
+    /// The nose of the spindle of its machine over the holder, where the maker tells it.
+    pub nose: Option<&'a SpindleNose>,
 }
 
 /// An operation run: when it starts and its path against the clock.
@@ -117,11 +119,15 @@ pub enum SimEventKind {
     RapidInFixture,
     /// The shank or the holder strikes a clamp.
     HolderInFixture,
+    /// The nose of the spindle strikes the stock or the part in it.
+    SpindleInStock,
+    /// The nose of the spindle strikes a clamp.
+    SpindleInFixture,
 }
 
 impl SimEventKind {
     /// Every one, in the order they are told.
-    pub const ALL: [SimEventKind; 8] = [
+    pub const ALL: [SimEventKind; 10] = [
         SimEventKind::RapidInStock,
         SimEventKind::PlungeInStock,
         SimEventKind::Gouge,
@@ -130,6 +136,8 @@ impl SimEventKind {
         SimEventKind::CutterInFixture,
         SimEventKind::RapidInFixture,
         SimEventKind::HolderInFixture,
+        SimEventKind::SpindleInStock,
+        SimEventKind::SpindleInFixture,
     ];
 }
 
@@ -211,7 +219,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     });
     // the clamps on a ground of their own, past the stock by the widest tool; the parts stand in the stock, so the
     // holder over a part is the holder over the stock
-    let reaches: Vec<ToolReach> = ask.operations.iter().map(|one| one.asked.tool.record.reach()).collect();
+    let reaches: Vec<ToolReach> =
+        ask.operations.iter().map(|one| with_nose(one.asked.tool.record.reach(), ask.nose)).collect();
     let widest = reaches.iter().map(|reach| reach.widest().mm).fold(0.0, f64::max);
     let grounds = ClashGrounds::of(GroundsAsk {
         laid: ask.setup,
@@ -397,6 +406,7 @@ impl Running {
             ClashKind::HolderInFixture | ClashKind::HolderInPart | ClashKind::ShankInPart => {
                 SimEventKind::HolderInFixture
             }
+            ClashKind::SpindleInFixture | ClashKind::SpindleInPart => SimEventKind::SpindleInFixture,
         });
         clamps.or_else(|| {
             let block = self.block;
@@ -405,6 +415,7 @@ impl Running {
             let reached = run.reach.met(stretch.course, stock, Pieces::PastFlutes)?;
             Some(match reached.piece {
                 ToolPiece::Holder => SimEventKind::HolderInStock,
+                ToolPiece::Spindle => SimEventKind::SpindleInStock,
                 ToolPiece::Shank | ToolPiece::Flutes => SimEventKind::ShankInStock,
             })
         })
@@ -591,4 +602,14 @@ struct Standing<'a> {
     run: &'a SimRun,
     stretch: &'a Stretch,
     share: f64,
+}
+
+/// THE TOOL `reach` UNDER THE NOSE `nose` of the spindle of its machine, where one is told: the one way a run and the
+/// check of a path put the nose over a tool.
+#[must_use]
+pub fn with_nose(reach: ToolReach, nose: Option<&SpindleNose>) -> ToolReach {
+    match nose {
+        Some(nose) => reach.under(nose),
+        None => reach,
+    }
 }

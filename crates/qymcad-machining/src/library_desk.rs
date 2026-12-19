@@ -10,8 +10,9 @@ use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, Column, ColumnsRow, ItemCell, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty, NameRow,
-    RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef, ToolRequest, UiEvent, UiRow, copied_id, copied_name,
+    BenchAsk, BenchView, Column, ColumnsRow, ItemCell, ListItem, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty,
+    NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef, ToolRequest, UiEvent, UiRow, copied_id,
+    copied_name,
 };
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
@@ -106,7 +107,7 @@ pub(crate) struct ShownRecord<R> {
     /// The record.
     pub(crate) entry: LibraryEntry<R>,
     /// Whose its library is.
-    whose: ShelfFrom,
+    pub(crate) whose: ShelfFrom,
     pub(crate) changed: Changed,
 }
 
@@ -143,7 +144,14 @@ impl<R: CardRecord> RecordDesk<R> {
     fn listed(&self, held: &[Held<R>]) -> Vec<ShownRecord<R>> {
         let chosen = self.library.as_ref().filter(|id| held.iter().any(|one| one.library.id() == *id));
         let of = held.iter().filter(|one| chosen.is_none_or(|id| one.library.id() == id));
-        of.flat_map(|one| one.library.records().iter().map(move |entry| one.record(entry))).collect()
+        records_of(of).collect()
+    }
+
+    /// EVERY RECORD OF EVERY LIBRARY OF THE SHELF, the person's own first, each as changed on the desk: what another
+    /// card offers to take from this kind.
+    pub(crate) fn every(&mut self, view: &BenchView<'_>) -> Vec<ShownRecord<R>> {
+        let held = self.held(view.shelves);
+        records_of(held.iter()).collect()
     }
 
     /// The record whose card is shown among `listed`.
@@ -224,12 +232,9 @@ impl<R: CardRecord> RecordDesk<R> {
     /// The table of the records, searched.
     fn records(&self, listed: &[ShownRecord<R>], shown: Option<&ShownRecord<R>>) -> Vec<UiRow> {
         let items = listed.iter().filter_map(|one| {
-            let name = Phrase::new(key!("choice-named")).with("name", Arg::from(one.entry.shown()));
-            let mut item = plain(RowCode::numbered(ITEM, record_number(&one.from))?, name);
+            let mut item = record_item(ITEM, one)?;
             item.lit = lit_for(&one.from, shown.map(|shown| &shown.from));
             item.extras.note = one.entry.record.also();
-            let cells = one.entry.record.cells().into_iter();
-            item.extras.cells = cells.map(|words| ItemCell { words, hint: None }).collect();
             Some(item)
         });
         let list = list_of(&self.codes.records, items.collect());
@@ -310,12 +315,23 @@ impl<R: CardRecord> RecordDesk<R> {
     /// A field of the card of a record of the person's given: the library with the record so, or why it is not; nothing
     /// for a record of another desk.
     pub(crate) fn given(&mut self, given: &FieldGiven, view: &BenchView<'_>) -> Option<BenchAsk> {
+        self.changed_by(view, given.record, |record| given.put_in(record))
+    }
+
+    /// THE RECORD NUMBERED `number` OF A LIBRARY OF THE PERSON'S, CHANGED BY `change`: the library with the record so,
+    /// not written yet, or why it is not; nothing for a record of another desk or a change that is none.
+    pub(crate) fn changed_by(
+        &mut self,
+        view: &BenchView<'_>,
+        number: u64,
+        change: impl FnOnce(&R) -> Option<R>,
+    ) -> Option<BenchAsk> {
         let held = self.held(view.shelves);
         let own = held.iter().filter(|one| one.from == ShelfFrom::Own);
-        let mut records = own.flat_map(|one| one.library.records().iter().map(move |entry| one.record(entry)));
-        let found = records.find(|one| record_number(&one.from) == given.record)?;
+        let mut records = records_of(own);
+        let found = records.find(|one| record_number(&one.from) == number)?;
         let library = held.iter().find(|one| *one.library.id() == found.from.library)?;
-        let record = given.put_in(&found.entry.record)?;
+        let record = change(&found.entry.record)?;
         match library.library.with(LibraryEntry { key: found.entry.key, record }) {
             Ok(changed) => {
                 self.put(changed);
@@ -432,12 +448,26 @@ impl<R: CardRecord> RecordDesk<R> {
     }
 }
 
+/// Every record of the libraries `held`, in their order, each as it is shown.
+fn records_of<'a, R: CardRecord + 'a>(held: impl Iterator<Item = &'a Held<R>>) -> impl Iterator<Item = ShownRecord<R>> {
+    held.flat_map(|one| one.library.records().iter().map(move |entry| one.record(entry)))
+}
+
 impl<R: CardRecord> Held<R> {
     /// The record `entry` of it, as it is shown.
     fn record(&self, entry: &LibraryEntry<R>) -> ShownRecord<R> {
         let from = LibraryRecord { library: self.library.id().clone(), key: entry.key.clone() };
         ShownRecord { from, entry: entry.clone(), whose: self.from, changed: self.changed }
     }
+}
+
+/// THE ITEM OF A LIST THAT SHOWS THE RECORD `one`: its name, and the cells of its card; its code `prefix` and the
+/// number of the record - a list of the desk, or another card's list of the records it may take.
+pub(crate) fn record_item<R: CardRecord>(prefix: &str, one: &ShownRecord<R>) -> Option<ListItem> {
+    let name = Phrase::new(key!("choice-named")).with("name", Arg::from(one.entry.shown()));
+    let mut item = plain(RowCode::numbered(prefix, record_number(&one.from))?, name);
+    item.extras.cells = one.entry.record.cells().into_iter().map(|words| ItemCell { words, hint: None }).collect();
+    Some(item)
 }
 
 /// THE ASK THAT WRITES `library` into the person's folder, or why it is not written.

@@ -10,24 +10,28 @@ use std::num::NonZeroU8;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
-use qymcad_cam::{CamSection, NcProgram, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramsFolder, SetupId};
+use qymcad_cam::{
+    CamSection, NcProgram, OperationEntry, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramsFolder, SetupId,
+};
 use qymcad_doc::{Name, Refusal};
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchFile, BenchView, CodeRow, Column, ColumnsRow, DialogKey, FolderAsk, ItemPlace, ItemState, ListItem,
-    ListPicked, Lit, NameEmpty, NameRow, NumberRow, PanelCode, ReadoutRow, Replace, RowCode, ToggleRow, UiEvent, UiRow,
-    WorkState, WorkbenchId, WriteInto, window_key,
+    BenchAsk, BenchView, CodeRow, Column, ColumnsRow, DialogKey, FolderAsk, ItemPlace, ItemState, ListItem, ListPicked,
+    Lit, NameEmpty, NameRow, NumberRow, PanelCode, ReadoutRow, Replace, RowCode, ToggleRow, UiEvent, UiRow, WorkState,
+    WorkbenchId, WriteInto, window_key,
 };
 
 use crate::derived::Seen;
 use crate::kept::OwnSection;
 
-use crate::output::OutputSaid;
+use crate::kit::{KitAt, KitFrom};
+use crate::marks::MachineRates;
 use crate::program_asks::{ProgramSent, TREE, folder_request, program_request};
 use crate::program_records::{
     OPERATION_ROW, operation_items, operation_said, program_name, record_of, ticked, whole_or_all,
 };
+use crate::program_writes::{Asked, Unwritten, WriteAsked, WriteRead, Writes, unwritten, write_refused};
 use crate::programs::{FileMade, FileStands, ProgramsFrom, ProgramsMade, disk_seen, programs_seen};
 use crate::row_state::{RowsOf, RowsRead};
 use crate::section::told;
@@ -44,17 +48,6 @@ const PROGRAM_ROW: &str = "programs-program-";
 /// The beginning of the code of the row of a file in the tree: its place among the files of every program follows.
 const FILE_ROW: &str = "programs-file-";
 
-/// What a program cut over an old copy of its part does: a press of "Write" alone never writes one, only the button
-/// that says so.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) enum OldCopy {
-    /// It is refused, saying where it is asked for.
-    #[default]
-    Refused,
-    /// It is written.
-    Written,
-}
-
 /// The rows of the window, as their events name them.
 #[derive(Clone, Debug)]
 struct Codes {
@@ -67,6 +60,7 @@ struct Codes {
     text: RowCode,
     write: RowCode,
     write_old: RowCode,
+    write_clashed: RowCode,
     sheet: RowCode,
     write_all: RowCode,
     add: RowCode,
@@ -82,6 +76,8 @@ enum Button {
     Write,
     /// Write the program chosen even where it is cut over an old copy of its part.
     WriteOld,
+    /// Write the program chosen even where its paths strike a clamp or a part.
+    WriteClashed,
     /// Write the setup sheet of the program chosen.
     Sheet,
     /// Write every program.
@@ -98,9 +94,10 @@ enum Button {
 
 impl Button {
     /// Every button of the window.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Write,
         Self::WriteOld,
+        Self::WriteClashed,
         Self::Sheet,
         Self::WriteAll,
         Self::Folder,
@@ -128,8 +125,8 @@ struct Desk {
     document: u64,
     /// The row chosen in the tree.
     shown: Option<Shown>,
-    /// Whether a program over an old copy is written: asked by the entry of the menu that says so.
-    old: OldCopy,
+    /// What is written anyway: asked by the entry of the menu or the button that says so.
+    asked: WriteAsked,
 }
 
 /// A row of the tree.
@@ -184,6 +181,7 @@ impl ProgramsWindow {
             text: RowCode::new("programs-text")?,
             write: RowCode::new("programs-write")?,
             write_old: RowCode::new("programs-write-old")?,
+            write_clashed: RowCode::new("programs-write-clashed")?,
             sheet: RowCode::new("programs-sheet")?,
             write_all: RowCode::new("programs-write-all")?,
             add: RowCode::new("programs-add")?,
@@ -201,8 +199,14 @@ impl ProgramsWindow {
     }
 
     /// WHAT OPENING THE WINDOW ASKS: the window, on the first program of a setup or the first file of an operation,
-    /// a program over an old copy written or not as `old` says.
-    pub(crate) fn opened(&self, view: &BenchView<'_>, section: &CamSection, on: OpenedOn, old: OldCopy) -> BenchAsk {
+    /// what a press alone refuses written or not as `asked` says.
+    pub(crate) fn opened(
+        &self,
+        view: &BenchView<'_>,
+        section: &CamSection,
+        on: OpenedOn,
+        asked: WriteAsked,
+    ) -> BenchAsk {
         let plans = section.program_plans();
         let shown = match on {
             OpenedOn::Setup(setup) => plans.iter().find(|plan| plan.setup == setup).map(|plan| Shown::Program(plan.of)),
@@ -213,7 +217,7 @@ impl ProgramsWindow {
         };
         let mut desk = self.desk(view);
         desk.shown = shown;
-        desk.old = old;
+        desk.asked = asked;
         BenchAsk::Dialog(self.key.clone())
     }
 
@@ -236,7 +240,9 @@ impl ProgramsWindow {
         let tree = UiRow::List(list_of(&self.codes.tree, items));
         let read = RowsRead::of(view, &RowsOf { bench: &self.bench, own: of.own }, of.section);
         let beside = match desk.shown {
-            Some(Shown::Program(program)) => self.program_rows(of.section, &read, program),
+            Some(Shown::Program(program)) => {
+                self.program_rows(of.section, &read, program, KitFrom::of_view(view, of.own))
+            }
             Some(Shown::File(at)) => self.file_rows(&made, at),
             None => vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))],
         };
@@ -267,8 +273,9 @@ impl ProgramsWindow {
     }
 
     /// Of a program: its name, its number, whether it writes the whole setup, its operations ticked; write - over an
-    /// old copy too where one of its operations cuts one - and remove.
-    fn program_rows(&self, section: &CamSection, read: &RowsRead<'_>, of: ProgramOf) -> Vec<UiRow> {
+    /// old copy too where one of its operations cuts one, and with clashes where a path of it strikes a clamp or a
+    /// part - and remove; the machine of its setup read from `from`.
+    fn program_rows(&self, section: &CamSection, read: &RowsRead<'_>, of: ProgramOf, from: KitFrom<'_>) -> Vec<UiRow> {
         let Some(held) = record_of(section, of) else {
             return vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))];
         };
@@ -308,10 +315,21 @@ impl ProgramsWindow {
         let plan = section.program_plans().into_iter().find(|plan| plan.of == of);
         let entries =
             plan.iter().flat_map(|plan| &plan.files).filter_map(|file| section.operation_entry(file.operation));
-        if entries.into_iter().any(|entry| read.old_copy(entry).is_some()) {
+        let entries: Vec<_> = entries.collect();
+        if entries.iter().any(|entry| read.old_copy(*entry).is_some()) {
             presses.push(button(
                 &self.codes.write_old,
                 &Face { word: key!("cam-write-as-copied"), hint: key!("cam-program-write-old-hint") },
+            ));
+        }
+        let flying = MachineRates::default().flying(section, KitAt { setup: held.setup, from });
+        let clashed = |entry: &OperationEntry<'_>| {
+            flying.as_ref().is_some_and(|flying| matches!(read.clashed(*entry, flying), Seen::Ready(Some(_))))
+        };
+        if entries.iter().any(clashed) {
+            presses.push(button(
+                &self.codes.write_clashed,
+                &Face { word: key!("cam-write-clashed"), hint: key!("cam-program-write-clashed-hint") },
             ));
         }
         presses.push(button(
@@ -419,6 +437,7 @@ impl ProgramsWindow {
         match button {
             Button::Write => &self.codes.write,
             Button::WriteOld => &self.codes.write_old,
+            Button::WriteClashed => &self.codes.write_clashed,
             Button::Sheet => &self.codes.sheet,
             Button::WriteAll => &self.codes.write_all,
             Button::Folder => &self.codes.folder,
@@ -440,21 +459,27 @@ impl ProgramsWindow {
         let chosen = || program.into_iter().collect();
         let ask = match self.button(code)? {
             Button::Write => {
-                let old = self.desk(view).old;
-                self.written(view, of, &Writes { programs: chosen(), old })
+                let asked = self.desk(view).asked;
+                self.written(view, of, &Writes { programs: chosen(), asked })
             }
             Button::WriteOld => {
-                self.desk(view).old = OldCopy::Written;
-                self.written(view, of, &Writes { programs: chosen(), old: OldCopy::Written })
+                let asked = WriteAsked { old: Asked::Written, ..self.desk(view).asked };
+                self.desk(view).asked = asked;
+                self.written(view, of, &Writes { programs: chosen(), asked })
+            }
+            Button::WriteClashed => {
+                // asked for this press alone: a path that strikes later is refused again
+                let asked = WriteAsked { clashes: Asked::Written, ..self.desk(view).asked };
+                self.written(view, of, &Writes { programs: chosen(), asked })
             }
             Button::Sheet => {
                 let setup = program.and_then(|program| record_of(section, program)).map(|held| held.setup)?;
                 self.sheet_written(view, of, setup)
             }
             Button::WriteAll => {
-                let old = self.desk(view).old;
+                let asked = self.desk(view).asked;
                 let programs = section.program_plans().into_iter().map(|plan| plan.of).collect();
-                self.written(view, of, &Writes { programs, old })
+                self.written(view, of, &Writes { programs, asked })
             }
             Button::Folder => {
                 let start = folder_of(section, view).or_else(|| view.file?.parent().map(std::path::Path::to_path_buf));
@@ -534,8 +559,9 @@ impl ProgramsWindow {
             Seen::Refused(phrase) => return BenchAsk::Say(Notice { tone: Tone::Refusal, phrase }),
         };
         let read = RowsRead::of(view, &RowsOf { bench: &self.bench, own: of.own }, of.section);
-        if let Some(refused) = write_refused(&made, &read, of.section, writes) {
-            return BenchAsk::Say(Notice::of(&refused));
+        let judged = WriteRead { rows: &read, section: of.section, from: KitFrom::of_view(view, of.own) };
+        if let Some(refused) = write_refused(&made, &judged, writes) {
+            return BenchAsk::Say(refused);
         }
         // no folder yet: it is asked first, and the press made again
         let Some(folder) = folder_of(of.section, view) else { return self.folder_asked(view) };
@@ -556,58 +582,6 @@ impl ProgramsWindow {
         };
         BenchAsk::WriteInto(WriteInto { files, folder, replace })
     }
-}
-
-/// The files a press writes, and the names of those among them changed outside the program.
-struct Unwritten {
-    files: Vec<BenchFile>,
-    changed: Vec<String>,
-}
-
-/// THE FILES OF THE PROGRAMS `writes` CHOOSES THAT A PRESS WRITES: every one made, but those that stand written in the
-/// folder as `stands` says - in the order of every file of `made`; all of them while the folder is not read yet. Those
-/// changed outside the program are named for the question.
-fn unwritten(made: &ProgramsMade, stands: Option<&[FileStands]>, writes: &Writes) -> Unwritten {
-    let mut out = Unwritten { files: Vec::new(), changed: Vec::new() };
-    let mut place = 0;
-    for program in made.programs.iter() {
-        let chosen = writes.programs.contains(&program.of);
-        for file in &program.files {
-            let now = stands.and_then(|stands| stands.get(place)).copied();
-            place += 1;
-            if let Ok(bytes) = &file.made
-                && chosen
-                && now != Some(FileStands::Written)
-            {
-                if now == Some(FileStands::ChangedOutside) {
-                    out.changed.push(bytes.file.stem.with_extension(&bytes.file.extension));
-                }
-                out.files.push((*bytes.file).clone());
-            }
-        }
-    }
-    out
-}
-
-/// WHY THE PROGRAMS `writes` CHOOSES ARE NOT WRITTEN: the first file of them refused, or cutting an old copy not asked
-/// for, naming its operation; `None` when every one may be written.
-fn write_refused(made: &ProgramsMade, read: &RowsRead<'_>, section: &CamSection, writes: &Writes) -> Option<Refusal> {
-    let chosen = made.programs.iter().filter(|program| writes.programs.contains(&program.of));
-    chosen.flat_map(|program| &program.files).find_map(|file| {
-        if let Err(why) = &file.made {
-            let operation = operation_said(section, file.operation);
-            return Some(told(&OutputSaid::NotWritten { operation, why: why.clone() }));
-        }
-        let entry = section.operation_entry(file.operation)?;
-        let old = read.old_copy(entry).filter(|_| writes.old == OldCopy::Refused)?;
-        Some(told(&OutputSaid::OldCopy { why: old.phrase }))
-    })
-}
-
-/// The programs a press writes, and whether over an old copy.
-struct Writes {
-    programs: Vec<ProgramOf>,
-    old: OldCopy,
 }
 
 /// Where the programs are made from, for the section `own` of the view.

@@ -456,12 +456,32 @@ fn compare_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, Driv
     holds(driver, 2).map(|_| StepKind::Look)
 }
 
-/// A STRAP PUT BY THE STOCK OF THE ACTIVE SETUP: "Clamp" taken with nothing selected, "Strap" chosen on its bar, Enter.
-fn put_a_strap(driver: &mut Driver) -> Result<(), DriverError> {
+/// What a strap of the chain is put on.
+#[derive(Clone, Copy)]
+enum StrapOn {
+    /// As a strap stands: on the stock, by its edge.
+    ItsKind,
+    /// "Face clicked" chosen on the bar and [`FACE_OVER`] typed as the height of the face.
+    FaceOver,
+}
+
+/// How high over the table the face a strap is put on stands, mm: over the top of the housing, as the top of a riser
+/// block a strap is laid on.
+const FACE_OVER: f64 = 200.0;
+
+/// A STRAP PUT BY THE STOCK OF THE ACTIVE SETUP: "Clamp" taken with nothing selected, "Strap" chosen on its bar, what
+/// it stands on chosen as `on` asks, Enter.
+fn put_a_strap(driver: &mut Driver, on: StrapOn) -> Result<(), DriverError> {
     driver.clear_selection()?;
     driver.run_named(qymcad::harness::MACHINING, code!("fixture"))?;
     driver.settle()?;
     driver.set_mode(&ModeIs { group: ModeKey::of(code!("fixture-kind")), choice: ChoiceKey::of(code!("strap")) })?;
+    if let StrapOn::FaceOver = on {
+        let face = ModeIs { group: ModeKey::of(code!("fixture-stands")), choice: ChoiceKey::of(code!("face")) };
+        driver.set_mode(&face)?;
+        driver.settle()?;
+        driver.type_field(&FieldKey::of(code!("fixture-over")), &format!("{FACE_OVER}"))?;
+    }
     driver.enter()?;
     driver.settle()
 }
@@ -525,10 +545,14 @@ fn compare_and_clamp(driver: &mut Driver, watch: &mut Watch, side: &Aim) {
         "Compare with the CAD taken on the copy of the housing: unchanged said, Esc changes nothing",
         compared,
     );
-    let clamped = put_a_strap(driver).and_then(|()| holds(driver, 3));
+    let clamped = put_a_strap(driver, StrapOn::ItsKind).and_then(|()| holds(driver, 3));
     watch.step(driver, "a strap put by the stock of the setup of the housing, one record more", clamped);
     let unclamped = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
     watch.step(driver, "the strap undone", unclamped.map(|_| StepKind::Undo));
+    let on_face = put_a_strap(driver, StrapOn::FaceOver).and_then(|()| holds(driver, 3));
+    watch.step(driver, "a strap put on a face 200 mm over the table, one record more", on_face);
+    let off_face = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the strap on the face undone", off_face.map(|_| StepKind::Undo));
 }
 
 /// The contour cut again at a second copy by the pattern, and undone.
