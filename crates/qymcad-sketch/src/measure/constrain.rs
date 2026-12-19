@@ -31,7 +31,7 @@ use crate::common::{
 use crate::common::{bench_id, reopens_no_record};
 use crate::names::{CONSTRAINT_MODE, ConstraintChoice, SketchTool};
 use crate::prefs::PrefField;
-use qymcad_tool::kit::KitFault;
+use qymcad_tool::kit::{KitFault, named_choice};
 
 /// The record of a start that let the selection go, so the words of why are said once.
 const LET_GO: u8 = 1;
@@ -113,7 +113,7 @@ impl ConstrainTool {
     /// The constraint the mode chooses.
     fn choice(&self, state: &ToolState) -> ConstraintChoice {
         let chosen = state.choice(&self.kind).map(ChoiceKey::as_str);
-        ConstraintChoice::ALL.into_iter().find(|c| Some(c.code()) == chosen).unwrap_or(ConstraintChoice::Coincident)
+        named_choice(ConstraintChoice::ALL, ConstraintChoice::code, chosen).unwrap_or(ConstraintChoice::Coincident)
     }
 
     /// The words a pick that cannot take the constraint is refused with: what the constraint ties.

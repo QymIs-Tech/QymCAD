@@ -406,8 +406,7 @@ pub(crate) fn key_of<C: Chosen>(one: C) -> Result<ChoiceKey, KitFault> {
 /// The value a choice of the bar reads as; `fallback` for no choice or a choice of no value of the table (the
 /// default of the group, which the host sets before any hook reads it).
 pub(crate) fn chosen<C: Chosen>(choice: Option<&ChoiceKey>, fallback: C) -> C {
-    let code = choice.map(ChoiceKey::as_str);
-    C::ALL.iter().copied().find(|one| Some(one.code()) == code).unwrap_or(fallback)
+    qymcad_tool::kit::named_choice(C::ALL.iter().copied(), C::code, choice.map(ChoiceKey::as_str)).unwrap_or(fallback)
 }
 
 /// Shown while a switch is on.

@@ -228,8 +228,7 @@ pub fn axis_choices() -> Result<Vec<ModeChoice>, KitFault> {
 /// The world axis a choice of a mode group of [`axis_choices`] reads as; `fallback` for none or another choice.
 #[must_use]
 pub fn axis_chosen(choice: Option<&ChoiceKey>, fallback: qymcad_doc::Axis3) -> qymcad_doc::Axis3 {
-    let code = choice.map(ChoiceKey::as_str);
-    qymcad_doc::Axis3::ALL.iter().copied().find(|axis| Some(axis_code(*axis)) == code).unwrap_or(fallback)
+    named_choice(qymcad_doc::Axis3::ALL, axis_code, choice.map(ChoiceKey::as_str)).unwrap_or(fallback)
 }
 
 /// THE CODE OF THE CHOICE "PICK AN AXIS" of a group of [`ring_axis_choices`].
@@ -414,3 +413,15 @@ pub const WIDER: f64 = 50.0;
 /// some 130 mm about the origin at the 2.5 points per mm it opens at): a click there hits nothing. The line of sight
 /// through it runs down to the plane XY beside the fixtures, past every body they hold.
 pub const NOWHERE: qymcad_math::Point3 = qymcad_math::Point3 { x: -30.0, y: -30.0, z: 90.0 };
+
+/// THE MEMBER OF `all` THE CODE `chosen` NAMES, each member known by its code `code`; `None` for no code or a code of
+/// no member. The one reading of a choice of the bar, a tab or a list as a value of a tool's own, for every workbench;
+/// the caller says what stands for none.
+pub fn named_choice<C: Copy>(
+    all: impl IntoIterator<Item = C>,
+    code: impl Fn(C) -> &'static str,
+    chosen: Option<&str>,
+) -> Option<C> {
+    let chosen = chosen?;
+    all.into_iter().find(|one| code(*one) == chosen)
+}

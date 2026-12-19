@@ -961,6 +961,7 @@ The kit every workbench builds its tools, its contracts and its declarations wit
 - `pub const DRUM: DrumSize` - THE DRUM ROUND THE BLOCK of the fixtures that take a body round the part as its stock: its axis upright through the middle of [`BLOCK`], its radius 30 and its top 20 - the block stands inside it whole; the one place its size is written.
 - `pub const WIDER: f64` - The width the first dimension of the fixtures' rectangle takes in the contracts' change upstream, mm (40 as built).
 - `pub const NOWHERE: qymcad_math::Point3` - A point of empty space above every fixture and inside the view the fixtures are seen in (the window's view shows some 130 mm about the origin at the 2.5 points per mm it opens at): a click there hits nothing.
+- `pub fn named_choice<C: Copy>(all: impl IntoIterator<Item = C>, code: impl Fn(C) -> &'static str, chosen: Option<&str>) -> Option<C>` - THE MEMBER OF `all` THE CODE `chosen` NAMES, each member known by its code `code`; `None` for no code or a code of no member.
 
 ## `qymcad_tool::laid_picture`
 
