@@ -87,6 +87,11 @@ pub(crate) struct CardField {
     pub(crate) holds: Holds,
 }
 
+/// A FIELD OF A CARD of the code `code` under `caption` that holds `holds`: the one way a card says a field.
+pub(crate) fn field(code: impl Into<String>, caption: Key, holds: Holds) -> CardPart {
+    CardPart::Field(CardField { code: code.into(), caption, holds })
+}
+
 /// What a field of a card holds.
 #[derive(Clone, Debug)]
 pub(crate) enum Holds {
@@ -211,8 +216,25 @@ impl Given {
 /// The code of the name of a record, a field of every card.
 const NAME: &str = "name";
 
-/// The beginning of the code of a row of a card: the kind of the record, its field and its number follow.
-const CARD: &str = "lib-card-";
+/// WHOSE A CARD IS: a record of a library, or a file of a machine - the codes of their rows begin apart, so a field of
+/// one is never taken for a field of the other of the same number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CardOf {
+    /// A record of a library of the shelf.
+    Record,
+    /// The file of a machine.
+    Machine,
+}
+
+impl CardOf {
+    /// The beginning of the code of a row of its card: the field and the number of the record follow.
+    fn prefix(self) -> &'static str {
+        match self {
+            CardOf::Record => "lib-card-",
+            CardOf::Machine => "machine-card-",
+        }
+    }
+}
 
 /// A field of a record an event names.
 #[derive(Clone, Debug, PartialEq)]
@@ -226,10 +248,10 @@ pub(crate) struct FieldGiven {
 }
 
 impl FieldGiven {
-    /// What `event` gives in a field of a card; `None` for an event of another row.
-    pub(crate) fn of(event: &UiEvent) -> Option<FieldGiven> {
+    /// What `event` gives in a field of a card of `card`; `None` for an event of another row.
+    pub(crate) fn of(event: &UiEvent, card: CardOf) -> Option<FieldGiven> {
         let of = |row: &RowCode, given| {
-            let (field, record) = row.as_str().strip_prefix(CARD)?.rsplit_once('-')?;
+            let (field, record) = row.as_str().strip_prefix(card.prefix())?.rsplit_once('-')?;
             Some(FieldGiven { record: record.parse().ok()?, field: field.to_owned(), given })
         };
         match event {
@@ -265,6 +287,8 @@ impl FieldGiven {
 /// How the fields of a card are drawn.
 #[derive(Clone, Copy)]
 pub(crate) struct CardLook<'a> {
+    /// Whose card it is.
+    pub(crate) of: CardOf,
     /// The number of the record: an event of a field left for another record still names this one.
     pub(crate) record: u64,
     /// The name of the record as shown.
@@ -281,7 +305,7 @@ pub(crate) struct CardLook<'a> {
 pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<UiRow> {
     let mut rows = Vec::new();
     if look.from == ShelfFrom::Own {
-        rows.extend(row_code(NAME, look.record).map(|id| {
+        rows.extend(row_code(NAME, look).map(|id| {
             UiRow::Name(NameRow {
                 id,
                 caption: builtin(key!("cam-lib-field-name")),
@@ -290,24 +314,32 @@ pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<Ui
             })
         }));
     }
-    rows.extend(record.parts().into_iter().filter_map(|part| match part {
-        CardPart::Title(words) => Some(UiRow::Heading(words)),
-        CardPart::Field(field) => match look.from {
-            ShelfFrom::Own => edited(field, look),
-            ShelfFrom::BuiltIn => read(&field, look),
-        },
-        CardPart::Press(press) => match look.from {
-            ShelfFrom::Own => pressed_row(&press, look.record),
-            ShelfFrom::BuiltIn => None,
-        },
-        CardPart::Drawing(row) => Some(UiRow::Profile(row)),
-    }));
+    rows.extend(part_rows(record.parts(), look));
     rows
 }
 
-/// The button `press` of the card of the record numbered `record`.
-fn pressed_row(press: &CardPress, record: u64) -> Option<UiRow> {
-    let code = row_code(&press.code, record)?;
+/// THE ROWS OF THE PARTS `parts` OF A CARD, edited where the card is the person's, read where it is built in.
+pub(crate) fn part_rows(parts: Vec<CardPart>, look: CardLook<'_>) -> Vec<UiRow> {
+    parts
+        .into_iter()
+        .filter_map(|part| match part {
+            CardPart::Title(words) => Some(UiRow::Heading(words)),
+            CardPart::Field(field) => match look.from {
+                ShelfFrom::Own => edited(field, look),
+                ShelfFrom::BuiltIn => read(&field, look),
+            },
+            CardPart::Press(press) => match look.from {
+                ShelfFrom::Own => pressed_row(&press, look),
+                ShelfFrom::BuiltIn => None,
+            },
+            CardPart::Drawing(row) => Some(UiRow::Profile(row)),
+        })
+        .collect()
+}
+
+/// The button `press` of the card `look` draws.
+fn pressed_row(press: &CardPress, look: CardLook<'_>) -> Option<UiRow> {
+    let code = row_code(&press.code, look)?;
     Some(UiRow::Button(ButtonRow {
         word: builtin(press.word),
         icon: None,
@@ -317,14 +349,14 @@ fn pressed_row(press: &CardPress, record: u64) -> Option<UiRow> {
     }))
 }
 
-/// The code of the row of the field `field` of the record numbered `record`.
-fn row_code(field: &str, record: u64) -> Option<RowCode> {
-    RowCode::numbered(&format!("{CARD}{field}-"), record)
+/// The code of the row of the field `field` of the card `look` draws.
+fn row_code(field: &str, look: CardLook<'_>) -> Option<RowCode> {
+    RowCode::numbered(&format!("{}{field}-", look.of.prefix()), look.record)
 }
 
 /// The field edited in place.
 fn edited(field: CardField, look: CardLook<'_>) -> Option<UiRow> {
-    let id = row_code(&field.code, look.record)?;
+    let id = row_code(&field.code, look)?;
     let caption = builtin(field.caption);
     Some(match field.holds {
         Holds::Number(Numeric { value, spec, empty }) => UiRow::Number(NumberRow { id, caption, value, spec, empty }),

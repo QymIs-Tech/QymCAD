@@ -36,7 +36,7 @@ fn pressed(driver: &mut Driver, word: Key) {
 }
 
 /// `text` typed over the field of the card after `caption`, Enter.
-fn typed(driver: &mut Driver, caption: Key, text: &str) {
+pub(crate) fn typed(driver: &mut Driver, caption: Key, text: &str) {
     typed_in(driver, caption, text);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
@@ -267,11 +267,34 @@ fn a_feed_typed_and_taken_out_of_its_field_is_the_one_offered_again() {
     assert!(second.op.kind.offers_rates(), "the rate emptied is kept as typed");
 }
 
-/// `text` typed over the field of the card after `caption`, the keyboard left in it.
-fn typed_in(driver: &mut Driver, caption: Key, text: &str) {
+/// The part of the window of the libraries a field is typed in, points from its top: below its tabs and its bar of
+/// buttons, where the first row of a card stands.
+const UNDER_THE_BAR: f32 = 96.0;
+
+/// `text` typed over the field of the card after `caption`, the keyboard left in it; the card wheeled first until the
+/// caption stands in the window, as a person scrolls a long card to it.
+pub(crate) fn typed_in(driver: &mut Driver, caption: Key, text: &str) {
     let words = driver.say(caption);
-    let field = driver.field_at_geometry(&words).or_else(|| driver.field_in_panels(&words));
-    let field = field.and_then(|node| node.bounds).unwrap_or_else(|| panic!("no field after {words}"));
+    let window = driver.window(&driver.say(key!("cam-kits-title"))).expect("the window of the libraries");
+    // the caption of the field on the card, right of a head of the table that says the same words
+    let found = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
+    let label =
+        found.max_by(|one, other| one.center().x.total_cmp(&other.center().x)).expect("the caption on the card");
+    let sight = Sight {
+        words: &words,
+        within: egui::Rect::from_x_y_ranges(label.x_range(), window.min.y + UNDER_THE_BAR..=window.max.y - 8.0),
+        over: egui::pos2(label.center().x, window.center().y),
+    };
+    let caption = driver.wheeled_into_sight(&sight).expect("the caption brought into the window");
+    // the field right of the caption on its line: the bar of a tool in hand behind the window has fields of its own
+    let nodes = driver.harness().seen().nodes.clone();
+    let beside =
+        nodes.into_iter().filter(|node| node.role == "TextInput").filter_map(|node| node.bounds).filter(|field| {
+            field.min.x >= caption.max.x && (field.center().y - caption.center().y).abs() < caption.height()
+        });
+    let field = beside
+        .min_by(|one, other| one.min.x.total_cmp(&other.min.x))
+        .unwrap_or_else(|| panic!("no field after {words}"));
     driver.click(field.center()).expect("the field clicked");
     driver.replace_text(text).expect("the text typed");
 }
@@ -347,6 +370,14 @@ fn a_holder_copied_is_given_steps_and_a_cutter_of_my_own_is_put_in_a_holder_of_t
     driver.settle().expect("the program comes to rest");
     pressed(&mut driver, key!("cam-kit-copy"));
     let er11 = driver.say(key!("cam-holder-er11-nut"));
+    // the holders offered stand under the card, under the drawing of the cutter: wheeled to as a person scrolls
+    let window = driver.window(&driver.say(key!("cam-kits-title"))).expect("the window of the libraries");
+    let sight = Sight {
+        words: &er11,
+        within: egui::Rect::from_x_y_ranges(window.x_range(), window.min.y + UNDER_THE_BAR..=window.max.y - 8.0),
+        over: egui::pos2(window.max.x - window.width() / 4.0, window.center().y),
+    };
+    driver.wheeled_into_sight(&sight).expect("the nut of ER11 brought into the window");
     driver
         .press_row_button(qymcad_harness::RowButton { words: &er11, glyph: egui_phosphor::regular::CIRCLE })
         .expect("the cutter put in the nut of ER11");

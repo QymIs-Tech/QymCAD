@@ -53,6 +53,7 @@ A RESOURCE FILE OF THIS CRATE WRITTEN AGAIN UNDER ANOTHER ID AND NAME: the value
 - `pub(crate) struct Put` - A value to put in the place of the value of a field of the record itself.
 - `pub(crate) fn quoted(text: &str) -> String` - `text` as a RON string.
 - `pub(crate) fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field of the record holds.
+- `pub(crate) fn with_field_added(text: &str, put: &Put) -> String` - `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or comma and the comment on that line, before the comments that stand before its closing bracket.
 - `struct Field` - A field of the record itself: where its name and its value stand in the text.
 - `enum Piece` - What a piece of a RON text is.
 - `struct Laid` - A piece of a text and where it stands in it.
@@ -194,11 +195,11 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `struct MachineFile` - A profile as the file writes it.
 - `enum NoseFile` - The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
 - `struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
-- `enum ToolChangeFile` - The tool change as the file writes it.
-- `enum TravelsFile` - The travels as the file writes them.
-- `enum TableFile` - The table as the file writes it.
-- `enum SpindleFile` - The spindle as the file writes it.
-- `enum RatesFile` - Rates as the file writes them.
+- `pub(crate) enum ToolChangeFile` - The tool change as the file writes it.
+- `pub(crate) enum TravelsFile` - The travels as the file writes them.
+- `pub(crate) enum TableFile` - The table as the file writes it.
+- `pub(crate) enum SpindleFile` - The spindle as the file writes it.
+- `pub(crate) enum RatesFile` - Rates as the file writes them.
 - `fn nose_of(file: NoseFile) -> Result<Option<SpindleNose>, MachineProblem>` - The nose of the spindle a file tells, checked by the law of the steps of a holder; `None` where it is not told.
 - `fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem>` - `mm` as a length above zero.
 - `fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem>` - The travels of the file, each above zero.
@@ -242,6 +243,30 @@ THE PROGRAM HELD AGAINST THE MACHINE before it is written: the path no longer al
   - `fn past_travel(&self, reach: Box3) -> Option<MachineRefusal>` - The first axis the path runs further along than it travels.
   - `fn step_refused(&self, step: &Step, feeds: Option<FeedTable>) -> Option<MachineRefusal>` - Why `step` does not fit the machine, if it does not; `feeds` the feeds in force.
 - `fn faster(asked: MachineRefusal) -> Option<MachineRefusal>` - The feed `asked` refused when it is faster than the most the machine feeds that way.
+
+## `qymcad_post::machine_put`
+
+ONE FIELD OF THE FILE OF A MACHINE WRITTEN AGAIN IN ITS TEXT, as a card of fields changes it: the value of the field
+
+- `pub struct TravelsPut` - The travels of the three axes, mm, each above zero.
+- `pub struct PlatePut` - The size of a plate of the table, mm.
+- `pub struct RpmPut` - The slowest and the fastest speed of the spindle, turns a minute.
+- `pub struct RatesPut` - The rates of the axes, mm a minute.
+- `impl TravelsPut`
+  - `pub fn of(travels: Travels) -> Option<TravelsPut>` - The travels `travels` as a card shows them; `None` while not known.
+- `impl PlatePut`
+  - `pub fn of(table: Table) -> Option<PlatePut>` - The table `table` as a card shows it; `None` while its size is not told.
+- `impl RpmPut`
+  - `pub fn of(spindle: &SpindleRange) -> Option<RpmPut>` - The range `spindle` turns in as a card shows it; `None` while not known, and for the steps of a dial, which a card does not put.
+- `impl RatesPut`
+  - `pub fn of(rates: AxisRates) -> Option<RatesPut>` - The rates `rates` as a card shows them; `None` while not known.
+- `pub enum MachinePut` - ONE FIELD OF A MACHINE AS A CARD PUTS IT; `None` of a field that may be not known puts it not known.
+- `impl MachinePut`
+  - `fn field(&self) -> &'static str` - The name of its field in the file.
+  - `fn value(&self) -> String` - Its value as the file writes it: the types the reader reads the file by, written by RON on one line.
+- `fn one_line<T: Serialize>(value: &T) -> String` - `value` as RON writes it on one line: `Known(x_mm: 600.0, y_mm: 400.0, z_mm: 600.0)`.
+- `impl Machine`
+  - `pub fn rewritten(text: &str, put: &MachinePut) -> Result<String, MachineProblem>` - THE FILE `text` OF A MACHINE WITH THE FIELD `put` WRITTEN AGAIN: its value in the place of the one the text holds - a field the text leaves out, as a file of an older day may, added before the closing bracket - every other letter as it stands.
 
 ## `qymcad_post::motion`
 

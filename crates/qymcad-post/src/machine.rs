@@ -14,7 +14,7 @@ use qymcad_toolpath::{
     AxisFeeds, Feed, HolderStep, InputRefusal, MachineFrame, MachineLimits, RecordName, SpindleLimits, SpindleNose,
     SpindleSpeed,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::copy::{CopyAs, Put, quoted, with_values};
 
@@ -347,44 +347,44 @@ struct NoseStepFile {
 }
 
 /// The tool change as the file writes it.
-#[derive(Deserialize)]
-enum ToolChangeFile {
+#[derive(Deserialize, Serialize)]
+pub(crate) enum ToolChangeFile {
     ByHand,
     Changer { pockets: u16 },
 }
 
 /// The travels as the file writes them.
-#[derive(Clone, Copy, Deserialize)]
-enum TravelsFile {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(crate) enum TravelsFile {
     Unknown,
     Known { x_mm: f64, y_mm: f64, z_mm: f64 },
 }
 
 /// The table as the file writes it.
-#[derive(Clone, Copy, Deserialize)]
-enum TableFile {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(crate) enum TableFile {
     /// A file may call it `AroundParts` as well, as it is drawn around the parts where the travels are not told either.
     #[serde(alias = "AroundParts")]
     Unknown,
     Plate {
         width_mm: f64,
         depth_mm: f64,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         thickness_mm: Option<f64>,
     },
 }
 
 /// The spindle as the file writes it.
-#[derive(Clone, Deserialize)]
-enum SpindleFile {
+#[derive(Clone, Deserialize, Serialize)]
+pub(crate) enum SpindleFile {
     Unknown,
     Range { min_rpm: f64, max_rpm: f64 },
     Steps { rpm: Vec<f64> },
 }
 
 /// Rates as the file writes them.
-#[derive(Clone, Copy, Deserialize)]
-enum RatesFile {
+#[derive(Clone, Copy, Deserialize, Serialize)]
+pub(crate) enum RatesFile {
     Unknown,
     Known { xy_mm_min: f64, z_mm_min: f64 },
 }

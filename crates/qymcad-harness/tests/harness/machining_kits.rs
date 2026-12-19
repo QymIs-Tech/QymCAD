@@ -179,8 +179,8 @@ fn a_machine_too_small_for_the_path_is_said_beside_its_text() {
     driver.press_words(&driver.say(key!("cam-machine-generic-router"))).expect("the router in the list");
     driver.press(key!("cam-kit-copy")).expect("Make my own copy");
     driver.settle().expect("the program comes to rest");
-    let text = edited(&driver).value.expect("the text of the machine");
-    put(&mut driver, &text.replace("travels: Unknown", "travels: Known(x_mm: 10.0, y_mm: 10.0, z_mm: 10.0)"));
+    // the travels of the router are not told: a number typed into one gives it to all three
+    crate::machining_library::typed(&mut driver, key!("cam-machine-field-x"), "10");
     let refused = says(&driver, &["past the 10"]);
     driver.press(key!("cam-kit-save")).expect("Write");
     driver.settle().expect("the program comes to rest");
@@ -190,6 +190,97 @@ fn a_machine_too_small_for_the_path_is_said_beside_its_text() {
     assert!(refused, "the machine too small is not said in the window");
     assert_eq!(files.len(), 1, "one machine of the person's: {files:?}");
     assert!(written.contains("x_mm: 10.0"), "the machine edited is not written");
+}
+
+/// The comments of a text, line by line: from the first `//` outside a string to the end of its line.
+fn comments(text: &str) -> Vec<&str> {
+    text.lines().filter_map(|line| comment_at(line).and_then(|at| line.get(at..))).collect()
+}
+
+/// Where the comment of `line` begins: the first `//` outside a string, a character after a backslash in a string
+/// standing for itself.
+fn comment_at(line: &str) -> Option<usize> {
+    let mut inside = false;
+    let mut escaped = false;
+    for (at, character) in line.char_indices() {
+        if inside {
+            match character {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => inside = false,
+                _ => {}
+            }
+        } else if character == '"' {
+            inside = true;
+        } else if line.get(at..).is_some_and(|rest| rest.starts_with("//")) {
+            return Some(at);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_machine_is_edited_by_the_fields_of_its_card_and_its_file_keeps_its_comments() {
+    let mut driver = window_over_a_contour("machining-kits-machine-card");
+    driver.press(key!("cam-kits-machines")).expect("the tab of the machines");
+    driver.settle().expect("the program comes to rest");
+    driver.press_words(&driver.say(key!("cam-machine-generic-router"))).expect("the router in the list");
+    driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+    driver.settle().expect("the program comes to rest");
+    let typed = crate::machining_library::typed;
+    typed(&mut driver, key!("cam-machine-field-x"), "600");
+    typed(&mut driver, key!("cam-machine-field-y"), "400");
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let file = crate::resource_files(&driver, ResourceKind::Machine).into_iter().next().expect("the copy written");
+    let known = text_in(&driver, ResourceKind::Machine, &file);
+    typed(&mut driver, key!("cam-machine-field-z"), "");
+    driver.press(key!("cam-kit-save")).expect("Write");
+    driver.settle().expect("the program comes to rest");
+    let unknown = text_in(&driver, ResourceKind::Machine, &file);
+    driver.quit();
+    let original = include_str!("../../../qymcad-post/machines/generic-router.ron");
+    assert!(known.contains("travels: Known(x_mm: 600.0, y_mm: 400.0, z_mm: 600.0)"), "{known}");
+    assert_eq!(comments(&known), comments(original), "the comments of the file are lost");
+    assert!(unknown.contains("travels: Unknown"), "a travel emptied leaves the travels known: {unknown}");
+}
+
+/// A field of the card of a machine left by a click on another machine, or on another tab, writes into the machine it
+/// was typed for: the number typed is the draft of that file, never of the one shown after the click.
+#[test]
+fn a_field_of_a_machine_left_by_a_click_elsewhere_lands_in_the_machine_it_was_typed_for() {
+    let mut driver = window_over_a_contour("machining-kits-machine-left");
+    driver.press(key!("cam-kits-machines")).expect("the tab of the machines");
+    driver.settle().expect("the program comes to rest");
+    let router = driver.say(key!("cam-machine-generic-router"));
+    for _twice in 0..2 {
+        driver.press_words(&router).expect("the router in the list");
+        driver.press(key!("cam-kit-copy")).expect("Make my own copy");
+        driver.settle().expect("the program comes to rest");
+    }
+    let first = Phrase::new(key!("copy-of")).with("name", Arg::Text(router.clone()));
+    let second = Phrase::new(key!("copy-of-n")).with("name", Arg::Text(router)).with("n", Arg::Count(2));
+    let [first, second] = [first, second].map(|name| driver.harness().say(&name));
+    driver.press_words(&first).expect("the first copy in the list");
+    driver.settle().expect("the program comes to rest");
+    crate::machining_library::typed_in(&mut driver, key!("cam-machine-field-x"), "600");
+    driver.press_words(&second).expect("the second copy in the list");
+    driver.settle().expect("the program comes to rest");
+    crate::machining_library::typed_in(&mut driver, key!("cam-machine-field-y"), "400");
+    driver.press(key!("cam-kits-controllers")).expect("the tab of the controllers");
+    driver.settle().expect("the program comes to rest");
+    driver.press(key!("cam-kits-machines")).expect("the tab of the machines");
+    driver.settle().expect("the program comes to rest");
+    for name in [&first, &second] {
+        driver.press_words(name).expect("a copy in the list");
+        driver.press(key!("cam-kit-save")).expect("Write");
+        driver.settle().expect("the program comes to rest");
+    }
+    let [one, two] = ["generic-router-copy.ron", "generic-router-copy-2.ron"]
+        .map(|file| text_in(&driver, ResourceKind::Machine, file));
+    driver.quit();
+    assert!(one.contains("x_mm: 600.0") && !one.contains("y_mm: 400.0"), "the first copy: {one}");
+    assert!(two.contains("y_mm: 400.0") && !two.contains("x_mm: 600.0"), "the second copy: {two}");
 }
 
 /// A copy copied again is a third file with a name of its own; a step back taken in the text takes back its edit and no

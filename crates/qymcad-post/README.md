@@ -31,6 +31,9 @@ alone, and a comment on a line of its own longer than the line takes is broken b
 - `Controller::compensates`, `CompensationRead` - whether the controller offsets the path by the radius of the tool (`G41`/`G42`): what a contour may leave to it
 - `Controller::copied`, `Machine::copied`, `CopyAs` - the text of a file under another id and name, everything else in
   it left as it stands, the comments with it
+- `Machine::rewritten`, `MachinePut`, `TravelsPut`, `TravelsPut::of`, `PlatePut`, `PlatePut::of`, `RpmPut`, `RpmPut::of`,
+  `RatesPut`, `RatesPut::of` - one field of the file of a machine written again as a card of fields puts it, every other
+  letter and the comments as they stand, the text read again by the one reader; a field an older file leaves out added
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
   `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Machine::spindle_nose`, `Travels`, `TravelBox`, `Table`,

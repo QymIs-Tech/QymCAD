@@ -1,22 +1,13 @@
 //! A file of a controller or of a machine written again as the person's own copy, and what the reader says of a text
 //! that does not read.
 
-use qymcad_home::{BuiltIn, ResourceBytes, ResourceId};
+#[expect(dead_code, reason = "each probe of the post takes what it needs of the shared reference part")]
+mod common;
+
+use common::{comments, text_of};
+use qymcad_home::ResourceId;
 use qymcad_phrase::DisplayName;
 use qymcad_post::{Controller, ControllerProblem, CopyAs, Machine, RonWrong, built_in_controllers, built_in_machines};
-
-/// The text of a built-in file.
-fn text_of(built_in: &BuiltIn) -> String {
-    match &built_in.bytes {
-        ResourceBytes::File(bytes) => String::from_utf8(bytes.clone()).expect("a built-in file is text"),
-        ResourceBytes::Folder(_) => panic!("{} is a folder", built_in.name.as_str()),
-    }
-}
-
-/// The comments of `text`, line by line.
-fn comments(text: &str) -> Vec<String> {
-    text.lines().filter_map(|line| line.find("//").map(|at| line.split_at(at).1.to_owned())).collect()
-}
 
 /// The lines that differ between two texts of as many lines.
 fn changed(texts: [&str; 2]) -> usize {
@@ -38,7 +29,7 @@ fn a_copy_of_every_built_in_controller_keeps_its_comments_and_changes_its_id_and
             let read = Controller::parse(copy.as_bytes()).expect("the copy reads");
             assert_eq!(read.id(), &id, "{}", built_in.name.as_str());
             assert_eq!(read.name(), name, "{}", built_in.name.as_str());
-            assert_eq!(comments(&copy).len(), comments(&text).len() + usize::from(name.contains("//")));
+            assert_eq!(comments(&copy), comments(&text), "{}: a comment changed", built_in.name.as_str());
             assert_eq!(changed([&text, &copy]), 2, "{}: more than the id and the name changed", built_in.name.as_str());
         }
     }

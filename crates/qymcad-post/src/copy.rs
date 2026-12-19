@@ -54,6 +54,42 @@ pub(crate) fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong> 
     Ok(written)
 }
 
+/// `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or
+/// comma and the comment on that line, before the comments that stand before its closing bracket. A header of RON
+/// (`#![enable(...)]`) before the record is passed over. A text with no closing bracket of the record is given back
+/// with the field at its end; it does not read whatever is put in it.
+pub(crate) fn with_field_added(text: &str, put: &Put) -> String {
+    let mut depth = 0_usize;
+    let mut header = false;
+    let mut last = None;
+    for Laid { piece, here } in pieces(text) {
+        match piece {
+            Piece::Word if depth == 0 => header = text.get(here.clone()).is_some_and(|word| word.starts_with('#')),
+            Piece::Open => depth += 1,
+            Piece::Close if depth == 1 && !header => break,
+            Piece::Close => depth = depth.saturating_sub(1),
+            Piece::Comma | Piece::Colon | Piece::Word | Piece::Between => {}
+        }
+        if piece != Piece::Between {
+            last = Some(Laid { piece, here });
+        }
+    }
+    let after_last = last.as_ref().map_or(text.len(), |laid| laid.here.end);
+    // a comment on the line of the last value stays with it
+    let rest_of_line = text.get(after_last..).map_or(0, |rest| rest.find('\n').unwrap_or(rest.len()));
+    let line = text.get(after_last..after_last + rest_of_line).unwrap_or_default();
+    let at = if line.trim_start().starts_with("//") { after_last + rest_of_line } else { after_last };
+    let comma = match last.map(|laid| laid.piece) {
+        Some(Piece::Comma | Piece::Open) | None => "",
+        Some(Piece::Close | Piece::Colon | Piece::Word | Piece::Between) => ",",
+    };
+    let Put { field, value } = put;
+    let before = text.get(..after_last).unwrap_or_default();
+    let between = text.get(after_last..at).unwrap_or_default();
+    let after = text.get(at..).unwrap_or_default();
+    format!("{before}{comma}{between}\n    {field}: {value},{after}")
+}
+
 /// A field of the record itself: where its name and its value stand in the text.
 struct Field {
     /// Its name.

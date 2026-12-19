@@ -8,7 +8,7 @@ use qymcad_tool::ItemCell;
 use qymcad_toolpath::{Holder, HolderStep, RecordName};
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of, count32};
 
-use crate::card_fields::{CardField, CardPart, CardRecord, FirstLibrary, Given, Holds, Numeric};
+use crate::card_fields::{CardPart, CardRecord, FirstLibrary, Given, Holds, Numeric, field};
 use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range};
 
 /// The field of how many steps the holder has.
@@ -182,7 +182,7 @@ fn number_of(n: usize) -> f64 {
 
 /// A field of a number.
 fn number(code: String, caption: Key, value: f64, spec: ValueSpec) -> CardPart {
-    CardPart::Field(CardField { code, caption, holds: Holds::Number(Numeric::known(value, spec)) })
+    field(code, caption, Holds::Number(Numeric::known(value, spec)))
 }
 
 /// Where the steps of a holder of a library stand on its card.

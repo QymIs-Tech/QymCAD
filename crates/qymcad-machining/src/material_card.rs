@@ -12,8 +12,7 @@ use qymcad_toolpath::{
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::card_fields::{
-    CardField, CardPart, CardPress, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded,
-    word_cell,
+    CardPart, CardPress, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded, field, word_cell,
 };
 use crate::cutter_card::MADE_OF;
 use crate::setups::MATERIAL;
@@ -138,11 +137,6 @@ fn chip_spec() -> ValueSpec {
 
 /// The words joined in the field of what else a material is called.
 const BETWEEN: &str = ", ";
-
-/// A field of the card.
-fn field(code: String, caption: Key, holds: Holds) -> CardPart {
-    CardPart::Field(CardField { code, caption, holds })
-}
 
 /// The fields of the data `data` of the class at `at`.
 fn class_parts(at: usize, data: &MaterialCutting) -> Vec<CardPart> {

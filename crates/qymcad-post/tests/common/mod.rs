@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use qymcad_curve2::Winding;
 use qymcad_curve2::thread::Hand;
-use qymcad_home::{Resource, ResourceBytes};
+use qymcad_home::{BuiltIn, Resource, ResourceBytes};
 use qymcad_math::{Length, Point2, Point3};
 use qymcad_phrase::ShownWords;
 use qymcad_phrase::{DisplayName, LanguageChoice, Phrase};
@@ -57,22 +57,54 @@ impl ShownWords for CatalogueNames {
     }
 }
 
+/// The text of a built-in file.
+pub(crate) fn text_of(built_in: &BuiltIn) -> String {
+    match &built_in.bytes {
+        ResourceBytes::File(bytes) => String::from_utf8(bytes.clone()).expect("a built-in file is text"),
+        ResourceBytes::Folder(_) => panic!("{} is a folder", built_in.name.as_str()),
+    }
+}
+
+/// The comments of `text`, line by line.
+pub(crate) fn comments(text: &str) -> Vec<String> {
+    text.lines().filter_map(|line| comment_at(line).map(|at| line.split_at(at).1.to_owned())).collect()
+}
+
+/// Where the comment of `line` begins: the first `//` outside a string, a character after a backslash in a string
+/// standing for itself.
+fn comment_at(line: &str) -> Option<usize> {
+    let mut inside = false;
+    let mut escaped = false;
+    for (at, character) in line.char_indices() {
+        if inside {
+            match character {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => inside = false,
+                _ => {}
+            }
+        } else if character == '"' {
+            inside = true;
+        } else if line.get(at..).is_some_and(|rest| rest.starts_with("//")) {
+            return Some(at);
+        }
+    }
+    None
+}
+
+/// The text of the built-in file `id` among `built_ins`.
+fn named(built_ins: &[BuiltIn], id: &str) -> String {
+    built_ins.iter().find(|built_in| built_in.name.as_str() == id).map_or_else(|| panic!("no {id}"), text_of)
+}
+
 /// The RON text of the built-in controller `id`.
 pub(crate) fn source_of(id: &str) -> String {
-    let found = built_in_controllers().into_iter().find(|built_in| built_in.name.as_str() == id);
-    match found.map(|built_in| built_in.bytes) {
-        Some(ResourceBytes::File(bytes)) => String::from_utf8(bytes).expect("a built-in controller is text"),
-        Some(ResourceBytes::Folder(_)) | None => panic!("no built-in controller {id}"),
-    }
+    named(&built_in_controllers(), id)
 }
 
 /// The text of the built-in profile of a machine `id`.
 pub(crate) fn machine_source(id: &str) -> String {
-    let found = qymcad_post::built_in_machines().into_iter().find(|built_in| built_in.name.as_str() == id);
-    match found.map(|built_in| built_in.bytes) {
-        Some(ResourceBytes::File(bytes)) => String::from_utf8(bytes).expect("a built-in profile is text"),
-        Some(ResourceBytes::Folder(_)) | None => panic!("no built-in profile {id}"),
-    }
+    named(&qymcad_post::built_in_machines(), id)
 }
 
 /// The built-in controller `id`, read by the one reader of the resource kind.

@@ -706,7 +706,7 @@ A number with limits and no names to read - a setting, a scale factor - typed th
 
 THE FIGURE OF A PROFILE ROW drawn: each part mirrored about the upright axis, the whole scaled to stand in the
 
-- `const HEIGHT: f32` - The height of the figure, points: a cutter in its holder read at a glance beside the fields of its card.
+- `const HEIGHT: f32` - The height of the figure, points: a cutter in its holder read at a glance, the first fields of its card under it still in a window of 600 points.
 - `const MARGIN: f32` - The room kept round the figure, points.
 - `const LINE: f32` - The width of the lines of the outline, points.
 - `const DASH: f32` - The length of a dash of the axis, points: a centre line as a drawing marks it.

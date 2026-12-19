@@ -34,9 +34,9 @@ mod window;
 use assembly::{arm_driven, arms_geared, neighbours_top_extruded, post_on_plate, post_sunk_in_plate, posts_in_a_row};
 use machining::{
     bore_in_hand, chamfer_in_hand, clamp_in_hand, contour_entered, contour_in_hand, contour_made, controller_edited,
-    cutter_copied, engrave_in_hand, face_in_hand, flats_in_hand, holes_found, machine_in_hand, manual_step_in_hand,
-    parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu, pocket_in_hand, setup_in_hand, setup_simulated,
-    slot_in_hand, template_in_hand, v_carve_in_hand,
+    cutter_copied, engrave_in_hand, face_in_hand, flats_in_hand, holes_found, machine_edited, machine_in_hand,
+    manual_step_in_hand, parts_chosen_to_bring_in, pattern_in_hand, plan_with_its_menu, pocket_in_hand, setup_in_hand,
+    setup_simulated, slot_in_hand, template_in_hand, v_carve_in_hand,
 };
 use part::{
     block_in_a_grid, block_with_tool_in_hand, box_and_cylinder, eight_about_z, extrusion_reopened,
@@ -117,6 +117,7 @@ struct Shot {
 
 /// The window of the machines and the controllers over a contour, a copy of GRBL open in it.
 const CONTROLLER_EDITED: Dialog = Dialog { reach: controller_edited, title: qymcad_phrase::key!("cam-kits-title") };
+const MACHINE_EDITED: Dialog = Dialog { reach: machine_edited, title: qymcad_phrase::key!("cam-kits-title") };
 
 /// The window of the libraries on its cutters, a cutter copied.
 const CUTTER_COPIED: Dialog = Dialog { reach: cutter_copied, title: qymcad_phrase::key!("cam-kits-title") };
@@ -210,6 +211,7 @@ const SHOTS: &[Shot] = &[
     Shot { picture: "machining-manual-step", take: Take::Window(manual_step_in_hand) },
     Shot { picture: "machining-simulate", take: Take::Window(setup_simulated) },
     Shot { picture: "machining-kits", take: Take::Dialog(CONTROLLER_EDITED) },
+    Shot { picture: "machining-machine-card", take: Take::Dialog(MACHINE_EDITED) },
     Shot { picture: "machining-libraries", take: Take::Dialog(CUTTER_COPIED) },
     Shot { picture: "machining-pocket", take: Take::Window(pocket_in_hand) },
     Shot { picture: "machining-face", take: Take::Window(face_in_hand) },

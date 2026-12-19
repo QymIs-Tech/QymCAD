@@ -13,7 +13,7 @@ use qymcad_toolpath::{
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
 use crate::card_fields::{
-    CardField, CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded, word_cell,
+    CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded, field, word_cell,
 };
 use crate::holder_card::{NoSteps, StepsOn, step_changed, step_parts};
 use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range, in_degrees};
@@ -323,11 +323,6 @@ fn kind_of(shape: &CutterShape) -> Kind {
             ThreadMillForm::MultiForm { .. } => Kind::ThreadMillRows,
         },
     }
-}
-
-/// A field of the card that holds `holds`.
-fn field(code: &str, caption: Key, holds: Holds) -> CardPart {
-    CardPart::Field(CardField { code: code.to_owned(), caption, holds })
 }
 
 /// A size of the body: its field empty while it is not known.

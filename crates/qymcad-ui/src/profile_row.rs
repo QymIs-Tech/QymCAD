@@ -12,8 +12,9 @@ use qymcad_view::ScreenPoint;
 
 use crate::{pos_of, screen_rect_of};
 
-/// The height of the figure, points: a cutter in its holder read at a glance beside the fields of its card.
-const HEIGHT: f32 = 220.0;
+/// The height of the figure, points: a cutter in its holder read at a glance, the first fields of its card under it
+/// still in a window of 600 points.
+const HEIGHT: f32 = 150.0;
 
 /// The room kept round the figure, points.
 const MARGIN: f32 = 6.0;

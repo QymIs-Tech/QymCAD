@@ -237,7 +237,8 @@ operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool o
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
 the holders of every library are listed, and the button beside one puts the cutter in it, to be written.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
-of their kind; a built-in
+of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, each field put by
+`Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
 refused, made by a job of the session (`kit_sample.rs`). What is typed and not written is kept by file while the program runs.

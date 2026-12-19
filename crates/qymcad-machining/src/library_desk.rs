@@ -17,7 +17,7 @@ use qymcad_tool::{
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
 
-use crate::card_fields::{CardLook, CardRecord, FieldGiven, FirstLibrary, card_rows};
+use crate::card_fields::{CardLook, CardOf, CardRecord, FieldGiven, FirstLibrary, card_rows};
 use crate::kit_text::KitTextSaid;
 use crate::shelved::{record_number, shelved_key};
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
@@ -299,6 +299,7 @@ impl<R: CardRecord> RecordDesk<R> {
             rows.push(UiRow::Note(Phrase::new(key!("cam-lib-record-built-in"))));
         }
         let look = CardLook {
+            of: CardOf::Record,
             record: record_number(&shown.from),
             name: &name,
             from: shown.whose,

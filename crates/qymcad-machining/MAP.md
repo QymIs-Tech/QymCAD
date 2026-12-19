@@ -22,6 +22,7 @@ THE CARD OF A RECORD OF A LIBRARY: the fields a record is read and changed by, e
 - `pub(crate) enum CardPart` - A part of a card.
 - `pub(crate) struct CardPress` - A button of a card: its code among the fields of the record, and its words.
 - `pub(crate) struct CardField` - A field of a card.
+- `pub(crate) fn field(code: impl Into<String>, caption: Key, holds: Holds) -> CardPart` - A FIELD OF A CARD of the code `code` under `caption` that holds `holds`: the one way a card says a field.
 - `pub(crate) enum Holds` - What a field of a card holds.
 - `pub(crate) struct Numeric` - A number of a card and what it takes.
 - `impl Numeric`
@@ -42,15 +43,18 @@ THE CARD OF A RECORD OF A LIBRARY: the fields a record is read and changed by, e
   - `pub(crate) fn number(&self) -> Option<f64>` - The number given.
   - `pub(crate) fn text(&self) -> Option<&str>` - The text given.
 - `const NAME: &str` - The code of the name of a record, a field of every card.
-- `const CARD: &str` - The beginning of the code of a row of a card: the kind of the record, its field and its number follow.
+- `pub(crate) enum CardOf` - WHOSE A CARD IS: a record of a library, or a file of a machine - the codes of their rows begin apart, so a field of one is never taken for a field of the other of the same number.
+- `impl CardOf`
+  - `fn prefix(self) -> &'static str` - The beginning of the code of a row of its card: the field and the number of the record follow.
 - `pub(crate) struct FieldGiven` - A field of a record an event names.
 - `impl FieldGiven`
-  - `pub(crate) fn of(event: &UiEvent) -> Option<FieldGiven>` - What `event` gives in a field of a card; `None` for an event of another row.
+  - `pub(crate) fn of(event: &UiEvent, card: CardOf) -> Option<FieldGiven>` - What `event` gives in a field of a card of `card`; `None` for an event of another row.
   - `pub(crate) fn put_in<R: CardRecord>(&self, record: &R) -> Option<R>` - `record` WITH WHAT WAS GIVEN in its field: its name, or a field of its kind.
 - `pub(crate) struct CardLook` - How the fields of a card are drawn.
 - `pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<UiRow>` - THE ROWS OF THE FIELDS OF `record`: its name first, then the parts of its kind.
-- `fn pressed_row(press: &CardPress, record: u64) -> Option<UiRow>` - The button `press` of the card of the record numbered `record`.
-- `fn row_code(field: &str, record: u64) -> Option<RowCode>` - The code of the row of the field `field` of the record numbered `record`.
+- `pub(crate) fn part_rows(parts: Vec<CardPart>, look: CardLook<'_>) -> Vec<UiRow>` - THE ROWS OF THE PARTS `parts` OF A CARD, edited where the card is the person's, read where it is built in.
+- `fn pressed_row(press: &CardPress, look: CardLook<'_>) -> Option<UiRow>` - The button `press` of the card `look` draws.
+- `fn row_code(field: &str, look: CardLook<'_>) -> Option<RowCode>` - The code of the row of the field `field` of the card `look` draws.
 - `fn edited(field: CardField, look: CardLook<'_>) -> Option<UiRow>` - The field edited in place.
 - `fn read(field: &CardField, look: CardLook<'_>) -> Option<UiRow>` - The field read only; nothing for a text left empty, or a size not known.
 - `fn number_words(number: Numeric, look: CardLook<'_>) -> Option<Phrase>` - A number with its unit, as the person reads numbers.
@@ -382,7 +386,6 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
   - `fn put(self, size: Size, value: f64) -> Option<Sizes>` - The sizes with `value` for `size`.
   - `fn shape(self, kind: Kind) -> CutterShape` - The cutter of `kind` of these sizes.
 - `fn kind_of(shape: &CutterShape) -> Kind` - The kind of `shape`.
-- `fn field(code: &str, caption: Key, holds: Holds) -> CardPart` - A field of the card that holds `holds`.
 - `fn body(size: Option<Length>) -> Holds` - A size of the body: its field empty while it is not known.
 - `const HOLDER_STEPS: StepsOn` - Where the steps of the holder of a cutter stand on its card: no step is no holder told.
 - `fn holder_steps(record: &ToolRecord) -> &[HolderStep]` - The steps of the holder of `record`; none for no holder.
@@ -1101,7 +1104,7 @@ THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: 
   - `fn desk(&self) -> MutexGuard<'_, Desk>` - The desk; one a panic left is read as it stands.
   - `pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow>` - THE ROWS OF THE WINDOW: the lists, the text and the sample beside each other.
   - `fn lists(&self, desk: &Desk, view: &BenchView<'_>, listed: &Listed<'_>) -> Vec<UiRow>` - The files of the kind of the tab, and the operations a sample is made of.
-  - `fn text(&self, shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - The text of the file, what may be done with it and what is said of it.
+  - `fn text(&self, shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>, view: &BenchView<'_>) -> Vec<UiRow>` - The text of the file, what may be done with it and what is said of it.
   - `fn sample(&self, desk: &mut Desk, view: &BenchView<'_>, of: &Sampled<'_>) -> Vec<UiRow>` - The program of the operation chosen as the text would write it; while the text does not read, or the next one is being made, the program made before it stays.
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
   - `fn picked(&self, desk: &mut Desk, picked: &ListPicked, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - An item of a list of the window picked: a file chosen, or the operation of the sample.
@@ -1110,6 +1113,7 @@ THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: 
 - `struct Sampled` - What the sample of the window is made by.
 - `fn operation_of(desk: &Desk, section: &CamSection) -> Option<OperationId>` - The operation the sample is of: the one chosen while the plan holds it, else the first of the plan.
 - `fn stands(shown: &Shown<'_>, read: &Result<Arc<KitFile>, TextFault>) -> Vec<UiRow>` - What is said of the file as it stands: why it does not read, that it is built in, or whether it is written - and, of the person's own, when a setup takes a change of it.
+- `fn machine_given(desk: &mut Desk, given: &FieldGiven, view: &BenchView<'_>) -> Option<BenchAsk>` - A FIELD OF THE CARD OF A MACHINE CHANGED: the text of the file the card is numbered by - the digest of its id ([`file_number`]), so a number left by a click on another file or another tab still names its own - written again with it, kept as its draft; a value the profile refuses said, nothing changed.
 - `fn typed(desk: &mut Desk, given: &TextGiven, listed: &[Chosen<'_>])` - What was typed into the text of the window kept as the draft of the file of `listed` it is of.
 - `fn saved(desk: &mut Desk, shown: &Shown<'_>) -> BenchAsk` - The file shown written as it stands, or why it is not.
 - `fn copied(desk: &mut Desk, shown: &Shown<'_>, view: &BenchView<'_>) -> BenchAsk` - A copy of the file shown written as the person's own and chosen, or why none is made.
@@ -1269,6 +1273,40 @@ THE WINDOW OF THE LIBRARIES: the cutters, the holders, the materials, the machin
   - `pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>>` - WHAT AN EVENT OF THE WINDOW ASKS of the workbench `bench`; `None` for an event of another panel.
 - `fn replaced(bench: &WorkbenchId, picked: &ListPicked, cutter: ChoiceKey) -> Option<BenchAsk>` - The request that puts the cutter `cutter` of a library in place of the tool `picked` names, as one step.
 
+## `qymcad_machining::machine_card`
+
+THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spindle, its rapids and fastest feeds,
+
+- `const MOST_TRAVEL: f64` - The longest travel or side of a table a field takes, mm: a gantry router of the largest sheets.
+- `const MOST_THICKNESS: f64` - The thickest table a field takes, mm.
+- `const MOST_RPM: f64` - The fastest spindle a field takes, turns a minute.
+- `const MOST_RATE: f64` - The fastest rate of an axis a field takes, mm a minute.
+- `const MOST_POCKETS: u32` - The most pockets of a changer a field takes.
+- `const TRAVEL_X: &str` - The code of a field of the card.
+- `const TRAVEL_Y: &str` - The code of a field of the card.
+- `const TRAVEL_Z: &str` - The code of a field of the card.
+- `const TABLE_WIDTH: &str` - The code of a field of the card.
+- `const TABLE_DEPTH: &str` - The code of a field of the card.
+- `const TABLE_THICK: &str` - The code of a field of the card.
+- `const RPM_MIN: &str` - The code of a field of the card.
+- `const RPM_MAX: &str` - The code of a field of the card.
+- `const RAPID_XY: &str` - The code of a field of the card.
+- `const RAPID_Z: &str` - The code of a field of the card.
+- `const FEED_XY: &str` - The code of a field of the card.
+- `const FEED_Z: &str` - The code of a field of the card.
+- `const FRAME: &str` - The code of a field of the card.
+- `const CHANGE: &str` - The code of a field of the card.
+- `const POCKETS: &str` - The code of a field of the card.
+- `const SOURCE: &str` - The code of a field of the card.
+- `const FRAMES: [Offered<MachineFrame>; 2]` - The frames of a machine.
+- `enum Change` - How a tool is changed.
+- `const CHANGES: [Offered<Change>; 2]` - The ways a tool is changed.
+- `fn group_number(value: Option<f64>, spec: ValueSpec) -> Holds` - A number of a group known together: its field left empty makes the group not known.
+- `pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart>` - THE PARTS OF THE CARD OF `machine`, top to bottom.
+- `struct Group` - A group of numbers known together as a card changes it.
+- `fn in_group<T: Copy>(group: Group<T>, given: &Given, member: fn(&mut T, f64)) -> Option<MachinePut>` - THE FIELD OF THE FILE `group` PUTS with `given` in the member `member` sets: not known for a field left empty; of a group not known, every member the number typed.
+- `pub(crate) fn machine_put(machine: &Machine, field: &str, given: &Given) -> Option<MachinePut>` - THE FIELD OF THE FILE `given` IN THE FIELD `field` OF THE CARD OF `machine` PUTS; `None` for a field the card has not, or a thing given that is none.
+
 ## `qymcad_machining::machine_tool`
 
 The tool "Machine": the machine and the controller the whole project is written for, chosen before a part is brought
@@ -1404,7 +1442,6 @@ THE CARD OF A MATERIAL. The one job owned here: the fields of a material - its f
 - `fn share_spec() -> ValueSpec` - What a share takes: above nothing up to the whole.
 - `fn chip_spec() -> ValueSpec` - What a chip takes, mm: a micron to five millimetres.
 - `const BETWEEN: &str` - The words joined in the field of what else a material is called.
-- `fn field(code: String, caption: Key, holds: Holds) -> CardPart` - A field of the card.
 - `fn class_parts(at: usize, data: &MaterialCutting) -> Vec<CardPart>` - The fields of the data `data` of the class at `at`.
 - `fn next_row(data: &MaterialCutting) -> Option<ChipLoadPoint>` - The row of the chip added after the last of `data`: its chip at twice its diameter; `None` past the largest diameter a row holds, where the field of the row could not show it.
 - `fn row_of(row: Option<&str>) -> Option<usize>` - The number of the row of the chip the code of a field ends with.
@@ -2442,6 +2479,8 @@ THE RECORDS OF THE LIBRARIES OF THE SHELF: every cutter and every material a per
   - `pub(crate) fn choice(&self) -> Option<LiveChoice>` - The record as a choice of a bar: by its name and its library.
 - `pub(crate) fn shelved_key(from: &LibraryRecord) -> Option<ChoiceKey>` - THE KEY OF THE CHOICE OF THE RECORD `from` on a bar: a digest of the library and the key, as an id of a library may hold what no code does.
 - `pub(crate) fn record_number(from: &LibraryRecord) -> u64` - THE NUMBER THE ROWS OF THE RECORD `from` ARE TOLD BY in the window of the libraries: the low half of its digest, so a field left for another record still names the one it is of.
+- `pub(crate) fn file_number(id: &ResourceId) -> u64` - THE NUMBER THE CARD OF THE FILE `id` IS TOLD BY in the window of the libraries, as [`record_number`] tells a record: the low half of the digest of the id, so a field left by a click that adds, deletes or sorts files still names it.
+- `fn low_half(digest: u128) -> u64` - The low half of `digest`.
 - `fn digest_of(from: &LibraryRecord) -> u128` - The digest of the library and the key of `from`.
 - `pub(crate) fn shelved<R: Shelvable>(shelves: &dyn ShelfDoor) -> Vec<Shelved<R>>` - EVERY RECORD OF A KIND OF THE SHELF, library by library in the order of each.
 - `pub(crate) fn chosen_of<R>(all: Vec<Shelved<R>>, key: &ChoiceKey) -> Option<Shelved<R>>` - The record of `all` chosen by `key`.

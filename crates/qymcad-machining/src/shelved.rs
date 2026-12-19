@@ -4,7 +4,7 @@
 //! between two frames never turns a choice into another record.
 
 use qymcad_cam::LibraryRecord;
-use qymcad_home::Resource;
+use qymcad_home::{Resource, ResourceId};
 use qymcad_math::Fnv128;
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 use qymcad_tool::{ChoiceKey, LiveChoice, ShelfDoor};
@@ -45,7 +45,20 @@ pub(crate) fn shelved_key(from: &LibraryRecord) -> Option<ChoiceKey> {
 /// THE NUMBER THE ROWS OF THE RECORD `from` ARE TOLD BY in the window of the libraries: the low half of its digest, so
 /// a field left for another record still names the one it is of.
 pub(crate) fn record_number(from: &LibraryRecord) -> u64 {
-    u64::try_from(digest_of(from) & u128::from(u64::MAX)).unwrap_or_default()
+    low_half(digest_of(from))
+}
+
+/// THE NUMBER THE CARD OF THE FILE `id` IS TOLD BY in the window of the libraries, as [`record_number`] tells a record:
+/// the low half of the digest of the id, so a field left by a click that adds, deletes or sorts files still names it.
+pub(crate) fn file_number(id: &ResourceId) -> u64 {
+    let mut digest = Fnv128::new();
+    digest.bytes(id.as_str().as_bytes());
+    low_half(digest.value())
+}
+
+/// The low half of `digest`.
+fn low_half(digest: u128) -> u64 {
+    u64::try_from(digest & u128::from(u64::MAX)).unwrap_or_default()
 }
 
 /// The digest of the library and the key of `from`.

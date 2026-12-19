@@ -13,7 +13,7 @@ use qymcad_tool::{
 };
 use qymcad_toolpath::{Holder, MaterialRecord, ToolRecord};
 
-use crate::card_fields::FieldGiven;
+use crate::card_fields::{CardOf, FieldGiven};
 use crate::kit_text::{KitKind, KitTextSaid};
 use crate::kit_window::KitWindow;
 use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord, record_item};
@@ -267,7 +267,7 @@ impl LibraryWindow {
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, bench: &WorkbenchId) -> Option<Vec<BenchAsk>> {
         let mut desk = self.desk();
         // a number typed and left by a click on a tab is told after the tab stands: it names its record by itself
-        if let Some(given) = FieldGiven::of(event) {
+        if let Some(given) = FieldGiven::of(event, CardOf::Record) {
             let of_cutter = desk.cutters.given(&given, view);
             let of_any =
                 of_cutter.or_else(|| desk.holders.given(&given, view)).or_else(|| desk.materials.given(&given, view));

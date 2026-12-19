@@ -46,6 +46,7 @@ mod lead;
 mod let_go;
 mod library_desk;
 mod library_window;
+mod machine_card;
 mod machine_tool;
 mod manual_tool;
 mod manuals;

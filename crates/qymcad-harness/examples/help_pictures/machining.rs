@@ -136,6 +136,12 @@ pub(super) fn controller_edited(driver: &mut Driver) -> Result<(), String> {
     copied_in_library(driver, &Copied { tab: Some(qymcad_phrase::key!("cam-kits-controllers")), row: "GRBL 1.1" })
 }
 
+/// The block on its setup with a contour round its top, the window of the libraries open on the tab of the machines:
+/// the router copied as the person's own, the card of its fields over the text of its file.
+pub(super) fn machine_edited(driver: &mut Driver) -> Result<(), String> {
+    copied_in_library(driver, &Copied { tab: Some(qymcad_phrase::key!("cam-kits-machines")), row: "Router (any size)" })
+}
+
 /// The block on its setup with a contour round its top, the window of the libraries open on its cutters: a cutter
 /// copied as the person's own, its card beside the table, the tool of the project it may be put in place of.
 pub(super) fn cutter_copied(driver: &mut Driver) -> Result<(), String> {

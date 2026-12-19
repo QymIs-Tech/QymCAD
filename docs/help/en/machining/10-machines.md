@@ -19,10 +19,24 @@ your own copy and edit it, and see at once what the program becomes.
 6. Press **Write**.
 7. Press **Choose machine** on the bar, choose your controller and press Enter.
 
-A machine of your own is made the same way on the tab **Machines**: copy one and write in the travels, the speeds and
-the feeds. In the line `controller` give the id of the controller, as the line `id` of its file says it. Press
-**Write**, then **Choose machine**, choose yours and press Enter. After that a program that does not fit the travels of
-the machine is not written, and the message says why.
+## How to make your own machine
+
+![The tab "Machines" of the window "Libraries": an own copy of a router, the fields of its card in the middle, the program of a contour on the right.](img/machining-machine-card.png)
+
+1. On the tab **Machines** choose the machine most like yours and press **Make my own copy**.
+2. Type its numbers into the fields of the card: **How far the axes travel**, the **Table**, the slowest and the fastest
+   speed of the **Spindle**, the rapids and the fastest feeds, the **Frame** and the **Tool change**, and **Where the
+   numbers come from**. A field left empty is a number not known. The numbers of one group are known together: a
+   number typed into a group not known goes into each of its fields, then type the others; a field of it emptied makes
+   the whole group not known.
+3. Press **Write**, then **Choose machine**, choose yours and press Enter. After that a program that does not fit the
+   travels of the machine is not written, and the message says why.
+
+A field of a size, a speed or a rate takes only a number above zero. A number the machine cannot have with the
+others - the slowest speed above the fastest - is refused in words, and the card keeps what it held. What the card has
+no field for is changed in the group **Text of the file** under it: the line `controller`, the id of the controller as
+the line `id` of its file says it, and the nose of the spindle. A spindle turned by a dial of steps shows its steps on
+the card and is changed in the text too.
 
 The nose of the spindle under the holder is checked against the part and the clamps when the file of the machine
 gives it, steps from the face of the spindle up, in millimetres:
