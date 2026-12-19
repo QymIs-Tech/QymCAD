@@ -718,7 +718,10 @@ The pieces a profile pass runs along: the lines and arcs a controller moves by, 
 - `pub(crate) fn turn_of(arc: Arc2) -> Winding` - The way an arc turns seen from +Z, by the sign of its sweep.
 - `pub(crate) fn pieces_of<T: Copy>(contour: &Contour<T>) -> Option<Vec<Piece>>` - The pieces of a contour in its running order: lines and arcs as they are, a whole circle as two halves from its start angle counter-clockwise (the way [`Sweep::Whole`] runs), an ellipse or a spline as straight pieces within [`tol::SAG_MIN`].
 - `pub(crate) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>>` - The pieces run the other way: their order reversed, each run backwards.
-- `pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>>` - A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one loop every time it is laid.
+- `pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>>` - A closed loop of pieces begun at the middle of its longest piece: a lead there meets the wall along a whole piece, away from the corners.
+- `struct Chosen` - The longest piece a loop is begun in, as far as it is found.
+- `impl Chosen`
+  - `fn stands_after(&self, middle: Point2) -> bool` - Whether a loop is begun at `middle` rather than here: the lower first, the more to the left of two as low.
 - `fn begun_in(pieces: &[Piece], index: usize, halves: Halves) -> Vec<Piece>` - The closed loop of `pieces` begun inside the piece at `index`, where `halves` cut it.
 - `pub(crate) struct Place` - A place of a course of pieces.
 - `pub(crate) struct Nearest` - The place of a loop of pieces nearest a point.
@@ -1120,15 +1123,19 @@ The tabs of a contour: places along it the cutter does not go down to the bottom
 - `impl Tabs`
   - `pub fn new(spec: TabsSpec) -> Result<Tabs, InputRefusal>` - The tabs of `spec`.
   - `pub(crate) fn top_in(self, heights: Heights) -> Result<f64, InputRefusal>` - How high their tops stand in a cut of `heights`.
-  - `fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT ITS TABS, spaced evenly along it, the material each leaves as wide as asked: the cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the cutter runs over a tab longer.
+  - `fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT ITS TABS, on its straight pieces where they hold them ([`Tabs::on_straight`]), else spaced evenly along it ([`Tabs::evenly`]), the material each leaves as wide as asked: the cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the cutter runs over a tab longer.
   - `fn along_beside(self, pieces: &[Piece], beside: &TabsBeside, cut: TabCut) -> Option<Tabbed>` - THE COURSE `pieces` PARTED AT THE TABS STANDING BESIDE IT ([`TabsBeside`]), each as wide as asked; it begins between two of them ([`begun_off`]).
+  - `fn on_straight(self, pieces: &[Piece], spaced: Spaced) -> Option<Vec<f64>>` - THE MIDDLES OF THE TABS ON THE STRAIGHT PIECES of the course `pieces` alone: the room of each piece is it less the half of a tab at either end, and the tabs share the rooms laid end to end evenly, so a tab is crossed whole along one straight piece, off the corners, and the places hang on the shape of the course alone.
+  - `fn evenly(self, pieces: &[Piece], spaced: Spaced) -> Vec<f64>` - The middles of the tabs `spaced` evenly along the whole course `pieces`, shifted off its corners as far as they go ([`Tabs::shift_off_corners`]).
   - `fn shift_off_corners(self, pieces: &[Piece], spaced: Spaced) -> f64` - How far past the start of a course the first of the tabs `spaced` stands, as a share of the space between two: of [`SHIFTS`] the one that puts the most of them whole on straight pieces, off the corners.
   - `fn fitted(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed>` - As many of these tabs as the course `pieces` holds; `None` where it holds not one.
+- `fn straight_rooms(pieces: &[Piece], half: f64) -> Vec<RangeInclusive<f64>>` - THE ROOM OF THE MIDDLE OF A TAB ON EACH STRAIGHT PIECE of the course `pieces`, how far along it: the piece less `half` at either end, so a tab whose middle stands there is crossed whole along it; none on a piece too short.
 - `pub(crate) struct TabsBeside` - The tabs of a wall beside which another course runs: where their middles stand, and how far from the course one may stand to be crossed by it.
 - `impl TabsBeside`
   - `fn stations(&self, pieces: &[Piece]) -> Vec<f64>` - How far along the course `pieces` each of them stands, in the order run.
 - `pub(crate) fn begun_off(pieces: &[Piece], beside: &TabsBeside) -> Option<Vec<Piece>>` - The closed course `pieces` BEGUN OFF THE TABS beside it: half way from the last of them to the first; as it is with none.
 - `const SHIFTS: [f64; 5]` - The shares of the space between two tabs the first of them is tried at, the best liked first.
+- `const SPREAD: f64` - How many spaces of an even spread the widest gap between two tabs laid on the straight pieces may span before they are spread evenly along the whole course instead: an even spread leaves 1 space between two; the half circle of a D of radius r is pi r of a course of (2 + pi) r, 2.4 spaces of four tabs, so four tabs all on its flat are refused.
 - `const LONGER: u8` - In how many steps a tab bent round a corner is made longer, up to half of the space: each a fortieth of it at most.
 - `struct Spaced` - Tabs along a course of a known length.
 - `struct TabAt` - One of the tabs along a course.

@@ -57,9 +57,10 @@ impl Tabs {
         Ok(heights.bottom() + height.mm)
     }
 
-    /// THE COURSE `pieces` PARTED AT ITS TABS, spaced evenly along it, the material each leaves as wide as asked: the
-    /// cutter of `cut` takes its radius off either end, seen straight across, so round a corner and along an arc the
-    /// cutter runs over a tab longer. `None` where they leave less than half of the course between them.
+    /// THE COURSE `pieces` PARTED AT ITS TABS, on its straight pieces where they hold them ([`Tabs::on_straight`]),
+    /// else spaced evenly along it ([`Tabs::evenly`]), the material each leaves as wide as asked: the cutter of `cut`
+    /// takes its radius off either end, seen straight across, so round a corner and along an arc the cutter runs over
+    /// a tab longer. `None` where they leave less than half of the course between them.
     fn along(self, pieces: &[Piece], cut: TabCut) -> Option<Tabbed> {
         let whole = length_of(pieces);
         let space = whole / f64::from(self.spec.count);
@@ -68,11 +69,10 @@ impl Tabs {
             return None;
         }
         let spaced = Spaced { space, half: straight / 2.0 };
-        let shift = self.shift_off_corners(pieces, spaced);
+        let middles = self.on_straight(pieces, spaced).unwrap_or_else(|| self.evenly(pieces, spaced));
         let mut edges = Vec::new();
         let mut places = Vec::new();
-        for k in 0..self.spec.count {
-            let middle = (f64::from(k) + shift) * space;
+        for middle in middles {
             let half = half_of(pieces, TabAt { middle, spaced })?;
             edges.extend([middle - half, middle + half]);
             places.push(place_at(pieces, middle)?.point);
@@ -105,19 +105,53 @@ impl Tabs {
         parted_at(pieces, &edges).map(|parts| Tabbed { parts, top: cut.top, places })
     }
 
+    /// THE MIDDLES OF THE TABS ON THE STRAIGHT PIECES of the course `pieces` alone: the room of each piece is it less
+    /// the half of a tab at either end, and the tabs share the rooms laid end to end evenly, so a tab is crossed whole
+    /// along one straight piece, off the corners, and the places hang on the shape of the course alone. `None` where
+    /// the rooms do not hold the tabs with as much cut between two as one is long: the course is then mostly round.
+    fn on_straight(self, pieces: &[Piece], spaced: Spaced) -> Option<Vec<f64>> {
+        let half = spaced.half;
+        let rooms = straight_rooms(pieces, half);
+        let held: f64 = rooms.iter().map(|room| room.end() - room.start()).sum();
+        let each = held / f64::from(self.spec.count);
+        if each < 4.0 * half {
+            return None;
+        }
+        let mut middles = Vec::new();
+        let mut before = 0.0;
+        let mut wanted = (0..self.spec.count).map(|k| (f64::from(k) + 0.5) * each).peekable();
+        for room in rooms {
+            let long = room.end() - room.start();
+            while let Some(at) = wanted.next_if(|at| *at <= before + long) {
+                middles.push(room.start() + (at - before));
+            }
+            before += long;
+        }
+        if middles.len() != usize::from(self.spec.count) {
+            return None;
+        }
+        // all on one flat of a course mostly round (a D) they would hold the part from one side: spread over the
+        // whole of it instead, as evenly
+        let whole = length_of(pieces);
+        let first = middles.first().copied().unwrap_or(0.0);
+        let last = middles.last().copied().unwrap_or(whole);
+        let round = whole - last + first;
+        let widest = middles.windows(2).filter_map(|pair| Some(pair.get(1)? - pair.first()?)).fold(round, f64::max);
+        (widest <= SPREAD * spaced.space).then_some(middles)
+    }
+
+    /// The middles of the tabs `spaced` evenly along the whole course `pieces`, shifted off its corners as far as
+    /// they go ([`Tabs::shift_off_corners`]).
+    fn evenly(self, pieces: &[Piece], spaced: Spaced) -> Vec<f64> {
+        let shift = self.shift_off_corners(pieces, spaced);
+        (0..self.spec.count).map(|k| (f64::from(k) + shift) * spaced.space).collect()
+    }
+
     /// How far past the start of a course the first of the tabs `spaced` stands, as a share of the space between two:
     /// of [`SHIFTS`] the one that puts the most of them whole on straight pieces, off the corners.
     fn shift_off_corners(self, pieces: &[Piece], spaced: Spaced) -> f64 {
         let Spaced { space, half } = spaced;
-        let mut gone = 0.0;
-        let mut straight: Vec<RangeInclusive<f64>> = Vec::new();
-        for piece in pieces {
-            let end = gone + piece.length();
-            if matches!(piece, Piece::Line(_)) {
-                straight.push(gone + half..=end - half);
-            }
-            gone = end;
-        }
+        let straight = straight_rooms(pieces, half);
         let whole_on_straight = |shift: f64| {
             let middles = (0..self.spec.count).map(|k| (f64::from(k) + shift) * space);
             middles.filter(|middle| straight.iter().any(|piece| piece.contains(middle))).count()
@@ -131,6 +165,21 @@ impl Tabs {
         let of = |count| Tabs { spec: TabsSpec { count, ..self.spec } };
         (1..=self.spec.count).rev().find_map(|count| of(count).along(pieces, cut))
     }
+}
+
+/// THE ROOM OF THE MIDDLE OF A TAB ON EACH STRAIGHT PIECE of the course `pieces`, how far along it: the piece less
+/// `half` at either end, so a tab whose middle stands there is crossed whole along it; none on a piece too short.
+fn straight_rooms(pieces: &[Piece], half: f64) -> Vec<RangeInclusive<f64>> {
+    let mut rooms = Vec::new();
+    let mut gone = 0.0;
+    for piece in pieces {
+        let end = gone + piece.length();
+        if matches!(piece, Piece::Line(_)) && end - gone > 2.0 * half {
+            rooms.push(gone + half..=end - half);
+        }
+        gone = end;
+    }
+    rooms
 }
 
 /// The tabs of a wall beside which another course runs: where their middles stand, and how far from the course one may
@@ -167,6 +216,11 @@ pub(crate) fn begun_off(pieces: &[Piece], beside: &TabsBeside) -> Option<Vec<Pie
 /// The shares of the space between two tabs the first of them is tried at, the best liked first. A tab is at most half
 /// of a space long, so none of them reaches the start of the course.
 const SHIFTS: [f64; 5] = [0.5, 0.4, 0.6, 0.3, 0.7];
+
+/// How many spaces of an even spread the widest gap between two tabs laid on the straight pieces may span before they
+/// are spread evenly along the whole course instead: an even spread leaves 1 space between two; the half circle of a D
+/// of radius r is pi r of a course of (2 + pi) r, 2.4 spaces of four tabs, so four tabs all on its flat are refused.
+const SPREAD: f64 = 2.0;
 
 /// In how many steps a tab bent round a corner is made longer, up to half of the space: each a fortieth of it at most.
 const LONGER: u8 = 20;

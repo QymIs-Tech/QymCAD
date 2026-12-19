@@ -152,27 +152,51 @@ pub(crate) fn reversed(pieces: &[Piece]) -> Option<Vec<Piece>> {
     pieces.iter().rev().map(|piece| piece.reversed()).collect()
 }
 
-/// A closed loop of pieces begun at the middle of its longest piece (the first of the longest where several are as
-/// long): a lead there meets the wall along a whole piece, away from the corners, and the place is the same for one
-/// loop every time it is laid. An open run, or an empty one, is returned as it is. `None` never for a line or an arc.
+/// A closed loop of pieces begun at the middle of its longest piece: a lead there meets the wall along a whole piece,
+/// away from the corners. Where several are as long (within [`tol::WELD`]) the one whose middle stands lowest, then
+/// leftmost, is taken: the place hangs on the shape alone, so one outline is begun alike wherever it stands and
+/// wherever the list of its edges begins. An open run, or an empty one, is returned as it is. `None` never for a line
+/// or an arc.
 pub(crate) fn begun_mid_longest(pieces: Vec<Piece>, closure: Closure) -> Option<Vec<Piece>> {
     if closure == Closure::Open {
         return Some(pieces);
     }
-    let mut longest: Option<usize> = None;
-    let mut most = 0.0;
+    let most = pieces.iter().map(|piece| piece.length()).fold(0.0, f64::max);
+    let mut chosen: Option<Chosen> = None;
     for (index, piece) in pieces.iter().enumerate() {
-        let length = piece.length();
-        if length > most {
-            most = length;
-            longest = Some(index);
+        if piece.length() < most - tol::WELD.mm {
+            continue;
+        }
+        let halves = piece.halves()?;
+        let middle = halves.first.end();
+        if chosen.as_ref().is_none_or(|best| best.stands_after(middle)) {
+            chosen = Some(Chosen { index, halves, middle });
         }
     }
-    let Some(index) = longest else {
+    let Some(chosen) = chosen else {
         return Some(pieces);
     };
-    let halves = pieces.get(index)?.halves()?;
-    Some(begun_in(&pieces, index, halves))
+    Some(begun_in(&pieces, chosen.index, chosen.halves))
+}
+
+/// The longest piece a loop is begun in, as far as it is found.
+struct Chosen {
+    /// Its place in the loop.
+    index: usize,
+    /// It cut at its middle.
+    halves: Halves,
+    /// Its middle.
+    middle: Point2,
+}
+
+impl Chosen {
+    /// Whether a loop is begun at `middle` rather than here: the lower first, the more to the left of two as low.
+    fn stands_after(&self, middle: Point2) -> bool {
+        if (middle.y - self.middle.y).abs() > tol::WELD.mm {
+            return middle.y < self.middle.y;
+        }
+        middle.x < self.middle.x - tol::WELD.mm
+    }
 }
 
 /// The closed loop of `pieces` begun inside the piece at `index`, where `halves` cut it.

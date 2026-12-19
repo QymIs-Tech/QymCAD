@@ -129,9 +129,11 @@ GRBL and grblHAL do not read `G41` and `G42`: for a machine with them, keep **In
 
 A part cut through comes loose from its stock and gets under the cutter. Tick **Tabs** on the bar to leave a few places
 along the contour where the cutter does not reach the bottom. Type **Tabs along each loop**, the **Tab width** and the
-**Tab height** in the box: four of 6 mm, 1.5 mm high, at first. They stand evenly along the contour, and the width is
-the width of the material left: the diameter of the cutter is counted in, and a tab at a corner is never narrower. A
-hole that does not hold so many has fewer, or none. Cut the tabs away with a knife or a saw after.
+**Tab height** in the box: four of 6 mm, 1.5 mm high, at first. They share the straight stretches of the contour
+evenly, away from the corners and the roundings, and stand alike on alike contours. Where the straight stretches are
+none or too short (a circle, an oval) they stand evenly along the whole contour. The width is the width of the material
+left: the diameter of the cutter is counted in, and a tab at a corner is never narrower. A hole that does not hold so
+many has fewer, or none. Cut the tabs away with a knife or a saw after.
 
 Tabs that take more than half of the longest contour, or stand as high as the cut is deep, leave the path not drawn, and
 a message says what to change.

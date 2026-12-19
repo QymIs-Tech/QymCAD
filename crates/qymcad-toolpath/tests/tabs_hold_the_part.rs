@@ -214,7 +214,11 @@ fn the_passes_above_the_tabs_run_as_with_none() {
     // the last pass alone goes under the tabs: its ramp begins within a lap of four sides of the level before it
     let lap = bare.moves().iter().rposition(|step| step.kind() == MoveKind::Retract).expect("the way up");
     assert!(same <= lap, "nothing changed");
-    assert!(held.moves()[same..under].iter().all(|step| step.to().z < -5.0), "a pass above the tabs changed: {same}");
+    // the path may run as the bare one past the top of the tabs, to the first of them
+    assert!(
+        held.moves()[same.min(under)..under].iter().all(|step| step.to().z < -5.0),
+        "a pass above the tabs changed: {same}"
+    );
     assert!(held.moves().len() > bare.moves().len(), "no tab is crossed");
 }
 
