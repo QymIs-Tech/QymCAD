@@ -25,7 +25,7 @@ fn badges_drawn(driver: &Driver) -> BTreeSet<Id<ConstraintRec>> {
         .filter_map(|element| match element.role {
             ElementRole::Badge(constraint) => Some(constraint),
             ElementRole::Handle(_)
-            | ElementRole::ClickedHandle
+            | ElementRole::ClickedHandle(_)
             | ElementRole::Glyph(_)
             | ElementRole::Dimension(_)
             | ElementRole::Note(_)

@@ -117,7 +117,8 @@ pub(super) fn moved(host: &mut ToolHost, moved: &HandleMove, view: &HostView<'_>
         return unknown(held, moved.handle.as_str());
     };
     let motion = match handle.kind {
-        HandleKind::Arrow => RelationMotion::Travel,
+        // a ball drags nothing: no move of it reaches here, and a travel holds nothing it could break
+        HandleKind::Arrow | HandleKind::Dot => RelationMotion::Travel,
         HandleKind::Ring => RelationMotion::Turn,
     };
     let snap = match handle.snap {

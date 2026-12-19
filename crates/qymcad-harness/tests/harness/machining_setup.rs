@@ -144,8 +144,9 @@ fn the_copy_of_a_part_placed_along_an_assembly_stands_where_the_part_stood() {
 }
 
 /// THE MARGINS TYPED AND THE ZERO CHOSEN ARE THE SETUP'S: on the copy of the block, the side margin typed 5 and the top
-/// margin 3, the zero chosen at the middle of the top, Enter - the setup keeps those margins and that zero, and its
-/// stock is the box of the copy grown by them. What the contract measures by records alone is measured here by values.
+/// margin 3, the ball of the middle of the top of the stock clicked, Enter - the setup keeps those margins and that
+/// zero, and its stock is the box of the copy grown by them. What the contract measures by records alone is measured
+/// here by values.
 #[test]
 fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
     let mut driver = block_in_machining("machining-setup-typed");
@@ -154,11 +155,12 @@ fn the_margins_typed_and_the_zero_chosen_make_the_setup() {
     let top = qymcad_tool::FieldKey::new("top").expect("a code");
     driver.type_field(&side, "5").expect("the side margin typed");
     driver.type_field(&top, "3").expect("the top margin typed");
-    let middle = qymcad_tool::ModeIs {
-        group: qymcad_tool::ModeKey::new("zero").expect("a code"),
-        choice: qymcad_tool::ChoiceKey::new("centre").expect("a code"),
+    let ball = Aim::Handle {
+        handle: qymcad_tool::HandleKey::new("zero-middle-middle-most").expect("a code"),
+        near: Point3 { x: 20.0, y: 15.0, z: 13.0 },
     };
-    driver.set_mode(&middle).expect("the zero at the middle of the top");
+    driver.click_aim(&ball).expect("the ball of the middle of the top clicked");
+    driver.settle().expect("the program comes to rest");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let section = cam_section(&driver);
@@ -463,4 +465,52 @@ fn the_zero_put_on_a_vertex_of_the_part_stands_on_that_vertex() {
     }
     driver.quit();
     assert!(off.is_empty(), "the zero stands off the corner clicked: {off:?}");
+}
+
+/// EVERY BALL OF THE BOX OF THE STOCK CLICKED PUTS THE ZERO ON ITS POINT: "Set up" on the copy of the block, the ball
+/// of one of the 27 points of the box of the stock clicked, Enter - the setup holds the zero at that point, and
+/// measured the zero stands on that point of its stock; undone between, the section back with no setup.
+#[test]
+fn every_ball_of_the_box_of_the_stock_clicked_puts_the_zero_on_its_point() {
+    let mut driver = block_in_machining("machining-setup-zero-balls");
+    // the stock the margins of a fresh setup grow round the block
+    let block = qymcad_tool::kit::BLOCK;
+    let side = Margins::DEFAULT.side().mm;
+    let offered = Span3 {
+        min: Point3 { x: -side, y: -side, z: -Margins::DEFAULT.bottom().mm },
+        max: Point3 { x: block.width + side, y: block.depth + side, z: block.height + Margins::DEFAULT.top().mm },
+    };
+    // the keys of the balls as the view lays them: the place of the point along X, Y and Z
+    let along = |place: Along| match place {
+        Along::Least => "least",
+        Along::Middle => "middle",
+        Along::Most => "most",
+    };
+    let mut off = Vec::new();
+    for point in qymcad_cam::BoxPoint::all() {
+        setup_on_the_copy(&mut driver);
+        let code = format!("zero-{}-{}-{}", along(point.x), along(point.y), along(point.z));
+        let ball = Aim::Handle { handle: qymcad_tool::HandleKey::new(&code).expect("a code"), near: point.on(offered) };
+        if let Err(fault) = driver.click_aim(&ball) {
+            off.push(format!("{code}: the ball is not clicked, {fault:?}"));
+            driver.escape().expect("Esc");
+            driver.settle().expect("the program comes to rest");
+            continue;
+        }
+        driver.settle().expect("the program comes to rest");
+        driver.enter().expect("Enter");
+        driver.settle().expect("the program comes to rest");
+        let section = cam_section(&driver);
+        let setup = section.setups().next().expect("one setup is made").setup;
+        let laid = section.measured(setup).expect("the setup measures");
+        let wanted = point.on(crate::machining::stock_of(laid));
+        if setup.zero != qymcad_cam::ZeroAt::Stock(point) || laid.zero.distance(wanted) > tol::SAME_POINT.mm {
+            off.push(format!("{code}: {:?} at {:?}, wanted {wanted:?}", setup.zero, laid.zero));
+        }
+        driver.undo().expect("undo");
+        driver.settle().expect("the program comes to rest");
+        assert_eq!(cam_section(&driver).setups().count(), 0, "GUARD: undo takes the setup back");
+    }
+    driver.quit();
+    assert!(off.is_empty(), "the zero stands off the ball clicked: {off:?}");
 }

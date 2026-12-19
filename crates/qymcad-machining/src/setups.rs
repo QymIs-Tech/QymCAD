@@ -17,7 +17,8 @@ use crate::kept::OwnSection;
 use crate::laid::copy_of;
 use crate::named::chosen_in;
 use crate::section::{told, typed};
-use crate::setup_stock::{StockRead, offset_asked, side_asked, stock_asked, zero_asked};
+use crate::setup_stock::{StockRead, offset_asked, side_asked, stock_asked};
+use crate::setup_zero::zero_asked;
 use crate::shelved::{Shelved, chosen_of, shelved, shelved_key};
 use crate::tool_parts::in_degrees;
 

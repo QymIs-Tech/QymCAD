@@ -36,6 +36,9 @@ const POINT_SIZE: f32 = 12.0;
 const ROW_LIFT: f32 = 12.0;
 /// What a rectangle kept clear is widened by when the overlap of a box with it is measured.
 const OVERLAP_GROW: f32 = 4.0;
+/// How far apart the places a box may take are tried where no side of what it keeps clear of is clear, in points: the
+/// clearance a box keeps, so a gap a box fits in is never stepped over by more than its margin.
+const SCAN_STEP: f32 = 16.0;
 /// What the drawn arrow of a handle is widened by, as what a box by the handle sizes.
 const ARROW_GROW: f32 = 8.0;
 
@@ -159,9 +162,10 @@ pub(crate) enum ByKind {
 
 /// THE RULE: the box stands beside all it keeps clear of - the point it stands by, what it sizes, the handles - right
 /// of them, left, under, over, the side of the frame before asked first: the first side where the whole box stands in
-/// the view and covers none of them nor the model. Where none is, the same sides beside the model as well. Where no
-/// side is clear at all, the one covering the least, what it sizes and the handles counted far above the model, pulled
-/// into the view.
+/// the view and covers none of them nor the model. Where none is, the same sides beside the model as well; then a side
+/// pulled into the view over the model alone; then the place nearest the point clear of all but the model. Where none
+/// is clear at all, the side covering the least, what it sizes and the handles counted far above the model, pulled into
+/// the view.
 #[must_use]
 pub fn place_box(l: &Laying<'_>) -> Laid {
     let view = Rect::from_min_max(l.view.min + INSET_TOP_LEFT, l.view.max - INSET_BOTTOM_RIGHT);
@@ -208,21 +212,76 @@ pub fn place_box(l: &Laying<'_>) -> Laid {
         tried.extend(sides.iter().map(|s| around(near_all.union(m), *s)));
     }
     let fits = |laid: &Laid| view.contains_rect(Rect::from_min_size(laid.at, l.size));
-    if let Some(clear) = tried.iter().find(|laid| fits(laid) && cost(laid.at) <= 0.0) {
-        return *clear;
-    }
-    let inside = |laid: Laid| Laid {
+    let ask = ScanAsk { view, size: l.size, by };
+    // what is kept in sight scattered about the point (the balls of the points of a stock, the boxes of its margins)
+    // leaves room between its parts that no side of their whole reaches: the clear place nearest the point, the model
+    // aside, comes before a box over any of them
+    let kept_clear = |at: Pos2| overlap(&near, at) + overlap(l.avoid, at) <= 0.0;
+    let clear = tried.iter().copied().find(|laid| fits(laid) && cost(laid.at) <= 0.0);
+    // a side pulled into the view over the model alone stands by the point as before the model was weighed
+    let over_model = || tried.iter().map(|laid| pulled_in(ask, *laid)).find(|laid| kept_clear(laid.at));
+    clear.or_else(over_model).or_else(|| nearest_clear(ask, kept_clear)).unwrap_or_else(|| {
+        let least = tried.into_iter().map(|laid| pulled_in(ask, laid)).min_by(|a, b| cost(a.at).total_cmp(&cost(b.at)));
+        least.unwrap_or_else(|| pulled_in(ask, around(near_all, Side::Right)))
+    })
+}
+
+/// `laid` pulled into the view of `ask`, its side kept.
+fn pulled_in(ask: ScanAsk, laid: Laid) -> Laid {
+    let ScanAsk { view, size, .. } = ask;
+    Laid {
         at: pos2(
-            laid.at.x.clamp(view.left(), (view.right() - l.size.x).max(view.left())),
-            laid.at.y.clamp(view.top(), (view.bottom() - l.size.y).max(view.top())),
+            laid.at.x.clamp(view.left(), (view.right() - size.x).max(view.left())),
+            laid.at.y.clamp(view.top(), (view.bottom() - size.y).max(view.top())),
         ),
         side: laid.side,
-    };
-    tried
-        .into_iter()
-        .map(inside)
-        .min_by(|a, b| cost(a.at).total_cmp(&cost(b.at)))
-        .unwrap_or_else(|| inside(around(near_all, Side::Right)))
+    }
+}
+
+/// What the search for a clear place walks: the view a box stays inside, its size, the point it stands by.
+#[derive(Clone, Copy)]
+struct ScanAsk {
+    view: Rect,
+    size: Vec2,
+    by: Pos2,
+}
+
+/// THE CLEAR PLACE NEAREST THE POINT: the corners of the view a box of `ask.size` may take, every [`SCAN_STEP`]
+/// points across and down, the one whose box comes nearest `ask.by` among those `clear` passes; its side the one of
+/// the point it stands on. `None` where none is clear.
+fn nearest_clear(ask: ScanAsk, clear: impl Fn(Pos2) -> bool) -> Option<Laid> {
+    let room = ask.view.size() - ask.size;
+    if room.x < 0.0 || room.y < 0.0 {
+        return None;
+    }
+    let steps =
+        |length: f32| (0..).map(move |step: u16| f32::from(step) * SCAN_STEP).take_while(move |at| *at <= length);
+    let mut best: Option<Laid> = None;
+    let mut nearest = f32::INFINITY;
+    for down in steps(room.y) {
+        for across in steps(room.x) {
+            let at = ask.view.min + vec2(across, down);
+            let off = Rect::from_min_size(at, ask.size).distance_to_pos(ask.by);
+            if off < nearest && clear(at) {
+                nearest = off;
+                best = Some(Laid { at, side: side_of(Rect::from_min_size(at, ask.size), ask.by) });
+            }
+        }
+    }
+    best
+}
+
+/// The side of the point `by` a box `the_box` stands on.
+fn side_of(the_box: Rect, by: Pos2) -> Side {
+    if the_box.left() >= by.x {
+        Side::Right
+    } else if the_box.right() <= by.x {
+        Side::Left
+    } else if the_box.top() >= by.y {
+        Side::Below
+    } else {
+        Side::Above
+    }
 }
 
 /// The spot of the corner of a view: a box with nothing to stand by stands there.
@@ -294,9 +353,9 @@ fn picks_spot(placing: &BoxPlacing<'_>) -> Option<Spot> {
     all.is_positive().then(|| Spot { at: all.right_top(), subject: all })
 }
 
-/// What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the whole
-/// arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself. `None` for a shape with no
-/// point on the screen.
+/// What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the
+/// whole arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself, clear of the square of
+/// a point. `None` for a shape with no point on the screen.
 pub fn shape_spot(shape: &HitShape) -> Option<Spot> {
     match shape {
         HitShape::Segment(segment) => {
@@ -311,7 +370,10 @@ pub fn shape_spot(shape: &HitShape) -> Option<Spot> {
         HitShape::Label(label) => {
             beside(Rect::from_center_size(pos_of(label.centre), Vec2::splat(qymcad_math::single(label.size.length()))))
         }
-        HitShape::Dot(at) => Some(Spot { at: pos_of(*at), subject: Rect::NOTHING }),
+        // a ball - alone, or at the tip of an arrow only clicked - is kept clear of as a point a box stands by
+        HitShape::Dot(at) => {
+            Some(Spot { at: pos_of(*at), subject: Rect::from_center_size(pos_of(*at), Vec2::splat(POINT_SIZE)) })
+        }
     }
 }
 

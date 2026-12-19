@@ -285,7 +285,7 @@ fn stock_facts(saying: &Saying<'_>) -> Vec<PageFact> {
         |material| saying.words.name(&qymcad_tooling::shown_material(&material.record, &material.from.key)),
     );
     let zero: Vec<String> =
-        crate::setup_stock::zero_words(sheet.zero.at).into_iter().map(|key| saying.word(key)).collect();
+        crate::setup_zero::zero_words(sheet.zero.at).into_iter().map(|key| saying.word(key)).collect();
     let face_side = match sheet.zero.side {
         qymcad_cam::SetupSide::Top => key!("cam-sheet-side-top"),
         qymcad_cam::SetupSide::Bottom => key!("cam-sheet-side-bottom"),

@@ -166,11 +166,11 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
 - `fn held_of(view: &ToolView<'_>, handle: &HandleKey, item: HandleItem) -> Held` - How the handle `handle` standing for `item` is drawn: hot while the pointer drags it - that handle at that value - else at rest.
 - `const FOOT_GAP: f64` - How far off its foot an arrow is hit, points: past the reach of a handle (13 points), so a click on what the foot stands on - the middle of an edge, the middle of a face - takes that and not the arrow.
 - `fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint` - Where the part of the arrow `arrow` that is hit starts: [`FOOT_GAP`] along it from its foot, at most half its length.
-- `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
+- `fn element_of(number: usize, one: &Laid) -> LayoutElement` - The element of the layout a handle laid `number`-th is hit by: its arrow's segment, its ring's rim or its ball.
 - `impl ToolHandles`
   - `pub fn lay(view: &ToolView<'_>, camera: &Camera, size: GizmoSize) -> ToolHandles` - The handles of `view` as `camera` lays them, at the size of the settings: one element per handle the tool derived whose field the box shows (or that is only clicked), in the tool's order, the element's number its place among those laid.
   - `pub fn clicked(&self, element: ElementId) -> Option<HandleClick>` - The handle of the element `element` clicked, and what it stands for.
-  - `pub fn foot(&self, element: ElementId) -> Option<ScreenPoint>` - Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands at.
+  - `pub fn foot(&self, element: ElementId) -> Option<ScreenPoint>` - Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands at - for a ball its middle, the point it stands on.
   - `pub fn handle(&self, element: ElementId) -> Option<&HandleKey>` - The handle of the element `element`.
   - `pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove>` - How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at the eye, clockwise when it points away).
   - `fn laid_at(&self, element: ElementId) -> Option<&Laid>`
@@ -183,6 +183,7 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
   - `fn elements(&self) -> &[LayoutElement]`
 - `impl DrawLayout for ToolHandles`
   - `fn marks(&self) -> Vec<Overlay>` - The rings first and the arrows over them, as on a body's gizmo: an arrow's ball stands inside the rings.
+- `fn ball(at: ScreenPoint, paint: Paint) -> Overlay` - The ball of a handle at `at` on the screen, painted by `paint`: the tip of an arrow, or a ball alone.
 
 ## `qymcad_viewport::marks::lit`
 

@@ -3,8 +3,8 @@
 //! here: those parts of the tool's spec and their reading into a [`qymcad_cam::Setup`] for [`crate::setups::asked`].
 
 use qymcad_cam::{
-    Along, BarAxis, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamRefusal, FaceDown, FixedBox, Margins,
-    MarginsAsked, PartPoint, PartsAt, RestStock, RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
+    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, CamRefusal, FaceDown, FixedBox, Margins, MarginsAsked, PartsAt,
+    RestStock, RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
 };
 use qymcad_doc::{ItemRef, Refusal, TopoKind};
 use qymcad_math::{Length, Span3};
@@ -14,7 +14,7 @@ use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     ChoiceKey, Condition, ModeChoice, ModeGroup, ModeIs, ModeKey, Need, Reset, SectionRequest, Shown, SlotKey,
-    SlotSpec, SlotValue, SpacePoint, Takes, TakesBefore,
+    SlotSpec, SlotValue, Takes, TakesBefore,
 };
 use qymcad_toolpath::WorkOffset;
 
@@ -23,6 +23,7 @@ use crate::laid::copy_of;
 use crate::named::{chosen_in, picks_in};
 use crate::rim::flat_plane;
 use crate::section::{told, typed};
+use crate::setup_zero::{ON_PART, ON_STOCK, ZERO_POINT, point_group, zero_chosen, zero_on_part};
 use crate::tool_parts::ChoiceOf;
 
 /// The mode group of the kind of stock.
@@ -33,8 +34,6 @@ pub(crate) const BAR_AXIS: &str = "bar-axis";
 pub(crate) const REST_OF: &str = "rest-of";
 /// The mode group of the work offset: its choices are the offsets of the controller, by their words.
 pub(crate) const OFFSET: &str = "offset";
-/// The mode group of the height of a zero on the stock: its top, middle or bottom.
-pub(crate) const ZERO_HEIGHT: &str = "zero-height";
 /// The field of the margin under the bottom.
 pub(crate) const BOTTOM: &str = "bottom";
 /// The field of the size of a box of its own along X.
@@ -51,12 +50,8 @@ pub(crate) const DIAMETER: &str = "diameter";
 pub(crate) const LENGTH: &str = "length";
 /// The slot of the copy brought in as the body of the stock.
 pub(crate) const BODY: &str = "stock-body";
-/// The slot of the point the zero is picked at.
-pub(crate) const ZERO_POINT: &str = "zero-point";
 /// The slot of the face the parts are set down on.
 pub(crate) const FACE_DOWN: &str = "face-down";
-/// The code of the choice of the zero picked on a part.
-pub(crate) const ON_PART: &str = "on-part";
 /// The code of the side of a face set down.
 pub(crate) const ON_FACE: &str = "face";
 /// The code of the rest of the setup just before.
@@ -130,89 +125,6 @@ pub(crate) fn bar_axis_code(axis: BarAxis) -> &'static str {
     }
 }
 
-/// The code of a place across the top of the stock, by its place along X and along Y.
-pub(crate) fn plan_code(point: BoxPoint) -> &'static str {
-    match point.y {
-        Along::Least => match point.x {
-            Along::Least => "front-left",
-            Along::Middle => "front",
-            Along::Most => "front-right",
-        },
-        Along::Middle => match point.x {
-            Along::Least => "left",
-            Along::Middle => "centre",
-            Along::Most => "right",
-        },
-        Along::Most => match point.x {
-            Along::Least => "back-left",
-            Along::Middle => "back",
-            Along::Most => "back-right",
-        },
-    }
-}
-
-/// The word of a place across the top of the stock.
-fn plan_word(point: BoxPoint) -> qymcad_phrase::Key {
-    match point.y {
-        Along::Least => match point.x {
-            Along::Least => key!("cam-zero-front-left"),
-            Along::Middle => key!("cam-zero-front"),
-            Along::Most => key!("cam-zero-front-right"),
-        },
-        Along::Middle => match point.x {
-            Along::Least => key!("cam-zero-left"),
-            Along::Middle => key!("cam-zero-centre"),
-            Along::Most => key!("cam-zero-right"),
-        },
-        Along::Most => match point.x {
-            Along::Least => key!("cam-zero-back-left"),
-            Along::Middle => key!("cam-zero-back"),
-            Along::Most => key!("cam-zero-back-right"),
-        },
-    }
-}
-
-/// The code of a height of the zero on the stock.
-pub(crate) fn height_code(z: Along) -> &'static str {
-    match z {
-        Along::Most => "top",
-        Along::Middle => "middle",
-        Along::Least => "bottom",
-    }
-}
-
-/// The word of a height of the zero on the stock.
-fn height_word(z: Along) -> qymcad_phrase::Key {
-    match z {
-        Along::Most => key!("cam-zero-top"),
-        Along::Middle => key!("cam-zero-middle"),
-        Along::Least => key!("cam-zero-bottom"),
-    }
-}
-
-/// THE WORDS OF THE PLACE OF THE ZERO `zero`, as the bar offers them: its place across the stock and its height, or
-/// on a part.
-pub(crate) fn zero_words(zero: ZeroAt) -> Vec<qymcad_phrase::Key> {
-    match zero {
-        ZeroAt::Stock(point) => vec![plan_word(point), height_word(point.z)],
-        ZeroAt::Picked(_) => vec![key!("cam-zero-on-part")],
-    }
-}
-
-/// The places across the top of the stock in the order of the bar: the front row from the left, then the middle, then
-/// the back.
-fn plan_points() -> impl Iterator<Item = BoxPoint> {
-    BoxPoint::all().filter(|point| point.z == Along::Most)
-}
-
-/// The code of the place of the zero on the bar: across the top of the stock, or on a part.
-pub(crate) fn zero_code(zero: ZeroAt) -> &'static str {
-    match zero {
-        ZeroAt::Stock(point) => plan_code(point),
-        ZeroAt::Picked(_) => ON_PART,
-    }
-}
-
 /// The code of the choice of the side `side`.
 pub(crate) fn side_code(side: SetupSide) -> &'static str {
     match side {
@@ -246,7 +158,8 @@ pub(crate) struct Offer {
 }
 
 /// THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a
-/// face set down), the kind of stock and the axis of a bar, the place of the zero and its height.
+/// face set down), the kind of stock and the axis of a bar, the zero on the stock or on a part and the point of the
+/// box a ball names.
 ///
 /// # Errors
 ///
@@ -264,16 +177,13 @@ pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
         Offer { code: bar_axis_code(BarAxis::X), word: key!("cam-stock-bar-x") },
         Offer { code: bar_axis_code(BarAxis::Y), word: key!("cam-stock-bar-y") },
     ];
-    let zeros: Vec<Offer> = plan_points()
-        .map(|point| Offer { code: plan_code(point), word: plan_word(point) })
-        .chain(std::iter::once(Offer { code: ON_PART, word: key!("cam-zero-on-part") }))
-        .collect();
-    let heights =
-        [Along::Most, Along::Middle, Along::Least].map(|z| Offer { code: height_code(z), word: height_word(z) });
     // the setups and the offsets are listed live, after the first choice the spec holds
     let just_before = [Offer { code: JUST_BEFORE, word: key!("cam-stock-rest-just-before") }];
     let first_offset = [Offer { code: "1", word: key!("cam-setup-offset-first") }];
-    let on_stock = Condition::Not(Box::new(zero_on_part()?));
+    let zeros = [
+        Offer { code: ON_STOCK, word: key!("cam-zero-on-stock") },
+        Offer { code: ON_PART, word: key!("cam-zero-on-part") },
+    ];
     Ok(vec![
         group_of(crate::setups::FROM, key!("cam-setup-from"), &sides)?,
         group_of(STOCK, key!("cam-setup-stock"), &kinds)?,
@@ -286,14 +196,9 @@ pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
             ..group_of(REST_OF, key!("cam-stock-rest-of"), &just_before)?
         },
         group_of(crate::setups::ZERO, key!("cam-setup-zero"), &zeros)?,
-        ModeGroup { shown: Shown::When(on_stock), ..group_of(ZERO_HEIGHT, key!("cam-zero-height"), &heights)? },
+        point_group()?,
         group_of(OFFSET, key!("cam-setup-offset"), &first_offset)?,
     ])
-}
-
-/// The condition "the zero is picked on a part".
-pub(crate) fn zero_on_part() -> Result<Condition, KitFault> {
-    Ok(Condition::Mode(ModeIs { group: ModeKey::new(crate::setups::ZERO)?, choice: ChoiceKey::new(ON_PART)? }))
 }
 
 /// The condition "the parts are set down on a face".
@@ -416,7 +321,7 @@ pub(crate) struct StockRead<'a> {
 
 impl StockRead<'_> {
     /// The code chosen in `group`, as the request carries it.
-    fn chosen(&self, group: &str) -> Option<&str> {
+    pub(crate) fn chosen(&self, group: &str) -> Option<&str> {
         chosen_in(&self.request.choices, group).map(|chosen| chosen.choice.as_str())
     }
 
@@ -569,69 +474,6 @@ pub(crate) fn rest_choices(
     Ok(qymcad_tool::LiveChoices::keeping(ModeKey::new(REST_OF)?, std::iter::once(first).chain(setups).collect(), None))
 }
 
-/// THE ZERO A REQUEST ASKS: on the stock at the place across its top and the height chosen, or at the point picked on
-/// a part; what the request does not name as `was` holds it.
-///
-/// # Errors
-///
-/// The point picked is on no copy of the section.
-pub(crate) fn zero_asked(read: StockRead<'_>) -> Result<ZeroAt, Refusal> {
-    let was = read.was.zero;
-    let Some(code) = read.chosen(crate::setups::ZERO) else { return Ok(was) };
-    if code == ON_PART {
-        let picked = picks_in(read.request, ZERO_POINT).into_iter().next();
-        return match picked {
-            Some(value) => {
-                part_point(&value, read.chain).map(ZeroAt::Picked).ok_or_else(|| told(&StockSaid::ZeroNotPoint))
-            }
-            None => match was {
-                ZeroAt::Picked(point) => Ok(ZeroAt::Picked(point)),
-                ZeroAt::Stock(_) => Err(told(&StockSaid::ZeroNotPoint)),
-            },
-        };
-    }
-    let was_height = match was {
-        ZeroAt::Stock(point) => point.z,
-        ZeroAt::Picked(_) => Along::Most,
-    };
-    let z = read
-        .chosen(ZERO_HEIGHT)
-        .and_then(|code| Along::ALL.into_iter().find(|z| height_code(*z) == code))
-        .unwrap_or(was_height);
-    let plan = plan_points().find(|point| plan_code(*point) == code);
-    Ok(plan.map_or(was, |point| ZeroAt::Stock(BoxPoint { z, ..point })))
-}
-
-/// THE POINT `value` PICKS ON A COPY, in the frame of the copy: a vertex where it stands, the centre of a round edge (a
-/// hole), the end of another edge nearest the click, the point clicked on a face - a vertex and a face by the point the
-/// click names. `None` for a point on no copy of the
-/// section.
-fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint> {
-    let SlotValue::Space(SpacePoint { at, on: Some(Picked { item: ItemRef::Laid(laid), sub }), .. }) = value else {
-        return None;
-    };
-    let part = copy_of(*laid, read.own)?;
-    let entry = read.section.parts().find(|entry| entry.id == part)?;
-    let clicked = entry.part.placed.inverse().point(*at);
-    let on_element = sub.and_then(|sub| {
-        let drawn = copy_drawn(entry, read).ok()?;
-        match sub.kind() {
-            TopoKind::Edge => {
-                let edge = drawn.built.edges().iter().find(|edge| edge.name == sub.name())?;
-                if edge.is_circular() {
-                    return Some(edge.axis().origin);
-                }
-                let nearer =
-                    if clicked.distance(edge.start) <= clicked.distance(edge.end) { edge.start } else { edge.end };
-                Some(nearer)
-            }
-            // a vertex is clicked where it stands, and a face where the pointer meets it
-            TopoKind::Vertex | TopoKind::Face => None,
-        }
-    });
-    Some(PartPoint { part, at: on_element.unwrap_or(clicked) })
-}
-
 /// THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down; what it does not name as `was`
 /// holds.
 ///
@@ -705,12 +547,11 @@ pub(crate) fn offset_choices(
 }
 
 /// THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of
-/// its rest, the place and the height of its zero, its work offset - what a setup reopened puts back.
+/// its rest, the point of its zero, its work offset - what a setup reopened puts back.
 pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs> {
     let mut chosen: Vec<ChoiceOf> = vec![
         ChoiceOf::of(crate::setups::FROM, side_code(setup.side)),
         ChoiceOf::of(STOCK, StockKind::of(setup.stock).code()),
-        ChoiceOf::of(crate::setups::ZERO, zero_code(setup.zero)),
         ChoiceOf { group: OFFSET, code: offset_code(setup.offset) },
     ];
     match setup.stock {
@@ -721,25 +562,20 @@ pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs> {
         }
         Stock::AroundParts(_) | Stock::Box(_) | Stock::Body(_) => {}
     }
-    if let ZeroAt::Stock(point) = setup.zero {
-        chosen.push(ChoiceOf::of(ZERO_HEIGHT, height_code(point.z)));
-    }
-    chosen.into_iter().filter_map(|one| one.mode().ok()).collect()
+    chosen.into_iter().filter_map(|one| one.mode().ok()).chain(zero_chosen(setup.zero)).collect()
 }
 
-/// THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: every place across
-/// the top of the stock and every height of the zero, a box of its own, a bar along each axis, the parts turned over.
+/// THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: a box of its own, a
+/// bar along each axis, the parts turned over.
 ///
 /// # Errors
 ///
 /// A code is no code.
 pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault> {
-    let zeros = plan_points().map(|point| ChoiceOf::of(crate::setups::ZERO, plan_code(point)));
-    let heights = Along::ALL.into_iter().map(|z| ChoiceOf::of(ZERO_HEIGHT, height_code(z)));
     let kinds = [StockKind::Box, StockKind::Bar].into_iter().map(|kind| ChoiceOf::of(STOCK, kind.code()));
     let axes = BarAxis::ALL.into_iter().map(|axis| ChoiceOf::of(BAR_AXIS, bar_axis_code(axis)));
     let bottom = std::iter::once(ChoiceOf::of(crate::setups::FROM, side_code(SetupSide::Bottom)));
-    zeros.chain(heights).chain(kinds).chain(axes).chain(bottom).map(|one| one.mode()).collect()
+    kinds.chain(axes).chain(bottom).map(|one| one.mode()).collect()
 }
 
 /// THE CHOICES THAT ASK A SECOND CLICK, each making a setup of one part by two clicks on its top: the first picks the

@@ -40,8 +40,7 @@ use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
 use crate::setup_sizes::{StockFields, shown_with};
 use crate::setup_stock::{
-    StockKind, ZERO_POINT, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices,
-    second_click_modes, slots,
+    StockKind, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices, second_click_modes, slots,
 };
 use crate::setups::{FROM, MATERIAL, NO_MATERIAL, PARTS, SIDE, SetupRead, TOP, ZERO, asked, picked_copy, place_number};
 use crate::shelved::{shelved, shelved_key};
@@ -168,6 +167,7 @@ impl SetupTool {
             .into_iter()
             .chain(sized.handles())
             .chain(gizmo.handles())
+            .chain(crate::setup_zero::ball_specs()?)
             .collect(),
             ends: Ends::ApplyCancel,
             after_apply: AfterApply::Fresh,
@@ -180,7 +180,7 @@ impl SetupTool {
             remembers: Remember::ModesAndFields,
             box_place: BoxPlace::ByPicks,
             preview: PreviewKind::InputsOnly,
-            layout: box_layout(&material)?,
+            layout: box_layout(&material),
         };
         let section = section.clone();
         Ok(SetupTool {
@@ -391,22 +391,20 @@ impl SetupTool {
     }
 }
 
-/// THE BOX OF THE TOOL: the material and the work offset, chosen seldom, stand in it by the parts. On the bar after the
-/// side, the stock and the zero they wrapped it to a second row at 1280 points wide, and the bar of the tools under it
-/// moved down by that row (21 points).
-///
-/// # Errors
-///
-/// A code is no code: a fault of this crate's own data.
-fn box_layout(material: &ModeKey) -> Result<BoxLayout, KitFault> {
-    Ok(BoxLayout {
+/// Where the contract clicks the top of its block, 40 x 30 x 10 mm: a quarter of the way in, clear of the balls of the
+/// points of the stock - the one over the middle of the top stands 1 mm over its middle and takes a click there.
+pub(crate) const CLEAR_OF_BALLS: Point3 = qymcad_tool::kit::BLOCK.on_top(qymcad_math::Point2 { x: 10.0, y: 8.0 });
+
+/// THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar
+/// after the zero. Its six offsets as a row of buttons in the box made the box 310 points wide, and in a window of 1280
+/// x 800 no place by the stock was left for it clear of the 27 balls of the points of the stock.
+fn box_layout(material: &ModeKey) -> BoxLayout {
+    BoxLayout {
         sections: vec![BoxSection::plain(vec![
             BoxRow::captioned(builtin(key!("cam-setup-material"))).option(BoxOption::Mode(material.clone())),
-            BoxRow::captioned(builtin(key!("cam-setup-offset")))
-                .option(BoxOption::Mode(ModeKey::new(crate::setup_stock::OFFSET)?)),
         ])],
         foot: Vec::new(),
-    })
+    }
 }
 
 /// What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
@@ -495,11 +493,16 @@ impl Tool for SetupTool {
     /// A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the
     /// table) is refused at the click. While the zero is asked on a part, the click names the point it landed on.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        if let Some(point) = space_hit(&self.spec, state, PointHit { pick, slot: ZERO_POINT }) {
+        if let Some(point) = space_hit(&self.spec, state, PointHit { pick, slot: crate::setup_zero::ZERO_POINT }) {
             return point;
         }
         let answer = usual::fill_by_wants(&self.spec, state, pick);
         hit_meant(answer, CopiesRead { doc: read.doc, own: &self.section })
+    }
+
+    /// A ball of the box of the stock clicked: the zero put at its point.
+    fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState> {
+        crate::setup_zero::ball_clicked(state, click)
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -553,6 +556,7 @@ impl Tool for SetupTool {
         handles.extend(self.sized.placed(kind, laid));
         // where the stock lies on the table, moved and turned by its middle along the axes of the machine
         handles.extend(self.gizmo.placed(GizmoFrame { at: frame.point(middle), axes: frame.rotation }));
+        handles.extend(crate::setup_zero::balls_placed(setup.zero, laid));
         Derived { inputs, handles, choices, defaults, says, stand: Some(stand), ..Derived::default() }
     }
 
@@ -646,7 +650,7 @@ impl crate::command::Offered for SetupTool {
             taken: TakenBy::Command,
             fixture: qymcad_tool::kit::fixture("block-in-machining")?,
             fixtures: Vec::new(),
-            picks: vec![Aim::Face(qymcad_tool::kit::BLOCK.top())],
+            picks: vec![Aim::Face(CLEAR_OF_BALLS)],
             wrong: vec![WrongAim { aim: Aim::Space(ABOVE_THE_TABLE), refused: RefusalKind::Missed }],
             // a margin or a place typed makes the setup as those offered do: one setup more
             typical: [&self.side, &self.top]
@@ -673,15 +677,15 @@ impl crate::command::Offered for SetupTool {
                         fixture: None,
                         mode: Some(mode),
                         switch: None,
-                        clicks: vec![Aim::Face(qymcad_tool::kit::BLOCK.top()); 2],
+                        clicks: vec![Aim::Face(CLEAR_OF_BALLS); 2],
                         outcome,
                     }
                 })
+                .chain(crate::setup_zero::ball_sequences(&made)?)
                 .collect(),
             reopened: Vec::new(),
             words: Vec::new(),
-            // every place and height of the zero on the stock, a box and a bar of each axis, the parts turned
-            // over: each makes the setup
+            // a box and a bar of each axis, the parts turned over: each makes the setup
             modes: building_modes()?
                 .into_iter()
                 .map(|mode| ModeCase { mode, outcome: ModeOutcome::Builds(made.clone()) })

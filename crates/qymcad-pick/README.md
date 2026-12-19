@@ -73,7 +73,8 @@ Layouts drawn and hit from one value:
 - `HitLayout`, `id`, `elements` - a set of drawn elements the drawing paints and the pick hits
 - `LayoutElement`, `LayoutId`, `ElementId`, `ElementRole`, `HandleKind`, `HitShape`, `HitShape::distance`, `LabelBox`,
   `Showing`, `ElementList`, `DimensionOf` - one element, its shape and role, whether it is drawn; whether a handle is
-  an arrow or a ring; how far a point is from a shape; a plain list of elements (notes, badges, the handles of a
+  an arrow, a ring or a ball (`HandleKind::Dot`, only clicked), a handle only clicked carrying its kind
+  (`ElementRole::ClickedHandle`) - a ball taken before every other handle, an arrow only clicked after those dragged; how far a point is from a shape; a plain list of elements (notes, badges, the handles of a
   tool); whether a dimension is a record or a draft never hit
 - `ScreenSegment`, `ScreenSegment::distance_to`, `ArrowHead` - a straight piece on the screen and how far a point is from it, and the head of a dimension's arrow
 

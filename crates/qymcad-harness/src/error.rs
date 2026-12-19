@@ -144,10 +144,12 @@ pub enum DriverError {
         /// The raster's refusal.
         refused: PictureRefused,
     },
-    /// The setup reopened and changed holds another side margin than was typed.
+    /// The setup reopened and changed holds another side margin than was typed, or another zero than was clicked.
     SetupNotChanged {
         /// The side margin it holds; `None` when no setup stands.
         side: Option<f64>,
+        /// The zero it holds; `None` when no setup stands.
+        zero: Option<qymcad_cam::ZeroAt>,
     },
     /// Another setup than the one meant takes new work.
     SetupNotActive {
@@ -273,7 +275,9 @@ impl fmt::Display for DriverError {
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
-            DriverError::SetupNotChanged { side } => write!(f, "the setup changed holds the side margin {side:?}"),
+            DriverError::SetupNotChanged { side, zero } => {
+                write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")
+            }
             DriverError::SetupNotActive { found } => write!(f, "new work goes into the setup at {found:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),

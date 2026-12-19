@@ -238,7 +238,7 @@ Things drawn over the view that the pointer takes: handles, glyphs, badges, dime
 - `pub(crate) enum Roles` - Which elements of the layouts a pick looks at.
 - `struct Standing` - How an element found within its reach stands: its rank first, then how far; the lesser is taken (the order of the fields is the order of the comparison).
 - `pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Option<Hit>` - The element of `layouts` the pointer takes, by the rank of its role ([`Rank`]) and the nearest within a rank; only elements shown, within their reach, and giving a hit the tool takes.
-- `enum Rank` - WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: an arrow of the tool in hand (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of it, a note, the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the handle of a spline.
+- `enum Rank` - WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: a ball of the tool in hand, an arrow of it (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of it, a note, the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the handle of a spline.
 - `impl Rank`
   - `fn of(role: ElementRole) -> Rank` - The rank of an element of `role`.
 - `fn role_hit(role: ElementRole, layout: LayoutId, element: ElementId, sketch: Option<Id<SketchRec>>) -> Option<Hit>` - The hit an element of a role gives; `None` for an element of a sketch where no sketch is named.

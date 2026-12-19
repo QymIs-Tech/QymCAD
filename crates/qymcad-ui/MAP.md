@@ -347,6 +347,7 @@ WHERE THE BOX OF A TOOL STANDS: one rule for every box at the geometry. A tool s
 - `const POINT_SIZE: f32` - The size of the point a box stands by, kept clear like what it sizes.
 - `const ROW_LIFT: f32` - How far above the point a box beside it starts, so its first row is level with the point.
 - `const OVERLAP_GROW: f32` - What a rectangle kept clear is widened by when the overlap of a box with it is measured.
+- `const SCAN_STEP: f32` - How far apart the places a box may take are tried where no side of what it keeps clear of is clear, in points: the clearance a box keeps, so a gap a box fits in is never stepped over by more than its margin.
 - `const ARROW_GROW: f32` - What the drawn arrow of a handle is widened by, as what a box by the handle sizes.
 - `pub struct Spot` - What a box stands by, on the screen: the point, and the place of what it sizes (`Rect::NOTHING` where the point is all there is).
 - `pub struct SlotSpot` - Where the geometry a slot holds stands on the screen, as the caller projected it.
@@ -358,13 +359,17 @@ WHERE THE BOX OF A TOOL STANDS: one rule for every box at the geometry. A tool s
 - `pub(crate) struct Stood` - Where a box stood, kept between frames: the frame it was drawn last, the kind of thing it stood by, the side, and where a person put it.
 - `pub(crate) enum ByKind` - The kind of thing a box stands by: the side of the frame before is asked first only by the same kind, so a pick let go puts the box back where it stood before the pick.
 - `pub fn place_box(l: &Laying<'_>) -> Laid` - THE RULE: the box stands beside all it keeps clear of - the point it stands by, what it sizes, the handles - right of them, left, under, over, the side of the frame before asked first: the first side where the whole box stands in the view and covers none of them nor the model.
+- `fn pulled_in(ask: ScanAsk, laid: Laid) -> Laid` - `laid` pulled into the view of `ask`, its side kept.
+- `struct ScanAsk` - What the search for a clear place walks: the view a box stays inside, its size, the point it stands by.
+- `fn nearest_clear(ask: ScanAsk, clear: impl Fn(Pos2) -> bool) -> Option<Laid>` - THE CLEAR PLACE NEAREST THE POINT: the corners of the view a box of `ask.size` may take, every [`SCAN_STEP`] points across and down, the one whose box comes nearest `ask.by` among those `clear` passes; its side the one of the point it stands on.
+- `fn side_of(the_box: Rect, by: Pos2) -> Side` - The side of the point `by` a box `the_box` stands on.
 - `pub(crate) fn corner_of(view: Rect) -> Spot` - The spot of the corner of a view: a box with nothing to stand by stands there.
 - `pub(crate) struct StandBy` - What a box stands by in a frame, and the kind of thing that is.
 - `impl StandBy`
   - `fn at(spot: Spot, by: ByKind) -> StandBy` - Standing by `spot`, the zoom holding it.
 - `pub(crate) fn spot_of(place: &BoxPlace, placing: &BoxPlacing<'_>) -> StandBy` - What a box of `place` stands by in this frame.
 - `fn picks_spot(placing: &BoxPlacing<'_>) -> Option<Spot>` - What a box by the picks stands by: the top right corner of all of them, the box reading as theirs, beside them.
-- `pub fn shape_spot(shape: &HitShape) -> Option<Spot>` - What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the whole arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself.
+- `pub fn shape_spot(shape: &HitShape) -> Option<Spot>` - What a box by a drawn shape stands by (a handle, the caption of a dimension): the tip of an arrow, clear of the whole arrow; the right of a ring, of a box or of a turned caption, clear of it; a dot itself, clear of the square of a point.
 - `fn beside(rect: Rect) -> Option<Spot>` - The spot beside a shape that takes `rect`: the middle of its right side, clear of all of it.
 
 ## `qymcad_ui::frame::plate`

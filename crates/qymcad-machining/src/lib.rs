@@ -75,6 +75,7 @@ mod setup_sheet;
 mod setup_sizes;
 mod setup_stock;
 mod setup_tool;
+mod setup_zero;
 mod setups;
 mod sheet;
 mod shelved;

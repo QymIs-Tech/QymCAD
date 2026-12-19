@@ -97,6 +97,9 @@ pub enum HandleKind {
     Arrow,
     /// A ring: drags an angle.
     Ring,
+    /// A ball standing on a point: only clicked, it names that point - a point of the box of a stock the zero of a
+    /// setup is put at.
+    Dot,
 }
 
 /// What an element stands for, which decides the hit it gives.
@@ -106,9 +109,10 @@ pub enum ElementRole {
     /// other element (the ball at an arrow's tip stands inside the rings and over the geometry it drives), an arrow
     /// before a ring.
     Handle(HandleKind),
-    /// A handle of the tool in hand only clicked (the end a share counts from, the first leg of a bevel): gives
-    /// [`Hit::Handle`], looked at after every handle that drags.
-    ClickedHandle,
+    /// A handle of the tool in hand only clicked, an arrow (the end a share counts from, the first leg of a bevel) or
+    /// a ball (a point of the box of a stock): gives [`Hit::Handle`]; an arrow is looked at after every handle that
+    /// drags, a ball before them.
+    ClickedHandle(HandleKind),
     /// A glyph standing for a record of the document in the view (the badge of a joint at the middle of its ends):
     /// gives [`Hit::Glyph`] naming the record, so a click selects it and a double click reopens it.
     Glyph(AnyId),
@@ -244,7 +248,7 @@ pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Opt
     for layout in layouts {
         for element in layout.elements() {
             if element.shown == Showing::Hidden
-                || (ask.roles == Roles::ClickedOnly && element.role != ElementRole::ClickedHandle)
+                || (ask.roles == Roles::ClickedOnly && !matches!(element.role, ElementRole::ClickedHandle(_)))
             {
                 continue;
             }
@@ -262,14 +266,17 @@ pub(crate) fn layout_hit(layouts: &[&dyn HitLayout], ask: &LayoutAsk<'_>) -> Opt
     best.found()
 }
 
-/// WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: an arrow of the tool in
-/// hand (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of it, a note,
-/// the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the handle of a
-/// spline. The released sheet took a note before the label of a dimension and both before the handle of a spline
-/// (`sketch_drag_start`, `sketch_select_click`); the released gizmos and handles of a command took an arrow within
-/// reach before a ring nearer (`gizmo_hit`, `handle_at`: "the arrows before the rings").
+/// WHICH ELEMENT A PRESS TAKES FIRST where several stand within reach, the first variant first: a ball of the tool in
+/// hand, an arrow of it (the ball at an arrow's tip stands inside the rings and over the geometry it drives), a ring of
+/// it, a note, the marks of the constraints (a dimension, a badge, a size caption, a glyph: the nearest of them), the
+/// handle of a spline. The released sheet took a note before the label of a dimension and both before the handle of a
+/// spline (`sketch_drag_start`, `sketch_select_click`); the released gizmos and handles of a command took an arrow
+/// within reach before a ring nearer (`gizmo_hit`, `handle_at`: "the arrows before the rings").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Rank {
+    /// A ball of the tool in hand: a small mark on its point, taken before an arrow that passes over it on the screen
+    /// (the balls of the points of the box of a stock under the arrows that grow and move it).
+    ToolBall,
     /// An arrow of the tool in hand.
     ToolArrow,
     /// A ring of the tool in hand.
@@ -292,7 +299,8 @@ impl Rank {
         match role {
             ElementRole::Handle(HandleKind::Arrow) => Rank::ToolArrow,
             ElementRole::Handle(HandleKind::Ring) => Rank::ToolRing,
-            ElementRole::ClickedHandle => Rank::ToolClicked,
+            ElementRole::Handle(HandleKind::Dot) | ElementRole::ClickedHandle(HandleKind::Dot) => Rank::ToolBall,
+            ElementRole::ClickedHandle(HandleKind::Arrow | HandleKind::Ring) => Rank::ToolClicked,
             ElementRole::Note(_) => Rank::Note,
             ElementRole::Glyph(_) | ElementRole::Dimension(_) | ElementRole::Badge(_) | ElementRole::SizeCaption(_) => {
                 Rank::Mark
@@ -306,7 +314,7 @@ impl Rank {
 fn role_hit(role: ElementRole, layout: LayoutId, element: ElementId, sketch: Option<Id<SketchRec>>) -> Option<Hit> {
     let on_sketch = |hit: SketchHit| sketch.map(|sketch| Hit::Sketch { sketch, hit });
     match role {
-        ElementRole::Handle(_) | ElementRole::ClickedHandle => Some(Hit::Handle { layout, element }),
+        ElementRole::Handle(_) | ElementRole::ClickedHandle(_) => Some(Hit::Handle { layout, element }),
         ElementRole::Glyph(record) => Some(Hit::Glyph { layout, element, record }),
         ElementRole::Dimension(id) => on_sketch(SketchHit::Dimension(id)),
         ElementRole::Badge(id) => on_sketch(SketchHit::Badge(id)),

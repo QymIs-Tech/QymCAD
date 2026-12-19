@@ -1,7 +1,7 @@
 //! THE ONE RULE OF A BOX AT THE GEOMETRY, by a table over what a box stands by: the shape it sizes on a sheet laid
-//! flat, a shape at the edge of the view, a point alone, the arrow of a handle, handles and gizmos kept in sight, a
-//! mate at the right edge, the model where there is room beside it. Every row: the whole box inside the view, clear
-//! of all the row names.
+//! flat, a shape at the edge of the view, a point alone, the arrow of a handle, handles and gizmos kept in sight, the
+//! balls of the points of a stock, handles scattered round the view with a gap by the point, a mate at the right edge,
+//! the model where there is room beside it. Every row: the whole box inside the view, clear of all the row names.
 //!
 //! A test target of its own: it reads the rule through the crate's doors alone.
 
@@ -55,6 +55,21 @@ fn arrow() -> ScreenSegment {
     ScreenSegment { from: ScreenPoint { x: 500.0, y: 400.0 }, to: ScreenPoint { x: 500.0, y: 340.0 } }
 }
 
+/// The 27 balls of the points of the box of a stock 44 x 34 x 11 mm as the view lays them seen from the front right:
+/// X along the screen down to the right by (140, 81) px, Y up to the right by (108, -62), Z up by 40 px a half.
+fn balls() -> Vec<Pos2> {
+    let steps = [0.0_f32, 1.0, 2.0];
+    let mut balls = Vec::new();
+    for x in steps {
+        for y in steps {
+            for z in steps {
+                balls.push(pos2(416.0 + 140.0 * x + 108.0 * y, 442.0 + 81.0 * x - 62.0 * y - 40.0 * z));
+            }
+        }
+    }
+    balls
+}
+
 fn rows() -> Vec<PlaceRow> {
     let rectangle = shape_of([pos2(300.0, 200.0), pos2(600.0, 200.0), pos2(600.0, 450.0), pos2(300.0, 450.0)]);
     let at_edge = shape_of([pos2(800.0, 300.0), pos2(990.0, 300.0), pos2(990.0, 400.0), pos2(800.0, 400.0)]);
@@ -70,6 +85,13 @@ fn rows() -> Vec<PlaceRow> {
         Rect::from_min_max(pos2(350.0, 250.0), pos2(450.0, 350.0)),
     ];
     let mate = Rect::from_min_max(pos2(940.0, 330.0), pos2(980.0, 370.0));
+    // the four strips along the edges of the view: their whole is the view, so no side of it holds a box
+    let scattered = vec![
+        Rect::from_min_max(pos2(10.0, 40.0), pos2(990.0, 100.0)),
+        Rect::from_min_max(pos2(10.0, 600.0), pos2(990.0, 690.0)),
+        Rect::from_min_max(pos2(10.0, 100.0), pos2(100.0, 600.0)),
+        Rect::from_min_max(pos2(900.0, 100.0), pos2(990.0, 600.0)),
+    ];
     let model = Rect::from_min_max(pos2(250.0, 250.0), pos2(450.0, 450.0));
     vec![
         plain(
@@ -117,6 +139,30 @@ fn rows() -> Vec<PlaceRow> {
             qymcad_ui::FIRST_SIZE,
             vec![mate.expand(MATE_ROOM)],
         ),
+        PlaceRow {
+            kept: balls()
+                .iter()
+                .filter_map(|at| shape_spot(&HitShape::Dot(qymcad_ui::screen_of(*at))))
+                .map(|spot| spot.subject)
+                .collect(),
+            ..plain(
+                "the box of a setup by the top of its part covers none of the balls of the points of its stock",
+                Spot { at: pos2(700.0, 375.0), subject: Rect::from_min_max(pos2(520.0, 300.0), pos2(700.0, 450.0)) },
+                qymcad_ui::FIRST_SIZE,
+                balls().iter().map(|at| Rect::from_center_size(*at, Vec2::splat(1.0))).collect(),
+            )
+        },
+        PlaceRow {
+            kept: scattered.clone(),
+            // the gap the strips leave runs 300 points down from the top strip: the box stands in it, by the point
+            near: Some(NEAR_A_POINT),
+            ..plain(
+                "handles scattered round the whole view leave a gap by the point, and the box takes it",
+                Spot { at: pos2(500.0, 250.0), subject: Rect::NOTHING },
+                qymcad_ui::FIRST_SIZE,
+                scattered,
+            )
+        },
         PlaceRow {
             model: Some(model),
             ..plain(

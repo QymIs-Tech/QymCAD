@@ -79,8 +79,8 @@ each a field at its arrow on a face of the box, the top one offered as none over
 setup of the document that holds a body has it; a box of its own sizes with the height of the parts in it; a round bar
 standing up or lying along X or Y, its diameter and length; a body of the CAD clicked; or the rest of a setup before
 (`setup_stock.rs`, `setup_sizes.rs`) - with the side the parts are cut from (as in the CAD, turned over, or on a flat
-face of a part clicked), the work zero at one of the 27 points of the box of the stock or at a hole, an edge or a face
-of a part clicked, and the work offset among those the controller has words for, chosen on its bar; Enter makes the
+face of a part clicked), the work zero at one of the 27 points of the box of the stock - a ball clicked
+(`setup_zero.rs`) - or at a vertex, a hole, an edge or a face of a part clicked, and the work offset among those the controller has words for, chosen on its bar; Enter makes the
 setup as one step,
 its three operations of the section (make, change, remove a setup) read from one request by `setups.rs`. At rest
 every setup is laid over the view (`Workbench::layouts`): its stock a veil a click passes through to the copy inside,

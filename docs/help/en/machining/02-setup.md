@@ -12,7 +12,7 @@ A setup says how the parts lie on the machine: the stock they are cut from and t
 
 The stock stands around the parts at once, see-through: the box of the parts grown by the **Side margin** on the four
 sides and by the **Top margin** over the top, which is offered as none over a sheet from a sketch. Type a margin in its
-field beside its arrow, or drag the arrow. Choose where the **Zero** stands on the bar (see below); its three axes are
+field beside its arrow, or drag the arrow. Click the ball where the **Zero** stands (see below); its three axes are
 drawn there, and once the setup is made the work offset that holds it, by the word of the controller: **G54**.
 
 Press Enter to make the setup, as one step: **Undo** takes it back. Esc leaves without making it. The stock and the
@@ -42,12 +42,14 @@ larger.
 
 ## The work zero
 
-Choose where the **Zero** stands across the stock - a corner, the middle of an edge, or the middle - and its **Height**:
-the top of the stock, its middle or its bottom.
+With **On the stock** chosen in **Zero** on the bar, the stock shows 27 points as small balls: its corners, the
+middles of its edges and faces, and its middle. Click a ball - the zero goes to that point and its axes are drawn there.
+If a ball cannot be clicked, turn or zoom the view so it stands clear, or drag the box of the tool aside.
 
-Choose **On the part** to put the zero on a part, then click the part: on the rim of a hole the zero goes to its centre,
-on another edge to the end of it nearest the click, on a face to the point clicked. The zero stays on that point when
-the part is moved or turned on the table. To pick another point, clear the choice and click again.
+Choose **On the part** to put the zero on a part, then click the part: on a corner the zero goes to that corner, on the
+rim of a hole to its centre, on another edge to the end of it nearest the click, on a face to the point clicked. The
+zero stays on that point when the part is moved or turned on the table. To pick another point, clear the choice and
+click again.
 
 ## The work offset
 

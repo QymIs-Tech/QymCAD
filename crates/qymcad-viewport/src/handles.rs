@@ -130,6 +130,8 @@ enum Shape {
     Arrow { from: ScreenPoint, tip: ScreenPoint, per_mm: ScreenVec },
     /// A ring round `centre` laid through `rim`; `turn` is the sign of a turn about the axis seen on the screen.
     Ring { centre: ScreenPoint, rim: Vec<ScreenPoint>, turn: Turn },
+    /// A ball at `at`, only clicked.
+    Dot { at: ScreenPoint },
 }
 
 /// Which way a turn about a ring's axis goes on the screen.
@@ -198,7 +200,7 @@ fn off_the_foot(arrow: ScreenSegment) -> ScreenPoint {
     from.moved(ScreenVec { x: along.x * gap, y: along.y * gap })
 }
 
-/// The element of the layout a handle laid `number`-th is hit by: its arrow's segment or its ring's rim.
+/// The element of the layout a handle laid `number`-th is hit by: its arrow's segment, its ring's rim or its ball.
 fn element_of(number: usize, one: &Laid) -> LayoutElement {
     LayoutElement {
         id: ElementId { number: qymcad_value::count32(number) },
@@ -214,15 +216,20 @@ fn element_of(number: usize, one: &Laid) -> LayoutElement {
                 }),
             },
             Shape::Ring { rim, .. } => HitShape::Polyline(rim.clone()),
+            Shape::Dot { at } => HitShape::Dot(*at),
         },
         reach: Reach::Handle,
         shown: Showing::Shown,
-        role: match one.press {
-            Press::Clicked => ElementRole::ClickedHandle,
-            Press::Drags => ElementRole::Handle(match &one.shape {
+        role: {
+            let kind = match &one.shape {
                 Shape::Arrow { .. } => HandleKind::Arrow,
                 Shape::Ring { .. } => HandleKind::Ring,
-            }),
+                Shape::Dot { .. } => HandleKind::Dot,
+            };
+            match one.press {
+                Press::Clicked => ElementRole::ClickedHandle(kind),
+                Press::Drags => ElementRole::Handle(kind),
+            }
         },
     }
 }
@@ -248,6 +255,7 @@ impl ToolHandles {
             let shape = match spec.kind {
                 HandleKind::Arrow => arrow(camera, Along { at: place.at, dir: place.dir, scale }),
                 HandleKind::Ring => Some(ring(camera, Along { at: place.at, dir: place.dir, scale })),
+                HandleKind::Dot => Some(Shape::Dot { at: camera.project(place.at).screen }),
             };
             if let Some(shape) = shape {
                 laid.push(Laid {
@@ -273,12 +281,12 @@ impl ToolHandles {
     }
 
     /// Where the arrow of the element `element` is drawn from: its foot on the screen, the point of the model it stands
-    /// at. The part of an arrow that is hit starts further along (16 points); a view held still about the arrow holds
-    /// its foot. `None` for a ring or no handle of this layout.
+    /// at - for a ball its middle, the point it stands on. The part of an arrow that is hit starts further along (16
+    /// points); a view held still about the arrow holds its foot. `None` for a ring or no handle of this layout.
     #[must_use]
     pub fn foot(&self, element: ElementId) -> Option<ScreenPoint> {
         match &self.laid_at(element)?.shape {
-            Shape::Arrow { from, .. } => Some(*from),
+            Shape::Arrow { from, .. } | Shape::Dot { at: from } => Some(*from),
             Shape::Ring { .. } => None,
         }
     }
@@ -292,7 +300,7 @@ impl ToolHandles {
     /// How far a drag of `element` by `moved` drives its field: millimetres along an arrow, the screen movement read
     /// along the arrow's own direction on the screen; degrees about a ring's axis by the right hand, positive
     /// counter-clockwise looking from the axis' tip (seen on the screen: counter-clockwise when the axis points at
-    /// the eye, clockwise when it points away). `None` for no handle of this layout.
+    /// the eye, clockwise when it points away). `None` for a ball, which drags nothing, or no handle of this layout.
     #[must_use]
     pub fn moved(&self, element: ElementId, moved: ScreenMove, held: Modifiers) -> Option<HandleMove> {
         let one = self.laid_at(element)?;
@@ -315,6 +323,8 @@ impl ToolHandles {
                     Turn::AwayFromEye => seen,
                 }
             }
+            // a ball drags nothing
+            Shape::Dot { .. } => return None,
         };
         let by = match one.rate {
             HandleRate::AsDragged => by,
@@ -396,18 +406,24 @@ impl DrawLayout for ToolHandles {
             match &one.shape {
                 Shape::Arrow { from, tip, .. } => {
                     marks.push(Overlay::ScreenLines { points: vec![*from, *tip], role, stroke: on_top(weight.arrow) });
-                    let ball =
-                        GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: weight.ball }] };
-                    marks.push(Overlay::Glyph { at: Anchor::Screen(*tip), glyph: std::sync::Arc::new(ball), role });
+                    marks.push(ball(*tip, Paint { role, weight }));
                 }
                 Shape::Ring { rim, .. } => {
                     rings.push(Overlay::ScreenLines { points: rim.clone(), role, stroke: on_top(weight.ring) });
                 }
+                Shape::Dot { at } => marks.push(ball(*at, Paint { role, weight })),
             }
         }
         rings.extend(marks);
         rings
     }
+}
+
+/// The ball of a handle at `at` on the screen, painted by `paint`: the tip of an arrow, or a ball alone.
+fn ball(at: ScreenPoint, paint: Paint) -> Overlay {
+    let Paint { role, weight } = paint;
+    let glyph = GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: weight.ball }] };
+    Overlay::Glyph { at: Anchor::Screen(at), glyph: std::sync::Arc::new(glyph), role }
 }
 
 #[cfg(test)]

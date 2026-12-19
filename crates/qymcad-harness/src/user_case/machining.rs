@@ -47,7 +47,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         .and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
     let changed = change_the_setup(driver);
-    watch.step(driver, "the setup reopened from its row of the plan and its side margin made 5", changed);
+    watch.step(driver, "the setup reopened by its row, side margin 5, the zero on the middle of its top", changed);
     compare_and_clamp(driver, watch, &side);
     activate_the_first_of_two(driver, watch, &side);
     let faced = cut_the_floor(
@@ -471,14 +471,24 @@ fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     driver.double_click_words(&words)?;
     driver.settle()?;
     driver.type_field(&FieldKey::of(code!("side")), "5")?;
+    // the zero put on the middle of the top of the stock by its ball
+    let ball = qymcad_tool::HandleKey::of(code!("zero-middle-middle-most"));
+    let top = Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_TALLER };
+    driver.click_aim(&Aim::Handle { handle: ball, near: top })?;
+    driver.settle()?;
     driver.enter()?;
     driver.settle()?;
-    let side = machining_section(driver).and_then(|section| {
-        let entry = section.setups().next()?;
-        Some(entry.setup.stock.margins()?.side().mm)
-    });
+    let setup = machining_section(driver).and_then(|section| section.setups().next().map(|entry| entry.setup.clone()));
+    let side = setup.as_ref().and_then(|setup| Some(setup.stock.margins()?.side().mm));
+    let zero = setup.map(|setup| setup.zero);
     let five = side.is_some_and(|side| (side - 5.0).abs() <= qymcad_math::tol::SAME_POINT.mm);
-    if five { holds(driver, 2) } else { Err(DriverError::SetupNotChanged { side }) }
+    let middle_of_top =
+        qymcad_cam::BoxPoint { x: qymcad_cam::Along::Middle, y: qymcad_cam::Along::Middle, z: qymcad_cam::Along::Most };
+    if five && zero == Some(qymcad_cam::ZeroAt::Stock(middle_of_top)) {
+        holds(driver, 2)
+    } else {
+        Err(DriverError::SetupNotChanged { side, zero })
+    }
 }
 
 /// "COMPARE WITH THE CAD" ON THE HOUSING AS IT CAME IN: taken on its copy, the bar says the part has not changed; Esc

@@ -1,6 +1,7 @@
 //! THE DRAG OF A HANDLE READ BY THE RIGHT HAND: a ring turned counter-clockwise as seen drives its field positive when
 //! its axis points at the eye and negative when it points away; an arrow drags along its own direction on the screen;
-//! an arrow whose millimetre spans no length on the screen (its plane facing the camera) drives nothing.
+//! an arrow whose millimetre spans no length on the screen (its plane facing the camera) drives nothing; a ball is hit
+//! at its point alone, names its handle when clicked and drives nothing.
 
 use qymcad_doc::Axis3;
 use qymcad_pick::ElementId;
@@ -8,7 +9,7 @@ use qymcad_select::Modifiers;
 use qymcad_tool::{HandleKey, HandleLook, code};
 use qymcad_view::{ScreenPoint, ScreenVec};
 
-use super::{Held, Laid, Press, Shape, ToolHandles, Turn};
+use super::{Held, Laid, Press, Shape, ToolHandles, Turn, element_of};
 use crate::ScreenMove;
 
 /// How near a turn or a length read must stand to the one meant.
@@ -78,4 +79,23 @@ fn an_element_past_the_handles_drives_nothing() {
     let handles = ring(Turn::TowardsEye);
     let past = handles.moved(ElementId { number: 1 }, QUARTER_SEEN_CCW, Modifiers::NONE);
     assert!(past.is_none(), "an element no handle was laid for drove a field");
+}
+
+#[test]
+fn a_ball_is_hit_and_stands_at_its_point_names_its_handle_and_drags_nothing() {
+    let at = ScreenPoint { x: 70.0, y: 30.0 };
+    let mut ball = one(Shape::Dot { at });
+    ball.laid[0].press = Press::Clicked;
+    let element = element_of(0, &ball.laid[0]);
+    assert_eq!(element.shape, qymcad_pick::HitShape::Dot(at), "the ball is not hit at its point");
+    assert_eq!(
+        element.role,
+        qymcad_pick::ElementRole::ClickedHandle(qymcad_pick::HandleKind::Dot),
+        "the ball is not a handle only clicked"
+    );
+    let clicked = ball.clicked(ElementId { number: 0 }).map(|click| click.handle);
+    assert_eq!(clicked, Some(HandleKey::of(code!("check-handle"))), "the ball clicked names no handle");
+    let any = ScreenMove { from: at, to: ScreenPoint { x: 90.0, y: 80.0 } };
+    assert_eq!(driven(&ball, any), None, "a ball dragged drove its field");
+    assert_eq!(ball.foot(ElementId { number: 0 }), Some(at), "a ball stands off its point");
 }

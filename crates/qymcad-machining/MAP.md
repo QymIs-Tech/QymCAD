@@ -2095,7 +2095,6 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `pub(crate) const BAR_AXIS: &str` - The mode group of the axis of a round bar.
 - `pub(crate) const REST_OF: &str` - The mode group of the setup whose rest is the stock: the one just before first, then every setup listed.
 - `pub(crate) const OFFSET: &str` - The mode group of the work offset: its choices are the offsets of the controller, by their words.
-- `pub(crate) const ZERO_HEIGHT: &str` - The mode group of the height of a zero on the stock: its top, middle or bottom.
 - `pub(crate) const BOTTOM: &str` - The field of the margin under the bottom.
 - `pub(crate) const SIZE_X: &str` - The field of the size of a box of its own along X.
 - `pub(crate) const SIZE_Y: &str` - Along Y.
@@ -2104,9 +2103,7 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `pub(crate) const DIAMETER: &str` - The field of the diameter of a round bar.
 - `pub(crate) const LENGTH: &str` - The field of the length of a round bar.
 - `pub(crate) const BODY: &str` - The slot of the copy brought in as the body of the stock.
-- `pub(crate) const ZERO_POINT: &str` - The slot of the point the zero is picked at.
 - `pub(crate) const FACE_DOWN: &str` - The slot of the face the parts are set down on.
-- `pub(crate) const ON_PART: &str` - The code of the choice of the zero picked on a part.
 - `pub(crate) const ON_FACE: &str` - The code of the side of a face set down.
 - `const JUST_BEFORE: &str` - The code of the rest of the setup just before.
 - `pub(crate) enum StockKind` - A kind of stock as the bar offers it.
@@ -2117,18 +2114,10 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
   - `pub(crate) fn of(stock: Stock) -> StockKind` - The kind of `stock`.
   - `pub(crate) fn chosen(self) -> Result<Condition, KitFault>` - The condition "the stock is of this kind": what shows its fields and its slot alone.
 - `pub(crate) fn bar_axis_code(axis: BarAxis) -> &'static str` - The code of the axis of a bar on the bar of the tool.
-- `pub(crate) fn plan_code(point: BoxPoint) -> &'static str` - The code of a place across the top of the stock, by its place along X and along Y.
-- `fn plan_word(point: BoxPoint) -> qymcad_phrase::Key` - The word of a place across the top of the stock.
-- `pub(crate) fn height_code(z: Along) -> &'static str` - The code of a height of the zero on the stock.
-- `fn height_word(z: Along) -> qymcad_phrase::Key` - The word of a height of the zero on the stock.
-- `pub(crate) fn zero_words(zero: ZeroAt) -> Vec<qymcad_phrase::Key>` - THE WORDS OF THE PLACE OF THE ZERO `zero`, as the bar offers them: its place across the stock and its height, or on a part.
-- `fn plan_points() -> impl Iterator<Item = BoxPoint>` - The places across the top of the stock in the order of the bar: the front row from the left, then the middle, then the back.
-- `pub(crate) fn zero_code(zero: ZeroAt) -> &'static str` - The code of the place of the zero on the bar: across the top of the stock, or on a part.
 - `pub(crate) fn side_code(side: SetupSide) -> &'static str` - The code of the choice of the side `side`.
 - `pub(crate) fn group_of(group: &str, caption: qymcad_phrase::Key, choices: &[Offer]) -> Result<ModeGroup, KitFault>` - A group of the bar of the codes and words `choices`, the first chosen in a fresh take.
 - `pub(crate) struct Offer` - A choice of a group: its code and its word.
-- `pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault>` - THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a face set down), the kind of stock and the axis of a bar, the place of the zero and its height.
-- `pub(crate) fn zero_on_part() -> Result<Condition, KitFault>` - The condition "the zero is picked on a part".
+- `pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault>` - THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a face set down), the kind of stock and the axis of a bar, the zero on the stock or on a part and the point of the box a ball names.
 - `fn on_face() -> Result<Condition, KitFault>` - The condition "the parts are set down on a face".
 - `pub(crate) fn one_slot(code: &str, ask: qymcad_phrase::Key, wants: Vec<WantKind>, shown: Condition) -> Result<SlotSpec, KitFault>` - A slot of one thing a click on a copy names, asked with `ask`, shown while `shown` holds and taking clicks while it holds and the slot is empty: a slot filled leaves the clicks to the parts.
 - `pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault>` - THE SLOTS the stock, the zero and the side bring, each shown while the bar asks for it, once `parts` are picked: the copy that is the body of the stock; the point of the zero on a copy - a round edge names its centre, a hole, and another edge the end of it nearest the click; the flat face of a copy the parts are set down on.
@@ -2139,7 +2128,7 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
   - `fn tone(&self) -> Tone`
 - `pub(crate) struct StockRead` - What the stock, the zero and the side are read against.
 - `impl StockRead<'_>`
-  - `fn chosen(&self, group: &str) -> Option<&str>` - The code chosen in `group`, as the request carries it.
+  - `pub(crate) fn chosen(&self, group: &str) -> Option<&str>` - The code chosen in `group`, as the request carries it.
   - `fn margin(&self, code: &str) -> Result<Option<Length>, Refusal>` - The margin typed in the field `code`, mm; `None` where it is not.
   - `fn number(&self, code: &str) -> Result<Option<Length>, Refusal>` - The number typed in the field `code`, mm; `None` where it is not.
 - `pub(crate) fn stock_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal>` - THE STOCK A REQUEST ASKS of `so_far` - the setup it asks with its stock as it was: of the kind chosen, its numbers as typed; a size of a box or of a bar not typed is the one of the parts grown by the margins of a fresh setup.
@@ -2149,15 +2138,13 @@ THE STOCK, THE ZERO, THE FACE DOWN AND THE WORK OFFSET OF THE TOOL "SET UP": the
 - `fn body_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The body of the stock: the copy picked in its slot, else the one `was` holds.
 - `fn rest_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The rest of the setup chosen; of the one just before the setup in hand where that is chosen.
 - `pub(crate) fn rest_choices(section: &qymcad_cam::CamSection, changing: Option<SetupId>) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE LIVE CHOICES OF THE REST: the one just before first, then every setup made before the one in hand by its name.
-- `pub(crate) fn zero_asked(read: StockRead<'_>) -> Result<ZeroAt, Refusal>` - THE ZERO A REQUEST ASKS: on the stock at the place across its top and the height chosen, or at the point picked on a part; what the request does not name as `was` holds it.
-- `fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint>` - THE POINT `value` PICKS ON A COPY, in the frame of the copy: a vertex where it stands, the centre of a round edge (a hole), the end of another edge nearest the click, the point clicked on a face - a vertex and a face by the point the click names.
 - `pub(crate) fn side_asked(read: StockRead<'_>) -> Result<SetupSide, Refusal>` - THE SIDE A REQUEST ASKS: the top, the bottom, or the flat face picked set down; what it does not name as `was` holds.
 - `fn face_down(value: &SlotValue, read: ChainRead<'_>) -> Option<FaceDown>` - The flat face `value` picks on a copy, set down: its outward normal carried to the world.
 - `pub(crate) fn offset_asked(request: &SectionRequest, was: WorkOffset) -> WorkOffset` - THE WORK OFFSET A REQUEST ASKS: the one chosen (its code is its number, `"1"` for the first), else as `was` holds it.
 - `pub(crate) fn offset_code(offset: WorkOffset) -> String` - The code of the choice of the offset `offset`: its number.
 - `pub(crate) fn offset_choices(controller: Option<&qymcad_post::Controller>, held: WorkOffset) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE OFFSETS LISTED ON THE BAR: those of `controller` by its words - `G54` ... and the extended ones past them - and the offset the setup holds, `held`, kept by its number where they do not name it (its controller unread, or a setup made for another): what is kept is not taken from the person, and nothing is offered that no controller names.
-- `pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs>` - THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of its rest, the place and the height of its zero, its work offset - what a setup reopened puts back.
-- `pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: every place across the top of the stock and every height of the zero, a box of its own, a bar along each axis, the parts turned over.
+- `pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs>` - THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of its rest, the point of its zero, its work offset - what a setup reopened puts back.
+- `pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: a box of its own, a bar along each axis, the parts turned over.
 - `pub(crate) fn second_click_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES THAT ASK A SECOND CLICK, each making a setup of one part by two clicks on its top: the first picks the part, the second names the copy that is the body of the stock, the face the parts are set down on, or the point of the zero on the part.
 - `pub(crate) fn rest_mode() -> Result<ModeIs, KitFault>` - The mode of a stock left by a setup before: refused on the first setup, which has none before it ([`StockSaid::NoSetupBefore`]).
 
@@ -2188,7 +2175,8 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn live(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<LiveChoices>` - THE CHOICES LISTED LIVE ON THE BAR: the materials of the shelf, the setups a rest may be of, the work offsets of the controller the setup is written for.
   - `fn material_chosen(&self, state: &mut ToolState, setup: &Setup)` - The material of `setup` chosen in `state`.
   - `fn was(&self, state: &ToolState, read: &ToolRead<'_>) -> Setup` - The setup the tool changes: the one it reopened, as the section holds it; a fresh one while it makes one.
-- `fn box_layout(material: &ModeKey) -> Result<BoxLayout, KitFault>` - THE BOX OF THE TOOL: the material and the work offset, chosen seldom, stand in it by the parts.
+- `pub(crate) const CLEAR_OF_BALLS: Point3` - Where the contract clicks the top of its block, 40 x 30 x 10 mm: a quarter of the way in, clear of the balls of the points of the stock - the one over the middle of the top stands 1 mm over its middle and takes a click there.
+- `fn box_layout(material: &ModeKey) -> BoxLayout` - THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar after the zero.
 - `fn on_table(parts: &SlotKey) -> GizmoMoves` - What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
 - `fn place_spec(number: PlacementField) -> ValueSpec` - The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole turn either way.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
@@ -2197,6 +2185,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
   - `fn spec(&self) -> &ToolSpec`
   - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the copies of it.
   - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot, a sketch as the copy of its part; anything else laid there (the table) is refused at the click.
+  - `fn handle_clicked(&self, state: &ToolState, click: &qymcad_tool::HandleClick) -> Option<ToolState>` - A ball of the box of the stock clicked: the zero put at its point.
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
   - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the stock a veil over the copies with its edges, the three axes of the zero; the two arrows whose fields are the margins, on the right face and on the top of the stock; the arrows and the ring that move and turn it on the table, in its middle.
@@ -2212,6 +2201,30 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `impl crate::command::Offered for SetupTool`
   - `fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining.
   - `fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy makes a setup of it - one record more in the section, no side file more, one step named "Make setup"; a click on nothing is a miss.
+
+## `qymcad_machining::setup_zero`
+
+THE ZERO OF THE TOOL "SET UP": the 27 points of the box of the stock laid as balls on the view, a click on one
+
+- `pub(crate) const ZERO_POINT: &str` - The slot of the point the zero is picked at on a part.
+- `pub(crate) const ON_PART: &str` - The code of the choice of the zero picked on a part.
+- `pub(crate) const ON_STOCK: &str` - The code of the choice of the zero on a point of the box of the stock.
+- `pub(crate) const BOX_POINT: &str` - The mode group of the point of the box of the stock the zero stands at: never on the bar, set by a click on a ball.
+- `pub(crate) fn point_code(point: BoxPoint) -> String` - The code of a point of the box by its place along X, Y and Z: the key of its ball and its choice alike.
+- `fn point_of(code: &str) -> Option<BoxPoint>` - The point of the box whose code is `code`.
+- `fn plan_word(point: BoxPoint) -> qymcad_phrase::Key` - The word of a place across the stock, by its place along X and along Y.
+- `fn height_word(z: Along) -> qymcad_phrase::Key` - The word of a height of the zero on the stock.
+- `pub(crate) fn zero_words(zero: ZeroAt) -> Vec<qymcad_phrase::Key>` - THE WORDS OF THE PLACE OF THE ZERO `zero`, as a sheet says it: its place across the stock and its height, or on a part.
+- `pub(crate) fn zero_on_part() -> Result<Condition, KitFault>` - The condition "the zero is picked on a part".
+- `pub(crate) fn point_group() -> Result<ModeGroup, KitFault>` - THE GROUP OF THE POINT OF THE BOX OF THE STOCK THE ZERO STANDS AT: never on the bar, set by a click on a ball; the usual point first.
+- `pub(crate) fn ball_specs() -> Result<Vec<HandleSpec>, KitFault>` - THE 27 BALLS of the points of the box of the stock: one handle each, only clicked.
+- `pub(crate) fn balls_placed(zero: ZeroAt, laid: SetupLaid) -> Vec<HandlePlace>` - WHERE THE BALLS STAND: at the 27 points of the box of the stock of `laid`, in the world, while the zero is on the stock; none while it is on a part, where a click on the copy names the point.
+- `pub(crate) fn ball_clicked(state: &ToolState, click: &HandleClick) -> Option<ToolState>` - A BALL CLICKED: the zero on the stock at its point, `None` for a click on a handle that is no ball.
+- `pub(crate) fn zero_chosen(zero: ZeroAt) -> Vec<ModeIs>` - The choices of the bar that put back the zero `zero`: on the stock at its point, or on a part.
+- `pub(crate) fn zero_asked(read: StockRead<'_>) -> Result<ZeroAt, Refusal>` - THE ZERO A REQUEST ASKS: on the stock at the point of the box a ball named, or at the point picked on a part; what the request does not name as `was` holds it.
+- `fn part_point(value: &SlotValue, read: ChainRead<'_>) -> Option<PartPoint>` - THE POINT `value` PICKS ON A COPY, in the frame of the copy: a vertex where it stands, the centre of a round edge (a hole), the end of another edge nearest the click, the point clicked on a face - a vertex and a face by the point the click names.
+- `fn contract_stock() -> Span3` - The stock the contract's block is offered, in the world: [`qymcad_tool::kit::BLOCK`] grown by the margins of a fresh setup ([`Margins::DEFAULT`]).
+- `pub(crate) fn ball_sequences(made: &Outcome) -> Result<Vec<SequenceCase>, KitFault>` - THE CASES OF THE CONTRACT OF THE BALLS: for every point of the box, the top of the block clicked to pick the part, then the ball of that point - each makes the setup, `made`.
 
 ## `qymcad_machining::setups`
 
