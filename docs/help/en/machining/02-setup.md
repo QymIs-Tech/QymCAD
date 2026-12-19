@@ -36,8 +36,9 @@ Choose what the parts are cut from in **Stock** on the bar:
   choose **Body** and click it on the table. It is not machined as a part. The stock is drawn as the body, where it
   stands round the parts in the CAD.
 - **Rest of a setup** - what an earlier setup leaves: choose the setup in **Rest of**. The simulation starts from what
-  that setup cut, seen from the side this setup works from, and the stock is drawn as that shape. While the earlier
-  setup is worked out, its box is shown.
+  that setup cut, seen from the side this setup works from, and the stock is drawn as that shape. A pocket cut before
+  stays empty under the material when the part is turned over or onto a side: a cut that reaches it breaks into air.
+  While the earlier setup is worked out, its box is shown.
 
 If the parts do not fit in the box or the bar you typed, the tool says so and the setup is not made: make the stock
 larger.

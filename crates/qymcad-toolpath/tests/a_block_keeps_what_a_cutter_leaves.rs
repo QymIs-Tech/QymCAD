@@ -5,12 +5,16 @@ use proptest::prelude::*;
 use qymcad_curve2::Winding;
 use qymcad_math::{Length, Point2, Point3, Span3, work};
 use qymcad_mesh::Triangle3;
-use qymcad_toolpath::{ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Course, CutterSwept, Helix, Sweep3};
+use qymcad_toolpath::{
+    ArcTo, BlockAsk, BlockLeft, BlockRefusal, Bottom, CellAt, Column, Course, CutterSwept, Gap, Helix, Reach, Sweep3,
+};
+
+/// The box of the block of the probes: 40 x 30 x 10 with its top at 0.
+const BOX: Span3 = Span3 { min: Point3 { x: -5.0, y: 2.0, z: -10.0 }, max: Point3 { x: 35.0, y: 32.0, z: 0.0 } };
 
 /// A block 40 x 30 x 10 with its top at 0, in cells of `cell`.
 fn block(cell: f64) -> BlockLeft {
-    let span = Span3 { min: Point3 { x: -5.0, y: 2.0, z: -10.0 }, max: Point3 { x: 35.0, y: 32.0, z: 0.0 } };
-    BlockLeft::whole(BlockAsk { span, cell: Length::mm(cell) }).expect("a block")
+    BlockLeft::whole(BlockAsk { span: BOX, cell: Length::mm(cell) }).expect("a block")
 }
 
 /// A cut, straight or turning, that may run off the block and under its bottom, of a flat cutter or a ball.
@@ -225,4 +229,97 @@ fn a_block_longer_than_its_grid_takes_longer_cells_and_one_of_no_size_is_refused
         let asked = BlockLeft::whole(BlockAsk { span, cell: Length::mm(cell) }).err();
         assert_eq!(asked, Some(BlockRefusal::NoCell), "{cell}");
     }
+}
+
+/// Gaps of air under the top of the block over a band of X, low to high.
+#[derive(Clone, Debug)]
+struct Hollow {
+    /// Where the band begins along X.
+    from: f64,
+    /// Where it ends.
+    to: f64,
+    /// The gaps, low to high.
+    gaps: Vec<Gap>,
+}
+
+/// A hollow somewhere in the block of [`block`]: its band 1 to 10 wide, one gap 0.5 to 3 high under the top, and a
+/// second over it - apart by up to 2, or touching it.
+fn hollow() -> impl Strategy<Value = Hollow> {
+    let gap = |from: f64, high: f64| Gap::new(Reach { from, to: from + high });
+    (-5.0..30.0, 1.0..10.0, -10.0..-7.0, 0.5..3.0, 0.0..2.0, 0.5..3.0).prop_filter_map(
+        "gaps under the top",
+        move |(from, wide, low, high, apart, upper)| {
+            let first = gap(low, high)?;
+            let second = gap(low + high + apart, upper).filter(|second| second.high() < 0.0);
+            Some(Hollow { from, to: from + wide, gaps: std::iter::once(first).chain(second).collect() })
+        },
+    )
+}
+
+/// The block of [`block`] in cells of 0.5 with the hollow `hollow` under its top.
+fn hollowed(hollow: &Hollow) -> BlockLeft {
+    let column = |at: Point2| Column {
+        top: Some(0.0),
+        gaps: if (hollow.from..=hollow.to).contains(&at.x) { hollow.gaps.clone() } else { Vec::new() },
+    };
+    BlockLeft::columned(BlockAsk { span: BOX, cell: Length::mm(0.5) }, column).expect("a block")
+}
+
+/// The top of a column of material up to 0 with `gaps` under it, cut down to `level`: the highest of its material at
+/// or under the level, and the gaps it keeps - those under that top.
+fn cut_column(gaps: &[Gap], level: f64) -> Column {
+    let mut top = level;
+    for gap in gaps.iter().rev() {
+        if f64::from(gap.low()) < top && top <= f64::from(gap.high()) {
+            top = f64::from(gap.low());
+        }
+    }
+    Column { top: Some(top), gaps: gaps.iter().copied().filter(|gap| f64::from(gap.high()) < top).collect() }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 48, ..ProptestConfig::default() })]
+
+    /// A CUT THAT BREAKS INTO A HOLLOW FALLS TO ITS BOTTOM: every cell stands at the highest of its material at or
+    /// under the lowest of the cuts over its middle - the bottom of a gap the cut broke into, and of one touching it
+    /// under, a gap apart under it kept - in any order of the cuts.
+    #[test]
+    fn a_cut_that_breaks_into_a_hollow_falls_to_its_bottom_in_any_order(
+        hollow in hollow(),
+        cuts in proptest::collection::vec(cut(), 1..6),
+    ) {
+        let mut left = hollowed(&hollow);
+        let mut turned = hollowed(&hollow);
+        for one in &cuts {
+            left.cut(one);
+        }
+        for one in cuts.iter().rev() {
+            turned.cut(one);
+        }
+        for at in cells(&left) {
+            let middle = left.grid().middle_of(at);
+            let lowest = cuts.iter().filter_map(|one| one.lowest_over(middle)).fold(0.0, f64::min).max(-10.0);
+            let in_band = (hollow.from..=hollow.to).contains(&middle.x);
+            let wanted = if in_band { cut_column(&hollow.gaps, lowest) } else { cut_column(&[], lowest) };
+            let held = f64::from(left.height(at).expect("a cell"));
+            let top = wanted.top.unwrap_or(lowest);
+            prop_assert!((held - top).abs() < 1e-5, "{at:?}: {held} against {top}");
+            prop_assert_eq!(left.gaps(at), wanted.gaps.as_slice(), "{:?}", at);
+            prop_assert_eq!(left.height(at), turned.height(at), "{:?} in the other order", at);
+        }
+    }
+}
+
+/// A CUT THROUGH A HOLLOW TELLS THE MATERIAL IT TOOK, NOT THE AIR: the block over a gap from -8 to -2 across it, a
+/// groove down to -5 cuts 2 of material - the 3 of the gap is air - and stands at -8.
+#[test]
+fn a_cut_through_a_hollow_tells_the_material_it_took_and_not_the_air() {
+    let gap = Gap::new(Reach { from: -8.0, to: -2.0 }).expect("a gap");
+    let left = &mut hollowed(&Hollow { from: -5.0, to: 35.0, gaps: vec![gap] });
+    let at = |x: f64| Point3 { x, y: 17.0, z: -5.0 };
+    let cutter = CutterSwept { radius: Length::mm(3.0), bottom: Bottom::Flat };
+    let done = left.cut(&Sweep3::new(Course::Straight { from: at(5.0), to: at(25.0) }, cutter));
+    assert!((done.deepest - 2.0).abs() < 1e-6, "the cut tells {} mm", done.deepest);
+    let middle = left.grid().cell_under(Point2 { x: 15.0, y: 17.0 }).expect("a cell");
+    assert_eq!(left.height(middle), Some(-8.0), "the cell does not fall to the bottom of the gap");
 }

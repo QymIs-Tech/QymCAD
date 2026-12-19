@@ -1,7 +1,8 @@
 //! What is left of a block of material as a cutter passes over it: one height for every square cell of a grid on the
-//! plane of the setup. The one job owned here: the material a cutter swept along moves takes off - heights only fall -
-//! for a block cut from above, where nothing is reached from under. The cells are kept in square tiles shared by every
-//! copy of the block, so a copy costs a list of pointers and a cut copies only the tiles it lowers.
+//! plane of the setup, and the gaps of air a few columns keep under it ([`Gap`]). The one job owned here: the material
+//! a cutter swept along moves takes off - heights only fall - for a block cut from above, where nothing is reached from
+//! under. The cells are kept in square tiles shared by every copy of the block, so a copy costs a list of pointers and
+//! a cut copies only the tiles it lowers.
 
 use std::sync::Arc;
 
@@ -10,7 +11,11 @@ use qymcad_value::{CellSide, CountRange, Stride, count32, grid_cell, real, steps
 
 use crate::sweep::{Reach, Sweep3};
 
+mod hollows;
 mod raised;
+
+use hollows::{CellCut, Hollows};
+pub use hollows::{Column, Gap};
 
 /// Cells along a side of a tile: 4096 heights, 16 KiB. A cut of a 6 mm cutter at cells of 0.1 mm touches one to four
 /// tiles for every 6.4 mm of its way, and only those are drawn again.
@@ -53,12 +58,13 @@ pub struct HeightTile {
     heights: Vec<f32>,
 }
 
-/// THE BLOCK AS IT IS LEFT: its grid, its bottom and its tiles.
+/// THE BLOCK AS IT IS LEFT: its grid, its bottom, its tiles and the hollows under their tops.
 #[derive(Clone, Debug)]
 pub struct BlockLeft {
     grid: BlockGrid,
     bottom: f32,
     tiles: Vec<Arc<HeightTile>>,
+    hollows: Hollows,
 }
 
 /// What a cut took off: what the events of a simulation read.
@@ -154,6 +160,11 @@ impl BlockGrid {
         self.columns.div_ceil(TILE)
     }
 
+    /// The place of the cell `at` in the grid, row by row: where its hollows are kept.
+    fn place(&self, at: CellAt) -> usize {
+        at.row * self.columns + at.column
+    }
+
     fn kept(&self, at: CellAt) -> Option<Kept> {
         (at.column < self.columns && at.row < self.rows).then(|| Kept {
             tile: (at.row / TILE) * self.tiles_across() + at.column / TILE,
@@ -239,7 +250,7 @@ impl BlockLeft {
         // one tile stands for them all until a cut lowers a cell of one
         let tile = Arc::new(HeightTile { heights: vec![single(span.max.z); TILE * TILE] });
         let tiles = vec![tile; grid.tiles_across() * grid.rows.div_ceil(TILE)];
-        Ok(BlockLeft { grid, bottom: single(span.min.z), tiles })
+        Ok(BlockLeft { grid, bottom: single(span.min.z), tiles, hollows: Hollows::default() })
     }
 
     /// The grid.
@@ -307,19 +318,22 @@ impl BlockLeft {
         done
     }
 
-    /// The cell `at` lowered to `level`: by how much, mm; nothing for a cell no higher.
+    /// The cell `at` lowered to `level`, and on to the bottom of a hollow the level breaks into: how far the cutter
+    /// went down into it from its top, mm - the fall through the air of the hollow is no cut; nothing for a cell no
+    /// higher.
     fn lower(&mut self, at: CellAt, level: f32) -> f64 {
-        let level = level.max(self.bottom);
         let Some(Kept { tile, place }) = self.grid.kept(at) else { return 0.0 };
-        let Some(held) = self.tiles.get_mut(tile) else { return 0.0 };
-        let was = held.heights.get(place).copied().unwrap_or(level);
+        let level = level.max(self.bottom);
+        let Some(was) = self.tiles.get(tile).and_then(|held| held.heights.get(place).copied()) else { return 0.0 };
         if level >= was {
             return 0.0;
         }
+        let fallen = self.hollows.lowered(self.grid.place(at), CellCut { was, level });
+        let Some(held) = self.tiles.get_mut(tile) else { return 0.0 };
         if let Some(height) = Arc::make_mut(held).heights.get_mut(place) {
-            *height = level;
+            *height = fallen.top.max(self.bottom);
         }
-        f64::from(was) - f64::from(level)
+        f64::from(was) - f64::from(level) - f64::from(fallen.air)
     }
 }
 

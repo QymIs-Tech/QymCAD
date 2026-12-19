@@ -1009,8 +1009,9 @@ THE STOCK A RUN STARTS FROM: the box of the setup whole, a round bar, a body, or
 - `struct RestReading` - THE REST OF A SETUP BEFORE READ IN THE AXES OF THIS ONE, the carrying worked out once for every cell.
 - `impl<'a> RestReading<'a>`
   - `fn of(setup: SetupLaid, before: RestBefore<'a>, cell: Length) -> RestReading<'a>` - The reading of `before` in the axes of `setup`, a column walked down by `cell`.
-  - `fn top(&self, at: Point2) -> Option<f64>` - THE TOP OF THE REST over `at` of this setup.
-  - `fn in_material(&self, point: Point3) -> bool` - Whether `point`, in the axes of the setup before, stands in the material it left: in a column not cut through, over its bottom and under the height left over it.
+  - `fn column(&self, at: Point2) -> Column` - THE MATERIAL OF THE REST in the column over `at` of this setup.
+  - `fn walk(&self) -> impl Iterator<Item = f64>` - The heights a column is walked at, from the top of the box down by steps of a cell, and its bottom last.
+  - `fn in_material(&self, point: Point3) -> bool` - Whether `point`, in the axes of the setup before, stands in the material it left: in a column not cut through, over its bottom and under the height left over it, in no hollow of that column.
 
 ## `qymcad_cam::simulate`
 

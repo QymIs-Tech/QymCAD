@@ -516,6 +516,28 @@ What an operation is asked with, each checked once where it is made: the four he
 - `pub(crate) struct Cut` - A depth taken a step at a time: the passes of a profile, the pecks of a drill.
 - `pub(crate) fn passes(cut: Cut) -> Result<u32, InputRefusal>` - How many passes `cut` takes: `ceil(depth / step)`, a whole number of steps to within [`tol::VALUE`] of the ratio taking that number, at least one.
 
+## `qymcad_toolpath::left::hollows`
+
+THE HOLLOWS OF A BLOCK: the gaps of air a column keeps under its top - a pocket a setup before cut, seen by a setup
+
+- `pub struct Gap` - A GAP OF AIR in a column, between two heights.
+- `impl Gap`
+  - `pub fn new(heights: Reach) -> Option<Gap>` - The gap over `heights`, mm, from its lower end up; `None` where it is no gap: not finite, or its upper end not above its lower.
+  - `pub fn low(self) -> f32` - Its bottom, mm.
+  - `pub fn high(self) -> f32` - Its top, mm.
+  - `fn holds(self, z: f32) -> bool` - Whether the height `z` stands in it, its ends not.
+- `pub struct Column` - THE MATERIAL OF ONE COLUMN, read from the top down: where it starts, and the gaps of air under that.
+- `pub(crate) struct Hollows` - The hollows of the cells that have any, by the place of the cell in its grid (`row * columns + column`); each list low to high, apart, under the top of its cell.
+- `impl Hollows`
+  - `fn of(&self, place: usize) -> &[Gap]` - The gaps of the cell at `place`, low to high.
+  - `pub(crate) fn lowered(&mut self, place: usize, cut: CellCut) -> Lowered` - THE CELL AT `place` WHEN A CUT FROM ABOVE LOWERS ITS TOP `cut.was` TO `cut.level`: a level inside a gap finds no material under it down to the bottom of that gap, so the top falls there; every gap at or over the new top is gone, those under it kept; the air the cut passed through between the two heights is told apart from the material.
+- `pub(crate) struct CellCut` - A cut of one cell: its top before, and the level the cutter went down to.
+- `pub(crate) struct Lowered` - A cell after a cut: its new top, and how much of what the cutter went through was the air of its gaps.
+- `impl BlockLeft`
+  - `pub fn columned(ask: BlockAsk, column: impl Fn(Point2) -> Column) -> Result<BlockLeft, BlockRefusal>` - A BLOCK OF THE BOX `ask` WHOSE COLUMNS `column` READS: over the middle of every cell the top of its material, held between the bottom and the top of the box, the bottom where it has none; and the gaps of air under that top, those of the box alone.
+  - `pub fn gaps(&self, at: CellAt) -> &[Gap]` - The gaps of air under the top of the cell `at`, low to high: none for a cell no hollow reaches, or off the grid.
+  - `pub fn in_hollow(&self, at: Point3) -> bool` - WHETHER `at`, a point in the axes of the block, STANDS IN A HOLLOW of the cell under it.
+
 ## `qymcad_toolpath::left::raised`
 
 A body that stands on the grid of a block: the height of its top over every cell, read off the triangles of its
@@ -527,7 +549,7 @@ A body that stands on the grid of a block: the height of its top over every cell
   - `pub fn drawn_in(&self, by: Length) -> BlockLeft` - THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far along X and Y, the bottom where the grid ends.
   - `pub fn with_cells_of(&self, other: &BlockLeft, takes: impl Fn(CellAt) -> bool) -> BlockLeft` - This block with the cells `takes` names as `other` of its grid has them.
   - `fn lowest(&self, middle: usize, cell: impl Fn(usize) -> CellAt, reach: usize) -> f32` - The lowest cell of those `cell` names from `middle - reach` to `middle + reach`; the bottom where one is off the grid.
-  - `pub(crate) fn laid(&self, height: impl Fn(CellAt) -> f32) -> BlockLeft` - A block of this grid and bottom, `height` over every cell.
+  - `pub(crate) fn laid(&self, mut height: impl FnMut(CellAt) -> f32) -> BlockLeft` - A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of the parts and the blocks made of them by [`BlockLeft::drawn_in`] and [`BlockLeft::with_cells_of`] have none.
   - `fn raise(&mut self, triangle: Triangle3)` - The cells under `triangle` raised to it, only those of every row it is over tried: the top of a plate with many holes is cut into long slivers whose boxes hold the whole plate.
 - `fn across(triangle: Triangle3, y: f64) -> Option<Reach>` - Where `triangle`, seen from above, crosses the line along X at `y`.
 
@@ -541,7 +563,7 @@ What is left of a block of material as a cutter passes over it: one height for e
 - `pub struct CellAt` - A cell by its column and row from the lower corner.
 - `pub struct BlockGrid` - The grid of a block: its two corners, the side of a cell, the cells along X and along Y.
 - `pub struct HeightTile` - One tile of heights, row by row; those past the edge of the block are kept and never read.
-- `pub struct BlockLeft` - THE BLOCK AS IT IS LEFT: its grid, its bottom and its tiles.
+- `pub struct BlockLeft` - THE BLOCK AS IT IS LEFT: its grid, its bottom, its tiles and the hollows under their tops.
 - `pub struct CutDone` - What a cut took off: what the events of a simulation read.
 - `pub enum BlockRefusal` - Why a block is not laid.
 - `struct Kept` - Where a cell is kept: its tile and its place in it.
@@ -555,6 +577,7 @@ What is left of a block of material as a cutter passes over it: one height for e
   - `pub fn middle_of(&self, at: CellAt) -> Point2` - The middle of what the cell `at` holds of the block: where its height is read.
   - `pub fn cell_under(&self, at: Point2) -> Option<CellAt>` - THE CELL UNDER `at`: the one whose square holds it; `None` off the grid.
   - `pub fn tiles_across(&self) -> usize` - How many tiles stand along X.
+  - `fn place(&self, at: CellAt) -> usize` - The place of the cell `at` in the grid, row by row: where its hollows are kept.
   - `fn kept(&self, at: CellAt) -> Option<Kept>`
   - `fn covered(&self, swept: &Sweep3, mut each: impl FnMut(CellAt, Point2)) -> u32` - Every cell whose middle the band of the cutter `swept` may cover given to `each` with that middle; how many were tried.
   - `fn run(&self, reach: Reach, count: usize) -> CellRun` - The cells of a side of `count` cells that the run from `from` to `to`, mm from the corner, stands on.
@@ -569,7 +592,7 @@ What is left of a block of material as a cutter passes over it: one height for e
   - `pub fn height_over(&self, at: Point2) -> Option<f32>` - The height of what is left over the place `at`, read in the cell under it ([`BlockGrid::cell_under`]); `None` off the grid.
   - `pub fn cut(&mut self, swept: &Sweep3) -> CutDone` - THE MATERIAL A CUTTER SWEPT TAKES OFF: every cell whose middle it covers lowered to the lowest its bottom passes there, never under the bottom of the block.
   - `pub fn met(&self, swept: &Sweep3) -> CutDone` - WHAT [`BlockLeft::cut`] WOULD TAKE OFF, nothing taken: how deep a cutter swept goes into a body that stays.
-  - `fn lower(&mut self, at: CellAt, level: f32) -> f64` - The cell `at` lowered to `level`: by how much, mm; nothing for a cell no higher.
+  - `fn lower(&mut self, at: CellAt, level: f32) -> f64` - The cell `at` lowered to `level`, and on to the bottom of a hollow the level breaks into: how far the cutter went down into it from its top, mm - the fall through the air of the hollow is no cut; nothing for a cell no higher.
 - `impl CutDone`
   - `fn lower(&mut self, by: f64)` - A cell lowered by `by`.
 

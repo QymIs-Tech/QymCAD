@@ -83,7 +83,7 @@ pub use flats::{FlatArea, FlatsJob};
 pub use holder::{Holder, HolderStep, StepOver};
 pub use hole_cutter::{HoleCutter, Tap, ThreadMill};
 pub use input::{FinishStock, Heights, HeightsSpec, InputRefusal, Lead, LeadSize, Leads, StepDown, Stepover};
-pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, CutDone, HeightTile, TILE};
+pub use left::{BlockAsk, BlockGrid, BlockLeft, BlockRefusal, CellAt, Column, CutDone, Gap, HeightTile, TILE};
 pub use moved::MovedRefusal;
 pub use moves::{
     ArcTo, FeedRef, FeedTable, Leg, Motion, MotionShape, Move, MoveKind, MoveRefusal, Start, Toolpath, ToolpathWriter,

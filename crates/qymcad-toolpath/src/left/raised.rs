@@ -28,20 +28,15 @@ impl BlockLeft {
     }
 
     /// A BLOCK OF THE BOX `ask` WITH A TOP OF ITS OWN: over the middle of every cell the height `top` gives there, held
-    /// between the bottom and the top of the box; the bottom where `top` gives none. The stock of a round bar and the
-    /// rest of a setup before are laid so; a box is [`BlockLeft::whole`], a body [`BlockLeft::standing`].
+    /// between the bottom and the top of the box; the bottom where `top` gives none. The stock of a round bar is laid so;
+    /// a box is [`BlockLeft::whole`], a body [`BlockLeft::standing`], the rest of a setup before
+    /// [`BlockLeft::columned`].
     ///
     /// # Errors
     ///
     /// [`BlockRefusal`] for a box or a cell that lays no grid, as [`BlockLeft::whole`].
     pub fn topped(ask: BlockAsk, top: impl Fn(Point2) -> Option<f64>) -> Result<BlockLeft, BlockRefusal> {
-        let whole = BlockLeft::whole(ask)?;
-        let roof = single(ask.span.max.z);
-        let floor = whole.bottom;
-        Ok(whole.laid(|at| {
-            let middle = whole.grid.middle_of(at);
-            top(middle).map_or(floor, |height| single(height).clamp(floor, roof))
-        }))
+        BlockLeft::columned(ask, |at| super::Column { top: top(at), gaps: Vec::new() })
     }
 
     /// THE BODY DRAWN IN FROM ITS WALLS by `by` and one cell more: every cell at the lowest of those about it that far
@@ -76,8 +71,9 @@ impl BlockLeft {
             .fold(f32::INFINITY, f32::min)
     }
 
-    /// A block of this grid and bottom, `height` over every cell.
-    pub(crate) fn laid(&self, height: impl Fn(CellAt) -> f32) -> BlockLeft {
+    /// A block of this grid and bottom, `height` over every cell, tile by tile: it keeps no hollow, as the bodies of the
+    /// parts and the blocks made of them by [`BlockLeft::drawn_in`] and [`BlockLeft::with_cells_of`] have none.
+    pub(crate) fn laid(&self, mut height: impl FnMut(CellAt) -> f32) -> BlockLeft {
         let across = self.grid.tiles_across();
         let tile = |number: usize| {
             let first = CellAt { column: number % across * TILE, row: number / across * TILE };
@@ -87,7 +83,8 @@ impl BlockLeft {
             });
             Arc::new(HeightTile { heights: places.collect() })
         };
-        BlockLeft { grid: self.grid, bottom: self.bottom, tiles: (0..self.tiles.len()).map(tile).collect() }
+        let tiles = (0..self.tiles.len()).map(tile).collect();
+        BlockLeft { grid: self.grid, bottom: self.bottom, tiles, hollows: super::Hollows::default() }
     }
 
     /// The cells under `triangle` raised to it, only those of every row it is over tried: the top of a plate with many

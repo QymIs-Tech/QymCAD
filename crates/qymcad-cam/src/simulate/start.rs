@@ -3,7 +3,7 @@
 
 use qymcad_math::{Length, Placement, Point2, Point3, Unit3};
 use qymcad_mesh::Triangle3;
-use qymcad_toolpath::{BlockAsk, BlockLeft, BlockRefusal};
+use qymcad_toolpath::{BlockAsk, BlockLeft, BlockRefusal, Column, Gap, Reach};
 
 use crate::{BarAxis, CamRefusal, SetupLaid, StockForm};
 
@@ -47,7 +47,7 @@ pub(crate) fn untouched(setup: SetupLaid, cell: Length, start: StockStart<'_>) -
         StockStart::Body(triangles) => Ok(BlockLeft::whole(ask).map_err(refused)?.standing(triangles)),
         StockStart::Rest(before) => {
             let reading = RestReading::of(setup, before, cell);
-            BlockLeft::topped(ask, |at| reading.top(at)).map_err(refused)
+            BlockLeft::columned(ask, |at| reading.column(at)).map_err(refused)
         }
     }
 }
@@ -104,38 +104,65 @@ impl<'a> RestReading<'a> {
         }
     }
 
-    /// THE TOP OF THE REST over `at` of this setup. Where both look down the same way the middle of the cell is
-    /// carried into the axes of the setup before and the height left there carried back. Where the parts were turned
-    /// between them, the column is walked down from the top of this box a cell at a time, each point carried into the
-    /// axes of the setup before, and the first that stands in the material left there tops it, a step above: a cut on
-    /// a side the height map does not see is taken for material, never the material for a cut - a cut through air
-    /// rather than a gouge unseen. A column that meets no material is empty.
-    fn top(&self, at: Point2) -> Option<f64> {
+    /// THE MATERIAL OF THE REST in the column over `at` of this setup. Where both look down the same way the middle of
+    /// the cell is carried into the axes of the setup before and the height left there carried back, with the gaps
+    /// that column keeps. Where the parts were turned between them, the column is walked down from the top of this
+    /// box a cell at a time, each point carried into the axes of the setup before: the first that stands in the
+    /// material left there tops it, a step above, and every run of points under that top which stand in none is a
+    /// gap of air - a pocket of the setup before seen from under or from a side - from its lowest point to its
+    /// highest, the bottom of the box walked last: a step narrower at each end than the material either side. A cut the grid does not see is taken for material, never the material for a cut: a
+    /// cut through air rather than a gouge unseen. A column that meets no material is empty.
+    fn column(&self, at: Point2) -> Column {
         if self.same_way {
             let probe = self.into_before.point(Point3 { x: at.x, y: at.y, z: self.top });
-            let height = f64::from(self.before.left.height_over(probe.flat())?);
-            let at_height = Point3 { z: height, ..probe };
-            return Some(self.into_before.inverse().point(at_height).z);
+            let left = self.before.left;
+            let Some(cell) = left.grid().cell_under(probe.flat()) else { return Column::default() };
+            let Some(height) = left.height(cell) else { return Column::default() };
+            let back = |z: f32| self.into_before.inverse().point(Point3 { z: f64::from(z), ..probe }).z;
+            let gaps = left
+                .gaps(cell)
+                .iter()
+                .filter_map(|gap| Gap::new(Reach { from: back(gap.low()), to: back(gap.high()) }));
+            let gaps = gaps.collect();
+            return Column { top: Some(back(height)), gaps };
         }
-        let steps = (self.top - self.bottom) / self.step;
-        let mut z = self.top;
-        let mut walked = 0.0;
-        while walked <= steps {
+        let mut column = Column::default();
+        // the run of points in no material under the top walked so far, from its lowest up to its highest
+        let mut air: Option<Reach> = None;
+        for z in self.walk() {
             if self.in_material(self.into_before.point(Point3 { x: at.x, y: at.y, z })) {
-                return Some((z + self.step).min(self.top));
+                if column.top.is_none() {
+                    column.top = Some((z + self.step).min(self.top));
+                }
+                column.gaps.extend(air.take().and_then(Gap::new));
+            } else if column.top.is_some() {
+                air = Some(air.map_or(Reach { from: z, to: z }, |run| Reach { from: z, to: run.to }));
             }
-            z -= self.step;
-            walked += 1.0;
         }
-        None
+        // air down to the bottom of the box is a gap too: the bottom itself is walked
+        column.gaps.extend(air.and_then(Gap::new));
+        column.gaps.reverse();
+        column
+    }
+
+    /// The heights a column is walked at, from the top of the box down by steps of a cell, and its bottom last.
+    fn walk(&self) -> impl Iterator<Item = f64> {
+        let top = self.top;
+        let bottom = self.bottom;
+        let step = self.step;
+        let steps = std::iter::successors(Some(top), move |z| Some(z - step)).take_while(move |z| *z > bottom);
+        steps.chain(std::iter::once(bottom))
     }
 
     /// Whether `point`, in the axes of the setup before, stands in the material it left: in a column not cut through,
-    /// over its bottom and under the height left over it.
+    /// over its bottom and under the height left over it, in no hollow of that column.
     fn in_material(&self, point: Point3) -> bool {
         let left = self.before.left;
         let Some(height) = left.height_over(point.flat()).map(f64::from) else { return false };
         let bottom = f64::from(left.bottom());
-        height > bottom + super::GOUGED && point.z >= bottom - super::GOUGED && point.z <= height + super::GOUGED
+        height > bottom + super::GOUGED
+            && point.z >= bottom - super::GOUGED
+            && point.z <= height + super::GOUGED
+            && !left.in_hollow(point)
     }
 }
