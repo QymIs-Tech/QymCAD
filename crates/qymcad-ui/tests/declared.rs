@@ -35,6 +35,9 @@ mod heads;
 #[path = "declared/icons_painted.rs"]
 mod icons_painted;
 
+#[path = "declared/profile.rs"]
+mod profile;
+
 #[path = "declared/search.rs"]
 mod search;
 

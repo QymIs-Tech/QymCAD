@@ -93,6 +93,24 @@ fn a_click_on_a_head_orders_the_items_by_its_numbers_and_a_second_click_the_othe
 }
 
 #[test]
+fn every_head_is_drawn_on_one_line_however_short_its_column_and_its_arrow_too() {
+    for clicks in [&[][..], &["Size"][..], &["Name"][..]] {
+        let mut bench = headed(Shape::Plain);
+        for head in clicks {
+            let _clicked = bench.click_on(head);
+        }
+        let _settle = bench.frame(Vec::new());
+        let line = bench.texts.iter().find(|painted| painted.text == "Item 1").map(|item| item.rect.height());
+        let line = line.expect("an item drawn");
+        for head in ["Name", "Size"] {
+            let drawn = bench.texts.iter().find(|painted| painted.text == head).expect("the head drawn");
+            let lines = drawn.rect.height() / line;
+            assert!(lines < 1.5, "{head} after {clicks:?} is drawn on {lines:.1} lines");
+        }
+    }
+}
+
+#[test]
 fn a_tree_keeps_the_order_of_the_tree_whatever_head_is_clicked() {
     let mut bench = headed(Shape::Tree);
     let _clicked = bench.click_on("Size");

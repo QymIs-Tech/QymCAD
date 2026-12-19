@@ -190,22 +190,67 @@ impl ToolReach {
     #[must_use]
     pub fn outline(&self, tall: Length) -> Vec<Point2> {
         let mut outline = vec![Point2 { x: 0.0, y: 0.0 }];
-        let mut above = self.bands.iter().skip(1);
-        for band in &self.bands {
-            let next = above.next().map_or(f64::INFINITY, |over| over.lift);
-            let top = next.min(tall.mm.max(band.lift));
-            if let BandLook::Narrowing { top: narrow, height } = band.look {
-                outline.extend(narrowing(band, Narrow { radius: narrow, height }, top));
-                continue;
-            }
-            let own = band.swept.outline(Length::mm(top - band.lift));
-            // the axis points of each band's outline are dropped: one axis runs the whole tool
-            outline.extend(own.into_iter().filter(|at| at.x > 0.0).map(|at| Point2 { x: at.x, y: at.y + band.lift }));
-        }
+        outline.extend(self.sides(tall).into_iter().flat_map(|side| side.points));
         let top = outline.last().map_or(tall.mm, |last| last.y);
         outline.push(Point2 { x: 0.0, y: top });
         outline
     }
+
+    /// THE PIECES OF THE TOOL AS DRAWN, from the tip up to `tall` over it: each band of [`ToolReach::outline`] closed
+    /// on the axis by itself - the flutes, the shank, every step of the holder and of the nose - so each is drawn in a
+    /// look of its own; a band wholly over `tall` is left out.
+    #[must_use]
+    pub fn pieces(&self, tall: Length) -> Vec<DrawnPiece> {
+        self.sides(tall)
+            .into_iter()
+            .filter(|side| side.lift < tall.mm)
+            .filter_map(|side| {
+                // closed on the axis at the bottom of its band: a pointed or round tip leaves its side off the axis
+                let top = side.points.last()?.y;
+                let mut outline = vec![Point2 { x: 0.0, y: side.lift }];
+                outline.extend(side.points);
+                outline.push(Point2 { x: 0.0, y: top });
+                Some(DrawnPiece { piece: side.piece, outline })
+            })
+            .collect()
+    }
+
+    /// The side of every band away from the axis, from its bottom to where the band over it begins or `tall`.
+    fn sides(&self, tall: Length) -> Vec<Side> {
+        let mut above = self.bands.iter().skip(1);
+        self.bands
+            .iter()
+            .map(|band| {
+                let next = above.next().map_or(f64::INFINITY, |over| over.lift);
+                let top = next.min(tall.mm.max(band.lift));
+                let points = if let BandLook::Narrowing { top: narrow, height } = band.look {
+                    narrowing(band, Narrow { radius: narrow, height }, top)
+                } else {
+                    let own = band.swept.outline(Length::mm(top - band.lift));
+                    // the axis points of each band's outline are dropped: one axis runs the whole tool
+                    own.into_iter().filter(|at| at.x > 0.0).map(|at| Point2 { x: at.x, y: at.y + band.lift }).collect()
+                };
+                Side { piece: band.piece, lift: band.lift, points }
+            })
+            .collect()
+    }
+}
+
+/// ONE PIECE OF THE TOOL AS DRAWN ([`ToolReach::pieces`]): which, and its outline turned about the axis - how far from
+/// the axis and how high over the tip, closed on the axis at its bottom and its top.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DrawnPiece {
+    /// Which piece.
+    pub piece: ToolPiece,
+    /// Its outline, from the axis at its bottom out, up its side and back to the axis at its top.
+    pub outline: Vec<Point2>,
+}
+
+/// The side of a band away from the axis.
+struct Side {
+    piece: ToolPiece,
+    lift: f64,
+    points: Vec<Point2>,
 }
 
 /// The band of the step `over` of a turned body over the cutter - of the holder or of the spindle nose - as the piece

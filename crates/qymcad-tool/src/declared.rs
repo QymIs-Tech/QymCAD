@@ -249,6 +249,8 @@ pub enum UiRow {
     Buttons(ButtonsRow),
     /// The picture of a body.
     Picture(PictureRow),
+    /// A figure turned about an upright axis: a cutter in its holder.
+    Profile(crate::ProfileRow),
 }
 
 /// A number of a workbench edited in place.

@@ -100,7 +100,9 @@ pub use program::{
     Spindle, SpindleTurn, Step, ToolChange,
 };
 pub use rate::{AxisFeeds, Feed, SpindleSpeed};
-pub use reach::{BodyHeld, BodyIs, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in};
+pub use reach::{
+    BodyHeld, BodyIs, DrawnPiece, Ground, Known, Pieces, Reached, TOUCHED, ToolPiece, ToolReach, Wrong, wrong_in,
+};
 pub use records::{Bought, ChipFlow, MaterialFamily, MaterialRecord, RecordName, ToolBody, ToolRecord};
 pub use relief::InnerCorners;
 pub use said::{class_key, class_word};

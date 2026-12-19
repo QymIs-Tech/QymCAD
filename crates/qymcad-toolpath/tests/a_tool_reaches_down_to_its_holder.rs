@@ -5,16 +5,18 @@
 //! passes it and the lowest piece wider meets the top as deep as the tip goes past the bottom of that piece; a step
 //! narrowing upward is held as a cylinder of its bottom, one widening meets where its cone grows wider than the hole.
 //! Over seeded cutters, shanks, stick-outs and holders the depth met never falls as the tip goes deeper, and the
-//! outline drawn is as wide as the widest piece checked; every step of seeded cones, widening or narrowing, is drawn
+//! outline drawn is as wide as the widest piece checked, and its pieces drawn apart are that outline cut at each
+//! piece, every kind of tip standing on the tip; every step of seeded cones, widening or narrowing, is drawn
 //! from its bottom to its top as told. The nose of the spindle stands over the top of the holder and is met as the
 //! spindle where it goes into a body; with no holder known it is not placed.
 
 use proptest::prelude::*;
-use qymcad_math::{Box2, Length, Point2, Point3, Span3};
+use qymcad_math::{Angle, Box2, Length, Point2, Point3, Span3};
 use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
-    BlockAsk, BlockLeft, Bottom, Course, CutterShape, CutterSwept, FlatEndMillSize, Ground, Holder, HolderStep,
-    InputRefusal, Known, Pieces, Reached, RecordName, SpindleNose, Sweep3, TOUCHED, ToolBody, ToolPiece, ToolReach,
+    BlockAsk, BlockLeft, Bottom, ConeSize, Course, CutterShape, CutterSwept, FlatEndMillSize, Ground, Holder,
+    HolderStep, InputRefusal, Known, Pieces, Reached, RecordName, RoundTipSize, SpindleNose, Sweep3, TOUCHED, ToolBody,
+    ToolPiece, ToolReach,
 };
 
 /// The diameter of every cutter here, mm.
@@ -297,6 +299,33 @@ proptest! {
     }
 
     #[test]
+    fn the_pieces_drawn_apart_are_the_outline_cut_at_each_piece_closed_on_the_axis_and_rising(
+        tool in asked(),
+        steps in cones(),
+    ) {
+        let tool = Asked { steps, ..tool };
+        let reach = tool.reach();
+        let tall = Length::mm(tool.stickout + tool.steps.iter().map(|step| step.height.mm).sum::<f64>() + 10.0);
+        let pieces = reach.pieces(tall);
+        // the flutes first, the holder last, its steps one piece each, in the order they stand
+        let order: Vec<ToolPiece> = pieces.iter().map(|drawn| drawn.piece).collect();
+        prop_assert!(order.is_sorted(), "{order:?}");
+        prop_assert_eq!(order.iter().filter(|piece| **piece == ToolPiece::Holder).count(), tool.steps.len());
+        let mut sides = Vec::new();
+        for drawn in &pieces {
+            let ends = [drawn.outline.first(), drawn.outline.last()];
+            prop_assert!(ends.iter().all(|end| end.is_some_and(|at| at.x == 0.0)), "{drawn:?} not closed on the axis");
+            let rising = drawn.outline.windows(2).all(|pair| pair[1].y >= pair[0].y - HELD);
+            prop_assert!(rising, "{:?} falls", drawn.piece);
+            let inner = drawn.outline.len().saturating_sub(1);
+            sides.extend(drawn.outline.get(1..inner).unwrap_or_default().iter().copied());
+        }
+        let outline = reach.outline(tall);
+        let inner = outline.len().saturating_sub(1);
+        prop_assert_eq!(sides.as_slice(), outline.get(1..inner).unwrap_or_default());
+    }
+
+    #[test]
     fn every_step_of_a_holder_stands_over_the_tip_by_the_stick_out_and_the_steps_under_it(
         tool in asked(),
     ) {
@@ -311,6 +340,35 @@ proptest! {
             lift += step.height.mm;
         }
         prop_assert!((held.height().mm + tool.stickout - lift).abs() <= HELD, "tall {}", held.height().mm);
+    }
+}
+
+#[test]
+fn the_pieces_of_every_kind_of_tip_stand_one_on_another_from_the_tip_none_of_them_lost() {
+    let cone = |tip: f64| ConeSize {
+        diameter: Length::mm(CUTTER),
+        included: Angle::degrees(90.0),
+        tip: Length::mm(tip),
+        flutes: 2,
+    };
+    let round = RoundTipSize { diameter: Length::mm(CUTTER), flutes: 2, flute_length: Length::mm(15.0) };
+    let shapes =
+        [mill(15.0), CutterShape::BallEnd(round), CutterShape::VBit(cone(0.0)), CutterShape::Chamfer(cone(1.0))];
+    let body = ToolBody { shank: Some(Length::mm(CUTTER)), length: None, stickout: Some(Length::mm(30.0)) };
+    let held = holder(vec![cylinder(Cylinder { height: 20.0, diameter: 30.0 })]);
+    for shape in shapes {
+        let pieces = ToolReach::of(&shape, body, Some(&held)).pieces(Length::mm(60.0));
+        let mut below = Point2 { x: 0.0, y: 0.0 };
+        for drawn in &pieces {
+            let bottom = drawn.outline.first().copied();
+            assert_eq!(bottom, Some(below), "{shape:?}: {:?} does not stand on the piece under it", drawn.piece);
+            let top = drawn.outline.last().map_or(below.y, |last| last.y);
+            let wide = drawn.outline.iter().map(|at| at.x).fold(0.0, f64::max);
+            assert!(top > below.y && wide > 0.0, "{shape:?}: {:?} is drawn as nothing", drawn.piece);
+            below = Point2 { x: 0.0, y: top };
+        }
+        let kinds: Vec<ToolPiece> = pieces.iter().map(|drawn| drawn.piece).collect();
+        assert_eq!(kinds, [ToolPiece::Flutes, ToolPiece::Shank, ToolPiece::Holder], "{shape:?}");
     }
 }
 

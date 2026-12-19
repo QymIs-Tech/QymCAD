@@ -383,6 +383,10 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
             picture_row(ui, row, look);
             Vec::new()
         }
+        UiRow::Profile(row) => {
+            crate::profile_row::profile_row(ui, row);
+            Vec::new()
+        }
         UiRow::Group(group) => {
             let fold = state.folds.get(&group.id).copied().unwrap_or(group.fold);
             let title = format!("{} {}", fold_caret(fold), words.say(&group.title));

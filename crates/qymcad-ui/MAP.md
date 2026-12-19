@@ -561,6 +561,7 @@ THE HEADS OF THE COLUMNS OF A LIST and the order they put its items in: a list t
 - `impl Keyed`
   - `fn against(&self, other: &Keyed) -> Ordering` - This item against `other`: by their numbers where both have one, else by their words.
 - `pub(crate) fn heads_widths(ui: &Ui, heads: &ListHeads, words: &Words) -> Vec<f32>` - How wide the head of each column stands with the mark of its order: the columns are made at least as wide.
+- `fn pressed_size(ui: &Ui, text: &egui::Galley) -> egui::Vec2` - The size of the button of a head of the words `text`: the words and the padding of a button round them.
 - `fn head_text(ui: &Ui, key: Key, words: &Words) -> std::sync::Arc<egui::Galley>` - The head `key` laid on one line, small.
 - `pub(crate) struct HeadsOf` - A list with heads, as its columns are laid.
 - `pub(crate) fn heads_row(ui: &mut Ui, of: &HeadsOf<'_>, state: &mut DeclaredState)` - The row of the heads over the items: the head of the names on the left, the head of each column shown over it, right-aligned as its cells; the head the list is ordered by carries an arrow of the way.
@@ -700,6 +701,22 @@ A number with limits and no names to read - a setting, a scale factor - typed th
 - `fn step_buttons(ui: &mut Ui, view: &NumberView<'_>, stepping: Stepping) -> Option<f64>` - The two step buttons: the number less and more by one step.
 - `struct Stepping` - The number the step buttons step from, and their step.
 - `struct StepButton` - One step button: its glyph, its hover, and the number it sets, none when the spec refuses that number.
+
+## `qymcad_ui::profile_row`
+
+THE FIGURE OF A PROFILE ROW drawn: each part mirrored about the upright axis, the whole scaled to stand in the
+
+- `const HEIGHT: f32` - The height of the figure, points: a cutter in its holder read at a glance beside the fields of its card.
+- `const MARGIN: f32` - The room kept round the figure, points.
+- `const LINE: f32` - The width of the lines of the outline, points.
+- `const DASH: f32` - The length of a dash of the axis, points: a centre line as a drawing marks it.
+- `const GAP: f32` - The gap between two dashes of the axis, points.
+- `struct Placed` - Where the figure stands on the screen: the middle of its bottom, and the points one millimetre takes.
+- `enum Side` - A side of the axis.
+- `impl Placed`
+  - `fn screen(self, at: Point2, side: Side) -> Pos2` - The point `at` of the figure, on the side `side` of the axis, on the screen.
+- `pub(crate) fn profile_row(ui: &mut Ui, row: &ProfileRow)` - Draws the figure `row`, as wide as the panel gives and [`HEIGHT`] tall; nothing in its room for a figure with no width or height.
+- `fn filled(outline: &[Point2], placed: Placed, fill: Color32) -> Mesh` - The fill of the outline `outline`: a trapezoid mirrored about the axis between every two neighbouring points.
 
 ## `qymcad_ui::rebuild_sign`
 

@@ -388,6 +388,8 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
 - `fn holder_steps(record: &ToolRecord) -> &[HolderStep]` - The steps of the holder of `record`; none for no holder.
 - `fn holder_on(record: &ToolRecord, steps: Vec<HolderStep>) -> Option<Holder>` - THE HOLDER OF `record` ON THE STEPS `steps`: its name kept, or the name of the cutter for a holder told first; no holder where no step is left.
 - `fn word(text: &str) -> Holds` - A word of where it is bought.
+- `const DRAWN_DIAMETERS: f64` - How tall a cutter is drawn over its tip where neither its flutes nor its length are told, in diameters of its widest: a cutter and a stretch of its shank, as a catalogue draws one.
+- `fn drawing(tool: &ToolRecord) -> CardPart` - THE DRAWING OF THE CUTTER `tool` IN ITS HOLDER, the pieces the simulation draws and the check meets ([`qymcad_toolpath::ToolReach::pieces`]): up to the top of its holder; with no holder, its shank up to its length or its stick-out; with no stick-out told - so no shank - its flutes alone, as long as they are, else [`DRAWN_DIAMETERS`] of its widest.
 - `impl CardRecord for ToolRecord`
   - `const FIRST: FirstLibrary`
   - `fn parts(&self) -> Vec<CardPart>`

@@ -25,6 +25,10 @@ it again to order them the other way.
 
 The cutter is at once in the list **Tool** on the bar of every operation that can cut with it.
 
+At the top of the card the cutter is drawn in its holder: the flutes lit, the shank plain, the holder darker. The
+drawing changes as the sizes are typed, and it is the tool the simulation shows and the check of the program meets.
+With no stick-out told, only the flutes are drawn; with a stick-out and no holder, the cutter and its shank.
+
 ## How to take a cutter for an operation
 
 Open the window without closing the command of the operation, choose the cutter and press **Take for the operation**.

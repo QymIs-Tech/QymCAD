@@ -63,6 +63,8 @@ pub(crate) enum CardPart {
     Field(CardField),
     /// A button of a record of the person's: a row or a part added or taken away. A built-in record has none.
     Press(CardPress),
+    /// A drawing of the record: a cutter in its holder.
+    Drawing(qymcad_tool::ProfileRow),
 }
 
 /// A button of a card: its code among the fields of the record, and its words.
@@ -298,6 +300,7 @@ pub(crate) fn card_rows<R: CardRecord>(record: &R, look: CardLook<'_>) -> Vec<Ui
             ShelfFrom::Own => pressed_row(&press, look.record),
             ShelfFrom::BuiltIn => None,
         },
+        CardPart::Drawing(row) => Some(UiRow::Profile(row)),
     }));
     rows
 }

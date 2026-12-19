@@ -1062,6 +1062,14 @@ What a tool that plays something over time shows: the bodies it lays in the view
 - `pub struct Track` - THE TRACK OF A TOOL: a number of one of its fields shown as a place on a line from zero, dragged along it ([`crate::ToolEvent::Tracked`]), with the places that matter marked - the time of a simulation with what goes wrong in it.
 - `pub struct TrackMark` - A place marked on a track: a press on it goes there.
 
+## `qymcad_tool::profile_row`
+
+THE ROW OF A FIGURE TURNED ABOUT AN UPRIGHT AXIS - a cutter in its holder - declared as its parts, each a half
+
+- `pub struct ProfileRow` - A figure turned about an upright axis, its parts from the bottom up; drawn as wide as the panel gives.
+- `pub struct ProfilePart` - One part of a figure: its outline on one side of the axis - how far from the axis and how high over the bottom of the figure, rising from its bottom to its top - and how it is drawn.
+- `pub enum ProfileLook` - How a part of a figure is drawn.
+
 ## `qymcad_tool::reads`
 
 What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, the

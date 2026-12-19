@@ -41,6 +41,7 @@ mod look;
 mod markdown;
 mod names;
 mod number;
+mod profile_row;
 mod rebuild_sign;
 mod rename_row;
 mod scheme_page;

@@ -231,7 +231,7 @@ controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over
 buttons over it, a button that may not be pressed now greyed with its reason; the libraries on the left, their records
 in a table under a search in the middle, its columns headed by the kind of the record (`CardRecord::HEADS`) and
 ordered by a click on a head, the card of the record shown on the right, a size not known an empty field, its fields named by the kind of
-the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`). A built-in record is read; a copy of it goes into a library of the
+the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`); the card of a cutter is headed by its drawing in its holder, the pieces the simulation draws (`ToolReach::pieces`). A built-in record is read; a copy of it goes into a library of the
 person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
 operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's

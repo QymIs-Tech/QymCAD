@@ -137,7 +137,12 @@ impl Keyed {
 
 /// How wide the head of each column stands with the mark of its order: the columns are made at least as wide.
 pub(crate) fn heads_widths(ui: &Ui, heads: &ListHeads, words: &Words) -> Vec<f32> {
-    heads.cells.iter().map(|head| head_text(ui, *head, words).size().x + ROW_ICON).collect()
+    heads.cells.iter().map(|head| pressed_size(ui, &head_text(ui, *head, words)).x + ROW_ICON).collect()
+}
+
+/// The size of the button of a head of the words `text`: the words and the padding of a button round them.
+fn pressed_size(ui: &Ui, text: &egui::Galley) -> egui::Vec2 {
+    text.size() + egui::vec2(2.0 * ui.spacing().button_padding.x, 0.0)
 }
 
 /// The head `key` laid on one line, small.
@@ -167,8 +172,9 @@ pub(crate) fn heads_row(ui: &mut Ui, of: &HeadsOf<'_>, state: &mut DeclaredState
         let height = ui.spacing().interact_size.y;
         ui.spacing_mut().item_spacing.x = 0.0;
         let name = head_text(ui, of.heads.name, of.words);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(name.size().x + ROW_ICON, height), Sense::hover());
-        let place = egui::Align2::LEFT_CENTER.anchor_size(rect.left_center(), name.size());
+        let size = pressed_size(ui, &name);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(size.x + ROW_ICON, height), Sense::hover());
+        let place = egui::Align2::LEFT_CENTER.anchor_size(rect.left_center(), size);
         if head(ui, &Head { place, text: name, sort: way_of(chosen, SortBy::Name) }) == Pressed::Yes {
             clicked = Some(SortBy::Name);
         }
@@ -179,7 +185,7 @@ pub(crate) fn heads_row(ui: &mut Ui, of: &HeadsOf<'_>, state: &mut DeclaredState
             let index = of.columns.gone + at;
             let Some(key) = of.heads.cells.get(index) else { continue };
             let text = head_text(ui, *key, of.words);
-            let place = egui::Align2::RIGHT_CENTER.anchor_size(rect.right_center(), text.size());
+            let place = egui::Align2::RIGHT_CENTER.anchor_size(rect.right_center(), pressed_size(ui, &text));
             if head(ui, &Head { place, text, sort: way_of(chosen, SortBy::Cell(index)) }) == Pressed::Yes {
                 clicked = Some(SortBy::Cell(index));
             }
@@ -213,7 +219,9 @@ struct Head {
 /// whether it was clicked.
 fn head(ui: &mut Ui, head: &Head) -> Pressed {
     let words = head.text.text().to_owned();
-    let pressed = ui.put(head.place, egui::Button::new(words).small().frame(false)).clicked();
+    // the place holds the words and the padding of the button round them; laid on one line, never wrapped
+    let button = egui::Button::new(words).small().frame(false).wrap_mode(egui::TextWrapMode::Extend);
+    let pressed = ui.put(head.place, button).clicked();
     if let Some(way) = head.sort {
         let arrow = match way {
             SortWay::Rising => ph::CARET_UP,

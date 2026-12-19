@@ -4,10 +4,10 @@
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Phrase, key};
-use qymcad_tool::{ItemCell, NameEmpty, NumberEmpty};
+use qymcad_tool::{ItemCell, NameEmpty, NumberEmpty, ProfileLook, ProfilePart, ProfileRow};
 use qymcad_toolpath::{
     Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, Holder,
-    HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord,
+    HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolPiece, ToolRecord,
     TwistDrillSize,
 };
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
@@ -358,13 +358,39 @@ fn word(text: &str) -> Holds {
     Holds::Text(Worded { text: text.to_owned(), empty: NameEmpty::Given })
 }
 
+/// How tall a cutter is drawn over its tip where neither its flutes nor its length are told, in diameters of its
+/// widest: a cutter and a stretch of its shank, as a catalogue draws one.
+const DRAWN_DIAMETERS: f64 = 4.0;
+
+/// THE DRAWING OF THE CUTTER `tool` IN ITS HOLDER, the pieces the simulation draws and the check meets
+/// ([`qymcad_toolpath::ToolReach::pieces`]): up to the top of its holder; with no holder, its shank up to its length or
+/// its stick-out; with no stick-out told - so no shank - its flutes alone, as long as they are, else
+/// [`DRAWN_DIAMETERS`] of its widest.
+fn drawing(tool: &ToolRecord) -> CardPart {
+    let reach = tool.reach();
+    let ToolBody { length, stickout, .. } = tool.body;
+    let held = stickout.and_then(|stickout| tool.holder.as_ref().map(|holder| stickout.mm + holder.height().mm));
+    let shank = stickout.map(|stickout| length.unwrap_or(stickout).mm);
+    let flutes = tool.shape.flute_length().map(|flutes| flutes.mm);
+    let tall = held.or(shank).or(flutes).unwrap_or(reach.widest().mm * 2.0 * DRAWN_DIAMETERS);
+    let parts = reach.pieces(Length::mm(tall)).into_iter().map(|drawn| ProfilePart {
+        look: match drawn.piece {
+            ToolPiece::Flutes => ProfileLook::Working,
+            ToolPiece::Shank => ProfileLook::Plain,
+            ToolPiece::Holder | ToolPiece::Spindle => ProfileLook::Holding,
+        },
+        outline: drawn.outline,
+    });
+    CardPart::Drawing(ProfileRow { parts: parts.collect() })
+}
+
 impl CardRecord for ToolRecord {
     const FIRST: FirstLibrary = FirstLibrary { id: "my-cutters", name: key!("cam-lib-my-cutters") };
 
     fn parts(&self) -> Vec<CardPart> {
         let kind = kind_of(&self.shape);
         let sizes = Sizes::of(&self.shape);
-        let mut parts = vec![field("kind", key!("cam-lib-field-kind"), Offered::field(&KINDS, kind))];
+        let mut parts = vec![drawing(self), field("kind", key!("cam-lib-field-kind"), Offered::field(&KINDS, kind))];
         parts.extend(Size::ALL.into_iter().filter(|size| size.of(kind)).map(|size| {
             field(size.code(), size.caption(), Holds::Number(Numeric::known(sizes.read(size), size.spec())))
         }));
