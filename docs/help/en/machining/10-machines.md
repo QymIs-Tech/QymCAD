@@ -71,4 +71,4 @@ them at once.
 - **The file is not on the bar of "Choose machine".** Its id is not made of small Latin letters, digits and dashes. Make
   a copy: its id fits.
 - **A file you put into the folder yourself is not in the list.** It could not be read: the program named it and said
-  why. Correct it in a text editor and start the program again.
+  why. Correct it in a text editor and save it: the list takes it at once.

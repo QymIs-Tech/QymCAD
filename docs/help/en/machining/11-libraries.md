@@ -5,8 +5,8 @@ from in the work. The built-in records are read only; your own copies are edited
 libraries** on the bar of the Machining. The command you have open stays open.
 
 The tabs at the top choose what is shown: **Cutters**, **Holders**, **Materials**, **Machines**, **Controllers**. On
-the tabs of records one bar of buttons stands over the table: **New library**, **Take for the operation**, **Make my
-own copy**, **Delete**, **Write**, **Undo all edits**, **Delete library**. A button that cannot be pressed now is
+the tabs of records one bar of buttons stands over the table: **New library**, **Import…**, **Export…**, **Take for the
+operation**, **Make my own copy**, **Delete**, **Write**, **Undo all edits**, **Delete library**. A button that cannot be pressed now is
 grey; hold the pointer over it to read why. Click the head of a column of the table to order the records by it, click
 it again to order them the other way.
 
@@ -15,7 +15,7 @@ it again to order them the other way.
 ![The window "Libraries" on its cutters: the libraries on the left, the table in the middle, the card of an own copy on the right, the tools of the project under it.](img/machining-libraries.png)
 
 1. Open the tab **Cutters**. The libraries stand on the left, the cutters in the middle, the card of the chosen one on
-   the right.
+   the right. **All libraries** at the top of the list shows the records of every library together.
 2. Find one like yours: type its kind, its diameter, its maker or its article into the search.
 3. Press **Make my own copy**. The copy goes into your library and opens for editing.
 4. Type its name, its diameter, its flutes, its flute length, where the chips go. Under **Shank and length** and
@@ -29,6 +29,22 @@ At the top of the card the cutter is drawn in its holder: the flutes lit, the sh
 drawing changes as the sizes are typed, and it is the tool the simulation shows and the check of the program meets.
 With no stick-out told, only the flutes are drawn; with a stick-out and no holder, the cutter and its shank.
 
+## How to make, rename and delete a library
+
+- **New library** makes an empty library of your own and chooses it. Type its name into **Library name** under the
+  list and press Enter.
+- **Delete library** deletes the library of your own chosen on the left, after a question. A built-in library cannot be
+  deleted.
+
+## How to bring a library in and give it to someone
+
+- **Import…** asks for a library file (`.ron`) and puts it among your libraries. A file whose library you already have
+  is refused: delete or rename yours first.
+- **Export…** writes the file of the library chosen on the left into a folder you choose. Write your changes first:
+  until then the button is grey.
+- A library file put into your folder of libraries, edited or taken out of it with another program shows in the window
+  at once, with no restart. The angles of a cutter in the file are in degrees.
+
 ## How to take a cutter for an operation
 
 Open the window without closing the command of the operation, choose the cutter and press **Take for the operation**.
@@ -39,8 +55,7 @@ grey.
 
 Under the card of a cutter, in the list **Tools of the project**, stand the tools of this document. Press the button of
 a tool: the cutter shown takes its place in every operation it cuts in, under the same number. Write a changed
-cutter first. **Undo** brings the old
-one back. Where a tool cuts is said by the row **Cuts in** of its card in the panel **Tools**.
+cutter first. **Undo** brings the old one back. Where a tool cuts is said by the row **Cuts in** of its card in the panel **Tools**.
 
 ## Materials
 
@@ -78,5 +93,7 @@ marks the holder the cutter stands in.
 - **The operation offers no feeds.** The material has no numbers for such a cutter, or the speeds of the machine are not
   known: the program says what is missing. Choose the material in the setup and the machine in **Choose machine**, or
   type the numbers.
+- **Import refused the file.** You have a library with the same id already, or the file is not a library of this tab.
+  The message names the file. Delete or rename your library, or open the tab the file belongs to.
 - **An edit is gone after leaving the program.** It was not written. Press **Write**: until then the window says there
   are changes not written.
