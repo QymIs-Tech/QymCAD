@@ -286,14 +286,9 @@ fn an_offered_rate_made_whole_never_passes_what_the_machine_feeds() {
     }
 }
 
-/// A preset for `for_stock` at `rpm` turns, the chip `chip`.
-fn preset(for_stock: PresetFor, rpm: f64, chip: f64) -> CutterPreset {
-    CutterPreset {
-        for_stock,
-        spindle: SpindleIntent::Fixed { rpm },
-        chip: PresetChip { low: chip, high: chip },
-        plunge_share: 0.4,
-    }
+/// A preset for `for_stock` asking `spindle`, the chip `chip`.
+fn preset(for_stock: PresetFor, spindle: SpindleIntent, chip: f64) -> CutterPreset {
+    CutterPreset { for_stock, spindle, chip: PresetChip { low: chip, high: chip }, plunge_share: 0.4 }
 }
 
 /// One stock a cutter's presets are asked for, and the preset that must give its rates.
@@ -309,8 +304,8 @@ struct PresetCase {
 #[test]
 fn a_preset_of_the_cutter_for_the_stock_comes_before_the_material_and_one_for_any_before_none() {
     let SetUp { parts, setups, .. } = set_up(1);
-    let hard = preset(PresetFor::Family(MaterialFamily::Hardwood), 10_000.0, 0.03);
-    let any = preset(PresetFor::Any, 12_000.0, 0.05);
+    let hard = preset(PresetFor::Family(MaterialFamily::Hardwood), SpindleIntent::Fixed { rpm: 10_000.0 }, 0.03);
+    let any = preset(PresetFor::Any, SpindleIntent::Fixed { rpm: 12_000.0 }, 0.05);
     let oak = MaterialRecord { family: MaterialFamily::Hardwood, ..wood(0.07) };
     let cases = [
         PresetCase { presets: vec![hard, any], material: Some(oak.clone()), expected: Some(hard) },

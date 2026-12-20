@@ -14,13 +14,13 @@ use crate::assembly::{FIRST_TOP, SECOND_TOP};
 use crate::start;
 
 /// A switch of a bar by its words, and the words it says under the pointer.
-struct Hinted {
-    switch: Key,
-    hint: Key,
+pub(crate) struct Hinted {
+    pub(crate) switch: Key,
+    pub(crate) hint: Key,
 }
 
 /// What is wrong with the words under the pointer over the switch of `hinted`: `None` when its hint is said.
-fn unsaid(driver: &mut Driver, hinted: &Hinted) -> Option<String> {
+pub(crate) fn unsaid(driver: &mut Driver, hinted: &Hinted) -> Option<String> {
     let words = driver.say(hinted.switch);
     let Some(at) = driver.widget(&words).and_then(|node| node.bounds) else {
         return Some(format!("no switch {words:?} on the bar"));
@@ -28,7 +28,10 @@ fn unsaid(driver: &mut Driver, hinted: &Hinted) -> Option<String> {
     driver.rest_over(at.center());
     driver.frames_seen(crate::window_released::TOOLTIP_FRAMES, |_| {});
     let hint = driver.say(hinted.hint);
-    driver.widget(&hint).is_none().then(|| format!("{words:?} does not say {hint:?}"))
+    let unsaid = driver.widget(&hint).is_none().then(|| format!("{words:?} does not say {hint:?}"));
+    // the pointer taken away, so the tip does not stand over what is looked at next
+    driver.move_to(egui::Pos2::ZERO);
+    unsaid
 }
 
 /// THE FLIP AND THE SWAP OF ROLES OF A JOINT REOPENED SAY THE RELEASED WORDS UNDER THE POINTER: a rigid joint of the

@@ -22,7 +22,7 @@ fn applied(driver: &mut Driver) {
 }
 
 /// The window opened on the part `tab`.
-fn open(driver: &mut Driver, tab: Key) {
+pub(crate) fn open(driver: &mut Driver, tab: Key) {
     driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
     driver.settle().expect("the program comes to rest");
     assert!(driver.harness().dialog_open("machining-kits"), "the window did not open");
@@ -30,7 +30,7 @@ fn open(driver: &mut Driver, tab: Key) {
 }
 
 /// The button or the tab `word` pressed.
-fn pressed(driver: &mut Driver, word: Key) {
+pub(crate) fn pressed(driver: &mut Driver, word: Key) {
     driver.press(word).unwrap_or_else(|why| panic!("{word:?}: {why:?}"));
     driver.settle().expect("the program comes to rest");
 }
@@ -46,8 +46,7 @@ pub(crate) fn typed(driver: &mut Driver, caption: Key, text: &str) {
 fn own_bytes(driver: &Driver, kind: ResourceKind) -> ResourceBytes {
     let files = crate::resource_files(driver, kind);
     assert_eq!(files.len(), 1, "the libraries of the person: {files:?}");
-    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
-    ResourceBytes::File(std::fs::read(folder.join(&files[0])).expect("the file read"))
+    ResourceBytes::File(crate::resource_bytes(driver, kind, &files[0]).expect("the file read"))
 }
 
 /// The feed, the plunge and the speed of the contour `at`.
@@ -522,7 +521,7 @@ fn my_cutters_put(driver: &Driver, text: &str) {
 }
 
 /// Whether the window of the libraries is open and shows `words`.
-fn window_shows(driver: &Driver, words: &str) -> bool {
+pub(crate) fn window_shows(driver: &Driver, words: &str) -> bool {
     assert!(driver.harness().dialog_open("machining-kits"), "GUARD: the window of the libraries closed");
     !driver.widgets(words).is_empty()
 }
@@ -576,11 +575,23 @@ struct Carried {
     text: fn(&Carried) -> String,
 }
 
+/// The text of the library `id` named `name` holding `records`.
+pub(crate) fn library_text<R: qymcad_tooling::Shelvable>(
+    id: qymcad_home::ResourceId,
+    name: &str,
+    records: Vec<qymcad_tooling::LibraryEntry<R>>,
+) -> String {
+    let mut library = qymcad_tooling::Library::<R>::new(id, qymcad_toolpath::RecordName::Typed(name.to_owned()));
+    for entry in records {
+        library = library.with(entry).expect("the record taken");
+    }
+    library.written().expect("the library written")
+}
+
 /// The text of an empty library of `R`, the id and the name of `carried`.
 fn empty_library<R: qymcad_tooling::Shelvable>(carried: &Carried) -> String {
     let id = qymcad_home::ResourceId::new(carried.id).expect("the id is a code");
-    let library = qymcad_tooling::Library::<R>::new(id, qymcad_toolpath::RecordName::Typed(carried.name.to_owned()));
-    library.written().expect("the library written")
+    library_text::<R>(id, carried.name, Vec::new())
 }
 
 /// Every tab of records, each with a library of the person's to carry.

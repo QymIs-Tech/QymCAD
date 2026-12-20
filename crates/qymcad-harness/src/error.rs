@@ -212,6 +212,13 @@ pub enum DriverError {
         /// The kit it holds, as written for the report.
         kit: String,
     },
+    /// The person's libraries hold another count of records than a copy and a delete made.
+    OwnRecordsHeld {
+        /// The records after the copy was written.
+        copied: usize,
+        /// The records after the copy was deleted and written.
+        left: usize,
+    },
     /// The table of tools of the Machining holds another count of tools than a step made.
     ToolsHeld {
         /// The tools it holds.
@@ -292,6 +299,9 @@ impl fmt::Display for DriverError {
             DriverError::SetupNotSetDown { x } => write!(f, "the setup set down by an edge runs its X along {x:?}"),
             DriverError::SetupNotActive { found } => write!(f, "new work goes into the setup at {found:?}"),
             DriverError::CopyOfAnother { size } => write!(f, "the copy brought in is of another part: {size:?}"),
+            DriverError::OwnRecordsHeld { copied, left } => {
+                write!(f, "the person's libraries held {copied} records copied, {left} left after the delete")
+            }
             DriverError::ToolsHeld { count } => write!(f, "the table of tools holds {count} tools"),
             DriverError::OrderNotCarried { before, carried } => {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")

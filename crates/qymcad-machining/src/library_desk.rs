@@ -238,8 +238,9 @@ impl<R: CardRecord> RecordDesk<R> {
     }
 
     /// THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a
-    /// library begun, brought in from a file or its file written out, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken
-    /// back, the library chosen deleted. One that may not be pressed now stands greyed and says why.
+    /// library begun, brought in from a file or its file written out, the record shown taken into the tool in hand,
+    /// copied or deleted, what is changed written or taken back, the library chosen deleted. One that may not be
+    /// pressed now stands greyed and says why.
     fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow {
         let codes = &self.codes;
         let can = |why: Option<Key>| match why {

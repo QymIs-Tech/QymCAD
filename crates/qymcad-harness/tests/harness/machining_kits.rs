@@ -12,8 +12,7 @@ use crate::machining::cam_section;
 
 /// The text of the file `name` of `kind` in the person's folder.
 fn text_in(driver: &Driver, kind: ResourceKind, name: &str) -> String {
-    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
-    std::fs::read_to_string(folder.join(name)).unwrap_or_default()
+    crate::resource_bytes(driver, kind, name).and_then(|bytes| String::from_utf8(bytes).ok()).unwrap_or_default()
 }
 
 /// The program with a contour of the block, the window of the libraries open over it on the tab of the controllers.

@@ -125,8 +125,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the manual step dragged above the first operation, which keeps its name", led);
     let played = play_the_setup(driver);
     watch.step(driver, "the setup simulated to its end: less of the stock is left, the document untouched", played);
-    let edited = copy_the_controller(driver);
-    watch.step(driver, "a controller copied as the person's own on the tab of the controllers", edited);
+    copy_into_the_libraries(driver, watch);
     let written = write_the_setup(driver);
     watch.step(driver, "the programs of the setup written into a folder, one for each operation", written);
     let back_to_cad = press_machining(driver).map(|()| StepKind::Look);
@@ -182,6 +181,19 @@ fn bring_another_by_the_window(driver: &mut Driver, housing: AnyId) -> Result<St
     Ok(StepKind::Edit)
 }
 
+/// THE WINDOW OF THE LIBRARIES WORKED: a controller copied as the person's own and deleted, a built-in cutter copied,
+/// written, deleted and written again.
+fn copy_into_the_libraries(driver: &mut Driver, watch: &mut Watch) {
+    let edited = copy_the_controller(driver);
+    watch.step(driver, "a controller copied as the person's own on the tab of the controllers", edited);
+    let cutter = copy_a_cutter(driver);
+    watch.step(
+        driver,
+        "a built-in cutter copied into the person's library, written, deleted and written again",
+        cutter,
+    );
+}
+
 /// THE CONTROLLER GRBL COPIED AS THE PERSON'S OWN on the tab of the controllers of the window of the libraries and
 /// the copy deleted after the question: the shelf holds it, then does not, the document untouched.
 fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
@@ -203,6 +215,43 @@ fn copy_the_controller(driver: &mut Driver) -> Result<StepKind, DriverError> {
     // the window leaves with the workbench
     press_machining(driver)?;
     press_machining(driver).map(|()| StepKind::Look)
+}
+
+/// A BUILT-IN CUTTER COPIED AS THE PERSON'S OWN on the tab of the cutters of the window of the libraries and written:
+/// the person's folder holds it; the copy deleted and written again leaves none there, the document untouched.
+fn copy_a_cutter(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.run_named(qymcad::harness::MACHINING, code!("kits"))?;
+    driver.settle()?;
+    driver.press(key!("cam-lib-cutters"))?;
+    driver.settle()?;
+    driver.press_words("Flat end mill 8 mm, 2 flutes")?;
+    driver.settle()?;
+    driver.press(key!("cam-kit-copy"))?;
+    driver.settle()?;
+    driver.press(key!("cam-kit-save"))?;
+    driver.settle()?;
+    let copied = own_cutters(driver);
+    driver.press(key!("cam-kit-delete"))?;
+    driver.settle()?;
+    driver.press(key!("cam-kit-save"))?;
+    driver.settle()?;
+    let left = own_cutters(driver);
+    if copied != 1 || left != 0 {
+        // the window is closed first, so the steps after this one start where they would have
+        press_machining(driver)?;
+        press_machining(driver)?;
+        return Err(DriverError::OwnRecordsHeld { copied, left });
+    }
+    // the window leaves with the workbench
+    press_machining(driver)?;
+    press_machining(driver).map(|()| StepKind::Look)
+}
+
+/// How many cutters the libraries of cutters of the person's folder hold, read by the shelf.
+fn own_cutters(driver: &Driver) -> usize {
+    let home = qymcad_home::Home::under(driver.home().path().to_path_buf());
+    let shelf = qymcad_home::ResourceShelf::<qymcad_tooling::ToolLibrary>::load(&home, &[]);
+    shelf.items.iter().map(|shelved| shelved.item.records().len()).sum()
 }
 
 /// A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar

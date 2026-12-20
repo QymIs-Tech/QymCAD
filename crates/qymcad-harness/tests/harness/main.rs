@@ -48,6 +48,7 @@ mod machining_import;
 mod machining_into_part;
 mod machining_kits;
 mod machining_library;
+mod machining_library_desk;
 mod machining_machine;
 mod machining_manual;
 mod machining_margins;
@@ -452,6 +453,12 @@ pub(crate) struct ResourceFile<'a> {
 pub(crate) fn resource_files(driver: &Driver, kind: ResourceKind) -> Vec<String> {
     let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
     qymcad_harness::files_in(&folder)
+}
+
+/// The bytes of the file `name` of `kind` in the person's folder; `None` where it is not there.
+pub(crate) fn resource_bytes(driver: &Driver, kind: ResourceKind, name: &str) -> Option<Vec<u8>> {
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(kind));
+    std::fs::read(folder.join(name)).ok()
 }
 
 /// The comments of a RON text, in order: what a file of the person's keeps whatever the program writes into it.
