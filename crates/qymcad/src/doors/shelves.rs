@@ -54,20 +54,24 @@ impl ResourceShelves {
     }
 
     /// THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or
-    /// took out by hand, or one the program wrote itself - and the words of every file that stopped reading since it
-    /// was last said; `None` when no folder changed.
+    /// took out by hand - and the words of every file that stopped reading since it was last said; `None` when no
+    /// folder changed, or the change was the program's own write, which left the shelf as it is now.
     pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>> {
         let changed: BTreeSet<ResourceKind> = self.watcher.drain().into_iter().map(|event| event.kind).collect();
         if changed.is_empty() {
             return None;
         }
         let mut unread = Vec::new();
+        let mut differs = false;
         for kind in changed {
-            self.items.insert(kind, loaded_of(home, kind, &mut unread));
+            let now = loaded_of(home, kind, &mut unread);
+            // a look that found the program's own write finds the shelf as the write left it: no change to tell
+            differs |= !self.items.get(&kind).is_some_and(|held| Lists { held, now: &now }.same());
+            self.items.insert(kind, now);
         }
         unread.retain(|notice| !self.told.contains(notice));
         self.told.extend(unread.iter().cloned());
-        Some(unread)
+        (differs || !unread.is_empty()).then_some(unread)
     }
 
     /// THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not
@@ -99,6 +103,24 @@ impl ResourceShelves {
         self.told.extend(unread.iter().cloned());
         unread.push(done);
         Ok(unread)
+    }
+}
+
+/// The list of a kind the shelf held and the one read now.
+struct Lists<'a> {
+    /// As the shelf held it.
+    held: &'a [ShelfItem],
+    /// As the folder reads now.
+    now: &'a [ShelfItem],
+}
+
+impl Lists<'_> {
+    /// Whether they hold the same files: their ids, whose they are and their bytes, in order.
+    fn same(&self) -> bool {
+        let same = |one: &ShelfItem, other: &ShelfItem| {
+            one.id == other.id && one.from == other.from && one.bytes == other.bytes
+        };
+        self.held.len() == self.now.len() && (0..self.held.len()).all(|at| same(&self.held[at], &self.now[at]))
     }
 }
 
@@ -174,24 +196,25 @@ impl OnKind for Change<'_> {
     /// The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and its list made
     /// what the shelf holds after it.
     fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Result<Phrase, Refusal> {
-        let mut loaded = ResourceShelf::<KeptFile<T>>::load(self.home, built_in);
+        let mut before = ResourceShelf::<KeptFile<T>>::load(self.home, built_in);
         let said = match self.ask {
             ShelfAsk::Save(file) => {
                 let bytes = ResourceBytes::File(file.bytes);
-                let id = loaded.save(self.home, KeptFile::<T>::read(bytes.clone())?, bytes)?;
-                let path = loaded.get(&id).and_then(|shelved| shelved.source.path()).map(|path| path.display());
+                let id = before.save(self.home, KeptFile::<T>::read(bytes.clone())?, bytes)?;
+                let path = before.get(&id).and_then(|shelved| shelved.source.path()).map(|path| path.display());
                 let path = path.map_or_else(String::new, |path| path.to_string());
                 Phrase::new(key!("resource-written")).with("path", Arg::Text(path))
             }
             ShelfAsk::Remove(gone) => {
-                let name = loaded.get(&gone.id).map(|shelved| shelved.item.name.clone());
-                loaded.remove(self.home, &gone.id)?;
+                let name = before.get(&gone.id).map(|shelved| shelved.item.name.clone());
+                before.remove(self.home, &gone.id)?;
                 let name = name.map_or_else(|| Arg::Text(gone.id.as_str().to_owned()), Arg::from);
                 Phrase::new(key!("resource-deleted")).with("name", name)
             }
         };
-        self.unread.extend(unread_said(&loaded));
-        self.items.insert(T::KIND, shown(loaded));
+        // the folder read again as a fresh look reads it, in its order: the look of the watcher that finds this write
+        // finds the shelf as it is
+        self.items.insert(T::KIND, loaded::<T>(self.home, built_in, self.unread));
         Ok(said)
     }
 }

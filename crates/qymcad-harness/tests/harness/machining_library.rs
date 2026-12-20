@@ -481,6 +481,8 @@ fn a_copy_the_disk_refuses_leaves_the_card_on_the_cutter_it_was_to_be_made_of_an
     assert_eq!(chosen, Some(wanted), "the card left the cutter whose copy the disk refused");
 }
 
+// a folder made read-only refuses a new file on Unix; Windows keeps the flag for files alone
+#[cfg(unix)]
 #[test]
 fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_from_the_cutter_picked_since() {
     let mut driver = block_in_hand("machining-library-copy-late", code!("contour"));
@@ -489,12 +491,12 @@ fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_fro
     driver.settle().expect("the program comes to rest");
     pressed(&mut driver, key!("cam-kit-copy"));
     typed(&mut driver, key!("cam-lib-field-diameter"), "7.5");
-    // a file where the folder of the person's libraries stands: the copy into their library is refused
+    // the folder of the person's libraries made read-only: the copy into their library is refused, the library stays
     let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
-    let name = crate::resource_files(&driver, ResourceKind::ToolLibrary)[0].clone();
-    let kept = std::fs::read(folder.join(&name)).expect("the library read");
-    std::fs::remove_dir_all(&folder).expect("the folder taken away");
-    std::fs::write(&folder, b"in the way").expect("a file in its place");
+    let writable = std::fs::metadata(&folder).expect("the folder").permissions();
+    let mut read_only = writable.clone();
+    read_only.set_readonly(true);
+    std::fs::set_permissions(&folder, read_only).expect("the folder made read-only");
     let said = driver.harness().told_count();
     driver.press_words("Flat end mill 6 mm, 3 flutes").expect("another cutter in the table");
     driver.settle().expect("the program comes to rest");
@@ -504,9 +506,7 @@ fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_fro
     driver.settle().expect("the program comes to rest");
     let refused = driver.harness().words_since_in(said, qymcad_phrase::Tone::Error);
     assert!(!refused.is_empty(), "GUARD: the copy was not refused");
-    std::fs::remove_file(&folder).expect("the file taken away");
-    std::fs::create_dir(&folder).expect("the folder back");
-    std::fs::write(folder.join(&name), kept).expect("the library back");
+    std::fs::set_permissions(&folder, writable).expect("the folder made writable again");
     pressed(&mut driver, key!("cam-kit-save"));
     pressed(&mut driver, key!("cam-lib-take"));
     let chosen = driver.harness().held(|tool| tool.state.choice(&ModeKey::of(code!("tool"))).cloned()).flatten();

@@ -118,9 +118,12 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
 - `pub(crate) struct ResourceShelves` - The shelves of the person's resources a workbench reads.
 - `impl ResourceShelves`
   - `pub(crate) fn of(home: &Home, wake: Box<Wake>) -> ResourceShelves` - The shelves of `home`, read now, watched from now on; `wake` wakes the window after a change on the disk.
-  - `pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>>` - THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or took out by hand, or one the program wrote itself - and the words of every file that stopped reading since it was last said; `None` when no folder changed.
+  - `pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>>` - THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or took out by hand - and the words of every file that stopped reading since it was last said; `None` when no folder changed, or the change was the program's own write, which left the shelf as it is now.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
   - `pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal>` - THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it: what is asked of the shelf next reads the change, with no restart.
+- `struct Lists` - The list of a kind the shelf held and the one read now.
+- `impl Lists<'_>`
+  - `fn same(&self) -> bool` - Whether they hold the same files: their ids, whose they are and their bytes, in order.
 - `trait OnKind` - WHAT IS DONE WITH A KIND THE SHELF HOLDS, by the type its reader reads and its built-in resources: the one place a kind is told its reader ([`by_kind`]).
 - `fn by_kind<V: OnKind>(kind: ResourceKind, visit: V) -> Option<V::Out>` - `visit` DONE WITH `kind` by its reader and its built-in resources; `None` for a kind this shelf does not hold.
 - `struct Load` - The shelf of a kind loaded from the disk.
