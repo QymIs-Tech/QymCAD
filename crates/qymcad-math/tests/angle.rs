@@ -1,6 +1,7 @@
-//! `Angle::signed`: the one wrap of an angle into [-pi, pi), which the fitted turns, the corner arcs of a sketch and
-//! the arc of an angle dimension read. The angle between two displacements and the turn from one to the other
-//! (`Vec2::turn_to`, `Vec2::angle_to`, `Vec3::angle_to`, `Vec3::turn_about`).
+//! An angle read back from the radians a file holds, or from the degrees a person writes by hand. `Angle::signed`:
+//! the one wrap of an angle into [-pi, pi), which the fitted turns, the corner arcs of a sketch and the arc of an angle
+//! dimension read. The angle between two displacements and the turn from one to the other (`Vec2::turn_to`,
+//! `Vec2::angle_to`, `Vec3::angle_to`, `Vec3::turn_about`).
 
 use core::f64::consts::{PI, TAU};
 
@@ -86,4 +87,23 @@ fn the_turn_about_an_axis_follows_the_right_hand_rule() {
     let about_minus_z = one.turn_about(other, z.reversed()).to_radians();
     assert!((about_z - PI / 2.0).abs() < 1e-12, "X to Y about +Z read {about_z}");
     assert!((about_minus_z + PI / 2.0).abs() < 1e-12, "X to Y about -Z read {about_minus_z}");
+}
+
+proptest::proptest! {
+    #[test]
+    fn an_angle_written_reads_back_and_one_written_in_degrees_reads_as_the_same_angle(degrees in -720.0_f64..720.0) {
+        let angle = Angle::degrees(degrees);
+        let written = ron::to_string(&angle).expect("an angle is written");
+        proptest::prop_assert!(written.contains("radians"), "{written}");
+        proptest::prop_assert_eq!(ron::from_str::<Angle>(&written).expect("the angle written reads"), angle);
+        let by_hand: Angle = ron::from_str(&format!("(degrees: {degrees:?})")).expect("an angle in degrees reads");
+        proptest::prop_assert!((by_hand.to_radians() - angle.to_radians()).abs() < 1e-12);
+    }
+}
+
+#[test]
+fn an_angle_of_no_unit_or_of_another_is_refused() {
+    for text in ["(turns: 1.0)", "()", "(radians: \"one\")"] {
+        assert!(ron::from_str::<Angle>(text).is_err(), "{text} reads");
+    }
 }

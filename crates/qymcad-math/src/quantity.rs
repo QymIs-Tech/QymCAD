@@ -12,10 +12,37 @@ pub struct Length {
     pub mm: f64,
 }
 
-/// An angle. Built from degrees or radians; read back in either.
+/// An angle. Built from degrees or radians; read back in either. A file the program writes holds it in radians,
+/// `(radians: 1.0471975511965976)`; one a person keeps by hand may hold it in degrees, `(degrees: 60.0)`, and both read.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
+#[serde(from = "AngleFile")]
 pub struct Angle {
     radians: f64,
+}
+
+/// An angle as a file may write it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AngleFile {
+    /// `(radians: ..)`, as the program writes it.
+    Radians {
+        /// The angle in radians.
+        radians: f64,
+    },
+    /// `(degrees: ..)`, as a person may.
+    Degrees {
+        /// The angle in degrees.
+        degrees: f64,
+    },
+}
+
+impl From<AngleFile> for Angle {
+    fn from(file: AngleFile) -> Angle {
+        match file {
+            AngleFile::Radians { radians } => Angle { radians },
+            AngleFile::Degrees { degrees } => Angle::degrees(degrees),
+        }
+    }
 }
 
 /// A volume in cubic millimetres. A sheet has none.

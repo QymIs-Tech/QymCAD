@@ -516,6 +516,9 @@ Numbers that carry their meaning: a length in millimetres, an angle, a share of 
 
 - `pub struct Length` - A length in millimetres.
 - `pub struct Angle` - An angle.
+- `enum AngleFile` - An angle as a file may write it.
+- `impl From<AngleFile> for Angle`
+  - `fn from(file: AngleFile) -> Angle`
 - `pub struct Volume` - A volume in cubic millimetres.
 - `impl Volume`
   - `pub const ZERO: Volume` - No volume.
