@@ -302,3 +302,101 @@ fn the_table_of_the_machine_is_drawn_at_its_size_under_the_parts() {
         "the table does not stand under the middle of the copy: {table:?} under {copy:?}"
     );
 }
+
+/// An id of the person's own machine and controller that is no code, and the home of the check of it.
+struct NotCode {
+    id: &'static str,
+    home: &'static str,
+}
+
+/// Ids that are no codes, as a person may write one.
+const NOT_CODES: [NotCode; 3] = [
+    NotCode { id: "My router", home: "machining-not-code-spaced" },
+    NotCode { id: "my_router", home: "machining-not-code-underscored" },
+    NotCode { id: "Фрезер", home: "machining-not-code-cyrillic" },
+];
+
+/// The choice of `group` of the tool in hand whose words hold `words`; `None` for none.
+fn listed(driver: &Driver, group: qymcad_value::Code, words: &str) -> Option<ModeIs> {
+    driver.mode_named(&ModeKey::of(group), words)
+}
+
+/// The machine and the controller of a kit as the bar lists them.
+#[derive(Debug)]
+struct KitListed {
+    machine: Option<ModeIs>,
+    controller: Option<ModeIs>,
+}
+
+/// "Choose machine" taken, and the machine and the controller whose names end in `id` looked for on its bar.
+fn kit_listed(driver: &mut Driver, id: &str) -> KitListed {
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("Choose machine");
+    driver.settle().expect("the program comes to rest");
+    KitListed {
+        machine: listed(driver, code!("machine"), &format!("Machine {id}")),
+        controller: listed(driver, code!("controller"), &format!("Controller {id}")),
+    }
+}
+
+/// What went wrong with the person's machine and controller of the id of `case`, which is no code: listed and chosen on the
+/// bar, the project written for them; the controller's file taken away, the project opened again, the bar names it
+/// by the copy the project keeps.
+fn not_code_faults(case: &NotCode) -> Vec<String> {
+    let NotCode { id, home: name } = *case;
+    let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), name).expect("a home");
+    let controller = own_controller().replacen("id: \"my-router\"", &format!("id: {id:?}"), 1).replacen(
+        "name: \"My router\"",
+        &format!("name: \"Controller {id}\""),
+        1,
+    );
+    let machine = own_machine(1000.0)
+        .replacen("id: \"my-router\"", &format!("id: {id:?}"), 1)
+        .replacen("Typed(\"My router\")", &format!("Typed(\"Machine {id}\")"), 1)
+        .replacen("controller: \"my-router\"", "controller: \"grbl\"", 1);
+    let files = [
+        crate::ResourceFile { kind: ResourceKind::Controller, name: "mine.ron", text: &controller },
+        crate::ResourceFile { kind: ResourceKind::Machine, name: "mine.ron", text: &machine },
+    ];
+    for file in &files {
+        crate::put_resource(&home, file);
+    }
+    let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let mut faults = Vec::new();
+    let chosen = kit_listed(&mut driver, id);
+    for mode in chosen.machine.iter().chain(&chosen.controller) {
+        driver.set_mode(mode).expect("chosen on the bar");
+    }
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    if chosen.machine.is_none() || chosen.controller.is_none() {
+        faults.push(format!("{id}: not listed on the bar: {chosen:?}"));
+    }
+    let kit = cam_section(&driver).project_kit().kit.clone();
+    if kit.machine().map(qymcad_home::ResourceId::as_str) != Some(id) || kit.controller().as_str() != id {
+        faults.push(format!("{id}: the project is written for {kit:?}"));
+    }
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.qcad"));
+    driver.save_as(&file).expect("saved");
+    let home = driver.quit_keeping_home();
+    let folder = qymcad_home::Home::under(home.path().to_path_buf())
+        .folder(qymcad_home::Folder::Resource(ResourceKind::Controller));
+    std::fs::remove_file(folder.join("mine.ron")).expect("the controller taken away");
+    let mut driver = Driver::start(Machine::of(home)).expect("the program starts again");
+    driver.open(&file).expect("the document opened again");
+    driver.settle().expect("the program comes to rest");
+    qymcad_harness::machining_on(&mut driver).expect("the Machining on");
+    qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
+    let gone = kit_listed(&mut driver, id).controller;
+    driver.quit();
+    if gone.is_none() {
+        faults.push(format!("{id}: the controller gone from the shelf is not named by its copy on the bar"));
+    }
+    faults
+}
+
+#[test]
+fn a_machine_and_a_controller_of_mine_whose_ids_are_no_codes_are_chosen_and_the_controller_gone_is_named_by_its_copy() {
+    let faults: Vec<String> = NOT_CODES.iter().flat_map(not_code_faults).collect();
+    assert!(faults.is_empty(), "{faults:#?}");
+}

@@ -513,7 +513,8 @@ impl CamSectionOp {
         if now.home != KitHome::Project {
             return Ok(asked_again(&now, self.kits(ctx)));
         }
-        KitPicked::of(&request.choices).map(|picked| kit_asked(&picked, &now, self.kits(ctx))).transpose()
+        let from = self.kits(ctx);
+        KitPicked::of(&request.choices, from, Some(&now)).map(|picked| kit_asked(&picked, &now, from)).transpose()
     }
 
     /// The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset.
@@ -565,8 +566,9 @@ impl CamSectionOp {
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
             CamStep::ChooseKit => {
-                let picked = KitPicked::of(&request.choices).ok_or_else(|| told(&KitSaid::MachineGone))?;
-                let ask = kit_asked(&picked, &held_by(held), self.kits(ctx))?;
+                let now = held_by(held);
+                let picked = KitPicked::of(&request.choices, self.kits(ctx), Some(&now));
+                let ask = kit_asked(&picked.ok_or_else(|| told(&KitSaid::MachineGone))?, &now, self.kits(ctx))?;
                 Ok(CamOp::Record(RecordOp::ChooseKit(ask)))
             }
             CamStep::AddSetup => {

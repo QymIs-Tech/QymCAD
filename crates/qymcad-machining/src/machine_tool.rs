@@ -25,8 +25,8 @@ use qymcad_tool::{
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::{
-    CONTROLLER, KitFrom, KitNow, KitPicked, MACHINE, NO_MACHINE, USUAL, held_by, kit_asked, kit_now, machine_picked,
-    shelf_item,
+    CONTROLLER, KitFrom, KitNow, KitPicked, MACHINE, NO_MACHINE, USUAL, controller_picked, held_by, kit_asked, kit_key,
+    kit_now, machine_picked, shelf_item,
 };
 use crate::named::PLAN;
 use crate::section::CamStep;
@@ -87,20 +87,25 @@ struct ShelfGroup<'a> {
     copied: Option<DisplayName>,
 }
 
-/// The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
-fn shelf_key(id: &ResourceId) -> Option<ChoiceKey> {
-    ChoiceKey::new(id.as_str()).ok()
+/// The machine and the controller chosen on the bar, read off the shelf or the copy the project keeps.
+struct Chosen<'a> {
+    /// The machine read.
+    machine: Option<&'a Machine>,
+    /// The name of the machine chosen: as its file names it, else its id.
+    machine_named: Option<DisplayName>,
+    /// The name of the controller chosen: as its file names it, else its id.
+    controller_named: Option<DisplayName>,
 }
 
-/// THE RESOURCES OF THE KIND OF `at` ON THE SHELF as the choices of its group, after the first: each by its id, named
-/// as its author named it, one whose id is no code left out; the one chosen now listed by its id when the shelf holds
-/// it no more, under the name its copy tells, so the bar shows what the project is written for.
+/// THE RESOURCES OF THE KIND OF `at` ON THE SHELF as the choices of its group, after the first: each by its key
+/// ([`kit_key`]), named as its author named it; the one chosen now listed by its key when the shelf holds it no more,
+/// under the name its copy tells, else its id, so the bar shows what the project is written for.
 fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, shelves: &dyn ShelfDoor) -> LiveChoices {
     let listed = shelves
         .items(at.kind)
         .iter()
         .filter(|item| at.stands_for.as_ref() != Some(&item.id))
-        .filter_map(|item| Some(LiveChoice { key: shelf_key(&item.id)?, name: item.name.clone() }));
+        .filter_map(|item| Some(LiveChoice { key: kit_key(&item.id)?, name: item.name.clone() }));
     let choices = at.first.into_iter().chain(listed).collect();
     let chosen = state.choice(at.group).map(|key| match at.copied {
         Some(name) => LiveChoice { key: key.clone(), name },
@@ -156,7 +161,8 @@ impl MachineTool {
 
     /// THE LISTS OF THE BAR: the machines after none; the controllers after the usual one, which is named by the
     /// controller it is - that of the machine chosen.
-    fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, machine: Option<&Machine>) -> Vec<LiveChoices> {
+    fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, chosen: Chosen<'_>) -> Vec<LiveChoices> {
+        let machine = chosen.machine;
         let usual = crate::kit::usual_controller(machine);
         let named = shelf_item(shelves, ResourceKind::Controller, &usual).map(|item| item.name.clone());
         let first = named.and_then(|name| Some(LiveChoice { key: ChoiceKey::new(USUAL).ok()?, name }));
@@ -165,14 +171,14 @@ impl MachineTool {
             kind: ResourceKind::Machine,
             first: NO_MACHINE_CHOICE.live(),
             stands_for: None,
-            copied: machine.map(Machine::shown),
+            copied: chosen.machine_named,
         };
         let controllers = ShelfGroup {
             group: &self.controller,
             kind: ResourceKind::Controller,
             first: first.or_else(|| USUAL_CHOICE.live()),
             stands_for: Some(usual),
-            copied: None,
+            copied: chosen.controller_named,
         };
         vec![shelf_choices(machines, state, shelves), shelf_choices(controllers, state, shelves)]
     }
@@ -233,8 +239,22 @@ impl Tool for MachineTool {
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
         let from = KitFrom::of_read(read, &self.section);
-        let machine = KitPicked::of(&self.chosen(state))
-            .and_then(|picked| machine_picked(&picked, Some(&held_by(&section)), from));
+        let held = held_by(&section);
+        let picked = KitPicked::of(&self.chosen(state), from, Some(&held));
+        let machine = picked.as_ref().and_then(|picked| machine_picked(picked, Some(&held), from));
+        let controller = picked.as_ref().and_then(|picked| controller_picked(picked, Some(&held), from));
+        let given = |id: Option<&ResourceId>| id.map(|id| DisplayName::Given(id.as_str().to_owned()));
+        let chosen = Chosen {
+            machine: machine.as_ref(),
+            machine_named: machine
+                .as_ref()
+                .map(Machine::shown)
+                .or_else(|| given(picked.as_ref().and_then(|picked| picked.machine.as_ref()))),
+            controller_named: controller
+                .as_ref()
+                .map(|controller| DisplayName::Given(controller.name().to_owned()))
+                .or_else(|| given(picked.as_ref().and_then(|picked| picked.controller.as_ref()))),
+        };
         let laid = section.active_setup().and_then(|entry| section.measured(entry.setup).ok());
         let size = machine.as_ref().and_then(drawn_by).map(|said| Notice::of(&said));
         let beyond = laid.zip(machine.as_ref()).map(|(laid, machine)| past(laid, machine)).unwrap_or_default();
@@ -243,7 +263,7 @@ impl Tool for MachineTool {
         stand.plate.framed = PlateFramed::Whole;
         Derived {
             says: size.into_iter().chain(beyond).collect(),
-            choices: self.live(state, read.shelves, machine.as_ref()),
+            choices: self.live(state, read.shelves, chosen),
             stand: Some(stand),
             ..Derived::default()
         }
@@ -254,9 +274,10 @@ impl Tool for MachineTool {
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let choices = self.chosen(state);
         let from = KitFrom::of_read(read, &self.section);
-        let same = KitPicked::of(&choices)
-            .zip(self.section.held_in(read.doc).ok())
-            .is_some_and(|(picked, section)| unchanged(&picked, &section, from));
+        let same = self.section.held_in(read.doc).is_ok_and(|section| {
+            let picked = KitPicked::of(&choices, from, Some(&held_by(&section)));
+            picked.is_some_and(|picked| unchanged(&picked, &section, from))
+        });
         if same {
             return usual::makes_nothing(&self.spec, state);
         }
@@ -289,8 +310,6 @@ impl FrameHooks for MachineTool {
         Some(next)
     }
 }
-
-impl MachineTool {}
 
 /// The code of the row of the machine in the plan.
 const ROW: &str = "machine";

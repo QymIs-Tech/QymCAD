@@ -11,13 +11,15 @@ use qymcad_cam::{
 };
 use qymcad_doc::{Refusal, Section};
 use qymcad_home::{ResourceBytes, ResourceId, ResourceKind};
+use qymcad_math::Fnv128;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_post::{AxisRates, Controller, Machine};
-use qymcad_tool::{BenchView, ModeIs, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
+use qymcad_tool::{BenchView, ChoiceKey, ModeIs, ShelfDoor, ShelfItem, ToolRead, ToolSettings};
 use qymcad_toolpath::{AxisFeeds, Feed, MachineLimits, SpindleNose};
 
 use crate::kept::OwnSection;
 use crate::section::told;
+use crate::shelved::{digest_key, id_digest};
 use crate::tool_parts::ChoiceOf;
 
 /// The mode group of the machine: its choices are the machines of the shelf, each by its id, and none.
@@ -163,7 +165,7 @@ pub(crate) struct Flying {
 
 impl Flying {
     /// It put in `hash`: its rapids and the steps of the nose, what a check or a run read of it is keyed by.
-    pub(crate) fn key_in(&self, hash: &mut qymcad_math::Fnv128) {
+    pub(crate) fn key_in(&self, hash: &mut Fnv128) {
         for rate in [self.rapids.rates.xy, self.rapids.rates.z] {
             hash.bytes(&rate.mm_per_min().to_le_bytes());
         }
@@ -287,19 +289,27 @@ pub(crate) struct KitPicked {
 }
 
 impl KitPicked {
-    /// What `choices` choose; `None` where they say nothing of the machine.
-    pub(crate) fn of(choices: &[ModeIs]) -> Option<KitPicked> {
+    /// WHAT `choices` CHOOSE, each key told back into the id of the shelf or of the copy `held` keeps whose key it is
+    /// ([`kit_key`]); `None` where they say nothing of the machine, or choose one that is gone: never another in its
+    /// place.
+    pub(crate) fn of(choices: &[ModeIs], from: KitFrom<'_>, held: Option<&KitHeld>) -> Option<KitPicked> {
         let chosen = |group| crate::named::chosen_in(choices, group).map(|is| is.choice.as_str());
-        let named = |code: &str, unless: &str| if code == unless { None } else { ResourceId::new(code) };
-        Some(KitPicked {
-            machine: named(chosen(MACHINE)?, NO_MACHINE),
-            controller: chosen(CONTROLLER).and_then(|code| named(code, USUAL)),
-        })
+        // `Some(None)` for none chosen, `None` for one gone
+        let named = |part, code: &str, unless: &str| {
+            if code == unless { Some(None) } else { id_of_key(code, KitWhere { part, from, held }).map(Some) }
+        };
+        let controller = match chosen(CONTROLLER) {
+            Some(code) => named(KitPart::Controller, code, USUAL)?,
+            None => None,
+        };
+        Some(KitPicked { machine: named(KitPart::Machine, chosen(MACHINE)?, NO_MACHINE)?, controller })
     }
 
-    /// The choices that choose it.
+    /// The choices that choose it, each resource by its key ([`kit_key`]).
     pub(crate) fn choices(&self) -> Vec<ModeIs> {
-        let code = |id: &Option<ResourceId>, none| id.as_ref().map_or(none, ResourceId::as_str).to_owned();
+        let code = |id: &Option<ResourceId>, none: &str| {
+            id.as_ref().and_then(kit_key).map_or_else(|| none.to_owned(), |key| key.as_str().to_owned())
+        };
         [ChoiceOf { group: MACHINE, code: code(&self.machine, NO_MACHINE) }]
             .into_iter()
             .chain([ChoiceOf { group: CONTROLLER, code: code(&self.controller, USUAL) }])
@@ -326,12 +336,49 @@ impl KitPicked {
     /// shelf no more, or whose controller is not.
     fn remembered(from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked> {
         let kept = settings.kept.get(&crate::machine_tool::id().ok()?)?;
-        let picked = KitPicked::of(&kept.modes)?;
+        let picked = KitPicked::of(&kept.modes, from, None)?;
         let there = |part, id: &Option<ResourceId>| {
             id.as_ref().is_none_or(|id| shelf_item(from.shelves, shelved_as(part), id).is_some())
         };
         (there(KitPart::Machine, &picked.machine) && there(KitPart::Controller, &picked.controller)).then_some(picked)
     }
+}
+
+/// The beginning of the key of a resource whose id is no code: the digest of the id follows.
+const DIGESTED: &str = "kit-";
+
+/// THE KEY OF THE CHOICE OF THE RESOURCE `id` on a bar: the id itself where it is a code, else a digest of it, so a
+/// machine or a controller of the person's named as no code ("My router", `my_router`) is still listed and chosen. An
+/// id that begins as a digest does is digested too, so no id is taken for the digest of another.
+pub(crate) fn kit_key(id: &ResourceId) -> Option<ChoiceKey> {
+    let plain = !id.as_str().starts_with(DIGESTED);
+    let own = plain.then(|| ChoiceKey::new(id.as_str()).ok()).flatten();
+    own.or_else(|| digest_key(DIGESTED, id_digest(id)))
+}
+
+/// Where the id a key of a part of a kit chooses is looked for.
+#[derive(Clone, Copy)]
+struct KitWhere<'a> {
+    /// The part.
+    part: KitPart,
+    /// The shelf.
+    from: KitFrom<'a>,
+    /// The kit the project keeps a copy of.
+    held: Option<&'a KitHeld>,
+}
+
+/// THE ID `key` CHOOSES: the resource of the shelf or of the copy kept whose key it is, else the key read as an id;
+/// `None` for a digest that names nothing known, which is gone.
+fn id_of_key(key: &str, at: KitWhere<'_>) -> Option<ResourceId> {
+    let shelved = at.from.shelves.items(shelved_as(at.part)).iter().map(|item| &item.id);
+    let kept = at.held.and_then(|held| match at.part {
+        KitPart::Machine => held.kit.machine(),
+        KitPart::Controller => Some(held.kit.controller()),
+    });
+    let mut known = shelved.chain(kept);
+    let found = known.find(|id| kit_key(id).is_some_and(|keyed| keyed.as_str() == key));
+    let read = || if key.starts_with(DIGESTED) { None } else { ResourceId::new(key) };
+    found.cloned().or_else(read)
 }
 
 /// THE USUAL CONTROLLER OF `machine`: the one its maker names; the first for no machine.
@@ -393,10 +440,7 @@ impl KitNow {
     pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller> {
         match self {
             KitNow::Held(held) => controller_held(held, from).ok(),
-            KitNow::Remembered(picked) => {
-                let id = picked.controller_id(machine_picked(picked, None, from).as_ref());
-                Controller::parse(&part_bytes(KitPart::Controller, &id, None, from)?).ok()
-            }
+            KitNow::Remembered(picked) => controller_picked(picked, None, from),
         }
     }
 }
@@ -406,6 +450,14 @@ impl KitNow {
 pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine> {
     let kept = held.and_then(|held| kept_bytes(held, from));
     Machine::parse(&part_bytes(KitPart::Machine, picked.machine.as_ref()?, kept.as_ref(), from)?).ok()
+}
+
+/// The controller `picked` names - its own, else the usual one of its machine - off the shelf, or the copy `held` keeps
+/// of one gone from it; `None` for one that does not read.
+pub(crate) fn controller_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Controller> {
+    let id = picked.controller_id(machine_picked(picked, held, from).as_ref());
+    let kept = held.and_then(|held| kept_bytes(held, from));
+    Controller::parse(&part_bytes(KitPart::Controller, &id, kept.as_ref(), from)?).ok()
 }
 
 /// The kind of the shelf `part` of a kit is listed under.
@@ -497,7 +549,7 @@ pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitR
 
 /// WHAT THE FILES OF `kinds` ON THE SHELF ARE, put into the key `hash`: their ids and the bytes of the person's own - a
 /// program written with a kit of the shelf changes with them.
-pub(crate) fn shelf_in(hash: &mut qymcad_math::Fnv128, shelves: &dyn ShelfDoor, kinds: &[crate::kit_text::KitKind]) {
+pub(crate) fn shelf_in(hash: &mut Fnv128, shelves: &dyn ShelfDoor, kinds: &[crate::kit_text::KitKind]) {
     for kind in kinds {
         for item in shelves.items(kind.resource()) {
             hash.bytes(item.id.as_str().as_bytes());

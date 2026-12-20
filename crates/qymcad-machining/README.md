@@ -186,7 +186,9 @@ done in, as one step.
 A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket
 clears the regions of every part, one taking to a part.
 The machine and its controller are the project's (`kit.rs`), chosen by the tool "Choose machine" (`machine_tool.rs`):
-its two lists, read off the shelf, stand on its bar, the table of the machine chosen in the view at once. The Machining
+its two lists, read off the shelf, stand on its bar - a machine or a controller whose id is no code by a digest of
+it, one chosen and gone from the shelf by the name its copy tells, else its id - the table of the machine chosen in
+the view at once. The Machining
 entered with none ever chosen asks for it (`Workbench::entered`); what Enter chose is remembered by the program
 (`Remember::AppliedModes`) and goes into a project with its first setup. Enter asks the copy of the machine and of its
 controller off the shelf, each read by its kind's reader where it enters; a machine no longer on the shelf writes on

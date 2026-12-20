@@ -995,7 +995,7 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Refusal>` - The machine of the kit `held`; `None` for a kit of no machine.
 - `pub(crate) struct Flying` - WHAT THE CHECK AND THE RUN OF A PATH READ OF THE MACHINE OF A SETUP: how fast it flies through the air, and the nose of its spindle over the holder where its maker tells it.
 - `impl Flying`
-  - `pub(crate) fn key_in(&self, hash: &mut qymcad_math::Fnv128)` - It put in `hash`: its rapids and the steps of the nose, what a check or a run read of it is keyed by.
+  - `pub(crate) fn key_in(&self, hash: &mut Fnv128)` - It put in `hash`: its rapids and the steps of the nose, what a check or a run read of it is keyed by.
 - `pub(crate) fn flying_of(machine: Option<&Machine>) -> Result<Flying, Refusal>` - What the check of a path reads of `machine` ([`Flying`]): no machine flies at [`RAPID_UNKNOWN`] with no nose.
 - `pub(crate) struct RapidRates` - HOW FAST THE WORK OF A SETUP GOES THROUGH THE AIR: what its time is counted by.
 - `pub(crate) fn rapid_rates(machine: Option<&Machine>) -> Result<RapidRates, Refusal>` - THE RAPIDS OF `machine` the time of a setup is counted by: those it says, else [`RAPID_UNKNOWN`].
@@ -1008,11 +1008,15 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `pub(crate) fn kept_bytes(held: &KitHeld, from: KitFrom<'_>) -> Option<KitBytes>` - THE BYTES OF THE COPY `held` KEEPS of its machine and its controller; `None` for a kit of no machine, and for a copy the section lost.
 - `pub(crate) struct KitPicked` - A MACHINE AND A CONTROLLER AS THEY ARE CHOSEN on a bar, in a request, and in what a tool remembers: by the ids of the shelf.
 - `impl KitPicked`
-  - `pub(crate) fn of(choices: &[ModeIs]) -> Option<KitPicked>` - What `choices` choose; `None` where they say nothing of the machine.
-  - `pub(crate) fn choices(&self) -> Vec<ModeIs>` - The choices that choose it.
+  - `pub(crate) fn of(choices: &[ModeIs], from: KitFrom<'_>, held: Option<&KitHeld>) -> Option<KitPicked>` - WHAT `choices` CHOOSE, each key told back into the id of the shelf or of the copy `held` keeps whose key it is ([`kit_key`]); `None` where they say nothing of the machine, or choose one that is gone: never another in its place.
+  - `pub(crate) fn choices(&self) -> Vec<ModeIs>` - The choices that choose it, each resource by its key ([`kit_key`]).
   - `pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked` - The kit `held` as it is chosen: its controller the usual one where its machine names it.
   - `pub(crate) fn controller_id(&self, machine: Option<&Machine>) -> ResourceId` - THE CONTROLLER IT NAMES: its own, else the usual one of `machine` ([`usual_controller`]).
   - `fn remembered(from: KitFrom<'_>, settings: &ToolSettings) -> Option<KitPicked>` - The kit the person chose last, as `settings` remember it; `None` for none, and for one whose machine is on the shelf no more, or whose controller is not.
+- `const DIGESTED: &str` - The beginning of the key of a resource whose id is no code: the digest of the id follows.
+- `pub(crate) fn kit_key(id: &ResourceId) -> Option<ChoiceKey>` - THE KEY OF THE CHOICE OF THE RESOURCE `id` on a bar: the id itself where it is a code, else a digest of it, so a machine or a controller of the person's named as no code ("My router", `my_router`) is still listed and chosen.
+- `struct KitWhere` - Where the id a key of a part of a kit chooses is looked for.
+- `fn id_of_key(key: &str, at: KitWhere<'_>) -> Option<ResourceId>` - THE ID `key` CHOOSES: the resource of the shelf or of the copy kept whose key it is, else the key read as an id; `None` for a digest that names nothing known, which is gone.
 - `pub(crate) fn usual_controller(machine: Option<&Machine>) -> ResourceId` - THE USUAL CONTROLLER OF `machine`: the one its maker names; the first for no machine.
 - `pub(crate) fn held_by(section: &CamSection) -> KitHeld` - The kit of `section` as it stands: the one the active setup is written for, the project's with no setup made.
 - `pub(crate) enum KitNow` - THE KIT WORK IS DONE WITH NOW.
@@ -1023,6 +1027,7 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
   - `pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Machine>` - Its machine, for what is drawn; `None` for none and for one that does not read.
   - `pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller>` - Its controller, for the words of the program; `None` for one that does not read.
 - `pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine>` - The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one that does not read.
+- `pub(crate) fn controller_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Controller>` - The controller `picked` names - its own, else the usual one of its machine - off the shelf, or the copy `held` keeps of one gone from it; `None` for one that does not read.
 - `fn shelved_as(part: KitPart) -> ResourceKind` - The kind of the shelf `part` of a kit is listed under.
 - `fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>>` - THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is the same one.
 - `pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Machine>` - The machine a kit asked brings; `None` for a controller alone.
@@ -1032,7 +1037,7 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `impl Driven`
   - `fn of(bytes: Option<Arc<[u8]>>) -> Result<Driven, Refusal>` - The controller read from `bytes`; refused where there are none.
 - `pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal>` - THE MACHINE `machine` WITH THE CONTROLLER IT NAMES, off the shelf: what a machine being edited writes with.
-- `pub(crate) fn shelf_in(hash: &mut qymcad_math::Fnv128, shelves: &dyn ShelfDoor, kinds: &[crate::kit_text::KitKind])` - WHAT THE FILES OF `kinds` ON THE SHELF ARE, put into the key `hash`: their ids and the bytes of the person's own - a program written with a kit of the shelf changes with them.
+- `pub(crate) fn shelf_in(hash: &mut Fnv128, shelves: &dyn ShelfDoor, kinds: &[crate::kit_text::KitKind])` - WHAT THE FILES OF `kinds` ON THE SHELF ARE, put into the key `hash`: their ids and the bytes of the person's own - a program written with a kit of the shelf changes with them.
 
 ## `qymcad_machining::kit_sample`
 
@@ -1323,12 +1328,12 @@ The tool "Machine": the machine and the controller the whole project is written 
 - `pub(crate) fn taken() -> Option<BenchAsk>` - What asks for the tool taken afresh.
 - `pub(crate) struct MachineTool` - The tool.
 - `struct ShelfGroup` - A group of the bar listing a kind of the shelf.
-- `fn shelf_key(id: &ResourceId) -> Option<ChoiceKey>` - The key of the choice of the resource `id` on the bar; `None` for an id that is no code, which the bar cannot list.
-- `fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, shelves: &dyn ShelfDoor) -> LiveChoices` - THE RESOURCES OF THE KIND OF `at` ON THE SHELF as the choices of its group, after the first: each by its id, named as its author named it, one whose id is no code left out; the one chosen now listed by its id when the shelf holds it no more, under the name its copy tells, so the bar shows what the project is written for.
+- `struct Chosen` - The machine and the controller chosen on the bar, read off the shelf or the copy the project keeps.
+- `fn shelf_choices(at: ShelfGroup<'_>, state: &ToolState, shelves: &dyn ShelfDoor) -> LiveChoices` - THE RESOURCES OF THE KIND OF `at` ON THE SHELF as the choices of its group, after the first: each by its key ([`kit_key`]), named as its author named it; the one chosen now listed by its key when the shelf holds it no more, under the name its copy tells, else its id, so the bar shows what the project is written for.
 - `impl MachineTool`
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<MachineTool, KitFault>` - The tool of the workbench `bench`.
   - `fn chosen(&self, state: &ToolState) -> Vec<ModeIs>` - What is chosen on its bar now.
-  - `fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, machine: Option<&Machine>) -> Vec<LiveChoices>` - THE LISTS OF THE BAR: the machines after none; the controllers after the usual one, which is named by the controller it is - that of the machine chosen.
+  - `fn live(&self, state: &ToolState, shelves: &dyn ShelfDoor, chosen: Chosen<'_>) -> Vec<LiveChoices>` - THE LISTS OF THE BAR: the machines after none; the controllers after the usual one, which is named by the controller it is - that of the machine chosen.
 - `fn unchanged(picked: &KitPicked, section: &CamSection, from: KitFrom<'_>) -> bool` - Whether `picked` is what the project of `section` is written for already, its files the same.
 - `impl Tool for MachineTool`
   - `fn spec(&self) -> &ToolSpec`
@@ -2482,6 +2487,8 @@ THE RECORDS OF THE LIBRARIES OF THE SHELF: every cutter and every material a per
 - `impl<R> Shelved<R>`
   - `pub(crate) fn choice(&self) -> Option<LiveChoice>` - The record as a choice of a bar: by its name and its library.
 - `pub(crate) fn shelved_key(from: &LibraryRecord) -> Option<ChoiceKey>` - THE KEY OF THE CHOICE OF THE RECORD `from` on a bar: a digest of the library and the key, as an id of a library may hold what no code does.
+- `pub(crate) fn digest_key(begun: &str, digest: u128) -> Option<ChoiceKey>` - THE KEY OF A CHOICE `begun` FOLLOWED BY `digest` in hex: what a bar lists a thing by whose name holds what no code does.
+- `pub(crate) fn id_digest(id: &ResourceId) -> u128` - The digest of the id `id`.
 - `pub(crate) fn record_number(from: &LibraryRecord) -> u64` - THE NUMBER THE ROWS OF THE RECORD `from` ARE TOLD BY in the window of the libraries: the low half of its digest, so a field left for another record still names the one it is of.
 - `pub(crate) fn file_number(id: &ResourceId) -> u64` - THE NUMBER THE CARD OF THE FILE `id` IS TOLD BY in the window of the libraries, as [`record_number`] tells a record: the low half of the digest of the id, so a field left by a click that adds, deletes or sorts files still names it.
 - `fn low_half(digest: u128) -> u64` - The low half of `digest`.

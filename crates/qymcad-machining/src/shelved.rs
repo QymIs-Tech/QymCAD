@@ -39,7 +39,20 @@ impl<R> Shelved<R> {
 /// THE KEY OF THE CHOICE OF THE RECORD `from` on a bar: a digest of the library and the key, as an id of a library may
 /// hold what no code does.
 pub(crate) fn shelved_key(from: &LibraryRecord) -> Option<ChoiceKey> {
-    ChoiceKey::new(&format!("{SHELVED}{:032x}", digest_of(from))).ok()
+    digest_key(SHELVED, digest_of(from))
+}
+
+/// THE KEY OF A CHOICE `begun` FOLLOWED BY `digest` in hex: what a bar lists a thing by whose name holds what no code
+/// does.
+pub(crate) fn digest_key(begun: &str, digest: u128) -> Option<ChoiceKey> {
+    ChoiceKey::new(&format!("{begun}{digest:032x}")).ok()
+}
+
+/// The digest of the id `id`.
+pub(crate) fn id_digest(id: &ResourceId) -> u128 {
+    let mut digest = Fnv128::new();
+    digest.bytes(id.as_str().as_bytes());
+    digest.value()
 }
 
 /// THE NUMBER THE ROWS OF THE RECORD `from` ARE TOLD BY in the window of the libraries: the low half of its digest, so
@@ -51,9 +64,7 @@ pub(crate) fn record_number(from: &LibraryRecord) -> u64 {
 /// THE NUMBER THE CARD OF THE FILE `id` IS TOLD BY in the window of the libraries, as [`record_number`] tells a record:
 /// the low half of the digest of the id, so a field left by a click that adds, deletes or sorts files still names it.
 pub(crate) fn file_number(id: &ResourceId) -> u64 {
-    let mut digest = Fnv128::new();
-    digest.bytes(id.as_str().as_bytes());
-    low_half(digest.value())
+    low_half(id_digest(id))
 }
 
 /// The low half of `digest`.
