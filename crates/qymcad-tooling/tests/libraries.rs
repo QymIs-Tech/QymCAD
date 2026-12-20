@@ -8,7 +8,7 @@ use qymcad_math::Length;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_tooling::{
     HolderLibrary, LibraryEntry, LibraryProblem, MaterialLibrary, ToolLibrary, built_in_holder_libraries,
-    built_in_material_libraries, built_in_tool_libraries,
+    built_in_material_libraries, built_in_tool_libraries, row_ron,
 };
 use qymcad_toolpath::{
     ChipLoadPoint, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingRefusal, Engagement, Holder,
@@ -152,12 +152,16 @@ fn every_name_the_built_in_libraries_give_is_said_by_the_catalogue_and_one_it_do
 }
 
 #[test]
-fn every_cutter_of_the_built_in_library_is_written_and_read_back_as_it_was() {
+fn every_cutter_of_the_built_in_library_is_written_in_degrees_and_read_back_as_it_was() {
     for entry in tools().records() {
-        let text = ron::to_string(&entry.record).expect("written");
+        let text = row_ron(&entry.record).expect("written");
+        assert!(!text.contains("radians"), "{}: {text}", entry.key);
         let back: ToolRecord = ron::from_str(&text).expect("read back");
         assert_eq!(back, entry.record, "{}", entry.key);
     }
+    let whole = tools().written().expect("written");
+    assert!(whole.contains("degrees") && !whole.contains("radians"), "{whole}");
+    assert_eq!(ToolLibrary::parse(whole.as_bytes()).expect("read back").records(), tools().records());
 }
 
 /// One way the data of a material do not read.
@@ -294,14 +298,14 @@ fn every_way_a_file_is_no_library_is_refused_by_its_cause_in_its_own_words() {
             key: "tooling-not-ron",
         },
         Bad {
-            bytes: library(&Written { format: 2, id: "x", tools: "" }),
-            problem: LibraryProblem::Newer { format: 2 },
+            bytes: library(&Written { format: 3, id: "x", tools: "" }),
+            problem: LibraryProblem::Newer { format: 3 },
             key: "tooling-newer",
         },
         // a file of a newer format holding a kind of cutter this build does not know is said as newer
         Bad {
-            bytes: library(&Written { format: 3, id: "x", tools: "(key: \"f\", tool: (shape: FaceMill(lead: 45.0)))" }),
-            problem: LibraryProblem::Newer { format: 3 },
+            bytes: library(&Written { format: 4, id: "x", tools: "(key: \"f\", tool: (shape: FaceMill(lead: 45.0)))" }),
+            problem: LibraryProblem::Newer { format: 4 },
             key: "tooling-newer",
         },
         Bad {

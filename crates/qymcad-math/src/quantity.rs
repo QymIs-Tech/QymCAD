@@ -12,8 +12,9 @@ pub struct Length {
     pub mm: f64,
 }
 
-/// An angle. Built from degrees or radians; read back in either. A file the program writes holds it in radians,
-/// `(radians: 1.0471975511965976)`; one a person keeps by hand may hold it in degrees, `(degrees: 60.0)`, and both read.
+/// An angle. Built from degrees or radians; read back in either. A document the program writes holds it in radians,
+/// `(radians: 1.0471975511965976)`; a library of cutters, and a file a person keeps by hand, in degrees,
+/// `(degrees: 60.0)`; both read.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
 #[serde(from = "AngleFile")]
 pub struct Angle {

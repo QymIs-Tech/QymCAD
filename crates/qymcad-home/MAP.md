@@ -214,6 +214,8 @@ A RON TEXT WRITTEN AGAIN IN ITS PLACE: the values of fields of its record, or ro
 - `pub fn with_field_added(text: &str, put: &Put) -> String` - `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or comma and the comment on that line, before the comments that stand before its closing bracket.
 - `pub fn ron_line<T: Serialize>(value: &T) -> Option<String>` - `value` AS RON WRITES IT ON ONE LINE, as a value or a row put in a text stands: `Known(x_mm: 600.0, y_mm: 400.0)`; `None` for a value its types cannot write.
 - `pub fn ron_comments(text: &str) -> Vec<Range<usize>>` - WHERE THE COMMENTS OF THE RON TEXT `text` STAND, in order: each `//` to the end of its line and each `/* */`, a `//` inside a string being none.
+- `pub struct NumberTurn` - A FIELD OF A NUMBER TURNED INTO ANOTHER wherever it stands in a text: `(radians: 1.0471975511965976)` into `(degrees: 60.0)`.
+- `pub fn with_numbers_turned(text: &str, turn: &NumberTurn) -> String` - `text` WITH EVERY FIELD `turn.from` HOLDING A NUMBER WRITTEN AS `turn.to` with its number turned, every other letter as it stands.
 - `pub struct RowPut` - A ROW OF A LIST FIELD PUT BY ITS KEY: a row is a record whose field `key` names it.
 - `pub enum RowIs` - What a row put becomes.
 - `struct Row` - A row of a list as it stands in the text.

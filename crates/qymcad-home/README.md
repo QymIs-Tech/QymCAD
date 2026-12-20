@@ -52,9 +52,10 @@ every other letter as it stands.
 - `UnixSecs::now`, `UnixSecs::local_hh_mm`, `UnixSecs::iso8601` - a moment, and its forms for the status line and files
 - `ron_file`, `ron_text`, `ron_format`, `RonFault`, `RonPlaced`, `RonWrong`, `RonWrong::said` - the bytes or the text of
   a resource read as RON of its shape, its `format` read before the rest; why not, placed
-- `with_values`, `with_field_added`, `with_rows`, `Put`, `RowPut`, `RowIs`, `quoted`, `ron_line`, `ron_comments` - a RON
-  text written again in its place: values of fields, a field an older file leaves out, rows of a list put by their key;
-  a value on one line; where its comments stand
+- `with_values`, `with_field_added`, `with_rows`, `Put`, `RowPut`, `RowIs`, `quoted`, `ron_line`, `ron_comments`,
+  `with_numbers_turned`, `NumberTurn` - a RON text written again in its place: values of fields, a field an older file
+  leaves out, rows of a list put by their key; a value on one line; where its comments stand; every number of one
+  field put into another unit under another name
 - `Refusal` - what every failure of this crate and of the resource crates above it says (`read_failed`,
   `write_failed`, `remove_failed`, `at`, `failed_at`)
 

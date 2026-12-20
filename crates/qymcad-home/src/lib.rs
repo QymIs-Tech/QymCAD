@@ -46,7 +46,10 @@ pub use refusal::Refusal;
 pub use resource::{
     BuiltIn, Conflict, Limits, NotAnId, Rejected, Resource, ResourceBytes, ResourceId, ResourceName, Shelved, Source,
 };
-pub use ron_edit::{Put, RowIs, RowPut, quoted, ron_comments, ron_line, with_field_added, with_rows, with_values};
+pub use ron_edit::{
+    NumberTurn, Put, RowIs, RowPut, quoted, ron_comments, ron_line, with_field_added, with_numbers_turned, with_rows,
+    with_values,
+};
 pub use ron_read::{RonFault, RonPlaced, RonWrong, ron_file, ron_format, ron_text};
 pub use scan::folders_of;
 pub use shelf::ResourceShelf;

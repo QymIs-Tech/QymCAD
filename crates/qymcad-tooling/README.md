@@ -13,7 +13,9 @@ shape serves both (`Library<R>`, what differs in `Shelvable`): a library is chan
 and written as the text of its file, read back by the reader of any library before it is handed out. A library of the
 person's is written over the text it was read from: a record changed in the place of its row, one gone with its line, a
 new one after the last row, so the comments typed into the file by hand stay - those inside a record changed or on
-its line go with it, one on a line of its own above it stays. A file of a newer format (its format read before the rest, so a word of a newer build is no fault of the text), a bad id or key, a
+its line go with it, one on a line of its own above it stays. A library is written in format 2: its angles in degrees
+(`(degrees: 118.0)`, the shortest digits that read back to the same angle); a file of format 1 in radians still
+reads. A file of a newer format (its format read before the rest, so a word of a newer build is no fault of the text), a bad id or key, a
 key twice, a cutter whose sizes are none or a material whose data do not read is refused in words. The built-in
 libraries - "Router, starting set" of 36 cutters and "Materials, starting set" of 22 materials - are the same files
 baked in. A library of records of another kind (the templates of operations of `qymcad-cam`) is read and written by
@@ -25,7 +27,7 @@ their own law.
 - `Library`, `Library::parse`, `Library::id`, `Library::name`, `Library::records`, `Library::record`, `LibraryEntry`, `LibraryFile`, `Shelvable`, `ToolLibrary`, `HolderLibrary`, `MaterialLibrary` - a library read: of cutters, of holders, of materials
 - `Library::new`, `Library::with`, `Library::without`, `Library::named`, `Library::written`, `Library::written_over` - a library begun, changed by one record or renamed, the
   text of its file, and that text written over the text it was read from, its comments kept
-- `of_ron`, `to_ron` - the file of a library read as RON, its fault placed by line and column, and its text written, every record on lines of its own: what every `Shelvable` reads and writes with
+- `of_ron`, `to_ron`, `row_ron` - the file of a library read as RON, its fault placed by line and column, its text written, every record on lines of its own, and one record on one line, angles in degrees: what every `Shelvable` reads and writes with
 - `built_in_tool_libraries`, `built_in_holder_libraries`, `built_in_material_libraries` - the built-in libraries as the resource engine takes them
 - `LibraryProblem` - why a file is no library, a record of it is refused by its own law (`LibraryProblem::Record`), or a library is not written, said
 - `shown_tool`, `shown_material`, `shown_or_key` (a record by its name, else its key: a material, a template of operations), `LibraryEntry::shown`, `Library::shown`, `described`, `made_of` - the names a person reads: typed as typed, built-in by the catalogue, a cutter with no name by its kind and sizes, what a cutter is made of

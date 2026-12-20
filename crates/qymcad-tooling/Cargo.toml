@@ -9,6 +9,8 @@ license.workspace = true
 # materials, read once at the boundary by its parse and checked record by record by the rules of `qymcad-toolpath`;
 # the built-in ones are the same files baked in by `include_dir!`.
 [dependencies]
+# the angle a library writes in degrees reads back by the door it is read by
+qymcad-math.workspace = true
 qymcad-phrase.workspace = true
 qymcad-value.workspace = true
 qymcad-home.workspace = true
@@ -20,5 +22,3 @@ include_dir.workspace = true
 [lints]
 workspace = true
 
-[dev-dependencies]
-qymcad-math.workspace = true

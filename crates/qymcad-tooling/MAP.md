@@ -27,6 +27,9 @@ THE LIBRARIES OF CUTTERS AND OF MATERIALS A MACHINING READS: a library of cutter
 A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a key of its own. The one job owned
 
 - `const FORMAT: u32` - The format of a library file this build reads and writes: a newer one is refused in words.
+- `const IN_DEGREES: NumberTurn` - The angles of a library as its file writes them: in degrees, as a person reads and types them.
+- `const MOST_DIGITS: usize` - The most significant digits tried for a number of degrees: 17 always give back the very same `f64`.
+- `fn degrees_of(radians: f64) -> Option<f64>` - THE ANGLE OF `radians` IN DEGREES with the fewest digits that read back as the very same angle, so a library written and read again is the library it was; `None` where no number of degrees does, and the angle stays in radians.
 - `const MAX_LIBRARY_BYTES: u64` - The largest library file read, bytes: the 36 cutters of the built-in library are 7 KB, so a library of a thousand cutters some 200 KB; 4 MB leaves room for comments and long names.
 - `pub trait Shelvable` - A record a library keeps: what a file of its kind is, and the law the record is held to.
 - `pub struct LibraryEntry` - A record of a library, by its key.
@@ -83,7 +86,8 @@ A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a
   - `fn write(file: LibraryFile<MaterialRecord>) -> Result<String, LibraryProblem>`
   - `fn row(entry: LibraryEntry<MaterialRecord>) -> Result<String, LibraryProblem>`
 - `pub fn of_ron<T: DeserializeOwned>(text: &str) -> Result<T, LibraryProblem>` - THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
-- `pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.
+- `pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - THE TEXT OF `file` IN RON, every record on lines of its own, its angles in degrees: what every [`Shelvable::write`] writes with.
+- `pub fn row_ron<T: Serialize>(row: &T) -> Result<String, LibraryProblem>` - THE TEXT OF `row`, A ROW OF A LIBRARY, IN RON ON ONE LINE, its angles in degrees: what every [`Shelvable::row`] writes with.
 
 ## `qymcad_tooling::names`
 

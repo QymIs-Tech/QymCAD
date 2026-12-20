@@ -4326,6 +4326,7 @@ dependencies = [
  "qymcad-phrase",
  "qymcad-threads",
  "qymcad-value",
+ "ron",
  "serde",
 ]
 
@@ -4400,7 +4401,6 @@ dependencies = [
  "include_dir",
  "qymcad-home",
  "qymcad-phrase",
- "ron",
  "serde",
 ]
 
@@ -4649,7 +4649,6 @@ dependencies = [
  "qymcad-toolpath",
  "qymcad-value",
  "qymcad-words",
- "ron",
  "serde",
 ]
 

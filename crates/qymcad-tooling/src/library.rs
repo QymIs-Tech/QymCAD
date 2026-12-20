@@ -3,9 +3,10 @@
 //! library that leaves here is checked the same way - and the text of its file.
 
 use qymcad_home::{
-    Limits, Put, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, RonPlaced, RowIs, RowPut, ron_format,
-    ron_line, ron_text, with_rows, with_values,
+    Limits, NumberTurn, Put, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, RonPlaced, RowIs, RowPut,
+    ron_format, ron_line, ron_text, with_numbers_turned, with_rows, with_values,
 };
+use qymcad_math::Angle;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_toolpath::{Holder, MaterialRecord, RecordName, ToolRecord};
 use serde::de::DeserializeOwned;
@@ -13,8 +14,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::{LibraryProblem, shown_material, shown_or_key, shown_tool};
 
-/// The format of a library file this build reads and writes: a newer one is refused in words.
-const FORMAT: u32 = 1;
+/// The format of a library file this build reads and writes: a newer one is refused in words. Format 2 writes its
+/// angles in degrees, `(degrees: 60.0)`; format 1 wrote them in radians, which still read.
+const FORMAT: u32 = 2;
+
+/// The angles of a library as its file writes them: in degrees, as a person reads and types them. A field named
+/// `radians` at any depth is turned: only [`Angle`] holds one among the records of a library.
+const IN_DEGREES: NumberTurn = NumberTurn { from: "radians", to: "degrees", value: degrees_of };
+
+/// The most significant digits tried for a number of degrees: 17 always give back the very same `f64`.
+const MOST_DIGITS: usize = 17;
+
+/// THE ANGLE OF `radians` IN DEGREES with the fewest digits that read back as the very same angle, so a library written
+/// and read again is the library it was; `None` where no number of degrees does, and the angle stays in radians.
+fn degrees_of(radians: f64) -> Option<f64> {
+    let angle = Angle::radians(radians);
+    let degrees = angle.to_degrees();
+    // read back by the door the file is read by, so what is written and what is read never part
+    (1..=MOST_DIGITS)
+        .filter_map(|digits| format!("{degrees:.*e}", digits - 1).parse::<f64>().ok())
+        .find(|written| Angle::degrees(*written).to_radians().to_bits() == radians.to_bits())
+}
 
 /// The largest library file read, bytes: the 36 cutters of the built-in library are 7 KB, so a library of a
 /// thousand cutters some 200 KB; 4 MB leaves room for comments and long names.
@@ -167,12 +187,13 @@ impl<R: Shelvable> Library<R> {
                 puts.push(RowPut { key: entry.key.clone(), row: RowIs::Gone });
             }
         }
-        let Ok(mut text) = with_rows(kept, R::LIST, &puts) else { return self.written() };
+        let Ok(rows) = with_rows(kept, R::LIST, &puts) else { return self.written() };
+        // the format the rows are written in, so a build that reads an older one says the file is newer
+        let mut values = vec![Put { field: "format", value: FORMAT.to_string() }];
         if self.name != before.name {
-            let name = ron_line(&self.name).ok_or(LibraryProblem::NotWritten)?;
-            let Ok(named) = with_values(&text, &[Put { field: "name", value: name }]) else { return self.written() };
-            text = named;
+            values.push(Put { field: "name", value: ron_line(&self.name).ok_or(LibraryProblem::NotWritten)? });
         }
+        let Ok(text) = with_values(&rows, &values) else { return self.written() };
         match Library::<R>::parse(text.as_bytes()) {
             Ok(read) if read == *self => Ok(text),
             Ok(_) | Err(_) => self.written(),
@@ -325,7 +346,7 @@ impl Shelvable for ToolRecord {
     }
 
     fn row(entry: LibraryEntry<ToolRecord>) -> Result<String, LibraryProblem> {
-        ron_line(&ToolRow { key: entry.key, tool: entry.record }).ok_or(LibraryProblem::NotWritten)
+        row_ron(&ToolRow { key: entry.key, tool: entry.record })
     }
 }
 
@@ -354,7 +375,7 @@ impl Shelvable for Holder {
     }
 
     fn row(entry: LibraryEntry<Holder>) -> Result<String, LibraryProblem> {
-        ron_line(&HolderRow { key: entry.key, holder: entry.record }).ok_or(LibraryProblem::NotWritten)
+        row_ron(&HolderRow { key: entry.key, holder: entry.record })
     }
 }
 
@@ -384,7 +405,7 @@ impl Shelvable for MaterialRecord {
     }
 
     fn row(entry: LibraryEntry<MaterialRecord>) -> Result<String, LibraryProblem> {
-        ron_line(&MaterialRow { key: entry.key, material: entry.record }).ok_or(LibraryProblem::NotWritten)
+        row_ron(&MaterialRow { key: entry.key, material: entry.record })
     }
 }
 
@@ -397,11 +418,24 @@ pub fn of_ron<T: DeserializeOwned>(text: &str) -> Result<T, LibraryProblem> {
     ron_text(text).map_err(|RonPlaced { line, column, wrong }| LibraryProblem::NotRon { line, column, wrong })
 }
 
-/// THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.
+/// THE TEXT OF `file` IN RON, every record on lines of its own, its angles in degrees: what every [`Shelvable::write`]
+/// writes with.
 ///
 /// # Errors
 ///
 /// [`LibraryProblem::NotWritten`].
 pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem> {
-    ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default()).map_err(|_| LibraryProblem::NotWritten)
+    let text =
+        ron::ser::to_string_pretty(file, ron::ser::PrettyConfig::default()).map_err(|_| LibraryProblem::NotWritten)?;
+    Ok(with_numbers_turned(&text, &IN_DEGREES))
+}
+
+/// THE TEXT OF `row`, A ROW OF A LIBRARY, IN RON ON ONE LINE, its angles in degrees: what every [`Shelvable::row`]
+/// writes with.
+///
+/// # Errors
+///
+/// [`LibraryProblem::NotWritten`].
+pub fn row_ron<T: Serialize>(row: &T) -> Result<String, LibraryProblem> {
+    ron_line(row).map(|text| with_numbers_turned(&text, &IN_DEGREES)).ok_or(LibraryProblem::NotWritten)
 }

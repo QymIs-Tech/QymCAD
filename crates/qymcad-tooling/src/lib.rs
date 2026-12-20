@@ -13,7 +13,7 @@
 mod library;
 mod names;
 
-pub use library::{Library, LibraryEntry, LibraryFile, Shelvable, of_ron, to_ron};
+pub use library::{Library, LibraryEntry, LibraryFile, Shelvable, of_ron, row_ron, to_ron};
 pub use names::{described, made_of, shown_material, shown_or_key, shown_tool};
 
 use include_dir::{Dir, include_dir};

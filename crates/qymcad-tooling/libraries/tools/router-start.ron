@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The starting set of cutters for 2D and 2.5D work and the making of holes: typical sizes, no maker's article. The shank is what the collet
-// holds; angles are in radians: 30 deg is 0.5235987755982988, 60 deg 1.0471975511965976, 90 deg 1.5707963267948966,
-// 118 deg 2.059488517353309.
+// holds; angles are in degrees.
 ToolLibrary(
-    format: 1,
+    format: 2,
     id: "router-start",
     name: Catalogue("cam-lib-router-start"),
     tools: [
@@ -40,21 +39,21 @@ ToolLibrary(
         (key: "ball-6-2f", tool: (name: Described, shape: BallEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
         (key: "bull-6-2f-r1", tool: (name: Described, shape: BullNose((size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0)), corner: (mm: 1.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
         // cones: lettering, fine engraving, the chamfer of an edge
-        (key: "vbit-12-60", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (radians: 1.0471975511965976), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),
-        (key: "vbit-12-90", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (radians: 1.5707963267948966), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),
-        (key: "engraver-3-30", tool: (name: Catalogue("cam-tool-engraver"), shape: VBit((diameter: (mm: 3.175), included: (radians: 0.5235987755982988), tip: (mm: 0.2), flutes: 1)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 3.175))))),
-        (key: "chamfer-6-90", tool: (name: Described, shape: Chamfer((diameter: (mm: 6.0), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "vbit-12-60", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (degrees: 60.0), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),
+        (key: "vbit-12-90", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (degrees: 90.0), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),
+        (key: "engraver-3-30", tool: (name: Catalogue("cam-tool-engraver"), shape: VBit((diameter: (mm: 3.175), included: (degrees: 30.0), tip: (mm: 0.2), flutes: 1)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 3.175))))),
+        (key: "chamfer-6-90", tool: (name: Described, shape: Chamfer((diameter: (mm: 6.0), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
         // twist drills, flute lengths by DIN 338: 2.5, 4.2 and 6.8 under the threads M3, M5 and M8
-        (key: "drill-2-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 2.5), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 30.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 2.5))))),
-        (key: "drill-3", tool: (name: Described, shape: Drill((size: (diameter: (mm: 3.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 33.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 3.0))))),
-        (key: "drill-4-2", tool: (name: Described, shape: Drill((size: (diameter: (mm: 4.2), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 43.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 4.2))))),
-        (key: "drill-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 5.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 52.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 5.0))))),
-        (key: "drill-6-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 6.8), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 69.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.8))))),
-        (key: "drill-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 8.0), tip_angle: (radians: 2.059488517353309), flute_length: (mm: 75.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
+        (key: "drill-2-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 2.5), tip_angle: (degrees: 118.0), flute_length: (mm: 30.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 2.5))))),
+        (key: "drill-3", tool: (name: Described, shape: Drill((size: (diameter: (mm: 3.0), tip_angle: (degrees: 118.0), flute_length: (mm: 33.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 3.0))))),
+        (key: "drill-4-2", tool: (name: Described, shape: Drill((size: (diameter: (mm: 4.2), tip_angle: (degrees: 118.0), flute_length: (mm: 43.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 4.2))))),
+        (key: "drill-5", tool: (name: Described, shape: Drill((size: (diameter: (mm: 5.0), tip_angle: (degrees: 118.0), flute_length: (mm: 52.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 5.0))))),
+        (key: "drill-6-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 6.8), tip_angle: (degrees: 118.0), flute_length: (mm: 69.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.8))))),
+        (key: "drill-8", tool: (name: Described, shape: Drill((size: (diameter: (mm: 8.0), tip_angle: (degrees: 118.0), flute_length: (mm: 75.0)), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 8.0))))),
         // spot drills and countersinks: the start of a hole, the cone under a flat head
-        (key: "spot-6-90", tool: (name: Described, shape: Spot((diameter: (mm: 6.0), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
-        (key: "countersink-10-90", tool: (name: Described, shape: Spot((diameter: (mm: 10.4), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
-        (key: "countersink-16-90", tool: (name: Described, shape: Spot((diameter: (mm: 16.5), included: (radians: 1.5707963267948966), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
+        (key: "spot-6-90", tool: (name: Described, shape: Spot((diameter: (mm: 6.0), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 2)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "countersink-10-90", tool: (name: Described, shape: Spot((diameter: (mm: 10.4), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "countersink-16-90", tool: (name: Described, shape: Spot((diameter: (mm: 16.5), included: (degrees: 90.0), tip: (mm: 0.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
         // machine taps, metric coarse (ISO 261), thread lengths of DIN 371: into the holes the drills above make
         (key: "tap-m3", tool: (name: Described, shape: Tap((diameter: (mm: 3.0), pitch: (mm: 0.5), hand: Right, flute_length: (mm: 9.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 3.5))))),
         (key: "tap-m4", tool: (name: Described, shape: Tap((diameter: (mm: 4.0), pitch: (mm: 0.7), hand: Right, flute_length: (mm: 13.0), flutes: 3)), made_of: Hss, chips: Up, body: (shank: Some((mm: 4.5))))),
@@ -71,7 +70,7 @@ ToolLibrary(
         (key: "counterbore-10", tool: (name: Described, shape: Counterbore((diameter: (mm: 10.0), flutes: 3, flute_length: (mm: 14.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
         (key: "counterbore-11", tool: (name: Described, shape: Counterbore((diameter: (mm: 11.0), flutes: 3, flute_length: (mm: 16.0))), made_of: Hss, chips: Up, body: (shank: Some((mm: 10.0))))),
         // thread mills of one tooth, 60 deg: any metric pitch their tooth takes, into holes wider than them
-        (key: "thread-mill-3", tool: (name: Described, shape: ThreadMill((diameter: (mm: 3.0), included: (radians: 1.0471975511965976), form: SinglePoint, flute_length: (mm: 10.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 4.0))))),
-        (key: "thread-mill-6", tool: (name: Described, shape: ThreadMill((diameter: (mm: 6.0), included: (radians: 1.0471975511965976), form: SinglePoint, flute_length: (mm: 18.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
+        (key: "thread-mill-3", tool: (name: Described, shape: ThreadMill((diameter: (mm: 3.0), included: (degrees: 60.0), form: SinglePoint, flute_length: (mm: 10.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 4.0))))),
+        (key: "thread-mill-6", tool: (name: Described, shape: ThreadMill((diameter: (mm: 6.0), included: (degrees: 60.0), form: SinglePoint, flute_length: (mm: 18.0), flutes: 3)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
     ],
 )

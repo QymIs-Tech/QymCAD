@@ -3,7 +3,7 @@
 // no maker's article - measure the holder of the machine and make one of its own. Steps from the face the cutter
 // stands out of, up; each a cone from the diameter at its bottom to that at its top over its height.
 HolderLibrary(
-    format: 1,
+    format: 2,
     id: "holders-start",
     name: Catalogue("cam-lib-holders-start"),
     holders: [

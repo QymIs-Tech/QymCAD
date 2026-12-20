@@ -2,7 +2,7 @@
 //! cutters, holders, materials - a record changed, a record taken out, a record added and the library renamed each
 //! read back as the library is, every comment outside the record touched kept in its order, none made up.
 
-use qymcad_home::{BuiltIn, ResourceBytes, ron_comments};
+use qymcad_home::{BuiltIn, NumberTurn, ResourceBytes, ron_comments, with_numbers_turned};
 use qymcad_tooling::{
     Library, LibraryEntry, Shelvable, built_in_holder_libraries, built_in_material_libraries, built_in_tool_libraries,
 };
@@ -105,4 +105,30 @@ fn every_record_of_every_built_in_library_changed_taken_out_or_added_keeps_the_c
     every_change_of::<qymcad_toolpath::ToolRecord>(&text_of(&built_in_tool_libraries()));
     every_change_of::<qymcad_toolpath::Holder>(&text_of(&built_in_holder_libraries()));
     every_change_of::<qymcad_toolpath::MaterialRecord>(&text_of(&built_in_material_libraries()));
+}
+
+/// Degrees back into radians, as a file of format 1 held its angles.
+const IN_RADIANS: NumberTurn =
+    NumberTurn { from: "degrees", to: "radians", value: |degrees| Some(degrees.to_radians()) };
+
+#[test]
+fn a_library_of_format_one_in_radians_reads_and_is_written_over_in_format_two_with_its_new_rows_in_degrees() {
+    let two = text_of(&built_in_tool_libraries());
+    let kept = with_numbers_turned(&two, &IN_RADIANS).replacen("format: 2", "format: 1", 1);
+    assert!(kept.contains("radians") && !kept.contains("(degrees"), "{kept}");
+    let library = Library::<qymcad_toolpath::ToolRecord>::parse(kept.as_bytes()).expect("format 1 reads");
+    let angled =
+        library.records().iter().find(|entry| row_of(&RowIn { text: &kept, key: &entry.key }).contains("radians"));
+    let angled = angled.expect("a cutter with an angle").clone();
+    let added = library.with(LibraryEntry { key: "mine-1".to_owned(), ..angled }).expect("a record added");
+    let written = added.written_over(&kept).expect("written");
+    assert!(written.contains("format: 2") && !written.contains("format: 1"), "{written}");
+    assert!(row_of(&RowIn { text: &written, key: "mine-1" }).contains("(degrees:"), "{written}");
+    let back = Library::<qymcad_toolpath::ToolRecord>::parse(written.as_bytes()).expect("read back");
+    assert_eq!(back, added);
+}
+
+/// The lines of `row`, as one text.
+fn row_of(row: &RowIn<'_>) -> String {
+    row.text.lines().collect::<Vec<_>>()[row_lines(row)].join("\n")
 }

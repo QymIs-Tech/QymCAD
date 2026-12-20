@@ -104,6 +104,38 @@ pub fn ron_comments(text: &str) -> Vec<Range<usize>> {
         .collect()
 }
 
+/// A FIELD OF A NUMBER TURNED INTO ANOTHER wherever it stands in a text: `(radians: 1.0471975511965976)` into
+/// `(degrees: 60.0)`.
+#[derive(Clone, Copy, Debug)]
+pub struct NumberTurn {
+    /// The name of the field turned.
+    pub from: &'static str,
+    /// The name it is given.
+    pub to: &'static str,
+    /// Its number turned; `None` leaves the field as it stands.
+    pub value: fn(f64) -> Option<f64>,
+}
+
+/// `text` WITH EVERY FIELD `turn.from` HOLDING A NUMBER WRITTEN AS `turn.to` with its number turned, every other letter
+/// as it stands.
+#[must_use]
+pub fn with_numbers_turned(text: &str, turn: &NumberTurn) -> String {
+    let laid: Vec<Laid> = pieces(text).filter(|laid| laid.piece != Piece::Between).collect();
+    let mut edits = Vec::new();
+    for three in laid.windows(3) {
+        let [name, colon, number] = three else { continue };
+        let is_name = name.piece == Piece::Word && text.get(name.here.clone()) == Some(turn.from);
+        if !is_name || colon.piece != Piece::Colon || number.piece != Piece::Word {
+            continue;
+        }
+        let Some(value) = text.get(number.here.clone()).and_then(|word| word.parse::<f64>().ok()) else { continue };
+        let Some(turned) = (turn.value)(value).and_then(|turned| ron_line(&turned)) else { continue };
+        edits.push(Edit { place: name.here.clone(), with: turn.to.to_owned() });
+        edits.push(Edit { place: number.here.clone(), with: turned });
+    }
+    spliced(text, edits)
+}
+
 /// A ROW OF A LIST FIELD PUT BY ITS KEY: a row is a record whose field `key` names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RowPut {

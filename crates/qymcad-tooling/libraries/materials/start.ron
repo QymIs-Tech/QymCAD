@@ -6,7 +6,7 @@
 // 0.45, soft metals 0.2, hard metals 0.15 (the same guide), composites 0.3; a drill only plunges. A class with no
 // row has no source yet: it is refused in words.
 MaterialLibrary(
-    format: 1,
+    format: 2,
     id: "materials-start",
     name: Catalogue("cam-lib-materials-start"),
     materials: [

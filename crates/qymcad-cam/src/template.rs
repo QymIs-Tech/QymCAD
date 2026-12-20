@@ -6,10 +6,12 @@
 //! template never writes a section itself.
 
 use qymcad_doc::Name;
-use qymcad_home::{ResourceKind, ron_line};
+use qymcad_home::ResourceKind;
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
-use qymcad_tooling::{Library, LibraryEntry, LibraryFile, LibraryProblem, Shelvable, of_ron, shown_or_key, to_ron};
+use qymcad_tooling::{
+    Library, LibraryEntry, LibraryFile, LibraryProblem, Shelvable, of_ron, row_ron, shown_or_key, to_ron,
+};
 use qymcad_toolpath::{Coolant, RecordName};
 use serde::{Deserialize, Serialize};
 
@@ -282,6 +284,6 @@ impl Shelvable for OpTemplate {
     }
 
     fn row(entry: LibraryEntry<OpTemplate>) -> Result<String, LibraryProblem> {
-        ron_line(&TemplateRow { key: entry.key, template: entry.record }).ok_or(LibraryProblem::NotWritten)
+        row_ron(&TemplateRow { key: entry.key, template: entry.record })
     }
 }
