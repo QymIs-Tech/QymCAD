@@ -11,9 +11,9 @@ use qymcad_tooling::{
     built_in_material_libraries, built_in_tool_libraries, row_ron,
 };
 use qymcad_toolpath::{
-    ChipLoadPoint, CutterClass, CutterMaterial, CutterShape, CuttingAsk, CuttingRefusal, Engagement, Holder,
-    HolderStep, InputRefusal, MachineFrame, MachineLimits, MaterialCutting, MaterialFamily, MaterialProblem,
-    MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord, cutting_rates,
+    ChipLoadPoint, CutterClass, CutterMaterial, CutterPreset, CutterShape, CuttingAsk, CuttingRefusal, Engagement,
+    Holder, HolderStep, InputRefusal, MachineFrame, MachineLimits, MaterialCutting, MaterialFamily, MaterialProblem,
+    MaterialRecord, PresetChip, PresetFor, RecordName, SpindleIntent, SpindleLimits, ToolRecord, cutting_rates,
 };
 
 /// The built-in library of cutters, read.
@@ -152,12 +152,29 @@ fn every_name_the_built_in_libraries_give_is_said_by_the_catalogue_and_one_it_do
 }
 
 #[test]
-fn every_cutter_of_the_built_in_library_is_written_in_degrees_and_read_back_as_it_was() {
+fn every_cutter_of_the_built_in_library_is_written_in_degrees_and_read_back_as_it_was_its_presets_or_none() {
+    let presets = vec![
+        CutterPreset {
+            for_stock: PresetFor::Any,
+            spindle: SpindleIntent::Fixed { rpm: 16_000.0 },
+            chip: PresetChip { low: 0.02, high: 0.08 },
+            plunge_share: 0.3,
+        },
+        CutterPreset {
+            for_stock: PresetFor::Family(MaterialFamily::Aluminium),
+            spindle: SpindleIntent::Surface { metres_per_minute: 250.0 },
+            chip: PresetChip { low: 0.01, high: 0.04 },
+            plunge_share: 0.25,
+        },
+    ];
     for entry in tools().records() {
         let text = row_ron(&entry.record).expect("written");
-        assert!(!text.contains("radians"), "{}: {text}", entry.key);
+        assert!(!text.contains("radians") && !text.contains("presets"), "{}: {text}", entry.key);
         let back: ToolRecord = ron::from_str(&text).expect("read back");
         assert_eq!(back, entry.record, "{}", entry.key);
+        let own = ToolRecord { presets: presets.clone(), ..entry.record.clone() };
+        let back: ToolRecord = ron::from_str(&row_ron(&own).expect("written")).expect("read back");
+        assert_eq!(back, own, "{} with presets", entry.key);
     }
     let whole = tools().written().expect("written");
     assert!(whole.contains("degrees") && !whole.contains("radians"), "{whole}");

@@ -1,8 +1,8 @@
 //! THE FEEDS AND THE SPEED OF AN OPERATION in the box of its tool: the feed along the cut, the feed down into the
 //! material and the speed of the spindle - offered by the program until typed. The one job owned here: the fields, the
-//! rates a request names read back, what the program offers in their place - by the material of the setup, else as the
-//! last operation of the kind had - and the fields set when an operation is reopened - written once for the cuts, the
-//! drilling and the engraving.
+//! rates a request names read back, what the program offers in their place - by the cutter's preset or the material of
+//! the setup, else as the last operation of the kind had - and the fields set when an operation is reopened - written
+//! once for the cuts, the drilling and the engraving.
 
 use qymcad_cam::{
     CutRatesBy, DrillRates, DrillRatesBy, OpRates, OperationKind, RateBy, RatesAsk, RatesOffered, offered_rates,
@@ -300,8 +300,8 @@ fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -
 }
 
 /// `asked` WITH ITS RATES, the last thing read of an operation as they follow its cutter and its passes: typed, else
-/// offered by the material of its setup on the machine of it ([`offered_rates`]), else as before; what there is to
-/// say of those offered put beside it.
+/// offered by the cutter's own preset or the material of its setup on the machine of it ([`offered_rates`]), else as
+/// before; what there is to say of those offered put beside it.
 ///
 /// # Errors
 ///
@@ -313,12 +313,10 @@ pub(crate) fn rated(
 ) -> Result<OperationAsked, Refusal> {
     let kind = started(request, read, asked.kind)?;
     let setup = read.section.setup(asked.setup);
-    let Some(material) = setup.and_then(|setup| setup.material.as_ref()) else {
-        return Ok(OperationAsked { kind, ..asked });
-    };
+    let material = setup.and_then(|setup| setup.material.as_ref()).map(|material| &material.record);
     let from = KitFrom { sides: read.doc.section(read.own.code()), shelves: read.shelves, own: read.own };
     let limits = limits_of(machine_of(read.section, KitAt { setup: asked.setup, from }).as_ref());
-    let ask = RatesAsk { kind: &kind, cutter: &asked.tool.record, material: &material.record, limits: &limits };
+    let ask = RatesAsk { kind: &kind, cutter: &asked.tool.record, material, limits: &limits };
     let RatesOffered { kind, remarks, refusal } = offered_rates(ask);
     // the operation is made all the same, with the rates of the one before: word of it, no refusal
     let unrated = refusal.map(|refusal| Notice { tone: Tone::Warning, phrase: refusal.phrase() });

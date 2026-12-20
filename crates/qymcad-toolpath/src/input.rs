@@ -7,7 +7,7 @@
 use qymcad_math::{Length, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use crate::{EndMill, EntryRefusal};
+use crate::{EndMill, EntryRefusal, MaterialProblem};
 
 /// The most passes or pecks one depth is divided into: 10 000 is 100 mm taken 0.01 mm at a time, past any depth a
 /// 2.5D strategy cuts or a drill reaches; a step that asks more is a typing slip, and the program it would make is
@@ -315,6 +315,13 @@ pub enum InputRefusal {
         length: Length,
         /// How long its flutes are.
         flute_length: Length,
+    },
+    /// Two presets of a cutter are for one stock.
+    PresetTwice,
+    /// A preset of a cutter gives cutting data refused as a material's are.
+    Preset {
+        /// Why its data are refused.
+        problem: MaterialProblem,
     },
     /// A holder of no step.
     HolderEmpty,

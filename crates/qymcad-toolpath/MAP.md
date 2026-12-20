@@ -777,6 +777,19 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
 - `struct Entering` - A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
 - `pub enum PocketRefusal` - Why a pocket was not laid.
 
+## `qymcad_toolpath::preset`
+
+THE CUTTER'S OWN RATES, taken before those of the material of the stock: a preset of a cutter for one family of
+
+- `const SOURCE: &str` - What the cutting data made of a preset name as their source: the cutter's own numbers, not a maker's table.
+- `pub enum PresetFor` - The stock a preset of a cutter is for.
+- `pub struct PresetChip` - The chip a tooth of the cutter takes, mm.
+- `pub struct CutterPreset` - A preset of a cutter: its own rates for a stock, taken before the material's.
+- `impl ToolRecord`
+  - `pub fn preset_for(&self, family: Option<MaterialFamily>) -> Option<&CutterPreset>` - THE PRESET OFFERED A STOCK of `family` (`None` where the stock has no material): the one of its family, else the one for any.
+  - `pub fn preset_cutting(&self, preset: &CutterPreset) -> MaterialCutting` - The cutting data the preset `preset` makes for this cutter: its class and material, one row of the chip at its diameter.
+  - `pub fn presets_refused(&self) -> Option<InputRefusal>` - WHY A PRESET OF THE CUTTER IS NONE, or `None`: two for one stock, or the cutting data of one refused as a material's are ([`MaterialCutting::problem`]).
+
 ## `qymcad_toolpath::profile::compensated`
 
 The compensation of a profile: the checks of a job told to the controller, the straight run-up an arc lead gets,
@@ -970,7 +983,7 @@ THE CUTTER AND THE MATERIAL AS A LIBRARY AND A DOCUMENT KEEP THEM: a cutter with
 - `pub struct ToolRecord` - A CUTTER AS A LIBRARY KEEPS IT: its name, its kind with its sizes, what it is made of, and what else is known of it.
 - `impl ToolRecord`
   - `pub fn of(shape: CutterShape, made_of: CutterMaterial) -> ToolRecord` - A cutter of `shape` made of `made_of`, described by its sizes, nothing else known of it.
-  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body not above zero, a whole length shorter than its flutes, or the refusal of its holder ([`Holder::refused`]).
+  - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body not above zero, a whole length shorter than its flutes, the refusal of its holder ([`Holder::refused`]) or of its presets ([`ToolRecord::presets_refused`]).
   - `pub fn reach(&self) -> ToolReach` - The tool whole as its record tells it: the cutter, its shank and its holder ([`ToolReach::of`]).
   - `pub fn class(&self) -> CutterClass` - The class its cutting data is kept by: that of its sizes ([`CutterShape::class`]), a compression cutter of a class of its own.
 - `pub enum MaterialFamily` - A family of materials of the stock: what the cautions of a material follow (the dust of fibreboard, a plastic that melts, aluminium that sticks).

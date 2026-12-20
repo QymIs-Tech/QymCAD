@@ -714,7 +714,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION WORKED OUT FROM THE MATERIAL OF ITS SETU
   - `pub fn offers_rates(&self) -> bool` - Whether the program offers one of its rates or more.
   - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour, a slot, an engraving and a V-carving cut a way as wide as the cutter, a chamfer as deep as its cone goes for its width and the offset of its point, a pocket, flat areas and a facing step over; a drilling goes down whole.
   - `fn with_plan(&self, plan: &CuttingPlan) -> OperationKind` - The operation with the rates of `plan` in the place of those the program offers.
-- `pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered` - THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the material of its setup: those the person typed stay, and the feeds follow a speed typed.
+- `pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered` - THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the cutter's own preset for the stock ([`ToolRecord::preset_for`]), else from the material of its setup: those the person typed stay, and the feeds follow a speed typed.
 - `struct Basis` - What the rates of an operation are worked out over.
 - `impl<'a> Basis<'a>`
   - `fn of(section: &'a CamSection, entry: OperationEntry<'_>) -> Option<Basis<'a>>` - That of the operation `entry` of `section`.

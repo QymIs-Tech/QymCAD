@@ -33,6 +33,14 @@ A **Face mill** is given its **Inserts**, its **Lead angle** and its **Deepest c
 a pocket and flat areas only one whose lead angle is 90°.
 A cut with it steps down no deeper than its inserts.
 
+Under **Own feeds and speeds** a cutter keeps rates of its own, taken before those of the material of the stock. Press
+**Add a preset**, choose in **For stock** the family of materials it is for, or **Any**, and type its **Speed** (how it
+is given in **Speed given by**), the chip of a tooth (**Thinnest, mm** and **Thickest, mm**) and the **Plunge, share of
+the feed**. An operation with this cutter takes the preset of the family of the material of its setup, else the one
+for **Any**, else the numbers of the material; the one for **Any** serves a setup with no material too. A note says
+when the rates come from the cutter's own preset. **Remove the preset** takes one away. Two presets for one stock are
+refused: choose another stock for one of them.
+
 ## How to make, rename and delete a library
 
 - **New library** makes an empty library of your own and chooses it. Type its name into **Library name** under the

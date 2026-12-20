@@ -67,6 +67,7 @@ mod pattern_tool;
 mod patterns;
 mod picked;
 mod plan;
+mod preset_card;
 mod program_asks;
 mod program_records;
 mod program_writes;

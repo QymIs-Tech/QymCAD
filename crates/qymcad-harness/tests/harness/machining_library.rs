@@ -690,3 +690,31 @@ fn a_face_mill_is_offered_for_facing_not_for_a_contour_and_its_card_turns_its_in
     });
     assert!(square, "the lead typed is not in the file");
 }
+
+#[test]
+fn a_preset_given_to_a_cutter_on_its_card_is_written_and_gives_the_rates_of_a_cut_with_it_on_a_setup_of_no_material() {
+    let mut driver = block_in_hand("machining-library-preset", code!("contour"));
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    pressed_in_sight(&mut driver, key!("cam-lib-preset-add"));
+    typed(&mut driver, key!("cam-lib-field-speed"), "12000");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let own = ToolLibrary::read(own_bytes(&driver, ResourceKind::ToolLibrary)).expect("the library reads");
+    let presets = own.records()[0].record.presets.clone();
+    pressed(&mut driver, key!("cam-lib-take"));
+    crate::windows::close_libraries(&mut driver);
+    applied(&mut driver);
+    let section = cam_section(&driver);
+    driver.quit();
+    let turns = |preset: &qymcad_toolpath::CutterPreset| match preset.spindle {
+        qymcad_toolpath::SpindleIntent::Fixed { rpm } => Some(rpm),
+        qymcad_toolpath::SpindleIntent::Surface { .. } | qymcad_toolpath::SpindleIntent::ShareOfMax { .. } => None,
+    };
+    assert_eq!(presets.len(), 1, "the preset added is not in the file: {presets:?}");
+    assert_eq!(presets[0].for_stock, qymcad_toolpath::PresetFor::Any, "a first preset is not for any stock");
+    assert_eq!(turns(&presets[0]), Some(12_000.0), "the speed typed is not in the file: {presets:?}");
+    let [_, _, spindle] = rates(&section, 0);
+    assert!((spindle - 12_000.0).abs() < 1e-9, "the cut does not turn at the cutter's own speed: {spindle}");
+}

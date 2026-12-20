@@ -8,7 +8,8 @@ use qymcad_phrase::{DisplayName, Key, Phrase};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CutterClass, CutterMaterial, CutterShape, Holder, InputRefusal, MaterialCutting, MaterialProblem, ToolReach,
+    CutterClass, CutterMaterial, CutterPreset, CutterShape, Holder, InputRefusal, MaterialCutting, MaterialProblem,
+    ToolReach,
 };
 
 /// The name of a record of a library.
@@ -98,6 +99,9 @@ pub struct ToolRecord {
     /// The holder it stands in, where one is told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub holder: Option<Holder>,
+    /// Its own rates, taken before those of the material of the stock ([`ToolRecord::preset_for`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub presets: Vec<CutterPreset>,
 }
 
 impl ToolRecord {
@@ -112,11 +116,13 @@ impl ToolRecord {
             body: ToolBody::default(),
             bought: Bought::default(),
             holder: None,
+            presets: Vec::new(),
         }
     }
 
     /// WHY THE RECORD IS NO CUTTER, or `None`: the refusal of its sizes ([`CutterShape::refused`]), a size of its body
-    /// not above zero, a whole length shorter than its flutes, or the refusal of its holder ([`Holder::refused`]).
+    /// not above zero, a whole length shorter than its flutes, the refusal of its holder ([`Holder::refused`]) or of its
+    /// presets ([`ToolRecord::presets_refused`]).
     #[must_use]
     pub fn refused(&self) -> Option<InputRefusal> {
         let ToolBody { shank, length, stickout } = self.body;
@@ -132,6 +138,7 @@ impl ToolRecord {
                 (length.mm < flutes.mm).then_some(InputRefusal::ShorterThanFlutes { length, flute_length: flutes })
             })
             .or_else(|| self.holder.as_ref().and_then(Holder::refused))
+            .or_else(|| self.presets_refused())
     }
 
     /// The tool whole as its record tells it: the cutter, its shank and its holder ([`ToolReach::of`]).

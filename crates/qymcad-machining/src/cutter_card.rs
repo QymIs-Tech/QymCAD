@@ -1,5 +1,6 @@
 //! THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind and the sizes of it, what it is made
-//! of, which way its chips go, its shank and lengths, where it is bought - read off its record and put back into it.
+//! of, which way its chips go, its own rates ([`crate::preset_card`]), its shank and lengths, where it is bought -
+//! read off its record and put back into it.
 
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length};
@@ -16,6 +17,7 @@ use crate::card_fields::{
     CardPart, CardRecord, Choosable, FirstLibrary, Given, Holds, Numeric, Offered, Worded, field, word_cell,
 };
 use crate::holder_card::{NoSteps, StepsOn, step_changed, step_parts};
+use crate::preset_card::{PRESET, preset_parts, presets_changed};
 use crate::tool_parts::{MOST_LENGTH, bounded_spec, field_range, in_degrees};
 use crate::tools::{GROUP, job_of};
 
@@ -436,6 +438,7 @@ impl CardRecord for ToolRecord {
         if kind == Kind::Tap {
             parts.push(field("hand", key!("cam-lib-field-hand"), Offered::field(&HANDS, sizes.hand)));
         }
+        parts.extend(preset_parts(self));
         let ToolBody { shank, length, stickout } = self.body;
         let Bought { maker, article, link, note } = &self.bought;
         parts.extend([
@@ -482,6 +485,7 @@ impl CardRecord for ToolRecord {
             "article" => record.bought.article = text()?,
             "link" => record.bought.link = text()?,
             "note" => record.bought.note = text()?,
+            preset if preset.starts_with(PRESET) => record.presets = presets_changed(&self.presets, preset, given)?,
             _ => record.holder = holder_on(self, step_changed(holder_steps(self), HOLDER_STEPS, field, given)?),
         }
         Some(record)

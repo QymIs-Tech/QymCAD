@@ -84,8 +84,9 @@ pub struct RatesAsk<'a> {
     pub kind: &'a OperationKind,
     /// The cutter.
     pub cutter: &'a ToolRecord,
-    /// The material of its setup.
-    pub material: &'a MaterialRecord,
+    /// The material of its setup, `None` where the setup has none: then only a preset of the cutter for any stock
+    /// offers rates.
+    pub material: Option<&'a MaterialRecord>,
     /// What the machine of its setup holds the rates by.
     pub limits: &'a MachineLimits,
 }
@@ -210,8 +211,9 @@ impl OperationKind {
     }
 }
 
-/// THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the material of its setup: those the person typed stay,
-/// and the feeds follow a speed typed. Where the material asks a share of the highest speed of a machine that names
+/// THE RATES THE PROGRAM OFFERS AN OPERATION, worked out from the cutter's own preset for the stock
+/// ([`ToolRecord::preset_for`]), else from the material of its setup: those the person typed stay, and the feeds follow
+/// a speed typed. Where the material asks a share of the highest speed of a machine that names
 /// none, the feeds follow the speed the operation holds, and the refusal is said beside them; where it has no data for
 /// the cutter the operation stays as it is.
 #[must_use]
@@ -220,20 +222,34 @@ pub fn offered_rates(ask: RatesAsk<'_>) -> RatesOffered {
     if !ask.kind.offers_rates() {
         return RatesOffered { kind: ask.kind.clone(), remarks: Vec::new(), refusal: None };
     }
+    let family = ask.material.map(|material| material.family);
+    let preset = ask.cutter.preset_for(family).map(|preset| ask.cutter.preset_cutting(preset));
+    let from_preset = preset.is_some();
+    let Some(data) = preset.map(|data| vec![data]).or_else(|| ask.material.map(|material| material.cutting.clone()))
+    else {
+        return RatesOffered { kind: ask.kind.clone(), remarks: Vec::new(), refusal: None };
+    };
     let plan = |material: &[MaterialCutting]| {
         let engagement = ask.kind.engagement(ask.cutter);
         cutting_rates(CuttingAsk { cutter: ask.cutter, material, engagement, limits: ask.limits })
     };
     let at_held = || -> Vec<MaterialCutting> {
         let spindle = SpindleIntent::Fixed { rpm: held.rpm };
-        ask.material.cutting.iter().map(|data| MaterialCutting { spindle, ..data.clone() }).collect()
+        data.iter().map(|one| MaterialCutting { spindle, ..one.clone() }).collect()
     };
-    let asked = (held.by == RateBy::Offered).then(|| plan(&ask.material.cutting));
+    let asked = (held.by == RateBy::Offered).then(|| plan(&data));
     let missing = asked.as_ref().and_then(|asked| asked.as_ref().err().copied());
     let missing = missing.filter(|refusal| *refusal == CuttingRefusal::NoSpindleMax);
     let planned = asked.filter(|_| missing.is_none()).unwrap_or_else(|| plan(&at_held()));
     match planned {
-        Ok(plan) => RatesOffered { kind: ask.kind.with_plan(&plan), remarks: plan.remarks, refusal: missing },
+        Ok(plan) => {
+            let kind = ask.kind.with_plan(&plan);
+            let mut remarks = plan.remarks;
+            if from_preset {
+                remarks.insert(0, CuttingRemark::FromPreset);
+            }
+            RatesOffered { kind, remarks, refusal: missing }
+        }
         Err(refusal) => RatesOffered { kind: ask.kind.clone(), remarks: Vec::new(), refusal: Some(refusal) },
     }
 }
@@ -285,10 +301,12 @@ pub(crate) fn rates_again(
     for entry in after.operations() {
         let was = before.operations().find(|held| held.id == entry.id).and_then(|held| Basis::of(before, held));
         let (Some(was), Some(now)) = (was, Basis::of(after, entry)) else { continue };
-        let Some(material) = now.setup.material.as_ref().filter(|_| !now.rates_as(&was)) else { continue };
+        if now.rates_as(&was) {
+            continue;
+        }
+        let material = now.setup.material.as_ref().map(|material| &material.record);
         let limits = limits(entry.op.setup);
-        let ask =
-            RatesAsk { kind: &entry.op.kind, cutter: &now.tool.record, material: &material.record, limits: &limits };
+        let ask = RatesAsk { kind: &entry.op.kind, cutter: &now.tool.record, material, limits: &limits };
         let kind = offered_rates(ask).kind;
         if kind != entry.op.kind {
             rated.push(Rated { id: entry.id, op: CamOperation { kind, ..entry.op.clone() } });

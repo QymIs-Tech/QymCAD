@@ -48,6 +48,7 @@ mod offset;
 mod order;
 mod piece;
 mod pocket;
+mod preset;
 mod profile;
 mod program;
 mod rate;
@@ -94,6 +95,7 @@ pub use moves::{
 pub use offset::WorkOffset;
 pub use order::{shortest_order, way_length};
 pub use pocket::{ClearBy, PocketJob, PocketRefusal};
+pub use preset::{CutterPreset, PresetChip, PresetFor};
 pub use profile::{Direction, ProfileJob, ProfileRefusal, Side, SidedChain};
 pub use program::{
     CompWord, Coolant, CycleReturn, DrillCycle, DrillSpec, Dwell, Peck, Program, ProgramRefusal, ProgramWriter,

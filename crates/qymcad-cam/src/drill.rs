@@ -322,7 +322,8 @@ pub struct DrillRates {
     pub feed: f64,
     /// The speed of the spindle, turns per minute, clockwise.
     pub spindle: f64,
-    /// Who gave each: the ones the program offers follow the material of the setup ([`crate::offered_rates`]).
+    /// Who gave each: the ones the program offers follow the cutter's own preset for the stock, else the material of
+    /// the setup ([`crate::offered_rates`]).
     #[serde(default, skip_serializing_if = "DrillRatesBy::typed")]
     pub by: DrillRatesBy,
 }

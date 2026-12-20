@@ -146,6 +146,8 @@ pub struct CuttingAsk<'a> {
 /// A remark on the rates: what was held, and a chip that rubs.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum CuttingRemark {
+    /// The rates are the cutter's own preset, not the material's table.
+    FromPreset,
     /// The spindle was held by the machine.
     SpindleHeld {
         /// The turns asked.

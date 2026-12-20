@@ -1459,26 +1459,26 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 THE CARD OF A MATERIAL. The one job owned here: the fields of a material - its family, what else it is called, and
 
 - `const fn family(family: MaterialFamily, code: &'static str, word: Key) -> Offered<MaterialFamily>` - `family` offered by the code `code` under `word`.
-- `const FAMILIES: [Offered<MaterialFamily>; 15]` - The families of materials.
+- `pub(crate) const FAMILIES: [Offered<MaterialFamily>; 15]` - The families of materials.
 - `const fn class(class: CutterClass, code: &'static str) -> Offered<CutterClass>` - `class` offered by the code `code`, under its one word.
 - `const CLASSES: [Offered<CutterClass>; 9]` - The classes of cutters a material gives its numbers for.
 - `const NEXT_DIAMETER: f64` - How much larger the diameter of a row of the chip added is than the last row's.
-- `enum Speed` - How the speed of a class is given.
-- `const SPEEDS: [Offered<Speed>; 3]`
+- `pub(crate) enum Speed` - How the speed of a class is given.
+- `pub(crate) const SPEEDS: [Offered<Speed>; 3]`
 - `impl Speed`
-  - `fn of(intent: SpindleIntent) -> Speed` - How `intent` is given.
-  - `fn intent(self, value: f64) -> SpindleIntent` - The speed `value` given so.
-  - `fn first(self) -> f64` - What a speed is given by when the way it is given is changed: the middle of wood on a router.
-  - `fn spec(self) -> ValueSpec` - What its number takes.
-- `fn speed_value(intent: SpindleIntent) -> f64` - The number of the speed `intent`.
-- `fn share_spec() -> ValueSpec` - What a share takes: above nothing up to the whole.
-- `fn chip_spec() -> ValueSpec` - What a chip takes, mm: a micron to five millimetres.
+  - `pub(crate) fn of(intent: SpindleIntent) -> Speed` - How `intent` is given.
+  - `pub(crate) fn intent(self, value: f64) -> SpindleIntent` - The speed `value` given so.
+  - `pub(crate) fn first(self) -> f64` - What a speed is given by when the way it is given is changed: the middle of wood on a router.
+  - `pub(crate) fn spec(self) -> ValueSpec` - What its number takes.
+- `pub(crate) fn speed_value(intent: SpindleIntent) -> f64` - The number of the speed `intent`.
+- `pub(crate) fn share_spec() -> ValueSpec` - What a share takes: above nothing up to the whole.
+- `pub(crate) fn chip_spec() -> ValueSpec` - What a chip takes, mm: a micron to five millimetres.
 - `const BETWEEN: &str` - The words joined in the field of what else a material is called.
 - `fn class_parts(at: usize, data: &MaterialCutting) -> Vec<CardPart>` - The fields of the data `data` of the class at `at`.
 - `fn next_row(data: &MaterialCutting) -> Option<ChipLoadPoint>` - The row of the chip added after the last of `data`: its chip at twice its diameter; `None` past the largest diameter a row holds, where the field of the row could not show it.
 - `fn row_of(row: Option<&str>) -> Option<usize>` - The number of the row of the chip the code of a field ends with.
 - `const MOST_DIAMETER: f64` - The largest diameter of a row of the chip, mm: a face mill of a mill.
-- `fn press(code: String, word: Key) -> CardPart` - A button of the card.
+- `pub(crate) fn press(code: String, word: Key) -> CardPart` - A button of the card.
 - `struct ClassMade` - A class of cutter and what the cutter is made of: what the data of a material are given for, once each.
 - `fn class_added(record: &MaterialRecord) -> Option<MaterialCutting>` - The data of the first class of cutter and material of the cutter `record` gives none for: a copy of its last data, as a step added to a holder copies the top one; `None` where every pair is given.
 - `fn class_changed(data: &mut MaterialCutting, name: &str, row: Option<&str>, given: &Given) -> Option<()>` - `data` with `given` in its field `name`, of the row `row` of its chips for a chip.
@@ -1742,7 +1742,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION in the box of its tool: the feed along t
 - `fn cut_of(kind: &OperationKind) -> Option<OpRates>` - The rates of a cut; none of a drilling.
 - `fn drill_of(kind: &OperationKind) -> Option<DrillRates>` - The rates of a drilling; none of a cut.
 - `fn started(request: &SectionRequest, read: ChainRead<'_>, kind: OperationKind) -> Result<OperationKind, Refusal>` - `kind` WITH THE RATES `request` ASKS: typed, else those of the operation before it ([`before`]), else as `kind` has them.
-- `pub(crate) fn rated(asked: OperationAsked, request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - `asked` WITH ITS RATES, the last thing read of an operation as they follow its cutter and its passes: typed, else offered by the material of its setup on the machine of it ([`offered_rates`]), else as before; what there is to say of those offered put beside it.
+- `pub(crate) fn rated(asked: OperationAsked, request: &SectionRequest, read: ChainRead<'_>) -> Result<OperationAsked, Refusal>` - `asked` WITH ITS RATES, the last thing read of an operation as they follow its cutter and its passes: typed, else offered by the cutter's own preset or the material of its setup on the machine of it ([`offered_rates`]), else as before; what there is to say of those offered put beside it.
 
 ## `qymcad_machining::op_setup`
 
@@ -1934,6 +1934,17 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `pub(crate) fn setup_activated(section: &CamSection, bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - WHAT THE BUTTON OF THE ROW OF A SETUP ASKS: it made the active one, as one step; `None` for the active one and for any other row.
 - `pub(crate) fn part_request(section: &CamSection, bench: &WorkbenchId, step: CamStep, part: PartCopyId) -> Option<BenchAsk>` - THE REQUEST ON A PART the operation `step` of the section makes: it brought in again or taken out, named by the source it was copied from - one part to each; `None` for a part the section does not hold.
 - `pub(crate) fn part_asked(section: &CamSection, bench: &WorkbenchId, step: CamStep, part: PartCopyId) -> Option<SectionRequest>` - The request [`part_request`] makes, as a tool sends it on Enter.
+
+## `qymcad_machining::preset_card`
+
+THE PRESETS ON THE CARD OF A CUTTER. The one job owned here: the fields of the cutter's own rates - the stock each
+
+- `pub(crate) const PRESET: &str` - What the code of every field of a preset starts with.
+- `const FIRST: CutterPreset` - The preset a cutter is first given: the 18000 turns a speed by turns starts from ([`Speed::first`]), the chip and the plunge of a carbide end mill of 6.35 mm in softwood of the built-in materials (0.025 to 0.127 mm, 0.35 of the feed along) - the middle of wood on a router.
+- `fn stocks() -> Vec<Offered<PresetFor>>` - The stocks a preset is for: any, and every family of materials.
+- `pub(crate) fn preset_parts(record: &ToolRecord) -> Vec<CardPart>` - The fields of the presets of `record`, under their title, and the button that adds one.
+- `fn added(presets: &[CutterPreset]) -> Option<CutterPreset>` - The preset added to `presets`: a copy of its last (the first one's numbers for the first), for the first stock no preset among them is for; `None` where every stock has one.
+- `pub(crate) fn presets_changed(presets: &[CutterPreset], field: &str, given: &Given) -> Option<Vec<CutterPreset>>` - The presets of a cutter with `given` in the field of a preset `field` (`preset-<name>-<at>`, `preset-add`); `None` for a field of no preset, or a value its field does not take.
 
 ## `qymcad_machining::program_asks`
 

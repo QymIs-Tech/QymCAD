@@ -14,8 +14,9 @@ use qymcad_cam::{
 };
 use qymcad_home::ResourceId;
 use qymcad_toolpath::{
-    ChipLoadPoint, CutterClass, CutterMaterial, CuttingRefusal, MachineLimits, MaterialCutting, MaterialFamily,
-    MaterialRecord, RecordName, SpindleIntent, SpindleLimits, ToolRecord,
+    ChipLoadPoint, CutterClass, CutterMaterial, CutterPreset, CuttingRefusal, CuttingRemark, MachineLimits,
+    MaterialCutting, MaterialFamily, MaterialRecord, PresetChip, PresetFor, RecordName, SpindleIntent, SpindleLimits,
+    ToolRecord,
 };
 
 /// The machine every step here is held by: a spindle of 8000 to 24 000 turns, feeds wide enough to hold nothing.
@@ -125,7 +126,7 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
             for by in every_mark() {
                 let kind = marked(&draft.kind, by);
                 let cutter = &draft.tool.record;
-                let out = offered_rates(RatesAsk { kind: &kind, cutter, material: &material, limits: &limits });
+                let out = offered_rates(RatesAsk { kind: &kind, cutter, material: Some(&material), limits: &limits });
                 let now = rates(&out.kind);
                 let what = format!("{by:?} of {:?}", draft.kind);
                 assert_eq!(out.refusal, None, "{what}");
@@ -149,7 +150,8 @@ fn a_rate_typed_stays_and_one_offered_is_worked_out_for_every_kind_of_operation(
                     assert!((now.plunge - plunge).abs() < 1.0, "{what}: the plunge {} is not {plunge}", now.plunge);
                 }
                 // asked again over its own answer it answers the same
-                let again = offered_rates(RatesAsk { kind: &out.kind, cutter, material: &material, limits: &limits });
+                let again =
+                    offered_rates(RatesAsk { kind: &out.kind, cutter, material: Some(&material), limits: &limits });
                 assert_eq!(again.kind, out.kind, "{what}: worked out twice");
             }
         }
@@ -164,7 +166,7 @@ fn what_the_material_or_the_machine_does_not_tell_is_said_and_leaves_the_rates_i
         let cutter = &draft.tool.record;
         let was = rates(&draft.kind);
         let wood = wood(0.07);
-        let out = offered_rates(RatesAsk { kind: &draft.kind, cutter, material: &wood, limits: &unknown });
+        let out = offered_rates(RatesAsk { kind: &draft.kind, cutter, material: Some(&wood), limits: &unknown });
         assert_eq!(out.refusal, Some(CuttingRefusal::NoSpindleMax), "{:?}", draft.kind);
         let now = rates(&out.kind);
         assert!((now.spindle - was.spindle).abs() < 1e-9, "the speed held is gone: {now:?}");
@@ -177,7 +179,8 @@ fn what_the_material_or_the_machine_does_not_tell_is_said_and_leaves_the_rates_i
             },
             ..cutter.clone()
         };
-        let out = offered_rates(RatesAsk { kind: &draft.kind, cutter: &other, material: &wood, limits: &limits() });
+        let out =
+            offered_rates(RatesAsk { kind: &draft.kind, cutter: &other, material: Some(&wood), limits: &limits() });
         assert!(matches!(out.refusal, Some(CuttingRefusal::NoCuttingData { .. })), "{:?}", out.refusal);
         assert_eq!(out.kind, draft.kind, "rates out of no data");
     }
@@ -276,8 +279,80 @@ fn an_offered_rate_made_whole_never_passes_what_the_machine_feeds() {
     let limits = MachineLimits { feed_xy: Some(1270.5), feed_z: Some(333.7), ..limits() };
     let material = wood(0.07);
     for draft in of_every_kind(parts[0], setups[0]) {
-        let ask = RatesAsk { kind: &draft.kind, cutter: &draft.tool.record, material: &material, limits: &limits };
+        let ask =
+            RatesAsk { kind: &draft.kind, cutter: &draft.tool.record, material: Some(&material), limits: &limits };
         let given = rates(&offered_rates(ask).kind);
         assert!(given.cut <= 1270.5 && given.plunge <= 333.7, "{given:?} of {:?}", draft.kind);
+    }
+}
+
+/// A preset for `for_stock` at `rpm` turns, the chip `chip`.
+fn preset(for_stock: PresetFor, rpm: f64, chip: f64) -> CutterPreset {
+    CutterPreset {
+        for_stock,
+        spindle: SpindleIntent::Fixed { rpm },
+        chip: PresetChip { low: chip, high: chip },
+        plunge_share: 0.4,
+    }
+}
+
+/// One stock a cutter's presets are asked for, and the preset that must give its rates.
+struct PresetCase {
+    /// The presets of the cutter.
+    presets: Vec<CutterPreset>,
+    /// The material of the setup.
+    material: Option<MaterialRecord>,
+    /// The preset that gives the rates; `None` where the material's table does, or nothing.
+    expected: Option<CutterPreset>,
+}
+
+#[test]
+fn a_preset_of_the_cutter_for_the_stock_comes_before_the_material_and_one_for_any_before_none() {
+    let SetUp { parts, setups, .. } = set_up(1);
+    let hard = preset(PresetFor::Family(MaterialFamily::Hardwood), 10_000.0, 0.03);
+    let any = preset(PresetFor::Any, 12_000.0, 0.05);
+    let oak = MaterialRecord { family: MaterialFamily::Hardwood, ..wood(0.07) };
+    let cases = [
+        PresetCase { presets: vec![hard, any], material: Some(oak.clone()), expected: Some(hard) },
+        PresetCase { presets: vec![any, hard], material: Some(oak.clone()), expected: Some(hard) },
+        PresetCase { presets: vec![hard, any], material: Some(wood(0.07)), expected: Some(any) },
+        PresetCase { presets: vec![hard, any], material: None, expected: Some(any) },
+        PresetCase { presets: vec![hard], material: Some(wood(0.07)), expected: None },
+        PresetCase { presets: vec![hard], material: None, expected: None },
+        PresetCase { presets: Vec::new(), material: Some(oak), expected: None },
+        PresetCase { presets: Vec::new(), material: None, expected: None },
+    ];
+    for draft in of_every_kind(parts[0], setups[0]).into_iter().filter(|draft| draft.kind.offers_rates()) {
+        for case in &cases {
+            let cutter = ToolRecord { presets: case.presets.clone(), ..draft.tool.record.clone() };
+            let ask =
+                RatesAsk { kind: &draft.kind, cutter: &cutter, material: case.material.as_ref(), limits: &limits() };
+            let out = offered_rates(ask);
+            let told = out.remarks.contains(&CuttingRemark::FromPreset);
+            // the rates a preset gives are those of a material holding its data alone: the one door's numbers
+            let by_door = |data: Vec<MaterialCutting>| {
+                let alone = MaterialRecord { cutting: data, ..wood(0.07) };
+                let ask = RatesAsk {
+                    kind: &draft.kind,
+                    cutter: &draft.tool.record,
+                    material: Some(&alone),
+                    limits: &limits(),
+                };
+                rates(&offered_rates(ask).kind)
+            };
+            let expected = if let Some(preset) = case.expected {
+                by_door(vec![cutter.preset_cutting(&preset)])
+            } else if let Some(material) = &case.material {
+                by_door(material.cutting.clone())
+            } else {
+                rates(&draft.kind)
+            };
+            let given = rates(&out.kind);
+            let same = (given.cut - expected.cut).abs() < 1e-6
+                && (given.plunge - expected.plunge).abs() < 1e-6
+                && (given.spindle - expected.spindle).abs() < 1e-6;
+            assert!(same, "{:?} with {:?}: {given:?}, not {expected:?}", draft.kind, case.presets);
+            assert_eq!(told, case.expected.is_some(), "the preset taken is not said, or one not taken is");
+        }
     }
 }

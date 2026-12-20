@@ -53,6 +53,16 @@ impl Said for InputRefusal {
             InputRefusal::FluteLengthNotPositive { flute_length } => {
                 of(key!("toolpath-flute-length-not-positive"), "length", flute_length)
             }
+            InputRefusal::PresetTwice => Phrase::new(key!("toolpath-preset-twice")),
+            InputRefusal::Preset { problem } => Phrase::new(match problem {
+                MaterialProblem::Table { .. } => key!("toolpath-preset-chip"),
+                MaterialProblem::Spindle { .. } => key!("toolpath-preset-spindle"),
+                MaterialProblem::Plunge { .. } => key!("toolpath-preset-plunge"),
+                // one preset holds one row, its own class and a source of the program: none of these is reached
+                MaterialProblem::NoCutting | MaterialProblem::Twice { .. } | MaterialProblem::NoSource { .. } => {
+                    key!("toolpath-preset-refused")
+                }
+            }),
             InputRefusal::HolderEmpty => Phrase::new(key!("toolpath-holder-empty")),
             InputRefusal::HolderTooManySteps { count, most } => Phrase::new(key!("toolpath-holder-too-many-steps"))
                 .with("count", Arg::count(count))
@@ -171,6 +181,8 @@ impl Said for InputRefusal {
             | InputRefusal::BodyNotPositive { .. }
             | InputRefusal::ShorterThanFlutes { .. }
             | InputRefusal::FluteLengthNotPositive { .. }
+            | InputRefusal::PresetTwice
+            | InputRefusal::Preset { .. }
             | InputRefusal::HolderEmpty
             | InputRefusal::HolderTooManySteps { .. }
             | InputRefusal::HolderStepNotPositive { .. }
@@ -539,6 +551,7 @@ impl Said for CuttingRemark {
             Phrase::new(key).with("asked", whole(asked)).with("held", whole(held))
         };
         match *self {
+            CuttingRemark::FromPreset => Phrase::new(key!("toolpath-remark-from-preset")),
             CuttingRemark::SpindleHeld { asked, held } => turns(key!("toolpath-remark-spindle-held"), asked, held),
             CuttingRemark::SpindleTooFast { asked, held } => turns(key!("toolpath-remark-too-fast"), asked, held),
             CuttingRemark::SpindleAssumed { asked, held } => {
@@ -553,7 +566,9 @@ impl Said for CuttingRemark {
 
     fn tone(&self) -> Tone {
         match self {
-            CuttingRemark::SpindleHeld { .. } | CuttingRemark::FeedHeld { .. } => Tone::Info,
+            CuttingRemark::FromPreset | CuttingRemark::SpindleHeld { .. } | CuttingRemark::FeedHeld { .. } => {
+                Tone::Info
+            }
             CuttingRemark::SpindleTooFast { .. }
             | CuttingRemark::SpindleAssumed { .. }
             | CuttingRemark::ChipTooThin { .. } => Tone::Warning,

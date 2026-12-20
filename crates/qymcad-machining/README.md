@@ -226,7 +226,8 @@ operation naming it); under the list a folded card of each tool reads its cutter
 from, and takes its number, its place in the changer (the operation of the section "tool-number"). The card of a
 cutter holds its holder too (`cutter_card.rs`): how many steps and the height and the diameters at the bottom and the
 top of each, the same fields as the card of a holder of the library (`holder_card.rs`); a step added copies the top
-one, or a usual collet chuck.
+one, or a usual collet chuck. Under **Own feeds and speeds** the card of a cutter keeps its presets
+(`preset_card.rs`): the stock each is for, its speed, its chip and its plunge, a preset added and removed by buttons.
 
 The window "Libraries" (`library_window.rs`) has five tabs: the cutters, the holders, the materials, the machines, the
 controllers. The first three are one desk (`library_desk.rs`, `RecordDesk`) over the libraries of the shelf: one bar of

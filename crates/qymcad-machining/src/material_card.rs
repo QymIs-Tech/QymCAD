@@ -24,7 +24,7 @@ const fn family(family: MaterialFamily, code: &'static str, word: Key) -> Offere
 }
 
 /// The families of materials.
-const FAMILIES: [Offered<MaterialFamily>; 15] = [
+pub(crate) const FAMILIES: [Offered<MaterialFamily>; 15] = [
     family(MaterialFamily::Softwood, "softwood", key!("cam-family-softwood")),
     family(MaterialFamily::Hardwood, "hardwood", key!("cam-family-hardwood")),
     family(MaterialFamily::SheetWood, "sheet-wood", key!("cam-family-sheet-wood")),
@@ -65,13 +65,13 @@ const NEXT_DIAMETER: f64 = 2.0;
 
 /// How the speed of a class is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Speed {
+pub(crate) enum Speed {
     Surface,
     Share,
     Turns,
 }
 
-const SPEEDS: [Offered<Speed>; 3] = [
+pub(crate) const SPEEDS: [Offered<Speed>; 3] = [
     Offered::new(Speed::Surface, Choosable { code: "surface", word: key!("cam-lib-speed-surface") }),
     Offered::new(Speed::Share, Choosable { code: "share", word: key!("cam-lib-speed-share") }),
     Offered::new(Speed::Turns, Choosable { code: "turns", word: key!("cam-lib-speed-turns") }),
@@ -79,7 +79,7 @@ const SPEEDS: [Offered<Speed>; 3] = [
 
 impl Speed {
     /// How `intent` is given.
-    fn of(intent: SpindleIntent) -> Speed {
+    pub(crate) fn of(intent: SpindleIntent) -> Speed {
         match intent {
             SpindleIntent::Surface { .. } => Speed::Surface,
             SpindleIntent::ShareOfMax { .. } => Speed::Share,
@@ -88,7 +88,7 @@ impl Speed {
     }
 
     /// The speed `value` given so.
-    fn intent(self, value: f64) -> SpindleIntent {
+    pub(crate) fn intent(self, value: f64) -> SpindleIntent {
         match self {
             Speed::Surface => SpindleIntent::Surface { metres_per_minute: value },
             Speed::Share => SpindleIntent::ShareOfMax { share: value },
@@ -97,7 +97,7 @@ impl Speed {
     }
 
     /// What a speed is given by when the way it is given is changed: the middle of wood on a router.
-    fn first(self) -> f64 {
+    pub(crate) fn first(self) -> f64 {
         match self {
             Speed::Surface => 300.0,
             Speed::Share => 0.75,
@@ -106,7 +106,7 @@ impl Speed {
     }
 
     /// What its number takes.
-    fn spec(self) -> ValueSpec {
+    pub(crate) fn spec(self) -> ValueSpec {
         match self {
             Speed::Surface => bounded_spec(Quantity::Plain, 5000.0),
             Speed::Share => share_spec(),
@@ -116,7 +116,7 @@ impl Speed {
 }
 
 /// The number of the speed `intent`.
-fn speed_value(intent: SpindleIntent) -> f64 {
+pub(crate) fn speed_value(intent: SpindleIntent) -> f64 {
     match intent {
         SpindleIntent::Surface { metres_per_minute } => metres_per_minute,
         SpindleIntent::ShareOfMax { share } => share,
@@ -125,13 +125,13 @@ fn speed_value(intent: SpindleIntent) -> f64 {
 }
 
 /// What a share takes: above nothing up to the whole.
-fn share_spec() -> ValueSpec {
+pub(crate) fn share_spec() -> ValueSpec {
     let range = field_range(0.01..=1.0);
     ValueSpec { quantity: Quantity::Share, range, number: NumberKind::Real, zero: ZeroRule::Refused }
 }
 
 /// What a chip takes, mm: a micron to five millimetres.
-fn chip_spec() -> ValueSpec {
+pub(crate) fn chip_spec() -> ValueSpec {
     ValueSpec { range: field_range(0.001..=5.0), ..bounded_spec(Quantity::Plain, 5.0) }
 }
 
@@ -190,7 +190,7 @@ fn row_of(row: Option<&str>) -> Option<usize> {
 const MOST_DIAMETER: f64 = 200.0;
 
 /// A button of the card.
-fn press(code: String, word: Key) -> CardPart {
+pub(crate) fn press(code: String, word: Key) -> CardPart {
     CardPart::Press(CardPress { code, word })
 }
 

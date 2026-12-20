@@ -90,7 +90,8 @@ by how much. The setup is made all the same.
 Choose the **Material** on the bar: pine, plywood, acrylic, aluminium, steel. The operations of this setup at once offer
 the feeds and the speed for it, for their cutter and for the machine. Change the material or the machine,
 and the numbers offered are worked out again, while those you typed stay. While no material is chosen, an operation
-offers the numbers of the last operation of its kind.
+offers the numbers of the last operation of its kind, unless its cutter has a preset for **Any** stock (see the
+libraries: **Own feeds and speeds**).
 
 A number offered is a place to start from, not a limit: make the first cut with care and listen to the cutter. The
 materials are edited in the window **Libraries**. A setup keeps its own copy of the material: to take a changed one,
