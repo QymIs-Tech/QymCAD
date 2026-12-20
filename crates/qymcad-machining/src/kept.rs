@@ -111,7 +111,8 @@ impl OwnSection {
     fn once<A>(&self, section: &Section, ask: impl FnOnce(&mut ReadOnce) -> A) -> A {
         let bytes = section.main();
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        let found = taken(&mut read, |once| same_bytes(&once.bytes, bytes));
+        let same = same_bytes(bytes);
+        let found = taken(&mut read, |once| same(&once.bytes));
         let mut once = found.unwrap_or_else(|| ReadOnce {
             bytes: Arc::clone(bytes),
             data: read_section(bytes).map(Arc::new),
@@ -126,7 +127,8 @@ impl OwnSection {
     /// for bytes that do not read.
     pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<T> {
         let mut kits = self.kits.lock().unwrap_or_else(PoisonError::into_inner);
-        let found = taken(&mut kits, |once| once.part == T::PART && same_bytes(&once.bytes, bytes));
+        let same = same_bytes(bytes);
+        let found = taken(&mut kits, |once| once.part == T::PART && same(&once.bytes));
         let once = found.unwrap_or_else(|| KitOnce {
             part: T::PART,
             bytes: Arc::clone(bytes),
@@ -148,9 +150,9 @@ impl OwnSection {
     }
 }
 
-/// Whether `held` are the bytes `bytes`: the same address, or the same bytes.
-fn same_bytes(held: &Arc<[u8]>, bytes: &Arc<[u8]>) -> bool {
-    Arc::ptr_eq(held, bytes) || **held == **bytes
+/// Whether bytes held are `bytes`: the same address, or the same bytes.
+fn same_bytes(bytes: &Arc<[u8]>) -> impl Fn(&Arc<[u8]>) -> bool + '_ {
+    move |held| Arc::ptr_eq(held, bytes) || **held == **bytes
 }
 
 /// The reading among `readings` that is `same`, taken out to be put first again by [`remember`].
