@@ -84,6 +84,8 @@ pub enum WorkKind {
     SectionRead,
     /// The file of a library of cutters, holders, materials or templates read into its records.
     LibraryRead,
+    /// The file of a machine or of a controller read into its profile.
+    KitRead,
 }
 
 impl WorkKind {
@@ -124,6 +126,7 @@ impl WorkKind {
         WorkKind::CellSwept,
         WorkKind::SectionRead,
         WorkKind::LibraryRead,
+        WorkKind::KitRead,
     ];
 
     fn place(self) -> usize {
@@ -163,12 +166,13 @@ impl WorkKind {
             WorkKind::CellSwept => 32,
             WorkKind::SectionRead => 33,
             WorkKind::LibraryRead => 34,
+            WorkKind::KitRead => 35,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 35;
+const KINDS: usize = 36;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

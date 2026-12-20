@@ -479,8 +479,8 @@ struct KitOf<'a> {
 
 impl CamSectionOp {
     /// Where the bytes of the kits of the section are read from.
-    fn kits<'a>(&self, ctx: &SectionCtx<'a>) -> KitFrom<'a> {
-        KitFrom { sides: ctx.doc.section(self.section.code()), shelves: ctx.shelves }
+    fn kits<'a>(&'a self, ctx: &SectionCtx<'a>) -> KitFrom<'a> {
+        KitFrom { sides: ctx.doc.section(self.section.code()), shelves: ctx.shelves, own: &self.section }
     }
 
     /// The setup `request` asks of `held`, changing the setup `changing` - a fresh one where it is `None`.

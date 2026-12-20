@@ -316,7 +316,7 @@ pub(crate) fn rated(
     let Some(material) = setup.and_then(|setup| setup.material.as_ref()) else {
         return Ok(OperationAsked { kind, ..asked });
     };
-    let from = KitFrom { sides: read.doc.section(read.own.code()), shelves: read.shelves };
+    let from = KitFrom { sides: read.doc.section(read.own.code()), shelves: read.shelves, own: read.own };
     let limits = limits_of(machine_of(read.section, KitAt { setup: asked.setup, from }).as_ref());
     let ask = RatesAsk { kind: &kind, cutter: &asked.tool.record, material: &material.record, limits: &limits };
     let RatesOffered { kind, remarks, refusal } = offered_rates(ask);

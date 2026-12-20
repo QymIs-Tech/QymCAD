@@ -32,7 +32,7 @@ use crate::program_records::{
     OPERATION_ROW, operation_items, operation_said, program_name, record_of, ticked, whole_or_all,
 };
 use crate::program_writes::{Asked, Unwritten, WriteAsked, WriteRead, Writes, unwritten, write_refused};
-use crate::programs::{FileMade, FileStands, ProgramsFrom, ProgramsMade, disk_seen, programs_seen};
+use crate::programs::{FileMade, FileStands, ProgramsMade, disk_seen, programs_seen};
 use crate::row_state::{RowsOf, RowsRead};
 use crate::section::told;
 use crate::window_rows::{Face, button, buttons, list_of, plain};
@@ -225,7 +225,7 @@ impl ProgramsWindow {
     /// chosen - the columns take all the height left, so a row laid under them would stand below the window.
     pub(crate) fn rows(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<UiRow> {
         let desk = self.desk(view);
-        let made = match programs_seen(of.section, from_of(view, of.own), view) {
+        let made = match programs_seen(of.section, KitFrom::of_view(view, of.own), view) {
             Seen::Ready(made) => made,
             Seen::Waiting => return vec![UiRow::Note(Phrase::new(key!("cam-programs-making")))],
             Seen::Refused(phrase) => return vec![UiRow::Say(Notice { tone: Tone::Refusal, phrase })],
@@ -558,7 +558,7 @@ impl ProgramsWindow {
     /// refused, being made or over an old copy not asked for refuses it in words, naming the operation, before a
     /// folder is asked for.
     fn written(&self, view: &BenchView<'_>, of: WindowOf<'_>, writes: &Writes) -> BenchAsk {
-        let made = match programs_seen(of.section, from_of(view, of.own), view) {
+        let made = match programs_seen(of.section, KitFrom::of_view(view, of.own), view) {
             Seen::Ready(made) => made,
             Seen::Waiting => {
                 return BenchAsk::Say(Notice { tone: Tone::Info, phrase: Phrase::new(key!("cam-programs-making")) });
@@ -589,11 +589,6 @@ impl ProgramsWindow {
         };
         BenchAsk::WriteInto(WriteInto { files, folder, replace })
     }
-}
-
-/// Where the programs are made from, for the section `own` of the view.
-fn from_of<'a>(view: &BenchView<'a>, own: &OwnSection) -> ProgramsFrom<'a> {
-    ProgramsFrom { sides: view.doc.section(own.code()), shelves: view.shelves }
 }
 
 /// A refusal said.

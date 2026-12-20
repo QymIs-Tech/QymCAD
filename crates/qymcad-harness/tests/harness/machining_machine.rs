@@ -376,3 +376,36 @@ fn the_pointer_rested_on_the_table_lights_nothing_while_on_the_part_it_lights_th
     assert!(lit_copy > 0, "GUARD: the pointer rested on the copy lights it");
     assert_eq!(lit_table, 0, "the pointer rested on the table lit {lit_table} pixels");
 }
+
+/// Frames with no input the probe of reading watches.
+const WATCHED_FRAMES: u32 = 5;
+
+/// The machines and the controllers read while `driver` lays `WATCHED_FRAMES` frames with no input.
+fn kits_read_by_frames(driver: &mut Driver) -> u64 {
+    let before = qymcad_math::work::done_here();
+    driver.frames_seen(WATCHED_FRAMES, |_| {});
+    qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::KitRead)
+}
+
+#[test]
+fn frames_with_a_machine_chosen_its_bar_in_hand_and_the_tab_of_the_machines_open_read_no_machine_again() {
+    let mut driver = crate::start("machining-kit-read-once");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    qymcad_harness::choose_machine(&mut driver, &machine("typical-hobby")).expect("a machine chosen");
+    assert!(cam_section(&driver).kit().is_some(), "GUARD: the project keeps no machine");
+    let plan = kits_read_by_frames(&mut driver);
+    driver.run_named(qymcad::harness::MACHINING, code!("machine")).expect("Choose machine taken again");
+    driver.settle().expect("the program comes to rest");
+    let bar = kits_read_by_frames(&mut driver);
+    driver.escape().expect("Esc");
+    driver.settle().expect("the program comes to rest");
+    driver.run_named(qymcad::harness::MACHINING, code!("kits")).expect("the command of the window");
+    driver.settle().expect("the program comes to rest");
+    driver.press(key!("cam-kits-machines")).expect("the tab of the machines");
+    driver.settle().expect("the program comes to rest");
+    let window = kits_read_by_frames(&mut driver);
+    driver.quit();
+    assert_eq!(plan, 0, "frames of the plan read the machine of the setup again");
+    assert_eq!(bar, 0, "frames of the bar of Choose machine read the machine and the controller again");
+    assert_eq!(window, 0, "frames of the tab of the machines read a machine again");
+}

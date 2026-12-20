@@ -954,6 +954,8 @@ THE WINDOW "BRING PARTS IN" and its command: the project as a tree under a searc
 THE SECTION OF THE MACHINING AND WHAT WAS READ OF IT: its code and the data last read from its bytes, shared by the
 
 - `const REMEMBERED: usize` - How many readings are remembered: the document as it stands and as it stood a step before, so undo and redo, and a step the program turns down after its bytes were written, read nothing.
+- `const KITS_REMEMBERED: usize` - How many readings of copies of kits are remembered: the machine and the controller of the project as the document stands and as it stood a step before take four; an older project keeps a copy for each setup, and every row of its plan asks for its own, so the readings of eight such setups stay.
+- `struct KitOnce` - What was read of the bytes of a part of a copy of a kit.
 - `struct ReadOnce` - What was read of the bytes of a section.
 - `pub(crate) struct OwnSection` - THE SECTION THE MACHINING KEEPS IN A DOCUMENT: its code, and the data last read.
 - `impl OwnSection`
@@ -964,8 +966,11 @@ THE SECTION OF THE MACHINING AND WHAT WAS READ OF IT: its code and the data last
   - `pub(crate) fn held(&self, section: &Section) -> Result<Arc<CamSection>, Refusal>` - THE DATA OF THE CAM `section` holds: what was read of its bytes before, or the bytes read now.
   - `pub(crate) fn cut_loose_in(&self, doc: DocView<'_>) -> Arc<[CutLoose]>` - THE OPERATIONS OF THE DOCUMENT CUT IN A PIECE LET GO BEFORE THEM, worked out once for the bytes of its section: the plan says it on its rows in every frame.
   - `fn once<A>(&self, section: &Section, ask: impl FnOnce(&mut ReadOnce) -> A) -> A` - `ask` answered off what was read of the bytes of `section` before, or of the bytes read now.
+  - `pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<T>` - THE PART `T` OF A COPY OF A KIT READ FROM `bytes`: what was read of them before, or the bytes read now; `None` for bytes that do not read.
   - `pub(crate) fn changed(&self, applied: Applied) -> SectionChange` - The change an operation makes of the section, its data remembered with the bytes it writes: they are not read back.
-- `fn remember(read: &mut VecDeque<ReadOnce>, once: ReadOnce)` - `once` put first among the readings, the oldest past [`REMEMBERED`] let go.
+- `fn same_bytes(held: &Arc<[u8]>, bytes: &Arc<[u8]>) -> bool` - Whether `held` are the bytes `bytes`: the same address, or the same bytes.
+- `fn taken<R>(readings: &mut VecDeque<R>, same: impl Fn(&R) -> bool) -> Option<R>` - The reading among `readings` that is `same`, taken out to be put first again by [`remember`].
+- `fn remember<R>(readings: &mut VecDeque<R>, once: R, most: usize)` - `once` put first among the readings, the oldest past `most` let go.
 
 ## `qymcad_machining::kit`
 
@@ -983,11 +988,24 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `pub(crate) struct KitRead` - What a setup is written with.
 - `pub(crate) struct KitFrom` - Where the bytes of a kit are read from.
 - `impl<'a> KitFrom<'a>`
-  - `pub(crate) fn of_view(view: &BenchView<'a>, own: &OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a workbench reads them.
-  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a tool in hand reads them.
+  - `pub(crate) fn of_view(view: &BenchView<'a>, own: &'a OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a workbench reads them.
+  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &'a OwnSection) -> KitFrom<'a>` - The bytes of the section `own`, as a tool in hand reads them.
+- `pub(crate) enum KitParsed` - A PART OF A COPY OF A KIT AS THE SECTION KEEPS IT READ.
+- `pub(crate) trait KitPartRead` - A PART OF A KIT AS IT IS READ: a machine or a controller, kept read by the shelf and by the section.
+- `impl KitPartRead for Machine`
+  - `const PART: KitPart`
+  - `fn parsed(bytes: &[u8]) -> Option<Machine>`
+  - `fn kept(self) -> KitParsed`
+  - `fn of_kept(kept: &KitParsed) -> Option<&Machine>`
+- `impl KitPartRead for Controller`
+  - `const PART: KitPart`
+  - `fn parsed(bytes: &[u8]) -> Option<Controller>`
+  - `fn kept(self) -> KitParsed`
+  - `fn of_kept(kept: &KitParsed) -> Option<&Controller>`
+- `fn shelf_read<T: KitPartRead>(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<T>` - THE PART OF A KIT OF THE ID `id` AS THE SHELF READ IT when its folder was looked at: no frame reads it again.
 - `pub(crate) struct KitAt` - A setup and where the bytes of its kit are read from.
 - `impl<'a> KitAt<'a>`
-  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a>` - The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
+  - `pub(crate) fn of_read(read: &ToolRead<'a>, own: &'a OwnSection, setup: SetupId) -> KitAt<'a>` - The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
 - `pub(crate) fn shelf_item<'a>(shelves: &'a dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<&'a ShelfItem>` - THE ITEM OF `kind` OF THE ID `id` ON THE SHELF; `None` for none: the one lookup of a resource of the shelf by its id.
 - `fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> Option<Arc<[u8]>>` - The bytes of the item of `kind` of the id `id` on the shelf; `None` for none, or one that is a folder.
 - `pub(crate) fn machine_of(section: &CamSection, at: KitAt<'_>) -> Option<Machine>` - THE MACHINE OF THE SETUP `at` OF `section` for what is drawn and timed; `None` for none, its controller not read, and for a copy that does not read, which only the writing of a program refuses.
@@ -1005,6 +1023,7 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
 - `struct SideOf` - A copy and what keeps it: its side files are named by both.
 - `impl SideOf<'_>`
   - `fn bytes(self, from: KitFrom<'_>, part: KitPart) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy, in the side files of the section; `None` when the section lost it.
+  - `fn read<T: KitPartRead>(self, from: KitFrom<'_>) -> Option<T>` - The part `T` of the copy read, once for its bytes; `None` when the section lost it or it does not read.
 - `pub(crate) fn kept_bytes(held: &KitHeld, from: KitFrom<'_>) -> Option<KitBytes>` - THE BYTES OF THE COPY `held` KEEPS of its machine and its controller; `None` for a kit of no machine, and for a copy the section lost.
 - `pub(crate) struct KitPicked` - A MACHINE AND A CONTROLLER AS THEY ARE CHOSEN on a bar, in a request, and in what a tool remembers: by the ids of the shelf.
 - `impl KitPicked`
@@ -1028,8 +1047,10 @@ THE MACHINE AND THE CONTROLLER PROGRAMS ARE WRITTEN FOR: those of the project, o
   - `pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller>` - Its controller, for the words of the program; `None` for one that does not read.
 - `pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine>` - The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one that does not read.
 - `pub(crate) fn controller_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Controller>` - The controller `picked` names - its own, else the usual one of its machine - off the shelf, or the copy `held` keeps of one gone from it; `None` for one that does not read.
+- `fn part_read<T: KitPartRead>(id: &ResourceId, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<T>` - THE PART `T` OF A KIT OF THE ID `id` READ: as the shelf read it, else out of the copy `held` keeps when it is the same one, read once for its bytes; `None` for one on neither or that does not read.
 - `fn shelved_as(part: KitPart) -> ResourceKind` - The kind of the shelf `part` of a kit is listed under.
 - `fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>>` - THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is the same one.
+- `fn kept_of(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>) -> Option<Arc<[u8]>>` - The bytes of `part` of the copy `kept` when it is of the id `id`; `None` for another, and for no copy.
 - `pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Machine>` - The machine a kit asked brings; `None` for a controller alone.
 - `pub(crate) fn asked_again(held: &KitHeld, from: KitFrom<'_>) -> Option<KitAsk>` - THE KIT `held` ASKED AGAIN, for the project to take: the copy kept, or the controller it names; `None` for a copy the section lost.
 - `pub(crate) fn kit_asked(picked: &KitPicked, held: &KitHeld, from: KitFrom<'_>) -> Result<KitAsk, Refusal>` - THE KIT `picked` ASKED FOR THE PROJECT: the machine and its controller copied off the shelf as they stand now, each read by its kind's reader where it enters, so a changed file of the machine is taken into the project; the copy `held` keeps for one whose file is gone from the shelf.
@@ -1973,8 +1994,7 @@ THE PROGRAMS OF THE DOCUMENT AS THEY WOULD BE WRITTEN NOW, made off the window's
 - `pub(crate) enum FileStands` - How one file stands in the folder of programs.
 - `struct OperationPath` - The path of an operation the programs write, or why there is none: a refused path refuses its file, not the window.
 - `fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>>` - THE PATHS OF EVERY OPERATION `plans` WRITE, as the view computed them; waiting while one is still computed.
-- `pub(crate) struct ProgramsFrom` - Where the programs are made from beside the section: the side files of its copies and the shelf.
-- `pub(crate) fn programs_seen(section: &CamSection, from: ProgramsFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade>` - THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
+- `pub(crate) fn programs_seen(section: &CamSection, from: KitFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade>` - THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
 - `struct SetupKit` - The kit of a setup, or why it does not read.
 - `struct Making` - The programs made off the window's thread.
 - `impl Making`
@@ -2025,7 +2045,6 @@ THE WINDOW "PROGRAMS": every program of the document as a tree - a program over 
   - `fn folder_asked(&self, view: &BenchView<'_>) -> BenchAsk` - The folder of programs asked of the person, or why not: a project not saved has no place to keep it beside.
   - `fn folder_chosen(&self, view: &BenchView<'_>, chosen: &std::path::Path) -> BenchAsk` - The folder `chosen` made the folder of programs, beside the project file; why not, in words.
   - `fn written(&self, view: &BenchView<'_>, of: WindowOf<'_>, writes: &Writes) -> BenchAsk` - WHAT WRITING `writes` ASKS: every file of its programs, made already, written by the export's job into the folder of programs, those that stand written left out; a program is written whole or not at all - one file refused, being made or over an old copy not asked for refuses it in words, naming the operation, before a folder is asked for.
-- `fn from_of<'a>(view: &BenchView<'a>, own: &OwnSection) -> ProgramsFrom<'a>` - Where the programs are made from, for the section `own` of the view.
 - `fn said(refusal: &dyn Said) -> BenchAsk` - A refusal said.
 - `struct TreeOf` - What the tree is laid from.
 - `fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem>` - THE ITEMS OF THE TREE: each program, its files under it with their O-number and how they stand; a program says the worst of its files.
@@ -2152,7 +2171,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 - `struct SetupOf` - The setup a request on a setup changes, by its id - `None` for one being made - and the section that holds it.
 - `struct KitOf` - A setup of the section held, whose machine is read.
 - `impl CamSectionOp`
-  - `fn kits<'a>(&self, ctx: &SectionCtx<'a>) -> KitFrom<'a>` - Where the bytes of the kits of the section are read from.
+  - `fn kits<'a>(&'a self, ctx: &SectionCtx<'a>) -> KitFrom<'a>` - Where the bytes of the kits of the section are read from.
   - `fn setup_asked(&self, request: &SectionRequest, changing: SetupOf<'_>, ctx: &SectionCtx<'_>) -> Result<Setup, Refusal>` - The setup `request` asks of `held`, changing the setup `changing` - a fresh one where it is `None`.
   - `fn first_kit(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<Option<KitAsk>, Refusal>` - THE MACHINE THE PROJECT TAKES WITH A SETUP while none is chosen for it: that of the active setup, for an older project whose setups keep their own; else the one the person works with, as `request` names it.
   - `fn setup_changed(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<SetupChangeAsk, Refusal>` - The setup `request` names made as it asks; what it does not name stays as the setup holds it: its work offset.

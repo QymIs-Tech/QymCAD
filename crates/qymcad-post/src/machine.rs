@@ -485,6 +485,7 @@ impl Machine {
     ///
     /// The [`MachineProblem`] that names what does not hold.
     pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem> {
+        qymcad_math::work::did(qymcad_math::work::WorkKind::KitRead, 1);
         if let Some(format) = ron_format(bytes, MAX_MACHINE_BYTES)?.filter(|format| *format > FORMAT) {
             return Err(MachineProblem::Newer { format });
         }

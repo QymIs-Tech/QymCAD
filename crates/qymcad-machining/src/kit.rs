@@ -82,18 +82,87 @@ pub(crate) struct KitFrom<'a> {
     pub(crate) sides: Option<&'a Section>,
     /// The person's shelf.
     pub(crate) shelves: &'a dyn ShelfDoor,
+    /// The section of the machining: what was read of the copies before.
+    pub(crate) own: &'a OwnSection,
 }
 
 impl<'a> KitFrom<'a> {
     /// The bytes of the section `own`, as a workbench reads them.
-    pub(crate) fn of_view(view: &BenchView<'a>, own: &OwnSection) -> KitFrom<'a> {
-        KitFrom { sides: view.doc.section(own.code()), shelves: view.shelves }
+    pub(crate) fn of_view(view: &BenchView<'a>, own: &'a OwnSection) -> KitFrom<'a> {
+        KitFrom { sides: view.doc.section(own.code()), shelves: view.shelves, own }
     }
 
     /// The bytes of the section `own`, as a tool in hand reads them.
-    pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection) -> KitFrom<'a> {
-        KitFrom { sides: read.doc.section(own.code()), shelves: read.shelves }
+    pub(crate) fn of_read(read: &ToolRead<'a>, own: &'a OwnSection) -> KitFrom<'a> {
+        KitFrom { sides: read.doc.section(own.code()), shelves: read.shelves, own }
     }
+}
+
+/// A PART OF A COPY OF A KIT AS THE SECTION KEEPS IT READ.
+#[derive(Debug)]
+pub(crate) enum KitParsed {
+    /// A machine; each boxed, a controller holds four times the bytes of a machine.
+    Machine(Box<Machine>),
+    /// A controller.
+    Controller(Box<Controller>),
+}
+
+/// A PART OF A KIT AS IT IS READ: a machine or a controller, kept read by the shelf and by the section.
+pub(crate) trait KitPartRead: Clone + Send + Sync + 'static {
+    /// Which part it is.
+    const PART: KitPart;
+
+    /// It read from `bytes`; `None` for bytes that do not read.
+    fn parsed(bytes: &[u8]) -> Option<Self>;
+
+    /// It as the section keeps it.
+    fn kept(self) -> KitParsed;
+
+    /// It among what the section keeps; `None` for the other part.
+    fn of_kept(kept: &KitParsed) -> Option<&Self>;
+}
+
+impl KitPartRead for Machine {
+    const PART: KitPart = KitPart::Machine;
+
+    fn parsed(bytes: &[u8]) -> Option<Machine> {
+        Machine::parse(bytes).ok()
+    }
+
+    fn kept(self) -> KitParsed {
+        KitParsed::Machine(Box::new(self))
+    }
+
+    fn of_kept(kept: &KitParsed) -> Option<&Machine> {
+        match kept {
+            KitParsed::Machine(machine) => Some(machine.as_ref()),
+            KitParsed::Controller(_) => None,
+        }
+    }
+}
+
+impl KitPartRead for Controller {
+    const PART: KitPart = KitPart::Controller;
+
+    fn parsed(bytes: &[u8]) -> Option<Controller> {
+        Controller::parse(bytes).ok()
+    }
+
+    fn kept(self) -> KitParsed {
+        KitParsed::Controller(Box::new(self))
+    }
+
+    fn of_kept(kept: &KitParsed) -> Option<&Controller> {
+        match kept {
+            KitParsed::Controller(controller) => Some(controller.as_ref()),
+            KitParsed::Machine(_) => None,
+        }
+    }
+}
+
+/// THE PART OF A KIT OF THE ID `id` AS THE SHELF READ IT when its folder was looked at: no frame reads it again.
+fn shelf_read<T: KitPartRead>(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<T> {
+    shelf_item(shelves, shelved_as(T::PART), id)?.read.of::<T>().cloned()
 }
 
 /// A setup and where the bytes of its kit are read from.
@@ -107,7 +176,7 @@ pub(crate) struct KitAt<'a> {
 
 impl<'a> KitAt<'a> {
     /// The kit of the setup `setup` of the section `own`, as a tool in hand reads it.
-    pub(crate) fn of_read(read: &ToolRead<'a>, own: &OwnSection, setup: SetupId) -> KitAt<'a> {
+    pub(crate) fn of_read(read: &ToolRead<'a>, own: &'a OwnSection, setup: SetupId) -> KitAt<'a> {
         KitAt { setup, from: KitFrom::of_read(read, own) }
     }
 }
@@ -146,9 +215,7 @@ fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Re
     match &held.kit {
         SetupKit::Unbound { .. } => Ok(None),
         SetupKit::Copied(copy) => {
-            let side = SideOf { home: held.home, copy };
-            let bytes = side.bytes(from, KitPart::Machine).ok_or_else(|| told(&KitSaid::CopyUnread))?;
-            Machine::parse(&bytes).map(Some).map_err(|_| told(&KitSaid::CopyUnread))
+            SideOf { home: held.home, copy }.read(from).map(Some).ok_or_else(|| told(&KitSaid::CopyUnread))
         }
     }
 }
@@ -240,15 +307,9 @@ pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Contr
 fn controller_held(held: &KitHeld, from: KitFrom<'_>) -> Result<Controller, Refusal> {
     match &held.kit {
         SetupKit::Unbound { controller } => {
-            let bytes = shelf_bytes(from.shelves, ResourceKind::Controller, controller)
-                .ok_or_else(|| told(&KitSaid::NoController))?;
-            Controller::parse(&bytes).map_err(|_| told(&KitSaid::NoController))
+            shelf_read(from.shelves, controller).ok_or_else(|| told(&KitSaid::NoController))
         }
-        SetupKit::Copied(copy) => {
-            let side = SideOf { home: held.home, copy };
-            let bytes = side.bytes(from, KitPart::Controller).ok_or_else(|| told(&KitSaid::CopyUnread))?;
-            Controller::parse(&bytes).map_err(|_| told(&KitSaid::CopyUnread))
-        }
+        SetupKit::Copied(copy) => SideOf { home: held.home, copy }.read(from).ok_or_else(|| told(&KitSaid::CopyUnread)),
     }
 }
 
@@ -264,6 +325,11 @@ impl SideOf<'_> {
     fn bytes(self, from: KitFrom<'_>, part: KitPart) -> Option<Arc<[u8]>> {
         let name = kit_name(self.home, self.copy.rev, part)?;
         from.sides?.side(&name).map(|file| Arc::clone(file.bytes()))
+    }
+
+    /// The part `T` of the copy read, once for its bytes; `None` when the section lost it or it does not read.
+    fn read<T: KitPartRead>(self, from: KitFrom<'_>) -> Option<T> {
+        from.own.kit_read(&self.bytes(from, T::PART)?)
     }
 }
 
@@ -448,16 +514,21 @@ impl KitNow {
 /// The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one
 /// that does not read.
 pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine> {
-    let kept = held.and_then(|held| kept_bytes(held, from));
-    Machine::parse(&part_bytes(KitPart::Machine, picked.machine.as_ref()?, kept.as_ref(), from)?).ok()
+    part_read(picked.machine.as_ref()?, held, from)
 }
 
 /// The controller `picked` names - its own, else the usual one of its machine - off the shelf, or the copy `held` keeps
 /// of one gone from it; `None` for one that does not read.
 pub(crate) fn controller_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Controller> {
     let id = picked.controller_id(machine_picked(picked, held, from).as_ref());
-    let kept = held.and_then(|held| kept_bytes(held, from));
-    Controller::parse(&part_bytes(KitPart::Controller, &id, kept.as_ref(), from)?).ok()
+    part_read(&id, held, from)
+}
+
+/// THE PART `T` OF A KIT OF THE ID `id` READ: as the shelf read it, else out of the copy `held` keeps when it is the
+/// same one, read once for its bytes; `None` for one on neither or that does not read.
+fn part_read<T: KitPartRead>(id: &ResourceId, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<T> {
+    let copy = || from.own.kit_read(&kept_of(T::PART, id, kept_bytes(held?, from).as_ref())?);
+    shelf_read(from.shelves, id).or_else(copy)
 }
 
 /// The kind of the shelf `part` of a kit is listed under.
@@ -471,15 +542,17 @@ fn shelved_as(part: KitPart) -> ResourceKind {
 /// THE BYTES OF `part` OF A KIT OF THE ID `id`: off the shelf as it stands now, else out of the copy `kept` when it is
 /// the same one.
 fn part_bytes(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>, from: KitFrom<'_>) -> Option<Arc<[u8]>> {
-    let copy = || {
-        let kept = kept?;
-        let text = match part {
-            KitPart::Machine => &kept.machine,
-            KitPart::Controller => &kept.controller,
-        };
-        (text.id == *id).then(|| Arc::clone(&text.bytes))
+    shelf_bytes(from.shelves, shelved_as(part), id).or_else(|| kept_of(part, id, kept))
+}
+
+/// The bytes of `part` of the copy `kept` when it is of the id `id`; `None` for another, and for no copy.
+fn kept_of(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>) -> Option<Arc<[u8]>> {
+    let kept = kept?;
+    let text = match part {
+        KitPart::Machine => &kept.machine,
+        KitPart::Controller => &kept.controller,
     };
-    shelf_bytes(from.shelves, shelved_as(part), id).or_else(copy)
+    (text.id == *id).then(|| Arc::clone(&text.bytes))
 }
 
 /// The machine a kit asked brings; `None` for a controller alone.
@@ -543,7 +616,7 @@ impl Driven {
 ///
 /// The controller is on no shelf, or does not read.
 pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
-    let controller = Driven::of(shelf_bytes(shelves, ResourceKind::Controller, machine.controller()))?.controller;
+    let controller = shelf_read(shelves, machine.controller()).ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
     Ok(KitRead { machine: Some(machine), controller })
 }
 

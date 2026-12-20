@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use qymcad_cam::{CamSection, OperationId, ProgramOf, ProgramPlan, SetupId};
-use qymcad_doc::{Refusal, Section};
+use qymcad_doc::Refusal;
 use qymcad_home::{FileMark, OnDisk, WrittenLedger};
 use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, Keeps};
 use qymcad_phrase::{Arg, Notice, Phrase, ShownWords, key};
-use qymcad_tool::{BenchFile, BenchView, ShelfDoor};
+use qymcad_tool::{BenchFile, BenchView};
 
 use crate::derived::{Seen, seen};
 use crate::kit::{KitAt, KitFrom, KitRead, kit_of, shelf_in};
@@ -109,17 +109,8 @@ fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>> 
     Seen::Ready(found)
 }
 
-/// Where the programs are made from beside the section: the side files of its copies and the shelf.
-#[derive(Clone, Copy)]
-pub(crate) struct ProgramsFrom<'a> {
-    /// The section as the document keeps it.
-    pub(crate) sides: Option<&'a Section>,
-    /// The person's shelf.
-    pub(crate) shelves: &'a dyn ShelfDoor,
-}
-
 /// THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
-pub(crate) fn programs_seen(section: &CamSection, from: ProgramsFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade> {
+pub(crate) fn programs_seen(section: &CamSection, from: KitFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade> {
     let plans = section.program_plans();
     let lost = LostRead { section, sides: from.sides, facts: view.facts };
     let paths = match paths(lost, &plans) {
@@ -139,13 +130,7 @@ pub(crate) fn programs_seen(section: &CamSection, from: ProgramsFrom<'_>, view: 
         // the kits are read when the programs are made, not every frame
         let kits = plans
             .iter()
-            .map(|plan| SetupKit {
-                setup: plan.setup,
-                kit: kit_of(
-                    section,
-                    KitAt { setup: plan.setup, from: KitFrom { sides: from.sides, shelves: from.shelves } },
-                ),
-            })
+            .map(|plan| SetupKit { setup: plan.setup, kit: kit_of(section, KitAt { setup: plan.setup, from }) })
             .collect();
         Arc::new(Making {
             section: section.clone(),

@@ -147,6 +147,7 @@ impl Controller {
     ///
     /// The [`ControllerProblem`] of the first part that does not read or does not hold.
     pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem> {
+        qymcad_math::work::did(qymcad_math::work::WorkKind::KitRead, 1);
         let file: ControllerFile = ron_file(bytes, MAX_CONTROLLER_BYTES)?;
         let id = ResourceId::new(&file.id).ok_or(ControllerProblem::BadId)?;
         let extension_fits =

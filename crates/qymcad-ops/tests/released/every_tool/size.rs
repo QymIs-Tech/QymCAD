@@ -42,6 +42,7 @@ impl Size {
             | WorkKind::CellSwept
             | WorkKind::SectionRead
             | WorkKind::LibraryRead
+            | WorkKind::KitRead
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
             | WorkKind::BlendFaceRead
