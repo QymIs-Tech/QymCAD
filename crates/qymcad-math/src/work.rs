@@ -82,6 +82,8 @@ pub enum WorkKind {
     CellSwept,
     /// The bytes of a section of an add-on read into its data.
     SectionRead,
+    /// The file of a library of cutters, holders, materials or templates read into its records.
+    LibraryRead,
 }
 
 impl WorkKind {
@@ -121,6 +123,7 @@ impl WorkKind {
         WorkKind::LegsWeighed,
         WorkKind::CellSwept,
         WorkKind::SectionRead,
+        WorkKind::LibraryRead,
     ];
 
     fn place(self) -> usize {
@@ -159,12 +162,13 @@ impl WorkKind {
             WorkKind::LegsWeighed => 31,
             WorkKind::CellSwept => 32,
             WorkKind::SectionRead => 33,
+            WorkKind::LibraryRead => 34,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 34;
+const KINDS: usize = 35;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

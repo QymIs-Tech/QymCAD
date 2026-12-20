@@ -11,8 +11,8 @@ use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     BenchAsk, BenchView, ButtonCan, ButtonRow, Column, ColumnHeight, ColumnsRow, ListHeads, ListItem, ListPicked,
-    ListRow, ModeIs, ModeKey, NameEmpty, NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfRef,
-    ToolRequest, UiEvent, UiRow, copied_id, copied_name,
+    ListRow, ModeIs, ModeKey, NameEmpty, NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfItem,
+    ShelfRef, ToolRequest, UiEvent, UiRow, copied_id, copied_name,
 };
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
@@ -84,6 +84,38 @@ pub(crate) struct RecordDesk<R> {
     drafts: BTreeMap<ResourceId, Library<R>>,
     /// The library asked to be deleted: what was changed in it goes with it, once the shelf holds it no more.
     deleting: Option<ResourceId>,
+    /// What the desk turns to once the shelf holds what was asked to be written: a write the disk refuses leaves the
+    /// desk as it stood.
+    coming: Option<Coming>,
+}
+
+/// A library begun or a record copied, asked to be written: listed and shown once the shelf holds it.
+#[derive(Debug)]
+struct Coming {
+    /// The library written.
+    library: ResourceId,
+    /// The record copied into it; `None` for a library begun empty.
+    key: Option<String>,
+    /// Whether the library listed turns to it.
+    lists: Lists,
+}
+
+/// Whether the library listed turns to the one written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lists {
+    /// It does.
+    Written,
+    /// The records of every library stay listed.
+    Every,
+}
+
+impl Coming {
+    /// Whether `items` hold it.
+    fn landed<R: Shelvable>(&self, items: &[ShelfItem]) -> bool {
+        let written = items.iter().filter(|item| item.id == self.library);
+        let mut read = written.filter_map(|item| item.read.of::<Library<R>>());
+        read.any(|library| self.key.as_ref().is_none_or(|key| library.record(key).is_some()))
+    }
 }
 
 /// A library as the window shows it: what was changed in it over what its file holds.
@@ -118,7 +150,7 @@ pub(crate) struct ShownRecord<R> {
 impl<R: CardRecord> RecordDesk<R> {
     /// An empty desk of the rows `codes`.
     pub(crate) fn new(codes: DeskCodes) -> RecordDesk<R> {
-        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), deleting: None }
+        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), deleting: None, coming: None }
     }
 
     /// The libraries of the shelf, the person's own first, each as changed on the desk.
@@ -127,9 +159,17 @@ impl<R: CardRecord> RecordDesk<R> {
         if let Some(gone) = self.deleting.take_if(|id| items.iter().all(|item| item.id != *id)) {
             self.drafts.remove(&gone);
         }
+        if let Some(Coming { library, key, lists }) = self.coming.take_if(|coming| coming.landed::<R>(items)) {
+            if lists == Lists::Written {
+                self.library = Some(library.clone());
+            }
+            if let Some(key) = key {
+                self.chosen = Some(LibraryRecord { library, key });
+            }
+        }
         let mut all = Vec::new();
         for item in items {
-            let Ok(saved) = <Library<R> as qymcad_home::Resource>::read(item.bytes.clone()) else { continue };
+            let Some(saved) = item.read.of::<Library<R>>().cloned() else { continue };
             // a library changed back to what its file holds, or written, is changed no more
             if self.drafts.get(&item.id).is_some_and(|draft| *draft == saved) {
                 self.drafts.remove(&item.id);
@@ -382,6 +422,10 @@ impl<R: CardRecord> RecordDesk<R> {
     fn picked(&mut self, picked: &ListPicked, view: &BenchView<'_>) -> Option<()> {
         let number = picked.item.number(ITEM)?;
         let held = self.held(view.shelves);
+        if [&self.codes.libraries, &self.codes.records].contains(&&picked.row) {
+            // a choice of the person's own is not turned by a write asked before it and landed after
+            self.coming = None;
+        }
         if picked.row == self.codes.libraries {
             let place = usize::try_from(number).ok()?.checked_sub(1);
             self.library = place.and_then(|place| held.get(place)).map(|one| one.library.id().clone());
@@ -408,13 +452,14 @@ impl<R: CardRecord> RecordDesk<R> {
         }
         if *code == codes.begin {
             return Some(vec![begun::<R>(view).map_or_else(BenchAsk::Say, |library| {
-                self.library = Some(library.id().clone());
+                self.coming = Some(Coming { library: library.id().clone(), key: None, lists: Lists::Written });
                 write(&library, view.shelves)
             })]);
         }
         if *code == codes.delete_library {
             let id = self.library.clone()?;
             self.deleting = Some(id.clone());
+            self.coming = None;
             // the program asks before it deletes
             return Some(vec![BenchAsk::Shelf(ShelfAsk::Remove(ShelfRef { kind: R::KIND, id }))]);
         }
@@ -477,10 +522,8 @@ impl<R: CardRecord> RecordDesk<R> {
         if held.is_some_and(|one| one.changed == Changed::NotWritten) {
             self.put(with(&into)?);
         }
-        self.chosen = Some(LibraryRecord { library: library.id().clone(), key });
-        if self.library.is_some() {
-            self.library = Some(library.id().clone());
-        }
+        let lists = if self.library.is_some() { Lists::Written } else { Lists::Every };
+        self.coming = Some(Coming { library: library.id().clone(), key: Some(key), lists });
         Ok(write(&library, view.shelves))
     }
 }

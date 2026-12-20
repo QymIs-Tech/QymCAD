@@ -4,7 +4,7 @@
 //! between two frames never turns a choice into another record.
 
 use qymcad_cam::LibraryRecord;
-use qymcad_home::{Resource, ResourceId};
+use qymcad_home::ResourceId;
 use qymcad_math::Fnv128;
 use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 use qymcad_tool::{ChoiceKey, LiveChoice, ShelfDoor};
@@ -74,7 +74,7 @@ fn digest_of(from: &LibraryRecord) -> u128 {
 /// EVERY RECORD OF A KIND OF THE SHELF, library by library in the order of each.
 pub(crate) fn shelved<R: Shelvable>(shelves: &dyn ShelfDoor) -> Vec<Shelved<R>> {
     let mut all = Vec::new();
-    for library in shelves.items(R::KIND).iter().filter_map(|item| Library::<R>::read(item.bytes.clone()).ok()) {
+    for library in libraries::<R>(shelves) {
         all.extend(library.records().iter().map(|entry| Shelved {
             from: LibraryRecord { library: library.id().clone(), key: entry.key.clone() },
             record: entry.record.clone(),
@@ -83,6 +83,11 @@ pub(crate) fn shelved<R: Shelvable>(shelves: &dyn ShelfDoor) -> Vec<Shelved<R>> 
         }));
     }
     all
+}
+
+/// EVERY LIBRARY OF A KIND OF THE SHELF, as the shelf read it when it was loaded: nothing is read again.
+pub(crate) fn libraries<R: Shelvable>(shelves: &dyn ShelfDoor) -> impl Iterator<Item = &Library<R>> {
+    shelves.items(R::KIND).iter().filter_map(|item| item.read.of::<Library<R>>())
 }
 
 /// The record of `all` chosen by `key`.

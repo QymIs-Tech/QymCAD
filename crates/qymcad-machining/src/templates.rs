@@ -189,5 +189,5 @@ pub(crate) fn saved(view: &BenchView<'_>, section: &CamSection, rows: &[Operatio
 fn shelved_libraries(view: &BenchView<'_>) -> Vec<Library<OpTemplate>> {
     let items = view.shelves.items(qymcad_home::ResourceKind::OpTemplate);
     let own = items.iter().filter(|item| item.from == ShelfFrom::Own);
-    own.filter_map(|item| <Library<OpTemplate> as qymcad_home::Resource>::read(item.bytes.clone()).ok()).collect()
+    own.filter_map(|item| item.read.of::<Library<OpTemplate>>().cloned()).collect()
 }

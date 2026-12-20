@@ -3,6 +3,7 @@
 //! The one job owned here: a tool reads the fonts, the shelf and the words through one door each and asks for a file
 //! through one effect, so no tool scans folders, holds a catalogue or opens a dialog itself.
 
+use std::any::Any;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -38,9 +39,10 @@ pub trait FontDoor {
     }
 }
 
-/// A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, and its
-/// bytes - read by the workbench's own reader of its kind, so the shelf needs to know no kind's shape.
-#[derive(Clone, Debug, PartialEq)]
+/// A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, its bytes,
+/// and what its kind's reader read of them when the shelf was loaded - so a workbench that asks in every frame reads
+/// nothing again, and the shelf needs to know no kind's shape.
+#[derive(Clone, Debug)]
 pub struct ShelfItem {
     /// Its stable id: what a record keeps to name it.
     pub id: qymcad_home::ResourceId,
@@ -50,6 +52,35 @@ pub struct ShelfItem {
     pub from: ShelfFrom,
     /// Its bytes, as its file holds them.
     pub bytes: qymcad_home::ResourceBytes,
+    /// What its kind's reader read of the bytes.
+    pub read: ShelfRead,
+}
+
+/// WHAT THE READER OF A KIND READ OF THE BYTES OF A RESOURCE of the shelf, kept with them: a workbench takes it as the
+/// type of its kind ([`ShelfRead::of`]). It follows the bytes it was read from.
+#[derive(Clone)]
+pub struct ShelfRead {
+    read: Arc<dyn Any + Send + Sync>,
+}
+
+impl ShelfRead {
+    /// `read` kept.
+    #[must_use]
+    pub fn new<T: Any + Send + Sync>(read: T) -> ShelfRead {
+        ShelfRead { read: Arc::new(read) }
+    }
+
+    /// What was read, as `T`; `None` where it was read as another type.
+    #[must_use]
+    pub fn of<T: Any>(&self) -> Option<&T> {
+        self.read.downcast_ref::<T>()
+    }
+}
+
+impl std::fmt::Debug for ShelfRead {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShelfRead")
+    }
 }
 
 /// Where a resource of a shelf came from.

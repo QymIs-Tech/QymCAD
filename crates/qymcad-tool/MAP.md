@@ -1075,7 +1075,13 @@ THE ROW OF A FIGURE TURNED ABOUT AN UPRIGHT AXIS - a cutter in its holder - decl
 What a tool reads besides the document that the program keeps outside it - the faces a text can be written with, the
 
 - `pub trait FontDoor` - The faces a text can be written with, as the program keeps them: the shelf scanned off the machine, the faces of a file the person chose, and the bytes of a face.
-- `pub struct ShelfItem` - A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, and its bytes - read by the workbench's own reader of its kind, so the shelf needs to know no kind's shape.
+- `pub struct ShelfItem` - A resource of the person's shelf as a workbench reads it: its id, the name it shows, where it came from, its bytes, and what its kind's reader read of them when the shelf was loaded - so a workbench that asks in every frame reads nothing again, and the shelf needs to know no kind's shape.
+- `pub struct ShelfRead` - WHAT THE READER OF A KIND READ OF THE BYTES OF A RESOURCE of the shelf, kept with them: a workbench takes it as the type of its kind ([`ShelfRead::of`]).
+- `impl ShelfRead`
+  - `pub fn new<T: Any + Send + Sync>(read: T) -> ShelfRead` - `read` kept.
+  - `pub fn of<T: Any>(&self) -> Option<&T>` - What was read, as `T`; `None` where it was read as another type.
+- `impl std::fmt::Debug for ShelfRead`
+  - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `pub enum ShelfFrom` - Where a resource of a shelf came from.
 - `pub trait ShelfDoor` - THE PERSON'S SHELF OF RESOURCES as a workbench reads it: the resources of a kind - the built-in ones first, then the person's own from their folder - each read by its kind's reader when the shelf was loaded, a file that did not read or whose id another took left out.
 - `pub struct NoFonts` - The font door of a program that keeps no shelf (a check, a machine whose fonts were not scanned yet): no face but the bundled one, no file read.

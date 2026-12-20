@@ -435,3 +435,82 @@ fn a_library_of_mine_kept_by_hand_and_edited_in_the_window_keeps_every_comment_a
     let big = own.record("my-6").expect("the big one").record.shape.diameter().mm;
     assert!((big - 6.5).abs() < 1e-9, "the diameter typed is not in the file: {big}");
 }
+
+/// Frames with no input the probe of reading watches.
+const WATCHED_FRAMES: u32 = 5;
+
+#[test]
+fn frames_with_the_cutters_offered_on_a_bar_and_the_window_of_the_libraries_open_read_no_library_again() {
+    let mut driver = crate::start("machining-libraries-read-once");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("Cut contour on the top");
+    let mode = crate::machining_tools::tool_named(&driver, "Flat end mill 6 mm, 3 flutes");
+    driver.set_mode(&mode).expect("a cutter of the library chosen");
+    applied(&mut driver);
+    let before = qymcad_math::work::done_here();
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("Cut contour on the top again");
+    driver.frames_seen(WATCHED_FRAMES, |_| {});
+    driver.escape().expect("Esc");
+    driver.settle().expect("the program comes to rest");
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.frames_seen(WATCHED_FRAMES, |_| {});
+    let read = qymcad_math::work::done_here().since(before).of(qymcad_math::work::WorkKind::LibraryRead);
+    driver.quit();
+    assert_eq!(read, 0, "the libraries of the shelf are read again by frames that change nothing");
+}
+
+#[test]
+fn a_copy_the_disk_refuses_leaves_the_card_on_the_cutter_it_was_to_be_made_of_and_take_takes_that_one() {
+    let mut driver = block_in_hand("machining-library-copy-refused", code!("contour"));
+    open(&mut driver, key!("cam-lib-cutters"));
+    let cutter = "Flat end mill 8 mm, 2 flutes";
+    driver.press_words(cutter).expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    // a file where the folder of the person's libraries stands: no library can be written there
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+    std::fs::create_dir_all(folder.parent().expect("the folder of the resources")).expect("its parent made");
+    std::fs::write(&folder, b"in the way").expect("the folder taken by a file");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    pressed(&mut driver, key!("cam-lib-take"));
+    let chosen = driver.harness().held(|tool| tool.state.choice(&ModeKey::of(code!("tool"))).cloned()).flatten();
+    let wanted = crate::machining_tools::tool_named(&driver, cutter).choice;
+    driver.quit();
+    assert_eq!(chosen, Some(wanted), "the card left the cutter whose copy the disk refused");
+}
+
+#[test]
+fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_from_the_cutter_picked_since() {
+    let mut driver = block_in_hand("machining-library-copy-late", code!("contour"));
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Flat end mill 8 mm, 2 flutes").expect("the cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    typed(&mut driver, key!("cam-lib-field-diameter"), "7.5");
+    // a file where the folder of the person's libraries stands: the copy into their library is refused
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+    let name = crate::resource_files(&driver, ResourceKind::ToolLibrary)[0].clone();
+    let kept = std::fs::read(folder.join(&name)).expect("the library read");
+    std::fs::remove_dir_all(&folder).expect("the folder taken away");
+    std::fs::write(&folder, b"in the way").expect("a file in its place");
+    let said = driver.harness().told_count();
+    driver.press_words("Flat end mill 6 mm, 3 flutes").expect("another cutter in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let cutter = "Flat end mill 4 mm, 2 flutes";
+    driver.press_words(cutter).expect("a third cutter picked");
+    driver.settle().expect("the program comes to rest");
+    let refused = driver.harness().words_since_in(said, qymcad_phrase::Tone::Error);
+    assert!(!refused.is_empty(), "GUARD: the copy was not refused");
+    std::fs::remove_file(&folder).expect("the file taken away");
+    std::fs::create_dir(&folder).expect("the folder back");
+    std::fs::write(folder.join(&name), kept).expect("the library back");
+    pressed(&mut driver, key!("cam-kit-save"));
+    pressed(&mut driver, key!("cam-lib-take"));
+    let chosen = driver.harness().held(|tool| tool.state.choice(&ModeKey::of(code!("tool"))).cloned()).flatten();
+    let wanted = crate::machining_tools::tool_named(&driver, cutter).choice;
+    driver.quit();
+    assert_eq!(chosen, Some(wanted), "the copy written later turned the card from the cutter picked since");
+}

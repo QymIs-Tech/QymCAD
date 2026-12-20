@@ -41,6 +41,7 @@ impl Size {
             | WorkKind::LegsWeighed
             | WorkKind::CellSwept
             | WorkKind::SectionRead
+            | WorkKind::LibraryRead
             | WorkKind::BlendPairMet
             | WorkKind::BlendCurveWalked
             | WorkKind::BlendFaceRead

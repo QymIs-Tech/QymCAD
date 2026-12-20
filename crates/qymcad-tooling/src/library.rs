@@ -7,6 +7,7 @@ use qymcad_home::{
     ron_format, ron_line, ron_text, with_numbers_turned, with_rows, with_values,
 };
 use qymcad_math::Angle;
+use qymcad_math::work::WorkKind;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_toolpath::{Holder, MaterialRecord, RecordName, ToolRecord};
 use serde::de::DeserializeOwned;
@@ -41,7 +42,7 @@ fn degrees_of(radians: f64) -> Option<f64> {
 const MAX_LIBRARY_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A record a library keeps: what a file of its kind is, and the law the record is held to.
-pub trait Shelvable: Clone + std::fmt::Debug + PartialEq {
+pub trait Shelvable: Clone + std::fmt::Debug + PartialEq + Send + Sync + 'static {
     /// The kind of the resource a library of these is.
     const KIND: ResourceKind;
 
@@ -128,6 +129,7 @@ impl<R: Shelvable> Library<R> {
     ///
     /// [`LibraryProblem`]: too big, not text, not RON, newer, a bad id or key, a key twice, a record refused.
     pub fn parse(bytes: &[u8]) -> Result<Library<R>, LibraryProblem> {
+        qymcad_math::work::did(WorkKind::LibraryRead, 1);
         if let Some(format) = ron_format(bytes, MAX_LIBRARY_BYTES)?.filter(|format| *format > FORMAT) {
             return Err(LibraryProblem::Newer { format });
         }

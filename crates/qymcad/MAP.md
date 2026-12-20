@@ -140,7 +140,7 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
   - `fn shown(&self) -> DisplayName`
 - `struct KeptFile` - A resource as the shelf keeps it: read by the kind's own reader, kept with its name and the bytes it was read from.
 - `impl<T: Shown> KeptFile<T>`
-  - `fn of(item: &T, bytes: ResourceBytes) -> KeptFile<T>` - The file of `item`, read from `bytes`.
+  - `fn of(item: T, bytes: ResourceBytes) -> KeptFile<T>` - The file of `item`, read from `bytes`.
 - `impl<T: Shown> Resource for KeptFile<T>`
   - `const KIND: ResourceKind`
   - `const LIMITS: Limits`

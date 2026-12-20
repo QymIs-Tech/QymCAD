@@ -130,7 +130,7 @@ The feed along the cut, the feed down into the material and the speed of the spi
 (`op_rates.rs`, one set of fields for the cuts, the engraving and the drilling), read into its record and back. A rate is offered by the material of the setup, the cutter and the machine
 (`qymcad_cam::offered_rates`) until the person types it, and again when its field is cleared; what the offer had to give up is said beside it. The
 material is chosen on the bar of "Set up" from the libraries of the shelf (`shelved.rs`, the one list of records for the
-bars). The box
+bars, off the libraries the shelf read when it was loaded: a frame reads none again). The box
 stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`).
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
 `qymcad_ops::holes_along` (`drills.rs`), or points and circles of a sketch on a part and the row of a sketch, read by
@@ -235,7 +235,9 @@ the record (`CardRecord`: `cutter_card.rs`, `holder_card.rs`, `material_card.rs`
 person's and is edited there, the changes held until "Write" writes every changed library. A record is taken for the
 operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool of the project in every operation that
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
-the holders of every library are listed, and the button beside one puts the cutter in it, to be written.
+the holders of every library are listed, and the button beside one puts the cutter in it, to be written. A library
+begun or a record copied is listed and shown once the shelf holds it, unless the person picked another meanwhile: a
+write the disk refuses leaves the card and the library listed where they stood.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
 of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, each field put by
 `Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in

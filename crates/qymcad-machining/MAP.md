@@ -1214,6 +1214,10 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
 - `impl DeskCodes`
   - `pub(crate) fn new(kind: &str) -> Result<DeskCodes, KitFault>` - The rows of the kind `kind`.
 - `pub(crate) struct RecordDesk` - What the person has on the desk of one kind of records.
+- `struct Coming` - A library begun or a record copied, asked to be written: listed and shown once the shelf holds it.
+- `enum Lists` - Whether the library listed turns to the one written.
+- `impl Coming`
+  - `fn landed<R: Shelvable>(&self, items: &[ShelfItem]) -> bool` - Whether `items` hold it.
 - `struct Held` - A library as the window shows it: what was changed in it over what its file holds.
 - `pub(crate) enum Changed` - Whether a library holds what its file does.
 - `pub(crate) struct ShownRecord` - A record shown: its library and itself.
@@ -2483,6 +2487,7 @@ THE RECORDS OF THE LIBRARIES OF THE SHELF: every cutter and every material a per
 - `fn low_half(digest: u128) -> u64` - The low half of `digest`.
 - `fn digest_of(from: &LibraryRecord) -> u128` - The digest of the library and the key of `from`.
 - `pub(crate) fn shelved<R: Shelvable>(shelves: &dyn ShelfDoor) -> Vec<Shelved<R>>` - EVERY RECORD OF A KIND OF THE SHELF, library by library in the order of each.
+- `pub(crate) fn libraries<R: Shelvable>(shelves: &dyn ShelfDoor) -> impl Iterator<Item = &Library<R>>` - EVERY LIBRARY OF A KIND OF THE SHELF, as the shelf read it when it was loaded: nothing is read again.
 - `pub(crate) fn chosen_of<R>(all: Vec<Shelved<R>>, key: &ChoiceKey) -> Option<Shelved<R>>` - The record of `all` chosen by `key`.
 
 ## `qymcad_machining::sim_view`

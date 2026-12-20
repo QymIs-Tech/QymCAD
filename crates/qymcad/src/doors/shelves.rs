@@ -4,8 +4,8 @@
 //! their folder (no template is built in: each is the person's own). The one job owned here: each resource read by
 //! its kind's own reader when the shelf is loaded and kept with its name and its bytes, a file that does not read said
 //! and left off, one whose id was met before left off; and a change a workbench asks of the person's folder, after
-//! which its kind is read again. A workbench reads the bytes again by its own reader of the kind: the shelf knows no
-//! kind's shape.
+//! which its kind is read again. What the reader read is kept with the bytes ([`ShelfRead`]), so a workbench that asks
+//! in every frame reads nothing again; the shelf knows no kind's shape.
 
 use std::marker::PhantomData;
 
@@ -16,7 +16,7 @@ use qymcad_home::{
 };
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
-use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem};
+use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem, ShelfRead};
 use qymcad_tooling::{HolderLibrary, Library, MaterialLibrary, Shelvable, ToolLibrary};
 
 /// The shelves of the person's resources a workbench reads.
@@ -166,6 +166,7 @@ fn shown<T: Shown>(shelf: ResourceShelf<KeptFile<T>>) -> Vec<ShelfItem> {
                 Source::User { .. } | Source::Portable { .. } => ShelfFrom::Own,
             },
             bytes: shelved.item.bytes,
+            read: shelved.item.read,
         })
         .collect()
 }
@@ -200,7 +201,7 @@ impl ShelfDoor for ResourceShelves {
 }
 
 /// A resource the shelf keeps: the name it shows.
-trait Shown: Resource {
+trait Shown: Resource + Send + Sync + 'static {
     /// The words a file of the kind that does not read is said by.
     const UNREAD: Key;
 
@@ -240,14 +241,16 @@ struct KeptFile<T> {
     name: DisplayName,
     /// Its bytes.
     bytes: ResourceBytes,
+    /// What was read of them: the resource as its kind's reader made it.
+    read: ShelfRead,
     /// The kind it was read as.
     kind: PhantomData<T>,
 }
 
 impl<T: Shown> KeptFile<T> {
     /// The file of `item`, read from `bytes`.
-    fn of(item: &T, bytes: ResourceBytes) -> KeptFile<T> {
-        KeptFile { id: item.id(), name: item.shown(), bytes, kind: PhantomData }
+    fn of(item: T, bytes: ResourceBytes) -> KeptFile<T> {
+        KeptFile { id: item.id(), name: item.shown(), bytes, read: ShelfRead::new(item), kind: PhantomData }
     }
 }
 
@@ -257,12 +260,12 @@ impl<T: Shown> Resource for KeptFile<T> {
 
     fn read(bytes: ResourceBytes) -> Result<KeptFile<T>, Refusal> {
         let item = T::read(bytes.clone())?;
-        Ok(KeptFile::of(&item, bytes))
+        Ok(KeptFile::of(item, bytes))
     }
 
     fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<KeptFile<T>, Refusal> {
         let item = T::read_named(name, bytes.clone())?;
-        Ok(KeptFile::of(&item, bytes))
+        Ok(KeptFile::of(item, bytes))
     }
 
     fn id(&self) -> ResourceId {
