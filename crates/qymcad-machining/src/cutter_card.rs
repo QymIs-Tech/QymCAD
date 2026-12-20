@@ -6,9 +6,9 @@ use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::{ItemCell, NameEmpty, NumberEmpty, ProfileLook, ProfilePart, ProfileRow};
 use qymcad_toolpath::{
-    Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FlatEndMillSize, Holder,
-    HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolPiece, ToolRecord,
-    TwistDrillSize,
+    Bought, BullNoseSize, ChipFlow, ConeSize, CutterMaterial, CutterShape, DrillSize, FaceMillSize, FlatEndMillSize,
+    Holder, HolderStep, RecordName, RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize, ToolBody, ToolPiece,
+    ToolRecord, TwistDrillSize,
 };
 use qymcad_value::{CountRange, NumberKind, Quantity, ValueSpec, ZeroRule, count_of};
 
@@ -39,6 +39,7 @@ enum Kind {
     Counterbore,
     ThreadMill,
     ThreadMillRows,
+    FaceMill,
 }
 
 /// A choice of the code `code` read as `word`.
@@ -46,10 +47,11 @@ const fn choice(code: &'static str, word: Key) -> Choosable {
     Choosable { code, word }
 }
 
-const KINDS: [Offered<Kind>; 12] = [
+const KINDS: [Offered<Kind>; 13] = [
     Offered::new(Kind::FlatEnd, choice("flat-end", key!("cam-cutter-flat-end"))),
     Offered::new(Kind::BallEnd, choice("ball-end", key!("cam-cutter-ball-end"))),
     Offered::new(Kind::BullNose, choice("bull-nose", key!("cam-cutter-bull-nose"))),
+    Offered::new(Kind::FaceMill, choice("face-mill", key!("cam-cutter-face-mill"))),
     Offered::new(Kind::VBit, choice("v-bit", key!("cam-cutter-v-bit"))),
     Offered::new(Kind::Chamfer, choice("chamfer", key!("cam-cutter-chamfer"))),
     Offered::new(Kind::Drill, choice("drill", key!("cam-cutter-drill"))),
@@ -92,6 +94,7 @@ struct Sizes {
     pitch: f64,
     rows: u32,
     hand: Hand,
+    lead: f64,
 }
 
 /// A size of a cutter.
@@ -106,16 +109,25 @@ enum Size {
     Point,
     Pitch,
     Rows,
+    Inserts,
+    Lead,
+    Depth,
 }
+
+/// The lead a face mill is given where it is made of another kind, deg: the common one.
+const LEAD_DEGREES: f64 = 45.0;
 
 /// The most rows of teeth a thread mill is given.
 const MOST_ROWS: u32 = 50;
 
 impl Size {
-    const ALL: [Size; 9] = [
+    const ALL: [Size; 12] = [
         Size::Diameter,
         Size::Flutes,
+        Size::Inserts,
+        Size::Lead,
         Size::FluteLength,
+        Size::Depth,
         Size::Corner,
         Size::Included,
         Size::Tip,
@@ -128,9 +140,12 @@ impl Size {
     fn of(self, kind: Kind) -> bool {
         let cone = matches!(kind, Kind::VBit | Kind::Chamfer | Kind::Spot);
         let thread_mill = matches!(kind, Kind::ThreadMill | Kind::ThreadMillRows);
+        let face = kind == Kind::FaceMill;
         match self {
-            Size::Diameter | Size::Flutes => true,
-            Size::FluteLength => !cone,
+            Size::Diameter => true,
+            Size::Flutes => !face,
+            Size::Inserts | Size::Lead | Size::Depth => face,
+            Size::FluteLength => !cone && !face,
             Size::Corner => kind == Kind::BullNose,
             Size::Included => cone || thread_mill,
             Size::Tip => cone,
@@ -151,6 +166,9 @@ impl Size {
             Size::Point => "point",
             Size::Pitch => "pitch",
             Size::Rows => "rows",
+            Size::Inserts => "inserts",
+            Size::Lead => "lead",
+            Size::Depth => "depth",
         }
     }
 
@@ -165,15 +183,18 @@ impl Size {
             Size::Point => key!("cam-lib-field-point"),
             Size::Pitch => key!("cam-lib-field-pitch"),
             Size::Rows => key!("cam-lib-field-rows"),
+            Size::Inserts => key!("cam-lib-field-inserts"),
+            Size::Lead => key!("cam-lib-field-lead"),
+            Size::Depth => key!("cam-lib-field-depth"),
         }
     }
 
     fn spec(self) -> ValueSpec {
         match self {
-            Size::Diameter | Size::FluteLength | Size::Corner | Size::Pitch => {
+            Size::Diameter | Size::FluteLength | Size::Corner | Size::Pitch | Size::Depth => {
                 bounded_spec(Quantity::Length, MOST_LENGTH)
             }
-            Size::Flutes => ValueSpec {
+            Size::Flutes | Size::Inserts => ValueSpec {
                 quantity: Quantity::Count,
                 range: field_range(1.0..=f64::from(MOST_FLUTES)),
                 number: NumberKind::Whole,
@@ -192,6 +213,12 @@ impl Size {
                 zero: ZeroRule::Refused,
             },
             Size::Tip => ValueSpec { zero: ZeroRule::Takes, range: field_range(0.0..=MOST_LENGTH), ..body_spec() },
+            Size::Lead => ValueSpec {
+                quantity: Quantity::Angle,
+                range: field_range(FaceMillSize::LEAST_LEAD..=FaceMillSize::SQUARE_LEAD),
+                number: NumberKind::Real,
+                zero: ZeroRule::Refused,
+            },
         }
     }
 }
@@ -217,6 +244,7 @@ impl Sizes {
             pitch: 1.0,
             rows: 3,
             hand: Hand::Right,
+            lead: LEAD_DEGREES,
         };
         match shape {
             CutterShape::FlatEnd(_)
@@ -236,14 +264,16 @@ impl Sizes {
                     ThreadMillForm::MultiForm { pitch, rows } => Sizes { included, pitch: pitch.mm, rows, ..sizes },
                 }
             }
+            CutterShape::FaceMill(size) => Sizes { lead: in_degrees(size.lead), ..sizes },
         }
     }
 
     fn read(&self, size: Size) -> f64 {
         match size {
             Size::Diameter => self.diameter,
-            Size::Flutes => f64::from(self.flutes),
-            Size::FluteLength => self.flute_length,
+            Size::Flutes | Size::Inserts => f64::from(self.flutes),
+            Size::FluteLength | Size::Depth => self.flute_length,
+            Size::Lead => self.lead,
             Size::Corner => self.corner,
             Size::Included => self.included,
             Size::Tip => self.tip,
@@ -257,8 +287,11 @@ impl Sizes {
     fn put(self, size: Size, value: f64) -> Option<Sizes> {
         Some(match size {
             Size::Diameter => Sizes { diameter: value, ..self },
-            Size::Flutes => Sizes { flutes: count_of(value, CountRange { min: 1, max: MOST_FLUTES })?, ..self },
-            Size::FluteLength => Sizes { flute_length: value, ..self },
+            Size::Flutes | Size::Inserts => {
+                Sizes { flutes: count_of(value, CountRange { min: 1, max: MOST_FLUTES })?, ..self }
+            }
+            Size::FluteLength | Size::Depth => Sizes { flute_length: value, ..self },
+            Size::Lead => Sizes { lead: value, ..self },
             Size::Corner => Sizes { corner: value, ..self },
             Size::Included => Sizes { included: value, ..self },
             Size::Tip => Sizes { tip: value, ..self },
@@ -291,6 +324,12 @@ impl Sizes {
                 CutterShape::Tap(TapSize { diameter, pitch, hand: self.hand, flute_length, flutes })
             }
             Kind::Reamer => CutterShape::Reamer(FlatEndMillSize { diameter, flutes, flute_length }),
+            Kind::FaceMill => CutterShape::FaceMill(FaceMillSize {
+                diameter,
+                inserts: flutes,
+                lead: Angle::degrees(self.lead),
+                depth: flute_length,
+            }),
             Kind::Counterbore => CutterShape::Counterbore(FlatEndMillSize { diameter, flutes, flute_length }),
             Kind::ThreadMill | Kind::ThreadMillRows => {
                 let form = if kind == Kind::ThreadMillRows {
@@ -318,6 +357,7 @@ fn kind_of(shape: &CutterShape) -> Kind {
         CutterShape::Tap(_) => Kind::Tap,
         CutterShape::Reamer(_) => Kind::Reamer,
         CutterShape::Counterbore(_) => Kind::Counterbore,
+        CutterShape::FaceMill(_) => Kind::FaceMill,
         CutterShape::ThreadMill(size) => match size.form {
             ThreadMillForm::SinglePoint => Kind::ThreadMill,
             ThreadMillForm::MultiForm { .. } => Kind::ThreadMillRows,

@@ -68,8 +68,8 @@ pub use clock::{Clocked, Moment, Spent, Stretch};
 pub use compensation::{CompSide, CompSpan, Compensation, Told, ToldStep};
 pub use course::{Course, Helix};
 pub use cutter::{
-    BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, RoundTipSize,
-    TapSize, ThreadMillForm, ThreadMillSize,
+    BullNoseSize, ChamferAsk, ChamferCut, ConeSize, CutterClass, CutterShape, CutterUse, DrillSize, FaceMillSize,
+    RoundTipSize, TapSize, ThreadMillForm, ThreadMillSize,
 };
 pub use cutting::{
     ChipLoadPoint, CutterMaterial, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineFrame,

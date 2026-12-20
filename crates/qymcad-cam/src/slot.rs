@@ -33,13 +33,13 @@ pub struct SlotRecord {
 
 impl SlotRecord {
     /// A fresh slot along `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their
-    /// `DEFAULT`, a pass half the diameter deep.
+    /// `DEFAULT`, a pass of [`CamTool::step_down`] deep.
     #[must_use]
     pub fn of(curves: CurvesTaken, tool: &CamTool) -> SlotRecord {
         SlotRecord {
             curves,
             heights: OpHeights::DEFAULT,
-            step_down: tool.radius(),
+            step_down: tool.step_down(),
             overcut: Length::mm(0.0),
             width: None,
             rates: OpRates::DEFAULT,

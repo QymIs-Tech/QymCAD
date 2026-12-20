@@ -1,9 +1,9 @@
 //! THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a flat end mill, a ball end mill, a bull
-//! nose, a V-bit, a chamfer mill, a twist drill, a spot drill, a tap, a reamer, a counterbore, a thread mill - its
-//! class of cutting data and the jobs it serves. The one job owned here: what a cutter is and the check of its sizes,
-//! so a library file, a copy in a document and a strategy hold the same law. A strategy cuts with the end mill, the
-//! cone, the cutter of a hole or the thread mill a cutter is ([`CutterShape::end_mill`], [`CutterShape::cone`],
-//! [`CutterShape::hole_cutter`], [`CutterShape::thread_mill`]).
+//! nose, a face mill, a V-bit, a chamfer mill, a twist drill, a spot drill, a tap, a reamer, a counterbore, a thread
+//! mill - its class of cutting data and the jobs it serves. The one job owned here: what a cutter is and the check of
+//! its sizes, so a library file, a copy in a document and a strategy hold the same law. A strategy cuts with the end
+//! mill, the cone, the cutter of a hole or the thread mill a cutter is ([`CutterShape::end_mill`],
+//! [`CutterShape::cone`], [`CutterShape::hole_cutter`], [`CutterShape::thread_mill`]).
 
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length, tol};
@@ -39,6 +39,41 @@ pub enum CutterShape {
     Counterbore(FlatEndMillSize),
     /// A thread mill: teeth of the profile of a thread round a body narrower than the hole, run round on a helix.
     ThreadMill(ThreadMillSize),
+    /// A face mill: a wide body of inserts set at a lead angle, cutting a floor by their lower edges.
+    FaceMill(FaceMillSize),
+}
+
+/// The sizes of a face mill.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FaceMillSize {
+    /// The cutting diameter at the floor: the D of its rates.
+    pub diameter: Length,
+    /// How many inserts cut: the z of a feed per tooth.
+    pub inserts: u32,
+    /// The angle of the edge of an insert over the floor: 90 deg cuts a square shoulder, 45 deg is the common one;
+    /// from [`FaceMillSize::LEAST_LEAD`] to [`FaceMillSize::SQUARE_LEAD`] deg. Under 90 deg the body grows wider up
+    /// the edge.
+    pub lead: Angle,
+    /// How deep its inserts cut at most.
+    pub depth: Length,
+}
+
+impl FaceMillSize {
+    /// The least lead of an insert, deg: that of a mill of high feed (10 to 15 deg), the flattest made. Under it the
+    /// body would be swept wider than any machine, 4 mm of insert at 0.001 deg standing 229 m out.
+    pub const LEAST_LEAD: f64 = 10.0;
+    /// The lead of an insert standing square to the floor, deg: it cuts a shoulder.
+    pub const SQUARE_LEAD: f64 = 90.0;
+
+    /// Whether its inserts stand square to the floor: it cuts a shoulder as a flat end mill does.
+    fn square(self) -> bool {
+        (self.lead.to_radians() - Angle::degrees(Self::SQUARE_LEAD).to_radians()).abs() < tol::PARALLEL.to_radians()
+    }
+
+    /// The flat end mill of its diameter, its inserts and its depth: what a floor is cut with.
+    fn flat(self) -> FlatEndMillSize {
+        FlatEndMillSize { diameter: self.diameter, flutes: self.inserts, flute_length: self.depth }
+    }
 }
 
 /// The sizes of a tap.
@@ -250,8 +285,10 @@ pub enum CutterClass {
 pub enum CutterUse {
     /// Along a wall: a contour, a slot.
     Wall,
-    /// Over a floor: a pocket, a facing.
+    /// Over a floor between walls: a pocket, flat areas.
     Floor,
+    /// Over the open top of a block, no wall beside it: a facing.
+    Top,
     /// Along a line at a depth: an engraving.
     Engrave,
     /// Down an axis: a drilling.
@@ -286,7 +323,7 @@ impl CutterShape {
     pub fn class(&self) -> CutterClass {
         match self {
             CutterShape::FlatEnd(size) if size.flutes == 1 => CutterClass::SingleFlute,
-            CutterShape::FlatEnd(_) | CutterShape::BullNose(_) => CutterClass::EndMill,
+            CutterShape::FlatEnd(_) | CutterShape::BullNose(_) | CutterShape::FaceMill(_) => CutterClass::EndMill,
             CutterShape::BallEnd(_) => CutterClass::Ball,
             CutterShape::VBit(_) | CutterShape::Chamfer(_) => CutterClass::Cone,
             CutterShape::Drill(_) | CutterShape::Spot(_) | CutterShape::Counterbore(_) => CutterClass::Drill,
@@ -297,17 +334,30 @@ impl CutterShape {
     }
 
     /// WHETHER IT MAY DO `job`: the one table, for the check of an operation and for the list of its bar alike. Every
-    /// end mill serves a wall; a floor one with a flat at its tip, for a tip round to its centre leaves it in ridges;
-    /// every end mill and cone a line - it runs with its centre on it - every cutter fed down an axis a hole (a chamfer
-    /// mill as a countersink), a cone alone its flanks and a thread mill alone a thread.
+    /// end mill serves a wall, a face mill one whose inserts stand square; a floor one with a flat at its tip, for a
+    /// tip round to its centre leaves it in ridges; an open top every cutter of a floor and every face mill; every end
+    /// mill and cone a line - it runs with its centre on it - every cutter fed down an axis a hole (a chamfer mill as a
+    /// countersink), a cone alone its flanks and a thread mill alone a thread.
     #[must_use]
     pub fn serves(&self, job: CutterUse) -> bool {
         match job {
-            CutterUse::Wall => {
-                matches!(self, CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_))
-            }
+            CutterUse::Wall => match self {
+                CutterShape::FaceMill(size) => size.square(),
+                CutterShape::FlatEnd(_) | CutterShape::BallEnd(_) | CutterShape::BullNose(_) => true,
+                CutterShape::VBit(_)
+                | CutterShape::Chamfer(_)
+                | CutterShape::Drill(_)
+                | CutterShape::Spot(_)
+                | CutterShape::Tap(_)
+                | CutterShape::Reamer(_)
+                | CutterShape::Counterbore(_)
+                | CutterShape::ThreadMill(_) => false,
+            },
+            // a face mill under 90 deg is wider up its inserts than its path keeps off a wall: an open top alone
+            CutterUse::Top => matches!(self, CutterShape::FaceMill(_)) || self.serves(CutterUse::Floor),
             CutterUse::Floor => match self {
                 CutterShape::FlatEnd(_) => true,
+                CutterShape::FaceMill(size) => size.square(),
                 CutterShape::BullNose(size) => size.size.diameter.mm / 2.0 - size.corner.mm > tol::SAME_POINT.mm,
                 CutterShape::BallEnd(_)
                 | CutterShape::VBit(_)
@@ -358,7 +408,8 @@ impl CutterShape {
             | CutterShape::BullNose(_)
             | CutterShape::Tap(_)
             | CutterShape::Reamer(_)
-            | CutterShape::ThreadMill(_) => false,
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_) => false,
         }
     }
 
@@ -373,6 +424,7 @@ impl CutterShape {
             CutterShape::Drill(size) => size.size.diameter,
             CutterShape::Tap(size) => size.diameter,
             CutterShape::ThreadMill(size) => size.diameter,
+            CutterShape::FaceMill(size) => size.diameter,
         }
     }
 
@@ -383,11 +435,18 @@ impl CutterShape {
         let half = |size: Length| Length::mm(size.mm / 2.0);
         let radius = half(self.diameter());
         let bottom = match self {
+            // the edge of an insert runs out from the floor at its lead: the body is widest at its depth
+            CutterShape::FaceMill(size) if !size.square() => {
+                let rise = size.lead.to_radians().tan();
+                let widest = Length::mm(radius.mm + size.depth.mm / rise);
+                return CutterSwept { radius: widest, bottom: Bottom::Pointed { tip: radius, rise } };
+            }
             CutterShape::FlatEnd(_)
             | CutterShape::Tap(_)
             | CutterShape::Reamer(_)
             | CutterShape::Counterbore(_)
-            | CutterShape::ThreadMill(_) => Bottom::Flat,
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_) => Bottom::Flat,
             CutterShape::BallEnd(_) => Bottom::Rounded { corner: radius },
             CutterShape::BullNose(size) => Bottom::Rounded { corner: size.corner },
             CutterShape::VBit(size) | CutterShape::Chamfer(size) | CutterShape::Spot(size) => {
@@ -410,6 +469,7 @@ impl CutterShape {
             CutterShape::Drill(size) => Some(size.size.flute_length),
             CutterShape::Tap(size) => Some(size.flute_length),
             CutterShape::ThreadMill(size) => Some(size.flute_length),
+            CutterShape::FaceMill(size) => Some(size.depth),
             CutterShape::VBit(_) | CutterShape::Chamfer(_) | CutterShape::Spot(_) => None,
         }
     }
@@ -425,6 +485,7 @@ impl CutterShape {
             CutterShape::Drill(size) => size.flutes,
             CutterShape::Tap(size) => size.flutes,
             CutterShape::ThreadMill(size) => size.flutes,
+            CutterShape::FaceMill(size) => size.inserts,
         }
     }
 
@@ -441,10 +502,19 @@ impl CutterShape {
             CutterShape::Tap(size) => Tap::new(*size).err(),
             CutterShape::Reamer(size) | CutterShape::Counterbore(size) => EndMill::new(*size).err(),
             CutterShape::ThreadMill(size) => ThreadMill::new(*size).err(),
+            CutterShape::FaceMill(size) => {
+                let lead = size.lead.to_degrees();
+                let least = lead.is_finite() && lead >= FaceMillSize::LEAST_LEAD;
+                let fits = least && (lead < FaceMillSize::SQUARE_LEAD || size.square());
+                EndMill::new(size.flat())
+                    .err()
+                    .or((!fits).then_some(InputRefusal::FaceLeadOutOfRange { angle: size.lead }))
+            }
         }
     }
 
-    /// THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius.
+    /// THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius, a face mill the
+    /// flat one of its diameter at the floor.
     ///
     /// # Errors
     ///
@@ -457,6 +527,10 @@ impl CutterShape {
                 EndMill::new(round_size(*size)).and_then(|mill| mill.with_corner(mill.radius()))
             }
             CutterShape::BullNose(size) => EndMill::new(round_size(size.size))?.with_corner(size.corner),
+            CutterShape::FaceMill(size) => match self.refused() {
+                Some(refused) => Err(refused),
+                None => EndMill::new(size.flat()),
+            },
             CutterShape::VBit(_)
             | CutterShape::Chamfer(_)
             | CutterShape::Drill(_)
@@ -498,7 +572,8 @@ impl CutterShape {
             | CutterShape::Tap(_)
             | CutterShape::Reamer(_)
             | CutterShape::Counterbore(_)
-            | CutterShape::ThreadMill(_) => Err(InputRefusal::NotCone),
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_) => Err(InputRefusal::NotCone),
         }
     }
 
@@ -531,7 +606,8 @@ impl CutterShape {
             | CutterShape::BallEnd(_)
             | CutterShape::BullNose(_)
             | CutterShape::VBit(_)
-            | CutterShape::ThreadMill(_) => Err(InputRefusal::NotHoleCutter),
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_) => Err(InputRefusal::NotHoleCutter),
         }
     }
 
@@ -552,7 +628,8 @@ impl CutterShape {
             | CutterShape::Spot(_)
             | CutterShape::Tap(_)
             | CutterShape::Reamer(_)
-            | CutterShape::Counterbore(_) => Err(InputRefusal::NotThreadMill),
+            | CutterShape::Counterbore(_)
+            | CutterShape::FaceMill(_) => Err(InputRefusal::NotThreadMill),
         }
     }
 }

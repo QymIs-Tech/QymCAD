@@ -404,6 +404,11 @@ pub enum InputRefusal {
         /// The angle asked.
         angle: qymcad_math::Angle,
     },
+    /// The lead of the inserts of a face mill is under [`crate::FaceMillSize::LEAST_LEAD`] or past 90 deg.
+    FaceLeadOutOfRange {
+        /// The angle asked.
+        angle: qymcad_math::Angle,
+    },
     /// The flat at the point of a cone cutter is below zero or not under its diameter.
     TipPastDiameter {
         /// The flat asked.

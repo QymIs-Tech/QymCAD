@@ -29,6 +29,10 @@ At the top of the card the cutter is drawn in its holder: the flutes lit, the sh
 drawing changes as the sizes are typed, and it is the tool the simulation shows and the check of the program meets.
 With no stick-out told, only the flutes are drawn; with a stick-out and no holder, the cutter and its shank.
 
+A **Face mill** is given its **Inserts**, its **Lead angle** and its **Deepest cut**. A facing takes any; a contour, a slot,
+a pocket and flat areas only one whose lead angle is 90°.
+A cut with it steps down no deeper than its inserts.
+
 ## How to make, rename and delete a library
 
 - **New library** makes an empty library of your own and chooses it. Type its name into **Library name** under the

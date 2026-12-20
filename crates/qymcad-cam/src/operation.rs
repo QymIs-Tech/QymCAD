@@ -201,14 +201,15 @@ impl OperationKind {
     }
 
     /// The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a
-    /// contour, a slot and a boring walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling
-    /// holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
+    /// contour, a slot and a boring walls, a pocket and flat areas floors, a facing an open top, an engraving a line,
+    /// a drilling holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
     #[must_use]
     pub fn cutter_use(&self) -> CutterUse {
         match self {
             OperationKind::Contour(_) | OperationKind::Slot(_) | OperationKind::Bore(_) => CutterUse::Wall,
             OperationKind::Thread(_) => CutterUse::Thread,
-            OperationKind::Pocket(_) | OperationKind::Flats(_) | OperationKind::Face(_) => CutterUse::Floor,
+            OperationKind::Pocket(_) | OperationKind::Flats(_) => CutterUse::Floor,
+            OperationKind::Face(_) => CutterUse::Top,
             OperationKind::Engrave(_) => CutterUse::Engrave,
             OperationKind::Drill(_) => CutterUse::Hole,
             OperationKind::VCarve(_) | OperationKind::Chamfer(_) => CutterUse::Flank,
@@ -625,8 +626,8 @@ impl OpRates {
 
 impl ContourRecord {
     /// A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router:
-    /// the heights and the rates of their `DEFAULT`, a pass half the diameter deep, down a slope along its course and
-    /// off it by an arc of half the diameter, climb.
+    /// the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep, down a slope along its
+    /// course and off it by an arc of half the diameter, climb.
     #[must_use]
     pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord {
         let half = tool.radius();
@@ -634,7 +635,7 @@ impl ContourRecord {
             curves,
             side: ContourSide::Outside,
             heights: OpHeights::DEFAULT,
-            step_down: half,
+            step_down: tool.step_down(),
             rates: OpRates::DEFAULT,
             lead_in: OpLead::Direct,
             lead_out: OpLead::Arc { radius: half },

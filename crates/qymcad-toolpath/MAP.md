@@ -225,6 +225,12 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a flat end mill, a ball end mill, a bull
 
 - `pub enum CutterShape` - The kind of a cutter with its sizes.
+- `pub struct FaceMillSize` - The sizes of a face mill.
+- `impl FaceMillSize`
+  - `pub const LEAST_LEAD: f64` - The least lead of an insert, deg: that of a mill of high feed (10 to 15 deg), the flattest made.
+  - `pub const SQUARE_LEAD: f64` - The lead of an insert standing square to the floor, deg: it cuts a shoulder.
+  - `fn square(self) -> bool` - Whether its inserts stand square to the floor: it cuts a shoulder as a flat end mill does.
+  - `fn flat(self) -> FlatEndMillSize` - The flat end mill of its diameter, its inserts and its depth: what a floor is cut with.
 - `pub struct TapSize` - The sizes of a tap.
 - `pub struct ThreadMillSize` - The sizes of a thread mill.
 - `pub enum ThreadMillForm` - The teeth of a thread mill.
@@ -253,7 +259,7 @@ THE CUTTERS A LIBRARY KEEPS: the kind of a tool with its own named sizes - a fla
   - `pub fn flute_length(&self) -> Option<Length>` - How long its flutes run up from the tip; `None` of a cone, which cuts by its flanks.
   - `pub fn flutes(&self) -> u32` - How many flutes cut: the z of a feed per tooth.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE SIZES ARE NO CUTTER: the first rule of its kind they break, or `None`.
-  - `pub fn end_mill(&self) -> Result<EndMill, InputRefusal>` - THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius.
+  - `pub fn end_mill(&self) -> Result<EndMill, InputRefusal>` - THE END MILL a strategy of walls and floors cuts with: a ball one rounded by its whole radius, a face mill the flat one of its diameter at the floor.
   - `pub fn on_a_line(&self) -> Result<EndMill, InputRefusal>` - THE CUTTER RUN WITH ITS CENTRE ON A LINE, as the strategy of a line takes it: the end mill it is; of a cone the flat one it fits in - its diameter, its flutes, and how deep it cuts: the height of the cone.
   - `pub fn cone(&self) -> Result<ConeSize, InputRefusal>` - THE CONE a V-carving and a chamfer cut with by its flanks, its sizes checked.
   - `pub fn twist_drill(&self) -> Result<TwistDrill, InputRefusal>` - THE TWIST DRILL a drilling cuts with.

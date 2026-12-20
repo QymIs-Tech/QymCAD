@@ -53,13 +53,13 @@ impl FaceRecord {
     }
 
     /// A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of
-    /// their `DEFAULT`, a level half the diameter deep, the usual stepover, rows there and back.
+    /// their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, rows there and back.
     #[must_use]
     pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord {
         FaceRecord {
             curves,
             heights: OpHeights::DEFAULT,
-            step_down: tool.radius(),
+            step_down: tool.step_down(),
             stepover: FaceRecord::usual_stepover(tool),
             rates: OpRates::DEFAULT,
             rows: FaceRows::BothWays,

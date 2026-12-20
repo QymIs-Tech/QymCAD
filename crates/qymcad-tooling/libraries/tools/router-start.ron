@@ -38,6 +38,8 @@ ToolLibrary(
         (key: "ball-3-2f", tool: (name: Described, shape: BallEnd((diameter: (mm: 3.175), flutes: 2, flute_length: (mm: 12.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 3.175))))),
         (key: "ball-6-2f", tool: (name: Described, shape: BallEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
         (key: "bull-6-2f-r1", tool: (name: Described, shape: BullNose((size: (diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0)), corner: (mm: 1.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.0))))),
+        // a face mill of four inserts at 45 deg: the top of a block of aluminium or plastic flattened in wide passes
+        (key: "face-50-4-45", tool: (name: Described, shape: FaceMill((diameter: (mm: 50.0), inserts: 4, lead: (degrees: 45.0), depth: (mm: 4.0))), made_of: Carbide, chips: Up, body: (shank: Some((mm: 22.0))))),
         // cones: lettering, fine engraving, the chamfer of an edge
         (key: "vbit-12-60", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (degrees: 60.0), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),
         (key: "vbit-12-90", tool: (name: Described, shape: VBit((diameter: (mm: 12.7), included: (degrees: 90.0), tip: (mm: 0.2), flutes: 2)), made_of: Carbide, chips: Up, body: (shank: Some((mm: 6.35))))),

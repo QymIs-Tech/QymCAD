@@ -82,13 +82,13 @@ impl PocketRecord {
     }
 
     /// A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the
-    /// rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
+    /// rates of their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, no stock left, climb.
     #[must_use]
     pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord {
         PocketRecord {
             curves,
             heights: OpHeights::DEFAULT,
-            step_down: tool.radius(),
+            step_down: tool.step_down(),
             stepover: PocketRecord::usual_stepover(tool),
             clearing: ClearBy::Rings,
             stock_to_leave: Length::mm(0.0),

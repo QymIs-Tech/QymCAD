@@ -33,7 +33,7 @@ arrow down at the floor: it counts from the top of the stock and starts down to 
 to the floor under it, on a sheet from a sketch halfway through it. Type another depth, or drag the arrow. Change the
 margins of the setup later, and the floor stays at its place in the part: the depth is counted anew. Type the **Cutter
 diameter**, the **Step down** of a level and the **Stepover** between the rings in the box beside it; the step starts at
-half the cutter, the stepover at 0.4 of the flat of its tip.
+half the cutter, at most the length of its flutes, the stepover at 0.4 of the flat of its tip.
 
 **Clearing** in the section **Passes** chooses how the cutter takes the material. **Rings** runs the rings from the
 middle out, as above. **Adaptive** walks the cutter through the material so that its arc in the material is nowhere

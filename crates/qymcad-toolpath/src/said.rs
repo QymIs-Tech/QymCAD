@@ -89,6 +89,9 @@ impl Said for InputRefusal {
             InputRefusal::IncludedAngleOutOfRange { angle } => {
                 Phrase::new(key!("toolpath-included-angle-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
             }
+            InputRefusal::FaceLeadOutOfRange { angle } => {
+                Phrase::new(key!("toolpath-face-lead-out-of-range")).with("angle", Arg::Angle(angle.to_degrees()))
+            }
             InputRefusal::TipPastDiameter { tip, diameter } => {
                 of(key!("toolpath-tip-past-diameter"), "tip", tip).with("diameter", Arg::length(diameter.mm))
             }
@@ -189,6 +192,7 @@ impl Said for InputRefusal {
             | InputRefusal::TipOffsetBelowZero { .. }
             | InputRefusal::CornerPastRadius { .. }
             | InputRefusal::IncludedAngleOutOfRange { .. }
+            | InputRefusal::FaceLeadOutOfRange { .. }
             | InputRefusal::TipPastDiameter { .. }
             | InputRefusal::StepoverNotPositive { .. }
             | InputRefusal::StepoverPastRing { .. }

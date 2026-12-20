@@ -1559,6 +1559,7 @@ toolpath-chamfer-not-positive = A chamfer { $width } wide cuts nothing. Enter a 
 toolpath-tip-offset-below-zero = The tip cannot stay { $offset } above the chamfer. Enter zero or more.
 toolpath-corner-past-radius = A corner of { $corner } does not fit a bull nose of radius { $radius }. Enter a corner above 0 and at most the radius.
 toolpath-included-angle-out-of-range = An angle of { $angle }° between the flanks is not a cone cutter's. Enter an angle above 0° and under 180°.
+toolpath-face-lead-out-of-range = A lead of { $angle }° is not a face mill's. Enter an angle from 10° to 90°.
 toolpath-tip-past-diameter = A flat of { $tip } at the point does not fit a cutter { $diameter } across. Enter a flat from 0 to under the diameter.
 toolpath-no-cutting-data = The material holds no cutting data for { $class } of this cutter material. Choose another material or type the speed and the feed.
 toolpath-no-spindle-max = The material asks a share of the highest spindle speed, and the machine does not say it. Choose a machine or type the speed.

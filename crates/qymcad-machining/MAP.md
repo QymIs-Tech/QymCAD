@@ -287,7 +287,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `struct CutKeys` - The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
 - `struct FieldAsk` - One length field asked of a cut.
 - `fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec` - The length field `ask`, shown once the chain of `keys` is picked.
-- `fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec>` - The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter of the last cut coming back on the next, the step down half the cutter until typed.
+- `fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec>` - The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter of the last cut coming back on the next, the step down of [`qymcad_cam::CamTool::step_down`] until typed.
 - `fn stepover_field(keys: &CutKeys<'_>, stepover: &FieldKey) -> FieldSpec` - The field of the stepover: a share of the diameter, until the person types another.
 - `pub(crate) const INSIDE_WORDS: TickWords` - The switch "Inside" of a contour: off, the cutter outside the chain.
 - `const ONE_WAY_WORDS: TickWords` - The switch "One way" of a facing: off, its rows there and back.
@@ -299,7 +299,7 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
   - `fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer`
   - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
   - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
-  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain, its tip at the bottom of the cut.
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock to the chain and the step of [`qymcad_cam::CamTool::step_down`] while untyped; the arrow of the depth down at the middle of the chain, its tip at the bottom of the cut.
   - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
   - `fn back(&self, state: &ToolState) -> Back`
   - `fn after(&self, _state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The cut made, the tool is put down: one cut of this chain is what was asked.
@@ -331,13 +331,13 @@ A cut of the Machining's section - a 2D contour, a 2D pocket, flat areas, a faci
 - `impl OperationAsked`
   - `pub(crate) fn operation(&self) -> OperationDraft` - The operation asked, before it is made: unnamed, in its setup, its tool whole.
 - `struct CutTyped` - The values every cut takes: as typed, `None` where the field is not typed, and its bottom.
-- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]).
+- `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) stepping down half of it, at most its flutes, unless typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]).
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `pub(crate) fn hangs_in_the_way(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> bool` - WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no loop at that level tells of it ([`PartUnder::hangs_over`]).
 - `pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length>` - HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them along `path`: leads and a helix reach farther from the walls than its passes do.
 - `pub(crate) fn side_of(request: &SectionRequest) -> ContourSide` - The side of a contour and of a chamfer by its switch.
 - `struct Cutting` - A cut whose record is made.
-- `fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<OperationKind, Refusal>` - The record of the cut `cutting` with the values `request` types, a fresh one's where it types none: the step down half the cutter.
+- `fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<OperationKind, Refusal>` - The record of the cut `cutting` with the values `request` types, a fresh one's where it types none: the step down of [`CamTool::step_down`].
 - `fn started(kind: OperationKind, request: &SectionRequest, read: ChainRead<'_>) -> OperationKind` - The operation `kind`, a contour beginning at the place `request` names ([`crate::start_pick::asked`]).
 - `fn rows_of(request: &SectionRequest) -> FaceRows` - The way the rows of a facing run by its switch.
 - `fn faced(read: ChainRead<'_>, setup: SetupId, taken: &TakenOn) -> Vec<TakenOn>` - THE OTHER PARTS OF `setup` A FACING DOWN TO THE CURVES `taken` GOES OVER TOO: each with the same level under it, its copy as the view draws it; one not drawn yet is passed over.
@@ -366,15 +366,16 @@ THE CARD OF A CUTTER. The one job owned here: the fields of a cutter - its kind 
 - `const FLUTES_OF_DIAMETER: f64` - The flutes a cutter that tells no length of them is given in another kind, in its diameters.
 - `enum Kind` - The kinds of cutters.
 - `const fn choice(code: &'static str, word: Key) -> Choosable` - A choice of the code `code` read as `word`.
-- `const KINDS: [Offered<Kind>; 12]`
+- `const KINDS: [Offered<Kind>; 13]`
 - `const HANDS: [Offered<Hand>; 2]`
 - `pub(crate) const MADE_OF: [Offered<CutterMaterial>; 2]` - What a cutter is made of.
 - `const CHIPS: [Offered<ChipFlow>; 4]`
 - `struct Sizes` - Every size of every kind, a size a kind has not at the value it is given when the cutter is made one that has it.
 - `enum Size` - A size of a cutter.
+- `const LEAD_DEGREES: f64` - The lead a face mill is given where it is made of another kind, deg: the common one.
 - `const MOST_ROWS: u32` - The most rows of teeth a thread mill is given.
 - `impl Size`
-  - `const ALL: [Size; 9]`
+  - `const ALL: [Size; 12]`
   - `fn of(self, kind: Kind) -> bool` - Whether a cutter of `kind` has it.
   - `fn code(self) -> &'static str`
   - `fn caption(self) -> Key`
@@ -968,7 +969,7 @@ THE SECTION OF THE MACHINING AND WHAT WAS READ OF IT: its code and the data last
   - `fn once<A>(&self, section: &Section, ask: impl FnOnce(&mut ReadOnce) -> A) -> A` - `ask` answered off what was read of the bytes of `section` before, or of the bytes read now.
   - `pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<T>` - THE PART `T` OF A COPY OF A KIT READ FROM `bytes`: what was read of them before, or the bytes read now; `None` for bytes that do not read.
   - `pub(crate) fn changed(&self, applied: Applied) -> SectionChange` - The change an operation makes of the section, its data remembered with the bytes it writes: they are not read back.
-- `fn same_bytes(held: &Arc<[u8]>, bytes: &Arc<[u8]>) -> bool` - Whether `held` are the bytes `bytes`: the same address, or the same bytes.
+- `fn same_bytes(bytes: &Arc<[u8]>) -> impl Fn(&Arc<[u8]>) -> bool + '_` - Whether bytes held are `bytes`: the same address, or the same bytes.
 - `fn taken<R>(readings: &mut VecDeque<R>, same: impl Fn(&R) -> bool) -> Option<R>` - The reading among `readings` that is `same`, taken out to be put first again by [`remember`].
 - `fn remember<R>(readings: &mut VecDeque<R>, once: R, most: usize)` - `once` put first among the readings, the oldest past `most` let go.
 

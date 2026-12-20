@@ -77,7 +77,7 @@ impl FlatsRecord {
             areas,
             of: FlatsOf::Every,
             heights: OpHeights::DEFAULT,
-            step_down: tool.radius(),
+            step_down: tool.step_down(),
             stepover: PocketRecord::usual_stepover(tool),
             stock_to_leave: Length::mm(0.0),
             strays: Length::mm(0.0),

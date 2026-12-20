@@ -241,7 +241,7 @@ impl CutTool {
             let depth = refs.depth(asked.bottom.unwrap_or(OpHeights::DEFAULT.bottom)).mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(depth) },
-                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.radius().mm) },
+                FieldSet { field: self.step.clone(), input: ValueInput::Literal(op.tool.step_down().mm) },
             ];
             derived.defaults.extend(entry_fields::offered(self.sort, &op.tool));
             derived.defaults.extend(wall_fields::offered(self.sort, &op.tool));
@@ -448,7 +448,8 @@ fn field_of(keys: &CutKeys<'_>, ask: FieldAsk<'_>) -> FieldSpec {
 }
 
 /// The fields every cut has: the depth at its arrow down from the top of the stock to the chain until typed, the cutter
-/// of the last cut coming back on the next, the step down half the cutter until typed.
+/// of the last cut coming back on the next, the step down of
+/// [`qymcad_cam::CamTool::step_down`] until typed.
 fn fields_of(keys: &CutKeys<'_>) -> Vec<FieldSpec> {
     let ask = |key, caption, default, anchor| FieldAsk { key, caption, default, anchor };
     let first = qymcad_cam::CamTool::fresh_end_mill().diameter().mm;
@@ -510,7 +511,8 @@ impl Tool for CutTool {
     }
 
     /// The live preview: the path computed as the view at rest computes it; the depth down from the top of the stock
-    /// to the chain and the step half the cutter while untyped; the arrow of the depth down at the middle of the chain,
+    /// to the chain and the step of
+    /// [`qymcad_cam::CamTool::step_down`] while untyped; the arrow of the depth down at the middle of the chain,
     /// its tip at the bottom of the cut. A cut or a path refused is said in words on the plate.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let mut derived = self.bar.listed(self.preview(state, read), state, read, &self.section);

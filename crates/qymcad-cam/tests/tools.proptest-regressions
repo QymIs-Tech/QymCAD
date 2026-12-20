@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc c1a2bbbe75778381c9be280d6b591a80252bfa5d72e5c65f590c73344a5c22d7 # shrinks to mill = Mill { kind: EndMill, diameter: 25.47705203847001, flutes: 0.5 }

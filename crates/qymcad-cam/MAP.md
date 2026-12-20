@@ -204,7 +204,7 @@ THE FACING as the document keeps it: the face whose level it goes down to, its h
 - `impl FaceRecord`
   - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh facing steps over: 0.7, so its edge runs inside the row before and a spindle a little out of square leaves no ridge between two rows.
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh facing cut with `tool` takes: 0.7 of the width it cuts a floor level by.
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, rows there and back.
+  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, rows there and back.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::leaves_no_ridge`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the facing takes with `tool` ([`JobValues`]).
 
@@ -507,7 +507,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn holes_mut(&mut self) -> Option<&mut crate::HolesTaken>` - The holes it goes down or round, to be taken again; `None` of the others.
   - `pub fn curves(&self) -> Vec<&CurvesTaken>` - The curves it runs along or clears inside, as taken: every taking of a contour and of a pocket, the one of another, every face of flat areas, none of a drilling.
   - `pub fn curves_mut(&mut self) -> &mut [CurvesTaken]` - The curves it runs along or clears inside ([`OperationKind::curves`]), to be taken again one by one; none of flat areas, found anew as a whole.
-  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour, a slot and a boring walls, a pocket, flat areas and a facing floors, an engraving a line, a drilling holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
+  - `pub fn cutter_use(&self) -> CutterUse` - The job the operation asks of its cutter ([`CutterShape::serves`](qymcad_toolpath::CutterShape::serves)): a contour, a slot and a boring walls, a pocket and flat areas floors, a facing an open top, an engraving a line, a drilling holes, a V-carving and a chamfer the flanks of a cone, a thread milling a thread.
 - `pub struct TakenFrom` - The copy an operation was taken from: its part and the count of its bringing in.
 - `impl TakenFrom`
   - `pub fn of_other_copy(self, part: &crate::ImportedPart) -> bool` - Whether it was taken from another copy than the one `part` holds now: the one rule of what is stale.
@@ -543,7 +543,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub const DEFAULT: OpRates` - The rates of a fresh contour with no material chosen: 1000 mm/min along, 300 down, 18 000 rpm - a router's spindle and a feed a 6 mm cutter takes in wood.
   - `pub const ENGRAVER: OpRates` - The rates of a fresh engraving: 400 mm/min along, 100 down, 18 000 rpm - an engraver of 1 mm in wood.
 - `impl ContourRecord`
-  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep, down a slope along its course and off it by an arc of half the diameter, climb.
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> ContourRecord` - A fresh contour along `curves`, in their order, cut with `tool`, outside them, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep, down a slope along its course and off it by an arc of half the diameter, climb.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the contour takes with `tool` ([`JobValues`]).
   - `pub fn leads(&self) -> Result<Leads, InputRefusal>` - The leads of the record as the toolpath takes them.
   - `pub(crate) fn finishing(&self) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.
@@ -628,7 +628,7 @@ The 2D pocket as the document keeps it: the loops it clears between, its heights
 - `impl PocketRecord`
   - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh pocket steps over: 0.4, under the half that clears every place of the region, the stepover a router's end mill takes in wood without chatter.
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh pocket cut with `tool` takes: 0.4 of the width it cuts a floor level by.
-  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level half the diameter deep, the usual stepover, no stock left, climb.
+  - `pub fn of(curves: Vec<CurvesTaken>, tool: &CamTool) -> PocketRecord` - A fresh pocket of `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, no stock left, climb.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::fits`]).
   - `pub(crate) fn finishing(&self, tool: &CamTool) -> Result<Option<FinishStock>, InputRefusal>` - What the record leaves for its finishing pass as the toolpath takes it, checked against `tool` ([`FinishStock::fits`]); `None` for no such pass.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the pocket takes with `tool` ([`JobValues`]).
@@ -1085,7 +1085,7 @@ The slot of a setup as the document keeps it: the curves the middle of it runs a
 
 - `pub struct SlotRecord` - THE SLOT as the document keeps it: as wide as the cutter, its centre run along the curves, or wider, cleared to both sides of them.
 - `impl SlotRecord`
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> SlotRecord` - A fresh slot along `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass half the diameter deep.
+  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> SlotRecord` - A fresh slot along `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a pass of [`CamTool::step_down`] deep.
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the slot takes with `tool` ([`JobValues`]).
   - `pub(crate) fn wide(&self, tool: &CamTool) -> Result<Option<Length>, InputRefusal>` - Half the width of the slot where it is cleared wider than the cutter of `tool`; `None` for one its centre is run along once.
 
@@ -1264,8 +1264,9 @@ THE TOOLS OF A SECTION: a cutter of the table of tools of the document - the num
   - `pub fn same(&self, other: &CamTool) -> bool` - WHETHER `other` IS THIS TOOL: the same number and the same cutter, wherever either came from - the one rule a tool asked is found in the table by, and the cutters of an older file are folded by.
   - `pub(crate) fn is_known_as(&self, held: &CamTool) -> bool` - Whether this cutter asked under any number is `held`: the same cutter, and for one of a library the one copied from there, so that it is kept apart from a cutter typed alike and is updated from its library.
   - `pub fn with_diameter(&self, diameter: Length) -> CamTool` - The same tool with `diameter` in place of its own: what a diameter typed on a bar makes of the tool offered.
+  - `pub fn step_down(&self) -> Length` - The step down of a fresh cut: half the diameter, at most the length its flutes run up - a face mill of 50 mm with inserts of 4 mm steps 4 mm, not 25.
   - `pub fn diameter(&self) -> Length` - The cutting diameter.
-  - `pub fn radius(&self) -> Length` - Half the cutting diameter: the step down and the leads of a fresh cut.
+  - `pub fn radius(&self) -> Length` - Half the cutting diameter: the leads of a fresh cut.
   - `pub fn level_width(&self) -> Length` - How wide it cuts a floor level in one way: the flat of the tip of an end mill; its diameter for a cutter with none, which no floor is cut with.
   - `pub fn refused(&self) -> Option<InputRefusal>` - WHY THE TOOL IS NONE, or `None`: a number a program does not take, a cutter that is none - the one check of a tool of the table, for a file read and a tool changed alike.
   - `pub fn tool_number(&self) -> Result<ToolNumber, InputRefusal>` - The number as a program takes it.

@@ -101,8 +101,8 @@ struct CutTyped {
 
 /// THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the
 /// curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of
-/// the diameter typed (6 mm untyped) with a step down of half of it unless a step is typed; down from the top of the
-/// stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes
+/// the diameter typed (6 mm untyped) stepping down half of it, at most its flutes, unless typed; down from the top
+/// of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes
 /// ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]). A contour runs
 /// outside the chain, or inside where its switch is on; a pocket clears inside the chain round its islands, stepping
 /// over 0.4 of the flat of the cutter unless a stepover is typed; a facing takes the whole top of the stock off down
@@ -234,12 +234,11 @@ struct Cutting<'a> {
 }
 
 /// The record of the cut `cutting` with the values `request` types, a fresh one's where it types none: the step down
-/// half the cutter.
+/// of [`CamTool::step_down`].
 fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<OperationKind, Refusal> {
     let Cutting { sort, tool, typed, taken, from } = cutting;
     let curves: Vec<CurvesTaken> = taken.iter().map(|one| one.curves.clone()).collect();
-    let half = tool.radius();
-    let step_down = typed.step.unwrap_or(half);
+    let step_down = typed.step.unwrap_or_else(|| tool.step_down());
     let one = || curves.first().cloned().ok_or_else(|| told(&CamRefusal::NoChain));
     let stepover = |offered| Ok::<Length, Refusal>(length_typed(request, STEPOVER)?.unwrap_or(offered));
     Ok(match sort {
@@ -478,7 +477,8 @@ impl CutSort {
     pub(crate) fn job(self) -> CutterUse {
         match self {
             CutSort::Contour | CutSort::Slot => CutterUse::Wall,
-            CutSort::Pocket | CutSort::Flats | CutSort::Face => CutterUse::Floor,
+            CutSort::Pocket | CutSort::Flats => CutterUse::Floor,
+            CutSort::Face => CutterUse::Top,
         }
     }
 

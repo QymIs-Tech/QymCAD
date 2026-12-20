@@ -638,3 +638,55 @@ fn a_library_file_imported_on_every_tab_is_listed_exported_as_its_file_and_impor
     }
     driver.quit();
 }
+
+/// The face mill of the built-in library, as its name says it.
+const FACE_MILL: &str = "Face mill 50 mm, 4 flutes";
+
+/// How deep the inserts of that face mill cut, mm: the step down of a facing with it.
+const FACE_MILL_INSERTS: f64 = 4.0;
+
+#[test]
+fn a_face_mill_is_offered_for_facing_not_for_a_contour_and_its_card_turns_its_inserts_square() {
+    let mut driver = block_in_hand("machining-library-face-mill", code!("face"));
+    let group = ModeKey::of(code!("tool"));
+    let face_mill = driver.mode_named(&group, FACE_MILL);
+    let facing = face_mill.is_some();
+    driver.set_mode(&face_mill.expect("the face mill offered for facing")).expect("the face mill chosen");
+    applied(&mut driver);
+    let section = cam_section(&driver);
+    let faced = section.operations().count() == 1
+        && section.tools().any(|held| matches!(held.tool.record.shape, qymcad_toolpath::CutterShape::FaceMill(_)));
+    let steps = section
+        .operations()
+        .find_map(|entry| if let OperationKind::Face(face) = &entry.op.kind { Some(face.step_down.mm) } else { None });
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
+        .expect("Cut contour on the top");
+    let contour = driver.mode_named(&group, FACE_MILL).is_some();
+    driver.escape().expect("Esc");
+    driver.settle().expect("the program comes to rest");
+    open(&mut driver, key!("cam-lib-cutters"));
+    let field = driver.widget(&driver.say(key!("cam-lib-search"))).and_then(|node| node.bounds);
+    crate::machining_import::search_at(&mut driver, field, "Face");
+    driver.press_words(FACE_MILL).expect("the face mill in the table");
+    driver.settle().expect("the program comes to rest");
+    pressed(&mut driver, key!("cam-kit-copy"));
+    let lead_field = !driver.widgets(&driver.say(key!("cam-lib-field-lead"))).is_empty();
+    typed(&mut driver, key!("cam-lib-field-lead"), "90");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let ResourceBytes::File(written) = own_bytes(&driver, ResourceKind::ToolLibrary) else { panic!("a file") };
+    driver.quit();
+    assert!(facing, "the face mill is not offered for facing");
+    assert!(faced, "the facing with the face mill is not made, or cuts with another tool");
+    assert_eq!(steps, Some(FACE_MILL_INSERTS), "a facing with the face mill steps down past its inserts");
+    assert!(!contour, "a face mill of 45 deg is offered for a contour, which it cannot cut");
+    assert!(lead_field, "the card of a face mill has no field of its lead");
+    let own = ToolLibrary::read(ResourceBytes::File(written)).expect("the file reads");
+    let square = own.records().iter().any(|entry| {
+        let right = std::f64::consts::FRAC_PI_2;
+        let same =
+            |lead: qymcad_math::Angle| (lead.to_radians() - right).abs() < qymcad_math::tol::PARALLEL.to_radians();
+        matches!(entry.record.shape, qymcad_toolpath::CutterShape::FaceMill(size) if same(size.lead))
+    });
+    assert!(square, "the lead typed is not in the file");
+}

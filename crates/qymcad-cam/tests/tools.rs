@@ -5,15 +5,15 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{SetUp, set_up};
+use common::{SetUp, chain, flat, set_up};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamSection, CamTool, ContourRecord, DeepHole, DrillCycleKind, LibraryRecord, OperationDraft, OperationKind,
-    RecordOp, apply,
+    CamOp, CamSection, CamTool, ContourRecord, DeepHole, DrillCycleKind, FaceRecord, FlatsRecord, LibraryRecord,
+    OperationDraft, OperationKind, PocketRecord, RecordOp, SlotRecord, ToolOrigin, apply,
 };
-use qymcad_math::Length;
-use qymcad_toolpath::{Coolant, ToolNumber};
+use qymcad_math::{Angle, Length};
+use qymcad_toolpath::{Coolant, CutterMaterial, CutterShape, FaceMillSize, FlatEndMillSize, ToolNumber, ToolRecord};
 
 /// A contour asked with a cutter typed in its bar.
 #[derive(Clone, Copy, Debug)]
@@ -22,6 +22,48 @@ struct Typed {
     number: u32,
     /// The diameter typed, mm.
     diameter: u32,
+}
+
+/// A milling cutter of a fresh cut: its kind, its diameter and how long its flutes or inserts run up, mm.
+#[derive(Clone, Copy, Debug)]
+struct Mill {
+    /// A face mill with inserts; an end mill without.
+    kind: MillKind,
+    /// The cutting diameter, mm.
+    diameter: f64,
+    /// How long its flutes or inserts run up, mm.
+    flutes: f64,
+}
+
+/// The two kinds of milling cutter a fresh cut steps down with.
+#[derive(Clone, Copy, Debug)]
+enum MillKind {
+    /// A flat end mill.
+    EndMill,
+    /// A face mill with square inserts.
+    FaceMill,
+}
+
+fn mill() -> impl Strategy<Value = Mill> {
+    let kind = prop_oneof![Just(MillKind::EndMill), Just(MillKind::FaceMill)];
+    (kind, 1.0_f64..80.0, 0.5_f64..60.0).prop_map(|(kind, diameter, flutes)| Mill { kind, diameter, flutes })
+}
+
+/// The cutter of `mill`, typed.
+fn tool_of(mill: Mill) -> CamTool {
+    let diameter = Length::mm(mill.diameter);
+    let shape = match mill.kind {
+        MillKind::EndMill => {
+            CutterShape::FlatEnd(FlatEndMillSize { diameter, flutes: 2, flute_length: Length::mm(mill.flutes) })
+        }
+        MillKind::FaceMill => CutterShape::FaceMill(FaceMillSize {
+            diameter,
+            inserts: 4,
+            lead: Angle::degrees(90.0),
+            depth: Length::mm(mill.flutes),
+        }),
+    };
+    CamTool { number: 1, record: ToolRecord::of(shape, CutterMaterial::Carbide), origin: ToolOrigin::Typed }
 }
 
 fn typed() -> impl Strategy<Value = Typed> {
@@ -44,7 +86,7 @@ proptest! {
             if !known && section.holder_of(one.number).is_none() {
                 prop_assert_eq!(given.number, one.number, "the number typed is not kept");
             }
-            let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &given);
+            let record = ContourRecord::of(vec![chain(parts[0], 4)], &given);
             let draft = OperationDraft { copies: qymcad_cam::OpCopies::One,
                 setup: setups[0],
                 name: None, coolant: Coolant::Off,
@@ -59,6 +101,23 @@ proptest! {
                 prop_assert_eq!(alike, 1, "one cutter stands twice");
                 prop_assert_eq!(section.number_shared(held.id), None);
             }
+        }
+    }
+
+    #[test]
+    fn a_fresh_cut_steps_down_half_the_cutter_and_never_deeper_than_its_flutes(mill in mill()) {
+        let SetUp { parts, .. } = set_up(1);
+        let tool = tool_of(mill);
+        let expected = (mill.diameter / 2.0).min(mill.flutes);
+        let curves = chain(parts[0], 4);
+        let steps = [
+            FaceRecord::of(curves.clone(), &tool).step_down,
+            PocketRecord::of(vec![curves.clone()], &tool).step_down,
+            FlatsRecord::of(vec![flat(curves.clone())], &tool).step_down,
+            SlotRecord::of(curves, &tool).step_down,
+        ];
+        for step in steps {
+            prop_assert!((step.mm - expected).abs() < 1e-9, "{mill:?}: steps {} mm, not {expected}", step.mm);
         }
     }
 
@@ -83,7 +142,7 @@ fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_unde
     let from = LibraryRecord { library: qymcad_home::ResourceId::declared("router-start"), key: "mine".to_owned() };
     let of_library = |number| CamTool::from_library(number, typed.record.clone(), from.clone());
     let cut = |section: &CamSection, tool: CamTool| {
-        let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
+        let record = ContourRecord::of(vec![chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
         let draft = OperationDraft {
             copies: qymcad_cam::OpCopies::One,
@@ -112,7 +171,7 @@ fn past_the_highest_number_a_fresh_tool_takes_the_lowest_free() {
         CamTool::fresh_end_mill(),
         CamTool { number: ToolNumber::MOST, ..CamTool::fresh_end_mill().with_diameter(Length::mm(4.0)) },
     ] {
-        let record = ContourRecord::of(vec![common::chain(parts[0], 4)], &tool);
+        let record = ContourRecord::of(vec![chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
         let draft = OperationDraft {
             copies: qymcad_cam::OpCopies::One,

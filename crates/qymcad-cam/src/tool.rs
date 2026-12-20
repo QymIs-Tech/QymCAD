@@ -297,10 +297,19 @@ impl CamTool {
             | CutterShape::Tap(_)
             | CutterShape::Reamer(_)
             | CutterShape::Counterbore(_)
-            | CutterShape::ThreadMill(_)) => other,
+            | CutterShape::ThreadMill(_)
+            | CutterShape::FaceMill(_)) => other,
         };
         let record = ToolRecord { chips: self.record.chips, ..ToolRecord::of(shape, self.record.made_of) };
         CamTool { record, origin: ToolOrigin::Typed, ..self.clone() }
+    }
+
+    /// The step down of a fresh cut: half the diameter, at most the length its flutes run up - a face mill of 50 mm
+    /// with inserts of 4 mm steps 4 mm, not 25.
+    #[must_use]
+    pub fn step_down(&self) -> Length {
+        let half = self.radius();
+        self.record.shape.flute_length().map_or(half, |flutes| Length::mm(half.mm.min(flutes.mm)))
     }
 
     /// The cutting diameter.
@@ -309,7 +318,7 @@ impl CamTool {
         self.record.shape.diameter()
     }
 
-    /// Half the cutting diameter: the step down and the leads of a fresh cut.
+    /// Half the cutting diameter: the leads of a fresh cut.
     #[must_use]
     pub fn radius(&self) -> Length {
         Length::mm(self.diameter().mm / 2.0)

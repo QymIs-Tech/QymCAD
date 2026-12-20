@@ -42,7 +42,8 @@ and out of a pass in green, the plunges and the slopes down in red. The **Depth*
 contour: it counts from the top of the stock and starts down to the face selected, from an edge or a wall down to the
 shelf under it, on a sheet from a sketch down to its far side. Type another depth, or drag the arrow. Change the margins
 of the setup later, and the bottom of the cut stays at its place in the part: the depth is counted anew. Type the
-**Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter. Tick
+**Cutter diameter** and the **Step down** of a pass in the box beside it; the step starts at half the cutter, at most the length
+of its flutes. Tick
 **Inside** on the bar to cut inside the contour - a hole, the wall of a pocket.
 
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**

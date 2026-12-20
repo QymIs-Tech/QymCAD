@@ -61,7 +61,7 @@ fn machines() -> Vec<MachineLimits> {
 fn every_built_in_cutter_is_rated_in_every_material_on_every_machine_or_refused_for_no_data() {
     let tools = tools();
     let materials = materials();
-    assert_eq!(tools.records().len(), 53, "the starting set of cutters");
+    assert_eq!(tools.records().len(), 54, "the starting set of cutters");
     assert_eq!(materials.records().len(), 22, "the starting set of materials");
     for entry in tools.records() {
         let mut planned = 0;

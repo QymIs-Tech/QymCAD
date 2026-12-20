@@ -10,8 +10,8 @@ use qymcad_math::{Angle, Length};
 use qymcad_phrase::{Said, Tone};
 use qymcad_toolpath::{
     BullNoseSize, ChipFlow, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial, CutterShape, CutterUse, CuttingAsk,
-    CuttingPlan, CuttingRefusal, CuttingRemark, DrillSize, Engagement, FlatEndMillSize, InputRefusal, MachineFrame,
-    MachineLimits, MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, TapSize,
+    CuttingPlan, CuttingRefusal, CuttingRemark, DrillSize, Engagement, FaceMillSize, FlatEndMillSize, InputRefusal,
+    MachineFrame, MachineLimits, MaterialCutting, MaterialProblem, RoundTipSize, SpindleIntent, SpindleLimits, TapSize,
     ThreadMillForm, ThreadMillSize, ToolBody, ToolRecord, TwistDrillSize, cutting_rates,
 };
 
@@ -274,15 +274,17 @@ struct Kind {
     refused: InputRefusal,
 }
 
-/// The cutters that mill: end mills, balls, bull noses and cones.
+/// The cutters that mill: end mills, balls, bull noses, face mills and cones.
 fn milling_kinds() -> Vec<Kind> {
     let round = RoundTipSize { diameter: Length::mm(6.0), flutes: 2, flute_length: Length::mm(20.0) };
+    let face =
+        FaceMillSize { diameter: Length::mm(50.0), inserts: 4, lead: Angle::degrees(45.0), depth: Length::mm(5.0) };
     let cone = ConeSize { diameter: Length::mm(6.0), included: Angle::degrees(60.0), tip: Length::mm(0.2), flutes: 2 };
     vec![
         Kind {
             shape: end_mill(6.0, 2),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave],
+            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Top, CutterUse::Engrave],
             broken: end_mill(0.0, 2),
             refused: InputRefusal::DiameterNotPositive { diameter: Length::mm(0.0) },
         },
@@ -296,9 +298,23 @@ fn milling_kinds() -> Vec<Kind> {
         Kind {
             shape: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(1.0) }),
             class: CutterClass::EndMill,
-            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Engrave],
+            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Top, CutterUse::Engrave],
             broken: CutterShape::BullNose(BullNoseSize { size: round, corner: Length::mm(3.5) }),
             refused: InputRefusal::CornerPastRadius { corner: Length::mm(3.5), radius: Length::mm(3.0) },
+        },
+        Kind {
+            shape: CutterShape::FaceMill(face),
+            class: CutterClass::EndMill,
+            serves: vec![CutterUse::Top],
+            broken: CutterShape::FaceMill(FaceMillSize { lead: Angle::degrees(0.0), ..face }),
+            refused: InputRefusal::FaceLeadOutOfRange { angle: Angle::degrees(0.0) },
+        },
+        Kind {
+            shape: CutterShape::FaceMill(FaceMillSize { lead: Angle::degrees(90.0), ..face }),
+            class: CutterClass::EndMill,
+            serves: vec![CutterUse::Wall, CutterUse::Floor, CutterUse::Top],
+            broken: CutterShape::FaceMill(FaceMillSize { lead: Angle::degrees(95.0), ..face }),
+            refused: InputRefusal::FaceLeadOutOfRange { angle: Angle::degrees(95.0) },
         },
         Kind {
             shape: CutterShape::VBit(cone),
@@ -400,6 +416,7 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         let jobs = [
             CutterUse::Wall,
             CutterUse::Floor,
+            CutterUse::Top,
             CutterUse::Engrave,
             CutterUse::Hole,
             CutterUse::Flank,
@@ -410,7 +427,8 @@ fn every_kind_of_cutter_has_its_class_serves_its_jobs_and_has_its_sizes_checked(
         }
         assert_eq!(kind.shape.refused(), None, "{:?} refused", kind.shape);
         assert_eq!(kind.broken.refused(), Some(kind.refused), "{:?}", kind.broken);
-        assert_eq!(kind.shape.end_mill().is_ok(), kind.serves.contains(&CutterUse::Wall), "{:?}", kind.shape);
+        let milled = [CutterUse::Wall, CutterUse::Floor, CutterUse::Top].iter().any(|job| kind.serves.contains(job));
+        assert_eq!(kind.shape.end_mill().is_ok(), milled, "{:?}", kind.shape);
         assert_eq!(kind.shape.hole_cutter().is_ok(), kind.serves.contains(&CutterUse::Hole), "{:?}", kind.shape);
         assert_eq!(kind.shape.thread_mill().is_ok(), kind.serves.contains(&CutterUse::Thread), "{:?}", kind.shape);
         assert_eq!(kind.shape.cone().is_ok(), kind.serves.contains(&CutterUse::Flank), "{:?}", kind.shape);

@@ -151,7 +151,8 @@ fn drill_stage(op: &CamOperation, shape: &CutterShape) -> HoleStage {
         | CutterShape::BallEnd(_)
         | CutterShape::BullNose(_)
         | CutterShape::VBit(_)
-        | CutterShape::Chamfer(_) => HoleStage::Size,
+        | CutterShape::Chamfer(_)
+        | CutterShape::FaceMill(_) => HoleStage::Size,
     }
 }
 
