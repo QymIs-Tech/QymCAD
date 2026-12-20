@@ -4053,7 +4053,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "eframe",
  "egui",
@@ -4110,7 +4110,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-assembly"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-doc",
  "qymcad-help",
@@ -4132,7 +4132,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-cam"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4150,7 +4150,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-compat"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "qymcad-curve2",
@@ -4178,7 +4178,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-curve2"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cavalier_contours",
  "proptest",
@@ -4192,7 +4192,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-diag"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "directories",
  "include_dir",
@@ -4209,7 +4209,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-doc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4224,7 +4224,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-fonts"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ab_glyph",
  "qymcad-curve2",
@@ -4235,7 +4235,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-gpu"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "pollster",
  "qymcad-curve2",
@@ -4261,7 +4261,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-harness"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -4308,7 +4308,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-help"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "include_dir",
  "qymcad-phrase",
@@ -4317,7 +4317,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-home"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "directories",
@@ -4332,7 +4332,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-icons"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "include_dir",
  "proptest",
@@ -4351,7 +4351,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-io"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "dxf",
  "proptest",
@@ -4375,7 +4375,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-jobs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-kernel-port",
  "qymcad-phrase",
@@ -4384,7 +4384,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-kernel-port"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-curve2",
  "qymcad-math",
@@ -4396,7 +4396,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-library"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "include_dir",
  "qymcad-home",
@@ -4406,7 +4406,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-machining"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-cam",
@@ -4439,7 +4439,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-math"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "faer",
  "nalgebra",
@@ -4451,7 +4451,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-mesh"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-math",
@@ -4463,7 +4463,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-meshfit"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-kernel-port",
  "qymcad-math",
@@ -4474,7 +4474,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-notice"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-doc",
  "qymcad-math",
@@ -4485,7 +4485,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-occt"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cc",
  "qymcad-curve2",
@@ -4500,7 +4500,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-ops"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4524,7 +4524,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-part"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-curve2",
  "qymcad-doc",
@@ -4550,14 +4550,14 @@ dependencies = [
 
 [[package]]
 name = "qymcad-phrase"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "qymcad-pick"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-curve2",
  "qymcad-doc",
@@ -4580,14 +4580,14 @@ dependencies = [
 
 [[package]]
 name = "qymcad-plugin-box"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-plugin-sdk",
 ]
 
 [[package]]
 name = "qymcad-plugin-host"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytes",
  "proptest",
@@ -4619,14 +4619,14 @@ dependencies = [
 
 [[package]]
 name = "qymcad-plugin-probe"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-plugin-sdk",
 ]
 
 [[package]]
 name = "qymcad-plugin-sdk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-phrase",
@@ -4638,7 +4638,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-post"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "include_dir",
  "proptest",
@@ -4654,7 +4654,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-raster"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "image",
  "proptest",
@@ -4677,7 +4677,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-rebuild"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4702,7 +4702,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-rules"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fluent-syntax",
  "proc-macro2",
@@ -4712,7 +4712,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-scene"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4736,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-scheme"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-home",
  "qymcad-math",
@@ -4749,7 +4749,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-select"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-doc",
  "qymcad-kernel-port",
@@ -4761,7 +4761,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-session"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-compat",
@@ -4797,7 +4797,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-settings"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-home",
@@ -4809,7 +4809,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-shell"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -4823,7 +4823,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-sketch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-curve2",
  "qymcad-doc",
@@ -4850,7 +4850,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-solver"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4862,14 +4862,14 @@ dependencies = [
 
 [[package]]
 name = "qymcad-threads"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-phrase",
 ]
 
 [[package]]
 name = "qymcad-tool"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-doc",
@@ -4896,7 +4896,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-tooling"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "include_dir",
  "qymcad-home",
@@ -4910,7 +4910,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-toolpath"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-curve2",
@@ -4923,7 +4923,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-tree"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-curve2",
  "qymcad-doc",
@@ -4946,7 +4946,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-ui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -4972,7 +4972,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-update"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-home",
  "qymcad-phrase",
@@ -4985,7 +4985,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-value"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
  "qymcad-math",
@@ -4995,7 +4995,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-view"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "qymcad-math",
  "qymcad-mesh",
@@ -5006,7 +5006,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-viewport"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "egui",
  "egui-phosphor",
@@ -5037,7 +5037,7 @@ dependencies = [
 
 [[package]]
 name = "qymcad-words"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "fluent-bundle",
  "fluent-syntax",

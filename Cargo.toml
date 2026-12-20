@@ -7,7 +7,7 @@ members = ["crates/qymcad-math", "crates/qymcad-phrase", "crates/qymcad-value", 
 
 [workspace.package]
 edition = "2024"
-version = "0.2.0"
+version = "0.2.1"
 # The floor: cavalier_contours and image want 1.88; File::lock (1.89) tells a run alive by a held lock on every system.
 rust-version = "1.89"
 license = "AGPL-3.0-or-later"
