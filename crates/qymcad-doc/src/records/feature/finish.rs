@@ -208,8 +208,8 @@ pub enum BlendOverflow {
 
 /// HOW FAR ALONG TANGENT NEIGHBOURS A PICK REACHES: the chain of what runs on tangentially from what was picked, or the
 /// picks only. A rounding or a bevel reaches along the edges tangent to an edge picked ("Along tangent edges" ticked,
-/// as a fresh blend opens), stopping where its neighbour is tangent and not picked; a shell opens the faces running on
-/// tangentially from a face picked ("Tangent chain").
+/// as a fresh blend opens), stopping where its neighbour is tangent and not picked; a shell opens with a face picked the
+/// roundings tangent to its rim ("Tangent chain").
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum EdgeReach {
     /// Every edge tangent to an edge picked.
@@ -398,8 +398,8 @@ pub struct ShellFeature {
     pub thickness: Value,
     /// Where the wall goes from the faces.
     pub side: ShellSide,
-    /// Whether the faces opened take along the faces running on tangentially from them; a file that holds none reads
-    /// the faces picked only.
+    /// Whether the faces opened take along the roundings tangent to their rims; a file that holds none reads the faces
+    /// picked only.
     #[serde(default = "picked_only")]
     pub reach: EdgeReach,
 }

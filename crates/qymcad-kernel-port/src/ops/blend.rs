@@ -273,7 +273,8 @@ pub enum BlendOverflow {
 }
 
 /// HOW FAR ALONG TANGENT NEIGHBOURS WHAT IS ASKED REACHES: the chain of what runs on tangentially from it, or what is
-/// asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the faces a shell opens.
+/// asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the roundings of the rim
+/// a shell opens with a face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum ChainReach {
     /// Every edge tangent to an edge asked.

@@ -522,8 +522,8 @@ inline void qym_forget_memos(QymShape& s) noexcept {
 QymShape qym_own_copy(const QymContext& cx, const QymShape& s);
 /// THE CURVES OF THE EDGES ON THE PLANES THEY BOUND, stored once on `s`: OCCT keeps none for an edge on a plane and
 /// projects the edge again at every ask of its curve on the face - every boolean, classifier and check of a body does.
-/// Only on a shape of the caller's own (read from a file, built anew, a copy of its own): the edges are written. Defined
-/// in `heal.cpp`.
+/// Only on a shape of the caller's own (read from a file, built anew, a copy of its own): the edges are written.
+/// Defined in `heal.cpp`.
 void qym_store_plane_curves(const TopoDS_Shape& s);
 
 /// The work a blend of the kernel did (`ChFi3d_WorkDone`: pairs of stripes, curves hatched, faces read) counted in the
@@ -607,6 +607,32 @@ struct QymFaceMiddle {
     bool has_normal() const { return normal.Magnitude() > QYM_NORMAL_FLOOR; }
 };
 
+class BRepOffset_MakeOffset;
+
+/// A skin offset into a solid: how far, and within what tolerance its faces join.
+struct QymSkinAsk {
+    double by;
+    double tolerance;
+};
+
+/// THE OFFSET OF `from` ASKED AS A SKIN that closes into a solid - the face or the sheet, its offset copy and the
+/// sides, joined by arcs: the one asking of a thickened face, for the thickening of a face and for the wall of a
+/// shell made of thickened faces. Run by the caller. Defined in `thicken.cpp`.
+void qym_skin_offset_asked(BRepOffset_MakeOffset& mk, const TopoDS_Shape& from, const QymSkinAsk& ask);
+
+/// The point of the surface of `f` at (`u`, `v`) and the normal there, out of the body: what `qym_face_middle` reads
+/// at the middle of the bounds, and the check of a wall at points spread over a face.
+inline QymFaceMiddle qym_face_at(const TopoDS_Face& f, double u, double v) {
+    BRepAdaptor_Surface a(f);
+    gp_Pnt c;
+    gp_Vec du, dv;
+    a.D1(u, v, c, du, dv);
+    gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() > QYM_NORMAL_FLOOR) normal.Normalize();
+    if (f.Orientation() == TopAbs_REVERSED) normal.Reverse();
+    return QymFaceMiddle{c, normal};
+}
+
 /// THE ONE MIDDLE OF A FACE: the point of its surface at the middle of its parametric bounds and the normal there, out
 /// of the body. From the B-rep, not from the triangles: the centre of a curved face taken from its mesh moves with the
 /// deflection, and a name or an answer made from it would move when the quality of the drawing is changed. Not the
@@ -617,14 +643,7 @@ struct QymFaceMiddle {
 inline QymFaceMiddle qym_face_middle(const TopoDS_Face& f) {
     double u0 = 0.0, u1 = 0.0, v0 = 0.0, v1 = 0.0;
     BRepTools::UVBounds(f, u0, u1, v0, v1);
-    BRepAdaptor_Surface a(f);
-    gp_Pnt c;
-    gp_Vec du, dv;
-    a.D1(0.5 * (u0 + u1), 0.5 * (v0 + v1), c, du, dv);
-    gp_Vec normal = du.Crossed(dv);
-    if (normal.Magnitude() > QYM_NORMAL_FLOOR) normal.Normalize();
-    if (f.Orientation() == TopAbs_REVERSED) normal.Reverse();
-    return QymFaceMiddle{c, normal};
+    return qym_face_at(f, 0.5 * (u0 + u1), 0.5 * (v0 + v1));
 }
 
 /// Whether the round face `face` on `cylinder` faces away from its axis - the outside of a shaft or of the round of an

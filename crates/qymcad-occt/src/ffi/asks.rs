@@ -523,7 +523,7 @@ pub(crate) struct QymShellAsk {
     pub(crate) side: Code<QymShellSide>,
     /// The faces opened.
     pub(crate) open: QymSlice<QymName>,
-    /// Whether the faces opened take along the faces running on tangentially from them.
+    /// Whether the faces opened take along the roundings tangent to their rims.
     pub(crate) chain: Code<QymChainReach>,
 }
 layout!(QymShellAsk, size 48, align 8, source @ 0, thickness @ 8, side @ 16, open @ 24, chain @ 40);

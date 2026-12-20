@@ -185,7 +185,7 @@ The ask records of fillets and chamfers. The size of a blend is the one length t
 - `pub enum FilletSection` - THE CURVE ACROSS A ROUNDING, between the lines the ball of its radius touches its two faces along: the arc of that ball; a conic of shoulder `rho` tangent to the faces there; or a curve that bends at each face as the face bends across their line of touch, continuous in curvature with them.
 - `pub enum FilletCorner` - HOW THE ROUNDINGS MEET AT A CORNER of three or more: in the patch the kernel rolls there (a ball where the radii are equal), or each stopped `distance` from the vertex along it and the corner filled between the ends.
 - `pub enum BlendOverflow` - WHAT A ROUNDING OR A BEVEL DOES WHERE ITS CONTACT RUNS OFF ITS FACE past an edge into a face that is no tangent continuation of it: rolls along that edge, held on it; or keeps touching the surface of its face past the edge and is cut where it meets the face it runs into, which it cuts in turn.
-- `pub enum ChainReach` - HOW FAR ALONG TANGENT NEIGHBOURS WHAT IS ASKED REACHES: the chain of what runs on tangentially from it, or what is asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the faces a shell opens.
+- `pub enum ChainReach` - HOW FAR ALONG TANGENT NEIGHBOURS WHAT IS ASKED REACHES: the chain of what runs on tangentially from it, or what is asked only - the edges of a blend, which stops where its neighbour is tangent and not asked; the roundings of the rim a shell opens with a face.
 - `pub enum ReferenceFace` - The face of an edge the setback of an asymmetric chamfer is measured on.
 - `pub enum ChamferSize` - The size of a chamfer.
 - `pub struct EdgeChamfer` - A set of the edges of a chamfer and its size.

@@ -5539,6 +5539,7 @@ Must not:
 | `qymcad_harness::user_case::machining::setup_steps` | THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row of the plan, its side margin typed |  |  |
 | `qymcad_harness::user_case::machining` | THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of the add-ons, chosen on the path |  |  |
 | `qymcad_harness::user_case::patterns` | THE PATTERN OF THE CHAIN OF REAL USE: the cap copied by a linear pattern of components whose row runs along the top |  |  |
+| `qymcad_harness::user_case::shelled` | THE SHELLS OF THE CHAIN OF REAL USE AND THE INNER EDGES THEY LEAVE: a shell made only where it stands in the |  |  |
 | `qymcad_harness::user_case::sketches` | THE SKETCHES OF THE CHAIN OF REAL USE: a sized rectangle as a person makes it; a row of circles laid along a line of |  |  |
 | `qymcad_harness::user_case` | A CHAIN OF REAL USE: what a person does in the first quarter of an hour, with everything that holds after every | `CaseReport`, `TourPart`, `TourReport` | `user_case`, `user_tour` |
 

@@ -1669,10 +1669,10 @@ cmd-along-tangent-hint = Ticked, the edges tangent to an edge picked are blended
 cmd-keep-surface = Keep surface
 # The hint of the switch "Keep surface".
 cmd-keep-surface-hint = Unticked, the whole blend rolls along the edges it runs off if it builds so, and keeps to the surface of its face if it does not; ticked, it always keeps to the surface and is cut by the face it runs into
-# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+# A switch of a shell: the roundings tangent to the rim of a face picked opened with it.
 cmd-tangent-faces = Tangent chain
 # The hint of the switch "Tangent chain" of a shell.
-cmd-tangent-faces-hint = Open with each face picked the faces that run on smoothly from it
+cmd-tangent-faces-hint = Open with each face picked the roundings of its rim
 # A switch of a fillet: each edge rounded over a span of it only.
 cmd-fillet-span = Span of the edge
 # The hint of the switch "Span of the edge".

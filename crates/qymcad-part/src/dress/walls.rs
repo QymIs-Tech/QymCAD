@@ -77,7 +77,7 @@ struct Shell {
     centred: ChoiceKey,
     thickness: FieldKey,
     arrow: FaceArrow,
-    /// The switch "Tangent chain": the faces running on tangentially from a face picked are opened with it.
+    /// The switch "Tangent chain": the roundings tangent to the rim of a face picked are opened with it.
     chain: SwitchKey,
 }
 

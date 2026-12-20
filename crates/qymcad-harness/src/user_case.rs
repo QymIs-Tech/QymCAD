@@ -5,9 +5,9 @@
 //!
 //! The chain:
 //! 1. a new assembly, and in it a housing: a sketch on XY of 60 x 40, extruded 30, its vertical edge rounded, shelled
-//!    from its top, a hole drilled in its front, a datum plane off its back;
+//!    from its top with the roundings of its rim, a hole drilled in its front, a datum plane off its back;
 //! 2. a lid: a second part whose sketch stands on the side of the housing (a face of another part), extruded; a cap
-//!    beside them, its top front edge rounded and shelled from its top with the faces tangent to it opened;
+//!    beside them, its top front edge rounded and shelled from its top with the rounding of its rim opened;
 //! 3. the cap copied by a linear pattern of components along the top front edge of the housing; the lid joined to the
 //!    housing, and the joint still in hand made a slider sliding along X of the front; a datum
 //!    plane of the assembly off the left side of the housing;
@@ -36,7 +36,9 @@ use crate::person::{End, NewDoc, ToolUse, Typed};
 mod cap;
 mod machining;
 mod patterns;
+mod shelled;
 mod sketches;
+use shelled::{floor_rounded, inner_bevelled, inner_rounded, shelled};
 use sketches::{RectangleSketch, rectangle_sketch};
 
 /// The housing: 60 x 40 on XY, 30 tall.
@@ -202,10 +204,13 @@ fn housing(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>
             },
         )
     });
-    watch.step(driver, "the three edges at the bottom back left corner of the housing bevelled 1 and 2, mitred, the bottom left flipped", mitred);
-    let top = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: HOUSING_DEPTH / 2.0, z: HOUSING_HEIGHT });
-    let shelled = part_tool(driver, code!("shell"), vec![top], vec![Typed::number(code!("thickness"), 2.0)]);
-    watch.step(driver, "the housing shelled 2 from its top", shelled);
+    watch.step(
+        driver,
+        "the edges at the bottom back left corner bevelled 1 and 2, mitred, the bottom left flipped",
+        mitred,
+    );
+    let shelled = shelled(driver);
+    watch.step(driver, "the housing shelled 2 from its top with the roundings of its rim", shelled);
     let floor = floor_rounded(driver);
     watch.step(driver, "the inner edges of the floor of the housing rounded 0.5 by rule, only the floor picked", floor);
     let bevelled = inner_bevelled(driver);
@@ -358,7 +363,8 @@ fn holes_in_a_row(driver: &mut Driver) -> Result<StepKind, DriverError> {
 
 /// THE RIMS OF THE TWO HOLES OF THE FRONT ROUNDED IN TWO SETS: the fillet by the radius, the outer rim of the hole at
 /// the middle of the front picked, "Radius per edge" ticked and its set given 0.5; "Add a set" pressed, the rim of its
-/// copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the box.
+/// copy 12 along X picked into the new set and given 0.8 - two sets of one edge each, as a person makes them in the
+/// box.
 fn rims_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let rim = |x: f64| Aim::Edge(Point3 { x, y: 0.0, z: HOUSING_HEIGHT / 2.0 + HOLE_RADIUS });
     let own = qymcad_tool::FieldKey::of(code!("edge-radius"));
@@ -443,75 +449,6 @@ fn lid_corner(driver: &mut Driver, part: AnyId) -> Result<StepKind, DriverError>
         mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
     ];
     part_tool_switched(driver, code!("fillet"), Switched { picks, values, switches, modes })
-}
-
-/// THE INNER EDGES OF THE FLOOR OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE, ONLY THE FACES PICKED: the rule "the inner
-/// edges" chosen, "On the faces picked" ticked, the floor inside the housing clicked - the four edges where the floor
-/// meets the walls are rounded, the upright inner edges are not.
-fn floor_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    // a place of the floor the home view sees through the open top, by the back wall: the front wall hides the rest
-    let floor = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0 - 10.0, y: HOUSING_DEPTH - 5.0, z: 2.0 });
-    part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![floor],
-            values: vec![Typed::number(code!("radius"), 0.5)],
-            switches: vec![switch(code!("rule-on-faces"), qymcad_tool::Lit::On)],
-            modes: vec![
-                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
-                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
-                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
-            ],
-        },
-    )
-}
-
-/// THE INNER EDGES OF THE SHELLED HOUSING ROUNDED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the
-/// bar, the housing clicked by its front, every concave edge inside it rounded - the set follows the housing when it is
-/// made taller later.
-fn inner_rounded(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let front = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
-    part_tool_switched(
-        driver,
-        code!("fillet"),
-        Switched {
-            picks: vec![front],
-            values: vec![Typed::number(code!("radius"), 0.5)],
-            // the rule over the whole housing, not over the faces picked alone, which the rounding of the floor
-            // before it left on: the rounding remembers its switches between takes
-            switches: vec![
-                switch(code!("rule-on-faces"), qymcad_tool::Lit::Off),
-                switch(code!("tangent"), qymcad_tool::Lit::On),
-            ],
-            modes: vec![
-                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
-                mode_of(qymcad_tool::ModeKey::of(code!("by")), code!("by-radius")),
-                mode_of(qymcad_tool::ModeKey::of(code!("profile")), code!("circular")),
-            ],
-        },
-    )
-}
-
-/// THE INNER EDGES OF THE SHELLED HOUSING BEVELLED 0.5 BY RULE: the rule "the inner edges" chosen in the list of the
-/// chamfer's bar, the housing clicked by its front; the rounding by rule after it takes the inner edges the bevels
-/// leave at their feet.
-fn inner_bevelled(driver: &mut Driver) -> Result<StepKind, DriverError> {
-    let front = Aim::Face(Point3 { x: HOUSING_WIDTH / 2.0, y: 0.0, z: HOUSING_HEIGHT / 2.0 });
-    part_tool_switched(
-        driver,
-        code!("chamfer"),
-        Switched {
-            picks: vec![front],
-            values: vec![Typed::number(code!("leg"), 0.5)],
-            switches: vec![switch(code!("tangent"), qymcad_tool::Lit::On)],
-            modes: vec![
-                mode_of(qymcad_tool::ModeKey::of(code!("edges-by")), code!("edges-inner")),
-                mode_of(qymcad_tool::ModeKey::of(code!("size")), code!("symmetric")),
-                mode_of(qymcad_tool::ModeKey::of(code!("corner")), code!("flat")),
-            ],
-        },
-    )
 }
 
 /// A CORNER OF THE LID BEVELLED, BLENDED: the three edges meeting at its outer corner farthest from the origin, clicked

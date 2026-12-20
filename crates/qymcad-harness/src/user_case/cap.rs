@@ -1,5 +1,5 @@
 //! THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block whose top front edge is rounded,
-//! shelled from its top with "Tangent chain" ticked, so the rounding and the front tangent to it open with the top;
+//! shelled from its top with "Tangent chain" ticked, so the rounding of its rim opens with the top;
 //! then its back bottom edge projected, picked in 3D, into a sketch on XY. The one job owned here: the steps of the
 //! cap.
 
@@ -7,6 +7,7 @@ use qymcad_doc::AnyId;
 use qymcad_math::{Point2, Point3};
 use qymcad_tool::{Aim, code};
 
+use super::shelled::shell_made;
 use super::{RectangleSketch, Switched, part_tool_switched, rectangle_sketch, switch};
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
@@ -28,9 +29,9 @@ const RIM_RADIUS: f64 = 2.0;
 const WALL: f64 = 1.0;
 
 /// THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding
-/// tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and
-/// the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the
-/// chain stops: a scoop walled at its back, sides and bottom. Its component is answered.
+/// tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top and the rounding
+/// of its rim open, the front beyond the rounding walled: a box walled at its front, back, sides and bottom, open
+/// over its top and its rounded rim. Its component is answered.
 pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError> {
     let made = driver.run_named(ASSEMBLY, code!("new-part")).map(|()| StepKind::Edit);
     watch.step(driver, "a new part: the cap", made);
@@ -53,21 +54,19 @@ pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, Drive
     );
     watch.step(driver, "the top front edge of the cap rounded 2", rim);
     let top = Aim::Face(Point3 { x: CAP_FROM + CAP_WIDTH / 2.0, y: CAP_DEPTH / 2.0, z: CAP_HEIGHT });
-    let shelled = part_tool_switched(
-        driver,
-        code!("shell"),
-        Switched {
-            picks: vec![top],
-            values: vec![Typed::number(code!("thickness"), WALL)],
-            switches: vec![switch(code!("tangent-chain"), qymcad_tool::Lit::On)],
-            modes: Vec::new(),
-        },
-    );
-    watch.step(
-        driver,
-        "the cap shelled 1 from its top, its rounding and its front opened with it along the tangent chain",
-        shelled,
-    );
+    let shelled = shell_made(driver, |driver| {
+        part_tool_switched(
+            driver,
+            code!("shell"),
+            Switched {
+                picks: vec![top],
+                values: vec![Typed::number(code!("thickness"), WALL)],
+                switches: vec![switch(code!("tangent-chain"), qymcad_tool::Lit::On)],
+                modes: Vec::new(),
+            },
+        )
+    });
+    watch.step(driver, "the cap shelled 1 from its top, the rounding of its rim opened with it", shelled);
     let opened = sketch_on(driver, plane_xy()).map(|()| StepKind::Edit);
     watch.step(driver, "a sketch on XY in the cap", opened);
     let projected = back_edge_projected(driver);

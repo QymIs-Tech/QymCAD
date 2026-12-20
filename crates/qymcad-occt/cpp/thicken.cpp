@@ -94,12 +94,15 @@ struct OffsetMade : QymHistory {
     BRepOffset_MakeOffset& mk;
 };
 
+void qym_skin_offset_asked(BRepOffset_MakeOffset& mk, const TopoDS_Shape& from, const QymSkinAsk& ask) {
+    mk.Initialize(from, ask.by, ask.tolerance, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
+}
+
 /// THE PLATE of `from` (a face of `source`, or the whole of a sheet) offset by `thickness` into a closed solid: the
 /// face, its offset copy and the sides, not a lone second surface.
 static std::unique_ptr<QymShape> offset_plate(const QymShape& source, const TopoDS_Shape& from, double thickness) {
     BRepOffset_MakeOffset mk;
-    mk.Initialize(from, thickness, THICKEN_TOLERANCE, BRepOffset_Skin, false, false, GeomAbs_Arc,
-                  true);
+    qym_skin_offset_asked(mk, from, QymSkinAsk{thickness, THICKEN_TOLERANCE});
     mk.MakeOffsetShape();
     if (!mk.IsDone() || mk.Shape().IsNull()) return nullptr;
     OffsetMade history(mk);

@@ -1667,10 +1667,10 @@ cmd-along-tangent-hint = Белгіленсе — таңдалған қырға 
 cmd-keep-surface = Бетті сақтау
 # The hint of the switch "Keep surface".
 cmd-keep-surface-hint = Белгі алынса, бүкіл элемент, солай құрылса, өзі шығатын қырлар бойымен жүреді, құрылмаса — өз бетінің бетін ұстайды; белгіленсе — әрдайым бетті ұстап, тірелген бетпен кесіледі
-# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+# A switch of a shell: the roundings tangent to the rim of a face picked opened with it.
 cmd-tangent-faces = Жанама тізбек
 # The hint of the switch "Tangent chain" of a shell.
-cmd-tangent-faces-hint = Әр таңдалған бетпен бірге оны тегіс жалғастыратын беттерді ашу
+cmd-tangent-faces-hint = Әр таңдалған бетпен бірге оның шетінің дөңгелектеулерін ашу
 # A switch of a fillet: each edge rounded over a span of it only.
 cmd-fillet-span = Қырдың бөлігі
 # The hint of the switch "Span of the edge".

@@ -40,6 +40,7 @@ mod contract {
         mod a_corner_set_back_stops_each_rounding_at_its_distance;
         mod a_fault_of_occt_is_a_refusal;
         mod a_full_round_replaces_the_top_of_a_rib_by_the_round_touching_its_three_faces;
+        mod a_housing_with_a_rim_rounding_cut_square_is_walled_under_every_face;
         mod a_loft_along_a_path_runs_its_sections_along_it;
         mod a_loft_of_sections_with_holes_carries_every_hole_through;
         mod a_mitred_corner_of_bevels_meets_along_mitre_lines;

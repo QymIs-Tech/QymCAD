@@ -60,7 +60,7 @@ pub(crate) struct ShellWalls<'a> {
     pub(crate) side: ShellSide,
     /// The faces opened.
     pub(crate) open: &'a [NameId],
-    /// Whether they take along the faces running on tangentially from them.
+    /// Whether they take along the roundings tangent to their rims.
     pub(crate) reach: ChainReach,
 }
 

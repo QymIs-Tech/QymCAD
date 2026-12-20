@@ -26,7 +26,7 @@ pub struct ShellAsk {
     pub side: ShellSide,
     /// The faces opened; at least one of them must be on the body.
     pub open: Vec<NameId>,
-    /// Whether they take along the faces running on tangentially from them.
+    /// Whether they take along the roundings tangent to their rims.
     pub reach: ChainReach,
 }
 

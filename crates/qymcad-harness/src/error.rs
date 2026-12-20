@@ -122,6 +122,11 @@ pub enum DriverError {
         /// The kind of node.
         kind: FeatureCode,
     },
+    /// A step that makes a node left the history without a new one of this kind last: the tool was refused.
+    NodeNotMade {
+        /// The kind of node.
+        kind: FeatureCode,
+    },
     /// The program has no chooser waiting for an answer.
     NothingAsked,
     /// The program did not come to rest within the frames a step may take.
@@ -291,6 +296,7 @@ impl fmt::Display for DriverError {
             DriverError::NoCubeFace { side } => write!(f, "the view cube has no place turning the view to {side:?}"),
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
+            DriverError::NodeNotMade { kind } => write!(f, "the step left no new node {kind:?} last in the history"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side, zero } => {
                 write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")

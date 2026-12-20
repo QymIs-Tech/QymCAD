@@ -592,7 +592,7 @@ struct QymShellAsk {
     double thickness;
     QymShellSide side;
     QymSlice<QymName> open;
-    QymChainReach chain;  ///< whether the faces opened take along the faces running on tangentially from them
+    QymChainReach chain;  ///< whether the faces opened take along the roundings tangent to their rims
 };
 QYM_LAYOUT(QymShellAsk, 48, 8);
 QYM_AT(QymShellAsk, thickness, 8);

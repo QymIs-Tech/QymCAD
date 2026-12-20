@@ -14,8 +14,8 @@ disappear — the hollow opens through them.
    **Centred** (half each way).
 3. **Enter** applies, **Esc** cancels.
 
-**Tangent chain** in the bar above opens with each face you click the faces that run on smoothly from it - the
-rounded rim of a box with its top.
+**Tangent chain** in the bar above opens with each face you click the roundings of its rim - the rounded rim of a
+box with its top. The faces beyond the roundings stay walled.
 
 ## Order in the timeline
 

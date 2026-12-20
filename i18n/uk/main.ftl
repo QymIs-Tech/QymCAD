@@ -1665,10 +1665,10 @@ cmd-along-tangent-hint = Позначено — заокруглюються й 
 cmd-keep-surface = Зберігати поверхню
 # The hint of the switch "Keep surface".
 cmd-keep-surface-hint = Знято — увесь елемент іде вздовж ребер, з яких сходить, якщо так будується, а якщо ні — тримається поверхні своєї грані; позначено — завжди тримається поверхні й обрізається гранню, в яку впирається
-# A switch of a shell: the faces running on tangentially from a face picked opened with it.
+# A switch of a shell: the roundings tangent to the rim of a face picked opened with it.
 cmd-tangent-faces = Дотичний ланцюжок
 # The hint of the switch "Tangent chain" of a shell.
-cmd-tangent-faces-hint = Разом із кожною вибраною гранню відкрити грані, які гладко її продовжують
+cmd-tangent-faces-hint = Разом із кожною вибраною гранню відкрити заокруглення її краю
 # A switch of a fillet: each edge rounded over a span of it only.
 cmd-fillet-span = Ділянка ребра
 # The hint of the switch "Span of the edge".
