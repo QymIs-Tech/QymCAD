@@ -2,7 +2,9 @@
 //! moved anywhere and its sides listed from any of them, as a face picked lists its edges in the order the kernel
 //! keeps them, is pocketed and contoured along the very path of the rectangle at the origin listed from its first
 //! side, moved by as much. Reported behaviour: two equal pockets of one part, cut by one cutter with one set of
-//! values, were cut differently.
+//! values, were cut differently: by the side their lists began at, and - a rectangle 7 x 4 cut by a cutter of 2 at a
+//! stepover of 0.8 - by whether the first ring round it clears it to its middle, as deep as four radii of the cutter,
+//! where the ring after it stands exactly as narrow as the cutter clears whole.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
@@ -15,6 +17,10 @@ mod kit;
 
 /// How far two paths of one outline may stand apart, mm: the rounding of the offsets at another place.
 const ALIKE: f64 = 1e-6;
+
+/// The depth of a rectangle the first ring of the pocket clears to its middle: four radii of the kit's cutter, 6 mm
+/// across: 12 mm.
+const CLEARED_BY_ONE_RING: f64 = 12.0;
 
 /// A rectangle of `size` (a square where no depth is drawn) with its lower corner at `at`, counter-clockwise, its
 /// sides listed from the `first`-th.
@@ -86,7 +92,7 @@ proptest! {
     #[test]
     fn the_same_outline_is_cut_alike_wherever_it_stands_and_wherever_its_list_begins(
         width in 12.0..60.0f64,
-        depth in prop_oneof![Just(None), (12.0..60.0f64).prop_map(Some)],
+        depth in prop_oneof![Just(None), Just(Some(CLEARED_BY_ONE_RING)), (12.0..60.0f64).prop_map(Some)],
         x in -100.0..100.0f64,
         y in -100.0..100.0f64,
         first in 0..4usize,

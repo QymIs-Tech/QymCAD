@@ -6,7 +6,7 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
-use qymcad_math::{Length, Point2, Point3};
+use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::before::CutBefore;
 use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
@@ -161,10 +161,9 @@ impl<T: Copy> PocketJob<'_, T> {
 
     /// The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by what the
     /// finishing pass takes, then by every stepover more. A piece of the region the ring round it clears whole has no
-    /// loop of its own: one so narrow that no place of it stands further from that ring than the radius of the flat -
-    /// a loop too small to go down a ramp
-    /// along. Before a finishing pass the first ring cut by the step down is left out only where it is shorter than the
-    /// cutter is wide too: the ring round it is then run by the steps itself.
+    /// loop of its own: one so narrow that no place of it stands further from that ring than the radius of the flat,
+    /// within `tol::SAME_POINT` - a loop too small to go down a ramp along. Before a finishing pass the first ring cut by the step down is left out only where it is shorter than the
+    /// cutter is wide too, within the same tolerance: the ring round it is then run by the steps itself.
     fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
         let mut rooms = Rooms::new();
         let first = usize::from(self.finish.is_some());
@@ -180,8 +179,12 @@ impl<T: Copy> PocketJob<'_, T> {
             let mut ring = Vec::new();
             for region in shrunk {
                 let across = region.outer.bounds().size();
-                let narrow = |apart: Length| across.x.min(across.y) < 2.0 * (self.tool.flat_radius().mm - apart.mm);
-                let short = || region.outer.length() < self.tool.diameter().length().mm;
+                // within `tol::SAME_POINT`: a piece exactly as narrow as the ring round it clears - a rectangle four
+                // radii of the cutter deep - reads up to 4e-15 mm either side of it by where the rectangle stands, and
+                // read strictly the same pocket is cut by one ring more at one place than at another
+                let clears = |apart: Length| 2.0 * (self.tool.flat_radius().mm - apart.mm) + tol::SAME_POINT.mm;
+                let narrow = |apart: Length| across.x.min(across.y) < clears(apart);
+                let short = || region.outer.length() < self.tool.diameter().length().mm + tol::SAME_POINT.mm;
                 if (place > first && narrow(apart)) || (place == first && place > 0 && narrow(apart) && short()) {
                     continue;
                 }

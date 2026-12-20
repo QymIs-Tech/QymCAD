@@ -184,3 +184,54 @@ fn a_pocket_in_a_part_already_cut_out_says_nothing_holds_it_until_the_outline_is
     assert!(marked, "the row of the pocket says nothing of it");
     assert!(!first, "a pocket cut before the outline says nothing holds its part");
 }
+
+/// A point of a path drawn and the kind of run it lies on.
+#[derive(Clone, Copy, Debug)]
+struct Passed {
+    kind: qymcad_toolpath::RunKind,
+    at: Point3,
+}
+
+/// The points of the runs `runs`, each with its kind, moved so the least corner of the points that cut stands at the
+/// origin.
+fn from_least_corner(runs: &[qymcad_toolpath::DrawnRun]) -> Vec<Passed> {
+    let cut = runs.iter().filter(|run| run.kind == qymcad_toolpath::RunKind::Cut).flat_map(|run| run.points.iter());
+    let qymcad_math::Box3::Spanned(span) = qymcad_math::Box3::of_points(cut.copied()) else {
+        panic!("the path cuts nothing")
+    };
+    let least = span.min;
+    let moved = move |p: &Point3| Point3 { x: p.x - least.x, y: p.y - least.y, z: p.z };
+    runs.iter().flat_map(|run| run.points.iter().map(move |p| Passed { kind: run.kind, at: moved(p) })).collect()
+}
+
+/// Reported behaviour: two pockets of one part, alike in size, cut by one cutter with one set of values, were cut
+/// along different paths - one went down by a slope round a ring the other had not. On the reporter's document, from
+/// its file: the path of each, moved to the least corner of its own cut, is the path of the other.
+#[test]
+fn two_alike_pockets_cut_by_one_cutter_with_one_set_of_values_are_cut_along_one_path() {
+    let Some(sample) = crate::private_samples::sample("cam/two-alike-pockets.qcad") else {
+        eprintln!("PASSED OVER: cam/two-alike-pockets.qcad is not among the private samples");
+        return;
+    };
+    let mut driver = crate::start("machining-two-alike-pockets");
+    driver.open(&sample).expect("the sample opens");
+    driver.settle().expect("the program comes to rest");
+    let section = cam_section(&driver);
+    driver.quit();
+    let pockets: Vec<Vec<Passed>> = section
+        .operations()
+        .filter(|entry| matches!(entry.op.kind, qymcad_cam::OperationKind::Pocket(_)))
+        .map(|entry| from_least_corner(&crate::machining::path_in_world(&section, entry)))
+        .collect();
+    assert_eq!(pockets.len(), 2, "the document holds two pockets");
+    let first = &pockets[0];
+    let second = &pockets[1];
+    assert_eq!(first.len(), second.len(), "the pockets are cut by different counts of points");
+    for index in 0..first.len() {
+        let one = first[index];
+        let other = second[index];
+        assert_eq!(one.kind, other.kind, "a run of another kind at point {index}");
+        let apart = one.at.distance(other.at);
+        assert!(apart < qymcad_math::tol::SHARED_VERTEX.mm, "the paths part at point {index} by {apart} mm");
+    }
+}
