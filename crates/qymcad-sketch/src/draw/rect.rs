@@ -113,7 +113,7 @@ impl ShapeRule for RectRule {
 
     /// A way of drawing chosen starts the rectangle anew.
     fn derive(&self, _state: &ToolState, _read: &ToolRead<'_>) -> Derived {
-        Derived { restarts_on: vec![self.mode.clone()], ..Derived::default() }
+        Derived { restarts_on: vec![self.mode.clone()], ways: Some(self.mode.clone()), ..Derived::default() }
     }
 
     fn draft(&self, state: &ToolState, read: &ToolRead<'_>, sketch: Id<SketchRec>) -> Draft {

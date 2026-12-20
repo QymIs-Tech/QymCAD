@@ -16,11 +16,13 @@ use crate::rows::SettingRow;
 pub enum PageId {
     /// The language of the interface and of the help.
     General,
+    /// The keys and what the key of a tool does pressed again.
+    Keyboard,
     /// The colour scheme, the icons, the scale of the interface.
     Appearance,
     /// Projection, shading, the view cube, ghosts, edges of the model.
     View,
-    /// The mouse layout, the wheel, the orbit, the precision of a pick, the keys.
+    /// The mouse layout, the wheel, the orbit, the precision of a pick.
     MouseAndPick,
     /// A workbench's own page, listed in the order the workbenches registered.
     Workbench(WorkbenchCode),
@@ -61,7 +63,8 @@ impl Shelf {
 
 impl PageId {
     /// The program's own pages listed before the workbenches' pages.
-    const BEFORE_BENCHES: [PageId; 4] = [PageId::General, PageId::Appearance, PageId::View, PageId::MouseAndPick];
+    const BEFORE_BENCHES: [PageId; 5] =
+        [PageId::General, PageId::Keyboard, PageId::Appearance, PageId::View, PageId::MouseAndPick];
     /// The program's own pages listed after the workbenches' pages.
     const AFTER_BENCHES: [PageId; 3] = [PageId::Panels, PageId::FilesAndWork, PageId::System];
 
@@ -70,6 +73,7 @@ impl PageId {
     pub fn label(&self) -> Option<Key> {
         match self {
             PageId::General => Some(key!("settings-sec-general")),
+            PageId::Keyboard => Some(key!("settings-sec-keyboard")),
             PageId::Appearance => Some(key!("settings-sec-appearance")),
             PageId::View => Some(key!("settings-sec-view")),
             PageId::MouseAndPick => Some(key!("settings-sec-mouse")),
@@ -86,6 +90,7 @@ impl PageId {
         match self {
             PageId::Workbench(code) | PageId::AddOn(code) | PageId::Plugin(code) => Some(code),
             PageId::General
+            | PageId::Keyboard
             | PageId::Appearance
             | PageId::View
             | PageId::MouseAndPick
@@ -102,6 +107,7 @@ impl PageId {
             PageId::AddOn(_) => Shelf::AddOns,
             PageId::Plugin(_) => Shelf::Plugins,
             PageId::General
+            | PageId::Keyboard
             | PageId::Appearance
             | PageId::View
             | PageId::MouseAndPick
@@ -114,7 +120,7 @@ impl PageId {
 }
 
 /// Where a row stands: its page, and the group on the page it is listed under. A group is a heading on the page and
-/// a node under the page in the list on the left ("Mouse and selection -> Keys").
+/// a node under the page in the list on the left ("3D view -> Snap").
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RowPlace {
     /// The page.

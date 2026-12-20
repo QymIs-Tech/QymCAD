@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-The full list is in **Settings -> Mouse and selection -> Keys**; **Help -> Keyboard shortcuts** opens it. Keys are
+The full list is in **Settings -> Keyboard**; **Keyboard shortcuts** on the start screen opens it. Keys are
 reassigned there too.
 
 ![The keys in the settings: the key on the left, what it does on the right.](img/hotkeys.png)
@@ -38,6 +38,17 @@ select.
 
 Assembly: `I` insert a component, `N` new part, `U` new subassembly, `J` rigid joint, `D` datum plane.
 
+## The key of a tool pressed again
+
+By default the key of the tool in hand, pressed again, puts the tool down. In **Settings -> Keyboard** choose
+**Cycles through its modes** under **A tool's key pressed again**, and the key takes the next mode of
+the tool instead: `C` gives the circle by two points, then touching two curves, then by three points, then by its centre
+and radius again. The rectangle, the arc and the polygon go through their modes the same way. The status bar names the
+mode taken. A mode picked on the options bar is where the next press goes on from, and the tool is taken next time
+in that mode; a mode reached by the key is not kept. A drawing tool is not put down this way: with one mode it stays
+in hand as it is, and its button clicked again leaves it in the mode it is in. Put it down with `Esc`. A command of
+Part or Assembly pressed again is put down under either choice.
+
 ## When the cursor is in a text field
 
 While the cursor is in a field — the extrusion depth, a name, the search box — **a letter is typed**:
@@ -57,7 +68,7 @@ while the cursor is outside a field — inside one it types a space.
 
 ## Reassigning
 
-In **Keys** click the key of an action, then press the one you want. If it is already
+In **Settings -> Keyboard** click the key of an action, then press the one you want. If it is already
 taken in the same workbench, the program says which command has it and asks what to do — see below.
 
 Reassignments are kept in the settings and travel with the profile. A changed key has an arrow

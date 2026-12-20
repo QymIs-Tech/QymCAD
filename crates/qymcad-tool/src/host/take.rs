@@ -14,8 +14,8 @@ use super::{
 };
 use crate::said::{self, HostSaid};
 use crate::{
-    EditingKind, FieldDefault, FieldKey, Flow, Follow, Gesture, GrabBy, GrabHands, ModeKey, Origin, Pick, Remember,
-    ToolSpec, ToolStart, ViewRequest, usual,
+    EditingKind, FieldDefault, FieldKey, Flow, Follow, Gesture, GrabBy, GrabHands, ModeKey, Origin, Pick, Preset,
+    Remember, Tool, ToolSpec, ToolStart, ToolState, ViewRequest, usual,
 };
 
 /// Whether the box of a tool owes the keyboard to its first field once, as `keyboard` says. A tool a press of the view
@@ -28,6 +28,49 @@ fn owed_at_box(keyboard: crate::BoxKeyboard, origin: &Origin) -> super::Keyboard
     match keyboard {
         crate::BoxKeyboard::FirstFieldOnce => super::KeyboardOwed::Owed,
         crate::BoxKeyboard::Stays | crate::BoxKeyboard::FirstField => super::KeyboardOwed::Paid,
+    }
+}
+
+/// A tool as it is taken: what the hand holds before anything is worked out for it.
+struct Taking {
+    tool: Arc<dyn Tool>,
+    preset: Option<Preset>,
+    origin: Origin,
+    state: ToolState,
+    told: Vec<Notice>,
+}
+
+/// The tool held as taken: its state started, its stage ready, nothing previewed, the keyboard free and owed to its
+/// first field as the tool says.
+fn newly_held(taking: Taking) -> HeldTool {
+    let Taking { tool, preset, origin, state, told } = taking;
+    let first_field = owed_at_box(tool.keyboard_at_box(), &origin);
+    HeldTool {
+        tool,
+        preset,
+        origin,
+        state,
+        stage: Stage::Ready { preview: None },
+        keyboard: Keyboard::Free,
+        first_field,
+        derived: crate::Derived::default(),
+        follow: Follow::Nothing,
+        told,
+        preview: None,
+        ghost: None,
+        legs: None,
+        pointed_row: None,
+        product: None,
+        previewed: None,
+        shown_view: None,
+        chain: Chain::Goes,
+        dragging: None,
+        gesturing: super::gesture::Gesturing::Closed,
+        in_drag: super::gesture::InDrag::No,
+        boxed: super::Boxed::Closed,
+        own_step: refresh::OwnStep::None,
+        laid_for: refresh::LaidFor::default(),
+        bar_way: None,
     }
 }
 
@@ -93,33 +136,7 @@ pub(super) fn take(host: &mut ToolHost, request: TakeRequest, view: &HostView<'_
     let drops_selection = matches!(spec.flow, Flow::Drawing(_))
         && matches!(request.start, StartKind::Fresh)
         && !view.selection.is_empty();
-    let first_field = owed_at_box(tool.keyboard_at_box(), &request.origin);
-    host.held = Some(HeldTool {
-        tool,
-        preset: request.preset,
-        origin: request.origin,
-        state,
-        stage: Stage::Ready { preview: None },
-        keyboard: Keyboard::Free,
-        first_field,
-        derived: crate::Derived::default(),
-        follow: Follow::Nothing,
-        told,
-        preview: None,
-        ghost: None,
-        legs: None,
-        pointed_row: None,
-        product: None,
-        previewed: None,
-        shown_view: None,
-        chain: Chain::Goes,
-        dragging: None,
-        gesturing: super::gesture::Gesturing::Closed,
-        in_drag: super::gesture::InDrag::No,
-        boxed: super::Boxed::Closed,
-        own_step: refresh::OwnStep::None,
-        laid_for: refresh::LaidFor::default(),
-    });
+    host.held = Some(newly_held(Taking { tool, preset: request.preset, origin: request.origin, state, told }));
     // A drawing tool makes new shapes, it does not work on what was selected: what was selected is let go when it is
     // taken, whatever the door, so a shape drawn next does not stand beside a selection the person forgot about.
     // Reported behaviour: a line selected, the circle taken and drawn, and the line stood selected the whole time.
@@ -180,6 +197,11 @@ pub(super) fn put_down(host: &mut ToolHost, why: PutDownWhy) -> Vec<HostEffect> 
         let preset: Vec<&ModeKey> =
             held.preset.iter().flat_map(|preset| preset.modes.iter().map(|set| &set.group)).collect();
         remembered.modes.retain(|set| !preset.contains(&&set.group));
+        // the way the key walked to is not kept: the next take starts in the way the bar left
+        if let Some(way) = &held.bar_way {
+            remembered.modes.retain(|set| set.group != way.group);
+            remembered.modes.push(way.clone());
+        }
         if spec.remembers == Remember::Nothing {
             remembered.switches.clear();
             remembered.fields.clear();
@@ -246,7 +268,7 @@ pub(super) fn fresh_again(host: &mut ToolHost, view: &HostView<'_>) -> Vec<HostE
 }
 
 /// The tool goes on in `state` after an Apply: its last request and preview forgotten, its stage worked out again.
-pub(super) fn restart(host: &mut ToolHost, state: crate::ToolState, view: &HostView<'_>) -> Vec<HostEffect> {
+pub(super) fn restart(host: &mut ToolHost, state: ToolState, view: &HostView<'_>) -> Vec<HostEffect> {
     if let Some(held) = host.held.as_mut() {
         held.state = state;
         held.previewed = None;
@@ -271,7 +293,7 @@ impl ToolHost {
 /// edges, vertices and the axes on them, taken again on the body that part ends in now, an element by its name where
 /// that body holds it; one it does not hold is let go and the tool waits for a click there, as the released paste
 /// found the face again on the current body or waited (`paste_feature`, `current_body`).
-fn again(mut state: crate::ToolState, target: crate::ReopenTarget, read: &crate::ToolRead<'_>) -> crate::ToolState {
+fn again(mut state: ToolState, target: crate::ReopenTarget, read: &crate::ToolRead<'_>) -> ToolState {
     state.editing = crate::Editing::New;
     let crate::ReopenTarget::Node(node) = target else { return state };
     let part = read.path.active().or_else(|| read.doc.node(node).map(|record| record.part));

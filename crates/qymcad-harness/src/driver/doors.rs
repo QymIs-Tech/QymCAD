@@ -102,6 +102,16 @@ impl Driver {
         Ok(given)
     }
 
+    /// THE KEY OF THE COMMAND TAKING `tool` PRESSED, whatever comes of it: the tool taken, put down, or given its next
+    /// way of drawing, as the settings choose for a key pressed again.
+    ///
+    /// # Errors
+    /// [`DriverError::NoCommandFor`] when no command takes the tool; what a key answers.
+    pub fn press_key_of(&mut self, tool: &ToolId) -> Result<KeyGiven, DriverError> {
+        let binding = self.command_taking(tool)?.key;
+        self.binding(&binding)
+    }
+
     /// TAKE A TOOL FROM THE MENU OF THE VIEW: a right click at `over`, the first of the ordinary picks of its contract,
     /// and its command chosen from the menu that opens - a command placed over that kind of pick, or over a piece.
     /// [`DoorTaken::NoDoor`] for a command placed in no menu of the view.

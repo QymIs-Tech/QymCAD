@@ -12,7 +12,7 @@ use qymcad_phrase::MessageKey;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_select::{Accepts, Picked};
 use qymcad_settings::BarSet;
-use qymcad_settings::hotkeys::{ActionId, Binding, HotkeyRow, HotkeySettings, KeyPress, Rebind};
+use qymcad_settings::hotkeys::{ActionId, Binding, HotkeyRow, HotkeySettings, KeyAgain, KeyPress, Rebind};
 
 use crate::said::{self, HostSaid};
 use crate::{
@@ -200,6 +200,9 @@ pub enum RunOutcome {
     Acted,
     /// The button of the tool in hand was pressed.
     Pressed,
+    /// Its tool was in hand and stays: a drawing tool pressed again under "Cycles through its modes", its key taking
+    /// its next way of drawing.
+    Stays,
     /// It was refused, and why.
     Refused(Refusal),
 }
@@ -232,6 +235,8 @@ pub struct RunView<'a> {
     pub acts: &'a dyn ActDoor,
     /// What a tool of the view left standing in the view.
     pub left: ViewLeft,
+    /// What the key of the tool in hand does pressed again, as the settings say.
+    pub again: KeyAgain,
 }
 
 /// What a tool of the view left standing in the view after it was put down.
@@ -350,7 +355,8 @@ impl Commands {
         self.order.iter().filter_map(|id| self.rows.get(id))
     }
 
-    /// Runs a command, whatever door it came through: a lit row puts its tool down, another row takes its tool (the
+    /// Runs a command, whatever door it came through: a lit row puts its tool down (or, for a drawing tool as the
+    /// settings choose, keeps it in hand, its key taking its next way of drawing), another row takes its tool (the
     /// tool in hand put down first) or runs its action. A command whose needs are not met is refused in words.
     pub fn run(&self, id: &CommandId, origin: Origin, host: &mut ToolHost, view: &RunView<'_>) -> Ran {
         let refused = |cause: HostSaid| {
@@ -369,6 +375,26 @@ impl Commands {
                     return ran;
                 }
                 if host.holds(&run.tool, run.preset.as_ref()) {
+                    // under "Cycles through its modes" a drawing tool pressed again stays in hand: its key takes its
+                    // next way (none for a tool of one way), any other door leaves it as it is. Reported behaviour:
+                    // the line pressed again was put down while the circle stayed, and the lit button of the circle
+                    // took its next way as its key does.
+                    if view.again == KeyAgain::NextWay && host.draws() {
+                        let effects = match origin {
+                            Origin::Key => host.next_way(&view.host).unwrap_or_default(),
+                            Origin::Button
+                            | Origin::More
+                            | Origin::Search
+                            | Origin::Menu
+                            | Origin::CanvasMenu
+                            | Origin::TreeMenu
+                            | Origin::Properties
+                            | Origin::DoubleClick
+                            | Origin::Grab(_)
+                            | Origin::Plugin(_) => Vec::new(),
+                        };
+                        return Ran { outcome: RunOutcome::Stays, effects, asks: Vec::new() };
+                    }
                     let effects = host.put_down(PutDownWhy::PressedAgain);
                     return Ran { outcome: RunOutcome::PutDown, effects, asks: Vec::new() };
                 }

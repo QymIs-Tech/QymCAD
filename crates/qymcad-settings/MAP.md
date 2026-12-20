@@ -72,6 +72,18 @@ The general section: language, help, what the program starts with, imports, auto
   - `fn label(self) -> Key`
 - `pub struct GeneralSettings` - The general section.
 
+## `qymcad_settings::hotkeys::again`
+
+What the key of the tool in hand does pressed again: put the tool down, as it always did, or take the tool's next
+
+- `pub enum KeyAgain` - What the key of the tool in hand does pressed again.
+- `impl Choice for KeyAgain`
+  - `const ALL: &'static [KeyAgain]`
+  - `fn code(self) -> &'static str`
+  - `fn label(self) -> Key`
+  - `fn hint(self) -> Option<Key>`
+- `pub struct KeyboardSettings` - How the keyboard behaves, apart from which key runs what.
+
 ## `qymcad_settings::hotkeys::chord`
 
 A key with its modifiers, a binding of one or more of them, and their stored spelling.
@@ -412,7 +424,7 @@ Where a row stands in the settings window: its page and the group on the page. T
 - `impl Shelf`
   - `pub fn label(self) -> Option<Key>` - The catalogue key of the node a shelf hangs its pages under; none at the top level.
 - `impl PageId`
-  - `const BEFORE_BENCHES: [PageId; 4]` - The program's own pages listed before the workbenches' pages.
+  - `const BEFORE_BENCHES: [PageId; 5]` - The program's own pages listed before the workbenches' pages.
   - `const AFTER_BENCHES: [PageId; 3]` - The program's own pages listed after the workbenches' pages.
   - `pub fn label(&self) -> Option<Key>` - The catalogue key of an own page's name; a workbench, an add-on and a plugin name their page themselves.
   - `pub fn owner(&self) -> Option<&WorkbenchCode>` - The workbench, add-on or plugin that owns the page; none for the program's own.
@@ -501,7 +513,7 @@ The table of rows: one row per setting, read by the settings window (which draws
 - `enum Shape` - How a declared row is drawn.
 - `struct Decl` - A row as declared.
 - `const COUNT: NumberDecl` - A whole number with a step of one; each row sets its own ends.
-- `const OWN_ROWS: [Decl; 46]` - The program's own rows, in the order of the window.
+- `const OWN_ROWS: [Decl; 47]` - The program's own rows, in the order of the window.
 - `pub fn own_row(field: &FieldId) -> Option<SettingRow>` - The program's own row of `field`: a workbench that shows one of the program's own settings on its page registers this row again with its place changed ([`crate::SettingsStore::register`] keeps one row per field).
 - `pub fn own_rows() -> Vec<SettingRow>` - The program's own rows, in the order of the window.
 - `impl NumberDecl`

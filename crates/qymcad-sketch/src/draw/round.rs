@@ -457,7 +457,7 @@ impl ShapeRule for CircleRule {
 
     /// A way of drawing chosen starts the circle anew.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        Derived { restarts_on: vec![self.mode.clone()], ..self.size.derive(state, read) }
+        Derived { restarts_on: vec![self.mode.clone()], ways: Some(self.mode.clone()), ..self.size.derive(state, read) }
     }
 
     fn opens(&self, _state: &ToolState, applied: &Made, read: &ToolRead<'_>) -> Option<AnyId> {
@@ -729,7 +729,11 @@ impl ShapeRule for ArcRule {
 
     /// A way of drawing chosen starts the arc anew; the place of an arc no field can tell is hidden.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let mut derived = Derived { restarts_on: vec![self.mode.clone()], ..self.size.derive(state, read) };
+        let mut derived = Derived {
+            restarts_on: vec![self.mode.clone()],
+            ways: Some(self.mode.clone()),
+            ..self.size.derive(state, read)
+        };
         // the place is shown only of an arc it names alone: not of a dimension the pieces of a cut circle share
         if let Some(record) = state.editing.record()
             && !ArcPlace::places(record, read)

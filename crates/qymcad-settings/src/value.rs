@@ -15,7 +15,7 @@ use crate::general::{
     AutosaveEvery, HelpLanguageChoice, HelpOpens, ImportAsk, KernelThreads, MeshDensity, RecentLimit, StartScreen,
     StartWith, UndoCap,
 };
-use crate::hotkeys::HotkeySettings;
+use crate::hotkeys::{HotkeySettings, KeyAgain};
 use crate::layout::{
     BarAlign, BarLines, BarOpacity, BarSet, BarSize, Captions, PanelKey, PanelOpacity, ToolBarPlace, WorkbenchCode,
 };
@@ -209,6 +209,7 @@ pub(crate) fn read(settings: &Settings, machine: &MachineState, field: &FieldId)
         FieldId::PanelOpacity => SettingValue::Number(f64::from(settings.layout.panel_opacity.0)),
         FieldId::BarCaptions => SettingValue::Switch(bar.captions.switched()),
         FieldId::BarSets => SettingValue::BarSets(settings.layout.bar_sets.clone()),
+        FieldId::KeyAgain => choice(settings.keyboard.again),
         FieldId::Hotkeys => SettingValue::Hotkeys(settings.hotkeys.clone()),
         FieldId::Profile => SettingValue::Profile(Box::new(settings.clone())),
         FieldId::Workbench { bench, name } => match workbench_field(settings, bench, name) {
@@ -351,6 +352,7 @@ pub(crate) fn write(held: &mut Held<'_>, row: &SettingRow, value: SettingValue) 
             let SettingValue::BarSets(sets) = value else { return Err(ChangeRefused::WrongKind) };
             settings.layout.bar_sets = sets;
         }
+        FieldId::KeyAgain => settings.keyboard.again = chosen::<KeyAgain>(value)?,
         FieldId::Hotkeys => {
             let SettingValue::Hotkeys(hotkeys) = value else { return Err(ChangeRefused::WrongKind) };
             settings.hotkeys = hotkeys;
@@ -445,6 +447,7 @@ pub fn effects_of(field: &FieldId) -> Vec<Effect> {
         | FieldId::ZoomEditing
         | FieldId::OrbitAbout
         | FieldId::Pick
+        | FieldId::KeyAgain
         | FieldId::UpdateEvery
         | FieldId::SnapInference
         | FieldId::GridStep

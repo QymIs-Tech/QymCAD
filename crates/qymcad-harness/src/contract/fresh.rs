@@ -100,6 +100,7 @@ impl Between<'_> {
             update: _,
             layout: _,
             hotkeys: _,
+            keyboard: _,
             workbenches,
         } = self.found;
         let codes: std::collections::BTreeSet<_> = workbenches.keys().chain(self.after.workbenches.keys()).collect();
@@ -118,7 +119,8 @@ impl Between<'_> {
             SectionId::Graphics => found.graphics == after.graphics,
             SectionId::Update => found.update == after.update,
             SectionId::Layout => found.layout == after.layout,
-            SectionId::Hotkeys => found.hotkeys == after.hotkeys,
+            // the record of how the keyboard behaves is written by a row of the keys' section
+            SectionId::Hotkeys => found.hotkeys == after.hotkeys && found.keyboard == after.keyboard,
             SectionId::Workbench(code) => found.workbenches.get(code) == after.workbenches.get(code),
         }
     }

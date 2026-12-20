@@ -63,13 +63,7 @@ const MENUS: [MenuRows; 5] = [
     },
     MenuRows {
         title: key!("menu-help"),
-        items: &[
-            key!("help-title"),
-            key!("help-hotkeys"),
-            key!("help-report"),
-            key!("help-about"),
-            key!("help-support"),
-        ],
+        items: &[key!("help-title"), key!("help-report"), key!("help-about"), key!("help-support")],
     },
 ];
 

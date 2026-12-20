@@ -85,7 +85,8 @@ impl Program {
         let world = &self.world;
         let left = if world.section.is_some() { ViewLeft::Section } else { ViewLeft::Nothing };
         let ran = with_views(world, &held, |host, bench| {
-            let run = RunView { host: *host, bench: *bench, acts: &world.registry, left };
+            let again = world.store.settings().keyboard.again;
+            let run = RunView { host: *host, bench: *bench, acts: &world.registry, left, again };
             world.registry.commands().run(&ask.command, ask.origin.clone(), tools, &run)
         });
         if let RunOutcome::Refused(refusal) = &ran.outcome {

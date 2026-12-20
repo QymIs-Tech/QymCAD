@@ -471,6 +471,10 @@ pub struct Derived {
     /// The groups of the bar whose choice, the one in force too, lets go of every pick the tool holds: a way of drawing
     /// a rectangle, an arc or a circle chosen starts the shape anew.
     pub restarts_on: Vec<ModeKey>,
+    /// The group of the tool's ways of drawing, which its key pressed again walks when the person chose so in the
+    /// settings ([`crate::ToolHost::next_way`]): the circle by its centre, by two points, touching two curves, by three
+    /// points. `None`, as most tools answer: a tool of one way.
+    pub ways: Option<ModeKey>,
     /// The groups of the bar whose choice, made while the box stands, makes the box come up anew: its fields made of
     /// the values of the way chosen and the keyboard given to it as [`Tool::keyboard_at_box`] says (the ways of a
     /// corner: released `corner.focus` set again at a way of rounding or of a chamfer chosen with the box open).

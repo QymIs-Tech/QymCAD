@@ -12,6 +12,7 @@ use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 use crate::choice::{ChoiceItem, items_of};
 use crate::field::{FieldId, SectionId};
 use crate::general::{HelpOpens, MeshDensity};
+use crate::hotkeys::KeyAgain;
 use crate::layout::{BarAlign, BarLines, ToolBarPlace, WorkbenchCode};
 use crate::look::{Engine, FaceShading, MouseNav, OrbitAbout, PickPrecision, Projection, Samples, UpdateEvery};
 use crate::look::{GizmoSize, ViewcubeSize, ZoomAt, ZoomWhileEditing};
@@ -167,7 +168,7 @@ const COUNT: NumberDecl = NumberDecl {
 };
 
 /// The program's own rows, in the order of the window.
-const OWN_ROWS: [Decl; 46] = [
+const OWN_ROWS: [Decl; 47] = [
     Decl {
         field: FieldId::Language,
         section: SectionId::General,
@@ -390,9 +391,18 @@ const OWN_ROWS: [Decl; 46] = [
         element: Element::Stacked,
     },
     Decl {
+        field: FieldId::KeyAgain,
+        section: SectionId::Hotkeys,
+        place: RowPlace::on(PageId::Keyboard),
+        label: key!("settings-again"),
+        hint: None,
+        shape: Shape::Choice(items_of::<KeyAgain>),
+        element: Element::OfKind,
+    },
+    Decl {
         field: FieldId::Hotkeys,
         section: SectionId::Hotkeys,
-        place: RowPlace::in_group(PageId::MouseAndPick, key!("settings-group-keys")),
+        place: RowPlace::on(PageId::Keyboard),
         label: key!("hotkeys-title"),
         hint: Some(key!("hotkeys-rebind-note")),
         shape: Shape::Panel,

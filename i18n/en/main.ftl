@@ -40,7 +40,6 @@ file-quit = Quit
 
 ## Help menu
 
-help-hotkeys = Keyboard shortcuts…
 help-about = About…
 help-support = Support the author…
 
@@ -287,6 +286,10 @@ scheme-color-icon-datum-secondary = datum secondary accent
 
 # --- KEYBOARD SHORTCUTS ---
 hotkeys-title = Keyboard shortcuts
+settings-again = A tool's key pressed again
+settings-again-puts-down = Puts the tool down
+settings-again-next-way = Cycles through its modes
+settings-again-next-way-hint = The circle, the rectangle, the arc and the polygon take their modes in turn: the circle by two points, then touching two curves, then by three points, and back to the centre and the radius. A drawing tool with one mode stays in hand; Esc puts it down.
 help-title = Help
 help-search = Search the help
 help-back = Back
@@ -725,6 +728,7 @@ tool-rotate = Rotate
 opt-rect-rotated = Rotated: 2 points give a side, the third gives the height
 opt-text-as-note = Place it as a note (not geometry)
 opt-rect-mode = Rect:
+opt-way-in-force = { $tool }: { $way }
 tool-rect = Rectangle
 opt-radius = Radius
 opt-fillet-chord = Chord
@@ -2155,6 +2159,7 @@ mesh-size = Size: { $v }
 settings-search = Search the settings
 settings-search-empty = Nothing found — try another word
 settings-sec-general = General
+settings-sec-keyboard = Keyboard
 settings-sec-appearance = Appearance
 settings-reset-section = Reset this section
 settings-expand = Expand
@@ -2169,7 +2174,6 @@ settings-sec-addons = Add-ons
 settings-sec-plugins = Plugins
 settings-group-theme = Theme
 settings-group-icons = Icons
-settings-group-keys = Keys
 settings-group-tools = Tools
 settings-group-snap = Snap
 settings-group-display = Display

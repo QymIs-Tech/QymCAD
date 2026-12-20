@@ -40,7 +40,6 @@ file-quit = Шығу
 
 ## Help menu
 
-help-hotkeys = Пернелер тіркесімі…
 help-about = Бағдарлама туралы…
 help-support = Авторды қолдау…
 
@@ -287,6 +286,10 @@ scheme-color-icon-datum-secondary = База (қосымша)
 
 # --- KEYBOARD SHORTCUTS ---
 hotkeys-title = Пернелер тіркесімі
+settings-again = Құрал пернесін қайта басу
+settings-again-puts-down = Құралды қояды
+settings-again-next-way = Тәсілдерді кезекпен ауыстырады
+settings-again-next-way-hint = Шеңбер, тіктөртбұрыш, доға және көпбұрыш тәсілдерін кезекпен алады: шеңбер екі нүкте бойынша, содан кейін екі қисыққа жанама, содан кейін үш нүкте бойынша, және қайтадан центр мен радиус бойынша. Бір тәсілі бар сызу құралы қолда қалады; Esc оны қояды.
 help-title = Анықтама
 help-search = Анықтамадан іздеу
 help-back = Артқа
@@ -725,6 +728,7 @@ tool-rotate = Бұру
 opt-rect-rotated = Бұрылған: 2 нүкте қабырғаны береді, үшіншісі биіктікті
 opt-text-as-note = Ескертпе ретінде қою (геометрия емес)
 opt-rect-mode = Тіктөрт.:
+opt-way-in-force = { $tool }: { $way }
 tool-rect = Тіктөртбұрыш
 opt-radius = Радиус
 opt-fillet-chord = Хорда
@@ -2151,6 +2155,7 @@ mesh-size = Өлшемі: { $v }
 settings-search = Баптаулардан іздеу
 settings-search-empty = Ештеңе табылмады — басқа сөзді байқап көріңіз
 settings-sec-general = Жалпы
+settings-sec-keyboard = Пернетақта
 settings-sec-appearance = Сыртқы көрініс
 settings-reset-section = Бұл бөлімді қайтару
 settings-expand = Кеңейту
@@ -2165,7 +2170,6 @@ settings-sec-addons = Қосымшалар
 settings-sec-plugins = Плагиндер
 settings-group-theme = Тақырып
 settings-group-icons = Белгішелер
-settings-group-keys = Пернелер
 settings-group-tools = Құралдар
 settings-group-snap = Байланыстыру
 settings-group-display = Көрсету

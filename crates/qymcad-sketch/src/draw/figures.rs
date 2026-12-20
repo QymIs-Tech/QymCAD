@@ -389,14 +389,15 @@ impl ShapeRule for PolygonRule {
 
     /// The field of the size the sign does not show, hidden on a polygon edited.
     fn derive(&self, state: &ToolState, _read: &ToolRead<'_>) -> Derived {
+        let ways = Some(self.fit.clone());
         if state.editing.kind() == EditingKind::New {
-            return Derived::default();
+            return Derived { ways, ..Derived::default() };
         }
         let hidden = match self.round.shown(state) {
             RoundSize::Radius => self.round.diameter.clone(),
             RoundSize::Diameter => self.radius.field.clone(),
         };
-        Derived { hidden: vec![hidden], ..Derived::default() }
+        Derived { hidden: vec![hidden], ways, ..Derived::default() }
     }
 
     fn spec(&self) -> &ToolSpec {

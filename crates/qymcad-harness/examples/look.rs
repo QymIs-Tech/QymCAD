@@ -388,7 +388,7 @@ const STATES: &[State] = &[
     State { name: "11-settings-6", reach: |d| page(d, key!("settings-sec-panels")) },
     State { name: "11-settings-7", reach: |d| page(d, key!("settings-sec-files")) },
     State { name: "11-settings-8", reach: |d| page(d, key!("settings-sec-system")) },
-    State { name: "13-hotkeys", reach: |d| menu(d, &[key!("menu-help"), key!("help-hotkeys")]) },
+    State { name: "13-hotkeys", reach: |d| page(d, key!("settings-sec-keyboard")) },
     State { name: "23-cube-a", reach: |d| orbit(d, egui::vec2(120.0, 40.0)) },
     State { name: "23-cube-b", reach: |d| orbit(d, egui::vec2(-160.0, 90.0)) },
     State { name: "23-cube-c", reach: |d| orbit(d, egui::vec2(60.0, -150.0)) },

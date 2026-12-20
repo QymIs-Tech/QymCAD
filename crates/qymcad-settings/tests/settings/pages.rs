@@ -5,7 +5,7 @@
 //!
 //! `resetting_a_section_touches_only_that_section` is held by
 //! `tests/settings.rs::a_reset_of_a_page_puts_back_its_rows_and_touches_no_other`. The released reset left the keys
-//! alone; here the keys are a row of the page of the mouse and go back with it.
+//! alone; here the keys are a row of the page of the keyboard and go back with it.
 
 use std::collections::BTreeMap;
 
@@ -62,4 +62,18 @@ fn no_row_is_a_label_that_sets_nothing() {
 fn the_field_of_view_names_the_projection_it_needs() {
     let hint = own_row(&FieldId::FieldOfView).and_then(|row| row.hint);
     assert_eq!(hint, Some(key!("settings-fov-needs-persp")), "the field of view does not say it needs perspective");
+}
+
+/// THE KEYS HAVE A PAGE OF THEIR OWN, RIGHT AFTER GENERAL: the table of the keys and the choice of what the key of the
+/// tool in hand does pressed again, the choice first, as it is one line and the table is long. Red before: the table
+/// was a group of the page of the mouse, after the appearance and the view, and the choice did not exist.
+#[test]
+fn the_keys_have_a_page_of_their_own_after_general() {
+    let rows = own_rows();
+    let listed = pages(&rows);
+    assert_eq!(listed.get(..2), Some(&[PageId::General, PageId::Keyboard][..]), "the pages begin {listed:?}");
+    let on_keyboard: Vec<FieldId> =
+        rows.iter().filter(|row| row.place.page == PageId::Keyboard).map(|row| row.field.clone()).collect();
+    assert_eq!(on_keyboard, vec![FieldId::KeyAgain, FieldId::Hotkeys], "the rows of the keyboard page");
+    assert_eq!(PageId::Keyboard.label(), Some(key!("settings-sec-keyboard")), "the page is named");
 }

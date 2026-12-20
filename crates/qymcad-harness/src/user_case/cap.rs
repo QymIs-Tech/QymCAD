@@ -1,7 +1,7 @@
 //! THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block whose top front edge is rounded,
 //! shelled from its top with "Tangent chain" ticked, so the rounding and the front tangent to it open with the top;
-//! then its back bottom edge projected, picked in 3D, into a sketch on XY. The one job owned here: the steps of the
-//! cap.
+//! then its back bottom edge projected, picked in 3D, into a sketch on XY, and a circle by two points laid beside it
+//! by the way the key of the circle pressed again takes. The one job owned here: the steps of the cap.
 
 use qymcad_doc::AnyId;
 use qymcad_math::{Point2, Point3};
@@ -26,6 +26,8 @@ const CAP_HEIGHT: f64 = 10.0;
 const RIM_RADIUS: f64 = 2.0;
 /// Its wall: thinner than the rounding's radius.
 const WALL: f64 = 1.0;
+/// The diameter of the circle laid in front of the cap by two points.
+const RING_ACROSS: f64 = 10.0;
 
 /// THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding
 /// tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and
@@ -76,11 +78,44 @@ pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, Drive
         "the back bottom edge of the cap projected into it, picked in 3D, as linked construction",
         projected,
     );
+    let cycling = key_cycles_ways(driver);
+    watch.step(driver, "\"Cycles through its modes\" chosen in Settings -> Keyboard", cycling);
+    let ring = circle_by_two_points_on_its_key(driver);
+    watch.step(driver, "a circle by two points in it, its way taken by the key of the circle pressed again", ring);
     let finished = driver.finish_open().map(|()| StepKind::Edit);
     watch.step(driver, "the sketch of the projected edge finished", finished);
     let left = driver.finish_open().map(|()| StepKind::Look);
     watch.step(driver, "the cap left", left);
     Ok(part)
+}
+
+/// "Cycles through its modes" chosen on the page of the keyboard, as a person chooses it, and the settings closed.
+fn key_cycles_ways(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    driver.settings_page(qymcad_phrase::key!("settings-sec-keyboard"))?;
+    let choice = driver.say(qymcad_phrase::key!("settings-again-next-way"));
+    driver.press_words(&choice)?;
+    driver.close_settings_if_open()?;
+    driver.settle()?;
+    Ok(StepKind::Look)
+}
+
+/// The circle taken by its key and its key pressed again, so it draws by two points; a circle of diameter 10 laid
+/// in front of the cap by two clicks across it, and the tool put down.
+fn circle_by_two_points_on_its_key(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let tool = driver.tool(SKETCH, code!("circle"))?;
+    let _taken = driver.take_by(&tool, qymcad_tool::EntryDoor::Key)?;
+    let _again = driver.press_key_of(&tool)?;
+    driver.settle()?;
+    let mode = qymcad_tool::ModeKey::new("mode").map_err(|_| DriverError::NoSpec { tool: tool.clone() })?;
+    let way = driver.harness().held(|view| view.state.choice(&mode).map(|choice| choice.as_str().to_owned())).flatten();
+    if way.as_deref() != Some("two-points") {
+        return Err(DriverError::OtherWay { tool, way });
+    }
+    let front = -CAP_DEPTH / 2.0;
+    driver.click_aim(&Aim::Sheet(Point2 { x: CAP_FROM, y: front }))?;
+    driver.click_aim(&Aim::Sheet(Point2 { x: CAP_FROM + RING_ACROSS, y: front }))?;
+    driver.put_down()?;
+    Ok(StepKind::Edit)
 }
 
 /// The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.

@@ -344,6 +344,7 @@ impl Scope<'_> {
             // nor words of a step held: the frame says its own; a choice of its bar keeps its picks
             said_held: None,
             restarts_on: Vec::new(),
+            ways: None,
             box_anew_on: Vec::new(),
             // nor a step of its take to take back at Esc
             takes_back: qymcad_tool::TakesBack::Nothing,

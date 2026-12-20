@@ -7,6 +7,7 @@
 //! record of the full layout would freeze it, and an action added later would never get its key for anyone who had
 //! ever touched the keys.
 
+mod again;
 mod chord;
 mod keys;
 mod platform;
@@ -18,6 +19,7 @@ use qymcad_home::Platform;
 use qymcad_phrase::{Arg, Phrase, key};
 use serde::{Deserialize, Serialize};
 
+pub use again::{KeyAgain, KeyboardSettings};
 pub use chord::{Binding, Chord, Modifier, NotABinding};
 pub use keys::{Bindable, KeyName};
 pub use platform::{ControlKey, Held, Kept, PlatformKeys};

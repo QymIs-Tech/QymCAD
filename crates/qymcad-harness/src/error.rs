@@ -70,6 +70,13 @@ pub enum DriverError {
         /// The edges lit.
         lit: usize,
     },
+    /// The key of the tool in hand pressed again left it in another way of drawing than the one asked.
+    OtherWay {
+        /// The tool.
+        tool: ToolId,
+        /// The way it stands in.
+        way: Option<String>,
+    },
     /// The tool is still in hand after every Esc it was given.
     StillInHand {
         /// The tool.
@@ -175,6 +182,9 @@ impl fmt::Display for DriverError {
             DriverError::NoSpec { tool } => write!(f, "the registry holds no spec of {tool:?}"),
             DriverError::LitOther { tool, expected, lit } => {
                 write!(f, "the tool {tool:?} lit {lit} edges of the chain before Enter, not {expected}")
+            }
+            DriverError::OtherWay { tool, way } => {
+                write!(f, "the key of {tool:?} pressed again left it in another way of drawing: {way:?}")
             }
             DriverError::StillInHand { tool, escapes } => {
                 write!(f, "the tool {tool:?} is still in hand after {escapes} Esc")

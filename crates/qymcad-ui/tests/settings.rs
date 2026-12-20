@@ -24,6 +24,7 @@ const ENGLISH: &str = "language-name = English
 settings-reset-section = Reset this section
 settings-search = Search the settings
 settings-sec-general = General
+settings-sec-keyboard = Keyboard
 settings-sec-appearance = Appearance
 settings-sec-view = View
 settings-sec-mouse = Mouse and selection
@@ -45,8 +46,9 @@ struct OwnPage {
 }
 
 /// The program's own pages in the order of the list.
-const OWN_PAGES: [OwnPage; 7] = [
+const OWN_PAGES: [OwnPage; 8] = [
     OwnPage { name: "General", page: PageId::General },
+    OwnPage { name: "Keyboard", page: PageId::Keyboard },
     OwnPage { name: "Appearance", page: PageId::Appearance },
     OwnPage { name: "View", page: PageId::View },
     OwnPage { name: "Mouse and selection", page: PageId::MouseAndPick },

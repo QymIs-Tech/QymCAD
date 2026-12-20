@@ -45,8 +45,9 @@ use sketch::{
     sketched, slot_alone, small_rectangle, spline_alone, tail_trimmed,
 };
 use window::{
-    bar_carried_and_seen_through, buttons_of, painted, parameters_open, part_in_the_window, part_of_three_steps,
-    part_with, sketch_buttons_folded_opened_moved, tree_carried_on_the_diagram, tree_over_the_properties,
+    bar_carried_and_seen_through, buttons_of, keyboard_page, painted, parameters_open, part_in_the_window,
+    part_of_three_steps, part_with, sketch_buttons_folded_opened_moved, tree_carried_on_the_diagram,
+    tree_over_the_properties,
 };
 
 /// A tool of a workbench, by the workbench's name and the tool's code.
@@ -137,10 +138,7 @@ const SHOTS: &[Shot] = &[
             part_with(d, &[qymcad_phrase::key!("menu-windows"), qymcad_phrase::key!("win-settings")])
         }),
     },
-    Shot {
-        picture: "hotkeys",
-        take: Take::Window(|d| part_with(d, &[qymcad_phrase::key!("menu-help"), qymcad_phrase::key!("help-hotkeys")])),
-    },
+    Shot { picture: "hotkeys", take: Take::Window(keyboard_page) },
     Shot {
         picture: "doc-props",
         take: Take::Window(|d| {

@@ -381,6 +381,7 @@ fn strip(ui: &mut Ui, view: &SettingsView<'_>, state: &mut SettingsWindowState, 
 fn page_mark(page: &PageId) -> &'static str {
     match page {
         PageId::General => ph::GEAR,
+        PageId::Keyboard => ph::KEYBOARD,
         PageId::Appearance => ph::PALETTE,
         PageId::View => ph::CUBE,
         PageId::MouseAndPick => ph::MOUSE,

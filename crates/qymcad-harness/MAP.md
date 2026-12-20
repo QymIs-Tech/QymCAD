@@ -468,6 +468,7 @@ THE DOORS A TOOL IS TAKEN BY, AND THE LANGUAGE CHANGED BETWEEN TWO GESTURES: a t
 - `pub struct LanguageSwitch` - The language the settings window was switched to, and where the choice before stands in its list - following the system, or a language - so it is chosen back by its place whatever language the words are said in.
 - `impl Driver`
   - `pub fn take_by(&mut self, tool: &ToolId, door: EntryDoor) -> Result<DoorTaken, DriverError>` - TAKE A TOOL BY ONE DOOR: the button of its command, its key, its name typed in the search of the commands, or its command chosen from the menu of its workbench.
+  - `pub fn press_key_of(&mut self, tool: &ToolId) -> Result<KeyGiven, DriverError>` - THE KEY OF THE COMMAND TAKING `tool` PRESSED, whatever comes of it: the tool taken, put down, or given its next way of drawing, as the settings choose for a key pressed again.
   - `pub fn take_from_view_menu(&mut self, tool: &ToolId, over: &qymcad_tool::Aim) -> Result<DoorTaken, DriverError>` - TAKE A TOOL FROM THE MENU OF THE VIEW: a right click at `over`, the first of the ordinary picks of its contract, and its command chosen from the menu that opens - a command placed over that kind of pick, or over a piece.
   - `fn menu_item_over(&mut self, at: Pos2, words: &str) -> Result<(), DriverError>` - THE MENU OPENED BY A RIGHT CLICK AT `at`, and its item showing `words` pressed.
   - `fn row_of_kind(&self, kinds: &[qymcad_tool::RowKind]) -> Option<qymcad_doc::AnyId>` - The first record of the document whose row in the tree is of one of `kinds` - the row a person right-clicks for the menu of rows of that kind - among every record ([`qymcad_doc::each_record`]).
@@ -1048,7 +1049,10 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const CAP_HEIGHT: f64` - See [`CAP_WIDTH`].
 - `const RIM_RADIUS: f64` - The radius of its top front edge.
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
+- `const RING_ACROSS: f64` - The diameter of the circle laid in front of the cap by two points.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top, the rounding and the front running on tangentially from it open, the front meeting the sides and the bottom at sharp edges where the chain stops: a scoop walled at its back, sides and bottom.
+- `fn key_cycles_ways(driver: &mut Driver) -> Result<StepKind, DriverError>` - "Cycles through its modes" chosen on the page of the keyboard, as a person chooses it, and the settings closed.
+- `fn circle_by_two_points_on_its_key(driver: &mut Driver) -> Result<StepKind, DriverError>` - The circle taken by its key and its key pressed again, so it draws by two points; a circle of diameter 10 laid in front of the cap by two clicks across it, and the tool put down.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
 
 ## `qymcad_harness::user_case::patterns`
