@@ -114,14 +114,24 @@ THE DOORS A PLUGIN'S CALLS END AT, over the program's own owners: the document (
 
 THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program implements over the shelves it
 
+- `const KINDS: [ResourceKind; 6]` - The kinds the shelf holds: the controllers, the profiles of machines, the libraries of cutters, of holders, of materials and of templates of operations.
 - `pub(crate) struct ResourceShelves` - The shelves of the person's resources a workbench reads.
 - `impl ResourceShelves`
-  - `pub(crate) fn of(home: &Home) -> ResourceShelves` - The shelves of `home`, read now.
+  - `pub(crate) fn of(home: &Home, wake: Box<Wake>) -> ResourceShelves` - The shelves of `home`, read now, watched from now on; `wake` wakes the window after a change on the disk.
+  - `pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>>` - THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or took out by hand, or one the program wrote itself - and the words of every file that stopped reading since it was last said; `None` when no folder changed.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
   - `pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal>` - THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it: what is asked of the shelf next reads the change, with no restart.
+- `trait OnKind` - WHAT IS DONE WITH A KIND THE SHELF HOLDS, by the type its reader reads and its built-in resources: the one place a kind is told its reader ([`by_kind`]).
+- `fn by_kind<V: OnKind>(kind: ResourceKind, visit: V) -> Option<V::Out>` - `visit` DONE WITH `kind` by its reader and its built-in resources; `None` for a kind this shelf does not hold.
+- `struct Load` - The shelf of a kind loaded from the disk.
+- `impl OnKind for Load<'_>`
+  - `type Out`
+  - `fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Vec<ShelfItem>`
+- `fn loaded_of(home: &Home, kind: ResourceKind, told: &mut Vec<Notice>) -> Vec<ShelfItem>` - THE SHELF OF `kind` loaded from `home` with its built-in resources, every file that did not read said in `told`; empty for a kind this shelf does not hold.
 - `struct Change` - A change of the person's folder to carry out.
-- `impl Change<'_>`
-  - `fn made<T: Shown>(self, built_in: &[BuiltIn], list: &mut Vec<ShelfItem>) -> Result<Phrase, Refusal>` - The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and `list` made what the shelf holds after it.
+- `impl OnKind for Change<'_>`
+  - `type Out`
+  - `fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Result<Phrase, Refusal>` - The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and its list made what the shelf holds after it.
 - `fn loaded<T: Shown>(home: &Home, built_in: &[BuiltIn], told: &mut Vec<Notice>) -> Vec<ShelfItem>` - The shelf of the kind of `T` loaded from `home` and `built_in`, every file that did not read said in `told`.
 - `fn unread_said<T: Shown>(shelf: &ResourceShelf<KeptFile<T>>) -> impl Iterator<Item = Notice> + '_` - What is said of the files of `shelf` that did not read.
 - `fn shown<T: Shown>(shelf: ResourceShelf<KeptFile<T>>) -> Vec<ShelfItem>` - What a workbench reads of `shelf`: every resource whose id no earlier one took.
@@ -355,7 +365,9 @@ THE LOOK OF THE WINDOW: the colour scheme the settings name, the icons of the th
   - `pub(crate) fn themes(&self) -> &ResourceShelf<IconTheme>` - Every icon theme read, the built-in ones first, and every file that did not read.
   - `pub(crate) fn reload_themes(&mut self, home: &Home, settings: &Settings)` - THE ICON THEMES READ AGAIN from `home` and the icons resolved again, as the settings name them: a theme its author changed on the disk is drawn as it is now.
   - `pub(crate) fn themes_reread(&mut self, home: &Home, settings: &Settings, ctx: &egui::Context) -> bool` - THE ICON THEMES READ AGAIN WHEN THE FOLDER OF THE THEMES CHANGED ON THE DISK, as the released program found the themes on a thread of its own and its manager re-read a watched theme.
+  - `pub(crate) fn waker(&self) -> Box<Wake>` - What wakes the window from another thread, once its first frame made it known: a watcher of other folders wakes it as the watcher of the themes does.
   - `pub(crate) fn shown(&self, settings: &Settings) -> Shown` - The fingerprint of the look, with the interface scale: the toolkit is given a new look only when it changes.
+- `fn waking(woken: &Arc<std::sync::OnceLock<egui::Context>>) -> Box<Wake>` - The wake of the window `woken` holds: a repaint asked once it is known, nothing before.
 - `impl ToolIcons for Looks`
   - `fn themed(&self, icon: &IconRef) -> Option<ButtonIcon<'_>>`
 - `fn built_in_themes() -> Vec<BuiltIn>` - The icon themes compiled into the program, as the shelf reads them.
@@ -1828,6 +1840,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn view_request(&mut self, request: ViewRequest)` - A VIEW a tool asked for: a section of the scene, the sketch's sheet shown flat or the space in front, both borrowed through the one loan of the session, or the view as it was - the section taken off and a view borrowed given back whole, the camera as the person left it before the tool.
   - `pub(crate) fn bench_asks(&mut self, asks: Vec<BenchAsk>)` - WHAT A WORKBENCH ASKED in answer to an action, a row of its panel or a late answer of a plugin.
   - `pub(crate) fn change_shelf(&mut self, ask: qymcad_tool::ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
+  - `pub(crate) fn shelf_reread(&mut self)` - THE SHELF READ AGAIN WHERE ITS FOLDERS CHANGED ON THE DISK, what stopped reading said, and the tool in hand and the workbench told, as after a change the program made ([`Self::change_shelf`]).
   - `fn make(&mut self, ask: &MakeAsk)` - A CHANGE AND WHAT FOLLOWS WHAT IT MADE: the records the step made become the selection, or the component it made is entered, as its card's way inside enters it.
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.
   - `pub(crate) fn retry_previews(&mut self)` - ASK AGAIN every preview the session had not answered.

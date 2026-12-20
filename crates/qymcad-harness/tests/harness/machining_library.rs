@@ -514,3 +514,55 @@ fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_fro
     driver.quit();
     assert_eq!(chosen, Some(wanted), "the copy written later turned the card from the cutter picked since");
 }
+
+/// `text` put in the folder of the libraries of cutters of the program `driver` runs as "my-cutters.ron".
+fn my_cutters_put(driver: &Driver, text: &str) {
+    let file = crate::ResourceFile { kind: ResourceKind::ToolLibrary, name: "my-cutters.ron", text };
+    crate::put_resource(driver.home(), &file);
+}
+
+/// Whether the window of the libraries is open and shows `words`.
+fn window_shows(driver: &Driver, words: &str) -> bool {
+    assert!(driver.harness().dialog_open("machining-kits"), "GUARD: the window of the libraries closed");
+    !driver.widgets(words).is_empty()
+}
+
+#[test]
+fn a_library_put_in_edited_and_taken_out_of_the_folder_by_hand_shows_in_the_open_window_with_no_restart() {
+    let mut driver = crate::start("machining-library-by-hand");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-cutters"));
+    assert!(!window_shows(&driver, "Big six"), "GUARD: the cutter of the file is shown before the file is put in");
+    my_cutters_put(&driver, MY_CUTTERS);
+    let put_in = crate::seen_after_a_look(&mut driver, |driver| window_shows(driver, "Big six"));
+    my_cutters_put(&driver, &MY_CUTTERS.replace("Big six", "Big seven"));
+    let edited = crate::seen_after_a_look(&mut driver, |driver| window_shows(driver, "Big seven"));
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+    std::fs::remove_file(folder.join("my-cutters.ron")).expect("the library taken out");
+    let taken_out = crate::seen_after_a_look(&mut driver, |driver| !window_shows(driver, "Big seven"));
+    driver.quit();
+    assert!(put_in, "a library put in the folder by hand is not shown");
+    assert!(edited, "a library edited by hand is not shown as it is");
+    assert!(taken_out, "a library taken out by hand is still shown");
+}
+
+#[test]
+fn a_library_changed_in_the_window_and_taken_out_of_the_folder_by_hand_is_not_written_back_by_write() {
+    let mut driver = crate::start("machining-library-gone-by-hand");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    my_cutters_put(&driver, MY_CUTTERS);
+    open(&mut driver, key!("cam-lib-cutters"));
+    let put_in = crate::seen_after_a_look(&mut driver, |driver| window_shows(driver, "Big six"));
+    assert!(put_in, "GUARD: the library put in is not shown");
+    driver.press_words("Big six").expect("the cutter of mine in the table");
+    driver.settle().expect("the program comes to rest");
+    typed(&mut driver, key!("cam-lib-field-diameter"), "6.5");
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+    std::fs::remove_file(folder.join("my-cutters.ron")).expect("the library taken out");
+    let taken_out = crate::seen_after_a_look(&mut driver, |driver| !window_shows(driver, "Big six"));
+    pressed(&mut driver, key!("cam-kit-save"));
+    let files = crate::resource_files(&driver, ResourceKind::ToolLibrary);
+    driver.quit();
+    assert!(taken_out, "GUARD: the library taken out is still shown");
+    assert_eq!(files, Vec::<String>::new(), "Write brought back a library taken out of the folder by hand");
+}

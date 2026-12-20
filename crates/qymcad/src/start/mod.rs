@@ -233,7 +233,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
     let looks = Looks::of(&rest.home, store.settings());
     said.extend(looks.told());
     let fonts = Fonts::of(&rest.home, &pool.budget());
-    let shelves = crate::doors::shelves::ResourceShelves::of(&rest.home);
+    let shelves = crate::doors::shelves::ResourceShelves::of(&rest.home, looks.waker());
     said.extend(shelves.told());
     let mut program = Program {
         world: World {

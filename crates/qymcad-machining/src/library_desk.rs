@@ -80,10 +80,9 @@ pub(crate) struct RecordDesk<R> {
     library: Option<ResourceId>,
     /// The record whose card is shown; the first listed before one is chosen.
     chosen: Option<LibraryRecord>,
-    /// The person's libraries changed and not written yet.
+    /// The person's libraries changed and not written yet: one the shelf holds no more - deleted in the window or
+    /// taken out of the folder by hand - goes with what was changed in it.
     drafts: BTreeMap<ResourceId, Library<R>>,
-    /// The library asked to be deleted: what was changed in it goes with it, once the shelf holds it no more.
-    deleting: Option<ResourceId>,
     /// What the desk turns to once the shelf holds what was asked to be written: a write the disk refuses leaves the
     /// desk as it stood.
     coming: Option<Coming>,
@@ -150,15 +149,13 @@ pub(crate) struct ShownRecord<R> {
 impl<R: CardRecord> RecordDesk<R> {
     /// An empty desk of the rows `codes`.
     pub(crate) fn new(codes: DeskCodes) -> RecordDesk<R> {
-        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), deleting: None, coming: None }
+        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), coming: None }
     }
 
     /// The libraries of the shelf, the person's own first, each as changed on the desk.
     fn held(&mut self, shelves: &dyn ShelfDoor) -> Vec<Held<R>> {
         let items = shelves.items(R::KIND);
-        if let Some(gone) = self.deleting.take_if(|id| items.iter().all(|item| item.id != *id)) {
-            self.drafts.remove(&gone);
-        }
+        self.drafts.retain(|id, _| items.iter().any(|item| item.id == *id));
         if let Some(Coming { library, key, lists }) = self.coming.take_if(|coming| coming.landed::<R>(items)) {
             if lists == Lists::Written {
                 self.library = Some(library.clone());
@@ -434,7 +431,6 @@ impl<R: CardRecord> RecordDesk<R> {
         if picked.row != self.codes.records {
             return None;
         }
-        self.deleting = None;
         let listed = self.listed(&held);
         self.chosen = listed.into_iter().map(|one| one.from).find(|from| record_number(from) == number);
         Some(())
@@ -444,7 +440,10 @@ impl<R: CardRecord> RecordDesk<R> {
     fn pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
         let codes = self.codes.clone();
         if *code == codes.save {
-            return Some(self.drafts.values().map(|library| write(library, view.shelves)).collect());
+            // the libraries the shelf holds now, so a draft of one taken out of the folder by hand is not written back
+            let held = self.held(view.shelves);
+            let changed = held.iter().filter(|one| one.changed == Changed::NotWritten);
+            return Some(changed.map(|one| write(&one.library, view.shelves)).collect());
         }
         if *code == codes.revert {
             self.drafts.clear();
@@ -458,7 +457,6 @@ impl<R: CardRecord> RecordDesk<R> {
         }
         if *code == codes.delete_library {
             let id = self.library.clone()?;
-            self.deleting = Some(id.clone());
             self.coming = None;
             // the program asks before it deletes
             return Some(vec![BenchAsk::Shelf(ShelfAsk::Remove(ShelfRef { kind: R::KIND, id }))]);

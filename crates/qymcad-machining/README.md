@@ -237,7 +237,8 @@ operation in hand (`ToolRequest::Choose`), and a cutter put in place of a tool o
 cuts with it, as one step (the operation of the section "tool-replace"). Under the card of a cutter of the person's
 the holders of every library are listed, and the button beside one puts the cutter in it, to be written. A library
 begun or a record copied is listed and shown once the shelf holds it, unless the person picked another meanwhile: a
-write the disk refuses leaves the card and the library listed where they stood.
+write the disk refuses leaves the card and the library listed where they stood. A library put in, edited or taken
+out of the folder by hand shows as it is in the open window; one taken out goes with what was changed in it.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
 of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, each field put by
 `Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in

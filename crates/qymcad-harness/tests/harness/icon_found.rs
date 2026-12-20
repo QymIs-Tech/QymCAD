@@ -6,17 +6,10 @@ use qymcad_phrase::key;
 
 use crate::settings_pages::{Leftover, mine_icon, page_button, settings_buttons, two_icons, write_icon};
 
-/// The buttons of the settings window showing `words`, waited for up to four seconds while the watcher of the theme
-/// folder, which looks once a second, notices what a check put on the disk.
+/// The buttons of the settings window showing `words`, once the watcher of the theme folder noticed what a check put
+/// on the disk.
 fn shown_after_a_look(driver: &mut Driver, words: &str) -> bool {
-    for _ in 0..40 {
-        if !settings_buttons(driver, words).is_empty() {
-            return true;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        driver.settle().expect("the program comes to rest");
-    }
-    false
+    crate::seen_after_a_look(driver, |driver| !settings_buttons(driver, words).is_empty())
 }
 
 /// A folder theme a check puts on the disk: its folder and its manifest.

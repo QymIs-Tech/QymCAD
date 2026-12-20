@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use qymcad_home::{BuiltIn, Change, Home, ResourceKind, ResourceName, ResourceShelf, WATCH_PACE, Watcher};
+use qymcad_home::{BuiltIn, Change, Home, ResourceKind, ResourceName, ResourceShelf, WATCH_PACE, Wake, Watcher};
 use qymcad_icons::{IconCascade, IconId, IconTheme, ResolvedIcon, builtin_sources, resolve};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
@@ -53,13 +53,7 @@ impl Looks {
         // started with the themes read, so a theme put in from now on is a change it sees; it wakes the window, which
         // drains it only in a frame, and an idle window draws none
         let woken: Arc<std::sync::OnceLock<egui::Context>> = Arc::default();
-        let wakes = Arc::clone(&woken);
-        let wake = Box::new(move || {
-            if let Some(ctx) = wakes.get() {
-                ctx.request_repaint();
-            }
-        });
-        let watcher = Watcher::start_waking(home, &[ResourceKind::IconTheme], wake);
+        let watcher = Watcher::start_waking(home, &[ResourceKind::IconTheme], waking(&woken));
         let mut looks = Looks {
             palette: qymcad_scheme::dark(),
             built_in: qymcad_scheme::builtin(),
@@ -157,10 +151,26 @@ impl Looks {
         touched
     }
 
+    /// What wakes the window from another thread, once its first frame made it known: a watcher of other folders
+    /// wakes it as the watcher of the themes does.
+    pub(crate) fn waker(&self) -> Box<Wake> {
+        waking(&self.woken)
+    }
+
     /// The fingerprint of the look, with the interface scale: the toolkit is given a new look only when it changes.
     pub(crate) fn shown(&self, settings: &Settings) -> Shown {
         Shown { palette: self.palette.fingerprint(), scale: settings.appearance.ui_scale.0.to_bits() }
     }
+}
+
+/// The wake of the window `woken` holds: a repaint asked once it is known, nothing before.
+fn waking(woken: &Arc<std::sync::OnceLock<egui::Context>>) -> Box<Wake> {
+    let wakes = Arc::clone(woken);
+    Box::new(move || {
+        if let Some(ctx) = wakes.get() {
+            ctx.request_repaint();
+        }
+    })
 }
 
 impl ToolIcons for Looks {

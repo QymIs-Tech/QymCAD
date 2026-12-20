@@ -349,6 +349,16 @@ impl Program {
         self.tool_event(ToolEvent::ShelfChanged);
     }
 
+    /// THE SHELF READ AGAIN WHERE ITS FOLDERS CHANGED ON THE DISK, what stopped reading said, and the tool in hand and
+    /// the workbench told, as after a change the program made ([`Self::change_shelf`]).
+    pub(crate) fn shelf_reread(&mut self) {
+        let Some(said) = self.world.shelves.reread(self.world.session.read().home()) else { return };
+        for notice in said {
+            self.world.session.say(notice, Source::Program);
+        }
+        self.tool_event(ToolEvent::ShelfChanged);
+    }
+
     /// A CHANGE AND WHAT FOLLOWS WHAT IT MADE: the records the step made become the selection, or the component it
     /// made is entered, as its card's way inside enters it.
     fn make(&mut self, ask: &MakeAsk) {

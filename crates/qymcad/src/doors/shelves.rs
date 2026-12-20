@@ -4,50 +4,70 @@
 //! their folder (no template is built in: each is the person's own). The one job owned here: each resource read by
 //! its kind's own reader when the shelf is loaded and kept with its name and its bytes, a file that does not read said
 //! and left off, one whose id was met before left off; and a change a workbench asks of the person's folder, after
-//! which its kind is read again. What the reader read is kept with the bytes ([`ShelfRead`]), so a workbench that asks
-//! in every frame reads nothing again; the shelf knows no kind's shape.
+//! which its kind is read again, as it is when its folder changes on the disk under the program. What the reader read
+//! is kept with the bytes ([`ShelfRead`]), so a workbench that asks in every frame reads nothing again; the shelf knows
+//! no kind's shape.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
 
 use qymcad_cam::TemplateLibrary;
 use qymcad_home::{
     BuiltIn, Conflict, Home, Limits, Refusal, Rejected, Resource, ResourceBytes, ResourceId, ResourceKind,
-    ResourceName, ResourceShelf, Source,
+    ResourceName, ResourceShelf, Source, Wake, Watcher,
 };
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
 use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem, ShelfRead};
 use qymcad_tooling::{HolderLibrary, Library, MaterialLibrary, Shelvable, ToolLibrary};
 
+/// The kinds the shelf holds: the controllers, the profiles of machines, the libraries of cutters, of holders, of
+/// materials and of templates of operations.
+const KINDS: [ResourceKind; 6] = [
+    ResourceKind::Controller,
+    ResourceKind::Machine,
+    ResourceKind::ToolLibrary,
+    ResourceKind::HolderLibrary,
+    ResourceKind::MaterialLibrary,
+    ResourceKind::OpTemplate,
+];
+
 /// The shelves of the person's resources a workbench reads.
 pub(crate) struct ResourceShelves {
-    /// The controllers: the built-in ones, then the person's.
-    controllers: Vec<ShelfItem>,
-    /// The profiles of machines.
-    machines: Vec<ShelfItem>,
-    /// The libraries of cutters.
-    tools: Vec<ShelfItem>,
-    /// The libraries of holders.
-    holders: Vec<ShelfItem>,
-    /// The libraries of materials.
-    materials: Vec<ShelfItem>,
-    /// The libraries of templates of operations.
-    templates: Vec<ShelfItem>,
+    /// The resources of each kind of [`KINDS`]: the built-in ones, then the person's.
+    items: BTreeMap<ResourceKind, Vec<ShelfItem>>,
     /// The files of the person's that did not read, each said with its file and why.
     told: Vec<Notice>,
+    /// The watcher of the folders of [`KINDS`]: a file put in, edited or taken out by hand is read in a frame, with
+    /// no restart.
+    watcher: Watcher,
 }
 
 impl ResourceShelves {
-    /// The shelves of `home`, read now.
-    pub(crate) fn of(home: &Home) -> ResourceShelves {
+    /// The shelves of `home`, read now, watched from now on; `wake` wakes the window after a change on the disk.
+    pub(crate) fn of(home: &Home, wake: Box<Wake>) -> ResourceShelves {
+        // the watcher's first look is taken before the folders are read: a file changed between the two is read again
+        let watcher = Watcher::start_waking(home, &KINDS, wake);
         let mut told = Vec::new();
-        let controllers = loaded::<Controller>(home, &qymcad_post::built_in_controllers(), &mut told);
-        let machines = loaded::<Machine>(home, &qymcad_post::built_in_machines(), &mut told);
-        let tools = loaded::<ToolLibrary>(home, &qymcad_tooling::built_in_tool_libraries(), &mut told);
-        let holders = loaded::<HolderLibrary>(home, &qymcad_tooling::built_in_holder_libraries(), &mut told);
-        let materials = loaded::<MaterialLibrary>(home, &qymcad_tooling::built_in_material_libraries(), &mut told);
-        let templates = loaded::<TemplateLibrary>(home, &[], &mut told);
-        ResourceShelves { controllers, machines, tools, holders, materials, templates, told }
+        let items = KINDS.into_iter().map(|kind| (kind, loaded_of(home, kind, &mut told))).collect();
+        ResourceShelves { items, told, watcher }
+    }
+
+    /// THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or
+    /// took out by hand, or one the program wrote itself - and the words of every file that stopped reading since it
+    /// was last said; `None` when no folder changed.
+    pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>> {
+        let changed: BTreeSet<ResourceKind> = self.watcher.drain().into_iter().map(|event| event.kind).collect();
+        if changed.is_empty() {
+            return None;
+        }
+        let mut unread = Vec::new();
+        for kind in changed {
+            self.items.insert(kind, loaded_of(home, kind, &mut unread));
+        }
+        unread.retain(|notice| !self.told.contains(notice));
+        self.told.extend(unread.iter().cloned());
+        Some(unread)
     }
 
     /// THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not
@@ -71,37 +91,69 @@ impl ResourceShelves {
             ShelfAsk::Remove(gone) => gone.kind,
         };
         let mut unread = Vec::new();
-        let change = Change { home, ask, unread: &mut unread };
-        let changed = match kind {
-            ResourceKind::Controller => {
-                change.made::<Controller>(&qymcad_post::built_in_controllers(), &mut self.controllers)
-            }
-            ResourceKind::Machine => change.made::<Machine>(&qymcad_post::built_in_machines(), &mut self.machines),
-            ResourceKind::ToolLibrary => {
-                change.made::<ToolLibrary>(&qymcad_tooling::built_in_tool_libraries(), &mut self.tools)
-            }
-            ResourceKind::HolderLibrary => {
-                change.made::<HolderLibrary>(&qymcad_tooling::built_in_holder_libraries(), &mut self.holders)
-            }
-            ResourceKind::MaterialLibrary => {
-                change.made::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries(), &mut self.materials)
-            }
-            ResourceKind::OpTemplate => change.made::<TemplateLibrary>(&[], &mut self.templates),
-            ResourceKind::Scheme
-            | ResourceKind::IconTheme
-            | ResourceKind::Template
-            | ResourceKind::LibraryPart
-            | ResourceKind::LibraryCategory
-            | ResourceKind::Font
-            | ResourceKind::SettingsProfile
-            | ResourceKind::Dictionary => Err(Refusal::new(Phrase::new(key!("shelf-kind-not-changed")))),
-        };
+        let change = Change { home, ask, unread: &mut unread, items: &mut self.items };
+        let changed =
+            by_kind(kind, change).unwrap_or_else(|| Err(Refusal::new(Phrase::new(key!("shelf-kind-not-changed")))));
         let done = Notice { tone: Tone::Done, phrase: changed? };
         unread.retain(|notice| !self.told.contains(notice));
         self.told.extend(unread.iter().cloned());
         unread.push(done);
         Ok(unread)
     }
+}
+
+/// WHAT IS DONE WITH A KIND THE SHELF HOLDS, by the type its reader reads and its built-in resources: the one place a
+/// kind is told its reader ([`by_kind`]).
+trait OnKind {
+    /// What it gives.
+    type Out;
+
+    /// It done with the kind of `T`, whose built-in resources are `built_in`.
+    fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Self::Out;
+}
+
+/// `visit` DONE WITH `kind` by its reader and its built-in resources; `None` for a kind this shelf does not hold.
+fn by_kind<V: OnKind>(kind: ResourceKind, visit: V) -> Option<V::Out> {
+    match kind {
+        ResourceKind::Controller => Some(visit.on::<Controller>(&qymcad_post::built_in_controllers())),
+        ResourceKind::Machine => Some(visit.on::<Machine>(&qymcad_post::built_in_machines())),
+        ResourceKind::ToolLibrary => Some(visit.on::<ToolLibrary>(&qymcad_tooling::built_in_tool_libraries())),
+        ResourceKind::HolderLibrary => Some(visit.on::<HolderLibrary>(&qymcad_tooling::built_in_holder_libraries())),
+        ResourceKind::MaterialLibrary => {
+            Some(visit.on::<MaterialLibrary>(&qymcad_tooling::built_in_material_libraries()))
+        }
+        ResourceKind::OpTemplate => Some(visit.on::<TemplateLibrary>(&[])),
+        ResourceKind::Scheme
+        | ResourceKind::IconTheme
+        | ResourceKind::Template
+        | ResourceKind::LibraryPart
+        | ResourceKind::LibraryCategory
+        | ResourceKind::Font
+        | ResourceKind::SettingsProfile
+        | ResourceKind::Dictionary => None,
+    }
+}
+
+/// The shelf of a kind loaded from the disk.
+struct Load<'a> {
+    /// The folder of the person.
+    home: &'a Home,
+    /// What is said of the files of the folder that do not read.
+    told: &'a mut Vec<Notice>,
+}
+
+impl OnKind for Load<'_> {
+    type Out = Vec<ShelfItem>;
+
+    fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Vec<ShelfItem> {
+        loaded::<T>(self.home, built_in, self.told)
+    }
+}
+
+/// THE SHELF OF `kind` loaded from `home` with its built-in resources, every file that did not read said in `told`;
+/// empty for a kind this shelf does not hold.
+fn loaded_of(home: &Home, kind: ResourceKind, told: &mut Vec<Notice>) -> Vec<ShelfItem> {
+    by_kind(kind, Load { home, told }).unwrap_or_default()
 }
 
 /// A change of the person's folder to carry out.
@@ -112,12 +164,16 @@ struct Change<'a> {
     ask: ShelfAsk,
     /// What is said of the files of the folder that do not read.
     unread: &'a mut Vec<Notice>,
+    /// The shelves, the one of the kind changed made what it holds after the change.
+    items: &'a mut BTreeMap<ResourceKind, Vec<ShelfItem>>,
 }
 
-impl Change<'_> {
-    /// The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and `list` made
+impl OnKind for Change<'_> {
+    type Out = Result<Phrase, Refusal>;
+
+    /// The change carried out on the shelf of the kind of `T`, read from the disk as it stands now, and its list made
     /// what the shelf holds after it.
-    fn made<T: Shown>(self, built_in: &[BuiltIn], list: &mut Vec<ShelfItem>) -> Result<Phrase, Refusal> {
+    fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Result<Phrase, Refusal> {
         let mut loaded = ResourceShelf::<KeptFile<T>>::load(self.home, built_in);
         let said = match self.ask {
             ShelfAsk::Save(file) => {
@@ -135,7 +191,7 @@ impl Change<'_> {
             }
         };
         self.unread.extend(unread_said(&loaded));
-        *list = shown(loaded);
+        self.items.insert(T::KIND, shown(loaded));
         Ok(said)
     }
 }
@@ -181,22 +237,7 @@ pub(crate) fn rejected_said(rejected: &Rejected, failed: Key) -> Notice {
 
 impl ShelfDoor for ResourceShelves {
     fn items(&self, kind: ResourceKind) -> &[ShelfItem] {
-        match kind {
-            ResourceKind::Controller => &self.controllers,
-            ResourceKind::Machine => &self.machines,
-            ResourceKind::ToolLibrary => &self.tools,
-            ResourceKind::HolderLibrary => &self.holders,
-            ResourceKind::MaterialLibrary => &self.materials,
-            ResourceKind::OpTemplate => &self.templates,
-            ResourceKind::Scheme
-            | ResourceKind::IconTheme
-            | ResourceKind::Template
-            | ResourceKind::LibraryPart
-            | ResourceKind::LibraryCategory
-            | ResourceKind::Font
-            | ResourceKind::SettingsProfile
-            | ResourceKind::Dictionary => &[],
-        }
+        self.items.get(&kind).map_or(&[], Vec::as_slice)
     }
 }
 

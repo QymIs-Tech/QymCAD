@@ -23,7 +23,8 @@ for a document it writes, the parts library, the scale of a file brought in and 
 report of a problem, the check for a newer version, the start screen and the crash notice. It implements the doors the
 lower crates ask the program for: a plugin's document, words and journal (through a mailbox the frame serves), the fonts
 of the machine, the person's shelf of resources (the controllers and the libraries of cutters and materials, built in
-and their own, read at the start and again after a file of theirs is written or deleted), the pictures of what a
+and their own, read at the start, again after a file of theirs is written or deleted, and when their folder changes
+on the disk under the program, watched once a second), the pictures of what a
 workbench lays (`qymcad_tool::LaidPictures`: turned into bodies by the one turning the view lays them by, drawn by the
 job of the picture of a body), and the system's file chooser - a folder chosen for a row of a workbench told back to
 it -, the showing of a folder and the message box. It also holds the one door a check

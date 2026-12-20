@@ -89,6 +89,7 @@ impl FrameHost<Ask> for Program {
         if self.world.looks.themes_reread(self.world.session.read().home(), self.world.store.settings(), ctx) {
             ctx.request_repaint();
         }
+        self.shelf_reread();
         self.end_if_asked(ctx);
         let tick = self.world.session.tick(now);
         if tick.landed > 0 {

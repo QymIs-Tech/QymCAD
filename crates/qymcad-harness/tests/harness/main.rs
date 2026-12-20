@@ -459,6 +459,24 @@ pub(crate) fn comments(text: &str) -> Vec<&str> {
     qymcad_home::ron_comments(text).into_iter().map(|here| &text[here]).collect()
 }
 
+/// How long a check waits for a watcher of the folders of resources, which looks once a second, to see what the check
+/// put on the disk: a loaded machine has been measured to starve a thread of its own for seconds.
+const WATCHER_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// WHETHER `seen` CAME TO HOLD of the program while a watcher of the folders of resources noticed what a check put on
+/// the disk: frames run until it holds, at most [`WATCHER_WAIT`] of the wall clock.
+pub(crate) fn seen_after_a_look(driver: &mut Driver, mut seen: impl FnMut(&mut Driver) -> bool) -> bool {
+    let start = std::time::Instant::now();
+    while start.elapsed() < WATCHER_WAIT {
+        if seen(driver) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        driver.settle().expect("the program comes to rest");
+    }
+    seen(driver)
+}
+
 /// THE FILE `file` PUT IN THE FOLDER OF THE RESOURCES OF ITS KIND of `home`, before the program starts on it: the
 /// person's own controller, library, ...
 pub(crate) fn put_resource(home: &CheckHome, file: &ResourceFile<'_>) {
