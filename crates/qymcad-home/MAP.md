@@ -78,6 +78,7 @@ The kinds of resource a person brings, and how each lies in its folder: which fi
   - `pub const fn depth(self) -> Depth` - Whether sub-folders are categories.
   - `pub const fn travels(self) -> bool` - Whether the portable folder beside the program replaces the person's folder for this kind.
 - `impl EntryRule`
+  - `pub const fn file_extensions(self) -> &'static [&'static str]` - The extensions of the files of this rule, without the dot, the one a saved file gets first; none for a rule of folders or of one named file.
   - `pub const fn save_extension(self) -> Option<&'static str>` - The extension a saved file of this rule gets; none for a rule of folders or of one named file.
   - `pub fn takes_file(self, file_name: &str) -> bool` - Whether a file name is a resource under this rule.
   - `pub(crate) fn mistakes_file(self, file_name: &str) -> bool` - Whether a file name carries an extension the rule names as a mistake for its own.
@@ -276,6 +277,7 @@ The one walk of a resource folder on disk: which entries are resources of a kind
 - `impl Walk<'_>`
   - `fn dir(&mut self, dir: &Path, depth: usize)` - Walk one folder at `depth` below the kind's folder.
 - `pub(crate) fn read_found(found: &Found, limits: Limits) -> Result<ResourceBytes, Refusal>` - The content of a found entry, refused unread past `limits`.
+- `pub(crate) fn read_file(path: &Path, limits: Limits) -> Result<Vec<u8>, Refusal>` - The bytes of the file `path`, refused unread past `limits`.
 - `struct FolderRead` - One read of a folder resource, within its limits.
 - `impl FolderRead<'_>`
   - `fn dir(&mut self, dir: &Path, depth: usize) -> Result<(), Refusal>` - Read every file under `dir`, refusing past the limits.
@@ -290,6 +292,7 @@ The one engine every resource kind is read, saved and removed by.
 - `impl<T: Resource> ResourceShelf<T>`
   - `pub fn load(home: &Home, built_in: &[BuiltIn]) -> ResourceShelf<T>` - Read the built-ins and the kind's folder of `home` (the portable one when the kind travels with the program).
   - `pub fn get(&self, id: &ResourceId) -> Option<&Shelved<T>>` - The resource used for `id`: the first met with it.
+  - `pub fn import(&mut self, home: &Home, path: &Path) -> Result<ResourceId, Refusal>` - THE FILE `path` OF THE PERSON'S BROUGHT INTO THEIR FOLDER of the kind: read within the kind's limits, read as the item, and written as a new file ([`ResourceShelf::save`]).
   - `pub fn save(&mut self, home: &Home, item: T, bytes: ResourceBytes) -> Result<ResourceId, Refusal>` - Save a resource into the person's folder of its kind and put it on the shelf.
   - `pub fn remove(&mut self, home: &Home, id: &ResourceId) -> Result<(), Refusal>` - Remove the person's resource with `id` from the disk and the shelf: the first of theirs with that id, so a file in conflict with a built-in can be removed.
   - `fn own_entry(&self, id: &ResourceId) -> Option<usize>` - The index of the first resource with `id` that is the person's, not a built-in.

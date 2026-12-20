@@ -5,10 +5,10 @@
 
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use qymcad_home::{Chooser, Chosen, FileFilter};
+use qymcad_home::{Chooser, Chosen, FileFilter, ResourceKind};
 use qymcad_io::FormatId;
 use qymcad_notice::{Notice, Source};
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_session::{Choice, ChooserFor, ChosenFile, FileRequest, ImportFrom, ImportRequest};
 use qymcad_shell::{DialogId, ModalChange, ModalWait, ShellRequest};
 use qymcad_tool::{FieldKey, FileChosen, FileKinds, FileWanted, ToolEvent};
@@ -25,6 +25,8 @@ pub(crate) enum ChosenFor {
     Tool(FieldKey),
     /// A folder a row of a workbench asked for: told back to the workbench.
     BenchFolder(qymcad_tool::FolderAsk),
+    /// A file of a kind of resource brought into the person's folder of that kind.
+    ShelfImport(ResourceKind),
 }
 
 /// A FILE CHOOSER OPEN: where its answer comes, and what the path is for.
@@ -65,14 +67,21 @@ impl Program {
                 (Chooser::Open, filters(|format| format.id == FormatId::Qcad), ChooserFor::Template)
             }
             // a profile of the settings is a RON file, offered under the released name
-            ChosenFor::File(ChooseFor::ProfileExport) => {
-                (Chooser::Save, crate::program::said::profile_filter(), ChooserFor::Open)
-            }
-            ChosenFor::File(ChooseFor::ProfileImport) => {
-                (Chooser::Open, crate::program::said::profile_filter(), ChooserFor::Open)
-            }
+            ChosenFor::File(ChooseFor::ProfileExport) => (
+                Chooser::Save,
+                resource_filter(key!("settings-profile"), ResourceKind::SettingsProfile),
+                ChooserFor::Open,
+            ),
+            ChosenFor::File(ChooseFor::ProfileImport) => (
+                Chooser::Open,
+                resource_filter(key!("settings-profile"), ResourceKind::SettingsProfile),
+                ChooserFor::Open,
+            ),
             ChosenFor::Tool(_) => (Chooser::Open, Vec::new(), ChooserFor::Open),
             ChosenFor::BenchFolder(_) => (Chooser::Folder, Vec::new(), ChooserFor::ExportFolder),
+            ChosenFor::ShelfImport(kind) => {
+                (Chooser::Open, resource_filter(key!("resource-file"), *kind), ChooserFor::Open)
+            }
         };
         let mut start = self.world.session.read().chooser_start(wanted);
         if let ChosenFor::BenchFolder(qymcad_tool::FolderAsk { start: Some(folder), .. }) = purpose {
@@ -80,7 +89,9 @@ impl Program {
         }
         let file_name = match purpose {
             ChosenFor::File(ChooseFor::ProfileExport) => Some(crate::program::said::PROFILE_NAME.to_owned()),
-            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) => start.file_name,
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) | ChosenFor::ShelfImport(_) => {
+                start.file_name
+            }
         };
         self.open_chooser(qymcad_home::FileAsk { chooser, folder: start.folder, file_name, filters }, purpose.clone());
     }
@@ -139,7 +150,7 @@ impl Program {
         let choice = match purpose {
             ChosenFor::File(ChooseFor::Open) => Some(Choice::Open),
             ChosenFor::File(ChooseFor::Template) => Some(Choice::Template),
-            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) => None,
+            ChosenFor::File(_) | ChosenFor::Tool(_) | ChosenFor::BenchFolder(_) | ChosenFor::ShelfImport(_) => None,
         };
         if let Some(choice) = choice {
             let path = match chosen {
@@ -183,6 +194,17 @@ impl Program {
                     qymcad_tool::UiEvent::FolderChosen(qymcad_tool::FolderChosen { row: ask.row, folder: path });
                 self.bench_event(crate::ask::BenchEvent { bench: ask.bench, event });
             }
+            ChosenFor::ShelfImport(kind) => {
+                self.change_shelf(crate::doors::shelves::ShelfDo::Import(crate::doors::shelves::ShelfImport {
+                    kind,
+                    path,
+                }));
+            }
         }
     }
+}
+
+/// The filter named `name` of the files of a resource of `kind`, as its folder takes them.
+fn resource_filter(name: Key, kind: ResourceKind) -> Vec<FileFilter> {
+    vec![super::clip::file_filter(Phrase::new(name), kind.entries().file_extensions())]
 }

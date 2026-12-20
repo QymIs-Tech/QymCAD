@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
+use std::path::PathBuf;
 
 use qymcad_cam::TemplateLibrary;
 use qymcad_home::{
@@ -18,7 +19,7 @@ use qymcad_home::{
 };
 use qymcad_phrase::{Arg, DisplayName, Key, Notice, Phrase, Tone, key};
 use qymcad_post::{Controller, Machine};
-use qymcad_tool::{ShelfAsk, ShelfDoor, ShelfFrom, ShelfItem, ShelfRead};
+use qymcad_tool::{ShelfDoor, ShelfFile, ShelfFrom, ShelfItem, ShelfRead, ShelfRef};
 use qymcad_tooling::{HolderLibrary, Library, MaterialLibrary, Shelvable, ToolLibrary};
 
 /// The kinds the shelf holds: the controllers, the profiles of machines, the libraries of cutters, of holders, of
@@ -89,10 +90,11 @@ impl ResourceShelves {
     ///
     /// The bytes do not read as their kind, a built-in one is named, the disk refuses, or the kind is none this shelf
     /// holds; nothing is changed.
-    pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal> {
+    pub(crate) fn change(&mut self, home: &Home, ask: ShelfDo) -> Result<Vec<Notice>, Refusal> {
         let kind = match &ask {
-            ShelfAsk::Save(file) => file.kind,
-            ShelfAsk::Remove(gone) => gone.kind,
+            ShelfDo::Save(file) => file.kind,
+            ShelfDo::Remove(gone) => gone.kind,
+            ShelfDo::Import(import) => import.kind,
         };
         let mut unread = Vec::new();
         let change = Change { home, ask, unread: &mut unread, items: &mut self.items };
@@ -178,12 +180,33 @@ fn loaded_of(home: &Home, kind: ResourceKind, told: &mut Vec<Notice>) -> Vec<She
     by_kind(kind, Load { home, told }).unwrap_or_default()
 }
 
+/// A CHANGE OF THE PERSON'S FOLDER the program carries out: what a workbench asked (`qymcad_tool::ShelfAsk`), an import with
+/// the file the person chose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ShelfDo {
+    /// Write a file of the person's.
+    Save(ShelfFile),
+    /// Remove a file of the person's.
+    Remove(ShelfRef),
+    /// Bring a file into the person's folder.
+    Import(ShelfImport),
+}
+
+/// A file the person chose to bring into their folder of a kind.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ShelfImport {
+    /// The kind.
+    pub(crate) kind: ResourceKind,
+    /// The file.
+    pub(crate) path: PathBuf,
+}
+
 /// A change of the person's folder to carry out.
 struct Change<'a> {
     /// The folder of the person.
     home: &'a Home,
     /// The change.
-    ask: ShelfAsk,
+    ask: ShelfDo,
     /// What is said of the files of the folder that do not read.
     unread: &'a mut Vec<Notice>,
     /// The shelves, the one of the kind changed made what it holds after the change.
@@ -198,14 +221,20 @@ impl OnKind for Change<'_> {
     fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Result<Phrase, Refusal> {
         let mut before = ResourceShelf::<KeptFile<T>>::load(self.home, built_in);
         let said = match self.ask {
-            ShelfAsk::Save(file) => {
+            ShelfDo::Save(file) => {
                 let bytes = ResourceBytes::File(file.bytes);
                 let id = before.save(self.home, KeptFile::<T>::read(bytes.clone())?, bytes)?;
                 let path = before.get(&id).and_then(|shelved| shelved.source.path()).map(|path| path.display());
                 let path = path.map_or_else(String::new, |path| path.to_string());
                 Phrase::new(key!("resource-written")).with("path", Arg::Text(path))
             }
-            ShelfAsk::Remove(gone) => {
+            ShelfDo::Import(import) => {
+                let id = before.import(self.home, &import.path)?;
+                let name = before.get(&id).map(|shelved| shelved.item.name.clone());
+                let name = name.map_or_else(|| Arg::Text(id.as_str().to_owned()), Arg::from);
+                Phrase::new(key!("resource-imported")).with("name", name)
+            }
+            ShelfDo::Remove(gone) => {
                 let name = before.get(&gone.id).map(|shelved| shelved.item.name.clone());
                 before.remove(self.home, &gone.id)?;
                 let name = name.map_or_else(|| Arg::Text(gone.id.as_str().to_owned()), Arg::from);

@@ -28,8 +28,9 @@ every other letter as it stands.
   machine remembers, and the settings file an earlier version left in the same folder
 - `Home::is_portable_for` - whether the folder of a kind is the portable one beside the executable
 - `folders_of` - every sub-folder of a nested kind's folder, an empty one too: the places a person can save into
-- `ResourceShelf::load`, `ResourceShelf::get`, `ResourceShelf::save`, `ResourceShelf::remove` - read the built-ins and
-  the person's folder of a kind, find a resource by id, save one under a free name, remove one
+- `ResourceShelf::load`, `ResourceShelf::get`, `ResourceShelf::save`, `ResourceShelf::import`, `ResourceShelf::remove` -
+  read the built-ins and the person's folder of a kind, find a resource by id, save one under a free name, bring a
+  file from elsewhere in (refused when its id is held), remove one
 - `Resource`, `ResourceKind`, `EntryRule`, `Depth`, `Limits` - what a resource crate implements to be shelved, and
   which entries of a kind's folder are resources of it; a file with an extension the rule names as a mistake (a theme
   zipped as `.zip`) is rejected with words naming the extension wanted, not passed over

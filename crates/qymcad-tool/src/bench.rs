@@ -565,6 +565,9 @@ pub enum ShelfAsk {
     Save(ShelfFile),
     /// Remove a file of the person's.
     Remove(ShelfRef),
+    /// Bring a file of the kind into the person's folder, chosen in the system's chooser: one of the id of a file of
+    /// theirs is refused, never written over.
+    Import(qymcad_home::ResourceKind),
 }
 
 /// A file of the person's to write.

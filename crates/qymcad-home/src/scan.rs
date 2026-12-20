@@ -121,14 +121,7 @@ impl Walk<'_> {
 /// The content of a found entry, refused unread past `limits`.
 pub(crate) fn read_found(found: &Found, limits: Limits) -> Result<ResourceBytes, Refusal> {
     match found.shape {
-        Shape::File => {
-            let size = fs::metadata(&found.path).map_err(|error| Refusal::read_failed(&found.path, &error))?.len();
-            if size > limits.max_bytes {
-                return Err(too_big(&found.path, limits));
-            }
-            let bytes = fs::read(&found.path).map_err(|error| Refusal::read_failed(&found.path, &error))?;
-            Ok(ResourceBytes::File(bytes))
-        }
+        Shape::File => read_file(&found.path, limits).map(ResourceBytes::File),
         Shape::Folder => {
             let mut read = FolderRead { root: &found.path, limits, files: BTreeMap::new(), total: 0 };
             read.dir(&found.path, 0)?;
@@ -139,6 +132,15 @@ pub(crate) fn read_found(found: &Found, limits: Limits) -> Result<ResourceBytes,
             &found.path,
         )),
     }
+}
+
+/// The bytes of the file `path`, refused unread past `limits`.
+pub(crate) fn read_file(path: &Path, limits: Limits) -> Result<Vec<u8>, Refusal> {
+    let size = fs::metadata(path).map_err(|error| Refusal::read_failed(path, &error))?.len();
+    if size > limits.max_bytes {
+        return Err(too_big(path, limits));
+    }
+    fs::read(path).map_err(|error| Refusal::read_failed(path, &error))
 }
 
 /// One read of a folder resource, within its limits.

@@ -241,6 +241,8 @@ the holders of every library are listed, and the button beside one puts the cutt
 begun or a record copied is listed and shown once the shelf holds it, unless the person picked another meanwhile: a
 write the disk refuses leaves the card and the library listed where they stood. A library put in, edited or taken
 out of the folder by hand shows as it is in the open window; one taken out goes with what was changed in it.
+"Import..." brings a library file the person chooses into their folder (`ShelfAsk::Import`, the program asks for the
+file); "Export..." writes the file of the library listed, as the shelf holds it, into a folder they choose.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
 of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, each field put by
 `Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in

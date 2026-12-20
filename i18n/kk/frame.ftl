@@ -327,6 +327,7 @@ font-not-a-font = { $path } файлы қаріп емес. TTF, OTF немес�
 
 # Saving over or removing a resource that is built into the program
 home-built-in-kept = { $id } бағдарламаға кірістірілген: оны өзгертуге немесе жоюға болмайды.
+home-import-id-held = Сізде { $id } бұрыннан бар: оның атын өзгертіңіз немесе жойыңыз, содан кейін қайта импорттаңыз.
 # Saving a resource whose content carries another id than the one asked
 home-bytes-not-the-item = Мазмұн { $id } емес: онда басқа идентификатор жазылған. Ештеңе сақталмады.
 # The reason inside a read, write or remove failure: the data is damaged

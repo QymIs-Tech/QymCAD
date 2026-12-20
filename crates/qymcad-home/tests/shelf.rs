@@ -191,6 +191,58 @@ fn every_refused_save_says_why_and_writes_nothing() {
     assert!(!folder.exists() || fs::read_dir(&folder).unwrap().next().is_none(), "a refused save wrote a file");
 }
 
+/// A file brought in from outside the folders, in order, and the key of its refusal; none for one taken.
+struct Imported {
+    /// What the file holds; none for a path with no file.
+    bytes: Option<&'static [u8]>,
+    refused: Option<&'static str>,
+}
+
+const IMPORTED: &[Imported] = &[
+    Imported { bytes: Some(b"id: fresh"), refused: None },
+    Imported { bytes: Some(b"id: fresh "), refused: Some("home-import-id-held") },
+    Imported { bytes: Some(b"id: dark"), refused: Some("home-built-in-kept") },
+    Imported { bytes: Some(b"garbage"), refused: Some("test-not-a-note") },
+    Imported {
+        bytes: Some(b"id: big                                                                                     x"),
+        refused: Some("home-too-big"),
+    },
+    Imported { bytes: None, refused: Some("home-read-failed") },
+    Imported { bytes: Some(b"id: other"), refused: None },
+];
+
+#[test]
+fn a_file_imported_is_written_into_the_folder_and_every_refused_one_names_its_path_and_writes_nothing() {
+    let root = scratch("shelf-import");
+    let home = Home::under(root.join("home"));
+    let outside = root.join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let folder = home.folder(Folder::Resource(ResourceKind::Scheme));
+    let mut shelf: ResourceShelf<Note> = ResourceShelf::load(&home, &[built_in(Shipped { name: "dark", id: "dark" })]);
+    let mut taken = Vec::new();
+    for (place, row) in IMPORTED.iter().enumerate() {
+        let path = outside.join(format!("brought-{place}.ron"));
+        if let Some(bytes) = row.bytes {
+            fs::write(&path, bytes).unwrap();
+        }
+        let before = if folder.exists() { names_in(&folder) } else { Vec::new() };
+        match (shelf.import(&home, &path), row.refused) {
+            (Ok(id), None) => taken.push(id),
+            (Err(refusal), Some(key)) => {
+                assert_eq!(key_of(&refusal.phrase).as_str(), key, "row {place}");
+                assert_eq!(refusal.path.as_deref(), Some(path.as_path()), "row {place}: the refusal names no path");
+                assert_eq!(names_in(&folder), before, "row {place}: a refused import wrote a file");
+            }
+            (outcome, wanted) => panic!("row {place}: {outcome:?}, wanted the refusal {wanted:?}"),
+        }
+    }
+    assert_eq!(taken, vec![id("fresh"), id("other")]);
+    let reloaded: ResourceShelf<Note> = ResourceShelf::load(&home, &[]);
+    for one in &taken {
+        assert!(reloaded.get(one).is_some(), "{one:?} imported is not read back from the folder");
+    }
+}
+
 #[test]
 fn a_removal_takes_the_persons_file_and_never_a_built_in() {
     let root = scratch("shelf-remove");

@@ -11,7 +11,9 @@ use qymcad_shell::{DialogId, ShellRequest};
 use qymcad_tool::{BenchFile, Replace, ShelfAsk, ShelfDoor as _, ShelfRef, WriteInto};
 
 use super::Program;
+use super::route::ChosenFor;
 use crate::ask::HeldAnswer;
+use crate::doors::shelves::ShelfDo;
 use crate::panels::dialogs::HELD;
 
 /// What is held for a yes.
@@ -84,11 +86,13 @@ pub(crate) fn written_into(program: &mut Program, into: WriteInto) {
     }
 }
 
-/// THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
+/// THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file chosen to bring in, a file deleted after
+/// the question.
 pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk) {
-    let ShelfAsk::Remove(file) = ask else {
-        program.change_shelf(ask);
-        return;
+    let file = match ask {
+        ShelfAsk::Save(file) => return program.change_shelf(ShelfDo::Save(file)),
+        ShelfAsk::Import(kind) => return program.choose(&ChosenFor::ShelfImport(kind)),
+        ShelfAsk::Remove(file) => file,
     };
     let shelved = program.world.shelves.items(file.kind).iter().find(|item| item.id == file.id);
     let name = shelved.map_or_else(|| DisplayName::Given(file.id.as_str().to_owned()), |item| item.name.clone());
@@ -118,7 +122,7 @@ pub(crate) fn answered(program: &mut Program, answer: HeldAnswer) {
             }
         }
         Held::Remove(gone) => match answer {
-            HeldAnswer::Yes => program.change_shelf(ShelfAsk::Remove(gone.file)),
+            HeldAnswer::Yes => program.change_shelf(ShelfDo::Remove(gone.file)),
             HeldAnswer::KeepChanged | HeldAnswer::No => {}
         },
     }

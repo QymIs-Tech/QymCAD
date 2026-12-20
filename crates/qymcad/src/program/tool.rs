@@ -338,7 +338,7 @@ impl Program {
     }
 
     /// THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
-    pub(crate) fn change_shelf(&mut self, ask: qymcad_tool::ShelfAsk) {
+    pub(crate) fn change_shelf(&mut self, ask: crate::doors::shelves::ShelfDo) {
         let said = match self.world.shelves.change(self.world.session.read().home(), ask) {
             Ok(said) => said,
             Err(refusal) => vec![Notice::of(&refusal)],

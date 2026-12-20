@@ -2,7 +2,6 @@
 //! said it.
 
 use qymcad_doc::{AnyId, DocView, Id, SketchRec};
-use qymcad_home::FileFilter;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
@@ -24,14 +23,6 @@ pub(super) fn entry_said(doc: DocView<'_>, sketch: Id<SketchRec>) -> Option<Phra
 
 /// The name a profile of the settings is offered under, as released.
 pub(super) const PROFILE_NAME: &str = "qym-cad-settings.ron";
-
-/// The chooser's filter of a profile of the settings: a RON file.
-pub(super) fn profile_filter() -> Vec<FileFilter> {
-    vec![FileFilter {
-        name: Phrase::new(key!("settings-profile")),
-        extensions: vec!["ron".to_owned(), "RON".to_owned()],
-    }]
-}
 
 /// A profile of the settings not written or not read, said as the released window said it.
 pub(super) fn profile_failed(refusal: &impl Said) -> Notice {

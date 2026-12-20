@@ -566,3 +566,75 @@ fn a_library_changed_in_the_window_and_taken_out_of_the_folder_by_hand_is_not_wr
     assert!(taken_out, "GUARD: the library taken out is still shown");
     assert_eq!(files, Vec::<String>::new(), "Write brought back a library taken out of the folder by hand");
 }
+
+/// A library brought in and written out by the buttons of a tab: the tab, the kind of its files, the library.
+struct Carried {
+    tab: Key,
+    kind: ResourceKind,
+    id: &'static str,
+    name: &'static str,
+    text: fn(&Carried) -> String,
+}
+
+/// The text of an empty library of `R`, the id and the name of `carried`.
+fn empty_library<R: qymcad_tooling::Shelvable>(carried: &Carried) -> String {
+    let id = qymcad_home::ResourceId::new(carried.id).expect("the id is a code");
+    let library = qymcad_tooling::Library::<R>::new(id, qymcad_toolpath::RecordName::Typed(carried.name.to_owned()));
+    library.written().expect("the library written")
+}
+
+/// Every tab of records, each with a library of the person's to carry.
+const CARRIED: [Carried; 3] = [
+    Carried {
+        tab: key!("cam-lib-cutters"),
+        kind: ResourceKind::ToolLibrary,
+        id: "my-cutters",
+        name: "My cutters",
+        text: |_| MY_CUTTERS.to_owned(),
+    },
+    Carried {
+        tab: key!("cam-lib-holders"),
+        kind: ResourceKind::HolderLibrary,
+        id: "my-holders",
+        name: "My holders",
+        text: empty_library::<qymcad_toolpath::Holder>,
+    },
+    Carried {
+        tab: key!("cam-lib-materials"),
+        kind: ResourceKind::MaterialLibrary,
+        id: "my-materials",
+        name: "My materials",
+        text: empty_library::<qymcad_toolpath::MaterialRecord>,
+    },
+];
+
+#[test]
+fn a_library_file_imported_on_every_tab_is_listed_exported_as_its_file_and_imported_again_refused_in_words() {
+    let mut driver = crate::start("machining-library-carried");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    let outside = driver.home().path().join("brought");
+    let out = driver.home().path().join("taken-out");
+    std::fs::create_dir_all(&outside).expect("the folder brought from");
+    for carried in &CARRIED {
+        let file = outside.join(format!("{}.ron", carried.id));
+        std::fs::write(&file, (carried.text)(carried)).expect("the file to bring in");
+        open(&mut driver, carried.tab);
+        assert!(!window_shows(&driver, carried.name), "GUARD: {} is shown before it is brought in", carried.name);
+        pressed(&mut driver, key!("cam-lib-import"));
+        driver.answer_file(&file).expect("the chooser of the file answered");
+        assert!(window_shows(&driver, carried.name), "{} brought in is not listed", carried.name);
+        driver.press_words(carried.name).expect("the library brought in picked");
+        driver.settle().expect("the program comes to rest");
+        pressed(&mut driver, key!("cam-lib-export"));
+        driver.answer_file(&out).expect("the chooser of the folder answered");
+        let exported = std::fs::read(out.join(format!("{}.ron", carried.id))).expect("the file written out");
+        assert_eq!(ResourceBytes::File(exported), own_bytes(&driver, carried.kind), "{}: not its file", carried.name);
+        let said = driver.harness().told_count();
+        pressed(&mut driver, key!("cam-lib-import"));
+        driver.answer_file(&file).expect("the chooser of the file answered again");
+        let refused = driver.harness().words_since_in(said, qymcad_phrase::Tone::Refusal);
+        assert!(!refused.is_empty(), "{}: a library of an id held is brought in again with no word", carried.name);
+        assert_eq!(crate::resource_files(&driver, carried.kind).len(), 1, "{}: brought in twice", carried.name);
+    }
+    driver.quit();
+}

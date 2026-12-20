@@ -327,6 +327,7 @@ font-not-a-font = Файл { $path } не є шрифтом. Виберіть ф
 
 # Saving over or removing a resource that is built into the program
 home-built-in-kept = { $id } вбудовано в програму: його не можна змінити або видалити.
+home-import-id-held = У вас уже є { $id }: перейменуйте або видаліть його й імпортуйте знову.
 # Saving a resource whose content carries another id than the one asked
 home-bytes-not-the-item = Вміст не належить до { $id }: у ньому записано інший ідентифікатор. Нічого не збережено.
 # The reason inside a read, write or remove failure: the data is damaged

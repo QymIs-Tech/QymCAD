@@ -168,17 +168,22 @@ impl ResourceKind {
 }
 
 impl EntryRule {
+    /// The extensions of the files of this rule, without the dot, the one a saved file gets first; none for a rule of
+    /// folders or of one named file.
+    #[must_use]
+    pub const fn file_extensions(self) -> &'static [&'static str] {
+        match self {
+            EntryRule::Files { extensions } | EntryRule::FilesOrFolders { extensions, .. } => extensions,
+            EntryRule::Folders | EntryRule::Named { .. } => &[],
+        }
+    }
+
     /// The extension a saved file of this rule gets; none for a rule of folders or of one named file.
     #[must_use]
     pub const fn save_extension(self) -> Option<&'static str> {
-        match self {
-            EntryRule::Files { extensions } | EntryRule::FilesOrFolders { extensions, .. } => {
-                match extensions.first() {
-                    Some(first) => Some(*first),
-                    None => None,
-                }
-            }
-            EntryRule::Folders | EntryRule::Named { .. } => None,
+        match self.file_extensions().first() {
+            Some(first) => Some(*first),
+            None => None,
         }
     }
 

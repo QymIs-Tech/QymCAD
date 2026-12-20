@@ -109,9 +109,9 @@ impl LibraryWindow {
         let key = window_key(bench, &panel)?;
         let desk = Desk {
             part: Part::default(),
-            cutters: RecordDesk::new(DeskCodes::new(Part::Cutters.code())?),
-            holders: RecordDesk::new(DeskCodes::new(Part::Holders.code())?),
-            materials: RecordDesk::new(DeskCodes::new(Part::Materials.code())?),
+            cutters: RecordDesk::new(DeskCodes::new(Part::Cutters.code())?, bench),
+            holders: RecordDesk::new(DeskCodes::new(Part::Holders.code())?, bench),
+            materials: RecordDesk::new(DeskCodes::new(Part::Materials.code())?, bench),
             shown: None,
             shown_number: None,
         };

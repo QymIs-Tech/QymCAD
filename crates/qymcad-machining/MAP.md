@@ -1227,14 +1227,14 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
 - `pub(crate) enum Changed` - Whether a library holds what its file does.
 - `pub(crate) struct ShownRecord` - A record shown: its library and itself.
 - `impl<R: CardRecord> RecordDesk<R>`
-  - `pub(crate) fn new(codes: DeskCodes) -> RecordDesk<R>` - An empty desk of the rows `codes`.
+  - `pub(crate) fn new(codes: DeskCodes, bench: &WorkbenchId) -> RecordDesk<R>` - An empty desk of the rows `codes` of the workbench `bench`.
   - `fn held(&mut self, shelves: &dyn ShelfDoor) -> Vec<Held<R>>` - The libraries of the shelf, the person's own first, each as changed on the desk.
   - `fn listed(&self, held: &[Held<R>]) -> Vec<ShownRecord<R>>` - The records of `held` the list shows: of the library chosen, or of every one.
   - `pub(crate) fn every(&mut self, view: &BenchView<'_>) -> Vec<ShownRecord<R>>` - EVERY RECORD OF EVERY LIBRARY OF THE SHELF, the person's own first, each as changed on the desk: what another card offers to take from this kind.
   - `fn shown<'a>(&self, listed: &'a [ShownRecord<R>]) -> Option<&'a ShownRecord<R>>` - The record whose card is shown among `listed`.
   - `pub(crate) fn shown_changed(&mut self, view: &BenchView<'_>) -> Changed` - Whether the record whose card is shown is changed and not written.
   - `pub(crate) fn rows(&mut self, view: &BenchView<'_>, under: impl FnOnce(&ShownRecord<R>) -> Vec<UiRow>) -> Vec<UiRow>` - THE ROWS OF THE DESK: the bar of what may be done, then the libraries, the records and the card beside each other; `under` makes the rows under the card.
-  - `fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow` - THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a library begun, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken back, the library chosen deleted.
+  - `fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow` - THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a library begun, brought in from a file or its file written out, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken back, the library chosen deleted.
   - `fn libraries(&self, held: &[Held<R>], view: &BenchView<'_>) -> Vec<UiRow>` - The list of the libraries, what may be done with the one chosen, and the buttons that write.
   - `fn records(&self, listed: &[ShownRecord<R>], shown: Option<&ShownRecord<R>>) -> Vec<UiRow>` - The table of the records, searched.
   - `fn card(shown: &ShownRecord<R>, view: &BenchView<'_>) -> Vec<UiRow>` - The card of the record shown: its name and its fields.
@@ -1244,6 +1244,7 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
   - `pub(crate) fn changed_by(&mut self, view: &BenchView<'_>, number: u64, change: impl FnOnce(&R) -> Option<R>) -> Option<BenchAsk>` - THE RECORD NUMBERED `number` OF A LIBRARY OF THE PERSON'S, CHANGED BY `change`: the library with the record so, not written yet, or why it is not; nothing for a record of another desk or a change that is none.
   - `fn picked(&mut self, picked: &ListPicked, view: &BenchView<'_>) -> Option<()>` - An item of a list picked: a library to list, or a record to show; `None` for a list of another part.
   - `fn pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - A button of the desk pressed; `None` for a button of another part.
+  - `fn exported(&mut self, folder: &std::path::Path, view: &BenchView<'_>) -> Option<BenchAsk>` - THE FILE OF THE LIBRARY LISTED WRITTEN INTO `folder`, as the shelf holds it - built-in or the person's own - asked before one of its name there is written over; a library changed and not written is written first, one whose file is gone from the shelf is said so.
   - `fn record_pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<BenchAsk>` - A button of the card pressed: the record shown copied, deleted or taken for the operation in hand.
   - `fn copied(&mut self, held: &[Held<R>], shown: &ShownRecord<R>, view: &BenchView<'_>) -> Result<BenchAsk, Notice>` - THE RECORD `shown` COPIED into a library of the person's - the one shown when it is theirs, else their first, else a new one - and written; its name is typed where the catalogue gave it, so it may be changed.
 - `fn records_of<'a, R: CardRecord + 'a>(held: impl Iterator<Item = &'a Held<R>>) -> impl Iterator<Item = ShownRecord<R>>` - Every record of the libraries `held`, in their order, each as it is shown.

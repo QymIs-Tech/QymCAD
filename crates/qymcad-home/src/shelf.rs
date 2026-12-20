@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use qymcad_phrase::{Arg, Key, Phrase, key};
 
 use crate::refusal::with_path;
-use crate::scan::{read_found, scan, too_big};
+use crate::scan::{read_file, read_found, scan, too_big};
 use crate::{
     BuiltIn, Conflict, Depth, EntryRule, Folder, Home, Refusal, Rejected, Resource, ResourceBytes, ResourceId,
     ResourceName, Shelved, Source, safe_file_stem, write_atomically, write_folder_atomically,
@@ -69,6 +69,32 @@ impl<T: Resource> ResourceShelf<T> {
     #[must_use]
     pub fn get(&self, id: &ResourceId) -> Option<&Shelved<T>> {
         self.items.iter().find(|shelved| shelved.conflict == Conflict::None && &shelved.item.id() == id)
+    }
+
+    /// THE FILE `path` OF THE PERSON'S BROUGHT INTO THEIR FOLDER of the kind: read within the kind's limits, read as
+    /// the item, and written as a new file ([`ResourceShelf::save`]). An import never writes over a file of theirs: one
+    /// of the same id is refused, named, for the person to rename or delete first.
+    ///
+    /// # Errors
+    ///
+    /// A refusal when the file cannot be read, is past the kind's limits, does not read as the item, holds the id of a
+    /// file of the person's or of a built-in one, or the write fails.
+    pub fn import(&mut self, home: &Home, path: &Path) -> Result<ResourceId, Refusal> {
+        // a refusal that names no file names the one brought in
+        let named = |refusal: Refusal| Refusal { path: refusal.path.or_else(|| Some(path.to_path_buf())), ..refusal };
+        let bytes = ResourceBytes::File(read_file(path, T::LIMITS)?);
+        // read as a file of the folder of that name is read: a kind may take its id from the name
+        let name = path.file_stem().and_then(|stem| stem.to_str()).and_then(ResourceName::new);
+        let read = match &name {
+            Some(name) => T::read_named(name, bytes.clone()),
+            None => T::read(bytes.clone()),
+        };
+        let item = read.map_err(named)?;
+        let id = item.id();
+        if self.own_entry(&id).is_some() {
+            return Err(Refusal::at(said_id(key!("home-import-id-held"), &id), path));
+        }
+        self.save(home, item, bytes).map_err(named)
     }
 
     /// Save a resource into the person's folder of its kind and put it on the shelf. `bytes` are what is written;

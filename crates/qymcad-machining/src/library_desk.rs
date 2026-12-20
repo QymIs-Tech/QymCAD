@@ -5,14 +5,15 @@
 use std::collections::BTreeMap;
 
 use qymcad_cam::LibraryRecord;
-use qymcad_home::{ResourceBytes, ResourceId};
+use qymcad_home::{ResourceBytes, ResourceId, safe_file_stem};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, ButtonCan, ButtonRow, Column, ColumnHeight, ColumnsRow, ListHeads, ListItem, ListPicked,
-    ListRow, ModeIs, ModeKey, NameEmpty, NameRow, RowCode, ShelfAsk, ShelfDoor, ShelfFile, ShelfFrom, ShelfItem,
-    ShelfRef, ToolRequest, UiEvent, UiRow, copied_id, copied_name,
+    BenchAsk, BenchFile, BenchView, ButtonCan, ButtonRow, Column, ColumnHeight, ColumnsRow, FolderAsk, ListHeads,
+    ListItem, ListPicked, ListRow, ModeIs, ModeKey, NameEmpty, NameRow, Replace, RowCode, ShelfAsk, ShelfDoor,
+    ShelfFile, ShelfFrom, ShelfItem, ShelfRef, ToolRequest, UiEvent, UiRow, WorkbenchId, WriteInto, copied_id,
+    copied_name,
 };
 use qymcad_tooling::{Library, LibraryEntry, Shelvable};
 use qymcad_toolpath::RecordName;
@@ -40,6 +41,8 @@ pub(crate) struct DeskCodes {
     records: RowCode,
     library_name: RowCode,
     begin: RowCode,
+    import: RowCode,
+    export: RowCode,
     delete_library: RowCode,
     save: RowCode,
     revert: RowCode,
@@ -62,6 +65,8 @@ impl DeskCodes {
             records: code("records")?,
             library_name: code("library-name")?,
             begin: code("begin")?,
+            import: code("import")?,
+            export: code("export")?,
             delete_library: code("delete-library")?,
             save: code("save")?,
             revert: code("revert")?,
@@ -76,6 +81,8 @@ impl DeskCodes {
 #[derive(Debug)]
 pub(crate) struct RecordDesk<R> {
     codes: DeskCodes,
+    /// The workbench a folder chosen for an export is told back to.
+    bench: WorkbenchId,
     /// The library whose records are listed; those of every library before one is chosen.
     library: Option<ResourceId>,
     /// The record whose card is shown; the first listed before one is chosen.
@@ -147,9 +154,10 @@ pub(crate) struct ShownRecord<R> {
 }
 
 impl<R: CardRecord> RecordDesk<R> {
-    /// An empty desk of the rows `codes`.
-    pub(crate) fn new(codes: DeskCodes) -> RecordDesk<R> {
-        RecordDesk { codes, library: None, chosen: None, drafts: BTreeMap::new(), coming: None }
+    /// An empty desk of the rows `codes` of the workbench `bench`.
+    pub(crate) fn new(codes: DeskCodes, bench: &WorkbenchId) -> RecordDesk<R> {
+        let bench = bench.clone();
+        RecordDesk { codes, bench, library: None, chosen: None, drafts: BTreeMap::new(), coming: None }
     }
 
     /// The libraries of the shelf, the person's own first, each as changed on the desk.
@@ -230,7 +238,7 @@ impl<R: CardRecord> RecordDesk<R> {
     }
 
     /// THE BAR OF WHAT MAY BE DONE, one line over the table, the same buttons in the same order whatever is chosen: a
-    /// library begun, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken
+    /// library begun, brought in from a file or its file written out, the record shown taken into the tool in hand, copied or deleted, what is changed written or taken
     /// back, the library chosen deleted. One that may not be pressed now stands greyed and says why.
     fn bar(&self, held: &[Held<R>], shown: Option<&ShownRecord<R>>, view: &BenchView<'_>) -> UiRow {
         let codes = &self.codes;
@@ -248,8 +256,19 @@ impl<R: CardRecord> RecordDesk<R> {
         let chosen = self.library.as_ref();
         let own = held.iter().any(|one| Some(one.library.id()) == chosen && one.from == ShelfFrom::Own);
         let no_own = (!own).then_some(key!("cam-lib-closed-no-library"));
+        let listed = held.iter().find(|one| Some(one.library.id()) == chosen);
+        let none_listed = listed.is_none().then_some(key!("cam-lib-closed-no-library-listed"));
+        // the file is written out as the folder holds it: what is changed in it is written first
+        let listed_unwritten =
+            listed.filter(|one| one.changed == Changed::NotWritten).map(|_| key!("cam-lib-closed-unwritten"));
         buttons(vec![
             with(&codes.begin, &Face { word: key!("cam-lib-new"), hint: key!("cam-lib-new-hint") }, None),
+            with(&codes.import, &Face { word: key!("cam-lib-import"), hint: key!("cam-lib-import-hint") }, None),
+            with(
+                &codes.export,
+                &Face { word: key!("cam-lib-export"), hint: key!("cam-lib-export-hint") },
+                none_listed.or(listed_unwritten),
+            ),
             with(
                 &codes.take,
                 &Face { word: key!("cam-lib-take"), hint: key!("cam-lib-take-hint") },
@@ -366,6 +385,9 @@ impl<R: CardRecord> RecordDesk<R> {
                 Some(Vec::new())
             }
             UiEvent::Button(code) => self.pressed(code, view),
+            UiEvent::FolderChosen(chosen) if chosen.row == self.codes.export => {
+                Some(self.exported(&chosen.folder, view).into_iter().collect())
+            }
             UiEvent::Renamed(_)
             | UiEvent::TextGiven(_)
             | UiEvent::FolderChosen(_)
@@ -455,6 +477,18 @@ impl<R: CardRecord> RecordDesk<R> {
                 write(&library, view.shelves)
             })]);
         }
+        if *code == codes.import {
+            // the program asks for the file, reads it and writes it into the person's folder
+            return Some(vec![BenchAsk::Shelf(ShelfAsk::Import(R::KIND))]);
+        }
+        if *code == codes.export {
+            self.library.as_ref()?;
+            return Some(vec![BenchAsk::ChooseFolder(FolderAsk {
+                bench: self.bench.clone(),
+                row: codes.export,
+                start: None,
+            })]);
+        }
         if *code == codes.delete_library {
             let id = self.library.clone()?;
             self.coming = None;
@@ -463,6 +497,32 @@ impl<R: CardRecord> RecordDesk<R> {
         }
         let on_record = [&codes.copy, &codes.delete, &codes.take].contains(&code);
         on_record.then(|| self.record_pressed(code, view).into_iter().collect())
+    }
+
+    /// THE FILE OF THE LIBRARY LISTED WRITTEN INTO `folder`, as the shelf holds it - built-in or the person's own -
+    /// asked before one of its name there is written over; a library changed and not written is written first, one
+    /// whose file is gone from the shelf is said so. `None` with no library listed.
+    fn exported(&mut self, folder: &std::path::Path, view: &BenchView<'_>) -> Option<BenchAsk> {
+        let id = self.library.clone()?;
+        let held = self.held(view.shelves);
+        if held.iter().any(|one| *one.library.id() == id && one.changed == Changed::NotWritten) {
+            return Some(BenchAsk::Say(Notice::of(&KitTextSaid::WriteFirst)));
+        }
+        let gone = || Some(BenchAsk::Say(Notice::of(&KitTextSaid::LibraryGone)));
+        let item = view.shelves.items(R::KIND).iter().find(|item| item.id == id);
+        let Some(ResourceBytes::File(bytes)) = item.map(|item| &item.bytes) else { return gone() };
+        let Some(extension) = R::KIND.entries().save_extension() else { return gone() };
+        let file = BenchFile {
+            stem: safe_file_stem(id.as_str()),
+            extension: extension.to_owned(),
+            kind: key!("resource-file"),
+            bytes: bytes.clone(),
+        };
+        Some(BenchAsk::WriteInto(WriteInto {
+            files: vec![file],
+            folder: folder.to_path_buf(),
+            replace: Replace::Asked,
+        }))
     }
 
     /// A button of the card pressed: the record shown copied, deleted or taken for the operation in hand.

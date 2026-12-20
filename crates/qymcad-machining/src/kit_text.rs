@@ -170,6 +170,8 @@ pub(crate) enum KitTextSaid {
     IdNotListed,
     /// A record changed in the window is taken nowhere before it is written.
     WriteFirst,
+    /// The library to write out has no file of its own on the shelf any more.
+    LibraryGone,
 }
 
 impl Said for KitTextSaid {
@@ -181,12 +183,13 @@ impl Said for KitTextSaid {
             }
             KitTextSaid::IdNotListed => Phrase::new(key!("cam-kit-id-not-listed")),
             KitTextSaid::WriteFirst => Phrase::new(key!("cam-lib-write-first")),
+            KitTextSaid::LibraryGone => Phrase::new(key!("cam-lib-export-gone")),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            KitTextSaid::NoFreeId | KitTextSaid::IdChanged { .. } => Tone::Refusal,
+            KitTextSaid::NoFreeId | KitTextSaid::IdChanged { .. } | KitTextSaid::LibraryGone => Tone::Refusal,
             KitTextSaid::IdNotListed => Tone::Warning,
             KitTextSaid::WriteFirst => Tone::Info,
         }

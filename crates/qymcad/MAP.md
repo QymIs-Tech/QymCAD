@@ -120,7 +120,7 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
   - `pub(crate) fn of(home: &Home, wake: Box<Wake>) -> ResourceShelves` - The shelves of `home`, read now, watched from now on; `wake` wakes the window after a change on the disk.
   - `pub(crate) fn reread(&mut self, home: &Home) -> Option<Vec<Notice>>` - THE KINDS WHOSE FOLDER CHANGED ON THE DISK SINCE THE LAST LOOK read again - a file a person put in, edited or took out by hand - and the words of every file that stopped reading since it was last said; `None` when no folder changed, or the change was the program's own write, which left the shelf as it is now.
   - `pub(crate) fn told(&self) -> Vec<Notice>` - THE FILES OF THE PERSON'S THAT DID NOT READ, each said with its file and why, as the start says a scheme not read: the file is left off the shelf.
-  - `pub(crate) fn change(&mut self, home: &Home, ask: ShelfAsk) -> Result<Vec<Notice>, Refusal>` - THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it: what is asked of the shelf next reads the change, with no restart.
+  - `pub(crate) fn change(&mut self, home: &Home, ask: ShelfDo) -> Result<Vec<Notice>, Refusal>` - THE CHANGE `ask` OF THE PERSON'S FOLDER in `home` carried out by the one engine of resources ([`ResourceShelf::save`], [`ResourceShelf::remove`]), and the shelf of its kind as the folder stands after it: what is asked of the shelf next reads the change, with no restart.
 - `struct Lists` - The list of a kind the shelf held and the one read now.
 - `impl Lists<'_>`
   - `fn same(&self) -> bool` - Whether they hold the same files: their ids, whose they are and their bytes, in order.
@@ -131,6 +131,8 @@ THE PERSON'S SHELF OF RESOURCES a workbench reads: the [`ShelfDoor`] the program
   - `type Out`
   - `fn on<T: Shown>(self, built_in: &[BuiltIn]) -> Vec<ShelfItem>`
 - `fn loaded_of(home: &Home, kind: ResourceKind, told: &mut Vec<Notice>) -> Vec<ShelfItem>` - THE SHELF OF `kind` loaded from `home` with its built-in resources, every file that did not read said in `told`; empty for a kind this shelf does not hold.
+- `pub(crate) enum ShelfDo` - A CHANGE OF THE PERSON'S FOLDER the program carries out: what a workbench asked (`qymcad_tool::ShelfAsk`), an import with the file the person chose.
+- `pub(crate) struct ShelfImport` - A file the person chose to bring into their folder of a kind.
 - `struct Change` - A change of the person's folder to carry out.
 - `impl OnKind for Change<'_>`
   - `type Out`
@@ -1635,7 +1637,7 @@ WHAT IS DONE ONLY AFTER A YES: the files a workbench made written into a folder 
 - `pub(crate) enum ReplaceWhy` - Why files are held for the answer before they are written.
 - `pub(crate) fn files_into(files: Vec<BenchFile>, folder: PathBuf) -> FilesExportAsk` - The files a workbench made as the files door writes them into `folder`, each under the name it is offered under.
 - `pub(crate) fn written_into(program: &mut Program, into: WriteInto)` - THE FILES OF `into` WRITTEN AS ITS `replace` SAYS: at once where the workbench showed each as its own of before, else held for the question while files of their names are in the folder - naming those changed outside the program.
-- `pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file deleted after the question.
+- `pub(crate) fn shelf_asked(program: &mut Program, ask: ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER: a file written at once, a file chosen to bring in, a file deleted after the question.
 - `fn question(program: &mut Program, held: Held)` - The question about `held` put.
 - `pub(crate) fn answered(program: &mut Program, answer: HeldAnswer)` - The answer: yes does what is held, no lets it go, keeping the files changed outside the program writes the rest.
 - `fn kept_changed(files: Replacing) -> FilesExportAsk` - The files of `files` but those its question named changed outside the program.
@@ -1745,6 +1747,7 @@ THE CHOOSER OF THE SYSTEM, FROM ITS OPENING TO ITS ANSWER: which chooser a purpo
   - `pub(super) fn font(&mut self, asked: crate::ask::FontAsk)` - What the window of the fonts asked: the face into the field it was opened for, or the system's chooser of a font file for that field.
   - `fn open_chooser(&mut self, ask: qymcad_home::FileAsk, purpose: ChosenFor)`
   - `pub(crate) fn poll_chooser(&mut self)` - WHAT THE FILE CHOOSER ANSWERED, once it has: the path goes where it was asked for.
+- `fn resource_filter(name: Key, kind: ResourceKind) -> Vec<FileFilter>` - The filter named `name` of the files of a resource of `kind`, as its folder takes them.
 
 ## `qymcad::program::route::clip`
 
@@ -1815,7 +1818,6 @@ WHAT THE PROGRAM SAYS of a sketch entered and of a profile of the settings writt
 
 - `pub(super) fn entry_said(doc: DocView<'_>, sketch: Id<SketchRec>) -> Option<Phrase>` - WHAT THE LINE SAYS ON ENTERING A SKETCH, as the released line said it: its name and what can be done in it, or, for a sketch on a face of another part, whose face it stands on and that an edit of that part drives this one.
 - `pub(super) const PROFILE_NAME: &str` - The name a profile of the settings is offered under, as released.
-- `pub(super) fn profile_filter() -> Vec<FileFilter>` - The chooser's filter of a profile of the settings: a RON file.
 - `pub(super) fn profile_failed(refusal: &impl Said) -> Notice` - A profile of the settings not written or not read, said as the released window said it.
 
 ## `qymcad::program::seats`
@@ -1842,7 +1844,7 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn apply_request(&mut self, request: ApplyRequest) -> ApplyOutcome` - APPLY a request of the tool: one step of the session's edit door; a section of an add-on is made a request of the document by the tool crate's one door first.
   - `fn view_request(&mut self, request: ViewRequest)` - A VIEW a tool asked for: a section of the scene, the sketch's sheet shown flat or the space in front, both borrowed through the one loan of the session, or the view as it was - the section taken off and a view borrowed given back whole, the camera as the person left it before the tool.
   - `pub(crate) fn bench_asks(&mut self, asks: Vec<BenchAsk>)` - WHAT A WORKBENCH ASKED in answer to an action, a row of its panel or a late answer of a plugin.
-  - `pub(crate) fn change_shelf(&mut self, ask: qymcad_tool::ShelfAsk)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
+  - `pub(crate) fn change_shelf(&mut self, ask: crate::doors::shelves::ShelfDo)` - THE CHANGE `ask` OF THE PERSON'S FOLDER carried out, and what came of it said.
   - `pub(crate) fn shelf_reread(&mut self)` - THE SHELF READ AGAIN WHERE ITS FOLDERS CHANGED ON THE DISK, what stopped reading said, and the tool in hand and the workbench told, as after a change the program made ([`Self::change_shelf`]).
   - `fn make(&mut self, ask: &MakeAsk)` - A CHANGE AND WHAT FOLLOWS WHAT IT MADE: the records the step made become the selection, or the component it made is entered, as its card's way inside enters it.
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.

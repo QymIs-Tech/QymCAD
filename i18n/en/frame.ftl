@@ -327,6 +327,7 @@ font-not-a-font = The file { $path } is not a font. Select a TTF, OTF or TTC fil
 
 # Saving over or removing a resource that is built into the program
 home-built-in-kept = { $id } is built into the program and cannot be changed or removed.
+home-import-id-held = You already have { $id }: rename or delete it, then import again.
 # Saving a resource whose content carries another id than the one asked
 home-bytes-not-the-item = The content does not hold { $id }: the id written in it is different. Nothing was saved.
 # The reason inside a read, write or remove failure: the data is damaged
