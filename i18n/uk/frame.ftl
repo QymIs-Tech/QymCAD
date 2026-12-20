@@ -155,7 +155,7 @@ plugin-no-engine = На цьому комп'ютері плагіни не мо�
 
 ## qymcad-plugin-host: маніфест
 
-plugin-manifest-malformed = Маніфест не читається: рядок { $line }, стовпець { $column }
+plugin-manifest-malformed = Маніфест не читається: рядок { $line }, стовпець { $column }: { $wrong }
 plugin-manifest-bad-id = Ідентифікатор плагіна { $id } не має вигляду vendor.name з малих літер, цифр і дефісів
 plugin-manifest-bad-version = Версія плагіна { $version } не має вигляду major.minor.patch, наприклад 1.2.0
 plugin-manifest-api-not-served = Плагін зібрано для версії { $api } інтерфейсу плагінів; ця програма обслуговує { $served }. Встановіть версію плагіна, зроблену для цієї версії програми
@@ -382,7 +382,7 @@ home-wrong-shape = { $id } має не той вигляд: замість фа�
 ## qymcad-icons - the manifest of an icon theme
 
 # An icon theme manifest that is not RON text
-icon-manifest-not-ron = Не вдалося прочитати маніфест набору: помилка в рядку { $line }, стовпці { $column }.
+icon-manifest-not-ron = Не вдалося прочитати маніфест набору: помилка в рядку { $line }, стовпці { $column }: { $wrong }.
 # A required field of the manifest is empty; the field is its caption
 icon-manifest-empty = Поле { $field } порожнє. Заповніть його.
 # A field of the manifest past its length; the translation tag is empty for the manifest's own text
@@ -574,7 +574,7 @@ scheme-no-id-nor-name = У файлі схеми немає ні ідентиф�
 # A folder given where a colour scheme is one file
 scheme-not-a-file = Колірна схема зберігається одним файлом, а не текою.
 # A colour scheme file that is not RON text
-scheme-not-ron = Не вдалося прочитати файл схеми: помилка в рядку { $line }, стовпці { $column }.
+scheme-not-ron = Не вдалося прочитати файл схеми: помилка в рядку { $line }, стовпці { $column }: { $wrong }.
 # A colour scheme file that is not text
 scheme-not-text = Файл схеми не є текстом.
 # A colour scheme could not be turned into text

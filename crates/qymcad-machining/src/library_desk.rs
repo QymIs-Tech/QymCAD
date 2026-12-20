@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use qymcad_cam::LibraryRecord;
-use qymcad_home::ResourceId;
+use qymcad_home::{ResourceBytes, ResourceId};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
 use qymcad_tool::kit::{KitFault, builtin};
@@ -400,7 +400,7 @@ impl<R: CardRecord> RecordDesk<R> {
     fn pressed(&mut self, code: &RowCode, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
         let codes = self.codes.clone();
         if *code == codes.save {
-            return Some(self.drafts.values().map(write).collect());
+            return Some(self.drafts.values().map(|library| write(library, view.shelves)).collect());
         }
         if *code == codes.revert {
             self.drafts.clear();
@@ -409,7 +409,7 @@ impl<R: CardRecord> RecordDesk<R> {
         if *code == codes.begin {
             return Some(vec![begun::<R>(view).map_or_else(BenchAsk::Say, |library| {
                 self.library = Some(library.id().clone());
-                write(&library)
+                write(&library, view.shelves)
             })]);
         }
         if *code == codes.delete_library {
@@ -481,7 +481,7 @@ impl<R: CardRecord> RecordDesk<R> {
         if self.library.is_some() {
             self.library = Some(library.id().clone());
         }
-        Ok(write(&library))
+        Ok(write(&library, view.shelves))
     }
 }
 
@@ -508,8 +508,14 @@ pub(crate) fn record_item<R: CardRecord>(prefix: &str, one: &ShownRecord<R>) -> 
 }
 
 /// THE ASK THAT WRITES `library` into the person's folder, or why it is not written.
-pub(crate) fn write<R: Shelvable>(library: &Library<R>) -> BenchAsk {
-    match library.written() {
+pub(crate) fn write<R: Shelvable>(library: &Library<R>, shelves: &dyn ShelfDoor) -> BenchAsk {
+    // the person's file of the library written over in its place, so its comments and its rows not changed stay
+    let kept = shelves.items(R::KIND).iter().find(|item| item.id == *library.id() && item.from == ShelfFrom::Own);
+    let written = match kept.as_ref().map(|item| &item.bytes) {
+        Some(ResourceBytes::File(bytes)) => library.written_over(&String::from_utf8_lossy(bytes)),
+        Some(ResourceBytes::Folder(_)) | None => library.written(),
+    };
+    match written {
         Ok(text) => BenchAsk::Shelf(ShelfAsk::Save(ShelfFile { kind: R::KIND, bytes: text.into_bytes() })),
         Err(problem) => BenchAsk::Say(Notice::of(&problem)),
     }

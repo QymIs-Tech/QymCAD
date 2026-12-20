@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_home::{Resource, ResourceBytes, ResourceId};
+use qymcad_home::{Resource, ResourceBytes, ResourceId, RonWrong};
 use qymcad_math::Rgb;
 use qymcad_phrase::{MessageKey, Said, Tone};
 use qymcad_scheme::{
@@ -178,7 +178,7 @@ fn every_scheme_problem_is_said_with_its_key() {
         SchemeProblem::NotAFile,
         SchemeProblem::TooBig { limit: 1 },
         SchemeProblem::NotText,
-        SchemeProblem::NotRon { line: 1, column: 2 },
+        SchemeProblem::NotRon { line: 1, column: 2, wrong: RonWrong::Spelling },
         SchemeProblem::NoIdNorName,
         SchemeProblem::UnknownColour { name: "x".to_owned() },
         SchemeProblem::ShadingOutOfRange { part: ShadingPart::FloorMesh },

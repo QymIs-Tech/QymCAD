@@ -7,11 +7,13 @@
 //! here, once.
 
 use include_dir::{Dir, include_dir};
-use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
+use qymcad_home::{
+    BuiltIn, Limits, Put, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, quoted, ron_file, with_values,
+};
 use qymcad_phrase::Said;
 use qymcad_toolpath::WorkOffset;
 
-use crate::copy::{CopyAs, Put, quoted, with_values};
+use crate::copy::CopyAs;
 use crate::number::{NumberFormat, NumberSpec};
 use crate::problem::{ControllerProblem, NumberRole};
 use crate::schema::{
@@ -145,7 +147,7 @@ impl Controller {
     ///
     /// The [`ControllerProblem`] of the first part that does not read or does not hold.
     pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem> {
-        let file: ControllerFile = crate::file::ron_file(bytes, MAX_CONTROLLER_BYTES)?;
+        let file: ControllerFile = ron_file(bytes, MAX_CONTROLLER_BYTES)?;
         let id = ResourceId::new(&file.id).ok_or(ControllerProblem::BadId)?;
         let extension_fits =
             !file.extension.is_empty() && file.extension.chars().all(|character| character.is_ascii_alphanumeric());

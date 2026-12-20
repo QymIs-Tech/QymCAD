@@ -3,7 +3,7 @@
 //! data, every name of the catalogue they name said in English; and every way a file is no library refused by its own
 //! cause, said in its own words.
 
-use qymcad_home::{Resource, ResourceBytes};
+use qymcad_home::{Resource, ResourceBytes, RonWrong};
 use qymcad_math::Length;
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_tooling::{
@@ -290,12 +290,18 @@ fn every_way_a_file_is_no_library_is_refused_by_its_cause_in_its_own_words() {
         Bad { bytes: ResourceBytes::File(vec![0xFF, 0xFE]), problem: LibraryProblem::NotText, key: "tooling-not-text" },
         Bad {
             bytes: ResourceBytes::File(b"ToolLibrary(".to_vec()),
-            problem: LibraryProblem::NotRon { line: 1, column: 12 },
+            problem: LibraryProblem::NotRon { line: 1, column: 12, wrong: RonWrong::Spelling },
             key: "tooling-not-ron",
         },
         Bad {
             bytes: library(&Written { format: 2, id: "x", tools: "" }),
             problem: LibraryProblem::Newer { format: 2 },
+            key: "tooling-newer",
+        },
+        // a file of a newer format holding a kind of cutter this build does not know is said as newer
+        Bad {
+            bytes: library(&Written { format: 3, id: "x", tools: "(key: \"f\", tool: (shape: FaceMill(lead: 45.0)))" }),
+            problem: LibraryProblem::Newer { format: 3 },
             key: "tooling-newer",
         },
         Bad {

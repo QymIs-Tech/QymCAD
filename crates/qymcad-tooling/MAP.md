@@ -16,6 +16,8 @@ THE LIBRARIES OF CUTTERS AND OF MATERIALS A MACHINING READS: a library of cutter
 - `pub fn built_in_holder_libraries() -> Vec<BuiltIn>` - The built-in libraries of holders as the resource engine takes them.
 - `pub fn built_in_material_libraries() -> Vec<BuiltIn>` - The built-in libraries of materials as the resource engine takes them.
 - `pub enum LibraryProblem` - Why a file is no library.
+- `impl From<RonFault> for LibraryProblem`
+  - `fn from(fault: RonFault) -> LibraryProblem`
 - `impl Said for LibraryProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -37,6 +39,7 @@ A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a
   - `pub fn parse(bytes: &[u8]) -> Result<Library<R>, LibraryProblem>` - THE LIBRARY OF `bytes`, read and checked.
   - `fn checked(self) -> Result<Library<R>, LibraryProblem>` - The library, its keys and then its records checked.
   - `pub fn written(&self) -> Result<String, LibraryProblem>` - THE TEXT OF ITS FILE, which [`Library::parse`] reads back as it is; the comments of a file it was read from are not in it.
+  - `pub fn written_over(&self, kept: &str) -> Result<String, LibraryProblem>` - THE TEXT OF ITS FILE WRITTEN OVER `kept`, the text it was read from: each record changed written in the place of its row, each record gone taken out with its line, each new one added after the last row, the name put in its place - every comment and every row not changed as it stands.
   - `pub fn with(&self, entry: LibraryEntry<R>) -> Result<Library<R>, LibraryProblem>` - THE LIBRARY WITH `entry` IN IT: in the place of the record of its key, or after the last one.
   - `pub fn without(&self, key: &str) -> Library<R>` - The library without the record of the key `key`.
   - `pub fn named(&self, name: RecordName) -> Library<R>` - The library named `name`.
@@ -57,23 +60,29 @@ A LIBRARY OF RECORDS OF ONE KIND: its id, its name and its records, each under a
 - `struct MaterialFile` - A library of materials as its file writes it.
 - `impl Shelvable for ToolRecord`
   - `const KIND: ResourceKind`
+  - `const LIST: &'static str`
   - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
   - `fn shown(&self, _key: &str) -> DisplayName`
   - `fn read(text: &str) -> Result<LibraryFile<ToolRecord>, LibraryProblem>`
   - `fn write(file: LibraryFile<ToolRecord>) -> Result<String, LibraryProblem>`
+  - `fn row(entry: LibraryEntry<ToolRecord>) -> Result<String, LibraryProblem>`
 - `impl Shelvable for Holder`
   - `const KIND: ResourceKind`
+  - `const LIST: &'static str`
   - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
   - `fn shown(&self, key: &str) -> DisplayName`
   - `fn read(text: &str) -> Result<LibraryFile<Holder>, LibraryProblem>`
   - `fn write(file: LibraryFile<Holder>) -> Result<String, LibraryProblem>`
+  - `fn row(entry: LibraryEntry<Holder>) -> Result<String, LibraryProblem>`
 - `impl Shelvable for MaterialRecord`
   - `const KIND: ResourceKind`
+  - `const LIST: &'static str`
   - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
   - `fn shown(&self, key: &str) -> DisplayName`
   - `fn read(text: &str) -> Result<LibraryFile<MaterialRecord>, LibraryProblem>`
   - `fn write(file: LibraryFile<MaterialRecord>) -> Result<String, LibraryProblem>`
-- `pub fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem>` - THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
+  - `fn row(entry: LibraryEntry<MaterialRecord>) -> Result<String, LibraryProblem>`
+- `pub fn of_ron<T: DeserializeOwned>(text: &str) -> Result<T, LibraryProblem>` - THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
 - `pub fn to_ron<T: Serialize>(file: &T) -> Result<String, LibraryProblem>` - THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.
 
 ## `qymcad_tooling::names`

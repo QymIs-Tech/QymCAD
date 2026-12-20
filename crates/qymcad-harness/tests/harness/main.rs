@@ -454,6 +454,11 @@ pub(crate) fn resource_files(driver: &Driver, kind: ResourceKind) -> Vec<String>
     qymcad_harness::files_in(&folder)
 }
 
+/// The comments of a RON text, in order: what a file of the person's keeps whatever the program writes into it.
+pub(crate) fn comments(text: &str) -> Vec<&str> {
+    qymcad_home::ron_comments(text).into_iter().map(|here| &text[here]).collect()
+}
+
 /// THE FILE `file` PUT IN THE FOLDER OF THE RESOURCES OF ITS KIND of `home`, before the program starts on it: the
 /// person's own controller, library, ...
 pub(crate) fn put_resource(home: &CheckHome, file: &ResourceFile<'_>) {

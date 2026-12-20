@@ -6,7 +6,7 @@
 //! template never writes a section itself.
 
 use qymcad_doc::Name;
-use qymcad_home::ResourceKind;
+use qymcad_home::{ResourceKind, ron_line};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Phrase, Said, Tone, key};
 use qymcad_tooling::{Library, LibraryEntry, LibraryFile, LibraryProblem, Shelvable, of_ron, shown_or_key, to_ron};
@@ -258,6 +258,7 @@ struct TemplateFile {
 
 impl Shelvable for OpTemplate {
     const KIND: ResourceKind = ResourceKind::OpTemplate;
+    const LIST: &'static str = "templates";
 
     fn wrong(&self, key: &str) -> Option<LibraryProblem> {
         self.problem().map(|problem| LibraryProblem::Record { key: key.to_owned(), why: problem.phrase() })
@@ -278,5 +279,9 @@ impl Shelvable for OpTemplate {
         let templates =
             records.into_iter().map(|entry| TemplateRow { key: entry.key, template: entry.record }).collect();
         to_ron(&TemplateFile { format, id, name, templates })
+    }
+
+    fn row(entry: LibraryEntry<OpTemplate>) -> Result<String, LibraryProblem> {
+        ron_line(&TemplateRow { key: entry.key, template: entry.record }).ok_or(LibraryProblem::NotWritten)
     }
 }

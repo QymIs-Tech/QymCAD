@@ -7,7 +7,10 @@
 use std::num::NonZeroU16;
 
 use include_dir::{Dir, include_dir};
-use qymcad_home::{BuiltIn, Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
+use qymcad_home::{
+    BuiltIn, Limits, Put, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, RonFault, RonPlaced, RonWrong,
+    quoted, ron_file, ron_format, with_values,
+};
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
 use qymcad_toolpath::{
@@ -16,7 +19,7 @@ use qymcad_toolpath::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::copy::{CopyAs, Put, quoted, with_values};
+use crate::copy::CopyAs;
 
 /// The largest profile file read: a profile is some twenty lines; 16 KiB holds one with long comments.
 const MAX_MACHINE_BYTES: u64 = 16 * 1024;
@@ -219,7 +222,7 @@ pub enum MachineProblem {
         /// The column of the fault, from 1.
         column: usize,
         /// What is wrong there.
-        wrong: crate::RonWrong,
+        wrong: RonWrong,
     },
     /// The file is of a format this build does not read.
     Newer {
@@ -247,12 +250,12 @@ pub enum MachineProblem {
     },
 }
 
-impl From<crate::file::FileFault> for MachineProblem {
-    fn from(fault: crate::file::FileFault) -> MachineProblem {
+impl From<RonFault> for MachineProblem {
+    fn from(fault: RonFault) -> MachineProblem {
         match fault {
-            crate::file::FileFault::TooBig { limit } => MachineProblem::TooBig { limit },
-            crate::file::FileFault::NotText => MachineProblem::NotText,
-            crate::file::FileFault::NotRon { line, column, wrong } => MachineProblem::NotRon { line, column, wrong },
+            RonFault::TooBig { limit } => MachineProblem::TooBig { limit },
+            RonFault::NotText => MachineProblem::NotText,
+            RonFault::NotRon(RonPlaced { line, column, wrong }) => MachineProblem::NotRon { line, column, wrong },
         }
     }
 }
@@ -308,6 +311,7 @@ impl Said for MachineProblem {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename = "Machine")]
 struct MachineFile {
+    #[expect(dead_code, reason = "read by `ron_format` first; named here so the file's every field is known")]
     format: u32,
     id: String,
     name: RecordName,
@@ -481,10 +485,10 @@ impl Machine {
     ///
     /// The [`MachineProblem`] that names what does not hold.
     pub fn parse(bytes: &[u8]) -> Result<Machine, MachineProblem> {
-        let file: MachineFile = crate::file::ron_file(bytes, MAX_MACHINE_BYTES)?;
-        if file.format > FORMAT {
-            return Err(MachineProblem::Newer { format: file.format });
+        if let Some(format) = ron_format(bytes, MAX_MACHINE_BYTES)?.filter(|format| *format > FORMAT) {
+            return Err(MachineProblem::Newer { format });
         }
+        let file: MachineFile = ron_file(bytes, MAX_MACHINE_BYTES)?;
         Ok(Machine {
             id: ResourceId::new(&file.id).ok_or(MachineProblem::BadId)?,
             name: file.name,

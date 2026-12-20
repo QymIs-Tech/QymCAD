@@ -204,6 +204,63 @@ What a resource kind declares, and the records a shelf holds.
 - `pub(crate) fn name_of(relative: &Path) -> Option<String>` - The `/`-separated name of a path already made relative to its folder; none for an empty path or one with a part that is not a plain name.
 - `pub(crate) fn without_extension(relative: &str) -> String` - A relative name without the extension of its last part.
 
+## `qymcad_home::ron_edit`
+
+A RON TEXT WRITTEN AGAIN IN ITS PLACE: the values of fields of its record, or rows of a list field of it, put where
+
+- `pub struct Put` - A value to put in the place of the value of a field of the record itself.
+- `pub fn quoted(text: &str) -> String` - `text` as a RON string.
+- `pub fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field of the record holds.
+- `pub fn with_field_added(text: &str, put: &Put) -> String` - `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or comma and the comment on that line, before the comments that stand before its closing bracket.
+- `pub fn ron_line<T: Serialize>(value: &T) -> Option<String>` - `value` AS RON WRITES IT ON ONE LINE, as a value or a row put in a text stands: `Known(x_mm: 600.0, y_mm: 400.0)`; `None` for a value its types cannot write.
+- `pub fn ron_comments(text: &str) -> Vec<Range<usize>>` - WHERE THE COMMENTS OF THE RON TEXT `text` STAND, in order: each `//` to the end of its line and each `/* */`, a `//` inside a string being none.
+- `pub struct RowPut` - A ROW OF A LIST FIELD PUT BY ITS KEY: a row is a record whose field `key` names it.
+- `pub enum RowIs` - What a row put becomes.
+- `struct Row` - A row of a list as it stands in the text.
+- `pub fn with_rows(text: &str, list: &'static str, puts: &[RowPut]) -> Result<String, RonWrong>` - `text` WITH THE ROWS OF ITS LIST FIELD `list` PUT: each row of `puts` written in the place of the row of its key, or after the last row where none has it, or taken out; every other row, comment and letter as it stands.
+- `enum Last` - Whether the last row of a list stays.
+- `struct Listed` - A list field in its text.
+- `fn added_at_end(listed: &Listed<'_>, added: &[&str], last: Last) -> Vec<Edit>` - The edits that add `added` after the last row of `listed`: each on a line of its own after the line of the last row and the comment on it, so no comment moves onto a row it was not written beside; into an empty list on lines of their own before its `]`.
+- `struct Edit` - A piece of the text to put in the place of another.
+- `fn spliced(text: &str, mut edits: Vec<Edit>) -> String` - `text` with `edits` made, in the order they stand; an edit that begins inside one before it begins at its end.
+- `fn line_indent(text: &str, at: usize) -> &str` - The spaces the line of `at` in `text` begins with.
+- `fn rows_of(value: &str, from: usize) -> Vec<Row>` - The rows of the list `value`, which begins at `from` in its text.
+- `fn key_of(text: &str, row: &Row) -> Option<String>` - The value of the field `key` of the row `row`, read as the string it is, however the text escapes it.
+- `fn indent_of(text: &str, rows: &[Row], open: usize) -> String` - The spaces a row added stands after: those of the first row of `rows` where it begins its line, else four more than the line of the list that opens at `open`.
+- `fn line_of(text: &str, row: &Row) -> Range<usize>` - What a row taken out takes with it: from the start of its line, where only spaces stand before it, past its comma and the end of its line, where only spaces or a comment stand after.
+- `struct Field` - A field of the record itself: where its name and its value stand in the text.
+- `enum Piece` - What a piece of a RON text is.
+- `struct Laid` - A piece of a text and where it stands in it.
+- `fn pieces(text: &str) -> impl Iterator<Item = Laid> + '_` - The pieces of `text`, one after another, to its end.
+- `struct Walk` - The walk over the pieces of a record, as far as it has come.
+- `impl Walk`
+  - `fn past(&mut self, laid: Laid)` - The walk past `laid`.
+  - `fn value(&mut self, piece: Piece, here: &Range<usize>)` - The value being walked ended at `piece`, or reaching to its end.
+- `fn fields_of(text: &str) -> Vec<Field>` - The fields of the record `text` holds, in their order: those one bracket deep.
+- `fn between(rest: &str) -> usize` - How many bytes of `rest` are the spaces or the one comment it begins with: to the end of the line, or nested between `/*` and `*/`.
+- `fn word_length(rest: &str) -> usize` - How many bytes the word `rest` begins with holds: a string to its closing quote, a raw one to the quote with its marks, one character to its closing mark, anything else to the next space, bracket, comma, colon, quote or comment.
+- `fn closed(inside: &str, close: char) -> Option<usize>` - How many bytes of `inside` run to the mark `close` and past it, a character after a backslash standing for itself.
+
+## `qymcad_home::ron_read`
+
+THE TEXT OF A RESOURCE FILE READ AS RON: held to its kind's largest size, text, and the shape of its kind, a fault
+
+- `pub enum RonFault` - WHY THE BYTES OF A FILE ARE NO RON of the shape asked.
+- `pub struct RonPlaced` - WHERE A TEXT IS NO RON of the shape asked, and what is wrong there.
+- `pub enum RonWrong` - WHAT IS WRONG IN A FILE THAT IS NO RON OF ITS KIND, at the place of the fault.
+- `impl RonWrong`
+  - `fn of(code: ron::Error) -> RonWrong` - What `code` says is wrong.
+  - `pub fn said(&self) -> Arg` - What is wrong, as words that stand inside the words of a problem.
+- `impl Said for RonWrong`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl Said for RonFault`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub fn ron_text<T: DeserializeOwned>(text: &str) -> Result<T, RonPlaced>` - THE TEXT `text` READ AS RON of the shape `T`; an optional value may be written bare, without `Some(..)`.
+- `pub fn ron_file<T: DeserializeOwned>(bytes: &[u8], limit: u64) -> Result<T, RonFault>` - THE FILE `bytes` READ AS RON of the shape `T`, held to `limit` bytes, as [`ron_text`] reads its text.
+- `pub fn ron_format(bytes: &[u8], limit: u64) -> Result<Option<u32>, RonFault>` - THE FIELD `format` OF THE RECORD THE FILE `bytes` HOLDS, whatever the record is named, read before the rest of it: so a file of a newer format is said as newer, not as a word this build does not know.
+
 ## `qymcad_home::scan`
 
 The one walk of a resource folder on disk: which entries are resources of a kind, and their content read within the

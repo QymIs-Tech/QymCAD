@@ -1222,10 +1222,12 @@ A TEMPLATE OF OPERATIONS: operations and manual steps of a plan kept apart from 
 - `struct TemplateFile` - A library of templates as its file writes it.
 - `impl Shelvable for OpTemplate`
   - `const KIND: ResourceKind`
+  - `const LIST: &'static str`
   - `fn wrong(&self, key: &str) -> Option<LibraryProblem>`
   - `fn shown(&self, key: &str) -> DisplayName`
   - `fn read(text: &str) -> Result<LibraryFile<OpTemplate>, LibraryProblem>`
   - `fn write(file: LibraryFile<OpTemplate>) -> Result<String, LibraryProblem>`
+  - `fn row(entry: LibraryEntry<OpTemplate>) -> Result<String, LibraryProblem>`
 
 ## `qymcad_cam::tool`
 

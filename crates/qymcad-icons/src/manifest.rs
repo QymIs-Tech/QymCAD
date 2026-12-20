@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use qymcad_home::ResourceId;
+use qymcad_home::{ResourceId, RonPlaced, RonWrong, ron_text};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 use unic_langid::LanguageIdentifier;
@@ -137,6 +137,8 @@ pub enum ManifestProblem {
         line: usize,
         /// The column, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: RonWrong,
     },
     /// A required field is empty.
     Empty {
@@ -214,8 +216,8 @@ impl Said for ManifestProblem {
     fn phrase(&self) -> Phrase {
         let phrase = Phrase::new(self.key());
         match self {
-            ManifestProblem::NotRon { line, column } => {
-                phrase.with("line", Arg::count(*line)).with("column", Arg::count(*column))
+            ManifestProblem::NotRon { line, column, wrong } => {
+                phrase.with("line", Arg::count(*line)).with("column", Arg::count(*column)).with("wrong", wrong.said())
             }
             ManifestProblem::Empty { field: which } => phrase.with("field", field(*which)),
             ManifestProblem::TooLong { field: which, locale, limit } => {
@@ -423,8 +425,8 @@ impl IconManifest {
     /// # Errors
     /// [`ManifestProblem::NotRon`] for text that is not a manifest, or the first problem of its fields.
     pub fn parse(text: &str) -> Result<IconManifest, ManifestProblem> {
-        let file: ManifestFile = ron::from_str(text)
-            .map_err(|error| ManifestProblem::NotRon { line: error.span.start.line, column: error.span.start.col })?;
+        let file: ManifestFile = ron_text(text)
+            .map_err(|RonPlaced { line, column, wrong }| ManifestProblem::NotRon { line, column, wrong })?;
         IconManifest::new(ManifestFields {
             id: file.id,
             name: file.name,

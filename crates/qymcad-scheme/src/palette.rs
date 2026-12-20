@@ -8,7 +8,9 @@
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use qymcad_home::{Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, safe_file_stem};
+use qymcad_home::{
+    Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, RonPlaced, ron_text, safe_file_stem,
+};
 use qymcad_math::Rgb;
 use qymcad_phrase::{DisplayName, Phrase};
 use serde::{Deserialize, Serialize};
@@ -341,10 +343,11 @@ impl Palette {
         // A person writes the shading as the numbers it holds, `shading: (floor_body: ...)`; the writer of the program
         // wraps it in `Some(...)`. Both read: a hand-written scheme refused as no RON at the word `shading` named no
         // fault of its own.
-        let options = ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
-        let file: SchemeFile = options
-            .from_str(text)
-            .map_err(|error| SchemeProblem::NotRon { line: error.span.start.line, column: error.span.start.col })?;
+        let file: SchemeFile = ron_text(text).map_err(|RonPlaced { line, column, wrong }| SchemeProblem::NotRon {
+            line,
+            column,
+            wrong,
+        })?;
         let name = file.name.trim().to_owned();
         let written_id = file.id.trim();
         let candidate = if written_id.is_empty() { name.as_str() } else { written_id };

@@ -65,31 +65,9 @@ pub(crate) fn text_of(built_in: &BuiltIn) -> String {
     }
 }
 
-/// The comments of `text`, line by line.
+/// The comments of `text`, in order.
 pub(crate) fn comments(text: &str) -> Vec<String> {
-    text.lines().filter_map(|line| comment_at(line).map(|at| line.split_at(at).1.to_owned())).collect()
-}
-
-/// Where the comment of `line` begins: the first `//` outside a string, a character after a backslash in a string
-/// standing for itself.
-fn comment_at(line: &str) -> Option<usize> {
-    let mut inside = false;
-    let mut escaped = false;
-    for (at, character) in line.char_indices() {
-        if inside {
-            match character {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => inside = false,
-                _ => {}
-            }
-        } else if character == '"' {
-            inside = true;
-        } else if line.get(at..).is_some_and(|rest| rest.starts_with("//")) {
-            return Some(at);
-        }
-    }
-    None
+    qymcad_home::ron_comments(text).into_iter().map(|here| text[here].to_owned()).collect()
 }
 
 /// The text of the built-in file `id` among `built_ins`.

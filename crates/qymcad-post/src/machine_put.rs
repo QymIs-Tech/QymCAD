@@ -5,9 +5,7 @@
 
 use qymcad_toolpath::MachineFrame;
 
-use crate::copy::{Put, quoted, with_field_added, with_values};
-use crate::file::RonWrong;
-use ron::ser::PrettyConfig;
+use qymcad_home::{Put, RonWrong, quoted, ron_line, with_field_added, with_values};
 use serde::Serialize;
 
 use crate::machine::{
@@ -175,12 +173,11 @@ impl MachinePut {
     }
 }
 
-/// `value` as RON writes it on one line: `Known(x_mm: 600.0, y_mm: 400.0, z_mm: 600.0)`. RON fails to write only a
-/// value its types cannot hold, which these have none of; the empty text given then does not read, and the reader
-/// that checks every text written refuses it.
+/// `value` as RON writes it on one line ([`ron_line`]). RON fails to write only a value its types cannot hold, which
+/// these have none of; the empty text given then does not read, and the reader that checks every text written refuses
+/// it.
 fn one_line<T: Serialize>(value: &T) -> String {
-    let config = PrettyConfig::new().new_line("").indentor("").compact_structs(true).compact_arrays(true);
-    ron::ser::to_string_pretty(value, config).unwrap_or_default()
+    ron_line(value).unwrap_or_default()
 }
 
 impl Machine {

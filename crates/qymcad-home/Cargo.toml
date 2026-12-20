@@ -16,6 +16,7 @@ qymcad-math.workspace = true
 qymcad-phrase.workspace = true
 qymcad-threads.workspace = true
 serde.workspace = true
+ron.workspace = true
 directories.workspace = true
 chrono.workspace = true
 include_dir.workspace = true

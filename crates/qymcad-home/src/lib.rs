@@ -12,6 +12,9 @@
 //!   and against what the program wrote there last, by content.
 //! - [`Os`]: the one door to the operating system (open, reveal, browse, choose a file, a message box), with a
 //!   [`Recording`] stand-in for runs that must not start anything on the desktop.
+//! - [`ron_file`], [`ron_text`]: the one reading of a RON resource, its fault placed ([`RonFault`], [`RonWrong`]);
+//!   [`with_values`], [`with_field_added`], [`with_rows`]: the one writing of a RON text again in its place, the
+//!   comments kept.
 //! - [`Refusal`]: what every failure of this crate and of the resource crates above it says to the person.
 
 mod file;
@@ -21,6 +24,8 @@ mod on_disk;
 mod os;
 mod refusal;
 mod resource;
+mod ron_edit;
+mod ron_read;
 mod scan;
 mod shelf;
 mod time;
@@ -41,6 +46,8 @@ pub use refusal::Refusal;
 pub use resource::{
     BuiltIn, Conflict, Limits, NotAnId, Rejected, Resource, ResourceBytes, ResourceId, ResourceName, Shelved, Source,
 };
+pub use ron_edit::{Put, RowIs, RowPut, quoted, ron_comments, ron_line, with_field_added, with_rows, with_values};
+pub use ron_read::{RonFault, RonPlaced, RonWrong, ron_file, ron_format, ron_text};
 pub use scan::folders_of;
 pub use shelf::ResourceShelf;
 pub use time::UnixSecs;

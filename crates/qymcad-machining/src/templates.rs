@@ -182,7 +182,7 @@ pub(crate) fn saved(view: &BenchView<'_>, section: &CamSection, rows: &[Operatio
     let taken = |key: &str| library.record(key).is_some();
     let key = qymcad_doc::apart::apart_by("template", &taken, &|n| format!("template-{n}"));
     let library = library.with(LibraryEntry { key, record: template }).map_err(|problem| Notice::of(&problem))?;
-    Ok(crate::library_desk::write(&library))
+    Ok(crate::library_desk::write(&library, view.shelves))
 }
 
 /// The person's own libraries of templates, in the order of the shelf.

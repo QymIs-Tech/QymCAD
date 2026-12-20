@@ -393,3 +393,45 @@ fn a_holder_copied_is_given_steps_and_a_cutter_of_my_own_is_put_in_a_holder_of_t
     assert_eq!(steps[1], steps[0], "the step added is not the top one");
     assert_eq!(held, Some(holder("er11-nut")), "the cutter does not stand in the nut of ER11");
 }
+
+/// A library of the person's as they keep it by hand: comments over it, between its rows and on the line of a row.
+const MY_CUTTERS: &str = r#"// my cutters, measured on the shelf (left)
+ToolLibrary(
+    format: 1,
+    id: "my-cutters",
+    name: Typed("My cutters"),
+    tools: [
+        // the big one
+        (key: "my-6", tool: (name: Typed("Big six"), shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))), made_of: Carbide)),
+        (key: "my-3", tool: (name: Typed("Small three"), shape: FlatEnd((diameter: (mm: 3.0), flutes: 2, flute_length: (mm: 12.0))), made_of: Carbide)), // worn (a little)
+    ],
+)
+// the end
+"#;
+
+#[test]
+fn a_library_of_mine_kept_by_hand_and_edited_in_the_window_keeps_every_comment_and_every_row_not_changed() {
+    let home =
+        qymcad_harness::CheckHome::under(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-library-kept")
+            .expect("a home of the check");
+    crate::put_resource(
+        &home,
+        &crate::ResourceFile { kind: ResourceKind::ToolLibrary, name: "my-cutters.ron", text: MY_CUTTERS },
+    );
+    let mut driver = Driver::start(qymcad_harness::Machine::of(home)).expect("the program starts");
+    Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+    open(&mut driver, key!("cam-lib-cutters"));
+    driver.press_words("Big six").expect("the cutter of mine in the table");
+    driver.settle().expect("the program comes to rest");
+    typed(&mut driver, key!("cam-lib-field-diameter"), "6.5");
+    pressed(&mut driver, key!("cam-kit-save"));
+    let folder = Home::under(driver.home().path().to_path_buf()).folder(Folder::Resource(ResourceKind::ToolLibrary));
+    let written = std::fs::read_to_string(folder.join("my-cutters.ron")).expect("the file of mine");
+    driver.quit();
+    assert_eq!(crate::comments(&written), crate::comments(MY_CUTTERS), "a comment of the file is lost:\n{written}");
+    let small = MY_CUTTERS.lines().find(|line| line.contains("my-3")).expect("the small one");
+    assert!(written.lines().any(|line| line == small), "the row not changed is written again:\n{written}");
+    let own = ToolLibrary::read(ResourceBytes::File(written.into_bytes())).expect("the file reads");
+    let big = own.record("my-6").expect("the big one").record.shape.diameter().mm;
+    assert!((big - 6.5).abs() < 1e-9, "the diameter typed is not in the file: {big}");
+}

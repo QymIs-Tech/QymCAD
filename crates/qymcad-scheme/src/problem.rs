@@ -1,5 +1,6 @@
 //! Why a scheme file was not read, or a change of a scheme not made, and how each is said.
 
+use qymcad_home::RonWrong;
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 
 /// One of the shading numbers of a scheme.
@@ -70,6 +71,8 @@ pub enum SchemeProblem {
         line: usize,
         /// The column of the fault, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: RonWrong,
     },
     /// The file has neither an id nor a name to know it by (or the one it has holds a control character).
     NoIdNorName,
@@ -118,9 +121,10 @@ impl Said for SchemeProblem {
         let phrase = Phrase::new(self.key());
         match self {
             SchemeProblem::TooBig { limit } => phrase.with("limit", Arg::count(*limit)),
-            SchemeProblem::NotRon { line, column } => phrase
+            SchemeProblem::NotRon { line, column, wrong } => phrase
                 .with("line", Arg::count(u64::try_from(*line).unwrap_or(u64::MAX)))
-                .with("column", Arg::count(u64::try_from(*column).unwrap_or(u64::MAX))),
+                .with("column", Arg::count(u64::try_from(*column).unwrap_or(u64::MAX)))
+                .with("wrong", wrong.said()),
             SchemeProblem::UnknownColour { name } => phrase.with("name", Arg::Text(name.clone())),
             SchemeProblem::ShadingOutOfRange { part } => {
                 phrase.with("what", Arg::Phrase(Box::new(Phrase::new(part.key()))))

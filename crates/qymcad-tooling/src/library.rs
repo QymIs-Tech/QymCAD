@@ -2,9 +2,13 @@
 //! here: a library read from its bytes and checked, a record of it put, taken out and the library named anew - every
 //! library that leaves here is checked the same way - and the text of its file.
 
-use qymcad_home::{Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind};
+use qymcad_home::{
+    Limits, Put, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, RonPlaced, RowIs, RowPut, ron_format,
+    ron_line, ron_text, with_rows, with_values,
+};
 use qymcad_phrase::{DisplayName, Said};
 use qymcad_toolpath::{Holder, MaterialRecord, RecordName, ToolRecord};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::{LibraryProblem, shown_material, shown_or_key, shown_tool};
@@ -20,6 +24,9 @@ const MAX_LIBRARY_BYTES: u64 = 4 * 1024 * 1024;
 pub trait Shelvable: Clone + std::fmt::Debug + PartialEq {
     /// The kind of the resource a library of these is.
     const KIND: ResourceKind;
+
+    /// The field of its file that lists its records (`tools`).
+    const LIST: &'static str;
 
     /// Why the record is none, its key `key`.
     fn wrong(&self, key: &str) -> Option<LibraryProblem>;
@@ -40,6 +47,13 @@ pub trait Shelvable: Clone + std::fmt::Debug + PartialEq {
     ///
     /// [`LibraryProblem::NotWritten`].
     fn write(file: LibraryFile<Self>) -> Result<String, LibraryProblem>;
+
+    /// The row of `entry` in its file, on one line.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryProblem::NotWritten`].
+    fn row(entry: LibraryEntry<Self>) -> Result<String, LibraryProblem>;
 }
 
 /// A record of a library, by its key.
@@ -94,13 +108,10 @@ impl<R: Shelvable> Library<R> {
     ///
     /// [`LibraryProblem`]: too big, not text, not RON, newer, a bad id or key, a key twice, a record refused.
     pub fn parse(bytes: &[u8]) -> Result<Library<R>, LibraryProblem> {
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_LIBRARY_BYTES {
-            return Err(LibraryProblem::TooBig { limit: MAX_LIBRARY_BYTES });
+        if let Some(format) = ron_format(bytes, MAX_LIBRARY_BYTES)?.filter(|format| *format > FORMAT) {
+            return Err(LibraryProblem::Newer { format });
         }
         let file = R::read(std::str::from_utf8(bytes).map_err(|_| LibraryProblem::NotText)?)?;
-        if file.format > FORMAT {
-            return Err(LibraryProblem::Newer { format: file.format });
-        }
         let id = ResourceId::new(&file.id).ok_or(LibraryProblem::BadId)?;
         Library { id, name: file.name, records: file.records }.checked()
     }
@@ -132,6 +143,40 @@ impl<R: Shelvable> Library<R> {
     pub fn written(&self) -> Result<String, LibraryProblem> {
         let Library { id, name, records } = self.clone();
         R::write(LibraryFile { format: FORMAT, id: id.as_str().to_owned(), name, records })
+    }
+
+    /// THE TEXT OF ITS FILE WRITTEN OVER `kept`, the text it was read from: each record changed written in the place of
+    /// its row, each record gone taken out with its line, each new one added after the last row, the name put in its
+    /// place - every comment and every row not changed as it stands. A text that does not read, or whose rows cannot
+    /// be found, is written whole ([`Library::written`]); so is one whose rows read back other than this library.
+    ///
+    /// # Errors
+    ///
+    /// [`LibraryProblem::NotWritten`].
+    pub fn written_over(&self, kept: &str) -> Result<String, LibraryProblem> {
+        let Ok(before) = Library::<R>::parse(kept.as_bytes()) else { return self.written() };
+        let mut puts = Vec::new();
+        for entry in &self.records {
+            if before.records.contains(entry) {
+                continue;
+            }
+            puts.push(RowPut { key: entry.key.clone(), row: RowIs::Written(R::row(entry.clone())?) });
+        }
+        for entry in &before.records {
+            if self.record(&entry.key).is_none() {
+                puts.push(RowPut { key: entry.key.clone(), row: RowIs::Gone });
+            }
+        }
+        let Ok(mut text) = with_rows(kept, R::LIST, &puts) else { return self.written() };
+        if self.name != before.name {
+            let name = ron_line(&self.name).ok_or(LibraryProblem::NotWritten)?;
+            let Ok(named) = with_values(&text, &[Put { field: "name", value: name }]) else { return self.written() };
+            text = named;
+        }
+        match Library::<R>::parse(text.as_bytes()) {
+            Ok(read) if read == *self => Ok(text),
+            Ok(_) | Err(_) => self.written(),
+        }
     }
 
     /// THE LIBRARY WITH `entry` IN IT: in the place of the record of its key, or after the last one.
@@ -257,6 +302,7 @@ struct MaterialFile {
 
 impl Shelvable for ToolRecord {
     const KIND: ResourceKind = ResourceKind::ToolLibrary;
+    const LIST: &'static str = "tools";
 
     fn wrong(&self, key: &str) -> Option<LibraryProblem> {
         self.refused().map(|refusal| LibraryProblem::Cutter { key: key.to_owned(), refusal })
@@ -277,10 +323,15 @@ impl Shelvable for ToolRecord {
         let tools = records.into_iter().map(|entry| ToolRow { key: entry.key, tool: entry.record }).collect();
         to_ron(&ToolFile { format, id, name, tools })
     }
+
+    fn row(entry: LibraryEntry<ToolRecord>) -> Result<String, LibraryProblem> {
+        ron_line(&ToolRow { key: entry.key, tool: entry.record }).ok_or(LibraryProblem::NotWritten)
+    }
 }
 
 impl Shelvable for Holder {
     const KIND: ResourceKind = ResourceKind::HolderLibrary;
+    const LIST: &'static str = "holders";
 
     fn wrong(&self, key: &str) -> Option<LibraryProblem> {
         self.refused().map(|refusal| LibraryProblem::Record { key: key.to_owned(), why: refusal.phrase() })
@@ -301,10 +352,15 @@ impl Shelvable for Holder {
         let holders = records.into_iter().map(|entry| HolderRow { key: entry.key, holder: entry.record }).collect();
         to_ron(&HolderFile { format, id, name, holders })
     }
+
+    fn row(entry: LibraryEntry<Holder>) -> Result<String, LibraryProblem> {
+        ron_line(&HolderRow { key: entry.key, holder: entry.record }).ok_or(LibraryProblem::NotWritten)
+    }
 }
 
 impl Shelvable for MaterialRecord {
     const KIND: ResourceKind = ResourceKind::MaterialLibrary;
+    const LIST: &'static str = "materials";
 
     fn wrong(&self, key: &str) -> Option<LibraryProblem> {
         self.problem().map(|problem| LibraryProblem::Material { key: key.to_owned(), problem })
@@ -326,6 +382,10 @@ impl Shelvable for MaterialRecord {
             records.into_iter().map(|entry| MaterialRow { key: entry.key, material: entry.record }).collect();
         to_ron(&MaterialFile { format, id, name, materials })
     }
+
+    fn row(entry: LibraryEntry<MaterialRecord>) -> Result<String, LibraryProblem> {
+        ron_line(&MaterialRow { key: entry.key, material: entry.record }).ok_or(LibraryProblem::NotWritten)
+    }
 }
 
 /// THE FILE `text` READ AS RON: what every [`Shelvable::read`] parses with, its fault placed by line and column.
@@ -333,9 +393,8 @@ impl Shelvable for MaterialRecord {
 /// # Errors
 ///
 /// [`LibraryProblem::NotRon`].
-pub fn of_ron<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, LibraryProblem> {
-    ron::from_str(text)
-        .map_err(|error| LibraryProblem::NotRon { line: error.span.start.line, column: error.span.start.col })
+pub fn of_ron<T: DeserializeOwned>(text: &str) -> Result<T, LibraryProblem> {
+    ron_text(text).map_err(|RonPlaced { line, column, wrong }| LibraryProblem::NotRon { line, column, wrong })
 }
 
 /// THE TEXT OF `file` IN RON, every record on lines of its own: what every [`Shelvable::write`] writes with.

@@ -19,7 +19,6 @@ qymcad-toolpath.workspace = true
 # the way an arc of the toolpath turns (`Winding`)
 qymcad-curve2.workspace = true
 serde.workspace = true
-ron.workspace = true
 include_dir.workspace = true
 
 [dev-dependencies]

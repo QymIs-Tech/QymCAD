@@ -10,11 +10,11 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use proptest::prelude::*;
-use qymcad_home::{BuiltIn, Resource, ResourceBytes};
+use qymcad_home::{BuiltIn, Resource, ResourceBytes, RonWrong};
 use qymcad_math::Length;
 use qymcad_phrase::{Said, Tone};
 use qymcad_post::{
-    AxisRates, Machine, MachineProblem, RonWrong, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
+    AxisRates, Machine, MachineProblem, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
     built_in_machines,
 };
 use qymcad_toolpath::{HolderStep, InputRefusal, SpindleNose};
@@ -87,6 +87,8 @@ fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
             },
         ),
         row("format: 1,", "format: 2,", MachineProblem::Newer { format: 2 }),
+        // a newer file holding a field this build does not know is said as newer, not as a word misspelt
+        row("format: 1,", "format: 3, coolant_tank: 20,", MachineProblem::Newer { format: 3 }),
         row("id: \"generic-router\"", "id: \"\"", MachineProblem::BadId),
         row("controller: \"grbl\"", "controller: \" grbl\"", MachineProblem::BadController),
         row(

@@ -15,7 +15,10 @@ name, the atomic write (with or without the previous file kept as a backup), the
 of one run of the program (`RunId`), a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the
 one door to the operating system: open a file or a page, show a folder, choose a file, put up a message box. It tells
 a file on the disk from the bytes the program would write into it by content and against what it wrote there last, kept in a hidden ledger of the folder (`OnDisk`, `WrittenLedger`), and reads the cheap mark a
-frame tells a change by - length and time changed, no byte read (`FileMark`).
+frame tells a change by - length and time changed, no byte read (`FileMark`). It owns the one reading of a RON
+resource (held to its size, text, then RON, a fault placed by line and column with what is wrong there) and the one
+writing of a RON text again in its place: a field of the record, a row of a list field by its key, every comment and
+every other letter as it stands.
 
 ## Doors
 - `Home::of_this_user`, `Home::under`, `Home::portable_beside`, `Home::portable_if_marked` - the program's folder of
@@ -47,6 +50,11 @@ frame tells a change by - length and time changed, no byte read (`FileMark`).
   target on it
 - `RunId::of_this_process`, `APP_ID` - the name of one run, and the reverse-DNS name of the program
 - `UnixSecs::now`, `UnixSecs::local_hh_mm`, `UnixSecs::iso8601` - a moment, and its forms for the status line and files
+- `ron_file`, `ron_text`, `ron_format`, `RonFault`, `RonPlaced`, `RonWrong`, `RonWrong::said` - the bytes or the text of
+  a resource read as RON of its shape, its `format` read before the rest; why not, placed
+- `with_values`, `with_field_added`, `with_rows`, `Put`, `RowPut`, `RowIs`, `quoted`, `ron_line`, `ron_comments` - a RON
+  text written again in its place: values of fields, a field an older file leaves out, rows of a list put by their key;
+  a value on one line; where its comments stand
 - `Refusal` - what every failure of this crate and of the resource crates above it says (`read_failed`,
   `write_failed`, `remove_failed`, `at`, `failed_at`)
 

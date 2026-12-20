@@ -152,7 +152,7 @@ plugin-no-engine = Plugins cannot run on this computer. The program works on wit
 
 ## qymcad-plugin-host: the manifest
 
-plugin-manifest-malformed = The manifest cannot be read: line { $line }, column { $column }
+plugin-manifest-malformed = The manifest cannot be read: line { $line }, column { $column }: { $wrong }
 plugin-manifest-bad-id = The plugin id { $id } is not of the form vendor.name in lower-case letters, digits and hyphens
 plugin-manifest-bad-version = The plugin version { $version } is not of the form major.minor.patch, such as 1.2.0
 plugin-manifest-api-not-served = The plugin is built for version { $api } of the plugin interface; this program serves { $served }. Install a build of the plugin made for this version
@@ -380,7 +380,7 @@ home-wrong-shape = { $id } has the wrong form: a folder was given where a file i
 ## qymcad-icons - the manifest of an icon theme
 
 # An icon theme manifest that is not RON text
-icon-manifest-not-ron = The theme manifest cannot be read: an error at line { $line }, column { $column }.
+icon-manifest-not-ron = The theme manifest cannot be read: an error at line { $line }, column { $column }: { $wrong }.
 # A required field of the manifest is empty; the field is its caption
 icon-manifest-empty = The field { $field } is empty. Fill it in.
 # A field of the manifest past its length; the translation tag is empty for the manifest's own text
@@ -566,7 +566,7 @@ scheme-no-id-nor-name = The scheme file has neither an id nor a name.
 # A folder given where a colour scheme is one file
 scheme-not-a-file = A colour scheme is one file, not a folder.
 # A colour scheme file that is not RON text
-scheme-not-ron = The scheme file cannot be read: an error at line { $line }, column { $column }.
+scheme-not-ron = The scheme file cannot be read: an error at line { $line }, column { $column }: { $wrong }.
 # A colour scheme file that is not text
 scheme-not-text = The scheme file is not text.
 # A colour scheme could not be turned into text

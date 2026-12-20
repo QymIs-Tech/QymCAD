@@ -192,33 +192,6 @@ fn a_machine_too_small_for_the_path_is_said_beside_its_text() {
     assert!(written.contains("x_mm: 10.0"), "the machine edited is not written");
 }
 
-/// The comments of a text, line by line: from the first `//` outside a string to the end of its line.
-fn comments(text: &str) -> Vec<&str> {
-    text.lines().filter_map(|line| comment_at(line).and_then(|at| line.get(at..))).collect()
-}
-
-/// Where the comment of `line` begins: the first `//` outside a string, a character after a backslash in a string
-/// standing for itself.
-fn comment_at(line: &str) -> Option<usize> {
-    let mut inside = false;
-    let mut escaped = false;
-    for (at, character) in line.char_indices() {
-        if inside {
-            match character {
-                _ if escaped => escaped = false,
-                '\\' => escaped = true,
-                '"' => inside = false,
-                _ => {}
-            }
-        } else if character == '"' {
-            inside = true;
-        } else if line.get(at..).is_some_and(|rest| rest.starts_with("//")) {
-            return Some(at);
-        }
-    }
-    None
-}
-
 #[test]
 fn a_machine_is_edited_by_the_fields_of_its_card_and_its_file_keeps_its_comments() {
     let mut driver = window_over_a_contour("machining-kits-machine-card");
@@ -241,7 +214,7 @@ fn a_machine_is_edited_by_the_fields_of_its_card_and_its_file_keeps_its_comments
     driver.quit();
     let original = include_str!("../../../qymcad-post/machines/generic-router.ron");
     assert!(known.contains("travels: Known(x_mm: 600.0, y_mm: 400.0, z_mm: 600.0)"), "{known}");
-    assert_eq!(comments(&known), comments(original), "the comments of the file are lost");
+    assert_eq!(crate::comments(&known), crate::comments(original), "the comments of the file are lost");
     assert!(unknown.contains("travels: Unknown"), "a travel emptied leaves the travels known: {unknown}");
 }
 

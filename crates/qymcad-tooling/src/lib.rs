@@ -17,7 +17,7 @@ pub use library::{Library, LibraryEntry, LibraryFile, Shelvable, of_ron, to_ron}
 pub use names::{described, made_of, shown_material, shown_or_key, shown_tool};
 
 use include_dir::{Dir, include_dir};
-use qymcad_home::{BuiltIn, ResourceKind};
+use qymcad_home::{BuiltIn, ResourceKind, RonFault, RonPlaced, RonWrong};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_toolpath::{Holder, InputRefusal, MaterialProblem, MaterialRecord, ToolRecord};
 
@@ -75,6 +75,8 @@ pub enum LibraryProblem {
         line: usize,
         /// The column of the fault, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: RonWrong,
     },
     /// The file is of a newer format than this build reads.
     Newer {
@@ -118,15 +120,26 @@ pub enum LibraryProblem {
     NotWritten,
 }
 
+impl From<RonFault> for LibraryProblem {
+    fn from(fault: RonFault) -> LibraryProblem {
+        match fault {
+            RonFault::TooBig { limit } => LibraryProblem::TooBig { limit },
+            RonFault::NotText => LibraryProblem::NotText,
+            RonFault::NotRon(RonPlaced { line, column, wrong }) => LibraryProblem::NotRon { line, column, wrong },
+        }
+    }
+}
+
 impl Said for LibraryProblem {
     fn phrase(&self) -> Phrase {
         match self {
             LibraryProblem::NotAFile => Phrase::new(key!("tooling-not-a-file")),
             LibraryProblem::TooBig { limit } => Phrase::new(key!("tooling-too-big")).with("limit", Arg::count(*limit)),
             LibraryProblem::NotText => Phrase::new(key!("tooling-not-text")),
-            LibraryProblem::NotRon { line, column } => {
-                Phrase::new(key!("tooling-not-ron")).with("line", Arg::count(*line)).with("column", Arg::count(*column))
-            }
+            LibraryProblem::NotRon { line, column, wrong } => Phrase::new(key!("tooling-not-ron"))
+                .with("line", Arg::count(*line))
+                .with("column", Arg::count(*column))
+                .with("wrong", wrong.said()),
             LibraryProblem::Newer { format } => Phrase::new(key!("tooling-newer")).with("format", Arg::count(*format)),
             LibraryProblem::BadId => Phrase::new(key!("tooling-bad-id")),
             LibraryProblem::BadKey { key } => Phrase::new(key!("tooling-bad-key")).with("key", Arg::Text(key.clone())),

@@ -4,6 +4,7 @@
 //! built-in one, by the same reader); [`PostRefusal`] when one operation is written. Nothing is written in part: a
 //! refusal means no file.
 
+use qymcad_home::{RonFault, RonPlaced, RonWrong};
 use qymcad_phrase::{Arg, Key, Measure, Phrase, Precision, Said, Tone, key};
 
 use crate::template::TemplateFault;
@@ -116,7 +117,7 @@ pub enum ControllerProblem {
         /// The column of the fault, from 1.
         column: usize,
         /// What is wrong there.
-        wrong: crate::RonWrong,
+        wrong: RonWrong,
     },
     /// The id is empty, holds a control character, or has spaces at its ends.
     BadId,
@@ -177,12 +178,12 @@ impl ControllerProblem {
     }
 }
 
-impl From<crate::file::FileFault> for ControllerProblem {
-    fn from(fault: crate::file::FileFault) -> ControllerProblem {
+impl From<RonFault> for ControllerProblem {
+    fn from(fault: RonFault) -> ControllerProblem {
         match fault {
-            crate::file::FileFault::TooBig { limit } => ControllerProblem::TooBig { limit },
-            crate::file::FileFault::NotText => ControllerProblem::NotText,
-            crate::file::FileFault::NotRon { line, column, wrong } => ControllerProblem::NotRon { line, column, wrong },
+            RonFault::TooBig { limit } => ControllerProblem::TooBig { limit },
+            RonFault::NotText => ControllerProblem::NotText,
+            RonFault::NotRon(RonPlaced { line, column, wrong }) => ControllerProblem::NotRon { line, column, wrong },
         }
     }
 }

@@ -20,7 +20,6 @@ mod controller;
 mod copy;
 mod cycle;
 mod emit;
-mod file;
 mod job;
 mod latin;
 mod machine;
@@ -36,7 +35,6 @@ mod writer;
 pub use controller::{CompensationRead, Controller, OffsetWord, built_in_controllers};
 pub use copy::CopyAs;
 pub use emit::{Axis, GCode, emit};
-pub use file::RonWrong;
 pub use job::{Job, ProgramInfo, ProgramUnits};
 pub use machine::{
     AxisRates, Machine, MachineProblem, PlateSize, RpmRange, SpindleRange, Table, ToolChange, TravelBox, Travels,

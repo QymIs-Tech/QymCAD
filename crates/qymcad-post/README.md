@@ -50,7 +50,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   written form of a number in a word
 - `Template::parse`, `Template::mentions`, `Placeholder`, `Placeholder::ALL`, `Placeholder::name`, `TemplateFault` -
   the grammar of a block template and its closed placeholders
-- `ControllerProblem`, `RonWrong`, `PostRefusal`, `NumberRole`, `CoolantName`, `ArcPlane`, `CycleName`, `BlockName` - why a file
+- `ControllerProblem`, `PostRefusal`, `NumberRole`, `CoolantName`, `ArcPlane`, `CycleName`, `BlockName` - why a file
   was not read and why a program was not written; each says itself through `Said`
 
 ## Must not

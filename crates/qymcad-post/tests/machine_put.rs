@@ -143,8 +143,16 @@ fn a_field_an_older_file_leaves_out_is_added_and_reads_whatever_comments_stand_a
                 .unwrap_or_else(|problem| panic!("{}: {problem:?}\n{shape}", machine.name.as_str()));
             let after = Machine::parse(written.as_bytes()).expect("reads");
             assert_eq!(after.source(), "maker's page");
-            let lines =
-                |text: &str| text.lines().filter(|line| line.contains("//")).map(str::to_owned).collect::<Vec<_>>();
+            // each comment with the line it stands on, so a comment moved to another line is seen
+            let lines = |text: &str| -> Vec<String> {
+                qymcad_home::ron_comments(text)
+                    .into_iter()
+                    .map(|here| {
+                        let start = text[..here.start].rfind('\n').map_or(0, |at| at + 1);
+                        text[start..here.end].to_owned()
+                    })
+                    .collect()
+            };
             assert_eq!(lines(&written), lines(&shape), "{}: a line of a comment changed", machine.name.as_str());
         }
     }

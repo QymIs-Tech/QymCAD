@@ -1241,7 +1241,7 @@ THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library an
 - `impl<R: CardRecord> Held<R>`
   - `fn record(&self, entry: &LibraryEntry<R>) -> ShownRecord<R>` - The record `entry` of it, as it is shown.
 - `pub(crate) fn record_item<R: CardRecord>(prefix: &str, one: &ShownRecord<R>) -> Option<ListItem>` - THE ITEM OF A LIST THAT SHOWS THE RECORD `one`: its name, and the cells of its card; its code `prefix` and the number of the record - a list of the desk, or another card's list of the records it may take.
-- `pub(crate) fn write<R: Shelvable>(library: &Library<R>) -> BenchAsk` - THE ASK THAT WRITES `library` into the person's folder, or why it is not written.
+- `pub(crate) fn write<R: Shelvable>(library: &Library<R>, shelves: &dyn ShelfDoor) -> BenchAsk` - THE ASK THAT WRITES `library` into the person's folder, or why it is not written.
 - `fn begun<R: CardRecord>(view: &BenchView<'_>) -> Result<Library<R>, Notice>` - An empty library of the person's under an id no library of the shelf has, the first of a kind of cards.
 - `pub(crate) fn begun_as<R: Shelvable>(view: &BenchView<'_>, first: FirstLibrary) -> Result<Library<R>, Notice>` - AN EMPTY LIBRARY OF THE PERSON'S, `first` by its id and name, under an id and a name no library of the shelf of the kind has: what a record is first written into - a cutter, a material, a template of operations.
 

@@ -5,9 +5,9 @@
 mod common;
 
 use common::{comments, text_of};
-use qymcad_home::ResourceId;
+use qymcad_home::{ResourceId, RonWrong};
 use qymcad_phrase::DisplayName;
-use qymcad_post::{Controller, ControllerProblem, CopyAs, Machine, RonWrong, built_in_controllers, built_in_machines};
+use qymcad_post::{Controller, ControllerProblem, CopyAs, Machine, built_in_controllers, built_in_machines};
 
 /// The lines that differ between two texts of as many lines.
 fn changed(texts: [&str; 2]) -> usize {

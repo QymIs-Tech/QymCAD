@@ -87,7 +87,7 @@ fn a_persons_library_keeps_their_titles_rejects_what_is_not_a_bundle_and_saves_u
 
     let mut library = Library::load(&home);
     let rejected: Vec<String> = library.rejected().iter().map(|r| r.why.key.text().to_owned()).collect();
-    assert_eq!(rejected, vec!["library-not-a-bundle".to_owned(), "library-category-broken".to_owned()]);
+    assert_eq!(rejected, vec!["library-not-a-bundle".to_owned(), "ron-file-not-ron".to_owned()]);
 
     let trees = library.trees(&home);
     let fasteners = child(&trees[1].root, "Крепёж");

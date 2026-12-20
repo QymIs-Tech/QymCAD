@@ -152,7 +152,7 @@ plugin-no-engine = Бұл компьютерде плагиндер жұмыс �
 
 ## qymcad-plugin-host: the manifest
 
-plugin-manifest-malformed = Манифесті оқу мүмкін емес: { $line }-жол, { $column }-баған
+plugin-manifest-malformed = Манифесті оқу мүмкін емес: { $line }-жол, { $column }-баған: { $wrong }
 plugin-manifest-bad-id = { $id } плагин идентификаторы кіші әріптерден, цифрлардан және дефистерден тұратын vendor.name пішінінде емес
 plugin-manifest-bad-version = { $version } плагин нұсқасы major.minor.patch пішінінде емес (мысалы, 1.2.0)
 plugin-manifest-api-not-served = Плагин плагин интерфейсінің { $api } нұсқасына жасалған; бұл бағдарлама { $served } нұсқасын қолдайды. Бағдарламаның осы нұсқасына арналған плагинді орнатыңыз
@@ -380,7 +380,7 @@ home-wrong-shape = { $id } түрі сәйкес емес: файлдың орн
 ## qymcad-icons - the manifest of an icon theme
 
 # An icon theme manifest that is not RON text
-icon-manifest-not-ron = Жинақ манифесін оқу мүмкін болмады: { $line }-жолда, { $column }-бағанда қате.
+icon-manifest-not-ron = Жинақ манифесін оқу мүмкін болмады: { $line }-жолда, { $column }-бағанда қате: { $wrong }.
 # A required field of the manifest is empty; the field is its caption
 icon-manifest-empty = { $field } өрісі бос. Оны толтырыңыз.
 # A field of the manifest past its length; the translation tag is empty for the manifest's own text
@@ -566,7 +566,7 @@ scheme-no-id-nor-name = Сұлба файлында идентификатор �
 # A folder given where a colour scheme is one file
 scheme-not-a-file = Түс сұлбасы қалта емес, бір файл болуы керек.
 # A colour scheme file that is not RON text
-scheme-not-ron = Сұлба файлын оқу мүмкін болмады: { $line }-жолда, { $column }-бағанда қате.
+scheme-not-ron = Сұлба файлын оқу мүмкін болмады: { $line }-жолда, { $column }-бағанда қате: { $wrong }.
 # A colour scheme file that is not text
 scheme-not-text = Сұлба файлы мәтін емес.
 # A colour scheme could not be turned into text

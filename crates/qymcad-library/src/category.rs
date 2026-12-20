@@ -6,8 +6,8 @@
 //! data, the guard against an untranslated key never saw them, and an English interface showed them in another
 //! language.
 
-use qymcad_home::{Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, ResourceName};
-use qymcad_phrase::{DisplayName, Key, Phrase, key};
+use qymcad_home::{Limits, Refusal, Resource, ResourceBytes, ResourceId, ResourceKind, ResourceName, ron_file};
+use qymcad_phrase::{DisplayName, Key, Phrase, Said, key};
 use serde::Deserialize;
 
 use crate::part::CategoryPath;
@@ -62,8 +62,8 @@ impl Resource for Category {
     fn read_named(name: &ResourceName, bytes: ResourceBytes) -> Result<Category, Refusal> {
         let broken = || Refusal::new(Phrase::new(key!("library-category-broken")));
         let ResourceBytes::File(bytes) = bytes else { return Err(broken()) };
-        let text = String::from_utf8(bytes).map_err(|_| broken())?;
-        let file: CategoryFile = ron::from_str(&text).map_err(|_| broken())?;
+        let file: CategoryFile =
+            ron_file(&bytes, Self::LIMITS.max_bytes).map_err(|fault| Refusal::new(fault.phrase()))?;
         let path = CategoryPath::parse(name.as_str()).ok_or_else(broken)?;
         let known = qymcad_phrase::key_written(&file.title_key, &KNOWN_TITLES);
         let title = match known {

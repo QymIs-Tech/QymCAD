@@ -9,6 +9,7 @@
 use std::fmt;
 use std::path::{Component, Path, PathBuf};
 
+use qymcad_home::{RonPlaced, RonWrong, ron_text};
 use qymcad_phrase::{Arg, Phrase, PluginId, Said, Tone, key};
 use serde::{Deserialize, Serialize};
 
@@ -229,6 +230,8 @@ pub enum ManifestRefusal {
         line: usize,
         /// The column, from 1.
         column: usize,
+        /// What is wrong there.
+        wrong: RonWrong,
     },
     /// The id is not `vendor.name` of lower-case codes.
     BadId {
@@ -265,9 +268,10 @@ pub enum ManifestRefusal {
 impl Said for ManifestRefusal {
     fn phrase(&self) -> Phrase {
         match self {
-            ManifestRefusal::Malformed { line, column } => Phrase::new(key!("plugin-manifest-malformed"))
+            ManifestRefusal::Malformed { line, column, wrong } => Phrase::new(key!("plugin-manifest-malformed"))
                 .with("line", Arg::count(*line))
-                .with("column", Arg::count(*column)),
+                .with("column", Arg::count(*column))
+                .with("wrong", wrong.said()),
             ManifestRefusal::BadId { id } => {
                 Phrase::new(key!("plugin-manifest-bad-id")).with("id", Arg::Text(id.clone()))
             }
@@ -308,10 +312,8 @@ impl PluginManifest {
     ///
     /// The [`ManifestRefusal`] of the first thing that is not as a manifest holds it.
     pub fn read(text: &str) -> Result<PluginManifest, ManifestRefusal> {
-        let written: Written = ron::from_str(text).map_err(|error| ManifestRefusal::Malformed {
-            line: error.span.start.line,
-            column: error.span.start.col,
-        })?;
+        let written: Written = ron_text(text)
+            .map_err(|RonPlaced { line, column, wrong }| ManifestRefusal::Malformed { line, column, wrong })?;
         let id = plugin_id(&written.id).ok_or_else(|| ManifestRefusal::BadId { id: written.id.clone() })?;
         let version = version_of(&written.version)
             .ok_or_else(|| ManifestRefusal::BadVersion { version: written.version.clone() })?;

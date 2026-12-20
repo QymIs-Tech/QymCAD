@@ -14,7 +14,6 @@ license.workspace = true
 qymcad-phrase.workspace = true
 qymcad-home.workspace = true
 serde.workspace = true
-ron.workspace = true
 include_dir.workspace = true
 
 [lints]

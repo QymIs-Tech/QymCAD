@@ -47,25 +47,9 @@ A controller description read and checked: the one reader of a controller file, 
 
 ## `qymcad_post::copy`
 
-A RESOURCE FILE OF THIS CRATE WRITTEN AGAIN UNDER ANOTHER ID AND NAME: the values of its own `id` and `name` put in
+A RESOURCE FILE OF THIS CRATE WRITTEN AGAIN UNDER ANOTHER ID AND NAME, as [`qymcad_home::with_values`] puts the two
 
 - `pub struct CopyAs` - What a copy of a resource file is known by.
-- `pub(crate) struct Put` - A value to put in the place of the value of a field of the record itself.
-- `pub(crate) fn quoted(text: &str) -> String` - `text` as a RON string.
-- `pub(crate) fn with_values(text: &str, puts: &[Put]) -> Result<String, RonWrong>` - `text` with every value of `puts` in the place of the value its field of the record holds.
-- `pub(crate) fn with_field_added(text: &str, put: &Put) -> String` - `text` with the field of `put` added as the last field of the record: on a line of its own after its last value or comma and the comment on that line, before the comments that stand before its closing bracket.
-- `struct Field` - A field of the record itself: where its name and its value stand in the text.
-- `enum Piece` - What a piece of a RON text is.
-- `struct Laid` - A piece of a text and where it stands in it.
-- `fn pieces(text: &str) -> impl Iterator<Item = Laid> + '_` - The pieces of `text`, one after another, to its end.
-- `struct Walk` - The walk over the pieces of a record, as far as it has come.
-- `impl Walk`
-  - `fn past(&mut self, laid: Laid)` - The walk past `laid`.
-  - `fn value(&mut self, piece: Piece, here: &Range<usize>)` - The value being walked ended at `piece`, or reaching to its end.
-- `fn fields_of(text: &str) -> Vec<Field>` - The fields of the record `text` holds, in their order: those one bracket deep.
-- `fn between(rest: &str) -> usize` - How many bytes of `rest` are the spaces or the one comment it begins with: to the end of the line, or nested between `/*` and `*/`.
-- `fn word_length(rest: &str) -> usize` - How many bytes the word `rest` begins with holds: a string to its closing quote, a raw one to the quote with its marks, one character to its closing mark, anything else to the next space, bracket, comma, colon, quote or comment.
-- `fn closed(inside: &str, close: char) -> Option<usize>` - How many bytes of `inside` run to the mark `close` and past it, a character after a backslash standing for itself.
 
 ## `qymcad_post::cycle`
 
@@ -129,17 +113,6 @@ The engine: the program of one operation and one controller -> the text of one G
   - `pub(crate) fn feed_of(&self, which: FeedRef) -> Result<f64, PostRefusal>` - The feed `which` names, in program units per minute.
 - `pub(crate) const fn plane_word(plane: ArcPlane) -> &'static str` - The word of `plane`.
 
-## `qymcad_post::file`
-
-THE TEXT OF A RESOURCE FILE OF THIS CRATE READ AS RON: held to its kind's largest size, text, and the shape of its
-
-- `pub(crate) enum FileFault` - Why the bytes of a file are no RON of the shape asked.
-- `pub enum RonWrong` - WHAT IS WRONG IN A FILE THAT IS NO RON OF ITS KIND, at the place of the fault.
-- `impl RonWrong`
-  - `fn of(code: ron::Error) -> RonWrong` - What `code` says is wrong.
-  - `pub(crate) fn said(&self) -> Arg` - What is wrong, as words that stand inside the words of a problem.
-- `pub(crate) fn ron_file<T: DeserializeOwned>(bytes: &[u8], limit: u64) -> Result<T, FileFault>` - THE FILE `bytes` READ AS RON of the shape `T`, held to `limit` bytes; an optional value may be written bare, without `Some(..)`.
-
 ## `qymcad_post::job`
 
 What one file is written from: the program of one operation, what names it, and the words that say a name.
@@ -187,8 +160,8 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `pub enum AxisRates` - The rates of the axes: the rapids, or the fastest feed.
 - `pub enum ToolChange` - How a tool is changed.
 - `pub enum MachineProblem` - Why a file is no profile of a machine.
-- `impl From<crate::file::FileFault> for MachineProblem`
-  - `fn from(fault: crate::file::FileFault) -> MachineProblem`
+- `impl From<RonFault> for MachineProblem`
+  - `fn from(fault: RonFault) -> MachineProblem`
 - `impl Said for MachineProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -264,7 +237,7 @@ ONE FIELD OF THE FILE OF A MACHINE WRITTEN AGAIN IN ITS TEXT, as a card of field
 - `impl MachinePut`
   - `fn field(&self) -> &'static str` - The name of its field in the file.
   - `fn value(&self) -> String` - Its value as the file writes it: the types the reader reads the file by, written by RON on one line.
-- `fn one_line<T: Serialize>(value: &T) -> String` - `value` as RON writes it on one line: `Known(x_mm: 600.0, y_mm: 400.0, z_mm: 600.0)`.
+- `fn one_line<T: Serialize>(value: &T) -> String` - `value` as RON writes it on one line ([`ron_line`]).
 - `impl Machine`
   - `pub fn rewritten(text: &str, put: &MachinePut) -> Result<String, MachineProblem>` - THE FILE `text` OF A MACHINE WITH THE FIELD `put` WRITTEN AGAIN: its value in the place of the one the text holds - a field the text leaves out, as a file of an older day may, added before the closing bracket - every other letter as it stands.
 
@@ -335,8 +308,8 @@ Why a controller file was not read, and why a program was not written for a cont
 - `pub enum ControllerProblem` - Why a controller file was refused.
 - `impl ControllerProblem`
   - `pub(crate) const fn key(&self) -> Key` - The catalogue key of the problem.
-- `impl From<crate::file::FileFault> for ControllerProblem`
-  - `fn from(fault: crate::file::FileFault) -> ControllerProblem`
+- `impl From<RonFault> for ControllerProblem`
+  - `fn from(fault: RonFault) -> ControllerProblem`
 - `impl Said for ControllerProblem`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
