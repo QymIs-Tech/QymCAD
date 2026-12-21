@@ -39,6 +39,9 @@ pub struct FlatsRecord {
     /// How the cutter goes down into the material.
     #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
     pub entry: OpEntry,
+    /// How the cutter goes from one level of an area to the next: up and down again, or back over its floor.
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    pub between: qymcad_toolpath::Between,
 }
 
 /// A flat area taken of a copy.
@@ -85,6 +88,7 @@ impl FlatsRecord {
             rates: OpRates::DEFAULT,
             direction: Direction::Climb,
             entry: OpEntry::default(),
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

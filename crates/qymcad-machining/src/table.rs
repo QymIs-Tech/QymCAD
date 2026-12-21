@@ -115,14 +115,15 @@ fn thickness(machine: &Machine) -> Option<f64> {
     }
 }
 
-/// The halves of a table of no size told around `parts`, their box on the table, and around the stock of `laid`.
+/// The halves of a table of no size told around the stock of `laid`, which holds the parts it clamps; before a setup
+/// is made, around `parts`, their box on the table. The parts of other setups are clamped in their turn and do not
+/// widen the table of this one.
 fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves {
-    let stock = laid.map(SetupLaid::on_table);
-    let parts = match parts {
-        Box3::Spanned(span) => Some(span),
-        Box3::Empty => None,
+    let on = match (laid, parts) {
+        (Some(laid), _) => laid.on_table(),
+        (None, Box3::Spanned(span)) => span,
+        (None, Box3::Empty) => return EMPTY,
     };
-    let Some(on) = stock.into_iter().chain(parts).reduce(Span3::union) else { return EMPTY };
     let reach = |low: f64, high: f64| high.abs().max(low.abs()) * TABLE_REACH;
     Halves { x: reach(on.min.x, on.max.x), y: reach(on.min.y, on.max.y) }
 }

@@ -184,6 +184,36 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
     }
 }
 
+/// A PART LAID TO A TIP ASKED LIES TIPPED AS ASKED, whatever it lay tipped and turned before: the tip from where it
+/// lies to the one asked ([`qymcad_cam::ImportedPart::tip_to`]) leaves it tipped as asked, and the tip to the one it
+/// has changes nothing. Reported behaviour: the turns about X and Y of the tool showed 0 after a part was laid on its
+/// side, as if the tip was not kept.
+#[test]
+fn a_part_laid_to_the_tip_asked_lies_tipped_as_asked_from_any_tip_and_turn() {
+    let unit = span(Point3 { x: 10.0, y: 20.0, z: 3.0 }, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
+    let turns = |x: f64, y: f64| {
+        Rotation3::from_turns(qymcad_math::XyzTurns { x: Angle::degrees(x), y: Angle::degrees(y), z: Angle::ZERO })
+    };
+    for before in [turns(0.0, 0.0), turns(90.0, 0.0), turns(0.0, -90.0), turns(30.0, 45.0)] {
+        for turn in [0.0, 35.0, -90.0] {
+            for asked in [turns(0.0, 0.0), turns(90.0, 0.0), turns(-90.0, 90.0), turns(15.0, -60.0)] {
+                let Brought { section, parts } = brought(&[unit]);
+                let lay = |section: &qymcad_cam::CamSection, lay| {
+                    apply(section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section
+                };
+                let first = Lay { by: Vec3::ZERO, turn: Angle::degrees(turn), tip: before };
+                let laid = lay(&section, first);
+                let held = laid.part(parts[0]).expect("laid").clone();
+                assert!(held.tip_to(held.tipped).is_identity(), "{turn} deg: the tip it has moves it");
+                let to = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: held.tip_to(asked) };
+                let now = lay(&laid, to).part(parts[0]).expect("laid").clone();
+                assert!(now.tipped.inverse().after(asked).is_identity(), "{turn} deg: tipped {:?}", now.tipped);
+                assert!((now.turned.to_degrees() - held.turned.to_degrees()).abs() < 1e-9, "{turn} deg: turned");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_move_of_no_number_or_of_no_part_is_refused() {
     let unit = span(Point3 { x: 0.0, y: 0.0, z: 0.0 }, Vec3 { x: 10.0, y: 10.0, z: 5.0 });

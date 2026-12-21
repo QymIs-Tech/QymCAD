@@ -90,6 +90,7 @@ fn job<'a>(case: &Case, areas: &'a [FlatArea<usize>]) -> FlatsJob<'a, usize> {
         feeds: kit::feeds(),
         direction: case.direction,
         spindle: SpindleTurn::Clockwise,
+        between: pocket.between,
     }
 }
 

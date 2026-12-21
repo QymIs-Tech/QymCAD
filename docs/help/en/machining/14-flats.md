@@ -23,6 +23,8 @@ goes past it, so no lip is left; it keeps clear of the walls and bosses that sta
   to half of the flat part of the tip.
 - **Conventional** on the bar changes the way the cutter meets the material.
 - **Entry and exit** holds how the cutter goes down into the material: along a slope, down a helix or straight.
+- **Between levels** in the same section: **Lift** rises to the retract height after every level of an area; **Stay
+  down** goes back over the floor it has cleared and down to the next level without rising.
 
 An area at the very top of the stock is passed over: there is nothing to take off. Round walls are read with a small
 error, and the cutter keeps that much farther off them: finish a wall with a contour.

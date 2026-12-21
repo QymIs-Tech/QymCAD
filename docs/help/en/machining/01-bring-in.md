@@ -92,7 +92,8 @@ middle of the part, the arrows always along the X and Y of the table. The fields
 Y of its middle, and its turn. Type where it should stand - 90 in the turn turns it to 90 degrees, however it was
 turned - or drag an arrow to move it along X or Y, or the ring to turn it about its upright line. To lay the part on
 another side - a cylinder on its side in a vice, say - type 90 in the turn about X or Y or drag its ring: the part
-tips over and stays on the table at the height it lay. The part and its outline follow the handles at once, before
+tips over and stays on the table at the height it lay. The turns about X and Y show how far the part lies tipped from
+the way it stands in the CAD: 0 and 0 bring it back upright. The part and its outline follow the handles at once, before
 Enter. Press Enter to lay it there;
 the tool stays on the part, its fields showing where it now stands. Enter with nothing changed leaves the part as it
 is and adds no step to undo. Esc leaves it where it was. The operations of the part go with it.

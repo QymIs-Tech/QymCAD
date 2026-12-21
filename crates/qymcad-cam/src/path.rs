@@ -144,6 +144,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
                 heights: engrave.heights,
                 values: engrave.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
                 entry: Entry::Plunge,
+                between: engrave.between,
             };
             line_path(line, setup, one(engrave.curves.part)?)
         }
@@ -419,7 +420,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
     let values = slot.job_values(tool).map_err(value)?;
     let (heights, entry) = (slot.heights.deeper(slot.overcut), slot.entry.entry().map_err(value)?);
     let Some(half) = slot.wide(tool).map_err(value)? else {
-        return line_path(LineCut { curves: &slot.curves, heights, values, entry }, setup, part);
+        return line_path(LineCut { curves: &slot.curves, heights, values, entry, between: slot.between }, setup, part);
     };
     let laid = plane_laid(&slot.curves, setup, part)?;
     let mut regions: Vec<Region<u32>> = Vec::new();
@@ -447,7 +448,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
-        between: qymcad_toolpath::Between::Lift,
+        between: slot.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
@@ -568,6 +569,7 @@ fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<Fl
         feeds: values.feeds,
         direction: flats.direction,
         spindle: SpindleTurn::Clockwise,
+        between: flats.between,
     })
 }
 
@@ -735,6 +737,8 @@ struct LineCut<'a> {
     values: crate::JobValues,
     /// How the cutter gets down into the material.
     entry: Entry,
+    /// How the cutter goes from one level to the next.
+    between: qymcad_toolpath::Between,
 }
 
 /// THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs
@@ -746,7 +750,7 @@ struct LineCut<'a> {
 /// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for the order of the heights,
 /// [`CamRefusal::Path`] for the refusal of the strategy.
 fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal> {
-    let LineCut { curves, heights, values, entry } = cut;
+    let LineCut { curves, heights, values, entry, between } = cut;
     let laid = plane_laid(curves, setup, part)?;
     let on = |chain| SidedChain { chain, side: Side::On };
     let runs: Vec<SidedChain<u32>> = runs_laid(curves, laid)?.into_iter().map(on).collect();
@@ -768,7 +772,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
-        between: qymcad_toolpath::Between::Lift,
+        between,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })

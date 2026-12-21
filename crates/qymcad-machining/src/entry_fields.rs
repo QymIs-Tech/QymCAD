@@ -157,10 +157,12 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         CutSort::Flats => {
             spec.modes.push(ENTRY.spec()?);
             helix(spec)?;
+            spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)
         }
         CutSort::Slot => {
             spec.modes.push(ENTRY_OF_SLOT.spec()?);
+            spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)
         }
         CutSort::Face => put_run_out(spec, curves),
@@ -245,9 +247,8 @@ pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitF
             BETWEEN.cases(made)?,
         ]
         .concat(),
-        CutSort::Pocket => [ENTRY.cases(made)?, BETWEEN.cases(made)?].concat(),
-        CutSort::Flats => ENTRY.cases(made)?,
-        CutSort::Slot => ENTRY_OF_SLOT.cases(made)?,
+        CutSort::Pocket | CutSort::Flats => [ENTRY.cases(made)?, BETWEEN.cases(made)?].concat(),
+        CutSort::Slot => [ENTRY_OF_SLOT.cases(made)?, BETWEEN.cases(made)?].concat(),
         CutSort::Face => Vec::new(),
     })
 }
@@ -334,10 +335,16 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
             between: BETWEEN.asked(request),
             ..record
         }),
-        OperationKind::Flats(record) => {
-            OperationKind::Flats(FlatsRecord { entry: entry_asked(request, tool)?, ..record })
-        }
-        OperationKind::Slot(record) => OperationKind::Slot(SlotRecord { entry: entry_asked(request, tool)?, ..record }),
+        OperationKind::Flats(record) => OperationKind::Flats(FlatsRecord {
+            entry: entry_asked(request, tool)?,
+            between: BETWEEN.asked(request),
+            ..record
+        }),
+        OperationKind::Slot(record) => OperationKind::Slot(SlotRecord {
+            entry: entry_asked(request, tool)?,
+            between: BETWEEN.asked(request),
+            ..record
+        }),
         OperationKind::Face(record) => {
             let run_out = length_typed(request, RUN_OUT)?.unwrap_or(record.run_out);
             OperationKind::Face(FaceRecord { run_out, ..record })
@@ -387,8 +394,8 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         OperationKind::Pocket(record) => {
             BETWEEN.put(corners_again(entry_again(state, record.entry), record.corners), record.between)
         }
-        OperationKind::Flats(record) => entry_again(state, record.entry),
-        OperationKind::Slot(record) => entry_again(state, record.entry),
+        OperationKind::Flats(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
+        OperationKind::Slot(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
         OperationKind::Face(record) => with_number(state, RUN_OUT, record.run_out.mm),
         OperationKind::Drill(_)
         | OperationKind::Bore(_)

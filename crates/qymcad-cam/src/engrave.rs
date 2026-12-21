@@ -21,6 +21,10 @@ pub struct EngraveRecord {
     pub step_down: Length,
     /// The feeds and the speed.
     pub rates: OpRates,
+    /// How the cutter of an engraving goes from one level of a closed curve to the next: up and down again, or on
+    /// round it; a V-carving does not read it.
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    pub between: qymcad_toolpath::Between,
 }
 
 /// The depth of a fresh engraving below its curves, mm: a line that reads in wood and plastics.
@@ -45,6 +49,7 @@ impl EngraveRecord {
             },
             step_down: Length::mm(FIRST_DEPTH),
             rates: OpRates::ENGRAVER,
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

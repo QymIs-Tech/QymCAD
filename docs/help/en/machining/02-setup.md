@@ -113,6 +113,12 @@ New operations, manual steps and the button **Write programs** work with the act
 bears a circle with a dot. The setup made last is the active one; to make another active, press the empty circle in its
 row or choose **Make active** in the menu of the right button. **Undo** takes it back.
 
+Setups are clamped one after another, each in the middle of the table. The view shows the active setup alone: its
+parts, its stock and its paths; the parts, stocks and paths of the other setups are not shown, whatever their ticks,
+and nothing on the table moves when another setup is made active. The rows of the other setups, of their parts and of
+their operations show their tick off; tick one, and its setup is made active. Parts in no setup yet are shown by their ticks, and a
+part brought in is laid beside those shown only.
+
 When the active setup does not hold the part you cut, the operation goes into the only setup of that part, and the bar
 says which; when there are several, choose the **Setup** on the bar.
 

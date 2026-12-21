@@ -1,19 +1,23 @@
 //! THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a
 //! part unticked shows no copy; a setup unticked shows no stock, no zero and no path; an operation unticked shows no
-//! path. Each tick hides what its row stands for alone: a setup unticked leaves its parts in the view, a part its setups. A tick is the person's tick of the item of its record
-//! or of its copy, kept by the one door of the ticks (`BenchAsk::HandShow`, read back through
+//! path. Each tick hides what its row stands for alone: a setup unticked leaves its parts in the view, a part its
+//! setups. Setups are clamped in turn, each in the middle of the table: with one active, the parts, the stocks and the
+//! paths of the others are left out whatever their ticks, so one clamping never stands over another and nothing moves
+//! when the active one changes; a part of no setup is left to its tick. A tick is the person's tick of the item of its
+//! record or of its copy, kept by the one door of the ticks (`BenchAsk::HandShow`, read back through
 //! [`qymcad_tool::SketchEyes::hand_ticked`]): for the document open, not saved, no step. The one job owned here: which
 //! parts, setups and operations the view leaves out, the tick a row of the plan shows, and the tick a press turns.
 
 use qymcad_cam::{CamSection, OperationEntry, OperationId, PartCopyId, SetupId};
 use qymcad_doc::{ItemRef, LaidRef, Visibility};
 use qymcad_scene::HandShown;
-use qymcad_tool::{BenchAsk, ItemTick, ListPicked, SketchEyes, TickCount};
+use qymcad_tool::{BenchAsk, ItemTick, ListPicked, SketchEyes, TickCount, WorkbenchId};
 
 use crate::kept::OwnSection;
 use crate::laid::copy_item;
-use crate::named::{Named, OperationSort, RowSort, SetupSort, item_of, record_picked};
+use crate::named::{Named, OperationSort, RowSort, SetupSort, item_of, put_of, record_picked, request_on};
 use crate::plan::{PlanFolder, part_picked};
+use crate::section::CamStep;
 
 /// What the view leaves out, read off the person's ticks.
 #[derive(Clone, Copy)]
@@ -41,14 +45,35 @@ impl<'a> Hidden<'a> {
         self.seen(laid) == Visibility::Hidden
     }
 
-    /// Whether the copy of `part` is left out: its row unticked.
+    /// Whether the copy of `part` is left out: its row unticked, or it is clamped in setups none of which is the
+    /// active one.
     pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool {
-        self.off(copy_item(self.own, part))
+        self.off(copy_item(self.own, part)) || self.of_another_setup(part)
     }
 
-    /// Whether the stock, the zero and the paths of `setup` are left out: its row unticked.
+    /// Whether `part` is clamped in some setup of the section but not in the active one.
+    fn of_another_setup(self, part: PartCopyId) -> bool {
+        self.setup_of_part_away(part).is_some()
+    }
+
+    /// The first setup clamping `part` when none of the setups clamping it is the active one.
+    fn setup_of_part_away(self, part: PartCopyId) -> Option<SetupId> {
+        let active = self.section.active_setup()?;
+        if active.setup.parts.contains(&part) {
+            return None;
+        }
+        self.section.setups().find(|entry| entry.setup.parts.contains(&part)).map(|entry| entry.id)
+    }
+
+    /// Whether `setup` is another than the active one.
+    fn away(self, setup: SetupId) -> bool {
+        self.section.active_setup().is_some_and(|active| active.id != setup)
+    }
+
+    /// Whether the stock, the zero and the paths of `setup` are left out: its row unticked, or it is not the active
+    /// setup.
     pub(crate) fn setup_hidden(self, setup: SetupId) -> bool {
-        self.off(setup_item(setup))
+        self.off(setup_item(setup)) || self.away(setup)
     }
 
     /// Whether the path of the operation `entry` is left out: it, or its setup, unticked.
@@ -57,19 +82,41 @@ impl<'a> Hidden<'a> {
         self.off(item_of(named)) || self.setup_hidden(entry.op.setup)
     }
 
-    /// The tick of the row of `part`.
+    /// The tick of the row of `part`: off while the setups clamping it are not active, as the view leaves it out.
     pub(crate) fn part_tick(self, part: PartCopyId) -> ItemTick {
+        if self.of_another_setup(part) {
+            return ItemTick::Off;
+        }
         tick_of(self.seen(copy_item(self.own, part)))
     }
 
-    /// The tick of the row of `setup`.
+    /// The tick of the row of `setup`: off while it is not the active one, as the view leaves it out.
     pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick {
+        if self.away(setup) {
+            return ItemTick::Off;
+        }
         tick_of(self.seen(setup_item(setup)))
     }
 
-    /// The tick of the row of the operation `named`.
+    /// The tick of the row of the operation `named`: off while its setup is not the active one.
     pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick {
+        if self.section.operation(named.id).is_some_and(|op| self.away(op.setup)) {
+            return ItemTick::Off;
+        }
         tick_of(self.seen(item_of(named)))
+    }
+
+    /// THE SETUP A TICK PRESSED ON `picked` MAKES ACTIVE: of a row the view leaves out because its setup is not the
+    /// active one - the setup, an operation of it, a part it alone clamps - the setup; `None` for any other row.
+    fn setup_to_activate(self, picked: &ListPicked) -> Option<SetupId> {
+        if let Some(named) = record_picked::<SetupId>(picked) {
+            return self.away(named.id).then_some(named.id);
+        }
+        if let Some(named) = record_picked::<OperationId>(picked) {
+            let setup = self.section.operation(named.id)?.setup;
+            return self.away(setup).then_some(setup);
+        }
+        self.setup_of_part_away(part_picked(picked)?)
     }
 
     /// The items the rows of `folder` stand for, in their order.
@@ -87,10 +134,16 @@ impl<'a> Hidden<'a> {
         TickCount { ticked, of: items.len() }
     }
 
-    /// THE TICK OF THE ROW `picked` TURNED: its part, setup or operation shown again or left out; of a folder, every
-    /// row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the
-    /// CAD does; nothing for a row of none of them.
-    pub(crate) fn ticked(self, picked: &ListPicked) -> Vec<BenchAsk> {
+    /// THE TICK OF THE ROW `picked` TURNED: of a row left out because its setup is not the active one, that setup made
+    /// active as one step on the bench `bench` ([`Hidden::setup_to_activate`]); else its part, setup or operation
+    /// shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every
+    /// one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
+    pub(crate) fn ticked(self, picked: &ListPicked, bench: &WorkbenchId) -> Vec<BenchAsk> {
+        if let Some(setup) = self.setup_to_activate(picked) {
+            let put = put_of(Named { id: setup, sort: SetupSort::Setup });
+            let ask = put.and_then(|put| request_on(bench, CamStep::ActivateSetup, vec![put]));
+            return ask.map(BenchAsk::Section).into_iter().collect();
+        }
         if let Some(folder) = PlanFolder::picked(picked) {
             let visibility = match self.folder_count(folder).tick() {
                 ItemTick::On => Visibility::Hidden,

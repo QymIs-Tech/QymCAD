@@ -543,7 +543,7 @@ impl Workbench for MachiningBench {
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
             UiEvent::ListTicked(picked) => {
                 let Some(section) = held() else { return ActOutcome { asks: Vec::new() } };
-                let asks = eyes::Hidden::of(view.eyes, &self.section, &section).ticked(picked);
+                let asks = eyes::Hidden::of(view.eyes, &self.section, &section).ticked(picked, &self.id);
                 return ActOutcome { asks };
             }
             UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),

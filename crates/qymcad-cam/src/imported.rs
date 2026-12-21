@@ -161,6 +161,14 @@ impl ImportedPart {
         }
     }
 
+    /// THE TIP OF A [`Lay`] THAT LEAVES THE COPY TIPPED AS `asked` ([`ImportedPart::tipped`]), whatever it is tipped
+    /// now: the tip from now to `asked`, told about the axes of the table, the copy turned as it is.
+    #[must_use]
+    pub fn tip_to(&self, asked: Rotation3) -> Rotation3 {
+        let around = Rotation3::about(Unit3::Z, self.turned);
+        around.after(asked).after(self.tipped.inverse()).after(around.inverse())
+    }
+
     /// The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so its bottom stays where it
     /// was: it rests on the table.
     fn tipped_by(&self, tip: Rotation3, pivot: Point3) -> Placement {

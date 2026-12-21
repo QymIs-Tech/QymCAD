@@ -626,15 +626,19 @@ THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CA
   - `pub(crate) fn of(eyes: &'a dyn SketchEyes, own: &'a OwnSection, section: &'a CamSection) -> Hidden<'a>` - The ticks as `eyes` holds them, of the records and copies of `own`, which holds `section`.
   - `fn seen(self, laid: LaidRef) -> Visibility` - How the person ticked the item `laid`: shown where they never touched it.
   - `fn off(self, laid: LaidRef) -> bool` - Whether the person unticked the item `laid`.
-  - `pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool` - Whether the copy of `part` is left out: its row unticked.
-  - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out: its row unticked.
+  - `pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool` - Whether the copy of `part` is left out: its row unticked, or it is clamped in setups none of which is the active one.
+  - `fn of_another_setup(self, part: PartCopyId) -> bool` - Whether `part` is clamped in some setup of the section but not in the active one.
+  - `fn setup_of_part_away(self, part: PartCopyId) -> Option<SetupId>` - The first setup clamping `part` when none of the setups clamping it is the active one.
+  - `fn away(self, setup: SetupId) -> bool` - Whether `setup` is another than the active one.
+  - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out: its row unticked, or it is not the active setup.
   - `pub(crate) fn path_hidden(self, entry: &OperationEntry<'_>) -> bool` - Whether the path of the operation `entry` is left out: it, or its setup, unticked.
-  - `pub(crate) fn part_tick(self, part: PartCopyId) -> ItemTick` - The tick of the row of `part`.
-  - `pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick` - The tick of the row of `setup`.
-  - `pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick` - The tick of the row of the operation `named`.
+  - `pub(crate) fn part_tick(self, part: PartCopyId) -> ItemTick` - The tick of the row of `part`: off while the setups clamping it are not active, as the view leaves it out.
+  - `pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick` - The tick of the row of `setup`: off while it is not the active one, as the view leaves it out.
+  - `pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick` - The tick of the row of the operation `named`: off while its setup is not the active one.
+  - `fn setup_to_activate(self, picked: &ListPicked) -> Option<SetupId>` - THE SETUP A TICK PRESSED ON `picked` MAKES ACTIVE: of a row the view leaves out because its setup is not the active one - the setup, an operation of it, a part it alone clamps - the setup; `None` for any other row.
   - `fn folder_items(self, folder: PlanFolder) -> Vec<LaidRef>` - The items the rows of `folder` stand for, in their order.
   - `pub(crate) fn folder_count(self, folder: PlanFolder) -> TickCount` - How many rows of `folder` are ticked, of how many: the tick of the folder over theirs.
-  - `pub(crate) fn ticked(self, picked: &ListPicked) -> Vec<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: its part, setup or operation shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
+  - `pub(crate) fn ticked(self, picked: &ListPicked, bench: &WorkbenchId) -> Vec<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: of a row left out because its setup is not the active one, that setup made active as one step on the bench `bench` ([`Hidden::setup_to_activate`]); else its part, setup or operation shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
   - `fn row_ticked(self, picked: &ListPicked) -> Option<BenchAsk>` - The tick of the row `picked` of a part, a setup or an operation turned.
 - `fn setup_item(setup: SetupId) -> LaidRef` - The item the row of `setup` stands for.
 - `fn tick_of(seen: Visibility) -> ItemTick` - The tick a row shows of `seen`.
@@ -1210,12 +1214,14 @@ The tool "Lay part": the copy of a part selected before the command is taken at 
   - `fn picked(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Picking>` - The copy picked, as it stands now, and how the request of the fields lays it from there ([`lay_asked`]); `None` while nothing is picked or the request does not read.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The request of the tool for Enter; fields that say where the copy stands already move nothing and make no step.
 - `fn part_slot(part: &SlotKey) -> SlotSpec` - The slot of the copy: a copy laid on the table is picked whole; what was selected before the command is taken at once.
-- `fn moves(part: &SlotKey) -> GizmoMoves` - What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y and its turn - each showing where it stands now until something is typed or dragged, and its tip over about X and Y, showing none.
-- `pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSection) -> Result<LayAsk, Refusal>` - THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its box along X and Y and its turn on the table, in `held` - each number not said where it stands now; tipped over about the axes X and Y of the table by the turns typed about them, from the side it lies on.
-- `fn standing(copy: &ImportedPart) -> TablePlace` - WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn there the short way round.
+- `fn moves(part: &SlotKey) -> GizmoMoves` - What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y, its tip over about X and Y, and its turn - each showing where it stands now until something is typed or dragged.
+- `pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSection) -> Result<LayAsk, Refusal>` - THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its box along X and Y, in `held`, and its whole turn from the way it stood in the CAD as three turns about X, then Y, then Z of the table ([`whole_turns`]) - each number not said where it stands now: tipped about X and Y ([`ImportedPart::tip_to`]), then turned about its upright line.
+- `fn whole_turns(copy: &ImportedPart) -> XyzTurns` - THE WHOLE TURN OF `copy` FROM THE WAY IT STOOD IN THE CAD, as three turns about X, then Y, then Z of the table: its tip, then its turn about its upright line - the turns its fields show and its rings turn ([`Rotation3::from_turns`]).
+- `fn shown_number(held: &ImportedPart, now: TablePlace, which: PlacementField) -> f64` - The number of the field `which` while nothing is typed in it: where the copy `held` stands now ([`place_number`]), its turns about X and Y in degrees as [`whole_turns`] reads them.
+- `fn standing(copy: &ImportedPart) -> TablePlace` - WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn about Z of its whole turn ([`whole_turns`]) the short way round.
 - `struct Relaid` - A copy laid from where it stands to where it is asked to stand.
 - `impl Relaid`
-  - `fn lay(self) -> Lay` - The move and the turns that bring it there: tipped over onto the side asked, its middle moved by the difference, turned by the difference of the turns about the upright line through that middle.
+  - `fn lay(self) -> Lay` - The move and the turns that bring it there: tipped over onto the side asked, its middle moved by the difference, turned about the upright line through that middle until it is turned as far as asked.
 - `struct Picking` - The copy picked as it stands now, where that is, and how it is laid.
 - `impl Tool for LayTool`
   - `fn spec(&self) -> &ToolSpec`
@@ -2937,7 +2943,7 @@ THE TABLE THE PARTS STAND ON: that of the machine worked with, of the size its m
 - `fn parts_box(section: &CamSection) -> Box3` - THE BOX OF EVERY PART of `section` where it is laid in the world; empty while none is measured.
 - `pub(crate) fn stand_of(stood: Stood<'_>) -> Stand` - HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
 - `fn thickness(machine: &Machine) -> Option<f64>` - How thick the maker makes the table of `machine`, mm.
-- `fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves` - The halves of a table of no size told around `parts`, their box on the table, and around the stock of `laid`.
+- `fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves` - The halves of a table of no size told around the stock of `laid`, which holds the parts it clamps; before a setup is made, around `parts`, their box on the table.
 - `pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand>` - How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine it is written for; `None` for a setup gone.
 - `pub(crate) enum TableSaid` - What there is to say of a table and of a setup on it.
 - `impl Said for TableSaid`

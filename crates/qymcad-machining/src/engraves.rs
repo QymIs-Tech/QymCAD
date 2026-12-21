@@ -93,6 +93,7 @@ pub(crate) fn line_asked(
     let depth = number(DEPTH)?.unwrap_or(sort.first_depth());
     record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-depth) };
     record.step_down = number(STEP)?.map_or(Length::mm(depth), Length::mm);
+    record.between = crate::op_between::BETWEEN.asked(request);
     let kind = match sort {
         LineSort::Engrave => OperationKind::Engrave(record),
         LineSort::VCarve => OperationKind::VCarve(record),

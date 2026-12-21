@@ -205,7 +205,16 @@ impl KindV4 {
             KindV4::Engrave(old) => {
                 let EngraveV4 { curves, cutter, heights, step_down, rates } = old;
                 let tool = CamTool::end_mill(cutter.number, cutter.size, from);
-                Raised { kind: OperationKind::Engrave(EngraveRecord { curves, heights, step_down, rates }), tool }
+                Raised {
+                    kind: OperationKind::Engrave(EngraveRecord {
+                        curves,
+                        heights,
+                        step_down,
+                        rates,
+                        between: qymcad_toolpath::Between::Lift,
+                    }),
+                    tool,
+                }
             }
         }
     }

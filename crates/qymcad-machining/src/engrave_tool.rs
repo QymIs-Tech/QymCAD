@@ -30,6 +30,7 @@ use crate::engraves::LineSort;
 use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_between::BETWEEN;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
@@ -181,6 +182,10 @@ impl EngraveTool {
             layout: BoxLayout::default(),
         };
         let mut spec = spec;
+        match sort {
+            LineSort::Engrave => spec.modes.push(BETWEEN.spec()?),
+            LineSort::VCarve => {}
+        }
         let bar = OpBar::put_on(&mut spec, &diameter, words.job)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
         crate::op_heights::put_on(&mut spec, &curves)?;
@@ -272,6 +277,10 @@ impl Tool for EngraveTool {
             state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));
         }
         let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
+        let state = match self.sort {
+            LineSort::Engrave => BETWEEN.put(state, record.between),
+            LineSort::VCarve => state,
+        };
         Ok(self.bar.reopened(state, op))
     }
 
@@ -365,7 +374,10 @@ impl crate::command::Offered for EngraveTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: OpBar::cases(&made)?,
+            modes: match self.sort {
+                LineSort::Engrave => [OpBar::cases(&made)?, BETWEEN.cases(&made)?].concat(),
+                LineSort::VCarve => OpBar::cases(&made)?,
+            },
             switches: Vec::new(),
             result: made.clone(),
             node: None,

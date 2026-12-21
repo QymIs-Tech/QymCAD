@@ -7,7 +7,7 @@
 
 use qymcad_cam::{CamRefusal, CamSection, ImportedPart, Lay, LayAsk, PartCopyId, PartExtent, TablePlace};
 use qymcad_doc::{Axis3, Refusal, ValueInput};
-use qymcad_math::{Angle, Length, Point3, Rotation3, Vec3, XyzTurns};
+use qymcad_math::{Angle, Length, Point3, Rotation3, Unit3, Vec3, XyzTurns};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
@@ -160,8 +160,8 @@ fn part_slot(part: &SlotKey) -> SlotSpec {
     }
 }
 
-/// What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y and its turn - each
-/// showing where it stands now until something is typed or dragged, and its tip over about X and Y, showing none.
+/// What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y, its tip over about X
+/// and Y, and its turn - each showing where it stands now until something is typed or dragged.
 fn moves(part: &SlotKey) -> GizmoMoves {
     GizmoMoves {
         value: |number| FieldValue::Own(place_spec(number)),
@@ -172,8 +172,9 @@ fn moves(part: &SlotKey) -> GizmoMoves {
 }
 
 /// THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its
-/// box along X and Y and its turn on the table, in `held` - each number not said where it stands now; tipped over about
-/// the axes X and Y of the table by the turns typed about them, from the side it lies on.
+/// box along X and Y, in `held`, and its whole turn from the way it stood in the CAD as three turns about X, then Y,
+/// then Z of the table ([`whole_turns`]) - each number not said where it stands now: tipped about X and Y
+/// ([`ImportedPart::tip_to`]), then turned about its upright line.
 ///
 /// # Errors
 ///
@@ -184,19 +185,42 @@ pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSe
     let copy = held.part(part).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
     let now = standing(copy);
     let asked = placed_asked(request, now, &CamRefusal::PlaceOutOfRange)?;
-    let tipped = |axis| -> Result<Angle, Refusal> {
+    let whole = whole_turns(copy);
+    let tipped = |axis, kept: Angle| -> Result<Angle, Refusal> {
         let field = qymcad_tool::placement_code(PlacementField::Turn(axis));
-        Ok(typed(request, field, &CamRefusal::PlaceOutOfRange)?.map_or(Angle::ZERO, Angle::degrees))
+        Ok(typed(request, field, &CamRefusal::PlaceOutOfRange)?.map_or(kept, Angle::degrees))
     };
-    let tip = Rotation3::from_turns(XyzTurns { x: tipped(Axis3::X)?, y: tipped(Axis3::Y)?, z: Angle::ZERO });
-    Ok(LayAsk { part, lay: Relaid { now, asked, tip }.lay() })
+    let x = tipped(Axis3::X, whole.x)?;
+    let y = tipped(Axis3::Y, whole.y)?;
+    let tip = copy.tip_to(Rotation3::from_turns(XyzTurns { x, y, z: Angle::ZERO }));
+    Ok(LayAsk { part, lay: Relaid { now, asked, tip, turned: copy.turned }.lay() })
 }
 
-/// WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn there
-/// the short way round.
+/// THE WHOLE TURN OF `copy` FROM THE WAY IT STOOD IN THE CAD, as three turns about X, then Y, then Z of the table: its
+/// tip, then its turn about its upright line - the turns its fields show and its rings turn
+/// ([`Rotation3::from_turns`]).
+fn whole_turns(copy: &ImportedPart) -> XyzTurns {
+    Rotation3::about(Unit3::Z, copy.turned).after(copy.tipped).turns()
+}
+
+/// The number of the field `which` while nothing is typed in it: where the copy `held` stands now ([`place_number`]),
+/// its turns about X and Y in degrees as [`whole_turns`] reads them.
+fn shown_number(held: &ImportedPart, now: TablePlace, which: PlacementField) -> f64 {
+    let whole = whole_turns(held);
+    match which {
+        PlacementField::Turn(Axis3::X) => whole.x.to_degrees(),
+        PlacementField::Turn(Axis3::Y) => whole.y.to_degrees(),
+        PlacementField::Turn(Axis3::Z) | PlacementField::Shift(Axis3::X | Axis3::Y | Axis3::Z) => {
+            place_number(now, which)
+        }
+    }
+}
+
+/// WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn about
+/// Z of its whole turn ([`whole_turns`]) the short way round.
 fn standing(copy: &ImportedPart) -> TablePlace {
     let middle = copy.middle();
-    TablePlace { x: Length::mm(middle.x), y: Length::mm(middle.y), turn: copy.turned.signed() }
+    TablePlace { x: Length::mm(middle.x), y: Length::mm(middle.y), turn: whole_turns(copy).z.signed() }
 }
 
 /// A copy laid from where it stands to where it is asked to stand.
@@ -206,14 +230,16 @@ struct Relaid {
     asked: TablePlace,
     /// The tip onto another side, about the axes of the table, from the side it lies on now.
     tip: Rotation3,
+    /// How far it is turned about its upright line now ([`ImportedPart::turned`]).
+    turned: Angle,
 }
 
 impl Relaid {
     /// The move and the turns that bring it there: tipped over onto the side asked, its middle moved by the
-    /// difference, turned by the difference of the turns about the upright line through that middle.
+    /// difference, turned about the upright line through that middle until it is turned as far as asked.
     fn lay(self) -> Lay {
         let by = Vec3 { x: self.asked.x.mm - self.now.x.mm, y: self.asked.y.mm - self.now.y.mm, z: 0.0 };
-        Lay { by, turn: Angle::radians(self.asked.turn.to_radians() - self.now.turn.to_radians()), tip: self.tip }
+        Lay { by, turn: Angle::radians(self.asked.turn.to_radians() - self.turned.to_radians()), tip: self.tip }
     }
 }
 
@@ -261,7 +287,10 @@ impl Tool for LayTool {
             .gizmo
             .numbers()
             .iter()
-            .map(|one| FieldSet { field: one.field.clone(), input: ValueInput::Literal(place_number(now, one.number)) })
+            .map(|one| FieldSet {
+                field: one.field.clone(),
+                input: ValueInput::Literal(shown_number(&held, now, one.number)),
+            })
             .collect();
         let laid = held.laid(lay);
         let PartExtent::Measured(span) = laid.extent else { return Derived::default() };

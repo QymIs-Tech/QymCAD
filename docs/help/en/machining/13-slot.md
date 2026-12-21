@@ -18,6 +18,9 @@ be made: take a narrower cutter. The **Depth** stands at the arrow and counts fr
 slot goes half the cutter under the line, and to the middle of a sheet. Type the **Step down** in the box. The cutter
 goes down a gentle slope there and back along the line, in a wide slot round its innermost ring; choose the **Entry
 angle**, or **Straight down**, in the section **Entry and exit** of the box.
+**Between levels** in the same section: **Lift** rises to the retract height after every level; **Stay down** goes on
+round a closed line, and in a wide slot back over the cleared floor, and down to the next level without rising. Along
+a line that does not close the cutter rises all the same.
 
 **Cut below the bottom** takes the cutter that far under the depth: to cut a sheet through with no skin left, with a
 spoil board under it. A ball and a bull nose leave the floor of the slot rounded along its sides; in a slot cut through,

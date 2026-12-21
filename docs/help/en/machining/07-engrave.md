@@ -17,6 +17,10 @@ The path is drawn at once: the cuts in blue, the moves through the air in dashed
 curves (it starts at 0.5 mm), the **Cutter diameter** (1 mm at first) and the **Step down** (the whole depth at
 first) in the box beside the curves.
 
+**Between levels**, in the section **Entry and exit** of the box, says what the cutter does when the depth takes more than one step: **Lift** rises to
+the retract height after every level; **Stay down** goes on round a closed curve and down to the next level without
+rising. Along a curve that does not close the cutter rises all the same.
+
 Type the **Feed** along the cut, the **Plunge feed** down into the material, both in mm/min, and the **Spindle speed**
 in turns per minute in the same box.
 

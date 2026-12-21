@@ -29,6 +29,9 @@ pub struct SlotRecord {
     /// How it goes down into the material: a slope or straight; a helix is wider than the slot.
     #[serde(default, skip_serializing_if = "OpEntry::is_usual")]
     pub entry: OpEntry,
+    /// How the cutter goes from one level to the next: up and down again, or on without rising where it can.
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    pub between: qymcad_toolpath::Between,
 }
 
 impl SlotRecord {
@@ -44,6 +47,7 @@ impl SlotRecord {
             width: None,
             rates: OpRates::DEFAULT,
             entry: OpEntry::default(),
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

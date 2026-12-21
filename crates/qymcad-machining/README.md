@@ -59,7 +59,8 @@ are kept with the wait (`DrawnPicture`), as the program hands a picture once. Th
 parts brought in, each over its sketches, over a folder of the setups, each over its operations
 (`plan.rs`, `PlanFolder`). The ticks of the parts, setups, operations and folders of the plan (`eyes.rs`) leave out of
 the view the copy of a part, the stock, the zero and the paths of a setup, the path of an operation, each alone, for
-the document open; the tick of a folder turns every row in it; they change no record and are not saved: a tick is the person's tick of the item of the record,
+the document open; the tick of a folder turns every row in it; with a setup active the parts, the stocks and the paths
+of the other setups are left out whatever their ticks, as setups are clamped in turn in the middle of the table; they change no record and are not saved: a tick is the person's tick of the item of the record,
 kept by the one door of the ticks (`BenchAsk::HandShow`) and read back by `SketchEyes::hand_ticked`. A sheet pressed
 again while it waits keeps the pictures drawn, one of another setup is refused while it waits; the folder of programs
 gone meanwhile lets it go with the words why. The controller is
@@ -189,7 +190,8 @@ against them. The parts and the clamps of a setup are read once for the
 simulation, the check of a path and the preview of a tool (`setup_bodies.rs`).
 The walls of a contour are told to the controller by the compensation chosen at its tool (`op_compensation.rs`): in
 the computer, in the control, by the wear or by the wear turned round; how it goes from one level of a loop to the next
-by the choice beside it (`op_between.rs`): up and down again, or on round the loop; a pocket takes the same choice: up
+by the choice beside it (`op_between.rs`): up and down again, or on round the loop; an engraving, a slot and flat areas
+take it too; a pocket takes the same choice: up
 and down again, or back over its cleared floor.
 The tool "Pattern" (`pattern_tool.rs`, `patterns.rs`) cuts the operations selected again at copies in a row, a grid or
 round a centre - parts on one sheet, the pockets of a flange - or once again; the path of every copy is drawn before

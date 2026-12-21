@@ -48,6 +48,8 @@ pub struct FlatsJob<'a, T: Copy> {
     pub direction: Direction,
     /// The way the spindle turns.
     pub spindle: SpindleTurn,
+    /// How the cutter goes from one level of an area to the next ([`crate::PocketJob::between`]).
+    pub between: crate::Between,
 }
 
 /// How far past the open edges of an area the centre of the cutter goes, as a share of the radius of its flat: half of
@@ -162,7 +164,7 @@ impl<T: Copy> FlatsJob<'_, T> {
             feeds: self.feeds,
             direction: self.direction,
             spindle: self.spindle,
-            between: crate::Between::Lift,
+            between: self.between,
         }
     }
 
