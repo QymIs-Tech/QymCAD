@@ -619,17 +619,24 @@ How the cutter of a cut gets into the material and out of it, as its tool shows 
 
 ## `qymcad_machining::eyes`
 
-THE TICKS OF THE SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a setup
+THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a
 
 - `pub(crate) struct Hidden` - What the view leaves out, read off the person's ticks.
 - `impl<'a> Hidden<'a>`
-  - `pub(crate) fn of(eyes: &'a dyn SketchEyes) -> Hidden<'a>` - The ticks as `eyes` holds them.
-  - `fn seen<R: SectionRecord>(self, named: Named<R>) -> Visibility` - How the person ticked the item of `named`: shown where they never did.
-  - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out.
+  - `pub(crate) fn of(eyes: &'a dyn SketchEyes, own: &'a OwnSection, section: &'a CamSection) -> Hidden<'a>` - The ticks as `eyes` holds them, of the records and copies of `own`, which holds `section`.
+  - `fn seen(self, laid: LaidRef) -> Visibility` - How the person ticked the item `laid`: shown where they never touched it.
+  - `fn off(self, laid: LaidRef) -> bool` - Whether the person unticked the item `laid`.
+  - `pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool` - Whether the copy of `part` is left out: its row unticked.
+  - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out: its row unticked.
   - `pub(crate) fn path_hidden(self, entry: &OperationEntry<'_>) -> bool` - Whether the path of the operation `entry` is left out: it, or its setup, unticked.
+  - `pub(crate) fn part_tick(self, part: PartCopyId) -> ItemTick` - The tick of the row of `part`.
   - `pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick` - The tick of the row of `setup`.
   - `pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick` - The tick of the row of the operation `named`.
-  - `pub(crate) fn ticked(self, picked: &ListPicked) -> Option<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: its setup or operation shown again or left out; `None` for a row of neither.
+  - `fn folder_items(self, folder: PlanFolder) -> Vec<LaidRef>` - The items the rows of `folder` stand for, in their order.
+  - `pub(crate) fn folder_count(self, folder: PlanFolder) -> TickCount` - How many rows of `folder` are ticked, of how many: the tick of the folder over theirs.
+  - `pub(crate) fn ticked(self, picked: &ListPicked) -> Vec<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: its part, setup or operation shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
+  - `fn row_ticked(self, picked: &ListPicked) -> Option<BenchAsk>` - The tick of the row `picked` of a part, a setup or an operation turned.
+- `fn setup_item(setup: SetupId) -> LaidRef` - The item the row of `setup` stands for.
 - `fn tick_of(seen: Visibility) -> ItemTick` - The tick a row shows of `seen`.
 
 ## `qymcad_machining::find_tool`
@@ -1284,7 +1291,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the table of tools.
   - `fn ready(&self, view: &BenchView<'_>) -> Vec<BenchAsk>` - A setup sheet asked while its paths or pictures were drawn, written as they stand.
-  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there, the tick of a setup or an operation shows or hides it in the view; the buttons of the card of a tool update it from its library or take it out of the table.
+  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there, the tick of a part, a setup, an operation or a folder shows or hides it in the view; the buttons of the card of a tool update it from its library or take it out of the table.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in: it shows what it lays itself.
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, standing on their copies while the CAD stands aside, so their curves are seen and picked by any operation; each hidden by its tick, as one an operation of the CAD is made of is.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is worked in.
@@ -2002,6 +2009,7 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 
 - `const PART_ITEM: &str` - The beginning of the code of the item of a part: the number of its id follows.
 - `pub(crate) fn part_row(id: PartCopyId) -> Option<RowCode>` - The code of the row of the part `id`.
+- `pub(crate) fn part_picked(picked: &ListPicked) -> Option<PartCopyId>` - THE PART THE ROW `picked` OF THE PLAN NAMES: the reverse of [`part_row`]; `None` for another row or list.
 - `const PART_SLOT: &str` - The slot the part a row names is put in, in a request of a row.
 - `pub(crate) fn watched(view: &BenchView<'_>, own: &OwnSection, shapes: &dyn ShapeDoor) -> Vec<Watched>` - WHAT STANDS OF THE PARTS after a rebuild: a part whose source changed in the CAD, or is gone from it, with the words that say so.
 - `fn watched_part(view: &BenchView<'_>, shapes: &dyn ShapeDoor, entry: PartEntry<'_>, now: Option<ShapeSource>) -> Option<Watched>` - What stands of one part, whose source stands as `now` in the CAD: its words when its source changed in the CAD or is gone, and the recipe it was compared at, kept to the next rebuild so a recipe that moved while the shape stayed - the quality of the meshes changed - is compared once, not at every revision until the part is brought in again.
@@ -2011,9 +2019,15 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `fn named_after(part: &ImportedPart) -> AnyId` - The record of the CAD a part is named after: its component, or the sketch that cuts its sheet.
 - `fn name_of(view: &BenchView<'_>, part: &ImportedPart) -> Arg` - The name a row of a part shows: the one of its part or its sketch as the CAD names it now, the name kept when it came in once that is gone.
 - `fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase` - The words of the row of a part: its name, and of a sheet how thick it is.
-- `fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
+- `fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part: its tick, its mark and the copy a click selects.
 - `struct PlanRows` - What the rows of the setups and of their operations are read off.
-- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups, each over its operations and manual steps, each setup and operation with its tick ([`Hidden`]), or a word of what to do while there is no part.
+- `pub(crate) enum PlanFolder` - A folder of the plan, as the tree of the CAD gathers its bodies and its sketches under one heading each.
+- `impl PlanFolder`
+  - `fn code(self) -> &'static str` - The code of its row.
+  - `pub(crate) fn picked(picked: &ListPicked) -> Option<PlanFolder>` - THE FOLDER THE ROW `picked` OF THE PLAN IS; `None` for another row or list.
+  - `fn rows_under(self, hidden: Hidden<'_>, rows: Vec<ListItem>) -> Vec<ListItem>` - The row of the folder, open, with the count of what it holds and its tick over theirs, and the rows under it; nothing for a folder with nothing in it.
+- `fn at_depth(mut row: ListItem, depth: u8) -> ListItem` - An item of the tree moved to the depth `depth`, none under it.
+- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN, as the tree of the CAD stands: the machine worked with at its head, then the folder of the parts brought in, each over its sketches, then the folder of the setups, each over its clamps, operations and manual steps; every part, setup and operation with its tick ([`Hidden`]); or a word of what to do while there is no part.
 - `impl PlanRows<'_>`
   - `fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem>` - The row of the setup `entry`, the `place`-th from 0, and those under it: its operations and manual steps in the order of the plan.
   - `fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem>` - The row of the operation `op`, saying `says`: the number and the diameter of its tool, its time, its state.

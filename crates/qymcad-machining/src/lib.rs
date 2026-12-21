@@ -527,8 +527,8 @@ impl Workbench for MachiningBench {
     }
 
     /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool,
-    /// a row let go on another is carried there, the tick of a setup or an operation shows or hides it in the view; the
-    /// buttons of the card of a tool update it from its library or take it out of the table.
+    /// a row let go on another is carried there, the tick of a part, a setup, an operation or a folder shows or hides
+    /// it in the view; the buttons of the card of a tool update it from its library or take it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         if let Some(asks) = self.window_event(event, view) {
             return ActOutcome { asks };
@@ -540,7 +540,11 @@ impl Workbench for MachiningBench {
             }
             UiEvent::Button(code) => tool_table::button_asked(&self.id, code),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
-            UiEvent::ListTicked(picked) => eyes::Hidden::of(view.eyes).ticked(picked),
+            UiEvent::ListTicked(picked) => {
+                let Some(section) = held() else { return ActOutcome { asks: Vec::new() } };
+                let asks = eyes::Hidden::of(view.eyes, &self.section, &section).ticked(picked);
+                return ActOutcome { asks };
+            }
             UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),
             UiEvent::ListPicked(_)
             | UiEvent::ListChosen(_)

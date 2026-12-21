@@ -321,6 +321,12 @@ What the workbench worked in, or the tool in hand in its place, lays in the view
 - `pub(crate) fn document_replaced(world: &mut World)` - A DOCUMENT OPENED OR STARTED while an add-on is worked in: its view of the CAD is put aside in turn and the view is framed on what the add-on lays of it, once drawn.
 - `fn add_on_changed(world: &mut World, was: Option<&qymcad_tool::WorkbenchId>)` - THE ADD-ON WORKED IN CHANGED from `was` to what the world holds now: entered from the CAD, the view of the CAD is put aside and the view is framed on what the add-on lays once it is drawn; another add-on chosen, it is framed again; the CAD chosen, the view put aside comes back.
 - `pub(crate) fn fit_due(world: &World) -> bool` - WHETHER THE VIEW IS TO BE FRAMED NOW on what the add-on lays: framing wanted, every shape drawn, and a shape laid or the plate they stand on; while nothing is, the framing waits.
+- `pub(crate) struct SeenCopy` - A copy of a part laid in the view, told by its item and by the shape drawn for it: an id taken again after an undo names another shape, so a part brought in in its place is a new one.
+- `fn copies(now: &LaidNow) -> impl Iterator<Item = SeenCopy> + '_` - The copies of parts `now` lays: the bodies that frame the view, not a clamp, a stock or a cutter.
+- `enum CopiesSeen` - Whether a copy of a part was laid since the add-on was entered.
+- `impl CopiesSeen`
+  - `fn of(seen: &std::collections::BTreeSet<SeenCopy>) -> CopiesSeen` - How `seen` stands.
+- `fn plate_looked_at(now: &LaidNow, seen: CopiesSeen) -> Option<qymcad_math::Span3>` - THE SPAN OF THE PLATE `now` LOOKS AT, with copies laid `seen` so far: the table of the machine being chosen, or standing before any part was on it; not when every copy is hidden by its tick, so a tick moves no camera.
 - `pub(crate) fn lay(world: &mut World, laid: LaidNow)` - WHAT IS LAID NOW becomes `laid`.
 - `pub(crate) struct InHand` - What the tool in hand has to do with what is laid.
 - `pub(crate) fn laid_now(world: &World, hand: &InHand<'_>) -> LaidNow` - THE BODIES LAID NOW where the person stands: those the tool in hand lays itself, else, as it says what it holds, what each workbench names, drawn by the session; a shape the kernel refused is left out.

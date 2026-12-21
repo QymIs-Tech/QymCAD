@@ -14,9 +14,9 @@ use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, DisplayName, Key, LengthArg, Notice, Phrase, Tone, UnitWritten, key};
 use qymcad_pick::WantKind;
 use qymcad_tool::{
-    BenchAsk, BenchView, Fold, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemState,
-    ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, SectionRequest, ShapeDoor, SlotKey, SlotPut, UiRow,
-    Watched, WorkState, WorkbenchId,
+    BenchAsk, BenchView, Fold, IconId, IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit,
+    ItemPlace, ItemState, ItemUnder, ListCarry, ListItem, ListPicked, ListRow, RowCode, SectionRequest, ShapeDoor,
+    SlotKey, SlotPut, UiRow, Watched, WorkState, WorkbenchId,
 };
 
 use crate::eyes::Hidden;
@@ -41,6 +41,14 @@ const PART_ITEM: &str = "part-";
 /// The code of the row of the part `id`.
 pub(crate) fn part_row(id: PartCopyId) -> Option<RowCode> {
     RowCode::numbered(PART_ITEM, id.raw())
+}
+
+/// THE PART THE ROW `picked` OF THE PLAN NAMES: the reverse of [`part_row`]; `None` for another row or list.
+pub(crate) fn part_picked(picked: &ListPicked) -> Option<PartCopyId> {
+    if picked.row.as_str() != PLAN {
+        return None;
+    }
+    Some(PartCopyId::of_raw(picked.item.number(PART_ITEM)?))
 }
 
 /// The slot the part a row names is put in, in a request of a row.
@@ -157,7 +165,7 @@ fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase {
     }
 }
 
-/// The row of one part.
+/// The row of one part: its tick, its mark and the copy a click selects.
 fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem> {
     let id = part_row(entry.id)?;
     Some(ListItem {
@@ -170,6 +178,7 @@ fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Op
         extras: ItemExtras {
             mark: rows.read.standing(&id),
             selects: Some(copy_item(rows.own, entry.id)),
+            tick: rows.hidden.part_tick(entry.id),
             ..ItemExtras::default()
         },
     })
@@ -180,41 +189,111 @@ struct PlanRows<'a> {
     own: &'a OwnSection,
     section: &'a CamSection,
     read: RowsRead<'a>,
-    /// The setups and operations the view leaves out: their rows unticked.
+    /// The parts, setups and operations the view leaves out: their rows unticked.
     hidden: Hidden<'a>,
 }
 
-/// THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups,
-/// each over its operations and manual steps, each setup and operation with its tick ([`Hidden`]), or a word of what to
-/// do while there is no part.
+/// A folder of the plan, as the tree of the CAD gathers its bodies and its sketches under one heading each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PlanFolder {
+    /// The parts brought in.
+    Parts,
+    /// The setups.
+    Setups,
+}
+
+impl PlanFolder {
+    /// The code of its row.
+    fn code(self) -> &'static str {
+        match self {
+            PlanFolder::Parts => "parts",
+            PlanFolder::Setups => "setups",
+        }
+    }
+
+    /// THE FOLDER THE ROW `picked` OF THE PLAN IS; `None` for another row or list.
+    pub(crate) fn picked(picked: &ListPicked) -> Option<PlanFolder> {
+        if picked.row.as_str() != PLAN {
+            return None;
+        }
+        [PlanFolder::Parts, PlanFolder::Setups].into_iter().find(|folder| picked.item.as_str() == folder.code())
+    }
+
+    /// The row of the folder, open, with the count of what it holds and its tick over theirs, and the rows under it;
+    /// nothing for a folder with nothing in it.
+    fn rows_under(self, hidden: Hidden<'_>, rows: Vec<ListItem>) -> Vec<ListItem> {
+        if rows.is_empty() {
+            return Vec::new();
+        }
+        let Ok(id) = RowCode::new(self.code()) else { return rows };
+        let words = match self {
+            PlanFolder::Parts => key!("cam-plan-parts-folder"),
+            PlanFolder::Setups => key!("cam-plan-setups-folder"),
+        };
+        let icon = match self {
+            PlanFolder::Parts => IconId::MachiningBringIn,
+            PlanFolder::Setups => IconId::MachiningSetup,
+        };
+        let count = hidden.folder_count(self);
+        let head = ListItem {
+            id,
+            text: Phrase::new(words).with("n", Arg::count(count.of)),
+            icon: Some(IconRef::Builtin(icon)),
+            about: None,
+            delete: ItemDelete::Kept,
+            lit: ItemLit::Plain,
+            extras: ItemExtras { place: ItemPlace::over(0), tick: count.tick(), ..ItemExtras::default() },
+        };
+        std::iter::once(head).chain(rows).collect()
+    }
+}
+
+/// An item of the tree moved to the depth `depth`, none under it.
+fn at_depth(mut row: ListItem, depth: u8) -> ListItem {
+    row.extras.place = ItemPlace::at(depth);
+    row
+}
+
+/// THE ROWS OF THE PLAN, as the tree of the CAD stands: the machine worked with at its head, then the folder of the
+/// parts brought in, each over its sketches, then the folder of the setups, each over its clamps, operations and manual
+/// steps; every part, setup and operation with its tick ([`Hidden`]); or a word of what to do while there is no part.
 pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow> {
     let section = match own.held_in(view.doc) {
         Ok(section) => section,
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
     let read = RowsRead::of(view, &RowsOf { bench, own }, &section);
-    let plan = PlanRows { own, section: &section, read, hidden: Hidden::of(view.eyes) };
+    let plan = PlanRows { own, section: &section, read, hidden: Hidden::of(view.eyes, own, &section) };
     let sketches = crate::sketch_rows::sketches(view, &section);
     let mut items: Vec<ListItem> = crate::machine_tool::row(view, &section, own).into_iter().collect();
     // with no machine ever chosen, the machine is the first step, whatever stands in the plan
     let machine = if items.is_empty() { crate::lead::machine() } else { Vec::new() };
+    let mut parts: Vec<ListItem> = Vec::new();
     for entry in section.parts() {
         let of_part =
             sketches.iter().filter(|drawn| crate::sketch_rows::stands_on(&section, **drawn) == Some(entry.id));
-        let under: Vec<ListItem> = of_part.filter_map(|drawn| crate::sketch_rows::row(view, *drawn)).collect();
+        let under = of_part.filter_map(|drawn| crate::sketch_rows::row(view, *drawn));
+        let under: Vec<ListItem> = under.collect();
         let mut row = row_of(view, &plan, entry);
-        if let Some(row) = row.as_mut().filter(|_| !under.is_empty()) {
-            row.extras.place = ItemPlace { depth: 0, under: ItemUnder::Items(Fold::Folded) };
+        if let Some(row) = row.as_mut() {
+            row.extras.place = if under.is_empty() {
+                ItemPlace::at(1)
+            } else {
+                ItemPlace { depth: 1, under: ItemUnder::Items(Fold::Folded) }
+            };
         }
-        items.extend(row.into_iter().chain(under));
+        parts.extend(row.into_iter().chain(under));
     }
     let lead: Vec<UiRow> = machine.into_iter().chain(crate::lead::rows(&section)).collect();
-    if items.is_empty() {
+    if parts.is_empty() && items.is_empty() {
         return lead;
     }
+    let mut setups: Vec<ListItem> = Vec::new();
     for (place, entry) in section.setups().enumerate() {
-        items.extend(plan.setup(view, place, entry));
+        setups.extend(plan.setup(view, place, entry));
     }
+    items.extend(PlanFolder::Parts.rows_under(plan.hidden, parts));
+    items.extend(PlanFolder::Setups.rows_under(plan.hidden, setups));
     let Ok(id) = RowCode::new(PLAN) else { return Vec::new() };
     let list = UiRow::List(ListRow {
         id,
@@ -257,7 +336,7 @@ impl PlanRows<'_> {
                 PlanRow::Manual(step) => under.extend(manual_row(named, step.words.as_str(), row.used)),
             }
         }
-        let stands = if under.is_empty() { ItemPlace::at(0) } else { ItemPlace::over(0) };
+        let stands = if under.is_empty() { ItemPlace::at(1) } else { ItemPlace::over(1) };
         let mut row = record_row(Named { id: entry.id, sort: SetupSort::Setup }, setup_name(place, entry.setup));
         if let Some(row) = &mut row {
             row.extras.place = stands;
@@ -279,7 +358,7 @@ impl PlanRows<'_> {
     /// The row of the operation `op`, saying `says`: the number and the diameter of its tool, its time, its state.
     fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem> {
         let mut row = record_row(named, says.name.clone())?;
-        row.extras.place = ItemPlace::at(1);
+        row.extras.place = ItemPlace::at(2);
         row.extras.tick = self.hidden.operation_tick(named);
         row.extras.state = Some(says.seen.state.clone());
         let tool = self.section.tool(op.tool).map_or_else(no_cell, tool_cell);
@@ -301,7 +380,7 @@ impl PlanRows<'_> {
 fn manual_row(named: Named<OperationId>, words: &str, used: RowUse) -> Option<ListItem> {
     let words = Phrase::new(key!("cam-plan-manual-row")).with("words", Arg::Text(words.to_owned()));
     let mut row = record_row(named, words)?;
-    row.extras.place = ItemPlace::at(1);
+    row.extras.place = ItemPlace::at(2);
     row.extras.state = (used == RowUse::Suppressed)
         .then(|| ItemState { state: WorkState::Suppressed, said: Phrase::new(key!("cam-state-suppressed")) });
     Some(row)
@@ -313,9 +392,7 @@ fn fixture_row(id: FixtureId, shape: FixtureShape, number: usize) -> Option<List
     let words = Phrase::new(key!("cam-plan-fixture-row"))
         .with("kind", Arg::Phrase(Box::new(kind)))
         .with("number", Arg::count(number));
-    let mut row = record_row(Named { id, sort: FixtureSort::Fixture }, words)?;
-    row.extras.place = ItemPlace::at(1);
-    Some(row)
+    Some(at_depth(record_row(Named { id, sort: FixtureSort::Fixture }, words)?, 2))
 }
 
 /// A cell that says nothing, holding its column.

@@ -261,6 +261,7 @@ fn assemble(lifecycle: Arc<Lifecycle>, rest: Rest) -> Result<Program, StartFailu
             watched: crate::program::Watching::default(),
             laid: crate::laid::LaidNow::default(),
             laid_fit: crate::laid::LaidFit::Done,
+            laid_seen: std::collections::BTreeSet::new(),
             tool_settings,
             section: None,
             named: crate::panels::named::NamedValues::default(),

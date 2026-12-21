@@ -68,7 +68,7 @@ impl SetupMarks {
     pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks> {
         let camera = over.space?;
         let section = own.held_in(view.doc).ok()?;
-        let read = MarksRead { view, own, section: &section, hidden: Hidden::of(view.eyes), camera };
+        let read = MarksRead { view, own, section: &section, hidden: Hidden::of(view.eyes, own, &section), camera };
         let mut rates = MachineRates::default();
         let mut marks = stock_marks(&read, &mut rates);
         marks.extend(path_marks(&read, &mut rates));

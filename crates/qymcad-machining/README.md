@@ -55,9 +55,11 @@ them, drawn by the program off the window's thread (`BenchView::picture`) - writ
 (`qymcad_io::write_page`) beside its programs; asked while its paths or pictures are still being made, the sheet waits
 (`programs_window.rs`, `SheetNot::Drawing`) under a bar over the plan of how many of them stand, and is written by
 itself as they stand (`Workbench::ready`), with no second press; the pictures drawn while the other is still being drawn
-are kept with the wait (`DrawnPicture`), as the program hands a picture once. The ticks of the setups and operations of
-the plan (`eyes.rs`) leave out of the view the stock, the zero and the paths of a setup, the path of an operation, for
-the document open; they change no record and are not saved: a tick is the person's tick of the item of the record,
+are kept with the wait (`DrawnPicture`), as the program hands a picture once. The plan stands as the tree of the CAD: a folder of the
+parts brought in, each over its sketches, over a folder of the setups, each over its operations
+(`plan.rs`, `PlanFolder`). The ticks of the parts, setups, operations and folders of the plan (`eyes.rs`) leave out of
+the view the copy of a part, the stock, the zero and the paths of a setup, the path of an operation, each alone, for
+the document open; the tick of a folder turns every row in it; they change no record and are not saved: a tick is the person's tick of the item of the record,
 kept by the one door of the ticks (`BenchAsk::HandShow`) and read back by `SketchEyes::hand_ticked`. A sheet pressed
 again while it waits keeps the pictures drawn, one of another setup is refused while it waits; the folder of programs
 gone meanwhile lets it go with the words why. The controller is

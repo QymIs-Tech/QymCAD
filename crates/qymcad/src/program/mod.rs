@@ -130,6 +130,9 @@ pub(crate) struct World {
     pub(crate) laid: crate::laid::LaidNow,
     /// Whether the view waits to be framed on what the add-on entered lays.
     pub(crate) laid_fit: crate::laid::LaidFit,
+    /// The copies of parts the add-on laid since it was entered: one laid again after a tick hid it is no part brought
+    /// in, and moves no camera.
+    pub(crate) laid_seen: std::collections::BTreeSet<crate::laid::SeenCopy>,
     /// The defaults and the memory of the tools.
     pub(crate) tool_settings: ToolSettings,
     /// The section of the view a tool asked for.

@@ -28,9 +28,13 @@ The row of an operation shows its cutter, its time and its state: the path is re
 computed, could not be made, or the operation is suppressed. Rest the pointer on the mark to read more. Words for the
 machinist stand among the operations as **Manual steps**.
 
-Untick a setup to hide its stock, its zero and its paths in the view, an operation to hide its path; tick it again to
-show it. The tick changes only the view: the operations and the programs stay as they are, and the file does not keep
-it.
+The rows stand in two folders, as in the tree of the model: **Parts** - the parts brought in, each over its sketches;
+**Setups** - the setups, each over its operations.
+
+Untick a part to hide its copy in the view; a setup to hide its stock, its zero and its paths; an operation to hide its
+path; tick it again to show it. Each tick hides only its own: a setup unticked leaves its parts in the view. The tick
+of a folder ticks or unticks every row in it. The tick changes only the
+view: the operations and the programs stay as they are, and the file does not keep it.
 
 - **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup
   or on the row of the setup itself.

@@ -109,7 +109,7 @@ pub(crate) fn row(view: &BenchView<'_>, drawn: DrawnIn) -> Option<ListItem> {
         delete: ItemDelete::Kept,
         lit: if selected { ItemLit::Lit } else { ItemLit::Plain },
         extras: ItemExtras {
-            place: ItemPlace::at(1),
+            place: ItemPlace::at(2),
             tick: match view.eyes.ticked(drawn.sketch) {
                 Visibility::Shown => ItemTick::On,
                 Visibility::Hidden => ItemTick::Off,

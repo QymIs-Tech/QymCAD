@@ -1,68 +1,129 @@
-//! THE TICKS OF THE SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a setup
-//! unticked shows no stock, no zero and no path; an operation unticked shows no path. A tick is the person's tick of
-//! the item of its record, kept by the one door of the ticks (`BenchAsk::HandShow`, read back through
+//! THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a
+//! part unticked shows no copy; a setup unticked shows no stock, no zero and no path; an operation unticked shows no
+//! path. Each tick hides what its row stands for alone: a setup unticked leaves its parts in the view, a part its setups. A tick is the person's tick of the item of its record
+//! or of its copy, kept by the one door of the ticks (`BenchAsk::HandShow`, read back through
 //! [`qymcad_tool::SketchEyes::hand_ticked`]): for the document open, not saved, no step. The one job owned here: which
-//! setups and operations the view leaves out, the tick a row of the plan shows, and the tick a press turns.
+//! parts, setups and operations the view leaves out, the tick a row of the plan shows, and the tick a press turns.
 
-use qymcad_cam::{OperationEntry, OperationId, SetupId};
-use qymcad_doc::{ItemRef, Visibility};
+use qymcad_cam::{CamSection, OperationEntry, OperationId, PartCopyId, SetupId};
+use qymcad_doc::{ItemRef, LaidRef, Visibility};
 use qymcad_scene::HandShown;
-use qymcad_tool::{BenchAsk, ItemTick, ListPicked, SketchEyes};
+use qymcad_tool::{BenchAsk, ItemTick, ListPicked, SketchEyes, TickCount};
 
-use crate::named::{Named, OperationSort, RowSort, SectionRecord, SetupSort, item_of, record_picked};
+use crate::kept::OwnSection;
+use crate::laid::copy_item;
+use crate::named::{Named, OperationSort, RowSort, SetupSort, item_of, record_picked};
+use crate::plan::{PlanFolder, part_picked};
 
 /// What the view leaves out, read off the person's ticks.
 #[derive(Clone, Copy)]
 pub(crate) struct Hidden<'a> {
     eyes: &'a dyn SketchEyes,
+    /// The section whose copies are ticked.
+    own: &'a OwnSection,
+    /// What it holds: the parts and setups a folder turns.
+    section: &'a CamSection,
 }
 
 impl<'a> Hidden<'a> {
-    /// The ticks as `eyes` holds them.
-    pub(crate) fn of(eyes: &'a dyn SketchEyes) -> Hidden<'a> {
-        Hidden { eyes }
+    /// The ticks as `eyes` holds them, of the records and copies of `own`, which holds `section`.
+    pub(crate) fn of(eyes: &'a dyn SketchEyes, own: &'a OwnSection, section: &'a CamSection) -> Hidden<'a> {
+        Hidden { eyes, own, section }
     }
 
-    /// How the person ticked the item of `named`: shown where they never did.
-    fn seen<R: SectionRecord>(self, named: Named<R>) -> Visibility {
-        self.eyes.hand_ticked(&ItemRef::Laid(item_of(named))).unwrap_or(Visibility::Shown)
+    /// How the person ticked the item `laid`: shown where they never touched it.
+    fn seen(self, laid: LaidRef) -> Visibility {
+        self.eyes.hand_ticked(&ItemRef::Laid(laid)).unwrap_or(Visibility::Shown)
     }
 
-    /// Whether the stock, the zero and the paths of `setup` are left out.
+    /// Whether the person unticked the item `laid`.
+    fn off(self, laid: LaidRef) -> bool {
+        self.seen(laid) == Visibility::Hidden
+    }
+
+    /// Whether the copy of `part` is left out: its row unticked.
+    pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool {
+        self.off(copy_item(self.own, part))
+    }
+
+    /// Whether the stock, the zero and the paths of `setup` are left out: its row unticked.
     pub(crate) fn setup_hidden(self, setup: SetupId) -> bool {
-        self.seen(Named { id: setup, sort: SetupSort::Setup }) == Visibility::Hidden
+        self.off(setup_item(setup))
     }
 
     /// Whether the path of the operation `entry` is left out: it, or its setup, unticked.
     pub(crate) fn path_hidden(self, entry: &OperationEntry<'_>) -> bool {
         let named = Named { id: entry.id, sort: RowSort::Operation(OperationSort::of(&entry.op.kind)) };
-        self.seen(named) == Visibility::Hidden || self.setup_hidden(entry.op.setup)
+        self.off(item_of(named)) || self.setup_hidden(entry.op.setup)
+    }
+
+    /// The tick of the row of `part`.
+    pub(crate) fn part_tick(self, part: PartCopyId) -> ItemTick {
+        tick_of(self.seen(copy_item(self.own, part)))
     }
 
     /// The tick of the row of `setup`.
     pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick {
-        tick_of(self.seen(Named { id: setup, sort: SetupSort::Setup }))
+        tick_of(self.seen(setup_item(setup)))
     }
 
     /// The tick of the row of the operation `named`.
     pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick {
-        tick_of(self.seen(named))
+        tick_of(self.seen(item_of(named)))
     }
 
-    /// THE TICK OF THE ROW `picked` TURNED: its setup or operation shown again or left out; `None` for a row of
-    /// neither.
-    pub(crate) fn ticked(self, picked: &ListPicked) -> Option<BenchAsk> {
-        let item = match record_picked::<SetupId>(picked) {
-            Some(named) => item_of(named),
-            None => item_of(record_picked::<OperationId>(picked)?),
-        };
-        let item = ItemRef::Laid(item);
-        let visibility = match self.eyes.hand_ticked(&item).unwrap_or(Visibility::Shown) {
-            Visibility::Shown => Visibility::Hidden,
-            Visibility::Hidden => Visibility::Shown,
-        };
-        Some(BenchAsk::HandShow(HandShown { item, visibility }))
+    /// The items the rows of `folder` stand for, in their order.
+    fn folder_items(self, folder: PlanFolder) -> Vec<LaidRef> {
+        match folder {
+            PlanFolder::Parts => self.section.parts().map(|entry| copy_item(self.own, entry.id)).collect(),
+            PlanFolder::Setups => self.section.setups().map(|entry| setup_item(entry.id)).collect(),
+        }
     }
+
+    /// How many rows of `folder` are ticked, of how many: the tick of the folder over theirs.
+    pub(crate) fn folder_count(self, folder: PlanFolder) -> TickCount {
+        let items = self.folder_items(folder);
+        let ticked = items.iter().filter(|laid| !self.off(**laid)).count();
+        TickCount { ticked, of: items.len() }
+    }
+
+    /// THE TICK OF THE ROW `picked` TURNED: its part, setup or operation shown again or left out; of a folder, every
+    /// row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the
+    /// CAD does; nothing for a row of none of them.
+    pub(crate) fn ticked(self, picked: &ListPicked) -> Vec<BenchAsk> {
+        if let Some(folder) = PlanFolder::picked(picked) {
+            let visibility = match self.folder_count(folder).tick() {
+                ItemTick::On => Visibility::Hidden,
+                ItemTick::Off | ItemTick::Partly | ItemTick::Absent => Visibility::Shown,
+            };
+            let turned = self
+                .folder_items(folder)
+                .into_iter()
+                .filter(|laid| self.off(*laid) != (visibility == Visibility::Hidden));
+            return turned
+                .map(|laid| BenchAsk::HandShow(HandShown { item: ItemRef::Laid(laid), visibility }))
+                .collect();
+        }
+        self.row_ticked(picked).into_iter().collect()
+    }
+
+    /// The tick of the row `picked` of a part, a setup or an operation turned.
+    fn row_ticked(self, picked: &ListPicked) -> Option<BenchAsk> {
+        let laid = match record_picked::<SetupId>(picked) {
+            Some(named) => item_of(named),
+            None => match record_picked::<OperationId>(picked) {
+                Some(named) => item_of(named),
+                None => copy_item(self.own, part_picked(picked)?),
+            },
+        };
+        let visibility = if self.off(laid) { Visibility::Shown } else { Visibility::Hidden };
+        Some(BenchAsk::HandShow(HandShown { item: ItemRef::Laid(laid), visibility }))
+    }
+}
+
+/// The item the row of `setup` stands for.
+fn setup_item(setup: SetupId) -> LaidRef {
+    item_of(Named { id: setup, sort: SetupSort::Setup })
 }
 
 /// The tick a row shows of `seen`.

@@ -12,6 +12,7 @@ use qymcad_tool::{
     ToolState, usual,
 };
 
+use crate::eyes::Hidden;
 use crate::kept::OwnSection;
 use crate::kit::{KitFrom, kit_now};
 use crate::named::{FixtureSort, Named, RowSort, SetupSort, item_of};
@@ -49,7 +50,8 @@ pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<
 pub(crate) fn laid(view: &BenchView<'_>, own: &OwnSection) -> BenchLaid {
     let Ok(section) = own.held_in(view.doc) else { return BenchLaid::default() };
     let active = section.active_setup().map(|entry| entry.id);
-    let laid = laid_with(view, &Laying { own, section: &section, setup: active, parts: PartsLaid::All });
+    let parts = PartsLaid::Ticked(Hidden::of(view.eyes, own, &section));
+    let laid = laid_with(view, &Laying { own, section: &section, setup: active, parts });
     BenchLaid { records: records(&section), carried: crate::sketch_rows::carried(view, &section), ..laid }
 }
 
@@ -64,15 +66,15 @@ struct Laying<'a> {
     own: &'a OwnSection,
     section: &'a CamSection,
     setup: Option<SetupId>,
-    parts: PartsLaid,
+    parts: PartsLaid<'a>,
 }
 
 /// Which parts are laid.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PartsLaid {
-    /// Every one brought in.
-    All,
-    /// Those of the setup alone.
+#[derive(Clone, Copy)]
+enum PartsLaid<'a> {
+    /// Every one brought in the person's ticks leave in the view ([`Hidden::copy_hidden`]).
+    Ticked(Hidden<'a>),
+    /// Those of the setup alone, whatever is ticked: a picture of the setup shows what is clamped.
     OfSetup,
 }
 
@@ -82,7 +84,10 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
     let from = KitFrom::of_view(view, own);
     let held = setup.and_then(|id| section.setup(id));
     let shape = |entry: PartEntry<'_>| {
-        let wanted = parts == PartsLaid::All || held.is_some_and(|held| held.parts.contains(&entry.id));
+        let wanted = match parts {
+            PartsLaid::Ticked(hidden) => !hidden.copy_hidden(entry.id),
+            PartsLaid::OfSetup => held.is_some_and(|held| held.parts.contains(&entry.id)),
+        };
         if !wanted {
             return None;
         }
