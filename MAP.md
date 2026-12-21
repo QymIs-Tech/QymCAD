@@ -4592,7 +4592,7 @@ Must not:
 | `qymcad_machining::kit_window` | THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: the files of its kind in a list, |  |  |
 | `qymcad_machining::laid` | What the Machining lays in the view: the copy of every part brought in, where the section lays it, and the table |  |  |
 | `qymcad_machining::lay_tool` | The tool "Lay part": the copy of a part selected before the command is taken at once, the move gizmo in the middle |  |  |
-| `qymcad_machining::lead` | THE PLAN THAT LEADS: while no operation stands in it, the plan of work shows the way from a part to a program - what |  |  |
+| `qymcad_machining::lead` | THE WORDS OF THE PLAN WHILE IT HOLDS NOTHING: the machine to choose first, while none was ever chosen, and that no |  |  |
 | `qymcad_machining::let_go` | THE WORD OF A PIECE NOTHING HOLDS: an operation cut in a piece an earlier one cut out through the stock with no tab. |  |  |
 | `qymcad_machining` | The Machining workbench: the work of a part on a machine tool, in setups and operations. The one job owned here: | `MachiningBench` | `new` |
 | `qymcad_machining::library_desk` | THE LIBRARIES OF ONE KIND OF RECORDS ON THE DESK OF THE WINDOW: which library and which record are shown, and the |  |  |

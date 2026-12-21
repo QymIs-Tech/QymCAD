@@ -1213,12 +1213,10 @@ The tool "Lay part": the copy of a part selected before the command is taken at 
 
 ## `qymcad_machining::lead`
 
-THE PLAN THAT LEADS: while no operation stands in it, the plan of work shows the way from a part to a program - what
+THE WORDS OF THE PLAN WHILE IT HOLDS NOTHING: the machine to choose first, while none was ever chosen, and that no
 
-- `fn next(section: &CamSection) -> Vec<CommandHead>` - The commands of the step the work over `section` stands at that may run: "Write programs" waits for an operation in the active setup.
-- `fn buttons(heads: Vec<CommandHead>, bench: &WorkbenchId) -> UiRow` - The buttons of the commands `heads` of `bench` on one line.
-- `pub(crate) fn machine(bench: &WorkbenchId) -> Vec<UiRow>` - THE FIRST STEP OF ALL, while no machine was ever chosen: the word of it and its button.
-- `pub(crate) fn rows(section: &CamSection, bench: &WorkbenchId) -> Vec<UiRow>` - THE ROWS THAT LEAD ON over `section`: what is done, the step now with its buttons, what comes after.
+- `pub(crate) fn machine() -> Vec<UiRow>` - THE FIRST STEP OF ALL, while no machine was ever chosen: the word of it.
+- `pub(crate) fn rows(section: &CamSection) -> Vec<UiRow>` - THE WORD OF A PLAN OVER `section` while it holds no part; nothing once a part is brought in.
 
 ## `qymcad_machining::let_go`
 

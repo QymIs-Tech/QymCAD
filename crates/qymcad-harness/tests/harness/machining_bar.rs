@@ -238,62 +238,56 @@ fn a_command_in_more_pressed_too_early_says_why_under_the_pointer_and_when_press
     assert_eq!(said, vec![why], "the item pressed says another thing");
 }
 
-/// THE PLAN LEADS FROM THE PART TO THE PROGRAMS by its own buttons alone: choose the machine, bring in, set up, cut,
-/// simulate, write; a step done is marked, and no step is said once an operation stands.
+/// THE PLAN SHOWS NO STEPS AND NO BUTTONS OF ITS OWN, from the click: the machine chosen by its tool, the block brought
+/// in, set up and cut by the commands of the bar - at no stage does the plan show a numbered step or a button of a
+/// command; with nothing brought in it says so. Reported behaviour: the plan showed steps "2. Set up ... 5. Write the
+/// programs" with buttons of their own (Face, Cut contour, Cut pocket, Simulate, Bring part in), a button broken into a
+/// column of letters.
 #[test]
-fn an_empty_plan_leads_from_the_part_to_the_programs_by_its_own_buttons() {
-    let mut driver = crate::start("machining-plan-leads");
+fn the_plan_shows_no_steps_and_no_buttons_of_commands_at_any_stage() {
+    let mut driver = crate::start("machining-plan-no-steps");
     Fixture::Block.build(&mut driver).expect("the block");
     qymcad_harness::machining_on(&mut driver).expect("the Machining switched on");
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
-    driver.click_aim(&top).expect("the block selected");
     press_machining(&mut driver).expect("the Machining worked in");
-    // the machine first: its tool on the first button of the plan, Enter choosing what it offers
-    press_of_the_plan(&mut driver, key!("cam-machine-tool"));
-    driver.enter().expect("Enter");
+    driver.enter().expect("the machine offered chosen");
     driver.settle().expect("the program comes to rest");
-    assert!(driver.widget(&driver.say(key!("cam-lead-machine"))).is_none(), "a machine chosen is asked for again");
-    let steps = [key!("cam-bring-in"), key!("cam-setup"), key!("cam-contour")];
-    let done = [key!("cam-lead-brought"), key!("cam-lead-set-up")];
-    for (at, step) in steps.into_iter().enumerate() {
-        for (of, mark) in done.iter().enumerate() {
-            let shown = driver.widget(&driver.say(*mark)).is_some();
-            assert_eq!(shown, of < at, "before step {at} the mark of step {of}");
+    let commands =
+        [key!("cam-bring-in"), key!("cam-setup"), key!("cam-contour"), key!("cam-simulate"), key!("cam-write")];
+    let mut seen: Vec<String> = Vec::new();
+    let empty = driver.widget(&driver.say(key!("cam-plan-no-parts"))).is_some();
+    for step in [code!("bring-in"), code!("setup"), code!("contour")] {
+        for word in commands {
+            if wide_button(&mut driver, word) {
+                seen.push(driver.say(word));
+            }
         }
-        if at > 0 {
-            driver.clear_selection().expect("nothing selected");
-        }
-        press_of_the_plan(&mut driver, step);
-        if at > 0 {
-            driver.click_aim(&top).expect("the copy clicked");
-            driver.settle().expect("the program comes to rest");
-        }
+        driver.clear_selection().expect("nothing selected");
+        driver.run_named(qymcad::harness::MACHINING, step.clone()).expect("the command of the bar");
+        driver.settle().expect("the program comes to rest");
+        driver.click_aim(&top).expect("the part clicked");
+        driver.settle().expect("the program comes to rest");
         driver.enter().expect("Enter");
         driver.settle().expect("the program comes to rest");
         driver.put_down().expect("nothing in hand");
         driver.settle().expect("the program comes to rest");
     }
-    assert_eq!(cam_section(&driver).operations().count(), 1, "the contour is not made");
-    for mark in done.into_iter().chain([key!("cam-lead-next-check"), key!("cam-lead-next-write")]) {
-        assert!(driver.widget(&driver.say(mark)).is_none(), "a step is still said with an operation in the plan");
+    for word in commands {
+        if wide_button(&mut driver, word) {
+            seen.push(driver.say(word));
+        }
     }
-    press_of_the_plan(&mut driver, key!("cam-simulate"));
-    assert_eq!(driver.tool_in_hand().map(|tool| tool.tool.as_str().to_owned()), Some("simulate".to_owned()));
-    driver.put_down().expect("nothing in hand");
-    press_of_the_plan(&mut driver, key!("cam-write"));
-    let opened = driver.window(&driver.say(key!("cam-programs-title"))).is_some();
+    let made = cam_section(&driver).operations().count();
     driver.quit();
-    assert!(opened, "the last button of the plan does not open the window of the programs");
+    assert!(empty, "the empty plan does not say that no part is brought in");
+    assert_eq!(made, 1, "GUARD: the contour is made by the commands of the bar");
+    assert!(seen.is_empty(), "the plan shows buttons of commands: {seen:?}");
 }
 
-/// The button of the plan saying `word` pressed: one wider than the square button of the bar that says the same.
-fn press_of_the_plan(driver: &mut Driver, word: Key) {
+/// Whether the panel shows a button saying `word` wider than the square button of the bar: a button of the plan.
+fn wide_button(driver: &mut Driver, word: Key) -> bool {
     let words = driver.say(word);
-    let wide =
-        driver.widgets(&words).into_iter().filter_map(|node| node.bounds).find(|at| at.width() > at.height() * 1.5);
-    let at = wide.unwrap_or_else(|| panic!("the plan has no button `{words}`")).center();
-    driver.click(at).expect("the button of the plan pressed");
-    driver.settle().expect("the program comes to rest");
+    driver.widgets(&words).into_iter().filter_map(|node| node.bounds).any(|at| at.width() > at.height() * 1.5)
 }
 
 /// A section of the box of an operation: its title and the captions of its fields.
@@ -315,7 +309,10 @@ const DRILLED: Section = Section {
 };
 
 /// The section of the depth of an engraving: that of a contour and a pocket stands at its arrow.
-const HEIGHTS: Section = Section { title: key!("cam-box-heights"), fields: &[key!("cam-cut-depth")] };
+const HEIGHTS: Section = Section {
+    title: key!("cam-box-heights"),
+    fields: &[key!("cam-cut-depth"), key!("cam-clearance-height"), key!("cam-retract-height")],
+};
 
 /// The section of the passes: of an engraving, of a facing, of a contour, of a pocket, of a slot, of a drilling in
 /// pecks.

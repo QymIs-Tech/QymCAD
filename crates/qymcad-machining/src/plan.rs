@@ -32,7 +32,6 @@ use crate::named::{
 use crate::row_state::{RowsOf, RowsRead, SeenNamed, SetupTime, time_of, worst_of};
 use crate::section::{CamStep, shape_of};
 use crate::simulate_tool::clock;
-use crate::stage::Stage;
 use crate::tools::tool_name;
 
 /// The beginning of the code of the item of a part: the number of its id follows.
@@ -193,7 +192,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
     let sketches = crate::sketch_rows::sketches(view, &section);
     let mut items: Vec<ListItem> = crate::machine_tool::row(view, &section, own).into_iter().collect();
     // with no machine ever chosen, the machine is the first step, whatever stands in the plan
-    let machine = if items.is_empty() { crate::lead::machine(bench) } else { Vec::new() };
+    let machine = if items.is_empty() { crate::lead::machine() } else { Vec::new() };
     for entry in section.parts() {
         let of_part =
             sketches.iter().filter(|drawn| crate::sketch_rows::stands_on(&section, **drawn) == Some(entry.id));
@@ -204,9 +203,7 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         }
         items.extend(row.into_iter().chain(under));
     }
-    let stage = Stage::of(&section);
-    let lead = crate::lead::rows(&section, bench);
-    let lead: Vec<UiRow> = machine.into_iter().chain(lead).collect();
+    let lead: Vec<UiRow> = machine.into_iter().chain(crate::lead::rows(&section)).collect();
     if items.is_empty() {
         return lead;
     }
@@ -222,9 +219,8 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         search: None,
         heads: None,
     });
-    // the way on over the plan while there is nothing to play, under it once there is
-    let mut rows = lead;
-    rows.insert(if stage < Stage::Planned && stage != Stage::Empty { rows.len() } else { 0 }, list);
+    let mut rows = vec![list];
+    rows.extend(lead);
     rows
 }
 
