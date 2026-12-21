@@ -16,7 +16,7 @@ use crate::error::DriverError;
 use crate::person::{ToolUse, Typed};
 
 /// How far along X each next block of the fixtures stands from the one before, mm.
-const BLOCK_STEP: f64 = 60.0;
+pub(super) const BLOCK_STEP: f64 = 60.0;
 
 /// The top of the first block.
 const FIRST_TOP: Point3 = qymcad_tool::kit::BLOCK.top();

@@ -230,16 +230,12 @@ pub(crate) fn by_copy(request: &SectionRequest, own: &OwnSection) -> Vec<Section
     copies
         .iter()
         .map(|copy| {
-            let on = |put: &&SlotPut| put.slot.as_str() != HOLES || copy_of_pick(&put.value, own) == Some(copy.part);
+            let on = |put: &&SlotPut| {
+                put.slot.as_str() != HOLES || crate::setups::picked_copy(&put.value, own) == Some(copy.part)
+            };
             SectionRequest { picks: request.picks.iter().filter(on).cloned().collect(), ..request.clone() }
         })
         .collect()
-}
-
-/// The copy a pick lies on; `None` for a pick of no copy.
-fn copy_of_pick(value: &SlotValue, own: &OwnSection) -> Option<PartCopyId> {
-    let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
-    crate::laid::copy_of(*laid, own)
 }
 
 /// The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
@@ -337,13 +333,22 @@ pub(crate) fn holes_on(
     Ok(HolesTaken { part: was.part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
 
-/// EVERY HOLE OF THE COPY OF THE DIAMETER OF THE HOLES `request` NAMES, each by the first face of its wall, on the copy
-/// picked: what "Same diameter" puts in the slot.
+/// EVERY HOLE OF THE DIAMETER OF THE HOLES `request` NAMES on each copy they lie on ([`by_copy`]), each by the first
+/// face of its wall: what "Same diameter" puts in the slot.
 ///
 /// # Errors
 ///
-/// The refusal of [`copy_read`].
+/// The refusal of [`copy_read`] on any copy.
 pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
+    let mut every = Vec::new();
+    for one in by_copy(request, read.own) {
+        every.extend(same_diameter_on(&one, read)?);
+    }
+    Ok(every)
+}
+
+/// Every hole of the copy of the diameter of the holes `request` names on that one copy.
+fn same_diameter_on(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
     let CopyRead { taken, found, .. } = copy_read(request, read)?;
     let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
     let copy = copy_item(read.own, taken.part);

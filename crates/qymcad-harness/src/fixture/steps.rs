@@ -420,6 +420,17 @@ pub(crate) fn block_part(driver: &mut Driver, along: f64) -> Result<(), DriverEr
     })
 }
 
+/// A BLOCK 40 x 30 x 10 DRILLED THROUGH as a new part of the assembly worked in, standing `along` mm along X: the hole
+/// 20 across at (20, 15) of the block.
+pub(crate) fn holed_block_part(driver: &mut Driver, along: f64) -> Result<(), DriverError> {
+    part_in_assembly(driver, |driver| {
+        let far = Point2 { x: along + qymcad_tool::kit::BLOCK.width, y: qymcad_tool::kit::BLOCK.depth };
+        block(driver, Corners { from: Point2 { x: along, y: 0.0 }, to: far }, qymcad_tool::kit::BLOCK.height)?;
+        let centre = Point3 { x: along + 20.0, y: 15.0, z: qymcad_tool::kit::BLOCK.height };
+        hole(driver, centre, HoleSize { diameter: 20.0, depth: super::part::THROUGH })
+    })
+}
+
 /// A JOINT of `kind` between two faces, held as the parts stand.
 pub(crate) fn joint(driver: &mut Driver, kind: Code, faces: Faces) -> Result<(), DriverError> {
     let Faces { first, second } = faces;

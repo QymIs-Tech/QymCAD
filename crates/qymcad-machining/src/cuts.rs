@@ -135,9 +135,9 @@ pub(crate) fn operation_asked(
     crate::op_heights::raised(crate::op_rates::rated(asked, request, read)?, request)
 }
 
-/// THE OPERATIONS AN ADD OF `sort` MAKES, as one step: the one `request` asks ([`operation_asked`]); for holes picked on
-/// several copies, a drilling, a boring or a thread milling to each copy ([`crate::drills::by_copy`]), each in the setup
-/// of its copy.
+/// THE OPERATIONS AN ADD OF `sort` MAKES, as one step: the one `request` asks ([`operation_asked`]); for holes
+/// picked on several copies, a drilling, a boring or a thread milling to each copy ([`crate::drills::by_copy`]), each
+/// in the setup of its copy.
 ///
 /// # Errors
 ///

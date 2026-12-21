@@ -21,7 +21,7 @@ const TOP: Point3 = BLOCK.top();
 const FRONT: Point3 = BLOCK.front();
 
 /// How deep the holes of the fixtures are drilled, mm: past the block's 10, so they go right through.
-const THROUGH: f64 = 15.0;
+pub(super) const THROUGH: f64 = 15.0;
 
 /// The height of the loft's upper square over the lower, mm.
 const LOFT_RISE: f64 = 30.0;

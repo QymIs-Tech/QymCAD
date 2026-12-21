@@ -262,6 +262,11 @@ pub(crate) fn operations_drafted(
     let Draft::Ready(Product::Section(request)) = &draft else {
         return vec![operation_drafted(draft, read, own, sort)];
     };
+    // only an add is split: a change of one operation reopened stays one request, its refusal of two copies seen
+    // before Enter as at Enter
+    if request.op.as_str() != crate::section::CamStep::Add(sort).code() {
+        return vec![operation_drafted(draft, read, own, sort)];
+    }
     crate::cuts::asks_of(request, own, sort)
         .into_iter()
         .map(|one| operation_drafted(Draft::Ready(Product::Section(one)), read, own, sort))
@@ -269,11 +274,15 @@ pub(crate) fn operations_drafted(
 }
 
 /// THE PATHS OF THE OPERATIONS `rest` drawn into `derived` beside the one its preview was finished with: what a tool of
-/// holes picked on several copies shows of the copies after the first; a refusal said.
+/// holes picked on several copies shows of the copies after the first, with what the reading of each said; a refusal
+/// said.
 pub(crate) fn with_rest(mut derived: Derived, rest: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>) -> Derived {
     for one in rest {
         let drawn = one.and_then(|drafted| match drafted {
-            Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held),
+            Some(drafted) => {
+                derived.says.extend(drafted.asked.said.iter().cloned());
+                crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held)
+            }
             None => Ok(Vec::new()),
         });
         match drawn {
@@ -305,10 +314,7 @@ pub(crate) fn checked(
     drafted: Result<Option<Drafted<OperationAsked>>, Refusal>,
     draft: impl FnOnce() -> Draft,
 ) -> Draft {
-    match path_refused(drafted) {
-        None => draft(),
-        Some(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
-    }
+    checked_each(vec![drafted], draft)
 }
 
 /// Why the operation `drafted` makes no path: its reading or its path refused; `None` while it waits or its path

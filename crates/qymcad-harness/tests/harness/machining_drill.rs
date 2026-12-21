@@ -299,8 +299,8 @@ fn find_holes_cuts_a_counterbore_before_the_hole_under_it() {
     assert!((made[1].drill - 6.0).abs() < 1e-6, "the hole is not drilled after: {tools:?}");
 }
 
-/// THE HOLES OF TWO PARTS ARE DRILLED BY ONE TAKE OF "Drill holes", from the click: two blocks of an assembly, each with
-/// a hole, set up together; the rims of both holes selected, "Drill holes" run, Enter - a drilling to each part, each
+/// THE HOLES OF TWO PARTS ARE DRILLED BY ONE TAKE OF "Drill holes", from the click: two blocks of an assembly, each
+/// with a hole, set up together; the rims of both holes selected, "Drill holes" run, Enter - a drilling to each part, each
 /// of the hole of its own part, as one step undone at once. Reported behaviour: the holes of two parts could not be
 /// drilled ("The faces and edges are of two parts").
 #[test]
