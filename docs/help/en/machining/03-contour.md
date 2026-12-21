@@ -53,7 +53,9 @@ A number you have not typed is offered by the program, from the material of the 
 cutter. Clear a number of your own, and the one offered comes back.
 
 The cutter, its feeds and its speed stand in the box under **Tool**, the step under **Passes**: press a title to fold
-its section away or open it.
+its section away or open it. Under **Heights** stand the **Clearance height**, where the cutter travels between the
+chains, and the **Retract height**, where it comes down to at a rapid before it feeds, both over the top of the stock;
+every operation has them. A retract above the clearance is refused in words.
 
 The **Setup** on the bar is the one the contour goes into: the active one at first; a contour opened again stays in its
 own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
