@@ -3,21 +3,20 @@
 //! The walls are walked place by place; at each the widest circle that touches the wall there and crosses no wall is
 //! found, and the point of the cone runs at its centre, as deep as the cone is that wide. A corner of a stroke is gone
 //! round on a fan of such circles. The circles are held to the radius of the cone at the bottom asked; a region wider
-//! than that is cut to that depth along its walls, its floor cleared by the cone in rings of the 2D pocket close
-//! enough to leave ridges no higher than [`RIDGE`]. The one job owned here: the moves of a V-carving.
+//! than that is cut to that depth along its walls, its floor cleared at the bottom by rings and, where it is narrow,
+//! along its centre line, close enough to leave ridges no higher than [`RIDGE`] and no loop round a crumb. The one job
+//! owned here: the moves of a V-carving.
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, ContourRefusal, OffsetRefusal};
-use qymcad_math::{Angle, Length, Point2, Point3, Vec2, tol};
+use qymcad_math::{Angle, Length, Point2, Point3, Vec2};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use crate::cut::{Layer, layers, rapid};
 use crate::entry::plunge;
-use crate::pocket::Clearing;
 use crate::tool::cone_rise;
 use crate::{
-    ConeSize, Direction, EndMill, Entry, FeedRef, FeedTable, FlatEndMillSize, Heights, InnerCorners, InputRefusal,
-    Motion, Move, MoveKind, MoveRefusal, PocketJob, PocketRefusal, SpindleTurn, StepDown, Stepover, Toolpath,
+    ConeSize, FeedRef, FeedTable, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, StepDown, Toolpath,
     ToolpathWriter,
 };
 
@@ -40,6 +39,14 @@ const TOUCH: f64 = SAG;
 /// at this height, as the middle of a floor is cut from one ring alone - 0.058 mm apart under a cone of 60 deg, so a
 /// floor 115 mm across is cleared within the rings of a pocket, the ridges under the grain of wood.
 const RIDGE: f64 = 0.1;
+/// How far apart the rings of a floor stand, as a share of the reach the cone leaves [`RIDGE`] at: the quarter left of
+/// the reach takes a piece of a ring no higher than it off its own loop - the crumbs a ring leaves at a corner of a
+/// stroke, 0.000 to 0.003 mm across in a letter of 8 mm, each else a plunge and a dot - at 4/3 the rings of a step of
+/// the whole reach.
+const RING_STEP: f64 = 0.75;
+/// The most rings of a floor: under a cone of 40 deg cut 1 mm deep the rings stand 0.102 mm apart, a thousand of them
+/// a floor 0.2 m across, past the table of a router; more is a fault of the regions.
+const MOST_RINGS: u32 = 1000;
 /// The most places a wall is walked by: a wall a hundred metres long at [`SPACING`]; more is a fault of the regions.
 const MOST_PLACES: u32 = 1_000_000;
 /// The most pieces of a line of a wall: one at least, a line of a wall as long as all of it at most.
@@ -67,7 +74,7 @@ pub struct VCarveJob<'a, T: Copy> {
 pub enum CarveRefusal {
     /// No region was given.
     NoRegions,
-    /// A wall would be walked by more places than [`MOST_PLACES`].
+    /// A wall would be walked by more places than a wall a hundred metres long.
     TooManyPlaces {
         /// The most.
         most: u32,
@@ -83,8 +90,6 @@ pub enum CarveRefusal {
         /// The most.
         most: u32,
     },
-    /// The floor of a region wider than the cone at the bottom was not cleared.
-    Floor(PocketRefusal),
     /// A move was refused: a fault of the strategy.
     Move(MoveRefusal),
 }
@@ -124,14 +129,14 @@ struct Inward {
 impl<T: Copy> VCarveJob<'_, T> {
     /// THE TOOLPATH OF THE V-CARVING, region after region, the cutter up at the clearance between them: at every level
     /// from the top down, the point of the cone run round every wall of the region at the centres of the widest circles
-    /// at its places, no deeper than the level; then the floor wider than the cone at the bottom cleared in rings.
+    /// at its places, no deeper than the level, then the passes over its floor wider than the cone at the bottom.
     ///
     /// # Errors
     ///
     /// [`CarveRefusal::NoRegions`] for no region; [`CarveRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`] for
     /// a bottom deeper than the flanks of the cone, and the refusal of its sizes and of the step down;
-    /// [`CarveRefusal::TooManyPlaces`] for walls past measure; [`CarveRefusal::Laid`], [`CarveRefusal::Offset`],
-    /// [`CarveRefusal::Floor`] and [`CarveRefusal::Move`] for a fault of the strategy.
+    /// [`CarveRefusal::TooManyPlaces`] for walls past measure, [`CarveRefusal::FloorTooWide`] for a floor past measure;
+    /// [`CarveRefusal::Laid`], [`CarveRefusal::Offset`] and [`CarveRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, CarveRefusal> {
         if self.regions.is_empty() {
             return Err(CarveRefusal::NoRegions);
@@ -141,9 +146,9 @@ impl<T: Copy> VCarveJob<'_, T> {
         let mut writer = ToolpathWriter::new(self.feeds);
         for region in self.regions {
             let lined = lined(region).map_err(CarveRefusal::Laid)?;
-            let walls = walls_carved(&lined, flanks)?;
+            let mut walls = walls_carved(&lined, flanks)?;
+            walls.extend(self.floor(region, flanks)?);
             self.carve(&mut writer, &walls, &levels).map_err(CarveRefusal::Move)?;
-            self.floor(&mut writer, region, flanks, &levels)?;
         }
         Ok(writer.finish())
     }
@@ -178,59 +183,129 @@ impl<T: Copy> VCarveJob<'_, T> {
         Ok(())
     }
 
-    /// The floor of `region` wider than the cone at the bottom, cleared at every level by the rings of the 2D pocket:
-    /// the cone taken for a cutter as wide as it is at the bottom, its flat what leaves ridges of [`RIDGE`].
-    fn floor(
-        &self,
-        writer: &mut ToolpathWriter,
-        region: &Region<T>,
-        flanks: Flanks,
-        levels: &[Layer],
-    ) -> Result<(), CarveRefusal> {
-        let widest = Length::mm(flanks.widest);
-        if region.shrunk(widest).map_err(CarveRefusal::Offset)?.is_empty() {
-            return Ok(());
-        }
-        // how far off a ring the cone at the bottom stands within the ridge: the flat the pocket is told of
+    /// THE PASSES OVER THE FLOOR of `region`: every place farther from its walls than the cone at the bottom is wide,
+    /// brought within [`RIDGE`] of the bottom, piece by piece ([`Floor::passes_of`]), the walk of the walls the loop
+    /// round its first pieces.
+    fn floor(&self, region: &Region<T>, flanks: Flanks) -> Result<Vec<Vec<Carved>>, CarveRefusal> {
         let reach = (flanks.tip + RIDGE / flanks.rise).min(flanks.widest);
-        let input = CarveRefusal::Input;
-        let size = FlatEndMillSize {
-            diameter: Length::mm(2.0 * flanks.widest),
-            flutes: self.cone.flutes,
-            flute_length: Length::mm(self.heights.depth().mm.max(tol::SAME_POINT.mm)),
-        };
-        let mill = EndMill::new(size).map_err(input)?;
-        let corner = flanks.widest - reach;
-        let tool =
-            if corner > tol::SAME_POINT.mm { mill.with_corner(Length::mm(corner)).map_err(input)? } else { mill };
-        let job = PocketJob {
-            regions: core::slice::from_ref(region),
-            tool,
-            heights: self.heights,
-            step_down: self.step_down,
-            stepover: Stepover::new(Length::mm(reach)).map_err(input)?,
-            clearing: crate::ClearBy::Rings,
-            stock_to_leave: Length::mm(0.0),
-            finish: None,
-            entry: Entry::Plunge,
-            corners: InnerCorners::Rounded,
-            feeds: self.feeds,
-            direction: Direction::Climb,
-            spindle: SpindleTurn::Clockwise,
-        };
-        job.clear(writer, Clearing { region, keep: flanks.widest, levels }).map_err(|refusal| match refusal {
-            PocketRefusal::TooManyRings { most } => CarveRefusal::FloorTooWide { most },
-            refusal @ (PocketRefusal::NoRegions
-            | PocketRefusal::TooManySteps { .. }
-            | PocketRefusal::NoRoomToEnter { .. }
-            | PocketRefusal::ToolTooBig { .. }
-            | PocketRefusal::HelixTooWide { .. }
-            | PocketRefusal::Input(_)
-            | PocketRefusal::Offset(_)
-            | PocketRefusal::PieceNotLaid
-            | PocketRefusal::Move(_)) => CarveRefusal::Floor(refusal),
-        })
+        let floor = Floor { reach, step: reach * RING_STEP, bottom: self.heights.depth().mm, flanks };
+        let mut passes = Vec::new();
+        let mut left = floor.passes_of(shrunk(region, flanks.widest)?, Gap::OnWall, &mut passes)?;
+        for _ in 0..MOST_RINGS {
+            if left.is_empty() {
+                return Ok(passes);
+            }
+            left = floor.passes_of(left, Gap::Ring, &mut passes)?;
+        }
+        Err(CarveRefusal::FloorTooWide { most: MOST_RINGS })
     }
+}
+
+/// How far a piece of a floor stands off the loop cut round it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Gap {
+    /// On it: a first piece, the walk of the walls round it.
+    OnWall,
+    /// A ring in: a piece of a ring, its own loop cut round it unless it is cut by its centre line.
+    Ring,
+}
+
+/// How a piece of a floor is cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PieceIs {
+    /// Left to the loop round it, which reaches all of it.
+    Crumb,
+    /// Along its centre line.
+    CentreLine,
+    /// By its own loop and the rings inside it.
+    Ringed,
+}
+
+/// The floor of a V-carving as its passes read it, mm.
+#[derive(Clone, Copy, Debug)]
+struct Floor {
+    /// How far off a pass the cone at the bottom leaves a ridge of [`RIDGE`].
+    reach: f64,
+    /// How far apart its rings stand.
+    step: f64,
+    /// How deep its bottom is under the top.
+    bottom: f64,
+    /// The cone.
+    flanks: Flanks,
+}
+
+impl Floor {
+    /// THE PASSES OF `pieces`, each standing `gap` off the loop cut round it, put into `passes`; the pieces of the next
+    /// ring given back. A piece no place of which stands farther than the reach from the loop round it is left to that
+    /// loop - a crumb, else a loop and a plunge of its own; one no place of which stands farther than two reaches from
+    /// it is cut along its centre line - out along every branch and back, a loop only round an island it holds; a
+    /// wider one gets its own loop (the walk of the walls for a first piece) and is shrunk by a ring.
+    fn passes_of<T: Copy>(
+        self,
+        pieces: Vec<Region<T>>,
+        gap: Gap,
+        passes: &mut Vec<Vec<Carved>>,
+    ) -> Result<Vec<Region<T>>, CarveRefusal> {
+        let mut next = Vec::new();
+        for piece in pieces {
+            match self.kind_of(&piece, gap)? {
+                PieceIs::Crumb => {}
+                PieceIs::CentreLine => passes.extend(self.centre_line(&piece)?),
+                PieceIs::Ringed => {
+                    if gap == Gap::Ring {
+                        passes.extend(self.loops(&piece)?);
+                    }
+                    next.extend(shrunk(&piece, self.step)?);
+                }
+            }
+        }
+        Ok(next)
+    }
+
+    /// How `piece`, standing `gap` off the loop round it, is cut: left to that loop where no place of it stands farther
+    /// than the reach from the loop, along its centre line where none stands farther than two reaches, by rings else.
+    fn kind_of<T: Copy>(self, piece: &Region<T>, gap: Gap) -> Result<PieceIs, CarveRefusal> {
+        let off = match gap {
+            Gap::OnWall => 0.0,
+            Gap::Ring => self.step,
+        };
+        if shrunk(piece, self.reach - off)?.is_empty() {
+            Ok(PieceIs::Crumb)
+        } else if shrunk(piece, 2.0 * self.reach - off)?.is_empty() {
+            Ok(PieceIs::CentreLine)
+        } else {
+            Ok(PieceIs::Ringed)
+        }
+    }
+
+    /// The walk along the centre line of `piece` at the bottom: the walk of its walls with the circles grown to its
+    /// middle, two reaches wide at most.
+    fn centre_line<T: Copy>(self, piece: &Region<T>) -> Result<Vec<Vec<Carved>>, CarveRefusal> {
+        let lined = lined(piece).map_err(CarveRefusal::Laid)?;
+        let middle = Flanks { widest: 2.0 * self.reach, ..self.flanks };
+        let walks = walls_carved(&lined, middle)?;
+        Ok(walks.into_iter().map(|walk| walk.into_iter().map(|c| self.at_bottom(c.at)).collect()).collect())
+    }
+
+    /// The loops round `piece` at the bottom: its outline and every island, laid as lines.
+    fn loops<T: Copy>(self, piece: &Region<T>) -> Result<Vec<Vec<Carved>>, CarveRefusal> {
+        let lined = lined(piece).map_err(CarveRefusal::Laid)?;
+        let walls = std::iter::once(&lined.outer).chain(&lined.holes);
+        let around = |contour: &Contour<T>| -> Vec<Carved> {
+            contour.edges().iter().filter_map(Line::of).map(|line| self.at_bottom(line.from)).collect()
+        };
+        Ok(walls.map(around).collect())
+    }
+
+    /// The point of the cone at `at`, at the bottom.
+    fn at_bottom(self, at: Point2) -> Carved {
+        Carved { at, depth: self.bottom }
+    }
+}
+
+/// `piece` shrunk by `by` mm.
+fn shrunk<T: Copy>(piece: &Region<T>, by: f64) -> Result<Vec<Region<T>>, CarveRefusal> {
+    piece.shrunk(Length::mm(by)).map_err(CarveRefusal::Offset)
 }
 
 /// `region` with its walls laid as lines ([`Contour::as_lines`]).

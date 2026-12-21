@@ -1273,6 +1273,8 @@ THE V-CARVING: the regions of letters and outlines cut by the flanks of a cone, 
 - `const FOUND: f64` - How close the widest circle at a place is found, mm: the depth within 0.0002 mm under a cone of 60 deg.
 - `const TOUCH: f64` - How far a circle may cross a wall and still be taken as touching it, mm: the sag the walls are laid with, so a curve laid as lines turns at its joints by no more than it strays.
 - `const RIDGE: f64` - The highest ridge the cone leaves on a floor it clears, mm: the rings stand no further apart than the point reaches at this height, as the middle of a floor is cut from one ring alone - 0.058 mm apart under a cone of 60 deg, so a floor 115 mm across is cleared within the rings of a pocket, the ridges under the grain of wood.
+- `const RING_STEP: f64` - How far apart the rings of a floor stand, as a share of the reach the cone leaves [`RIDGE`] at: the quarter left of the reach takes a piece of a ring no higher than it off its own loop - the crumbs a ring leaves at a corner of a stroke, 0.000 to 0.003 mm across in a letter of 8 mm, each else a plunge and a dot - at 4/3 the rings of a step of the whole reach.
+- `const MOST_RINGS: u32` - The most rings of a floor: under a cone of 40 deg cut 1 mm deep the rings stand 0.102 mm apart, a thousand of them a floor 0.2 m across, past the table of a router; more is a fault of the regions.
 - `const MOST_PLACES: u32` - The most places a wall is walked by: a wall a hundred metres long at [`SPACING`]; more is a fault of the regions.
 - `const PIECES: CountRange` - The most pieces of a line of a wall: one at least, a line of a wall as long as all of it at most.
 - `const FAN_STEPS: CountRange` - The most steps of the fan round a corner: a half turn at [`FAN_STEP`] and to spare.
@@ -1284,10 +1286,20 @@ THE V-CARVING: the regions of letters and outlines cut by the flanks of a cone, 
 - `struct Carved` - One place the point of the cone passes: where, and how deep under the top.
 - `struct Inward` - A place of a wall and the way into the region from it.
 - `impl<T: Copy> VCarveJob<'_, T>`
-  - `pub fn toolpath(&self) -> Result<Toolpath, CarveRefusal>` - THE TOOLPATH OF THE V-CARVING, region after region, the cutter up at the clearance between them: at every level from the top down, the point of the cone run round every wall of the region at the centres of the widest circles at its places, no deeper than the level; then the floor wider than the cone at the bottom cleared in rings.
+  - `pub fn toolpath(&self) -> Result<Toolpath, CarveRefusal>` - THE TOOLPATH OF THE V-CARVING, region after region, the cutter up at the clearance between them: at every level from the top down, the point of the cone run round every wall of the region at the centres of the widest circles at its places, no deeper than the level, then the passes over its floor wider than the cone at the bottom.
   - `fn flanks(&self) -> Result<Flanks, CarveRefusal>` - The cone read, its flanks long enough for the bottom asked.
   - `fn carve(&self, writer: &mut ToolpathWriter, walls: &[Vec<Carved>], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves round `walls` at every level, the cutter up at the retract plane between them.
-  - `fn floor(&self, writer: &mut ToolpathWriter, region: &Region<T>, flanks: Flanks, levels: &[Layer]) -> Result<(), CarveRefusal>` - The floor of `region` wider than the cone at the bottom, cleared at every level by the rings of the 2D pocket: the cone taken for a cutter as wide as it is at the bottom, its flat what leaves ridges of [`RIDGE`].
+  - `fn floor(&self, region: &Region<T>, flanks: Flanks) -> Result<Vec<Vec<Carved>>, CarveRefusal>` - THE PASSES OVER THE FLOOR of `region`: every place farther from its walls than the cone at the bottom is wide, brought within [`RIDGE`] of the bottom, piece by piece ([`Floor::passes_of`]), the walk of the walls the loop round its first pieces.
+- `enum Gap` - How far a piece of a floor stands off the loop cut round it.
+- `enum PieceIs` - How a piece of a floor is cut.
+- `struct Floor` - The floor of a V-carving as its passes read it, mm.
+- `impl Floor`
+  - `fn passes_of<T: Copy>(self, pieces: Vec<Region<T>>, gap: Gap, passes: &mut Vec<Vec<Carved>>) -> Result<Vec<Region<T>>, CarveRefusal>` - THE PASSES OF `pieces`, each standing `gap` off the loop cut round it, put into `passes`; the pieces of the next ring given back.
+  - `fn kind_of<T: Copy>(self, piece: &Region<T>, gap: Gap) -> Result<PieceIs, CarveRefusal>` - How `piece`, standing `gap` off the loop round it, is cut: left to that loop where no place of it stands farther than the reach from the loop, along its centre line where none stands farther than two reaches, by rings else.
+  - `fn centre_line<T: Copy>(self, piece: &Region<T>) -> Result<Vec<Vec<Carved>>, CarveRefusal>` - The walk along the centre line of `piece` at the bottom: the walk of its walls with the circles grown to its middle, two reaches wide at most.
+  - `fn loops<T: Copy>(self, piece: &Region<T>) -> Result<Vec<Vec<Carved>>, CarveRefusal>` - The loops round `piece` at the bottom: its outline and every island, laid as lines.
+  - `fn at_bottom(self, at: Point2) -> Carved` - The point of the cone at `at`, at the bottom.
+- `fn shrunk<T: Copy>(piece: &Region<T>, by: f64) -> Result<Vec<Region<T>>, CarveRefusal>` - `piece` shrunk by `by` mm.
 - `fn lined<T: Copy>(region: &Region<T>) -> Result<Region<T>, ContourRefusal>` - `region` with its walls laid as lines ([`Contour::as_lines`]).
 - `enum Within` - Which way the region lies from a wall, looking along it.
 - `struct Wall` - A wall of a region and the side the region lies on.

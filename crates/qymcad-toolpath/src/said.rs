@@ -450,7 +450,6 @@ impl Said for crate::CarveRefusal {
             CarveRefusal::Input(cause) => cause.phrase(),
             CarveRefusal::Laid(cause) => cause.phrase(),
             CarveRefusal::Offset(cause) => cause.phrase(),
-            CarveRefusal::Floor(cause) => cause.phrase(),
             CarveRefusal::Move(cause) => cause.phrase(),
         }
     }
@@ -463,7 +462,6 @@ impl Said for crate::CarveRefusal {
             }
             CarveRefusal::Laid(_) | CarveRefusal::Offset(_) => Tone::Error,
             CarveRefusal::Input(cause) => cause.tone(),
-            CarveRefusal::Floor(cause) => cause.tone(),
             CarveRefusal::Move(cause) => cause.tone(),
         }
     }
