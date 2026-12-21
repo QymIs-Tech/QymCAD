@@ -570,3 +570,33 @@ fn a_part_set_down_on_its_front_face_takes_its_x_along_the_edge_picked_and_flipp
     driver.quit();
     assert!(off.is_empty(), "the X of the setup does not follow the edge picked: {off:?}");
 }
+
+/// EVERY FIELD OF "Set up" STANDS IN ITS ONE BOX, from the click: the copy of the block clicked with the tool taken, the
+/// margins, the sizes of a stock of its own, the place and the turn on the table and the material are all numbers of
+/// the one box at the stock; the arrows in the view still drive them. Reported behaviour: the margin over the top, at
+/// the side and under the bottom stood as windows of their own scattered over the view, beside the box of the place.
+#[test]
+fn every_field_of_set_up_stands_in_its_one_box() {
+    let mut driver = crate::start("machining-setup-one-box");
+    Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+    driver.clear_selection().expect("nothing selected");
+    driver.run_named(qymcad::harness::MACHINING, code!("setup")).expect("Set up");
+    driver.settle().expect("the program comes to rest");
+    let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
+    driver.click_aim(&top).expect("the copy clicked");
+    driver.settle().expect("the program comes to rest");
+    let apart: Vec<String> = driver
+        .harness()
+        .held(|tool| {
+            tool.shown_fields()
+                .iter()
+                .filter(|spec| spec.anchor != qymcad_tool::FieldAnchor::InBox)
+                .map(|spec| spec.key.as_str().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    let shown = driver.harness().held(|tool| tool.shown_fields().len()).unwrap_or_default();
+    driver.quit();
+    assert!(shown > 2, "GUARD: the fields of the setup are shown: {shown}");
+    assert!(apart.is_empty(), "fields of Set up stand apart of its box: {apart:?}");
+}

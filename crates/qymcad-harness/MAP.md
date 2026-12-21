@@ -707,7 +707,7 @@ Why the driver could not do what a check asked: every gesture whose target is mi
 
 THE FIXTURES OF THE ASSEMBLY'S CONTRACTS: a new assembly and its parts, each made by the assembly's own command,
 
-- `const BLOCK_STEP: f64` - How far along X each next block of the fixtures stands from the one before, mm.
+- `pub(super) const BLOCK_STEP: f64` - How far along X each next block of the fixtures stands from the one before, mm.
 - `const FIRST_TOP: Point3` - The top of the first block.
 - `const SECOND_TOP: Point3` - The top of the second block.
 - `const SECOND_FRONT: Point3` - The front of the second block.
@@ -754,8 +754,6 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn template_chosen_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH ITS CONTOUR KEPT AS A TEMPLATE AND CHOSEN: [`contour_on_setup`]; the row of the contour kept by "Save as template" of its menu unless the person's library lists that template already, so a second build over the same folder adds none; "Apply template" taken on the top, the template chosen on its bar by its name and the tool let go by Esc - it keeps the choice for its next take, as it does for a person; nothing selected.
 - `fn kept_template(driver: &mut Driver, apply: RunOn<'_>) -> Result<ModeIs, DriverError>` - THE TEMPLATE OF THE FIRST CONTOUR on the bar of "Apply template" in hand: the one the library lists already, else the row of the contour kept by "Save as template" of its menu and the tool taken again by `apply`.
 - `pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
-- `const HOLED_STEP: f64` - How far apart the two holed blocks of [`two_holed_blocks_on_setup`] stand along X, mm.
-- `const THROUGH_BLOCK: f64` - The depth of a hole right through a block 10 high, mm.
 - `pub(super) fn two_holed_blocks_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - TWO BLOCKS WITH A HOLE ON ONE SETUP: two parts of an assembly, blocks 40 x 30 x 10 standing 60 apart along X, each drilled through at (20, 15) of its own, 20 across; both brought into the Machining and set up together by clicks on their tops at (5, 5) of each, clear of the holes; nothing selected.
 - `pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
 - `pub fn run_on_line(driver: &mut Driver, command: qymcad_value::Code, at: qymcad_math::Point3) -> Result<(), DriverError>` - THE COMMAND `command` TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in hand - the tool left in hand.
@@ -813,7 +811,7 @@ THE FIXTURES OF THE PART'S CONTRACTS: the block and what is done to it (a hole, 
 
 - `const TOP: Point3` - The middle of the top of the block, where the contracts click it.
 - `const FRONT: Point3` - The middle of the front of the block.
-- `const THROUGH: f64` - How deep the holes of the fixtures are drilled, mm: past the block's 10, so they go right through.
+- `pub(super) const THROUGH: f64` - How deep the holes of the fixtures are drilled, mm: past the block's 10, so they go right through.
 - `const LOFT_RISE: f64` - The height of the loft's upper square over the lower, mm.
 - `const SPLIT_BELOW: f64` - How far below the top of the block the split of the pieces runs, mm.
 - `pub(super) fn first_part(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - A new part, nothing in it.
@@ -921,6 +919,7 @@ THE PERSON'S STEPS THE FIXTURES ARE MADE OF: a sketch opened on a plane or a fac
 - `pub(crate) fn face_copy(driver: &mut Driver, at: Point3) -> Result<(), DriverError>` - COPY OUT THE FACE seen through `at` as a sheet.
 - `pub(crate) fn part_in_assembly(driver: &mut Driver, build: impl FnOnce(&mut Driver) -> Result<(), DriverError>) -> Result<(), DriverError>` - A NEW PART of the assembly worked in, stepped into, built by `build`, and left.
 - `pub(crate) fn block_part(driver: &mut Driver, along: f64) -> Result<(), DriverError>` - A BLOCK 40 x 30 x 10 as a new part of the assembly worked in, standing `along` mm along X.
+- `pub(crate) fn holed_block_part(driver: &mut Driver, along: f64) -> Result<(), DriverError>` - A BLOCK 40 x 30 x 10 DRILLED THROUGH as a new part of the assembly worked in, standing `along` mm along X: the hole 20 across at (20, 15) of the block.
 - `pub(crate) fn joint(driver: &mut Driver, kind: Code, faces: Faces) -> Result<(), DriverError>` - A JOINT of `kind` between two faces, held as the parts stand.
 - `pub(crate) fn written(driver: &Driver, name: &str, bytes: &[u8]) -> Result<std::path::PathBuf, DriverError>` - A file of `bytes` written as `name` in the home of the program run, its folder made first.
 - `pub fn select_rows(driver: &mut Driver, rows: &[AnyId]) -> Result<(), DriverError>` - SELECT TREE ROWS: the first alone, each next with Shift held.

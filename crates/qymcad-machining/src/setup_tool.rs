@@ -111,12 +111,14 @@ impl SetupTool {
         let add = OpCode::new(CamStep::AddSetup.code())?;
         let change = OpCode::new(CamStep::ChangeSetup.code())?;
         let filled = Condition::Filled(parts.clone());
-        let margin = |key: &FieldKey, caption, default: FieldDefault, handle: &HandleKey| FieldSpec {
+        // every margin in the one box of the setup, its arrow driving it still: windows at each arrow stood scattered
+        // over the view beside the box of the place and the material
+        let margin = |key: &FieldKey, caption, default: FieldDefault| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
             value: FieldValue::Own(margin_spec()),
             default,
-            anchor: FieldAnchor::AtHandle(handle.clone()),
+            anchor: FieldAnchor::InBox,
             naming: Naming::Plain,
             shown: Shown::When(filled.clone()),
         };
@@ -144,15 +146,10 @@ impl SetupTool {
                 // the margin of the last setup comes back on the next
                 FieldSpec {
                     shown: grown.clone(),
-                    ..margin(
-                        &side,
-                        key!("cam-setup-side"),
-                        FieldDefault::Kept { first: Margins::DEFAULT.side().mm },
-                        &side_arrow,
-                    )
+                    ..margin(&side, key!("cam-setup-side"), FieldDefault::Kept { first: Margins::DEFAULT.side().mm })
                 },
                 // offered by what is picked ([`SetupTool::top_offered`])
-                FieldSpec { shown: grown, ..margin(&top, key!("cam-setup-top"), FieldDefault::Derived, &top_arrow) },
+                FieldSpec { shown: grown, ..margin(&top, key!("cam-setup-top"), FieldDefault::Derived) },
             ]
             .into_iter()
             .chain(sized_fields)

@@ -185,7 +185,9 @@ impl StockFields {
         Ok(StockFields { sized })
     }
 
-    /// The specs of the fields, each at its arrow, shown once `filled` holds and its kind of stock is chosen.
+    /// The specs of the fields, in the one box of the setup beside its other numbers, each driven by its arrow too;
+    /// shown once `filled` holds and its kind of stock is chosen. Reported behaviour: the fields of a setup stood as
+    /// windows scattered over the view, one at each arrow, beside the box of the place and the material.
     ///
     /// # Errors
     ///
@@ -199,7 +201,7 @@ impl StockFields {
                     caption: builtin(one.of.caption),
                     value: FieldValue::Own(size_spec(one.of.least)),
                     default: FieldDefault::Derived,
-                    anchor: FieldAnchor::AtHandle(one.arrow.clone()),
+                    anchor: FieldAnchor::InBox,
                     naming: Naming::Plain,
                     shown: shown_with(filled, one.of.kinds)?,
                 })
