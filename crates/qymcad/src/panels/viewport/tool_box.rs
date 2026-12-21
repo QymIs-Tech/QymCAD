@@ -185,12 +185,14 @@ fn slot_spots(tool: &ToolView<'_>, spots: &FrameSpots<'_>, lay: &SlotLay<'_>) ->
                 })
                 .map(qymcad_ui::pos_of)
                 .collect();
-            // a part or a body held whole is lit by no mark of its own: the box of its bodies is where it stands, as the
-            // released box of a pattern of components stood by its source part (`By::Part`)
+            // a part, a body or the copy an add-on lays held whole is lit by no mark of its own: the box of its bodies
+            // is where it stands, as the released box of a pattern of components stood by its source part (`By::Part`)
             for one in picked.iter().filter(|one| one.sub.is_none()) {
                 let whole = matches!(
                     one.item,
-                    qymcad_doc::ItemRef::Body(_) | qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Component(_))
+                    qymcad_doc::ItemRef::Body(_)
+                        | qymcad_doc::ItemRef::Laid(_)
+                        | qymcad_doc::ItemRef::Record(qymcad_doc::AnyId::Component(_))
                 );
                 if whole && let Some(span) = scene_bounds(spots.scene, BoundsOf::Selected(&[one.item])) {
                     let corners = span.corners().map(|corner| qymcad_ui::pos_of(spots.camera.project(corner).screen));

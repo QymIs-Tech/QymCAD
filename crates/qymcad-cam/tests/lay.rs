@@ -9,7 +9,14 @@ mod common;
 use common::{Brought, bring_of, brought, span};
 use proptest::prelude::*;
 use qymcad_cam::{CamOp, CamRefusal, Lay, LayAsk, PartExtent, ReimportAsk, apply, read_section, write_section};
-use qymcad_math::{Angle, Point3, Span3, Vec3};
+use qymcad_math::{Angle, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
+
+/// A tip by hand and a turn in the CAD, one row of a table.
+#[derive(Clone, Copy)]
+struct Pair {
+    tip: Rotation3,
+    turn: Rotation3,
+}
 
 /// How near two numbers computed by a turn and back are one, mm.
 const NEAR: f64 = 1e-6;
@@ -41,7 +48,7 @@ proptest! {
         let Brought { section, parts } = brought(&[first, second]);
         let before = section.part(parts[0]).expect("the first").clone();
         let other = section.part(parts[1]).expect("the second").clone();
-        let lay = Lay { by: Vec3 { x, y, z: 0.0 }, turn: Angle::degrees(turn) };
+        let lay = Lay { by: Vec3 { x, y, z: 0.0 }, turn: Angle::degrees(turn), tip: Rotation3::IDENTITY };
         let after = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
         let laid = after.part(parts[0]).expect("the first laid").clone();
 
@@ -72,9 +79,9 @@ proptest! {
         prop_assert!((laid.turned.to_degrees() - turn).abs() < NEAR, "{:?}", laid.turned);
 
         // laid back - moved back, then turned back - it stands where it stood
-        let back_move = Lay { by: Vec3 { x: -x, y: -y, z: 0.0 }, turn: Angle::ZERO };
+        let back_move = Lay { by: Vec3 { x: -x, y: -y, z: 0.0 }, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
         let moved_back = apply(&after, &CamOp::Lay(LayAsk { part: parts[0], lay: back_move })).expect("moved").section;
-        let back_turn = Lay { by: Vec3::ZERO, turn: Angle::degrees(-turn) };
+        let back_turn = Lay { by: Vec3::ZERO, turn: Angle::degrees(-turn), tip: Rotation3::IDENTITY };
         let back = apply(&moved_back, &CamOp::Lay(LayAsk { part: parts[0], lay: back_turn })).expect("back").section;
         let again = back.part(parts[0]).expect("back").clone();
         prop_assert!(near(again.placed.point(local) - before.placed.point(local)), "not back: {:?}", again.placed);
@@ -86,7 +93,7 @@ proptest! {
 fn a_part_turned_keeps_its_turn_saved_and_read_and_brought_in_again() {
     let unit = span(Point3 { x: 0.0, y: 0.0, z: 0.0 }, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let lay = Lay { by: Vec3 { x: 15.0, y: -5.0, z: 0.0 }, turn: Angle::degrees(90.0) };
+    let lay = Lay { by: Vec3 { x: 15.0, y: -5.0, z: 0.0 }, turn: Angle::degrees(90.0), tip: Rotation3::IDENTITY };
     let laid = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
     let held = laid.part(parts[0]).expect("laid").clone();
     let read = read_section(&write_section(&laid).expect("written")).expect("read");
@@ -103,15 +110,89 @@ fn a_part_turned_keeps_its_turn_saved_and_read_and_brought_in_again() {
     assert!((part.turned.to_degrees() - 90.0).abs() < NEAR, "its turn is lost: {:?}", part.turned);
 }
 
+/// BROUGHT IN AGAIN AFTER ITS PART WAS TURNED IN THE CAD, THE COPY LIES AS THE PART STANDS NOW, whatever turn the
+/// person gave it on the table: a turn about X, Y or Z in the CAD keeps the shape and the recipe, yet is a change; no
+/// turn in the CAD is no change and is refused so. Reported behaviour: a part turned in the CAD and brought in again
+/// stayed as it was, while taken out and brought in anew it lay turned.
+#[test]
+fn a_part_turned_in_the_cad_is_brought_in_again_turned_and_one_not_turned_is_unchanged() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
+    let in_cad = [
+        Rotation3::IDENTITY,
+        Rotation3::about(Unit3::X, Angle::degrees(90.0)),
+        Rotation3::about(Unit3::Y, Angle::degrees(90.0)),
+        Rotation3::about(Unit3::Z, Angle::degrees(30.0)),
+    ];
+    let tips = [Rotation3::IDENTITY, Rotation3::about(Unit3::X, Angle::degrees(90.0))];
+    for by_hand in [0.0, 90.0, 37.0] {
+        for turn in tips.into_iter().flat_map(|tip| in_cad.map(|turn| Pair { tip, turn })) {
+            let Pair { tip, turn } = turn;
+            let Brought { section, parts } = brought(&[unit]);
+            let lay = Lay { by: Vec3::ZERO, turn: Angle::degrees(by_hand), tip };
+            let laid = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
+            let held = laid.part(parts[0]).expect("laid").clone();
+            let placed = Placement { rotation: turn, shift: Vec3::ZERO };
+            let body = qymcad_cam::Bring { placed, ..bring_of(held.source, unit) };
+            let again = apply(&laid, &CamOp::Reimport(ReimportAsk { part: parts[0], body }));
+            if turn.is_identity() {
+                assert_eq!(again.err(), Some(CamRefusal::Unchanged { part: parts[0] }), "{by_hand} deg by hand");
+            } else {
+                let part = again.unwrap_or_else(|why| panic!("{by_hand} deg by hand, {turn:?}: {why:?}")).section;
+                let now = part.part(parts[0]).expect("again").placed.rotation;
+                let wanted = Rotation3::about(Unit3::Z, Angle::degrees(by_hand)).after(tip).after(turn);
+                let apart = wanted.inverse().after(now).vector().length();
+                assert!(apart < 1e-9, "{by_hand} deg by hand, {turn:?}: the copy lies {apart} rad off");
+            }
+        }
+    }
+}
+
+/// A PART TIPPED OVER ONTO ANOTHER SIDE LIES ON THE TABLE AS LOW AS IT LAY: its box turned with it - a quarter turn
+/// about X swaps its depth and its height, about Y its width and its height - its middle kept along X and Y, its
+/// bottom at the height it had; tipped back, it stands where it stood. Reported behaviour: a cylinder could not be
+/// laid on its side in the vice, the tool offering no turn but about the upright line.
+#[test]
+fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stands_as_it_stood() {
+    let unit = span(Point3 { x: 10.0, y: 20.0, z: 3.0 }, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
+    for axis in [Unit3::X, Unit3::Y] {
+        for quarter in [90.0, -90.0, 270.0] {
+            let Brought { section, parts } = brought(&[unit]);
+            let held = section.part(parts[0]).expect("brought").clone();
+            let was = measured(held.extent);
+            let tip = Rotation3::about(axis, Angle::degrees(quarter));
+            let lay = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip };
+            let tipped = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("tipped").section;
+            let part = tipped.part(parts[0]).expect("tipped").clone();
+            let now = measured(part.extent);
+            let size = |box3: Span3| box3.max - box3.min;
+            let swapped = if axis == Unit3::X {
+                Vec3 { x: size(was).x, y: size(was).z, z: size(was).y }
+            } else {
+                Vec3 { x: size(was).z, y: size(was).y, z: size(was).x }
+            };
+            assert!(near(size(now) - swapped), "{axis:?} {quarter} deg: {now:?} against {swapped:?}");
+            assert!((now.min.z - was.min.z).abs() < NEAR, "{axis:?} {quarter} deg: lifted or sunk to {now:?}");
+            let middle = now.centre() - was.centre();
+            assert!(middle.x.abs() < NEAR && middle.y.abs() < NEAR, "{axis:?} {quarter} deg: moved by {middle:?}");
+            let back = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: tip.inverse() };
+            let again = apply(&tipped, &CamOp::Lay(LayAsk { part: parts[0], lay: back })).expect("back").section;
+            let stood = again.part(parts[0]).expect("back").clone();
+            assert!(stood.placed.rotation.inverse().after(held.placed.rotation).is_identity(), "{axis:?} {quarter}");
+            assert!(near(measured(stood.extent).min - was.min) && near(measured(stood.extent).max - was.max));
+            assert!(stood.tipped.is_identity(), "{axis:?} {quarter} deg: still tipped {:?}", stood.tipped);
+        }
+    }
+}
+
 #[test]
 fn a_move_of_no_number_or_of_no_part_is_refused() {
     let unit = span(Point3 { x: 0.0, y: 0.0, z: 0.0 }, Vec3 { x: 10.0, y: 10.0, z: 5.0 });
     let Brought { section, parts } = brought(&[unit]);
-    let wrong = Lay { by: Vec3 { x: f64::NAN, y: 0.0, z: 0.0 }, turn: Angle::ZERO };
+    let wrong = Lay { by: Vec3 { x: f64::NAN, y: 0.0, z: 0.0 }, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
     let refused = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay: wrong })).err();
     assert_eq!(refused, Some(CamRefusal::NotLaid));
     let gone = apply(&section, &CamOp::Remove(qymcad_cam::RemoveAsk { part: parts[0] })).expect("out").section;
-    let still = Lay { by: Vec3::ZERO, turn: Angle::ZERO };
+    let still = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
     let refused = apply(&gone, &CamOp::Lay(LayAsk { part: parts[0], lay: still })).err();
     assert_eq!(refused, Some(CamRefusal::NoSuchPart { part: parts[0] }));
 }
@@ -134,12 +215,14 @@ proptest! {
             qymcad_math::Point2 { x: tip_x, y: tip_y },
         ];
         let middle = part.middle();
-        let turned = part.laid(Lay { by: Vec3::ZERO, turn: Angle::degrees(first) });
+        let turned = part.laid(Lay { by: Vec3::ZERO, turn: Angle::degrees(first), tip: Rotation3::IDENTITY });
         prop_assert!(near(turned.middle() - middle), "{:?} against {:?}", turned.middle(), middle);
-        let moved = turned.laid(Lay { by: Vec3 { x, y: 0.0, z: 0.0 }, turn: Angle::degrees(second) });
+        let along = Vec3 { x, y: 0.0, z: 0.0 };
+        let moved = turned.laid(Lay { by: along, turn: Angle::degrees(second), tip: Rotation3::IDENTITY });
         let goes = middle + Vec3 { x, y: 0.0, z: 0.0 };
         prop_assert!(near(moved.middle() - goes), "{:?} against {:?}", moved.middle(), goes);
-        let back = moved.laid(Lay { by: Vec3 { x: -x, y: 0.0, z: 0.0 }, turn: Angle::degrees(-first - second) });
+        let all_back = Angle::degrees(-first - second);
+        let back = moved.laid(Lay { by: Vec3 { x: -x, y: 0.0, z: 0.0 }, turn: all_back, tip: Rotation3::IDENTITY });
         // every corner of the outline has come back where it was
         let farthest = part
             .outline
@@ -147,8 +230,8 @@ proptest! {
             .map(|was| back.outline.iter().map(|now| (*was - *now).length()).fold(f64::INFINITY, f64::min))
             .fold(0.0, f64::max);
         prop_assert!(farthest < NEAR, "a corner came back {farthest} mm away: {:?}", back.outline);
-        let whole_turn = Lay { by: Vec3::ZERO, turn: Angle::degrees(360.0) };
-        let hundredth = Lay { by: Vec3 { x: 0.01, y: 0.0, z: 0.0 }, turn: Angle::ZERO };
+        let whole_turn = Lay { by: Vec3::ZERO, turn: Angle::degrees(360.0), tip: Rotation3::IDENTITY };
+        let hundredth = Lay { by: Vec3 { x: 0.01, y: 0.0, z: 0.0 }, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
         prop_assert!(whole_turn.is_still(), "a whole turn moves the part");
         prop_assert!(!hundredth.is_still(), "a hundredth of a mm leaves the part still");
     }

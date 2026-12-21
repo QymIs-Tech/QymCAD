@@ -9,8 +9,8 @@ use common::{Brought, SetUp, bring_of, brought, places, set_up, span};
 use proptest::prelude::*;
 use qymcad_cam::{
     BoxPoint, CamOp, CamRefusal, CamSection, ImportAsk, Margins, MarginsAsked, OperationInput, OperationParts,
-    PartExtent, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, Stock, TablePlace, ZeroAt,
-    apply, check, operation_path, read_section, write_section,
+    PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, ShapeSource,
+    Stock, TablePlace, ZeroAt, apply, check, operation_path, read_section, write_section,
 };
 use qymcad_math::{Angle, Length, Point2, Point3, Span3, Unit3, Vec3, hull, tol};
 use qymcad_toolpath::RunKind;
@@ -113,6 +113,41 @@ proptest! {
     }
 }
 
+/// A PART BROUGHT IN IS LAID BESIDE THE PARTS SEEN ONLY: over every set of the parts before it left out of the view,
+/// it overlaps none of those seen, and with every one left out it lies where it stands in the CAD, as the first part
+/// does. Reported behaviour: with the parts and the setup before hidden, a new part still came in aside of them.
+#[test]
+fn a_part_brought_in_is_laid_beside_the_parts_seen_and_with_none_seen_where_it_stands() {
+    let unit = span(Point3::ORIGIN, Vec3 { x: 40.0, y: 30.0, z: 10.0 });
+    let Brought { section, parts } = brought(&[unit, unit]);
+    let source = section.part(parts[0]).expect("the first").source;
+    let ShapeSource::Body(body) = source.shape else { panic!("a part of a body") };
+    let other_body = qymcad_doc::BodyRef { slot: qymcad_doc::BodySlot { index: 1 }, ..body };
+    let fresh = PartSource { shape: ShapeSource::Body(other_body), ..source };
+    for unseen in [Vec::new(), vec![parts[0]], vec![parts[1]], parts.clone()] {
+        let ask = CamOp::Import(ImportAsk { bodies: vec![bring_of(fresh, unit)], unseen: unseen.clone() });
+        let applied = apply(&section, &ask).expect("in");
+        let new = applied.section.parts().find(|entry| !parts.contains(&entry.id)).expect("the new part");
+        let PartExtent::Measured(now) = new.part.extent else { panic!("not measured") };
+        for seen in parts.iter().filter(|part| !unseen.contains(part)) {
+            let PartExtent::Measured(other) = section.part(*seen).expect("seen").extent else { panic!("not measured") };
+            assert!(now.gap_from_above(other) >= -tol::SAME_POINT.mm, "left out {unseen:?}: it lies in {seen:?}");
+        }
+        // the part beside the first left out, its place is taken: laid no farther than it lay
+        if unseen == [parts[1]] {
+            let was = section.part(parts[1]).expect("the second").laid_by;
+            assert!(
+                (new.part.laid_by - was).length() < 1e-6,
+                "the place let free is not taken: {:?}",
+                new.part.laid_by
+            );
+        }
+        if unseen.len() == parts.len() {
+            assert_eq!(new.part.laid_by, Vec3::ZERO, "every part left out, it is laid aside still");
+        }
+    }
+}
+
 #[test]
 fn a_round_part_turned_takes_no_more_stock_and_one_of_no_outline_takes_the_box_of_its_box() {
     let disc = span(Point3 { x: -20.0, y: -20.0, z: 0.0 }, Vec3 { x: 40.0, y: 40.0, z: 5.0 });
@@ -124,7 +159,9 @@ fn a_round_part_turned_takes_no_more_stock_and_one_of_no_outline_takes_the_box_o
     let source = at.section.part(at.parts[0]).expect("the part").source;
     let wide = |outline: Vec<Point2>| {
         let bodies = vec![qymcad_cam::Bring { outline, ..bring_of(source, disc) }];
-        let section = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("in").section;
+        let section = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies, unseen: Vec::new() }))
+            .expect("in")
+            .section;
         let part = section.parts().next().expect("a part").id;
         let place = TablePlace { turn: Angle::degrees(45.0), ..TablePlace::default() };
         let block = laid(&section, &Setup { stock: none_over(), place, ..Setup::of(vec![part]) }).block;
@@ -221,7 +258,9 @@ fn a_part_brought_in_again_stays_where_it_was_laid_and_a_place_let_free_is_taken
     // the first part gone, a part over its place stands there
     let left = apply(&section, &CamOp::Remove(RemoveAsk { part: parts[0] })).expect("taken out").section;
     let source = section.part(parts[0]).expect("the first").source;
-    let back = apply(&left, &CamOp::Import(ImportAsk { bodies: vec![bring_of(source, unit)] })).expect("back").section;
+    let back = apply(&left, &CamOp::Import(ImportAsk { bodies: vec![bring_of(source, unit)], unseen: Vec::new() }))
+        .expect("back")
+        .section;
     let last = back.parts().last().expect("a part").part.clone();
     assert!(last.laid_by.length() < NEAR, "its own place is free, yet it is laid aside: {:?}", last.laid_by);
 }

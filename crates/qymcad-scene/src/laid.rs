@@ -204,12 +204,14 @@ impl LaidBody {
 pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCache) -> Option<SceneItem> {
     let input = rules.input;
     let item = ItemRef::Laid(laid.item);
+    // a copy the tool in hand carries stands where it carries it, before Enter, as a body a gizmo drags does
+    let world = crate::input::carried_world(input.carried, item, laid.world);
     let block = cache.block(&BlockSource {
         item,
         built: &laid.built,
         lines: &laid.lines,
         vertices: if laid.look.offers_elements() { &laid.vertices } else { &[] },
-        world: laid.world,
+        world,
         section: input.section,
     });
     block.kept?;
@@ -229,7 +231,7 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         pickable: laid.look.pickable(),
         owner: rules.view.root(),
         above: Vec::new(),
-        world: laid.world,
+        world,
         standing: Standing::Own,
         look: look_of(tint, Standing::Own, &wanted),
         sheet: Sheetness::Solid,

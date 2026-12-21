@@ -231,7 +231,7 @@ impl MachiningBench {
         let plan = PanelCode::new(PLAN_PANEL)?;
         let tools = PanelCode::new(TOOLS_PANEL)?;
         let section = OwnSection::new()?;
-        let import = import_window::ImportWindow::new(&id)?;
+        let import = import_window::ImportWindow::new(&id, &section)?;
         let libraries = library_window::LibraryWindow::new(&id)?;
         let programs = programs_window::ProgramsWindow::new(&id)?;
         let menu = PlanMenu::new(&id)?;

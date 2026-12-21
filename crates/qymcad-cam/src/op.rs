@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::{Angle, Bits128, Placement, Point2, Span3, Vec3, tol};
+use qymcad_math::{Angle, Bits128, Placement, Point2, Rotation3, Span3, Vec3, tol};
 use qymcad_toolpath::MachineLimits;
 
 use crate::rates::RatesStood;
@@ -71,12 +71,13 @@ impl Bring {
         Fingerprint { recipe: self.recipe, shape: Bits128::of(file.digest()) }
     }
 
-    /// WHERE IT IS LAID ON THE TABLE beside the parts of `section`, as a shift from where it stands in the CAD: the
-    /// first part as it stands; a further one with its bottom at the bottom of those brought in before it, over its
-    /// place in the CAD when that is free and near them, else to the right of them.
-    fn landing(&self, section: &CamSection) -> Vec3 {
+    /// WHERE IT IS LAID ON THE TABLE beside the parts of `section` but those `unseen`, as a shift from where it stands
+    /// in the CAD: the first part as it stands; a further one with its bottom at the bottom of those brought in before
+    /// it, over its place in the CAD when that is free and near them, else to the right of them.
+    fn landing(&self, section: &CamSection, unseen: &[PartCopyId]) -> Vec3 {
         let spans = || {
-            section.parts().filter_map(|entry| match entry.part.extent {
+            let seen = section.parts().filter(|entry| !unseen.contains(&entry.id));
+            seen.filter_map(|entry| match entry.part.extent {
                 PartExtent::Measured(span) => Some(span),
                 PartExtent::Unmeasured => None,
             })
@@ -104,7 +105,7 @@ impl Bring {
             }
             PartExtent::Unmeasured => false,
         });
-        if into { self.landing(section) } else { kept }
+        if into { self.landing(section, &[]) } else { kept }
     }
 
     /// The part it is brought in as for the `imports`-th time, laid by the shift `by`; `print` is its fingerprint.
@@ -120,6 +121,7 @@ impl Bring {
             outline: self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect(),
             laid_by: by,
             turned: Angle::ZERO,
+            tipped: Rotation3::IDENTITY,
         }
     }
 }
@@ -129,6 +131,9 @@ impl Bring {
 pub struct ImportAsk {
     /// The bodies.
     pub bodies: Vec<Bring>,
+    /// The parts the person left out of the view: the bodies are laid as if they were not there, so with every part
+    /// left out they lie as the first one does.
+    pub unseen: Vec<PartCopyId>,
 }
 
 /// Bring a part in again: its copy replaced by the source as it stands.
@@ -313,8 +318,10 @@ fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusa
     // of the same recipe, is no change
     let file = ask.body.file()?;
     match drift(held.print, Seen::Shape(ask.body.print(&file))) {
-        Drift::Same | Drift::Rebuilt => Some(CamRefusal::Unchanged { part: ask.part }),
-        Drift::Changed | Drift::AskShape | Drift::SourceGone => None,
+        Drift::Same | Drift::Rebuilt if !held.turned_in_cad(ask.body.placed.rotation) => {
+            Some(CamRefusal::Unchanged { part: ask.part })
+        }
+        Drift::Same | Drift::Rebuilt | Drift::Changed | Drift::AskShape | Drift::SourceGone => None,
     }
 }
 
@@ -370,7 +377,7 @@ fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal> {
         let file = bring.file().ok_or(CamRefusal::NoShape)?;
         let print = bring.print(&file);
         step.put.push(SidePut { name: copy_name(part, 1).ok_or(CamRefusal::Unwritable)?, file });
-        let kept = bring.part(bring.landing(&step.after), 1, print);
+        let kept = bring.part(bring.landing(&step.after, &ask.unseen), 1, print);
         step.after.insert(part, kept);
         made.push(part);
     }
@@ -390,8 +397,8 @@ fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
         step.after.cut_through(ask.part, Thicknesses { was: was.thickness(), now: now.thickness() });
     }
     let laid = ask.body.part(ask.body.landing_again(&held, &step.after), imports, print);
-    // turned by the person before, it is turned as far again
-    let kept = laid.laid(Lay { by: Vec3::ZERO, turn: held.turned });
+    // tipped and turned by the person before, it is tipped and turned as far again
+    let kept = laid.laid(Lay { by: Vec3::ZERO, turn: held.turned, tip: held.tipped });
     step.put.push(SidePut { name: copy_name(ask.part, imports).ok_or(CamRefusal::Unwritable)?, file });
     step.after.insert(ask.part, kept);
     step.made = Made::Parts(vec![ask.part]);

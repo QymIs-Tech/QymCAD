@@ -1,13 +1,14 @@
 //! The tool "Lay part": the copy of a part selected before the command is taken at once, the move gizmo in the middle
-//! of its box - two arrows that move it along the table, a ring that turns it about its upright line - with their
-//! fields at them. With nothing selected the tool waits for a click on a copy. Its outline where it will lie is drawn
-//! live; Enter lays it there as one step, Esc lets it go. Each copy is laid on its own: parts cut from one sheet are
-//! set side by side as the person wants them. The one job owned here: the tool, its spec, its command, its contract,
+//! of its box - two arrows that move it along the table, a ring that turns it about its upright line, two that tip it
+//! over onto another side - with their fields at them. With nothing selected the tool waits for a click on a copy. The
+//! copy and its outline go with the handles live; Enter lays it there as one step, Esc lets it go. Each copy is laid
+//! on its own: parts cut from one sheet are set side by side as the person wants them. The one job owned here: the tool, its spec, its command, its contract,
 //! and the reading of its request ([`lay_asked`]).
 
-use qymcad_cam::{CamRefusal, CamSection, ImportedPart, Lay, LayAsk, PartExtent, TablePlace};
-use qymcad_doc::{Refusal, ValueInput};
-use qymcad_math::{Angle, Length, Point3, Rotation3, Vec3};
+use qymcad_cam::{CamRefusal, CamSection, ImportedPart, Lay, LayAsk, PartCopyId, PartExtent, TablePlace};
+use qymcad_doc::{Axis3, Refusal, ValueInput};
+use qymcad_math::{Angle, Length, Point3, Rotation3, Vec3, XyzTurns};
+use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
@@ -24,9 +25,9 @@ use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, ProductSet};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::laid::{CopiesRead, copy_hit, whole_copies};
+use crate::laid::{CopiesRead, copy_hit, copy_item, whole_copies};
 use crate::named::picks_in;
-use crate::section::{CamStep, told};
+use crate::section::{CamStep, told, typed};
 use crate::setups::{SetupSaid, picked_copy, place_number, place_spec, placed_asked};
 use crate::sketch_rows::KINDS;
 
@@ -49,7 +50,7 @@ pub(crate) struct LayTool {
     spec: ToolSpec,
     bench: WorkbenchId,
     part: SlotKey,
-    /// The two arrows and the ring of the move, with their fields.
+    /// The two arrows and the three rings of the move, with their fields.
     gizmo: MoveGizmo,
     op: OpCode,
     section: OwnSection,
@@ -63,7 +64,7 @@ impl LayTool {
     /// A code of the tool, its slot, fields, handles or operation is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<LayTool, KitFault> {
         let part = SlotKey::new(PART)?;
-        let gizmo = MoveGizmo::in_plane()?;
+        let gizmo = MoveGizmo::on_table()?;
         let op = OpCode::new(CamStep::LayPart.code())?;
         let spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
@@ -126,7 +127,7 @@ impl LayTool {
         let section = self.section.held_in(read.doc).ok()?;
         let LayAsk { part, lay } = lay_asked(&request, &self.section, &section).ok()?;
         let held = section.part(part)?.clone();
-        Some(Picking { now: standing(&held), held, lay })
+        Some(Picking { part, now: standing(&held), held, lay })
     }
 
     /// The request of the tool for Enter; fields that say where the copy stands already move nothing and make no step.
@@ -160,7 +161,7 @@ fn part_slot(part: &SlotKey) -> SlotSpec {
 }
 
 /// What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y and its turn - each
-/// showing where it stands now until something is typed or dragged.
+/// showing where it stands now until something is typed or dragged, and its tip over about X and Y, showing none.
 fn moves(part: &SlotKey) -> GizmoMoves {
     GizmoMoves {
         value: |number| FieldValue::Own(place_spec(number)),
@@ -171,7 +172,8 @@ fn moves(part: &SlotKey) -> GizmoMoves {
 }
 
 /// THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its
-/// box along X and Y and its turn on the table, in `held` - each number not said where it stands now.
+/// box along X and Y and its turn on the table, in `held` - each number not said where it stands now; tipped over about
+/// the axes X and Y of the table by the turns typed about them, from the side it lies on.
 ///
 /// # Errors
 ///
@@ -182,7 +184,12 @@ pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSe
     let copy = held.part(part).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
     let now = standing(copy);
     let asked = placed_asked(request, now, &CamRefusal::PlaceOutOfRange)?;
-    Ok(LayAsk { part, lay: Relaid { now, asked }.lay() })
+    let tipped = |axis| -> Result<Angle, Refusal> {
+        let field = qymcad_tool::placement_code(PlacementField::Turn(axis));
+        Ok(typed(request, field, &CamRefusal::PlaceOutOfRange)?.map_or(Angle::ZERO, Angle::degrees))
+    };
+    let tip = Rotation3::from_turns(XyzTurns { x: tipped(Axis3::X)?, y: tipped(Axis3::Y)?, z: Angle::ZERO });
+    Ok(LayAsk { part, lay: Relaid { now, asked, tip }.lay() })
 }
 
 /// WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn there
@@ -197,19 +204,22 @@ fn standing(copy: &ImportedPart) -> TablePlace {
 struct Relaid {
     now: TablePlace,
     asked: TablePlace,
+    /// The tip onto another side, about the axes of the table, from the side it lies on now.
+    tip: Rotation3,
 }
 
 impl Relaid {
-    /// The move and the turn that bring it there: its middle moved by the difference, turned by the difference of the
-    /// turns about the upright line through that middle.
+    /// The move and the turns that bring it there: tipped over onto the side asked, its middle moved by the
+    /// difference, turned by the difference of the turns about the upright line through that middle.
     fn lay(self) -> Lay {
         let by = Vec3 { x: self.asked.x.mm - self.now.x.mm, y: self.asked.y.mm - self.now.y.mm, z: 0.0 };
-        Lay { by, turn: Angle::radians(self.asked.turn.to_radians() - self.now.turn.to_radians()) }
+        Lay { by, turn: Angle::radians(self.asked.turn.to_radians() - self.now.turn.to_radians()), tip: self.tip }
     }
 }
 
 /// The copy picked as it stands now, where that is, and how it is laid.
 struct Picking {
+    part: PartCopyId,
     held: ImportedPart,
     now: TablePlace,
     lay: Lay,
@@ -243,10 +253,10 @@ impl Tool for LayTool {
         Follow::Nothing
     }
 
-    /// The live preview: the outline of the copy where it will lie, at its top; the arrows and the ring in the middle
-    /// of its box there, the arrows along the axes of the table.
+    /// The live preview: the copy carried where it will lie and its outline there, at its top; the arrows and the rings
+    /// in the middle of its box there, along the axes of the table.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Some(Picking { held, now, lay }) = self.picked(state, read) else { return Derived::default() };
+        let Some(Picking { part, held, now, lay }) = self.picked(state, read) else { return Derived::default() };
         let defaults = self
             .gizmo
             .numbers()
@@ -274,7 +284,13 @@ impl Tool for LayTool {
         // the arrows stand along the axes of the table whatever the turn: the move is along them, and an arrow turned
         // with the part drove it across the way it was dragged
         let handles = self.gizmo.placed(GizmoFrame { at: middle, axes: Rotation3::IDENTITY });
-        Derived { defaults, inputs: OverlayList::default().with(outline), handles, ..Derived::default() }
+        // the copy goes with its handles before Enter, drawn by the scene carried from where it stands to where it
+        // will lie, as a body the move gizmo drags in the Part
+        // drawn as `by.then(world)` with the world where it stands: `by` then the placement held is the one laid
+        let by = laid.placed.then(held.placed.inverse());
+        let item = qymcad_doc::ItemRef::Laid(copy_item(&self.section, part));
+        let carried = vec![qymcad_scene::Carried { item, by }];
+        Derived { defaults, inputs: OverlayList::default().with(outline), handles, carried, ..Derived::default() }
     }
 
     /// The copy laid, as one request on the section.

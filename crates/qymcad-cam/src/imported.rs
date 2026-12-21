@@ -20,8 +20,9 @@ pub struct ImportedPart {
     /// How many times it was brought in: 1 after the import, one more by every bringing in again. The side file of its
     /// copy is named by it ([`copy_name`]).
     pub imports: u32,
-    /// Where its copy is laid in the world: where its part stood in the CAD when it was last brought in, moved by
-    /// [`ImportedPart::laid_by`] and turned by [`ImportedPart::turned`] about its [`ImportedPart::middle`]. It stays there when the part moves in the CAD.
+    /// Where its copy is laid in the world: where its part stood in the CAD when it was last brought in, tipped by
+    /// [`ImportedPart::tipped`], moved by [`ImportedPart::laid_by`] and turned by [`ImportedPart::turned`] about its
+    /// [`ImportedPart::middle`]. It stays there when the part moves in the CAD.
     pub placed: Placement,
     /// How far its copy reaches where it is laid: the box a setup's stock is grown from.
     pub extent: PartExtent,
@@ -33,20 +34,28 @@ pub struct ImportedPart {
     /// in before it; nothing for one laid where it stood.
     #[serde(default = "nowhere", skip_serializing_if = "is_nowhere")]
     pub laid_by: Vec3,
-    /// How far the person turned its copy about the upright line through its [`ImportedPart::middle`]; nothing for one laid
-    /// as it stood. Brought in again, the copy is turned as far again.
+    /// How far the person turned its copy about the upright line through its [`ImportedPart::middle`]; nothing for one
+    /// laid as it stood. Brought in again, the copy is turned as far again.
     #[serde(default, skip_serializing_if = "is_unturned")]
     pub turned: Angle,
+    /// How far the person tipped its copy over before its [`ImportedPart::turned`] - a cylinder laid on its side to be
+    /// clamped in a vise -, the copy resting on the table after it; nothing for one standing as in the CAD. Brought in
+    /// again, the copy is tipped as far again.
+    #[serde(default = "untipped", skip_serializing_if = "is_untipped")]
+    pub tipped: Rotation3,
 }
 
-/// How a copy is laid again by the person: moved along the table and turned about the upright line through its
-/// [`ImportedPart::middle`].
+/// How a copy is laid again by the person: tipped over about its [`ImportedPart::middle`], moved along the table and
+/// turned about the upright line through its middle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lay {
     /// How far it moves.
     pub by: Vec3,
     /// How far it turns, counterclockwise seen from above.
     pub turn: Angle,
+    /// How far it is tipped over, before the turn: about the axes X and Y of the table, so it rests on the table on
+    /// another side.
+    pub tip: Rotation3,
 }
 
 impl Lay {
@@ -55,6 +64,7 @@ impl Lay {
     pub fn is_still(self) -> bool {
         self.by.length() < qymcad_math::tol::SAME_POINT.mm
             && self.turn.signed().to_radians().abs() < qymcad_math::tol::PARALLEL.to_radians()
+            && self.tip.vector().length() < qymcad_math::tol::PARALLEL.to_radians()
     }
 }
 
@@ -62,6 +72,16 @@ impl Lay {
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde asks for a reference")]
 fn is_unturned(turn: &Angle) -> bool {
     *turn == Angle::ZERO
+}
+
+/// The tip of a part standing as in the CAD, which a file does not say.
+fn untipped() -> Rotation3 {
+    Rotation3::IDENTITY
+}
+
+/// Whether `tip` is the one a file does not say.
+fn is_untipped(tip: &Rotation3) -> bool {
+    tip.is_identity()
 }
 
 /// The shift of a part laid where it stood in the CAD, which a file does not say.
@@ -79,12 +99,10 @@ impl ImportedPart {
     /// while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as
     /// wide as it is. `None` for a part never measured.
     pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>> {
-        let PartExtent::Measured(span) = self.extent else { return None };
-        if turn == Angle::ZERO || self.outline.is_empty() {
-            return Some(span.corners().to_vec());
+        match self.extent {
+            PartExtent::Measured(span) if turn == Angle::ZERO => Some(span.corners().to_vec()),
+            PartExtent::Measured(_) | PartExtent::Unmeasured => self.prism(),
         }
-        let at = |z: f64| self.outline.iter().map(move |at| Point3 { x: at.x, y: at.y, z });
-        Some(at(span.min.z).chain(at(span.max.z)).collect())
     }
 
     /// THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had
@@ -108,38 +126,105 @@ impl ImportedPart {
         Point3 { x: forward.x, y: forward.y, z: centre.z }
     }
 
-    /// THE PART LAID AGAIN BY `lay`: its copy turned about the upright line through its middle, then moved;
-    /// its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box
-    /// turned for a part kept with none.
+    /// THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through
+    /// it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the
+    /// corners of its box turned for a part kept with none. A copy tipped over rests on the table: its bottom stays as
+    /// low as it was, and its outline is that of the prism of its old outline tipped, seen from above.
     #[must_use]
     pub fn laid(&self, lay: Lay) -> ImportedPart {
         let pivot = self.middle();
+        let tipped = self.tipped_by(lay.tip, pivot);
         let turn = Placement::about_line(AxisLine { origin: pivot, direction: Unit3::Z }, lay.turn);
-        let moved = turn.then(Placement::shift(lay.by));
-        let outline: Vec<Point2> = self
-            .outline
-            .iter()
-            .map(|at| moved.point(Point3 { x: at.x, y: at.y, z: pivot.z }))
-            .map(|at| Point2 { x: at.x, y: at.y })
-            .collect();
-        let extent = match self.extent {
-            PartExtent::Measured(span) => PartExtent::Measured(turned_span(span, &outline, moved)),
-            PartExtent::Unmeasured => PartExtent::Unmeasured,
+        let moved = tipped.then(turn).then(Placement::shift(lay.by));
+        let Reach { outline, extent } = if lay.tip.is_identity() {
+            let outline: Vec<Point2> =
+                self.outline.iter().map(|at| moved.point(Point3 { x: at.x, y: at.y, z: pivot.z }).flat()).collect();
+            let extent = match self.extent {
+                PartExtent::Measured(span) => PartExtent::Measured(turned_span(span, &outline, moved)),
+                PartExtent::Unmeasured => PartExtent::Unmeasured,
+            };
+            Reach { outline, extent }
+        } else {
+            self.tipped_reach(moved)
         };
+        // the turn already given is carried through the tip, so the copy stays the turn of its tip: turned, then tipped
+        let around = Rotation3::about(Unit3::Z, self.turned);
+        let tip = around.inverse().after(lay.tip).after(around).after(self.tipped);
         ImportedPart {
             placed: self.placed.then(moved),
             extent,
             outline,
             laid_by: self.laid_by + lay.by,
             turned: Angle::radians(self.turned.to_radians() + lay.turn.to_radians()),
+            tipped: tip,
             ..self.clone()
         }
     }
 
-    /// Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
-    pub(crate) fn laid_whole(&self) -> bool {
-        self.outline.iter().all(|at| at.is_finite()) && self.laid_by.is_finite() && self.turned.to_radians().is_finite()
+    /// The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so its bottom stays where it
+    /// was: it rests on the table.
+    fn tipped_by(&self, tip: Rotation3, pivot: Point3) -> Placement {
+        let about = Placement::shift(Point3::ORIGIN - pivot)
+            .then(Placement { rotation: tip, shift: Vec3::ZERO })
+            .then(Placement::shift(pivot - Point3::ORIGIN));
+        if tip.is_identity() {
+            return about;
+        }
+        let Some(points) = self.prism() else { return about };
+        let low = |placed: Placement| points.iter().map(|at| placed.point(*at).z).fold(f64::INFINITY, f64::min);
+        let rest = Vec3 { x: 0.0, y: 0.0, z: low(Placement::IDENTITY) - low(about) };
+        about.then(Placement::shift(rest))
     }
+
+    /// The points of the prism of its outline from its bottom to its top, or the corners of its box with no outline:
+    /// what holds its copy; `None` for a part never measured.
+    fn prism(&self) -> Option<Vec<Point3>> {
+        let PartExtent::Measured(span) = self.extent else { return None };
+        if self.outline.is_empty() {
+            return Some(span.corners().to_vec());
+        }
+        let at = |z: f64| self.outline.iter().map(move |at| Point3 { x: at.x, y: at.y, z });
+        Some(at(span.min.z).chain(at(span.max.z)).collect())
+    }
+
+    /// The outline and the box of the copy laid by `moved` after a tip: the prism that held it laid, seen from above
+    /// and boxed.
+    fn tipped_reach(&self, moved: Placement) -> Reach {
+        let Some(points) = self.prism() else { return Reach { outline: Vec::new(), extent: PartExtent::Unmeasured } };
+        let laid: Vec<Point3> = points.iter().map(|at| moved.point(*at)).collect();
+        let outline = qymcad_math::hull(laid.iter().map(|at| at.flat()));
+        let extent = match Box3::of_points(laid) {
+            Box3::Spanned(span) => PartExtent::Measured(span),
+            Box3::Empty => self.extent,
+        };
+        Reach { outline, extent }
+    }
+
+    /// WHETHER ITS PART STANDS TURNED OTHERWISE IN THE CAD NOW, at `now`, than its copy was laid from: a component
+    /// turned in the assembly keeps its shape and its recipe, yet brought in again its copy lies as the part stands
+    /// now. The tip and the turn the person gave the copy on the table are kept either way, so they are left out.
+    #[must_use]
+    pub fn turned_in_cad(&self, now: Rotation3) -> bool {
+        // the copy lies tipped, then turned by the person after the part's own turn in the CAD: its turn in the CAD
+        // is those undone
+        let by_hand = Rotation3::about(Unit3::Z, self.turned).after(self.tipped);
+        let was = by_hand.inverse().after(self.placed.rotation);
+        !was.inverse().after(now).is_identity()
+    }
+
+    /// Whether its outline, the shift it is laid by, its turn and its tip are of numbers: what a file read must hold.
+    pub(crate) fn laid_whole(&self) -> bool {
+        self.outline.iter().all(|at| at.is_finite())
+            && self.laid_by.is_finite()
+            && self.turned.to_radians().is_finite()
+            && self.tipped.vector().is_finite()
+    }
+}
+
+/// How far a copy laid again reaches: its outline seen from above and its box.
+struct Reach {
+    outline: Vec<Point2>,
+    extent: PartExtent,
 }
 
 /// How far a part reaches in the world where its copy is laid.

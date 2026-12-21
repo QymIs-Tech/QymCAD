@@ -316,7 +316,8 @@ fn begun(world: &World, older: u8) -> Begun {
         return nothing;
     }
     let body = world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 });
-    let brought = apply(&nothing.section, &CamOp::Import(ImportAsk { bodies: vec![body] })).expect("brought in");
+    let brought = apply(&nothing.section, &CamOp::Import(ImportAsk { bodies: vec![body], unseen: Vec::new() }))
+        .expect("brought in");
     let setup = Setup::of(vec![pick(&brought.section, 0)]);
     let made = apply(&brought.section, &CamOp::Record(RecordOp::AddSetup(Box::new(SetupAsk::plain(setup)))))
         .expect("a setup of it");
@@ -364,7 +365,9 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
     let rows = |places: &[u64]| places.iter().map(|place| pick_operation(section, *place)).collect::<Vec<_>>();
     let bring = |b: &BodyDraw| world.bring(*b);
     match draw {
-        OpDraw::Import(bodies) => CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect() }),
+        OpDraw::Import(bodies) => {
+            CamOp::Import(ImportAsk { bodies: bodies.iter().map(bring).collect(), unseen: Vec::new() })
+        }
         OpDraw::Reimport { id, body } => CamOp::Reimport(ReimportAsk { part: pick(section, *id), body: bring(body) }),
         OpDraw::Remove { id } => CamOp::Remove(RemoveAsk { part: pick(section, *id) }),
         OpDraw::AddSetup(setup) => CamOp::Record(RecordOp::AddSetup(Box::new(ask_of(section, setup)))),
@@ -528,7 +531,10 @@ fn bringing_in_again_the_same_shape_and_recipe_is_refused_as_unchanged_and_anoth
     let world = World::new();
     let brought = apply(
         &CamSection::default(),
-        &CamOp::Import(ImportAsk { bodies: vec![world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 })] }),
+        &CamOp::Import(ImportAsk {
+            bodies: vec![world.bring(BodyDraw { which: 0, shape: 4, recipe: 1 })],
+            unseen: Vec::new(),
+        }),
     )
     .expect("brought in");
     let Made::Parts(made) = brought.made else { panic!("parts brought in") };
@@ -564,7 +570,8 @@ fn the_bytes_of_a_section_are_refused_when_they_are_none_or_of_a_later_version()
         world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 }),
         world.bring(BodyDraw { which: 2, shape: 1, recipe: 0 }),
     ];
-    let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: two })).expect("two parts");
+    let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: two, unseen: Vec::new() }))
+        .expect("two parts");
     let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
     assert_eq!(read_section(text.as_bytes()), Ok(applied.section.clone()), "the whole section reads");
     let nodes: Vec<&str> = text
@@ -590,18 +597,21 @@ fn a_copy_not_taken_yet_is_judged_by_its_sources_and_not_applied() {
         |which: usize| Bring { copy: CopyHeld::Pending, ..world.bring(BodyDraw { which, shape: 1, recipe: 0 }) };
     let brought = apply(
         &CamSection::default(),
-        &CamOp::Import(ImportAsk { bodies: vec![world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 })] }),
+        &CamOp::Import(ImportAsk {
+            bodies: vec![world.bring(BodyDraw { which: 0, shape: 1, recipe: 0 })],
+            unseen: Vec::new(),
+        }),
     )
     .expect("brought in");
     let Made::Parts(made) = brought.made else { panic!("parts brought in") };
     let part = made[0];
     // the sources alone: a body not brought in passes, one brought in is refused, one named twice is refused
-    let fresh = CamOp::Import(ImportAsk { bodies: vec![pending(1)] });
+    let fresh = CamOp::Import(ImportAsk { bodies: vec![pending(1)], unseen: Vec::new() });
     assert_eq!(check(&brought.section, &fresh), None);
     assert_eq!(apply(&brought.section, &fresh), Err(CamRefusal::NoShape), "applied with no copy taken");
-    let held = CamOp::Import(ImportAsk { bodies: vec![pending(0)] });
+    let held = CamOp::Import(ImportAsk { bodies: vec![pending(0)], unseen: Vec::new() });
     assert_eq!(check(&brought.section, &held), Some(CamRefusal::AlreadyImported { part }));
-    let twice = CamOp::Import(ImportAsk { bodies: vec![pending(1), pending(1)] });
+    let twice = CamOp::Import(ImportAsk { bodies: vec![pending(1), pending(1)], unseen: Vec::new() });
     assert_eq!(check(&brought.section, &twice), Some(CamRefusal::Twice));
     // bringing in again with no copy: whether it changed is told when the copy is taken
     let again = CamOp::Reimport(ReimportAsk { part, body: pending(0) });
@@ -626,7 +636,8 @@ proptest! {
                 bodies.push(bring);
             }
         }
-        let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
+        let ask = CamOp::Import(ImportAsk { bodies, unseen: Vec::new() });
+        let applied = apply(&CamSection::default(), &ask).expect("brought in");
         let text = String::from_utf8(applied.change.main.to_vec()).expect("text");
         let later = ["setups", "next_setup", "operations", "next_operation", "tools", "next_tool"];
         let fields = [["placed", "extent", "outline", "laid_by"].as_slice(), later.as_slice()].concat();

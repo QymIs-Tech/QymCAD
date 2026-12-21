@@ -10,24 +10,28 @@ use std::num::NonZeroU8;
 use std::sync::{Mutex, MutexGuard};
 
 use qymcad_cam::{CamSection, PartCopyId, SheetSource, SourceOf};
-use qymcad_doc::{BodyRef, Refusal, RefusalPlace, ValueInput};
+use qymcad_doc::{BodyRef, ItemRef, Refusal, RefusalPlace, ValueInput};
 use qymcad_math::{Box3, Length, Span3};
 use qymcad_notice::Notice;
 use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, LengthArg, Phrase, Tone, UnitWritten, key};
+use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnHeight, ColumnsRow, CommandRow, DialogKey, FieldKey,
     FieldSet, IconId, IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid,
     ItemTick, ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode,
-    SectionRequest, SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
+    SectionRequest, SlotKey, SlotPut, SlotValue, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::command::{BarCommand, CamGroup, CommandHead, action_row};
+use crate::eyes::Hidden;
 use crate::import_rows::{
     ImportRow, ImportShape, ImportSort, ImportState, fresh_of, fresh_selected, import_rows, source_put,
 };
+use crate::kept::OwnSection;
+use crate::laid::copy_item;
 use crate::named::request_on;
 use crate::plan::{part_request, part_row};
 use crate::section::{CamStep, THICKNESS};
@@ -46,6 +50,8 @@ pub(crate) const HEAD: CommandHead = CommandHead {
 const PANEL: &str = "import";
 /// The slot of what is brought in, in the request on the section.
 const BODIES: &str = "bodies";
+/// The slot of the copies left out by their ticks: a part brought in takes no room beside them.
+pub(crate) const UNSEEN: &str = "unseen";
 /// The share of the width of the tree.
 const TREE_SHARE: NonZeroU8 = Column::share(7);
 /// The share of the width of the part shown.
@@ -74,8 +80,10 @@ pub(crate) struct ImportWindow {
     bench: WorkbenchId,
     codes: Codes,
     bodies: SlotKey,
+    unseen: SlotKey,
     thickness: FieldKey,
     desk: Mutex<Desk>,
+    own: OwnSection,
 }
 
 /// What the person has on the desk of the window, of one document.
@@ -113,7 +121,7 @@ impl ImportWindow {
     /// # Errors
     ///
     /// A code of the window that is no code.
-    pub(crate) fn new(bench: &WorkbenchId) -> Result<ImportWindow, KitFault> {
+    pub(crate) fn new(bench: &WorkbenchId, own: &OwnSection) -> Result<ImportWindow, KitFault> {
         let panel = PanelCode::new(PANEL)?;
         let codes = Codes {
             tree: RowCode::new("import-tree")?,
@@ -125,8 +133,19 @@ impl ImportWindow {
         };
         let key = window_key(bench, &panel)?;
         let bodies = SlotKey::new(BODIES)?;
+        let unseen = SlotKey::new(UNSEEN)?;
         let thickness = FieldKey::new(THICKNESS)?;
-        Ok(ImportWindow { panel, key, bench: bench.clone(), codes, bodies, thickness, desk: Mutex::default() })
+        Ok(ImportWindow {
+            panel,
+            key,
+            bench: bench.clone(),
+            codes,
+            bodies,
+            unseen,
+            thickness,
+            desk: Mutex::default(),
+            own: own.clone(),
+        })
     }
 
     /// The command on the bar of the Machining.
@@ -149,7 +168,7 @@ impl ImportWindow {
         let sources = fresh_selected(view, section, view.selection.items());
         let sheet = sources.iter().find(|of| is_sheet(**of)).copied();
         if sheet.is_none() && !sources.is_empty() {
-            return self.brought(Bringing { sources, thickness: None });
+            return self.brought(Bringing { sources, thickness: None, unseen: self.unseen(view, section) });
         }
         if let Some(sheet) = sheet {
             let project = Project::of(view, section);
@@ -163,10 +182,21 @@ impl ImportWindow {
 
     /// The shapes `bringing` brought in, as one step.
     fn brought(&self, bringing: Bringing) -> Option<BenchAsk> {
-        let Bringing { sources, thickness } = bringing;
+        let Bringing { sources, thickness, unseen } = bringing;
         let picks = sources.into_iter().map(|of| SlotPut { slot: self.bodies.clone(), value: source_put(of) });
-        let request = request_on(&self.bench, CamStep::Import, picks.collect())?;
+        let aside = unseen.into_iter().map(|part| SlotPut {
+            slot: self.unseen.clone(),
+            value: SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(&self.own, part)))),
+        });
+        let request = request_on(&self.bench, CamStep::Import, picks.chain(aside).collect())?;
         Some(BenchAsk::Section(self.thick(request, thickness)))
+    }
+
+    /// THE PARTS LEFT OUT BY THEIR TICKS in the plan: a part brought in is laid as if they were not there, so with
+    /// every part unticked it lies as the first one does.
+    fn unseen(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<PartCopyId> {
+        let hidden = Hidden::of(view.eyes, &self.own, section);
+        section.parts().map(|entry| entry.id).filter(|part| hidden.copy_hidden(*part)).collect()
     }
 
     /// `request` with the thickness of its sheets typed as `thickness`.
@@ -255,7 +285,8 @@ impl ImportWindow {
                 let mut desk = self.desk(view);
                 let project = Project::of(view, section);
                 desk.shown = Some(picked.item.clone());
-                self.row_taken(Pressed { desk: &desk, project: &project }, project.place(&picked.item))
+                let unseen = self.unseen(view, section);
+                self.row_taken(Pressed { desk: &desk, project: &project, unseen: &unseen }, project.place(&picked.item))
             }
             UiEvent::ListPressed(picked) if of_tree(picked) => {
                 self.again(section, Project::of(view, section).row(&picked.item))
@@ -268,14 +299,15 @@ impl ImportWindow {
             UiEvent::Button(code) if *code == self.codes.take => {
                 let desk = self.desk(view);
                 let project = Project::of(view, section);
+                let unseen = self.unseen(view, section);
                 if desk.ticked.is_empty() {
                     let at = desk.shown.as_ref().and_then(|id| project.place(id));
-                    self.row_taken(Pressed { desk: &desk, project: &project }, at)
+                    self.row_taken(Pressed { desk: &desk, project: &project, unseen: &unseen }, at)
                 } else {
                     // in the order of the tree, not of the ticks
                     let fresh = project.rows.iter().filter_map(ImportRow::fresh);
                     let sources = fresh.filter(|of| desk.ticked.contains(of)).collect();
-                    self.brought(Bringing { sources, thickness: Some(desk.thickness()) })
+                    self.brought(Bringing { sources, thickness: Some(desk.thickness()), unseen })
                 }
             }
             UiEvent::Numbered(Numbered { row, value: Some(value) }) if *row == self.codes.thickness => {
@@ -309,10 +341,10 @@ impl ImportWindow {
     /// What the row at `at` brings in, brought in; or the words why it brings in nothing: how its body stands, or that
     /// nothing is chosen.
     fn row_taken(&self, on: Pressed<'_>, at: Option<usize>) -> Option<BenchAsk> {
-        let Pressed { desk, project } = on;
+        let Pressed { desk, project, unseen } = on;
         let sources: Vec<SourceOf> = project.fresh(at).collect();
         if !sources.is_empty() {
-            return self.brought(Bringing { sources, thickness: Some(desk.thickness()) });
+            return self.brought(Bringing { sources, thickness: Some(desk.thickness()), unseen: unseen.to_vec() });
         }
         let row = at.and_then(|at| project.rows.get(at));
         let why = row.and_then(|row| {
@@ -337,10 +369,12 @@ impl ImportWindow {
     }
 }
 
-/// What is brought in and how thick the sheets among it are.
+/// What is brought in, how thick the sheets among it are, and the parts it is laid as if they were not there.
 struct Bringing {
     sources: Vec<SourceOf>,
     thickness: Option<Length>,
+    /// The parts left out by their ticks.
+    unseen: Vec<PartCopyId>,
 }
 
 /// What a press of a row is answered from.
@@ -348,6 +382,7 @@ struct Bringing {
 struct Pressed<'a> {
     desk: &'a Desk,
     project: &'a Project<'a>,
+    unseen: &'a [PartCopyId],
 }
 
 /// The sources `sources` ticked, or with every one of them ticked already, none.

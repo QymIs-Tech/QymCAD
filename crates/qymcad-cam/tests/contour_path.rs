@@ -54,7 +54,9 @@ fn section_placed(placed: Placement) -> CamSection {
         PartSource { component, shape: ShapeSource::Body(BodyRef { node: ids.fresh(), slot: BodySlot { index: 0 } }) };
     let extent = reached(placed);
     let bring = Bring { placed, ..bring_of(source, extent) };
-    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: vec![bring] })).expect("in").section
+    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies: vec![bring], unseen: Vec::new() }))
+        .expect("in")
+        .section
 }
 
 /// The part brought in standing as `placed`.
@@ -650,7 +652,7 @@ fn two_parts(second: Placement) -> CamSection {
         Bring { placed, ..bring_of(PartSource { component, shape }, reached(placed)) }
     };
     let bodies = vec![bring(Placement::IDENTITY), bring(second)];
-    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("in").section
+    apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies, unseen: Vec::new() })).expect("in").section
 }
 
 #[test]

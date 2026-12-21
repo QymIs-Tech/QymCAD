@@ -371,17 +371,24 @@ The ids of the records of the CAM section - parts, setups, operations - and the 
 A PART BROUGHT INTO THE CAM: where it came from, its fingerprint, where its copy is laid on the table and how far
 
 - `pub struct ImportedPart` - A part brought into the CAM.
-- `pub struct Lay` - How a copy is laid again by the person: moved along the table and turned about the upright line through its [`ImportedPart::middle`].
+- `pub struct Lay` - How a copy is laid again by the person: tipped over about its [`ImportedPart::middle`], moved along the table and turned about the upright line through its middle.
 - `impl Lay`
   - `pub fn is_still(self) -> bool` - Whether it leaves the copy where it lies: a move shorter than one point and a turn finer than parallel.
 - `fn is_unturned(turn: &Angle) -> bool` - Whether `turn` is the one a file does not say.
+- `fn untipped() -> Rotation3` - The tip of a part standing as in the CAD, which a file does not say.
+- `fn is_untipped(tip: &Rotation3) -> bool` - Whether `tip` is the one a file does not say.
 - `fn nowhere() -> Vec3` - The shift of a part laid where it stood in the CAD, which a file does not say.
 - `fn is_nowhere(shift: &Vec3) -> bool` - Whether `shift` is the one a file does not say.
 - `impl ImportedPart`
   - `pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as wide as it is.
   - `pub fn middle(&self) -> Point3` - THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had unturned, carried with it.
-  - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy turned about the upright line through its middle, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
-  - `pub(crate) fn laid_whole(&self) -> bool` - Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
+  - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
+  - `fn tipped_by(&self, tip: Rotation3, pivot: Point3) -> Placement` - The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so its bottom stays where it was: it rests on the table.
+  - `fn prism(&self) -> Option<Vec<Point3>>` - The points of the prism of its outline from its bottom to its top, or the corners of its box with no outline: what holds its copy; `None` for a part never measured.
+  - `fn tipped_reach(&self, moved: Placement) -> Reach` - The outline and the box of the copy laid by `moved` after a tip: the prism that held it laid, seen from above and boxed.
+  - `pub fn turned_in_cad(&self, now: Rotation3) -> bool` - WHETHER ITS PART STANDS TURNED OTHERWISE IN THE CAD NOW, at `now`, than its copy was laid from: a component turned in the assembly keeps its shape and its recipe, yet brought in again its copy lies as the part stands now.
+  - `pub(crate) fn laid_whole(&self) -> bool` - Whether its outline, the shift it is laid by, its turn and its tip are of numbers: what a file read must hold.
+- `struct Reach` - How far a copy laid again reaches: its outline seen from above and its box.
 - `pub enum PartExtent` - How far a part reaches in the world where its copy is laid.
 - `impl PartExtent`
   - `pub(crate) fn whole(self) -> bool` - Whether it holds what a measure gives: a span of finite numbers, its corners in order.
@@ -489,7 +496,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
   - `fn file(&self) -> Option<SideFile>` - The side file of its copy, once taken.
   - `fn empty(&self) -> bool` - Whether its copy was taken and holds no shape.
   - `fn print(&self, file: &SideFile) -> Fingerprint` - Its fingerprint, the digest of its shape taken by its side file.
-  - `fn landing(&self, section: &CamSection) -> Vec3` - WHERE IT IS LAID ON THE TABLE beside the parts of `section`, as a shift from where it stands in the CAD: the first part as it stands; a further one with its bottom at the bottom of those brought in before it, over its place in the CAD when that is free and near them, else to the right of them.
+  - `fn landing(&self, section: &CamSection, unseen: &[PartCopyId]) -> Vec3` - WHERE IT IS LAID ON THE TABLE beside the parts of `section` but those `unseen`, as a shift from where it stands in the CAD: the first part as it stands; a further one with its bottom at the bottom of those brought in before it, over its place in the CAD when that is free and near them, else to the right of them.
   - `fn landing_again(&self, held: &ImportedPart, section: &CamSection) -> Vec3` - WHERE THE PART `held` BROUGHT IN AGAIN IS LAID: as far aside as before, its bottom where it stood, so one grown down in the CAD stands on the table still; landed anew among the other parts of `section` when it has grown into one of them.
   - `fn part(&self, by: Vec3, imports: u32, print: Fingerprint) -> ImportedPart` - The part it is brought in as for the `imports`-th time, laid by the shift `by`; `print` is its fingerprint.
 - `pub struct ImportAsk` - Bring parts in: every body of the list, as one step.

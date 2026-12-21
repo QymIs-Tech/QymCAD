@@ -18,7 +18,8 @@ comes in the same way: a double click on it brings in every part in it at once. 
 stays open for the next part; Esc or the cross closes it.
 
 A part lies on the table where it stood in the CAD. One that would stand in another part, or far from it, is laid beside
-the parts brought in before it, its bottom on the table.
+the parts brought in before it, its bottom on the table. Parts unticked in the plan take no room: with every part
+unticked, the new one lies where it stands in the CAD, as the first one did.
 
 Parts selected in the view or in the tree of the CAD before you press **Bring part in** come in at once, with no window.
 
@@ -86,10 +87,13 @@ carried over and how many must be picked again. Press Enter to bring the part in
 ## Laying a part where you want it
 
 Each part brought in is laid on the table on its own. To move or turn one, select it and press **Lay part** on the bar
-(or press it and click the part). Two arrows and a ring stand in the middle of the part, the arrows always along the
-X and Y of the table. The fields show where the part stands now: X and Y of its middle, and its turn. Type where it
-should stand - 90 in the turn turns it to 90 degrees, however it was turned - or drag an arrow to move it along X or
-Y, or the ring to turn it about its upright line. Its outline shows where it will lie. Press Enter to lay it there;
+(or press it and click the part); this works before the first setup too. Two arrows and three rings stand in the
+middle of the part, the arrows always along the X and Y of the table. The fields show where the part stands now: X and
+Y of its middle, and its turn. Type where it should stand - 90 in the turn turns it to 90 degrees, however it was
+turned - or drag an arrow to move it along X or Y, or the ring to turn it about its upright line. To lay the part on
+another side - a cylinder on its side in a vice, say - type 90 in the turn about X or Y or drag its ring: the part
+tips over and stays on the table at the height it lay. The part and its outline follow the handles at once, before
+Enter. Press Enter to lay it there;
 the tool stays on the part, its fields showing where it now stands. Enter with nothing changed leaves the part as it
 is and adds no step to undo. Esc leaves it where it was. The operations of the part go with it.
 

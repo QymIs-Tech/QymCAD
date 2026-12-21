@@ -681,10 +681,7 @@ impl<'a> Rules<'a> {
         let body = derived.body(key)?;
         let world = world_by(&self.view, placed, solved).ok()?;
         // a body a gizmo drags stands carried in its part before its part is placed
-        let world = match self.input.carried.iter().find(|carried| carried.item == item) {
-            Some(carried) => carried.by.then(world),
-            None => world,
-        };
+        let world = crate::input::carried_world(self.input.carried, item, world);
         Some(DrawnMesh { body: key, derived: body, world })
     }
 }

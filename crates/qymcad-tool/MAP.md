@@ -419,6 +419,7 @@ THE MOVE GIZMO: three arrows and three rings at a frame, one per number of a mov
 - `impl MoveGizmo`
   - `pub fn new() -> Result<MoveGizmo, CodeError>` - The gizmo's numbers with their keys.
   - `pub fn in_plane() -> Result<MoveGizmo, CodeError>` - THE GIZMO OF A MOVE WITHIN A PLANE: the shifts along the frame's X and Y and the turn about its Z, the plane's normal - what moves a sketch on its plane and never off it.
+  - `pub fn on_table() -> Result<MoveGizmo, CodeError>` - THE GIZMO OF A THING LAID ON A TABLE: the shifts along the frame's X and Y and the three turns - a part tipped over onto another side and turned on the table, never lifted off it, its height kept by its resting there.
   - `fn of(chosen: impl IntoIterator<Item = PlacementField>) -> Result<MoveGizmo, CodeError>` - The gizmo of `numbers`, each with the keys of its code.
   - `pub fn numbers(&self) -> &[GizmoNumber]` - Every number, in the order of the box.
   - `pub fn field(&self, number: PlacementField) -> Option<&FieldKey>` - The field of one number.

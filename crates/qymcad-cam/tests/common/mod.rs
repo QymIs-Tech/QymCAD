@@ -69,7 +69,8 @@ pub(crate) fn brought(extents: &[Span3]) -> Brought {
             )
         })
         .collect();
-    let applied = apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies })).expect("brought in");
+    let applied =
+        apply(&CamSection::default(), &CamOp::Import(ImportAsk { bodies, unseen: Vec::new() })).expect("brought in");
     let Made::Parts(parts) = applied.made else { panic!("parts brought in") };
     Brought { section: applied.section, parts }
 }

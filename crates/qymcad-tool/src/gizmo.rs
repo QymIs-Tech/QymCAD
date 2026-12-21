@@ -3,9 +3,10 @@
 //! to the steps of the grid and of a turn while the snap of the workbench is on ([`HandleSnap::Stepped`]). The move of
 //! a body reopened (Part) and the gizmo of a component (Assembly) are one gizmo, as the old program had one: the same
 //! codes `move-x` .. `turn-z`, the same captions, an arrow for a shift and a ring for a turn, 10 mm and a quarter turn
-//! as the typical step; a move within a plane takes three of them ([`MoveGizmo::in_plane`]). A tool declares only what
-//! its numbers move ([`GizmoMoves`]) and where the frame stands ([`GizmoFrame`]). The one job owned here: the table of
-//! the six numbers of a move and the fields and handles made from it.
+//! as the typical step; a move within a plane takes three of them ([`MoveGizmo::in_plane`]), a thing laid on a table
+//! five ([`MoveGizmo::on_table`]). A tool declares only what its numbers move ([`GizmoMoves`]) and where the frame
+//! stands ([`GizmoFrame`]). The one job owned here: the table of the six numbers of a move and the fields and handles
+//! made from it.
 
 use qymcad_doc::Axis3;
 use qymcad_math::{Point3, Rotation3};
@@ -80,6 +81,22 @@ impl MoveGizmo {
         MoveGizmo::of([
             PlacementField::Shift(Axis3::X),
             PlacementField::Shift(Axis3::Y),
+            PlacementField::Turn(Axis3::Z),
+        ])
+    }
+
+    /// THE GIZMO OF A THING LAID ON A TABLE: the shifts along the frame's X and Y and the three turns - a part tipped
+    /// over onto another side and turned on the table, never lifted off it, its height kept by its resting there.
+    ///
+    /// # Errors
+    ///
+    /// The [`CodeError`] of a key, which the fixed codes never meet.
+    pub fn on_table() -> Result<MoveGizmo, CodeError> {
+        MoveGizmo::of([
+            PlacementField::Shift(Axis3::X),
+            PlacementField::Shift(Axis3::Y),
+            PlacementField::Turn(Axis3::X),
+            PlacementField::Turn(Axis3::Y),
             PlacementField::Turn(Axis3::Z),
         ])
     }

@@ -94,6 +94,9 @@ fn watched_part(
     let Some(Recipe { source, key: recipe }) = recipe else {
         return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
     };
+    if turned_in_cad(view, part, source) {
+        return Some(said(view, part, about, key!("cam-part-changed-notice"), Some(recipe)));
+    }
     if recipe == part.print.recipe {
         return None;
     }
@@ -111,6 +114,17 @@ fn watched_part(
         Drift::Same | Drift::Rebuilt | Drift::AskShape | Drift::SourceGone => {
             Some(Watched { about, notice: None, kept: Some(recipe) })
         }
+    }
+}
+
+/// WHETHER THE BODY OF `part` STANDS TURNED IN THE CAD since its copy was laid: it keeps its shape and its recipe, yet
+/// is brought in again to lie as it stands now. A sheet stands on the plane of its sketch, not where its component
+/// stands, so its turn is not read here: bringing it in again compares it ([`ImportedPart::turned_in_cad`]).
+fn turned_in_cad(view: &BenchView<'_>, part: &ImportedPart, source: ShapeSource) -> bool {
+    match source {
+        ShapeSource::Body(_) => qymcad_ops::seen_world(view.doc, view.facts, AnyId::Component(part.source.component))
+            .is_ok_and(|placed| part.turned_in_cad(placed.rotation)),
+        ShapeSource::Sheet(_) => false,
     }
 }
 

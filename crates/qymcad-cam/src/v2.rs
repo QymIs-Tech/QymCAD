@@ -50,6 +50,7 @@ impl SectionV2 {
                     outline: Vec::new(),
                     laid_by: Vec3::ZERO,
                     turned: qymcad_math::Angle::ZERO,
+                    tipped: qymcad_math::Rotation3::IDENTITY,
                 };
                 (id, part)
             })

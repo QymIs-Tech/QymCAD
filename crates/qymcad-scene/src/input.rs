@@ -50,16 +50,26 @@ pub struct SceneInput<'a> {
     pub plate: Option<crate::LaidPlate>,
 }
 
-/// A BODY OR A SKETCH DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the body the
-/// gizmo of a part drags, the sketch moved on its plane, moved rigidly as the hand moves, as a part dragged in an
-/// assembly is drawn by its placement - no rebuild runs until the move is applied, and what is built on a sketch
-/// carried stands where it was.
+/// A BODY, A SKETCH OR A COPY DRAWN CARRIED by a placement on top of where it stands, in the frame of its part: the
+/// body the gizmo of a part drags, the sketch moved on its plane, the copy an add-on lays again, moved rigidly as the
+/// hand moves, as a part dragged in an assembly is drawn by its placement - no rebuild runs until the move is applied,
+/// and what is built on a sketch carried stands where it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Carried {
     /// The body.
     pub item: ItemRef,
     /// The placement it is carried by, in the frame of its part.
     pub by: qymcad_math::Placement,
+}
+
+/// THE WORLD `item` IS DRAWN AT, standing at `world`: carried by the first of `carried` that carries it, on top of
+/// where it stands; at `world` when none does.
+pub(crate) fn carried_world(
+    carried: &[Carried],
+    item: ItemRef,
+    world: qymcad_math::Placement,
+) -> qymcad_math::Placement {
+    carried.iter().find(|one| one.item == item).map_or(world, |one| one.by.then(world))
 }
 
 /// What is being edited.

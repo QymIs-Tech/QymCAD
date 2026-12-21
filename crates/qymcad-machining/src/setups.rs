@@ -89,7 +89,7 @@ pub(crate) fn asked(request: &SectionRequest, read: SetupRead<'_>) -> Result<Set
     let SetupRead { chain, was, changing } = read;
     let stock_read = StockRead { request, was, chain, changing };
     let so_far = Setup {
-        parts: picked_parts(request, chain.own)?,
+        parts: picked_parts(request, PARTS, chain.own)?,
         zero: zero_asked(stock_read)?,
         side: side_asked(stock_read)?,
         offset: offset_asked(request, was.offset),
@@ -181,10 +181,11 @@ pub(crate) fn picked_copy(value: &SlotValue, own: &OwnSection) -> Option<PartCop
     copy_of(*laid, own)
 }
 
-/// The parts whose copies `request` puts in the slot [`PARTS`], each once, in the order picked.
-fn picked_parts(request: &SectionRequest, own: &OwnSection) -> Result<Vec<PartCopyId>, Refusal> {
+/// THE PARTS WHOSE COPIES `request` PUTS IN THE SLOT `slot`, each once, in the order picked; a pick there that is no
+/// copy of a part held is refused in words.
+pub(crate) fn picked_parts(request: &SectionRequest, slot: &str, own: &OwnSection) -> Result<Vec<PartCopyId>, Refusal> {
     let mut parts = Vec::new();
-    for pick in crate::named::picks_in(request, PARTS) {
+    for pick in crate::named::picks_in(request, slot) {
         let part = picked_copy(&pick, own).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
         if !parts.contains(&part) {
             parts.push(part);

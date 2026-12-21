@@ -549,16 +549,20 @@ impl CamSectionOp {
         limits_of(machine.as_ref())
     }
 
+    /// THE BRINGING IN `request` ASKS: the bodies and sheets it picks, laid beside the copies of the view; a copy it
+    /// names left out of the view takes no room.
+    fn import_asked(&self, request: &SectionRequest, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
+        let shown = ctx.facts.shown_bodies();
+        let bodies = brought(request)?.into_iter().map(|one| bring(ctx, &shown, one)).collect::<Result<_, _>>()?;
+        let unseen = crate::setups::picked_parts(request, crate::import_window::UNSEEN, &self.section)?;
+        Ok(CamOp::Import(ImportAsk { bodies, unseen }))
+    }
+
     /// The operation of the CAM `request` asks of the section `held`.
     fn cam_op(&self, request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<CamOp, Refusal> {
         let read = ChainRead::of_section(ctx, SectionHeld { section: held, own: &self.section });
         match self.step {
-            CamStep::Import => {
-                let shown = ctx.facts.shown_bodies();
-                let bodies =
-                    brought(request)?.into_iter().map(|one| bring(ctx, &shown, one)).collect::<Result<_, _>>()?;
-                Ok(CamOp::Import(ImportAsk { bodies }))
-            }
+            CamStep::Import => self.import_asked(request, ctx),
             CamStep::Reimport => {
                 let picked = picked_part(request, held, ctx)?;
                 let sheet = held.part(picked.part).is_some_and(|part| part.source.shape.sheet().is_some());

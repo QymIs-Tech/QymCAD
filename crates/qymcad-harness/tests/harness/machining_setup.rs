@@ -71,6 +71,32 @@ fn the_copy_selected_before_setup_is_taken_at_once_and_enter_makes_one_setup_of_
     assert_eq!(cam_section(&driver).parts().count(), 1, "undo took the part out with the setup");
 }
 
+/// How far the box of a tool stands from what it holds at most, points: beside it, never in a corner of the view.
+const BOX_BESIDE: f32 = 250.0;
+
+/// THE BOX OF "SET UP" STANDS BY THE COPY IT HOLDS WHOLE, clicked on its top face in the view, as the box of a tool of
+/// the CAD stands by the body it holds.
+/// Reported behaviour: the box of the setup went to the corner of the view, far from the cylinder it was set up on.
+#[test]
+fn the_box_of_set_up_stands_beside_the_copy_it_holds() {
+    let mut driver = block_in_machining("machining-setup-box-beside");
+    let section = cam_section(&driver);
+    let part = section.parts().next().expect("the part brought in");
+    setup_on_the_copy(&mut driver);
+    let qymcad_cam::PartExtent::Measured(extent) = part.part.extent else { panic!("the part is measured") };
+    let camera = driver.view().expect("the view").camera;
+    let corners: Vec<egui::Pos2> =
+        extent.corners().iter().map(|corner| qymcad_ui::pos_of(camera.project(*corner).screen)).collect();
+    let copy = egui::Rect::from_points(&corners);
+    let caption = driver.say(qymcad_phrase::key!("cam-setup-side"));
+    let field = driver.field_at_geometry(&caption).and_then(|node| node.bounds).expect("the field of the margin");
+    driver.quit();
+    assert!(
+        copy.expand(BOX_BESIDE).intersects(field),
+        "the box stands at {field:?}, away from the copy on the screen at {copy:?}"
+    );
+}
+
 #[test]
 fn a_click_on_the_stock_of_a_setup_reaches_the_copy_inside_it() {
     let mut driver = block_in_machining("machining-setup-through");
