@@ -254,9 +254,9 @@ fn to_lay(sketch: &SketchRec, facts: &dyn DerivedFacts) -> Vec<Fresh> {
 
 /// The refusal of a lay of the projections of a sketch where there is nothing to lay: every edge the derived data
 /// gives is held by a curve already, and every curve stands where its body lays it now, or nothing is built for them.
-/// `None` when there is something to lay - an edge new, or a curve its rebuilt body moved, which the settle of the
-/// sketch the lay touches writes back ([`super::relaid::write_back`]) - or the sketch is not there (the check of the
-/// records refuses that).
+/// `None` when there is something to lay - an edge new, or a curve its rebuilt body moved or resized, which the settle
+/// of the sketch the lay touches writes back ([`super::relaid::write_back`]) - or the sketch is not there (the check of
+/// the records refuses that).
 pub(super) fn nothing_to_lay(view: DocView<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Option<Refusal> {
     let sketch = view.sketch(lay.sketch)?;
     let still = to_lay(sketch, facts).is_empty() && !super::relaid::relaid_moved(sketch, facts);

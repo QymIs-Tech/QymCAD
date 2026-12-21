@@ -38,16 +38,32 @@ pub(super) fn relaid(sketch: &SketchRec, facts: &dyn DerivedFacts) -> BTreeMap<I
 }
 
 /// WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve
-/// puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored. The body was rebuilt since the sketch
-/// was last edited; the sketch is to follow it. Reported behaviour: a face projected as construction stayed where it
-/// was after the part was rebuilt, and every curve dimensioned to it with it.
+/// puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored, or a whole circle whose radius it
+/// changes by more than that. The body was rebuilt since the sketch was last edited; the sketch is to follow it.
+/// Reported behaviour: a face projected as construction stayed where it was after the part was rebuilt, and every
+/// curve dimensioned to it with it. Reported behaviour: a circle projected off a cylinder grew with its diameter while
+/// the circle made equal to it kept its size - the centre stood still, and no point was seen to move.
 pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool {
-    relaid(sketch, facts).iter().any(|(entity, curve)| {
-        sketch.entities.get(*entity).is_some_and(|record| {
-            places(sketch, &record.kind, curve).iter().any(|moved| {
-                sketch.point_at(moved.point).is_some_and(|at| at.distance(moved.to) > qymcad_math::tol::SKETCH_WELD.mm)
-            })
-        })
+    let relaid = relaid(sketch, facts);
+    let weld = qymcad_math::tol::SKETCH_WELD.mm;
+    relaid.keys().any(|entity| {
+        let Some(record) = sketch.entities.get(*entity) else { return false };
+        let Some(placed) = relaid.get(entity).and_then(|curve| placed(sketch, &record.kind, curve)) else {
+            return false;
+        };
+        let moved = placed
+            .points
+            .iter()
+            .any(|moved| sketch.point_at(moved.point).is_some_and(|at| at.distance(moved.to) > weld));
+        // a whole circle re-laid keeps its centre: only its radius says it moved
+        let resized = if let EntityKind::Circle { radius, .. } = &record.kind
+            && let Some(now) = placed.radius
+        {
+            (now.mm - radius.mm).abs() > weld
+        } else {
+            false
+        };
+        moved || resized
     })
 }
 

@@ -2930,7 +2930,7 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 The curves of a sketch's projections as the rebuild laid them again from the body it built
 
 - `pub(super) fn relaid(sketch: &SketchRec, facts: &dyn DerivedFacts) -> BTreeMap<Id<EntityRec>, Curve>` - The curves of the projections of `sketch` that follow their body, by the stored curve each lays again, as `facts` give them.
-- `pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool` - WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored.
+- `pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool` - WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored, or a whole circle whose radius it changes by more than that.
 - `pub(super) struct Moved` - A point of the sketch moved to where a re-laid curve puts it.
 - `pub(super) fn places(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Vec<Moved>` - Where the points of the stored curve `kind` go for it to stand as its re-laid `curve`: what the projection reads its ends from, where the body stands now.
 - `struct Placed` - What a stored curve is written as to stand where its re-laid curve stands.
