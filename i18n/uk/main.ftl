@@ -1986,6 +1986,14 @@ cam-table-taller = Висота заготовки { $tall }, хід осі Z { 
 cam-setup = Налагодити
 cam-setup-hint = Задати заготовку й нуль для вибраних деталей
 cam-setup-ask = Виберіть деталі на столі
+# The command that moves and turns one part brought in, on the table.
+cam-lay-part = Розташувати деталь
+# Its hint.
+cam-lay-part-hint = Зсунути й повернути одну деталь на столі: потягніть стрілки й кільце або введіть, де вона стоїть і її поворот
+# The ask of its slot.
+cam-lay-part-ask = Виберіть деталь, яку треба зсунути
+# A click on nothing.
+cam-lay-part-missed = Повз: клацніть деталь на столі (Esc — вийти)
 cam-setup-side = Припуск збоку
 cam-setup-top = Припуск зверху
 cam-setup-zero = Нуль
@@ -2053,6 +2061,12 @@ cam-take-again = Взяти контур знову
 cam-step-take-again = Взяти контур знову
 cam-cut-missed = Повз: клацніть грань, ребро або контур ескізу (Esc — вийти)
 cam-cut-depth = Глибина
+# The height over the top of the stock the cutter travels at between chains and holes.
+cam-clearance-height = Безпечна висота
+# The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
+cam-retract-height = Висота відведення
+# A refusal: the travel heights typed out of their order.
+cam-retract-above-clearance = Висота відведення вища за безпечну. Опустіть відведення або підніміть безпечну висоту.
 cam-cutter-diameter = Діаметр фрези
 cam-step-down = Крок за глибиною
 cam-feed = Подача

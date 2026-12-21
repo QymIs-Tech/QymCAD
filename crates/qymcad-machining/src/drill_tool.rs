@@ -117,7 +117,7 @@ impl DrillTool {
             naming: Naming::Plain,
             shown,
         };
-        let spec = ToolSpec {
+        let mut spec = ToolSpec {
             id: qymcad_tool::kit::tool_id(bench, TOOL)?,
             head: HEAD.tool_head()?,
             flow: Flow::Command,
@@ -182,9 +182,9 @@ impl DrillTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Hole)?;
         Rates::from(DrillRates::DEFAULT).put_on(&mut spec, &holes)?;
+        crate::op_heights::put_on(&mut spec, &holes)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(DrillTool {
@@ -331,7 +331,8 @@ impl Tool for DrillTool {
             DrillBottom::HoleBottom | DrillBottom::TipThrough { .. } => BottomChoice::Hole,
         };
         let state = BOTTOM.put(CYCLE.put(state, CycleChoice::of(record.cycle)), bottom);
-        Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
+        let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -423,7 +424,10 @@ impl crate::command::Offered for DrillTool {
             } else if *key == self.depth {
                 TYPICAL_DEPTH
             } else {
-                Rates::from(DrillRates::DEFAULT).typical(key).unwrap_or(TYPICAL_DIAMETER.mm)
+                Rates::from(DrillRates::DEFAULT)
+                    .typical(key)
+                    .or_else(|| crate::op_heights::typical(key))
+                    .unwrap_or(TYPICAL_DIAMETER.mm)
             }
         };
         Ok(ToolContract {

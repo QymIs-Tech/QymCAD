@@ -1990,6 +1990,14 @@ cam-table-taller = The stock is { $tall } tall, the axis Z travels { $travel }: 
 cam-setup = Set up
 cam-setup-hint = Make the stock and the work zero of the selected parts
 cam-setup-ask = Select the parts to machine on the table
+# The command that moves and turns one part brought in, on the table.
+cam-lay-part = Lay part
+# Its hint.
+cam-lay-part-hint = Move and turn one part on the table: drag the arrows and the ring, or type where it stands and its turn
+# The ask of its slot.
+cam-lay-part-ask = Select the part to move
+# A click on nothing.
+cam-lay-part-missed = Missed: click a part on the table (Esc leaves)
 cam-setup-side = Side margin
 cam-setup-top = Top margin
 cam-setup-zero = Zero
@@ -2057,6 +2065,12 @@ cam-take-again = Take the contour again
 cam-step-take-again = Take the contour again
 cam-cut-missed = Missed: click a face, an edge or a contour of a sketch (Esc leaves)
 cam-cut-depth = Depth
+# The height over the top of the stock the cutter travels at between chains and holes.
+cam-clearance-height = Clearance height
+# The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
+cam-retract-height = Retract height
+# A refusal: the travel heights typed out of their order.
+cam-retract-above-clearance = The retract height stands above the clearance height. Lower the retract or raise the clearance.
 cam-cutter-diameter = Cutter diameter
 cam-step-down = Step down
 cam-feed = Feed

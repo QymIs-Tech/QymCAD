@@ -49,6 +49,7 @@ impl SectionV2 {
                     extent: PartExtent::Unmeasured,
                     outline: Vec::new(),
                     laid_by: Vec3::ZERO,
+                    turned: qymcad_math::Angle::ZERO,
                 };
                 (id, part)
             })

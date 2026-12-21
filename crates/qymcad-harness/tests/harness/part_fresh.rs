@@ -5,7 +5,7 @@ use qymcad_harness::Fixture;
 use qymcad_math::Point3;
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, ModeKey, code};
 
-use crate::{shown_number, start};
+use crate::start;
 
 /// A field of the box and the number the released program opened it on.
 struct Opens {
@@ -118,7 +118,7 @@ fn every_tool_of_the_part_opens_on_the_released_numbers_and_choices() {
         driver.click_aim(&row.pick).expect("the pick");
         driver.settle().expect("settled");
         for Opens { field, number } in &row.fields {
-            let shown = shown_number(&mut driver, &FieldKey::of(field.clone()));
+            let shown = driver.field_number(&FieldKey::of(field.clone()));
             if shown.is_none_or(|shown| (shown - number).abs() > 1e-9) {
                 faults.push(format!("{}: {field} shows {shown:?}, released {number}", row.tool));
             }

@@ -339,6 +339,22 @@ impl Driver {
         self.field_where(caption, Where::View)
     }
 
+    /// THE NUMBER THE FIELD `field` OF THE TOOL IN HAND SHOWS, read off the window at the geometry by its caption as
+    /// the person reads it: its unit left off, a decimal comma read as a point. `None` with nothing in hand, the field
+    /// not shown, or no number in it.
+    pub fn field_number(&mut self, field: &qymcad_tool::FieldKey) -> Option<f64> {
+        let caption = self
+            .harness()
+            .held(|tool| {
+                tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
+            })
+            .flatten()?;
+        let words = self.harness().say(&caption);
+        let text = self.field_at_geometry(&words).and_then(|node| node.value)?;
+        let number: String = text.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | ',')).collect();
+        number.replace(',', ".").parse().ok()
+    }
+
     /// EVERY FIELD AT THE GEOMETRY after a caption `caption`: a box that writes the caption twice (the X of an origin
     /// and the X of a direction) holds a field after each.
     pub fn fields_at_geometry(&mut self, caption: &str) -> Vec<SeenNode> {

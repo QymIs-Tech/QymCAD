@@ -1791,6 +1791,10 @@ cam-step-machine = Choose the machine
 cam-step-import = Bring parts into the machining
 cam-step-reimport = Bring part in again
 cam-step-remove = Take part out of the machining
+# The step that lays a part again.
+cam-step-lay-part = Lay part
+# A refusal.
+cam-part-not-laid = The part is moved or turned by what is no number. Type a number.
 cam-step-setup-add = Make setup
 cam-step-setup-change = Change setup
 cam-step-setup-remove = Remove setup

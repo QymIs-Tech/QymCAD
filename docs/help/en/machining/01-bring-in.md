@@ -83,6 +83,21 @@ the part lost are tinted red on its copy; faces it gained are filled green and f
 now. The bar says how many faces are new, gone and moved, the volume before and after, and how many operations will be
 carried over and how many must be picked again. Press Enter to bring the part in again, Esc to leave all as it was.
 
+## Laying a part where you want it
+
+Each part brought in is laid on the table on its own. To move or turn one, select it and press **Lay part** on the bar
+(or press it and click the part). Two arrows and a ring stand in the middle of the part, the arrows always along the
+X and Y of the table. The fields show where the part stands now: X and Y of its middle, and its turn. Type where it
+should stand - 90 in the turn turns it to 90 degrees, however it was turned - or drag an arrow to move it along X or
+Y, or the ring to turn it about its upright line. Its outline shows where it will lie. Press Enter to lay it there;
+the tool stays on the part, its fields showing where it now stands. Enter with nothing changed leaves the part as it
+is and adds no step to undo. Esc leaves it where it was. The operations of the part go with it.
+
+- **"Missed: click a part on the table".** The click landed on nothing, or on a stock or a clamp: click the part
+  itself.
+- **"The part is moved or turned by what is no number".** A field holds a name or a formula that gives no number:
+  type a number.
+
 ## When it did not work
 
 - **"Nothing found — try another word".** No part has a name holding what you typed: check the spelling or type fewer

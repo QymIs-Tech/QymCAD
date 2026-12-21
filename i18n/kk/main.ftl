@@ -1988,6 +1988,14 @@ cam-table-taller = Дайындаманың биіктігі { $tall }, Z осі
 cam-setup = Баптау
 cam-setup-hint = Таңдалған бөлшектердің дайындамасы мен нөлін беру
 cam-setup-ask = Үстелдегі бөлшектерді таңдаңыз
+# The command that moves and turns one part brought in, on the table.
+cam-lay-part = Бөлшекті орналастыру
+# Its hint.
+cam-lay-part-hint = Үстелдегі бір бөлшекті жылжыту және бұру: көрсеткілер мен сақинаны тартыңыз немесе оның орны мен бұрылысын енгізіңіз
+# The ask of its slot.
+cam-lay-part-ask = Жылжытатын бөлшекті таңдаңыз
+# A click on nothing.
+cam-lay-part-missed = Қате: үстелдегі бөлшекті шертіңіз (Esc — шығу)
 cam-setup-side = Бүйір әдібі
 cam-setup-top = Үстіңгі әдіп
 cam-setup-zero = Нөл
@@ -2055,6 +2063,12 @@ cam-take-again = Контурды қайта алу
 cam-step-take-again = Контурды қайта алу
 cam-cut-missed = Тимеді: қырды, қабырғаны немесе эскиз контурын басыңыз (Esc — шығу)
 cam-cut-depth = Тереңдік
+# The height over the top of the stock the cutter travels at between chains and holes.
+cam-clearance-height = Қауіпсіз биіктік
+# The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
+cam-retract-height = Шегіну биіктігі
+# A refusal: the travel heights typed out of their order.
+cam-retract-above-clearance = Шегіну биіктігі қауіпсіз биіктіктен жоғары. Шегінуді төмендетіңіз немесе қауіпсіз биіктікті көтеріңіз.
 cam-cutter-diameter = Фреза диаметрі
 cam-step-down = Тереңдік қадамы
 cam-feed = Беріс

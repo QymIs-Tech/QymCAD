@@ -118,6 +118,19 @@ pub(crate) fn placed_asked(request: &SectionRequest, was: TablePlace, said: &dyn
     Ok(TablePlace { x: along(Axis3::X, was.x)?, y: along(Axis3::Y, was.y)?, turn })
 }
 
+/// The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole
+/// turn either way.
+pub(crate) fn place_spec(number: PlacementField) -> qymcad_value::ValueSpec {
+    let most = match number {
+        PlacementField::Shift(_) => TablePlace::MOST.mm,
+        PlacementField::Turn(_) => 360.0,
+    };
+    qymcad_value::ValueSpec {
+        range: crate::tool_parts::field_range(-most..=most),
+        ..qymcad_ops::placement_spec(number)
+    }
+}
+
 /// The number `which` of `place`, as its field shows it: along the table, mm, or the turn on it, deg.
 pub(crate) fn place_number(place: TablePlace, which: PlacementField) -> f64 {
     match which {

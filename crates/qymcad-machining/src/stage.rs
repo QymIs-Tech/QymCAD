@@ -93,8 +93,9 @@ pub(crate) fn operation_unwritten(section: &CamSection, operation: OperationId) 
 }
 
 /// WHY THE COMMAND `command` IS TOO EARLY over `section`, in the words its tool refuses with; `None` when it may run. A
-/// command not named here works on a part in a setup, as every operation does. "Write programs" writes the active
-/// setup, so it waits for an operation there; "Simulate" runs on a setup with none: in hand it says what to do.
+/// command not named here works on a part in a setup, as every operation does; a part is laid on the table and set up
+/// once it is brought in. "Write programs" writes the active setup, so it waits for an operation there; "Simulate" runs
+/// on a setup with none: in hand it says what to do.
 pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
     let stage = Stage::of(section);
     let active = section.active_setup().map(|active| active.id);
@@ -102,7 +103,7 @@ pub(crate) fn early(command: &str, section: &CamSection) -> Option<Refusal> {
     let lacks: &dyn Said = match command {
         crate::import_window::BRING_IN | crate::KITS | crate::machine_tool::TOOL => return None,
         _ if stage == Stage::Empty => &StageSaid::NoPart,
-        crate::setup_tool::TOOL => return None,
+        crate::setup_tool::TOOL | crate::lay_tool::TOOL => return None,
         crate::manual_tool::TOOL if no_setup => &ManualSaid::NoSetup,
         crate::simulate_tool::TOOL if no_setup => &SimulateSaid::NoSetup,
         _ if no_setup => &SetupChoiceSaid::NoSetup,

@@ -183,6 +183,7 @@ impl EngraveTool {
         let mut spec = spec;
         let bar = OpBar::put_on(&mut spec, &diameter, words.job)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
+        crate::op_heights::put_on(&mut spec, &curves)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(EngraveTool { sort, spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
@@ -270,7 +271,8 @@ impl Tool for EngraveTool {
         if record.heights.bottom.from == HeightFrom::Chain {
             state.fields.insert(self.depth.clone(), kept(-record.heights.bottom.offset.mm));
         }
-        Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
+        let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -352,7 +354,10 @@ impl crate::command::Offered for EngraveTool {
                 .map(|spec| {
                     // a V-bit stays one whose flanks reach the depth typed
                     let length = if spec.key == self.diameter { self.sort.fresh_tool().diameter().mm } else { TYPICAL };
-                    let typical = Rates::from(OpRates::ENGRAVER).typical(&spec.key).unwrap_or(length);
+                    let typical = Rates::from(OpRates::ENGRAVER)
+                        .typical(&spec.key)
+                        .or_else(|| crate::op_heights::typical(&spec.key))
+                        .unwrap_or(length);
                     FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
                 })
                 .collect(),

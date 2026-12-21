@@ -8,7 +8,8 @@ use qymcad_math::{Placement, Unit3};
 use qymcad_scene::LaidLook;
 use qymcad_select::Picked;
 use qymcad_tool::{
-    BenchLaid, BenchView, HitAnswer, LaidShape, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, ToolState,
+    BenchLaid, BenchView, HitAnswer, LaidShape, Pick, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, ToolSpec,
+    ToolState, usual,
 };
 
 use crate::kept::OwnSection;
@@ -123,6 +124,38 @@ pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRe
     if !copies.is_empty() {
         state.slots.insert(slot.clone(), SlotFill::of(copies));
     }
+}
+
+/// THE SLOT `slot` OF `state` LEFT WITH WHOLE COPIES OF PARTS ALONE, each once: a face or an edge of a copy selected
+/// stands for the copy whole ([`copies_alone`]). What a tool that lays copies takes of the selection.
+pub(crate) fn whole_copies(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>) {
+    copies_alone(state, slot, read);
+    let Some(fill) = state.slots.remove(slot) else { return };
+    let mut copies: Vec<SlotValue> = Vec::new();
+    for value in fill.values() {
+        let whole = match *value {
+            SlotValue::Item(picked) if matches!(picked.item, ItemRef::Laid(_)) => {
+                SlotValue::Item(Picked::whole(picked.item))
+            }
+            SlotValue::Item(_)
+            | SlotValue::Plane(_)
+            | SlotValue::Axis(_)
+            | SlotValue::Space(_)
+            | SlotValue::Sheet(_) => *value,
+        };
+        if !copies.contains(&whole) {
+            copies.push(whole);
+        }
+    }
+    if !copies.is_empty() {
+        state.slots.insert(slot.clone(), SlotFill::of(copies));
+    }
+}
+
+/// THE ANSWER OF A TOOL THAT WORKS ON COPIES TO A CLICK: what the spec's slots want of `pick`, read as the copy it means
+/// ([`hit_meant`]).
+pub(crate) fn copy_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, read: CopiesRead<'_>) -> HitAnswer {
+    hit_meant(usual::fill_by_wants(spec, state, pick), read)
 }
 
 /// What copies are read of.

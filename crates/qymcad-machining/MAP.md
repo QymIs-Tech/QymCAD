@@ -1161,9 +1161,51 @@ What the Machining lays in the view: the copy of every part brought in, where th
 - `fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid` - The copies, the clamps and the table `laying` names.
 - `fn records(section: &CamSection) -> Vec<LaidRef>` - The setups, the rows of the plan and the clamps of `section` as the items their rows select.
 - `pub(crate) fn copies_alone(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH COPIES OF PARTS ALONE, each thing once: what a tool that works on copies takes of the selection ([`copy_meant`]).
+- `pub(crate) fn whole_copies(state: &mut ToolState, slot: &SlotKey, read: CopiesRead<'_>)` - THE SLOT `slot` OF `state` LEFT WITH WHOLE COPIES OF PARTS ALONE, each once: a face or an edge of a copy selected stands for the copy whole ([`copies_alone`]).
+- `pub(crate) fn copy_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, read: CopiesRead<'_>) -> HitAnswer` - THE ANSWER OF A TOOL THAT WORKS ON COPIES TO A CLICK: what the spec's slots want of `pick`, read as the copy it means ([`hit_meant`]).
 - `pub(crate) struct CopiesRead` - What copies are read of.
 - `pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<SlotValue>` - WHAT A PICK MEANS TO A TOOL THAT WORKS ON COPIES: a copy or an element of one itself; a sketch or something drawn in it the copy of its part ([`part_meant`]).
 - `pub(crate) fn hit_meant(answer: HitAnswer, read: CopiesRead<'_>) -> HitAnswer` - `answer` to a click of a tool that works on copies, what it puts in a slot read as the copy it means ([`copy_meant`]); what means no copy - a stock, a clamp, a sketch of no part brought in - refused in words.
+
+## `qymcad_machining::lay_tool`
+
+The tool "Lay part": the copy of a part selected before the command is taken at once, the move gizmo in the middle
+
+- `pub(crate) const TOOL: &str` - The code of the tool and of its command.
+- `pub(crate) const HEAD: CommandHead` - The head of its command.
+- `const PART: &str` - The slot of the copy laid.
+- `const OUTLINE_WIDTH: f64` - The width of the outline drawn where the copy will lie, points.
+- `pub(crate) struct LayTool` - The tool.
+- `impl LayTool`
+  - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<LayTool, KitFault>` - The tool of the workbench `bench`.
+  - `fn request_of(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SectionRequest>` - THE REQUEST THE TOOL HOLDS NOW: the copy picked and the numbers its fields hold - where it is to stand; `None` while nothing is picked.
+  - `fn picked(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Picking>` - The copy picked, as it stands now, and how the request of the fields lays it from there ([`lay_asked`]); `None` while nothing is picked or the request does not read.
+  - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The request of the tool for Enter; fields that say where the copy stands already move nothing and make no step.
+- `fn part_slot(part: &SlotKey) -> SlotSpec` - The slot of the copy: a copy laid on the table is picked whole; what was selected before the command is taken at once.
+- `fn moves(part: &SlotKey) -> GizmoMoves` - What the gizmo moves: where the copy stands on the table - the middle of its box along X and Y and its turn - each showing where it stands now until something is typed or dragged.
+- `pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSection) -> Result<LayAsk, Refusal>` - THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its box along X and Y and its turn on the table, in `held` - each number not said where it stands now.
+- `fn standing(copy: &ImportedPart) -> TablePlace` - WHERE A COPY STANDS NOW, as the fields of the tool show it: the middle of its box on the table, and its turn there the short way round.
+- `struct Relaid` - A copy laid from where it stands to where it is asked to stand.
+- `impl Relaid`
+  - `fn lay(self) -> Lay` - The move and the turn that bring it there: its middle moved by the difference, turned by the difference of the turns about the upright line through that middle.
+- `struct Picking` - The copy picked as it stands now, where that is, and how it is laid.
+- `impl Tool for LayTool`
+  - `fn spec(&self) -> &ToolSpec`
+  - `fn start(&self, start: &ToolStart, read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - What was selected before the command is taken at once: the first copy of it, whole.
+  - `fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer` - A copy of a part brought in goes into the slot; anything else laid there (a stock, a clamp) is refused.
+  - `fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer`
+  - `fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow`
+  - `fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived` - The live preview: the outline of the copy where it will lie, at its top; the arrows and the ring in the middle of its box there, the arrows along the axes of the table.
+  - `fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - The copy laid, as one request on the section.
+  - `fn back(&self, state: &ToolState) -> Back`
+  - `fn after(&self, state: &ToolState, _applied: &Made, _read: &ToolRead<'_>) -> After` - The copy laid, the tool stays on it, its fields given back to it: they show where it stands now, and the next number typed lays it from there.
+  - `fn reopen(&self, target: &ReopenTarget, _read: &ToolRead<'_>) -> Result<ToolState, Refusal>` - Nothing reopens it: a copy laid is laid again by a new take.
+  - `fn hooks(&self) -> Option<&dyn FrameHooks>`
+- `impl FrameHooks for LayTool`
+  - `fn missed(&self, _state: &ToolState) -> Option<Refusal>` - A click on nothing is refused in words, the tool staying in hand.
+- `impl crate::command::Offered for LayTool`
+  - `fn command(&self) -> Result<CommandRow, KitFault>` - The command that takes the tool: on the bar of the Machining, beside the setup.
+  - `fn contract(&self) -> Result<ToolContract, KitFault>` - THE CONTRACT of the tool: on the block brought into the Machining, a click on its copy and Enter leave it where it stands, no step made; a place or a turn typed lays it again - the section rewritten, no side file more; a click on nothing is a miss.
 
 ## `qymcad_machining::lead`
 
@@ -1697,6 +1739,28 @@ WHAT COOLS THE CUT OF AN OPERATION, chosen at its tool: off, a flood or a mist. 
 
 - `pub(crate) const COOLANT: OpChoice<Coolant>` - THE COOLANT OF AN OPERATION, off until chosen.
 
+## `qymcad_machining::op_heights`
+
+THE TRAVEL HEIGHTS OF AN OPERATION in the section "Heights" of its box: the clearance the cutter travels at between
+
+- `pub(crate) const CLEARANCE: &str` - The field of the clearance height.
+- `pub(crate) const RETRACT: &str` - The field of the retract height.
+- `const MOST_HEIGHT: f64` - The highest a travel height is typed over the stock, mm: past the 600 of the Z travel of a large router.
+- `const TYPICAL_CLEARANCE: f64` - What the contract of a tool types into the clearance: another number than the 10 of a fresh operation.
+- `const TYPICAL_RETRACT: f64` - What the contract of a tool types into the retract: another number than the 5 of a cut and the 2 of a drilling.
+- `struct HeightField` - A field of a travel height: its code and its caption.
+- `const FIELDS: [HeightField; 2]` - The two fields in the order of the box.
+- `enum HeightsSaid` - Why the heights typed are not taken.
+- `impl Said for HeightsSaid`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `pub(crate) fn put_on(spec: &mut ToolSpec, slot: &SlotKey) -> Result<(), KitFault>` - THE TWO FIELDS PUT INTO THE BOX OF `spec`, shown once `slot` is filled, each showing what the operation has until typed ([`offered`]).
+- `pub(crate) fn holds(key: &FieldKey) -> bool` - Whether `key` is one of the two fields: what the section "Heights" holds.
+- `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` with the travel heights of `kind` in their fields: what the reopening of an operation opens on.
+- `pub(crate) fn offered(kind: &OperationKind) -> impl Iterator<Item = FieldSet>` - The travel heights of `kind` as its fields show them while untyped.
+- `pub(crate) fn typical(key: &FieldKey) -> Option<f64>` - What the contract of a tool types into the field `key`, if it is one of the two.
+- `pub(crate) fn raised(asked: OperationAsked, request: &SectionRequest) -> Result<OperationAsked, Refusal>` - `asked` WITH THE TRAVEL HEIGHTS `request` TYPES, each untyped one as the operation has it.
+
 ## `qymcad_machining::op_layout`
 
 THE BOX OF AN OPERATION IN SECTIONS: the cutter and its feeds, how deep it goes, its passes, the way in and out.
@@ -2158,7 +2222,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 
 - `pub(crate) enum CamStep` - What an operation of the section does.
 - `impl CamStep`
-  - `pub(crate) const ALL: [CamStep; 56]` - Every step, in the order they are registered.
+  - `pub(crate) const ALL: [CamStep; 57]` - Every step, in the order they are registered.
   - `pub(crate) fn name(self) -> Key` - The name of the step of the document it makes.
   - `pub(crate) fn code(self) -> &'static str` - The code of the operation.
 - `pub(crate) struct CamSectionOp` - One operation of the Machining's section.
@@ -2418,7 +2482,6 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `const LAID_BESIDE: f64` - How far beside the parts on the table a part standing over them in the CAD is laid, mm, as bringing it in lays it.
 - `fn box_layout(material: &ModeKey) -> BoxLayout` - THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar after the zero.
 - `fn on_table(parts: &SlotKey) -> GizmoMoves` - What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
-- `fn place_spec(number: PlacementField) -> ValueSpec` - The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole turn either way.
 - `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 - `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the setup, in the colour of the axis, over everything.
 - `impl Tool for SetupTool`
@@ -2485,6 +2548,7 @@ A setup of the Machining's section as a request names it: the copies picked for 
 - `pub(crate) fn asked(request: &SectionRequest, read: SetupRead<'_>) -> Result<Setup, Refusal>` - THE SETUP `request` ASKS, changing `read.was` - a fresh setup, or the setup the request changes: the parts whose copies it picks, its stock, its place on the table as typed, its zero, its side and its work offset as chosen and picked ([`crate::setup_stock`]); what the request does not name (a number not typed, a choice not made) stays as `was` holds it.
 - `fn place_asked(request: &SectionRequest, was: TablePlace) -> Result<TablePlace, Refusal>` - Where `request` asks the stock to lie on the table, `was` where it does not say.
 - `pub(crate) fn placed_asked(request: &SectionRequest, was: TablePlace, said: &dyn Said) -> Result<TablePlace, Refusal>` - WHERE `request` ASKS A THING TO STAND IN THE PLANE OF THE TABLE - along X, along Y and turned about Z, by the fields of a placement - `was` where it does not say; a field that holds no number refused as `said`.
+- `pub(crate) fn place_spec(number: PlacementField) -> qymcad_value::ValueSpec` - The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole turn either way.
 - `pub(crate) fn place_number(place: TablePlace, which: PlacementField) -> f64` - The number `which` of `place`, as its field shows it: along the table, mm, or the turn on it, deg.
 - `pub(crate) struct MaterialPicked` - A request on the material of a setup, and the setup it changes.
 - `pub(crate) fn material_asked(picked: MaterialPicked<'_>, shelves: &dyn ShelfDoor) -> Result<Option<StockMaterial>, Refusal>` - THE MATERIAL A SETUP IS ASKED WITH: the one chosen, copied off its library as it stands now; the copy the setup keeps when no library holds it any more; `None` for none chosen; as the setup has it when the request says nothing.

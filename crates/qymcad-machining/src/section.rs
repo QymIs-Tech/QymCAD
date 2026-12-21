@@ -41,6 +41,8 @@ pub(crate) enum CamStep {
     Reimport,
     /// Take the part picked out.
     Remove,
+    /// Lay the part picked again: moved along the table and turned about its upright line.
+    LayPart,
     /// Choose the machine and the controller of the project.
     ChooseKit,
     /// Make a setup of the copies picked.
@@ -112,10 +114,11 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 56] = [
+    pub(crate) const ALL: [CamStep; 57] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
+        CamStep::LayPart,
         CamStep::ChooseKit,
         CamStep::AddSetup,
         CamStep::ChangeSetup,
@@ -177,6 +180,7 @@ impl CamStep {
             CamStep::Import => key!("cam-step-import"),
             CamStep::Reimport => key!("cam-step-reimport"),
             CamStep::Remove => key!("cam-step-remove"),
+            CamStep::LayPart => key!("cam-step-lay-part"),
             CamStep::ChooseKit => key!("cam-step-machine"),
             CamStep::AddSetup => key!("cam-step-setup-add"),
             CamStep::ChangeSetup => key!("cam-step-setup-change"),
@@ -239,6 +243,7 @@ impl CamStep {
             CamStep::Import => "import",
             CamStep::Reimport => "reimport",
             CamStep::Remove => "remove",
+            CamStep::LayPart => "lay-part",
             CamStep::ChooseKit => "machine",
             CamStep::AddSetup => "setup-add",
             CamStep::ChangeSetup => "setup-change",
@@ -535,7 +540,7 @@ impl CamSectionOp {
         let asked = match op {
             CamOp::Record(RecordOp::ChooseKit(ask)) => Some(ask),
             CamOp::Record(RecordOp::AddSetup(ask)) if projects() => ask.first.as_ref(),
-            CamOp::Import(_) | CamOp::Reimport(_) | CamOp::Remove(_) | CamOp::Record(_) => None,
+            CamOp::Import(_) | CamOp::Reimport(_) | CamOp::Remove(_) | CamOp::Lay(_) | CamOp::Record(_) => None,
         };
         let machine = match asked {
             Some(ask) => machine_asked_of(ask),
@@ -565,6 +570,7 @@ impl CamSectionOp {
                 }))
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
+            CamStep::LayPart => Ok(CamOp::Lay(crate::lay_tool::lay_asked(request, &self.section, held)?)),
             CamStep::ChooseKit => {
                 let now = held_by(held);
                 let picked = KitPicked::of(&request.choices, self.kits(ctx), Some(&now));
@@ -710,6 +716,7 @@ impl SectionOp for CamSectionOp {
                 .into_iter()
                 .collect(),
             CamStep::Remove
+            | CamStep::LayPart
             | CamStep::ChooseKit
             | CamStep::AddSetup
             | CamStep::ChangeSetup
@@ -774,7 +781,7 @@ impl SectionOp for CamSectionOp {
                     crate::carry::CarryIn { part: ask.part, source: &ask.body.source.shape, ctx, own: &self.section };
                 crate::carry::carried_in(applied, carry)
             }
-            CamOp::Import(_) | CamOp::Remove(_) | CamOp::Record(_) => Ok(applied),
+            CamOp::Import(_) | CamOp::Remove(_) | CamOp::Lay(_) | CamOp::Record(_) => Ok(applied),
         });
         let applied = applied.and_then(|applied| applied.rated(&held, &limits));
         applied.map(|applied| self.section.changed(applied)).map_err(|refusal| told(&refusal))

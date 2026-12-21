@@ -31,7 +31,7 @@ use crate::chain::{ChainRead, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::compare::{ChangeSaid, Compared, FaceChange, ShapeChange, shape_change};
 use crate::kept::OwnSection;
-use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
+use crate::laid::{CopiesRead, copies_alone, copy_hit, copy_item};
 use crate::section::{CamStep, MachiningSaid, told};
 use crate::setups::picked_copy;
 use crate::sketch_rows::KINDS;
@@ -216,7 +216,7 @@ impl Tool for CompareTool {
 
     /// A click on a copy, or on what is drawn on one, takes that copy; anything else is refused in words.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        hit_meant(usual::fill_by_wants(&self.spec, state, pick), CopiesRead { doc: read.doc, own: &self.section })
+        copy_hit(&self.spec, state, pick, CopiesRead { doc: read.doc, own: &self.section })
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {

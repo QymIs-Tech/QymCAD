@@ -129,6 +129,7 @@ impl ChamferTool {
         let conventional = crate::wall_fields::put_direction(&mut spec)?;
         let bar = OpBar::put_on(&mut spec, &diameter, CutterUse::Flank)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &chain)?;
+        crate::op_heights::put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         let bench = bench.clone();
@@ -235,7 +236,8 @@ impl Tool for ChamferTool {
         let inside = if record.side == ContourSide::Inside { Lit::On } else { Lit::Off };
         state.switches.insert(self.inside.clone(), inside);
         state.switches.insert(self.conventional.clone(), crate::wall_fields::direction_lit(record.direction));
-        Ok(self.bar.reopened(Rates::from(record.rates).reopened(state), op))
+        let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
+        Ok(self.bar.reopened(state, op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -289,7 +291,10 @@ impl crate::command::Offered for ChamferTool {
                     // the cone stays one a chamfer of the typed width fits on
                     let length =
                         if spec.key == self.diameter { CamTool::fresh_chamfer().diameter().mm } else { TYPICAL };
-                    let typical = Rates::from(OpRates::ENGRAVER).typical(&spec.key).unwrap_or(length);
+                    let typical = Rates::from(OpRates::ENGRAVER)
+                        .typical(&spec.key)
+                        .or_else(|| crate::op_heights::typical(&spec.key))
+                        .unwrap_or(length);
                     FieldCase { field: spec.key.clone(), typical, outcome: made.clone() }
                 })
                 .collect(),

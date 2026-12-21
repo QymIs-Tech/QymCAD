@@ -74,6 +74,11 @@ in again with its operations carried.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part - one that would stand in another brought in before, or far from it, beside
 it, its bottom on the table (`ImportedPart::laid_by`) - and the table of the machine under them. A copy stands whatever the CAD does to its part until the part is brought in again.
+The tool "Lay part" (`lay_tool.rs`, step `CamStep::LayPart`, read by `lay_tool::lay_asked`) lays one copy where the
+person wants it: the copy selected or clicked, two arrows along the X and Y of the table and a ring at its middle, their
+fields showing where it stands and its turn; a place or a turn typed or dragged lays it there as one step, the outline
+drawn where it will lie; fields that say where it stands make nothing. The copies of a pick are read by one door of
+`laid.rs` (`whole_copies`, `copy_hit`) for this tool, "Set up", "Find holes" and "Compare".
 The tool "Set up" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
 lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
 them as a veil - the kind of stock chosen on its bar: the box of the copies grown by a side, a top and a bottom margin,

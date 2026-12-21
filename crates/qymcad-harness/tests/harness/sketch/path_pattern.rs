@@ -127,7 +127,7 @@ fn a_copy_of_a_pattern_along_a_path_reopens_it_on_its_count() {
     driver.double_click(copy).expect("the copy double-clicked");
     driver.settle().expect("settled");
     let in_hand = driver.tool_in_hand().map(|id| id.tool.as_str().to_owned());
-    let count = crate::shown_number(&mut driver, &FieldKey::new("count").expect("a field code"));
+    let count = driver.field_number(&FieldKey::new("count").expect("a field code"));
     driver.type_field(&FieldKey::new("count").expect("a field code"), "3").expect("the count");
     driver.enter().expect("Enter");
     driver.settle().expect("settled");

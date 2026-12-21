@@ -17,7 +17,7 @@ use crate::op_rates::{FEED, PLUNGE, SPINDLE};
 enum OpPart {
     /// The cutter, its feeds and its speed.
     Tool,
-    /// How deep it goes.
+    /// How deep it goes, and the heights it travels at.
     Heights,
     /// How the material is taken: the steps down and aside, the pecks and pauses of a drilling.
     Passes,
@@ -35,6 +35,7 @@ impl OpPart {
         match key.as_str() {
             DIAMETER | DRILL_DIAMETER | FEED | PLUNGE | SPINDLE => OpPart::Tool,
             DEPTH => OpPart::Heights,
+            _ if crate::op_heights::holds(key) => OpPart::Heights,
             _ if entry_fields::holds(key) => OpPart::InAndOut,
             _ => OpPart::Passes,
         }

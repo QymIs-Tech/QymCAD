@@ -1649,6 +1649,10 @@ cam-step-machine = Вибрати верстат
 cam-step-import = Ввезти деталі в обробку
 cam-step-reimport = Ввезти деталь знову
 cam-step-remove = Прибрати деталь з обробки
+# The step that lays a part again.
+cam-step-lay-part = Розташувати деталь
+# A refusal.
+cam-part-not-laid = Зсув або поворот деталі — не число. Введіть число.
 cam-step-setup-add = Створити налагодження
 cam-step-setup-change = Змінити налагодження
 cam-step-setup-remove = Прибрати налагодження

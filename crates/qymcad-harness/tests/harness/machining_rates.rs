@@ -122,7 +122,7 @@ fn the_feeds_the_speed_and_the_coolant_stand_in_the_program_and_in_the_operation
         assert_eq!(chosen, Some(coolant.choice), "{row}: the coolant reopened");
         for rate in one.rates {
             let field = FieldKey::new(rate.field).expect("a field");
-            let shown = crate::shown_number(&mut driver, &field);
+            let shown = driver.field_number(&field);
             assert_eq!(shown, Some(rate.number), "{row}: the field {} reopened", rate.field);
         }
         driver.quit();

@@ -7,7 +7,7 @@ use qymcad_math::Point2;
 use qymcad_tool::{Aim, FieldKey, code};
 
 use super::{line_ends, open_sketch};
-use crate::{shown_number, start};
+use crate::start;
 
 /// The points of the open sketch.
 fn points(driver: &mut Driver) -> Vec<Point2> {
@@ -115,7 +115,7 @@ fn a_pattern_taken_again_opens_on_the_counts_and_spacings_it_laid() {
 
 /// The numbers the box of the tool in hand shows in the fields `fields`.
 fn shown(driver: &mut Driver, fields: &[&str]) -> Vec<Option<f64>> {
-    fields.iter().map(|field| shown_number(driver, &FieldKey::new(field).expect("a field code"))).collect()
+    fields.iter().map(|field| driver.field_number(&FieldKey::new(field).expect("a field code"))).collect()
 }
 
 /// The rectangle of the fixture copied once 60 along X by the linear pattern, the tool put down and nothing selected.

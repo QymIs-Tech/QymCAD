@@ -131,7 +131,7 @@ pub(crate) fn operation_asked(
         OperationSort::Bore => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Bore),
         OperationSort::Thread => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Thread),
     }?;
-    crate::op_rates::rated(asked, request, read)
+    crate::op_heights::raised(crate::op_rates::rated(asked, request, read)?, request)
 }
 
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).

@@ -5,11 +5,10 @@
 //! a click on a copy. Enter makes the setup as one step; Esc lets it go. The one job owned here: the tool, its spec,
 //! its command and its contract; what it makes is a request on the Machining's section, read by [`crate::setups`].
 
-use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid, TablePlace};
+use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid};
 use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
 use qymcad_math::{Length, Point3};
 use qymcad_notice::Notice;
-use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
@@ -34,7 +33,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_of_new, machine_of};
-use crate::laid::{CopiesRead, copies_alone, copy_item, hit_meant};
+use crate::laid::{CopiesRead, copy_hit, copy_item, whole_copies};
 use crate::marks::{MachineRates, ShapeRead, StockShape, stock_shape, stock_veil};
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
@@ -42,7 +41,9 @@ use crate::setup_sizes::{StockFields, shown_with};
 use crate::setup_stock::{
     StockKind, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices, second_click_modes, slots,
 };
-use crate::setups::{FROM, MATERIAL, NO_MATERIAL, PARTS, SIDE, SetupRead, TOP, ZERO, asked, picked_copy, place_number};
+use crate::setups::{
+    FROM, MATERIAL, NO_MATERIAL, PARTS, SIDE, SetupRead, TOP, ZERO, asked, picked_copy, place_number, place_spec,
+};
 use crate::shelved::{shelved, shelved_key};
 use crate::sketch_rows::KINDS;
 use crate::start_pick::{PointHit, space_hit};
@@ -418,16 +419,6 @@ fn on_table(parts: &SlotKey) -> GizmoMoves {
     }
 }
 
-/// The spec of a number of the place on the table: a length to [`TablePlace::MOST`] either way, an angle to a whole
-/// turn either way.
-fn place_spec(number: PlacementField) -> ValueSpec {
-    let most = match number {
-        PlacementField::Shift(_) => TablePlace::MOST.mm,
-        PlacementField::Turn(_) => 360.0,
-    };
-    ValueSpec { range: field_range(-most..=most), ..qymcad_ops::placement_spec(number) }
-}
-
 /// The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
 fn margin_spec() -> ValueSpec {
     let range = field_range(0.0..=Margins::MOST.mm);
@@ -468,26 +459,7 @@ impl Tool for SetupTool {
         if let Some(last) = last.as_ref().and_then(|held| held.active_setup()) {
             self.material_chosen(&mut state, last.setup);
         }
-        copies_alone(&mut state, &self.parts, CopiesRead { doc: read.doc, own: &self.section });
-        let mut copies: Vec<SlotValue> = Vec::new();
-        for value in state.values(&self.parts) {
-            let whole = match *value {
-                SlotValue::Item(picked) if matches!(picked.item, ItemRef::Laid(_)) => {
-                    SlotValue::Item(Picked::whole(picked.item))
-                }
-                SlotValue::Item(_)
-                | SlotValue::Plane(_)
-                | SlotValue::Axis(_)
-                | SlotValue::Space(_)
-                | SlotValue::Sheet(_) => *value,
-            };
-            if !copies.contains(&whole) {
-                copies.push(whole);
-            }
-        }
-        if !copies.is_empty() {
-            state.slots.insert(self.parts.clone(), SlotFill::of(copies));
-        }
+        whole_copies(&mut state, &self.parts, CopiesRead { doc: read.doc, own: &self.section });
         Ok(state)
     }
 
@@ -498,8 +470,7 @@ impl Tool for SetupTool {
         if let Some(point) = space_hit(&self.spec, state, PointHit { pick, slot: crate::setup_zero::ZERO_POINT }) {
             return point;
         }
-        let answer = usual::fill_by_wants(&self.spec, state, pick);
-        hit_meant(answer, CopiesRead { doc: read.doc, own: &self.section })
+        copy_hit(&self.spec, state, pick, CopiesRead { doc: read.doc, own: &self.section })
     }
 
     /// A ball of the box of the stock clicked: the zero put at its point.

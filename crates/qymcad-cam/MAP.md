@@ -366,6 +366,28 @@ The ids of the records of the CAM section - parts, setups, operations - and the 
 - `impl<K> fmt::Debug for IdCounter<K>`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 
+## `qymcad_cam::imported`
+
+A PART BROUGHT INTO THE CAM: where it came from, its fingerprint, where its copy is laid on the table and how far
+
+- `pub struct ImportedPart` - A part brought into the CAM.
+- `pub struct Lay` - How a copy is laid again by the person: moved along the table and turned about the upright line through its [`ImportedPart::middle`].
+- `impl Lay`
+  - `pub fn is_still(self) -> bool` - Whether it leaves the copy where it lies: a move shorter than one point and a turn finer than parallel.
+- `fn is_unturned(turn: &Angle) -> bool` - Whether `turn` is the one a file does not say.
+- `fn nowhere() -> Vec3` - The shift of a part laid where it stood in the CAD, which a file does not say.
+- `fn is_nowhere(shift: &Vec3) -> bool` - Whether `shift` is the one a file does not say.
+- `impl ImportedPart`
+  - `pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as wide as it is.
+  - `pub fn middle(&self) -> Point3` - THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had unturned, carried with it.
+  - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy turned about the upright line through its middle, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
+  - `pub(crate) fn laid_whole(&self) -> bool` - Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
+- `pub enum PartExtent` - How far a part reaches in the world where its copy is laid.
+- `impl PartExtent`
+  - `pub(crate) fn whole(self) -> bool` - Whether it holds what a measure gives: a span of finite numbers, its corners in order.
+- `pub fn copy_name(part: PartCopyId, imports: u32) -> Option<SideName>` - The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a file of a new name, so the step before it, undone, finds its own copy where it left it.
+- `fn turned_span(span: Span3, outline: &[Point2], moved: Placement) -> Span3` - The box of `span` laid by `moved`: the box of `outline` (already laid) at the bottom and the top of the corners of `span` laid, where there is an outline; else the box of those corners.
+
 ## `qymcad_cam::kit`
 
 THE MACHINE AND THE CONTROLLER THE PROGRAMS ARE WRITTEN FOR: one for the whole project, the copy of their bytes in
@@ -473,6 +495,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub struct ImportAsk` - Bring parts in: every body of the list, as one step.
 - `pub struct ReimportAsk` - Bring a part in again: its copy replaced by the source as it stands.
 - `pub struct RemoveAsk` - Take a part out of the CAM.
+- `pub struct LayAsk` - Lay one part again where the person wants it: moved along the table and turned about its upright line.
 - `pub enum CamOp` - An operation of the CAM section.
 - `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the record it made or changed.
 - `impl Applied`
@@ -481,6 +504,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub enum Made` - The records an operation made or changed.
 - `pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
 - `fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be taken out: none such, a setup machines it or a clamp is its copy - the setup or the clamp would be left with a part no longer there, so it goes first.
+- `fn lay_refused(section: &CamSection, ask: LayAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be laid again: none such, or a move or a turn that is no number.
 - `fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal>` - Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one body named twice.
 - `fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusal>` - Why the part of `ask` may not come in again: no such part, a copy that holds no shape, a body another part holds, or a source that did not change (told once the copy is taken).
 - `pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal>` - The section after `op`, and the change of the add-on's section that writes it.
@@ -818,16 +842,6 @@ THE OPERATIONS ON THE RECORDS OF THE PLAN AS THEY STAND, whatever is in them: a 
 The CAM section as the program holds it: the parts brought in, each a copy of a shape of the CAD with where it came
 
 - `enum Passed` - Which side of an operation the rows read so far stand on.
-- `pub struct ImportedPart` - A part brought into the CAM.
-- `fn nowhere() -> Vec3` - The shift of a part laid where it stood in the CAD, which a file does not say.
-- `fn is_nowhere(shift: &Vec3) -> bool` - Whether `shift` is the one a file does not say.
-- `impl ImportedPart`
-  - `pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as wide as it is.
-  - `fn laid_whole(&self) -> bool` - Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
-- `pub enum PartExtent` - How far a part reaches in the world where its copy is laid.
-- `impl PartExtent`
-  - `fn whole(self) -> bool` - Whether it holds what a measure gives: a span of finite numbers, its corners in order.
-- `pub fn copy_name(part: PartCopyId, imports: u32) -> Option<SideName>` - The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a file of a new name, so the step before it, undone, finds its own copy where it left it.
 - `pub struct PartEntry` - One part of the section with its id.
 - `pub enum SetupFor` - Where new work on parts goes ([`CamSection::setup_for`]).
 - `pub struct CamSection` - The CAM section.
@@ -1306,6 +1320,24 @@ The order of the operations of a setup by their cutters. The one job owned here:
   - `pub(crate) fn by_tools(&self, setup: SetupId) -> Option<ToolOrder>` - THE ROWS OF THE SETUP `setup` IN THE ORDER "Order by tools" writes: every stretch between two manual steps ordered by the rules with the fewest changes of the cutter greed finds, the manual steps where they stood; rows left out are ordered as the others, keeping their cutter.
   - `pub fn tool_changes(&self, setup: SetupId) -> u32` - THE CHANGES OF THE CUTTER the operations of the setup `setup` that are worked make as they stand: what the menu shows beside "Order by tools".
   - `pub fn tool_order(&self, setup: SetupId) -> Option<ToolOrderMade>` - What "Order by tools" would do to the setup `setup`: the changes before and after; `None` for a setup of no row.
+
+## `qymcad_cam::travel`
+
+THE TRAVEL HEIGHTS OF AN OPERATION, whatever its kind: where the cutter travels between chains or holes, and where
+
+- `pub struct TravelHeights` - The two heights of an operation a person sets by hand, each over its reference.
+- `impl OpHeights`
+  - `fn travel(&self) -> TravelHeights` - Its clearance and retract, each over its reference.
+  - `fn set_travel(&mut self, travel: TravelHeights)` - Its clearance and retract set to `travel`, each over the reference it has.
+- `impl HelicalHeights`
+  - `fn travel(&self) -> TravelHeights` - Its clearance and the height it comes down to at a rapid.
+  - `fn set_travel(&mut self, travel: TravelHeights)` - Its clearance and the height it comes down to at a rapid set to `travel`.
+- `impl DrillHeights`
+  - `fn travel(&self) -> TravelHeights` - Its clearance and its plane R.
+  - `fn set_travel(&mut self, travel: TravelHeights)` - Its clearance and its plane R set to `travel`.
+- `impl OperationKind`
+  - `pub fn travel(&self) -> TravelHeights` - ITS TRAVEL HEIGHTS, each over its reference.
+  - `pub fn set_travel(&mut self, travel: TravelHeights)` - ITS TRAVEL HEIGHTS SET TO `travel`, each over the reference it has.
 
 ## `qymcad_cam::v1`
 

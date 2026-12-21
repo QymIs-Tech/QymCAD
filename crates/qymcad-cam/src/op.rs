@@ -6,14 +6,14 @@
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::{Bits128, Placement, Point2, Span3, Vec3, tol};
+use qymcad_math::{Angle, Bits128, Placement, Point2, Span3, Vec3, tol};
 use qymcad_toolpath::MachineLimits;
 
 use crate::rates::RatesStood;
 use crate::section::Thicknesses;
 use crate::{
-    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, OperationId, PartCopyId, PartExtent, PartSource, Seen,
-    SetupId, copy_name, drift, write_section,
+    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, Lay, OperationId, PartCopyId, PartExtent, PartSource,
+    Seen, SetupId, copy_name, drift, write_section,
 };
 
 /// The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a
@@ -119,6 +119,7 @@ impl Bring {
             extent: PartExtent::Measured(self.extent.shifted(by)),
             outline: self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect(),
             laid_by: by,
+            turned: Angle::ZERO,
         }
     }
 }
@@ -146,6 +147,15 @@ pub struct RemoveAsk {
     pub part: PartCopyId,
 }
 
+/// Lay one part again where the person wants it: moved along the table and turned about its upright line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayAsk {
+    /// The part.
+    pub part: PartCopyId,
+    /// How far it moves and turns.
+    pub lay: Lay,
+}
+
 /// An operation of the CAM section.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CamOp {
@@ -155,6 +165,8 @@ pub enum CamOp {
     Reimport(ReimportAsk),
     /// Take one out.
     Remove(RemoveAsk),
+    /// Lay one again: moved and turned.
+    Lay(LayAsk),
     /// Make, change or remove a setup or an operation ([`crate::RecordOp`]).
     Record(crate::RecordOp),
 }
@@ -243,6 +255,7 @@ pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
         CamOp::Import(ask) => import_refused(section, ask),
         CamOp::Reimport(ask) => reimport_refused(section, ask),
         CamOp::Remove(ask) => remove_refused(section, *ask),
+        CamOp::Lay(ask) => lay_refused(section, *ask),
         CamOp::Record(op) => crate::records::refused(section, op),
     }
 }
@@ -257,6 +270,14 @@ fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal> {
         let holds = section.fixtures().find(|entry| entry.fixture.shape == crate::FixtureShape::Copy(ask.part));
         holds.map(|entry| CamRefusal::PartIsFixture { part: ask.part, fixture: entry.id })
     })
+}
+
+/// Why the part of `ask` may not be laid again: none such, or a move or a turn that is no number.
+fn lay_refused(section: &CamSection, ask: LayAsk) -> Option<CamRefusal> {
+    if section.part(ask.part).is_none() {
+        return Some(CamRefusal::NoSuchPart { part: ask.part });
+    }
+    (!(ask.lay.by.is_finite() && ask.lay.turn.to_radians().is_finite())).then_some(CamRefusal::NotLaid)
 }
 
 /// Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one
@@ -315,6 +336,11 @@ pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
             let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
             step.drop.push(copy_name(ask.part, held.imports).ok_or(CamRefusal::Unwritable)?);
         }
+        CamOp::Lay(ask) => {
+            let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
+            step.after.insert(ask.part, held.laid(ask.lay));
+            step.made = Made::Parts(vec![ask.part]);
+        }
         CamOp::Record(op) => {
             let record = crate::records::applied(&mut step.after, op)?;
             step.made = record.made;
@@ -363,7 +389,9 @@ fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal> {
     if let (Some(was), Some(now)) = (held.source.shape.sheet(), ask.body.source.shape.sheet()) {
         step.after.cut_through(ask.part, Thicknesses { was: was.thickness(), now: now.thickness() });
     }
-    let kept = ask.body.part(ask.body.landing_again(&held, &step.after), imports, print);
+    let laid = ask.body.part(ask.body.landing_again(&held, &step.after), imports, print);
+    // turned by the person before, it is turned as far again
+    let kept = laid.laid(Lay { by: Vec3::ZERO, turn: held.turned });
     step.put.push(SidePut { name: copy_name(ask.part, imports).ok_or(CamRefusal::Unwritable)?, file });
     step.after.insert(ask.part, kept);
     step.made = Made::Parts(vec![ask.part]);

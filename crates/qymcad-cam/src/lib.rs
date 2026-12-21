@@ -48,6 +48,7 @@ mod flats;
 mod geometry;
 mod helical;
 mod id;
+mod imported;
 mod kit;
 mod let_go;
 mod manual;
@@ -72,6 +73,7 @@ mod stored;
 mod template;
 mod tool;
 mod tool_order;
+mod travel;
 mod v1;
 mod v2;
 mod v4;
@@ -98,10 +100,11 @@ pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
 pub use geometry::{GeometryMisfit, OpGeometry};
 pub use helical::{BoreRecord, HelicalHeights, ThreadKept, ThreadRecord, ThreadValues};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
+pub use imported::{ImportedPart, Lay, PartExtent, copy_name};
 pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_name};
 pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
-pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, Made, ReimportAsk, RemoveAsk, apply, check};
+pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, LayAsk, Made, ReimportAsk, RemoveAsk, apply, check};
 pub use operation::{
     CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, OpTabs,
     OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues,
@@ -122,7 +125,7 @@ pub use records::{
 };
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
-pub use section::{CamSection, ImportedPart, PartEntry, PartExtent, SetupFor, copy_name};
+pub use section::{CamSection, PartEntry, SetupFor};
 pub use setup::{FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong};
 pub use sheet::{
     CutHeights, SetupSheet, SheetAsk, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes, SheetTool,
@@ -143,4 +146,5 @@ pub use template::{
 };
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};
 pub use tool_order::ToolOrderMade;
+pub use travel::TravelHeights;
 pub use zero::{Along, BoxPoint, PartPoint, ZeroAt};

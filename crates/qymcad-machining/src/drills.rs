@@ -564,7 +564,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
                 bottom: None,
                 said: vec![qymcad_notice::Notice::of(&said)],
             };
-            crate::op_rates::rated(drilling, request, read)
+            crate::op_heights::raised(crate::op_rates::rated(drilling, request, read)?, request)
         })
         .collect::<Result<_, Refusal>>()?;
     Ok(FoundAsked { drillings, left: found.left.len() })

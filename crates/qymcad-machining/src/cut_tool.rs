@@ -357,6 +357,7 @@ impl CutTool {
         crate::clear_fields::put_on(&mut spec, sort)?;
         let bar = OpBar::put_on(&mut spec, &diameter, sort.job())?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
+        crate::op_heights::put_on(&mut spec, &chain)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(CutTool {
@@ -595,7 +596,8 @@ impl Tool for CutTool {
         let state = crate::clear_fields::reopened(state, &op.kind);
         let start = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &section));
         let state = start_pick::reopened(state, start);
-        let mut state = self.bar.reopened(Rates::from(rates).reopened(state), op);
+        let state = crate::op_heights::reopened(Rates::from(rates).reopened(state), &op.kind);
+        let mut state = self.bar.reopened(state, op);
         if let Some(depth) = self.depth_again(op, &state, read)? {
             state.fields.insert(self.depth.clone(), kept(depth.mm));
         }
@@ -656,6 +658,7 @@ impl crate::command::Offered for CutTool {
                     let length = if spec.key == self.stepover { TYPICAL_STEPOVER } else { TYPICAL };
                     let own = Rates::from(OpRates::DEFAULT)
                         .typical(&spec.key)
+                        .or_else(|| crate::op_heights::typical(&spec.key))
                         .or_else(|| tab_fields::typical(&spec.key))
                         .or_else(|| wall_fields::typical(&spec.key, self.sort))
                         .or_else(|| entry_fields::typical(&spec.key));

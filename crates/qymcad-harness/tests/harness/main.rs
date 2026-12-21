@@ -47,6 +47,7 @@ mod machining_flats;
 mod machining_import;
 mod machining_into_part;
 mod machining_kits;
+mod machining_lay;
 mod machining_library;
 mod machining_library_desk;
 mod machining_machine;
@@ -682,20 +683,6 @@ pub(crate) fn start(name: &str) -> Driver {
         Ok(driver) => driver,
         Err(error) => panic!("the program starts: {error}"),
     }
-}
-
-/// The number a field of the box shows, read off the window by its caption.
-pub(crate) fn shown_number(driver: &mut Driver, field: &qymcad_tool::FieldKey) -> Option<f64> {
-    let caption = driver
-        .harness()
-        .held(|tool| {
-            tool.shown_fields().iter().find(|spec| spec.key == *field).map(|spec| tool.derived.field_words(spec))
-        })
-        .flatten()?;
-    let words = driver.harness().say(&caption);
-    let text = driver.field_at_geometry(&words).and_then(|node| node.value)?;
-    let number: String = text.chars().take_while(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | ',')).collect();
-    number.replace(',', ".").parse().ok()
 }
 
 /// The bar of the tool in hand, known by the words of its head.

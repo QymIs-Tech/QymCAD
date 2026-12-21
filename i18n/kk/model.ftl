@@ -1599,6 +1599,10 @@ cam-step-machine = Станокты таңдау
 cam-step-import = Бөлшектерді өңдеуге енгізу
 cam-step-reimport = Бөлшекті қайта енгізу
 cam-step-remove = Бөлшекті өңдеуден алып тастау
+# The step that lays a part again.
+cam-step-lay-part = Бөлшекті орналастыру
+# A refusal.
+cam-part-not-laid = Бөлшектің жылжуы не бұрылуы сан емес. Сан енгізіңіз.
 cam-step-setup-add = Баптау жасау
 cam-step-setup-change = Баптауды өзгерту
 cam-step-setup-remove = Баптауды алып тастау

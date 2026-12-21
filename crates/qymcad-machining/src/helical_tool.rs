@@ -194,6 +194,7 @@ impl HelicalTool {
         let conventional = crate::wall_fields::put_direction(&mut spec)?;
         let bar = OpBar::put_on(&mut spec, &diameter, words.job)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &holes)?;
+        crate::op_heights::put_on(&mut spec, &holes)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(HelicalTool {
@@ -328,7 +329,7 @@ impl Tool for HelicalTool {
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => return Err(target.gone()),
         };
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(crate::op_heights::reopened(state, &op.kind), op))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -383,7 +384,10 @@ impl crate::command::Offered for HelicalTool {
             } else if *key == self.passes {
                 TYPICAL_PASSES
             } else {
-                Rates::from(OpRates::DEFAULT).typical(key).unwrap_or(TYPICAL_DIAMETER.mm)
+                Rates::from(OpRates::DEFAULT)
+                    .typical(key)
+                    .or_else(|| crate::op_heights::typical(key))
+                    .unwrap_or(TYPICAL_DIAMETER.mm)
             }
         };
         let modes = match self.sort {

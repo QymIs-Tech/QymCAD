@@ -1,13 +1,12 @@
 //! The CAM section as the program holds it: the parts brought in, each a copy of a shape of the CAD with where it came
 //! from and its fingerprint at the moment it came, the setups that machine them and the operations of the setups, in
 //! the order they are cut. The one job owned here: the shape of the section's data and its invariants - one copy per
-//! source, ids never reused, one side file per copy named by [`copy_name`], every setup of parts it holds, every
+//! source, ids never reused, one side file per copy named by [`crate::copy_name`], every setup of parts it holds, every
 //! operation of a setup it holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{Name, SideName};
-use qymcad_math::{Angle, Length, Placement, Point2, Point3, Span3, Vec3, tol};
+use qymcad_math::{Length, tol};
 use qymcad_toolpath::ToolNumber;
 use serde::{Deserialize, Serialize};
 
@@ -15,10 +14,10 @@ use crate::id::IdCounter;
 use crate::id::ToolKind;
 use crate::manual::HeldRow;
 use crate::{
-    CamOperation, CamTool, CamToolId, CurvesTaken, Fingerprint, Fixture, FixtureEntry, FixtureId, FixtureRecord,
-    HeightFrom, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord,
-    PartSource, PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup,
-    SetupEntry, SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
+    CamOperation, CamTool, CamToolId, CurvesTaken, Fixture, FixtureEntry, FixtureId, FixtureRecord, HeightFrom,
+    ImportedPart, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord,
+    PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup, SetupEntry,
+    SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -28,90 +27,6 @@ enum Passed {
     Before,
     /// After it.
     After,
-}
-
-/// A part brought into the CAM.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ImportedPart {
-    /// Where it came from.
-    pub source: PartSource,
-    /// The name of its component when it came, shown when the source is gone.
-    pub name: Name,
-    /// The fingerprint of the source when it was copied.
-    pub print: Fingerprint,
-    /// How many times it was brought in: 1 after the import, one more by every bringing in again. The side file of its
-    /// copy is named by it ([`copy_name`]).
-    pub imports: u32,
-    /// Where its copy is laid in the world: where its part stood in the CAD when it was last brought in, moved by
-    /// [`ImportedPart::laid_by`]. It stays there when the part moves in the CAD.
-    pub placed: Placement,
-    /// How far its copy reaches where it is laid: the box a setup's stock is grown from.
-    pub extent: PartExtent,
-    /// The convex outline of its copy seen from above, where it is laid: the stock of a setup turned on the table is
-    /// grown from it. Empty for a part kept before it was taken: the corners of its box stand for it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub outline: Vec<Point2>,
-    /// How far its copy is laid from where its part stood in the CAD, so it lies on the table beside the parts brought
-    /// in before it; nothing for one laid where it stood.
-    #[serde(default = "nowhere", skip_serializing_if = "is_nowhere")]
-    pub laid_by: Vec3,
-}
-
-/// The shift of a part laid where it stood in the CAD, which a file does not say.
-fn nowhere() -> Vec3 {
-    Vec3::ZERO
-}
-
-/// Whether `shift` is the one a file does not say.
-fn is_nowhere(shift: &Vec3) -> bool {
-    *shift == Vec3::ZERO
-}
-
-impl ImportedPart {
-    /// THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box
-    /// while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as
-    /// wide as it is. `None` for a part never measured.
-    pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>> {
-        let PartExtent::Measured(span) = self.extent else { return None };
-        if turn == Angle::ZERO || self.outline.is_empty() {
-            return Some(span.corners().to_vec());
-        }
-        let at = |z: f64| self.outline.iter().map(move |at| Point3 { x: at.x, y: at.y, z });
-        Some(at(span.min.z).chain(at(span.max.z)).collect())
-    }
-
-    /// Whether its outline and the shift it is laid by are of numbers: what a file read must hold.
-    fn laid_whole(&self) -> bool {
-        self.outline.iter().all(|at| at.is_finite()) && self.laid_by.is_finite()
-    }
-}
-
-/// How far a part reaches in the world where its copy is laid.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub enum PartExtent {
-    /// The box of its copy laid at [`ImportedPart::placed`], taken when it was brought in.
-    Measured(Span3),
-    /// Kept by a file that measured no part: brought in again, it is measured.
-    Unmeasured,
-}
-
-impl PartExtent {
-    /// Whether it holds what a measure gives: a span of finite numbers, its corners in order. What a file read must
-    /// hold.
-    fn whole(self) -> bool {
-        match self {
-            PartExtent::Measured(span) => span.is_whole(),
-            PartExtent::Unmeasured => true,
-        }
-    }
-}
-
-/// The name of the side file that holds the shape of the `imports`-th copy of `part`: a copy brought in again writes a
-/// file of a new name, so the step before it, undone, finds its own copy where it left it. Digits, dashes and a dot:
-/// a name by the rules of a side file for every id and count.
-#[must_use]
-pub fn copy_name(part: PartCopyId, imports: u32) -> Option<SideName> {
-    SideName::new(&format!("part-{}-{imports}.brep", part.raw()))
 }
 
 /// One part of the section with its id.

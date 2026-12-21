@@ -377,6 +377,7 @@ impl Seen {
     pub(crate) fn finished(self, path: Result<PathOf, Refusal>) -> Derived {
         let Seen { mut derived, asked, op, .. } = self;
         derived.defaults.extend(Rates::from(&op.kind).offered());
+        derived.defaults.extend(crate::op_heights::offered(&op.kind));
         derived.says.extend(asked.said);
         match path {
             Ok(path) => derived.inputs = laid(&path).into_iter().fold(OverlayList::default(), OverlayList::with),

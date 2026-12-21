@@ -438,6 +438,17 @@ pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection> {
     section.map_or_else(|| Some(qymcad_cam::CamSection::default()), |held| qymcad_cam::read_section(held.main()).ok())
 }
 
+/// THE BOX OF THE FIRST COPY OF A PART the Machining holds, where it lies on the table; `None` with no copy, or one
+/// never measured.
+#[must_use]
+pub fn first_copy_box(driver: &Driver) -> Option<qymcad_math::Span3> {
+    let section = machining_section(driver)?;
+    match section.parts().next()?.part.extent {
+        qymcad_cam::PartExtent::Measured(span) => Some(span),
+        qymcad_cam::PartExtent::Unmeasured => None,
+    }
+}
+
 /// THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
 #[must_use]
 pub fn active_setup_place(driver: &Driver) -> Option<usize> {

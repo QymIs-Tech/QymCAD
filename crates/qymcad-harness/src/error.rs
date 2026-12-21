@@ -127,6 +127,11 @@ pub enum DriverError {
         /// The kind of node.
         kind: FeatureCode,
     },
+    /// A copy of a part laid by the tool does not stand where it was moved and turned.
+    PartNotLaid {
+        /// The point it is laid by now; `None` where there is no copy.
+        now: Option<qymcad_math::Point3>,
+    },
     /// The program has no chooser waiting for an answer.
     NothingAsked,
     /// The program did not come to rest within the frames a step may take.
@@ -297,6 +302,7 @@ impl fmt::Display for DriverError {
             DriverError::NoOpenSketch => write!(f, "a point of the sheet was aimed at with no sketch open"),
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NodeNotMade { kind } => write!(f, "the step left no new node {kind:?} last in the history"),
+            DriverError::PartNotLaid { now } => write!(f, "the copy laid stands at {now:?}"),
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side, zero } => {
                 write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")

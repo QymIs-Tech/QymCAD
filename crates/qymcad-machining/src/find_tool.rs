@@ -24,7 +24,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::drills::{COPY, FoundAsked, FoundSaid, found_asked};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
-use crate::laid::{CopiesRead, copies_alone, hit_meant};
+use crate::laid::{CopiesRead, copies_alone, copy_hit};
 use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
 use crate::path_view::path_in_world;
@@ -160,8 +160,7 @@ impl Tool for FindTool {
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        let answer = usual::fill_by_wants(&self.spec, state, pick);
-        hit_meant(answer, CopiesRead { doc: read.doc, own: &self.section })
+        copy_hit(&self.spec, state, pick, CopiesRead { doc: read.doc, own: &self.section })
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {

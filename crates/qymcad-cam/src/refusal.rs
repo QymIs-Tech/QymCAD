@@ -20,6 +20,8 @@ pub enum CamRefusal {
     },
     /// One body is named twice in one bringing in.
     Twice,
+    /// A part asked to move or turn by what is no number.
+    NotLaid,
     /// No part of this id in the section.
     NoSuchPart {
         /// The id asked.
@@ -354,6 +356,7 @@ impl Said for CamRefusal {
             CamRefusal::AlreadyImported { .. } => Phrase::new(key!("cam-part-already-imported")),
             CamRefusal::Twice => Phrase::new(key!("cam-part-twice")),
             CamRefusal::NoSuchPart { .. } => Phrase::new(key!("cam-no-such-part")),
+            CamRefusal::NotLaid => Phrase::new(key!("cam-part-not-laid")),
             CamRefusal::NoShape => Phrase::new(key!("cam-copy-no-shape")),
             CamRefusal::Unchanged { .. } => Phrase::new(key!("cam-part-unchanged")),
             CamRefusal::Unreadable => Phrase::new(key!("cam-section-unreadable")),
@@ -470,6 +473,7 @@ impl Said for CamRefusal {
             | CamRefusal::AlreadyImported { .. }
             | CamRefusal::Twice
             | CamRefusal::NoSuchPart { .. }
+            | CamRefusal::NotLaid
             | CamRefusal::NoShape
             | CamRefusal::Newer { .. }
             | CamRefusal::NoParts

@@ -662,6 +662,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn slot_reset(&self, readout: &str) -> Option<egui::Rect>` - THE CROSS THAT LETS GO OF WHAT A SLOT HOLDS, on the bar right after the slot's readout `readout` (the readout's words end with it, after the glyph of the slot): two slots may read alike (the sketch and the axis of a revolution, "selected: 1"), and only the one that offers a reset has a cross there.
   - `pub fn field_after(&self, caption: &str) -> Option<SeenNode>` - THE FIELD OF TEXT standing after the caption `caption`: the nearest field on the caption's line to its right, or right under it.
   - `pub fn field_at_geometry(&mut self, caption: &str) -> Option<SeenNode>` - THE FIELD OF THE TOOL IN HAND after the caption `caption`, read in the view only: every field of a tool stands at the geometry, and a panel beside the view may show the same caption (the value of a dimension listed in the panel of the sketch) - typing there changed another record.
+  - `pub fn field_number(&mut self, field: &qymcad_tool::FieldKey) -> Option<f64>` - THE NUMBER THE FIELD `field` OF THE TOOL IN HAND SHOWS, read off the window at the geometry by its caption as the person reads it: its unit left off, a decimal comma read as a point.
   - `pub fn fields_at_geometry(&mut self, caption: &str) -> Vec<SeenNode>` - EVERY FIELD AT THE GEOMETRY after a caption `caption`: a box that writes the caption twice (the X of an origin and the X of a direction) holds a field after each.
   - `pub fn field_in_panels(&mut self, caption: &str) -> Option<SeenNode>` - THE FIELD OF A PANEL after the caption `caption`, read outside the view only: a card's field whose caption the view also writes (the X, Y and Z of a datum point beside the axes of the view).
   - `fn field_where(&mut self, caption: &str, place: Where) -> Option<SeenNode>` - The field after the last caption `caption` shown where `place` says, among the fields shown there.
@@ -768,6 +769,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn block_in_drum_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK IN A ROUND BODY ON A SETUP: [`block_and_drum_in_machining`]; back in the CAD the block's sketch selected by its row - the block is hidden in the drum there - and "Set up" run on it, "Body" chosen for the stock and the copy of the drum clicked where it lies on the table, Enter.
 - `pub(super) fn block_in_machining(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK BROUGHT INTO THE MACHINING: the block built, the Machining turned on, its top clicked and brought in, the Machining worked in with nothing selected.
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
+- `pub fn first_copy_box(driver: &Driver) -> Option<qymcad_math::Span3>` - THE BOX OF THE FIRST COPY OF A PART the Machining holds, where it lies on the table; `None` with no copy, or one never measured.
 - `pub fn active_setup_place(driver: &Driver) -> Option<usize>` - THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
 - `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 - `const WRITE_TRIES: usize` - The presses of "Write" the files still being made are waited for by, at most: a press while they are made says so and writes nothing, and each press comes after the program came to rest - the setup sheet, made the same way, took two presses at most in the runs its probe was measured on.
@@ -1139,6 +1141,19 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `const WALL: f64` - Its wall: thinner than the rounding's radius.
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top and the rounding of its rim open, the front beyond the rounding walled: a box walled at its front, back, sides and bottom, open over its top and its rounded rim.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
+
+## `qymcad_harness::user_case::machining::lay_steps`
+
+THE COPY OF THE HOUSING LAID WHERE THE PERSON WANTS IT IN THE CHAIN OF REAL USE: "Lay part" taken, the copy
+
+- `const MOVED: f64` - How far the copy is moved along X, mm.
+- `const SHOWN: f64` - How near a number a field shows is to the one meant: the fields show three decimals.
+- `fn first_middle(driver: &Driver) -> Option<Point3>` - The point the first copy of the section is laid by: what the fields of "Lay part" show.
+- `struct Laid` - Where the copy stood and where it stands after it was laid, and what the fields showed.
+- `impl Laid`
+  - `fn as_asked(&self) -> bool` - Whether the fields showed where it stood and it stands 20 further along X turned a quarter: its point moved by 20 along X alone, its width and its depth changed places.
+- `fn lay_the_housing(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - THE COPY CLICKED AT `side` LAID BY THE TOOL: its field of X showing where it stands, that set 20 further and its turn set to 90 ([`Laid::as_asked`]).
+- `pub(super) fn laid_and_undone(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE COPY OF THE HOUSING LAID BY THE TOOL "Lay part" AND THAT UNDONE.
 
 ## `qymcad_harness::user_case::machining::setup_steps`
 

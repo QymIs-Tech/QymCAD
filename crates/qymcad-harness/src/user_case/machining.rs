@@ -14,6 +14,7 @@ use qymcad_toolpath::{ClearBy, Coolant};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
+mod lay_steps;
 mod setup_steps;
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
@@ -45,6 +46,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
         let undone = driver.undo().and_then(|()| holds(driver, 1));
         watch.step(driver, "that part taken out again by an undo", undone.map(|_| StepKind::Undo));
     }
+    lay_steps::laid_and_undone(driver, watch, &side);
     let set_up = run_on(driver, RunOn { aim: &side, command: code!("setup"), ends: RunEnds::Applied })
         .and_then(|()| holds(driver, 2));
     watch.step(driver, "a setup made of the copy of the housing", set_up);
