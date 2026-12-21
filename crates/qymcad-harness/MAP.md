@@ -1146,6 +1146,14 @@ THE CAP OF THE CHAIN OF REAL USE: a part of its own beside the housing, a block 
 - `pub(super) fn cap(driver: &mut Driver, watch: &mut Watch) -> Result<AnyId, DriverError>` - THE CAP: a new part, its sketch on XY beside the housing, extruded 10; its top front edge rounded 2, the rounding tangent to the top and to the front; shelled 1 from its top with "Tangent chain" ticked - the top and the rounding of its rim open, the front beyond the rounding walled: a box walled at its front, back, sides and bottom, open over its top and its rounded rim.
 - `fn back_edge_projected(driver: &mut Driver) -> Result<StepKind, DriverError>` - The projection taken with "Pick in 3D" ticked, the back bottom edge of the cap clicked in the space shown, Enter.
 
+## `qymcad_harness::user_case::machining::chosen`
+
+WHAT AN OPERATION MADE IN THE CHAIN OF REAL USE HOLDS of what was chosen in its box: a contour led in by an arc, a
+
+- `pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
+- `pub(super) fn faced_staying_down(driver: &Driver) -> Result<(), DriverError>` - Whether the facing made stays down between levels, as chosen in its box.
+- `pub(super) fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.
+
 ## `qymcad_harness::user_case::machining::lay_steps`
 
 THE COPY OF THE HOUSING LAID WHERE THE PERSON WANTS IT IN THE CHAIN OF REAL USE: "Lay part" taken, the copy
@@ -1180,8 +1188,7 @@ THE MACHINING OF THE CHAIN OF REAL USE: the Machining switched on on the page of
 - `fn copy_a_cutter(driver: &mut Driver) -> Result<StepKind, DriverError>` - A BUILT-IN CUTTER COPIED AS THE PERSON'S OWN on the tab of the cutters of the window of the libraries and written: the person's folder holds it; the copy deleted and written again leaves none there, the document untouched.
 - `fn own_cutters(driver: &Driver) -> usize` - How many cutters the libraries of cutters of the person's folder hold, read by the shelf.
 - `struct Cut` - A cut of the floor of the housing: its command, the switch ticked where one is named, the tool chosen on its bar by its key where one is named, a choice of its box made where one is named.
-- `fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
-- `fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.
+- `fn face_and_undo(driver: &mut Driver, watch: &mut Watch)` - THE STOCK OVER THE HOUSING FACED, its rows one way, staying down between levels, and undone.
 - `fn first_tool(driver: &Driver) -> Option<qymcad_cam::CamToolId>` - The first tool of the table of the Machining's section.
 - `fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError>` - Whether the table of tools holds one tool: the pocket cut with the tool of the contour put none in.
 - `fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself, still adaptive.

@@ -52,9 +52,9 @@ and first, a run of a sketch that does not close beside it, on its left or its r
 direction (`qymcad_toolpath::Direction`), how the radius of the cutter is told to the controller along its walls
 (`qymcad_toolpath::Compensation`: in the computer, in the control, by the wear, by the wear turned round), how the
 cutter goes from one level of a loop to the next (`qymcad_toolpath::Between`: up and down again, or on round it), the
-stock
-left on the walls, what a finishing pass takes, how far under the bottom it cuts (`OpHeights::deeper`), the tabs that hold the part (`OpTabs`), and how the cutter gets in and out: its way down (`OpEntry`), its lead-in and its lead-out (`OpLead`), the place it begins at, in the frame of the copy picked on (`PartPoint`), what is done at inner corners; a pocket and a slot keep their way down too, and a pocket, a slot, flat areas and an engraving how they go from level to level (`PocketRecord::between`,
-`SlotRecord::between`, `FlatsRecord::between`, `EngraveRecord::between`); the 2D pocket (`PocketRecord`) one taking, the regions its
+stock left on the walls, what a finishing pass takes, how far under the bottom it cuts (`OpHeights::deeper`), the tabs that hold the part (`OpTabs`), and how the cutter gets in and out: its way down (`OpEntry`), its lead-in and its lead-out (`OpLead`), the place it begins at, in the frame of the copy picked on (`PartPoint`), what is done at inner corners; a pocket and a slot keep their way down too, and a pocket, a slot, flat areas, an engraving and a facing how they go from level to level
+(`PocketRecord::between`, `SlotRecord::between`, `FlatsRecord::between`, `EngraveRecord::between`,
+`FaceRecord::between`); the 2D pocket (`PocketRecord`) one taking, the regions its
 loops bound by how deep they stand in each other (`CurvesTaken::regions`), its heights, step down, stepover, how it clears (`qymcad_toolpath::ClearBy`, rings unwritten), stock left, direction and whether it goes round the windows of the face (`WindowsIn`);
 the facing (`FaceRecord`) one taking, what it goes down to (`FaceTo`: the outline of the face whose level it goes down to, or the
 top of a part with no level face, `CamSection::top_refs`, how high a part stands in a setup `CamSection::part_levels`;

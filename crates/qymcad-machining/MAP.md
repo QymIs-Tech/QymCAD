@@ -1764,7 +1764,7 @@ THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setu
 
 ## `qymcad_machining::op_between`
 
-HOW THE CUTTER GOES FROM ONE LEVEL OF A LOOP TO THE NEXT, chosen at the tool of a cut that takes it down in levels:
+HOW THE CUTTER GOES FROM ONE LEVEL OF A CUT TO THE NEXT, chosen at the tool of a cut that takes it down in levels:
 
 - `pub(crate) const BETWEEN: OpChoice<Between>` - THE WAY BETWEEN LEVELS OF A CUT, up and down again until chosen.
 

@@ -16,7 +16,7 @@ use crate::entry::{RampOn, WayDown, go_down, plunge};
 use crate::flats::{CoverAsk, covered_from};
 use crate::piece::Piece;
 use crate::pocket::{Clearing, PocketRefusal};
-use crate::{Entry, FeedRef, Motion, Move, MoveKind, MoveRefusal, PocketJob, ToolpathWriter};
+use crate::{Between, Entry, FeedRef, Motion, Move, MoveKind, MoveRefusal, PocketJob, ToolpathWriter};
 use planner::{Planner, Walking};
 use walk::Sheet;
 
@@ -58,10 +58,13 @@ impl Stretch {
     }
 }
 
-/// The plan of a region: the stretches of every level, and those the last level runs after them.
+/// The plan of a region: the stretches of every level, those the last level runs after them, and the start of the
+/// first circle down, which the cutter goes back to over the floor of a level to go on down to the next; `None` where
+/// the straight way there meets material or leaves the centres ([`Planner::over_the_floor`]).
 struct Plan {
     every: Vec<Stretch>,
     last: Vec<Stretch>,
+    back: Option<Point2>,
 }
 
 /// A level being laid, and where the cutter stands at it, if it does.
@@ -105,8 +108,14 @@ impl<T: Copy> PocketJob<'_, T> {
         let mut planner = Planner::new(sheet, &centres, walking);
         let mut every = planner.walk(self.entry)?;
         planner.rings(&self.walls(&centres)?, &mut every);
+        let back = if let Some(Stretch::Down(round)) = every.first() {
+            round.first().map(|piece| piece.start())
+        } else {
+            None
+        }
+        .filter(|start| planner.over_the_floor(*start));
         let last = self.last_rings(&mut planner, region, &centres, keep)?;
-        Ok(Plan { every, last })
+        Ok(Plan { every, last, back })
     }
 
     /// Where a cutter whose centre stays in `rooms` reaches inside `region`.
@@ -179,20 +188,36 @@ impl<T: Copy> PocketJob<'_, T> {
         Ok(loops)
     }
 
-    /// The moves of `plan` at every level of `levels`, up to the clearance at the end.
+    /// The moves of `plan` at every level of `levels`, up to the clearance at the end. Asked to stay down
+    /// ([`Between::StayDown`]), the cutter goes back over the floor of a level to the start of the plan
+    /// ([`Plan::back`]) and on down round the circle there to the next, up only after the last.
     fn lay(&self, writer: &mut ToolpathWriter, plan: &Plan, levels: &[Layer]) -> Result<(), MoveRefusal> {
         let Some(first) = plan.every.first().and_then(Stretch::start) else { return Ok(()) };
         writer.push(rapid(MoveKind::Rapid, Point3::at(first, self.heights.clearance()))?)?;
+        let back = plan.back.filter(|_| self.between == Between::StayDown);
         let mut over = first;
-        let mut left = levels.len();
-        for layer in levels {
-            left -= 1;
-            let mut standing = self.stretches(writer, &plan.every, LaidAt { layer: *layer, standing: None })?;
-            if left == 0 {
+        let mut stayed = None;
+        for (at, layer) in levels.iter().enumerate() {
+            let more = at + 1 < levels.len();
+            let mut standing = if let (Some(_), Some((Stretch::Down(round), rest))) = (stayed, plan.every.split_first())
+            {
+                let start = self.round_down(writer, round, *layer)?;
+                self.stretches(writer, rest, LaidAt { layer: *layer, standing: start.or(stayed) })?
+            } else {
+                self.stretches(writer, &plan.every, LaidAt { layer: *layer, standing: None })?
+            };
+            if !more {
                 standing = self.stretches(writer, &plan.last, LaidAt { layer: *layer, standing })?;
             }
-            self.lift(writer, standing)?;
-            over = standing.unwrap_or(over);
+            stayed = back.filter(|_| more);
+            match stayed {
+                Some(to) => {
+                    let line = Motion::Line { to: Point3::at(to, layer.z), feed: FeedRef::Cut };
+                    writer.push(Move::new(MoveKind::LeadIn, line)?)?;
+                }
+                None => self.lift(writer, standing)?,
+            }
+            over = stayed.or(standing).unwrap_or(over);
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(over, self.heights.clearance()))?)
     }
@@ -232,9 +257,21 @@ impl<T: Copy> PocketJob<'_, T> {
     /// Down at the start of `round` by the entry asked, then once round it level; where the cutter then stands.
     fn down(&self, writer: &mut ToolpathWriter, round: &[Piece], at: LaidAt) -> Result<Option<Point2>, MoveRefusal> {
         let Some(start) = round.first().map(|piece| piece.start()) else { return Ok(None) };
-        let LaidAt { layer: Layer { above, z }, standing } = at;
-        self.lift(writer, standing)?;
+        self.lift(writer, at.standing)?;
         writer.push(rapid(MoveKind::Rapid, Point3::at(start, self.heights.retract()))?)?;
+        self.round_down(writer, round, at.layer)
+    }
+
+    /// From over the start of `round` at the top of `layer`, down into it by the entry asked, then once round it
+    /// level; where the cutter then stands.
+    fn round_down(
+        &self,
+        writer: &mut ToolpathWriter,
+        round: &[Piece],
+        layer: Layer,
+    ) -> Result<Option<Point2>, MoveRefusal> {
+        let Some(start) = round.first().map(|piece| piece.start()) else { return Ok(None) };
+        let Layer { above, z } = layer;
         let ramp_on = RampOn::Loop(round);
         go_down(writer, WayDown { at: start, above, z, entry: self.entry, circle: round, ramp_on })?;
         run(writer, Along { kind: MoveKind::Cut, pieces: round, z })?;

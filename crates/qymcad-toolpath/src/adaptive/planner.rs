@@ -247,7 +247,7 @@ impl<'a, T: Copy> Planner<'a, T> {
     /// ring of 5.5 mm. Read a cell apart, not crossed exactly as the rings of a pocket are: the centres are regions,
     /// the walls of a pocket's rings loops of pieces, and the way strays past a wall by under 0.001 mm between two
     /// reads.
-    fn over_the_floor(&self, to: Point2) -> bool {
+    pub(super) fn over_the_floor(&self, to: Point2) -> bool {
         let Some(from) = self.at else { return false };
         let span = from.distance(to);
         let count = steps_of(Stride { span, step: self.sheet.cell() }, ALONG).unwrap_or(ALONG.max);

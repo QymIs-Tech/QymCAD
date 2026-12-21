@@ -13,7 +13,9 @@ A facing takes the whole top of the stock off down to the face selected: a flat 
    side or an end standing up, and the stock is taken off down to the top of the part.
 
 The whole stock of the setup is taken off, not the face alone: the face says how high to stop; a part with no flat top
-stops it at its own top, and the **Depth** is at first the stock left over the top. With several parts in the setup the
+stops it at its own top, and the **Depth** is at first the stock left over the top. A depth past that margin cuts a
+flat into the part itself: the box says how deep the cutter goes into the part, and **Simulate** shows the flat with no
+fault. With several parts in the setup the
 top goes over all of them at once; a part standing higher than the face selected is cut too, and a message
 says how deep.
 
@@ -28,6 +30,9 @@ round the stock: the diameter of the cutter and the **Run past the edge**. Keep 
   the program, from the material of the setup and the machine and from the cutter.
 - **Run past the edge**, in the section **Entry and exit** of the box, is how far the cutter runs past the edge of the
   stock at the end of a row; it starts at 2 mm.
+- **Between levels**, in the same section: **Lift** rises to the retract height after a level and comes down again
+  past the edge of the stock; **Stay down** goes back over the level just cut to the start of the first row, past the
+  edge of the stock, and down there to the next level.
 - **One way** on the bar runs every row the same way, lifting the cutter between them: a cleaner surface, a longer path.
   Off, the cutter goes there and back without rising.
 

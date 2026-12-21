@@ -1,13 +1,14 @@
 //! HOW THE CUTTER GETS IN AND OUT, from the click: what is chosen and typed in the section "Entry and exit" of the box
-//! of a contour, a pocket, a slot and a facing is kept in the record and stands in the box again when the operation is
-//! reopened; the place a contour begins at is clicked on its part and its path begins there.
+//! of a contour, a pocket, a slot and a facing - its run past the edge and its way between levels - is kept in the
+//! record and stands in the box again when the operation is reopened; the place a contour begins at is clicked on its
+//! part and its path begins there.
 
 use qymcad_cam::{ContourRecord, OpEntry, OpLead, PocketRecord};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
-use qymcad_toolpath::{EntrySlope, InnerCorners};
+use qymcad_toolpath::{Between, EntrySlope, InnerCorners};
 
 use crate::machining::{block_in_hand, contours, enter, facings, pixels_of, pockets, reopened, slots, the_one};
 
@@ -129,16 +130,17 @@ fn the_way_into_a_pocket_and_a_slot_and_the_run_out_of_a_facing_are_kept_and_sho
 
     let mut driver = block_in_hand("machining-entry-face", code!("face"));
     put(&mut driver, &RUN_OUT, "5");
+    choose(&mut driver, Chosen { group: code!("between"), choice: code!("stay-down") });
     enter(&mut driver);
     let made = the_one(facings(&driver));
     assert!(Near { to: 5.0 }.holds(made.run_out.mm), "{made:?}");
+    assert_eq!(made.between, Between::StayDown, "{made:?}");
     reopened(&mut driver, key!("cam-plan-face-row"));
     put(&mut driver, &code!("stepover"), "2");
     enter(&mut driver);
-    assert!(
-        Near { to: 5.0 }.holds(the_one(facings(&driver)).run_out.mm),
-        "a change of the stepover loses the run past the edge"
-    );
+    let changed = the_one(facings(&driver));
+    assert!(Near { to: 5.0 }.holds(changed.run_out.mm), "a change of the stepover loses the run past the edge");
+    assert_eq!(changed.between, Between::StayDown, "a change of the stepover loses the way between levels");
     driver.quit();
 
     let mut driver = crate::start("machining-entry-slot");

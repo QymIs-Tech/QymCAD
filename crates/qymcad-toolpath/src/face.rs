@@ -9,8 +9,8 @@ use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
 use crate::entry::plunge;
 use crate::piece::Piece;
 use crate::{
-    Direction, EndMill, FeedRef, FeedTable, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn,
-    StepDown, Stepover, Toolpath, ToolpathWriter,
+    Between, Direction, EndMill, FeedRef, FeedTable, Heights, InputRefusal, Motion, Move, MoveKind, MoveRefusal,
+    SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
 /// How far past the edge of the stock the side of the cutter stands where it comes down and turns round. Made only by
@@ -84,6 +84,9 @@ pub struct FaceJob {
     pub rows: FaceRows,
     /// The way the spindle turns.
     pub spindle: SpindleTurn,
+    /// How the cutter goes from one level to the next: lifted, or back over the level just cut to the start of the
+    /// first row, past the edge, and down there.
+    pub between: Between,
 }
 
 impl FaceJob {
@@ -162,21 +165,41 @@ impl FaceJob {
     }
 
     /// The moves: every row of every level in its turn, from the clearance over the first to the clearance over the
-    /// last.
+    /// last. Staying down, the cutter goes from the end of a level back over it to the start of its first row - the
+    /// level is taken off over the whole area and past its edges, and that start stands past the edge, clear of the
+    /// stock - and straight down there to the next.
     fn cut(&self, writer: &mut ToolpathWriter, rows: &[Segment2], levels: &[Layer]) -> Result<(), MoveRefusal> {
         let (Some(first), Some(last)) = (rows.first(), rows.last()) else { return Ok(()) };
         writer.push(rapid(MoveKind::Rapid, Point3::at(first.from, self.heights.clearance()))?)?;
-        for layer in levels {
-            self.down(writer, Point3::at(first.from, layer.z))?;
+        let mut above: Option<f64> = None;
+        for (at, layer) in levels.iter().enumerate() {
+            self.onto(writer, above, Point3::at(first.from, layer.z))?;
             run(writer, Along { kind: MoveKind::Cut, pieces: &[Piece::Line(*first)], z: layer.z })?;
             for pair in rows.windows(2) {
                 let [before, row] = pair else { continue };
                 self.across(writer, before.to, Point3::at(row.from, layer.z))?;
                 run(writer, Along { kind: MoveKind::Cut, pieces: &[Piece::Line(*row)], z: layer.z })?;
             }
-            self.lift(writer, last.to)?;
+            let more = at + 1 < levels.len();
+            above = (more && self.between == Between::StayDown).then_some(layer.z);
+            if above.is_none() {
+                self.lift(writer, last.to)?;
+            }
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(last.to, self.heights.clearance()))?)
+    }
+
+    /// Onto the start of the first row of a level at `to`: back over the level cut at `above`, where the cutter stayed
+    /// down there, and straight down; else from over it at the retract plane.
+    fn onto(&self, writer: &mut ToolpathWriter, above: Option<f64>, to: Point3) -> Result<(), MoveRefusal> {
+        match above {
+            Some(z) => {
+                let back = Point3::at(to.flat(), z);
+                writer.push(Move::new(MoveKind::LeadIn, Motion::Line { to: back, feed: FeedRef::Cut })?)?;
+                plunge(writer, to)
+            }
+            None => self.down(writer, to),
+        }
     }
 
     /// From the end of a row at `from` to the start of the next at `to`, clear of the stock: at its level there and

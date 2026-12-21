@@ -1,18 +1,18 @@
 //! AN ADAPTIVE POCKET HOLDS ITS LOAD, over generated rectangles with a round island or none, every load from a tenth to
-//! two thirds of the radius of the 6 mm cutter, both directions, every way down, with a finishing pass and without: the
-//! path run over a block of material ([`BlockLeft`]), no straight cut ends with more of the leading half of the cutter
-//! in the material than the angle of its load and the reading of it, but the finishing ring; every place the cutter can
-//! reach is cut down to the bottom; every cut keeps the radius of the cutter off the walls and the island; the cutter
-//! goes down by a ramp or a helix where one is asked and never straight into the material, and crosses the floor only
-//! where it is cut, to a cell; the same pocket asked twice is the same path. A load too small to be walked is refused
-//! by its own key.
+//! two thirds of the radius of the 6 mm cutter, both directions, every way down, lifted between levels or staying down,
+//! with a finishing pass and without: the path run over a block of material ([`BlockLeft`]), no straight cut ends with
+//! more of the leading half of the cutter in the material than the angle of its load and the reading of it, but the
+//! finishing ring; every place the cutter can reach is cut down to the bottom; every cut keeps the radius of the cutter
+//! off the walls and the island; the cutter goes down by a ramp or a helix where one is asked and never straight into
+//! the material, and crosses the floor only where it is cut, to a cell; the same pocket asked twice is the same path. A
+//! load too small to be walked is refused by its own key.
 
 use proptest::prelude::*;
 use qymcad_curve2::arrange::Region;
 use qymcad_math::{Angle, Length, Point2, Point3, Span3, Vec2, tol};
 use qymcad_toolpath::{
-    BlockAsk, BlockLeft, Bottom, ClearBy, CutterSwept, Direction, Entry, EntrySlope, FinishStock, HelixEntry, Leg,
-    Motion, MoveKind, PocketJob, Start, Stepover, Sweep3, Toolpath,
+    Between, BlockAsk, BlockLeft, Bottom, ClearBy, CutterSwept, Direction, Entry, EntrySlope, FinishStock, HelixEntry,
+    Leg, Motion, MoveKind, PocketJob, Start, Stepover, Sweep3, Toolpath,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -64,6 +64,7 @@ struct Case {
     finish: Option<f64>,
     direction: Direction,
     down: Down,
+    between: Between,
 }
 
 fn case() -> impl Strategy<Value = Case> {
@@ -75,11 +76,12 @@ fn case() -> impl Strategy<Value = Case> {
         prop_oneof![Just(None), (0.3..1.0f64).prop_map(Some)],
         prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)],
         prop_oneof![Just(Down::Ramp), Just(Down::Helix), Just(Down::Plunge)],
+        prop_oneof![Just(Between::Lift), Just(Between::StayDown)],
     )
-        .prop_map(|(x, y, island, share, finish, direction, down)| {
+        .prop_map(|(x, y, island, share, finish, direction, down, between)| {
             // an island only where a cutter passes round it on every side
             let island = island.filter(|_| x.min(y) >= 26.0);
-            Case { size: Vec2 { x, y }, island, share, finish, direction, down }
+            Case { size: Vec2 { x, y }, island, share, finish, direction, down, between }
         })
 }
 
@@ -106,7 +108,14 @@ fn job_of<'a>(case: &Case, regions: &'a [Region<usize>]) -> PocketJob<'a, usize>
         Down::Plunge => Entry::Plunge,
     };
     let finish = case.finish.map(|layer| FinishStock::new(Length::mm(layer)).expect("a layer above zero"));
-    PocketJob { clearing: ClearBy::Adaptive, entry, finish, direction: case.direction, ..kit::pocket(regions, load) }
+    PocketJob {
+        clearing: ClearBy::Adaptive,
+        entry,
+        finish,
+        direction: case.direction,
+        between: case.between,
+        ..kit::pocket(regions, load)
+    }
 }
 
 /// The block the pocket of `region` is cut from: its box from the bottom of the cut up to the top.
@@ -243,6 +252,7 @@ fn a_load_too_small_to_walk_is_refused_by_its_own_key() {
         finish: None,
         direction: Direction::Climb,
         down: Down::Ramp,
+        between: Between::Lift,
     };
     let regions = [region_of(&case)];
     let refusal = job_of(&case, &regions).toolpath().expect_err("a load of a thousandth of a millimetre");

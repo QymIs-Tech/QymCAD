@@ -47,6 +47,7 @@ pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
         rows: face.rows,
         spindle: SpindleTurn::Clockwise,
+        between: face.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Facing { facing: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })

@@ -24,7 +24,7 @@ The walk of an adaptive clearing over one region: where it goes down, which free
   - `fn down(&mut self, centre: Point2) -> Result<Entered, PocketRefusal>` - The circle down round `centre`, taken off the layer: begun a radius of it along +X, turned so the material outside it stays the side of the way the walk keeps it on; the cutter then stands where it began, going on round it.
   - `fn pass(&mut self, from: Heading) -> Vec<Point2>` - A pass from `from`; where it ends the cutter stands.
   - `fn link(&self, to: Point2) -> Stretch` - The way from where the cutter stands to `to`, a place free of material: over the floor where it meets none, else over the top.
-  - `fn over_the_floor(&self, to: Point2) -> bool` - Whether the cutter may go straight from where it stands to `to` over the floor: it meets no material, and its centre stays where it may stand, at every cell of the way within the centres or on their walls.
+  - `pub(super) fn over_the_floor(&self, to: Point2) -> bool` - Whether the cutter may go straight from where it stands to `to` over the floor: it meets no material, and its centre stays where it may stand, at every cell of the way within the centres or on their walls.
   - `pub(super) fn rings(&mut self, loops: &[Vec<Piece>], stretches: &mut Vec<Stretch>)` - A RING ROUND EVERY LOOP of `loops` into `stretches`, each taken off the layer: reached over the floor or over the top where its start stands free, else gone down into by the entry asked along the ring itself.
   - `pub(super) fn finishing(&mut self, loops: &[Vec<Piece>], stock: f64, stretches: &mut Vec<Stretch>)` - THE FINISHING RINGS round `loops` into `stretches`, the `stock` they take laid into the layer: each gone to at the place of the walls of the centres nearest its start - a place the ring there cleared at every level - and led in from there across the stock over the floor.
   - `fn ran(&mut self, pieces: &[Piece])` - The ring of `pieces` taken off the layer, the cutter standing at its start, where it ends.
@@ -77,7 +77,7 @@ Adaptive clearing of a pocket: the cutter walks the material in steps, each turn
 - `enum Stretch` - One stretch of the plan of a region, laid at every level alike.
 - `impl Stretch`
   - `fn start(&self) -> Option<Point2>` - Where the cutter stands when the stretch begins, where it says.
-- `struct Plan` - The plan of a region: the stretches of every level, and those the last level runs after them.
+- `struct Plan` - The plan of a region: the stretches of every level, those the last level runs after them, and the start of the first circle down, which the cutter goes back to over the floor of a level to go on down to the next; `None` where the straight way there meets material or leaves the centres ([`Planner::over_the_floor`]).
 - `struct LaidAt` - A level being laid, and where the cutter stands at it, if it does.
 - `impl<T: Copy> PocketJob<'_, T>`
   - `pub(crate) fn adaptive(&self, writer: &mut ToolpathWriter, clearing: Clearing<'_, T>) -> Result<(), PocketRefusal>` - THE MOVES OF AN ADAPTIVE CLEARING OF ONE REGION: the plan of the region ([`PocketJob::plan`]) laid at every level, the rings at the walls left for the finishing pass laid at the last.
@@ -91,6 +91,7 @@ Adaptive clearing of a pocket: the cutter walks the material in steps, each turn
   - `fn lay(&self, writer: &mut ToolpathWriter, plan: &Plan, levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves of `plan` at every level of `levels`, up to the clearance at the end.
   - `fn stretches(&self, writer: &mut ToolpathWriter, stretches: &[Stretch], at: LaidAt) -> Result<Option<Point2>, MoveRefusal>` - The moves of `stretches` at the level of `at`, from where the cutter stands there; where it stands after them.
   - `fn down(&self, writer: &mut ToolpathWriter, round: &[Piece], at: LaidAt) -> Result<Option<Point2>, MoveRefusal>` - Down at the start of `round` by the entry asked, then once round it level; where the cutter then stands.
+  - `fn round_down(&self, writer: &mut ToolpathWriter, round: &[Piece], layer: Layer) -> Result<Option<Point2>, MoveRefusal>` - From over the start of `round` at the top of `layer`, down into it by the entry asked, then once round it level; where the cutter then stands.
   - `fn over_the_top(&self, writer: &mut ToolpathWriter, to: Point2, at: LaidAt) -> Result<Point2, MoveRefusal>` - Up, across to `to` at the retract plane and straight down there to the level.
 
 ## `qymcad_toolpath::before`
@@ -410,6 +411,7 @@ The facing: the top of a rectangle of stock taken off level by level, in straigh
   - `fn rows_laid(&self) -> Result<Vec<Segment2>, FaceRefusal>` - The rows of a level in the order cut, each from where the cutter comes onto it to where it leaves it.
   - `fn first_way(&self, lie: Lie) -> Way` - The way the first row runs, the stock not cut yet standing past it across the area: to the left of a row along +X, to the right of one along +Y. A facing there and back climbs on its first row.
   - `fn cut(&self, writer: &mut ToolpathWriter, rows: &[Segment2], levels: &[Layer]) -> Result<(), MoveRefusal>` - The moves: every row of every level in its turn, from the clearance over the first to the clearance over the last.
+  - `fn onto(&self, writer: &mut ToolpathWriter, above: Option<f64>, to: Point3) -> Result<(), MoveRefusal>` - Onto the start of the first row of a level at `to`: back over the level cut at `above`, where the cutter stayed down there, and straight down; else from over it at the retract plane.
   - `fn across(&self, writer: &mut ToolpathWriter, from: Point2, to: Point3) -> Result<(), MoveRefusal>` - From the end of a row at `from` to the start of the next at `to`, clear of the stock: at its level there and back, over the stock one way.
   - `fn down(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal>` - Over `to` at the retract plane and down to it, clear of the stock.
   - `fn lift(&self, writer: &mut ToolpathWriter, at: Point2) -> Result<(), MoveRefusal>` - Up to the retract plane over `at`.

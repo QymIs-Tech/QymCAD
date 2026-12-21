@@ -1091,6 +1091,7 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `enum GoesIn` - How an operation goes into the parts.
 - `impl GoesIn`
   - `fn of(asked: &OperationDraft) -> GoesIn` - Of the operation `asked`.
+- `fn under_its_level(bottom: HeightAt) -> bool` - Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the tool of the cut says how deep it goes into the part.
 - `impl PathOf`
   - `pub fn clocked(&self, rates: AxisFeeds) -> Clocked` - THE PATH AGAINST THE CLOCK of a machine that flies at `rates`: its moves, or its cycles with their pauses.
 - `pub(crate) fn cell_of(span: Span3) -> Length` - The side of a cell of a grid over `span`: fine enough for its longer side, as the stock of a run and the ground of the check of a path are laid alike, so both say the same of one move.

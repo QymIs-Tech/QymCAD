@@ -1,6 +1,6 @@
-//! HOW THE CUTTER GOES FROM ONE LEVEL OF A LOOP TO THE NEXT, chosen at the tool of a cut that takes it down in levels:
-//! up to the retract plane and down again, or on round the loop without rising. The one job owned here: the table of
-//! those choices.
+//! HOW THE CUTTER GOES FROM ONE LEVEL OF A CUT TO THE NEXT, chosen at the tool of a cut that takes it down in levels:
+//! up to the retract plane and down again, or on down without rising - round a loop, back over the floor of the level
+//! cut to where it began. The one job owned here: the table of those choices.
 
 use qymcad_phrase::key;
 use qymcad_toolpath::Between;

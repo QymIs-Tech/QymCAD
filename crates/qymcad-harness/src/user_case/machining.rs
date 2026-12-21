@@ -5,17 +5,20 @@
 //! undone, and the window given back to the CAD.
 //! The one job owned here: the steps of the Machining.
 
-use qymcad_cam::{OpCopies, OpLead, OperationKind};
+use qymcad_cam::OpCopies;
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, Said as _, key};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
-use qymcad_toolpath::{ClearBy, Coolant};
+use qymcad_toolpath::Coolant;
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
+mod chosen;
 mod lay_steps;
 mod setup_steps;
+
+use chosen::{cleared_adaptive, faced_staying_down, led_in_by_an_arc};
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 const FLOOR: f64 = 2.0;
@@ -53,14 +56,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     setup_steps::change_and_set_down(driver, watch, &side);
     compare_and_clamp(driver, watch, &side);
     activate_the_first_of_two(driver, watch, &side);
-    let faced = cut_the_floor(
-        driver,
-        &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None, choice: None },
-    )
-    .and_then(|()| holds(driver, 3));
-    watch.step(driver, "the stock over the housing faced 10 deep, its rows one way", faced);
-    let unfaced = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
-    watch.step(driver, "the facing undone", unfaced.map(|_| StepKind::Undo));
+    face_and_undo(driver, watch);
     let chamfered = chamfer_the_rim(driver).and_then(|()| holds(driver, 3));
     watch.step(
         driver,
@@ -265,49 +261,22 @@ struct Cut<'a> {
     choice: Option<ModeIs>,
 }
 
-/// Whether the contour made is led onto its passes by an arc, as chosen in its box.
-fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError> {
-    let by_an_arc = |kind: &OperationKind| match kind {
-        OperationKind::Contour(made) => matches!(made.lead_in, OpLead::Arc { .. }),
-        OperationKind::Pocket(_)
-        | OperationKind::Slot(_)
-        | OperationKind::Flats(_)
-        | OperationKind::Face(_)
-        | OperationKind::Drill(_)
-        | OperationKind::Bore(_)
-        | OperationKind::Thread(_)
-        | OperationKind::Engrave(_)
-        | OperationKind::VCarve(_)
-        | OperationKind::Chamfer(_) => false,
-    };
-    let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
-    if section.operations().any(|entry| by_an_arc(&entry.op.kind)) {
-        Ok(())
-    } else {
-        Err(DriverError::NoSuchWords { words: driver.say(key!("cam-lead-in")) })
-    }
-}
-
-/// Whether the pocket made clears its floor adaptive, as chosen in its box.
-fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError> {
-    let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
-    let found: Vec<ClearBy> = section
-        .operations()
-        .filter_map(|entry| match &entry.op.kind {
-            OperationKind::Pocket(made) => Some(made.clearing),
-            OperationKind::Contour(_)
-            | OperationKind::Slot(_)
-            | OperationKind::Flats(_)
-            | OperationKind::Face(_)
-            | OperationKind::Drill(_)
-            | OperationKind::Bore(_)
-            | OperationKind::Thread(_)
-            | OperationKind::Engrave(_)
-            | OperationKind::VCarve(_)
-            | OperationKind::Chamfer(_) => None,
-        })
-        .collect();
-    if found == [ClearBy::Adaptive] { Ok(()) } else { Err(DriverError::NotCleared { found }) }
+/// THE STOCK OVER THE HOUSING FACED, its rows one way, staying down between levels, and undone.
+fn face_and_undo(driver: &mut Driver, watch: &mut Watch) {
+    let stay_down = ModeIs { group: ModeKey::of(code!("between")), choice: ChoiceKey::of(code!("stay-down")) };
+    let faced = cut_the_floor(
+        driver,
+        &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None, choice: Some(stay_down) },
+    )
+    .and_then(|()| faced_staying_down(driver))
+    .and_then(|()| holds(driver, 3));
+    watch.step(
+        driver,
+        "the stock over the housing faced 10 deep, its rows one way, staying down between levels",
+        faced,
+    );
+    let unfaced = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 2));
+    watch.step(driver, "the facing undone", unfaced.map(|_| StepKind::Undo));
 }
 
 /// The first tool of the table of the Machining's section.

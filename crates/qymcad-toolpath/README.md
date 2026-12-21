@@ -22,14 +22,16 @@ which piece of it goes into a body on a move and how deep (`ToolReach`, `wrong_i
 - `ClearBy`, `PocketRefusal::TooManySteps` - how a pocket takes its material: by rings, or adaptive - a walk planned once
   a region on one layer of material, each step turned so the arc of the leading half of the cutter in the material is
   at most the angle of its load (the stepover), down by a circle at the place of most room, from pass to pass over the
-  floor cut or over the top, then a ring round every wall; laid at every level alike (`adaptive.rs`); with a finishing
-  pass, the ring along the walls at the last level, led in sideways across its stock from the cleared walls;
+  floor cut or over the top, then a ring round every wall; laid at every level alike (`adaptive.rs`), asked to stay
+  down going back over the floor to its first circle and down round it where the straight way there is clear; with a
+  finishing pass, the ring along the walls at the last level, led in sideways across its stock from the cleared walls;
   `PocketRefusal::NoRoomToEnter` where no circle down fits
 - `FlatsJob`, `FlatsJob::toolpath`, `FlatsJob::unreached`, `FlatArea` - the flat areas of a part, each cleared at its own level in the order given:
   the cutter past their open edges and off what the part holds over them, by the rings of the 2D pocket; those it does
   not get over are passed over and counted
 - `FaceJob`, `FaceJob::toolpath`, `FaceRows`, `FaceRefusal` - THE facing of a block seen from above, level by level in evenly spaced rows; one row
-  along the middle where the block is no wider than the stepover
+  along the middle where the block is no wider than the stepover; lifted between levels, or back over the level just
+  cut and down past the edge (`Between`)
 - `Tabs::new`, `TabsSpec` - the tabs of a contour: how many, how wide, how high over the bottom of the cut
 - `DrillJob`, `DrillJob::cycles`, `HoleAt`, `shortest_order`, `way_length` - THE drilling of holes: the holes ordered by the shortest way found (the nearest first, then 2-opt), cut into cycles of one level; a cycle spelt out once for the post and for the drawing of its path
 - `Toolpath::drawn`, `Leg::laid`, `DrawnRun`, `RunKind`, `RunKind::of` - THE drawing of a path: a move laid as points (an arc within a
@@ -65,7 +67,8 @@ which piece of it goes into a body on a move and how deep (`ToolReach`, `wrong_i
 - `Between` - how the cutter goes from one level of a course to the next: up to the retract plane and down again, or
   on down round a closed course from where the level above ended, rising only where it cannot go on
   (`ProfileJob::between`); in a pocket cleared by rings, back over the cleared floor to where the level began and
-  down from there (`PocketJob::between`)
+  down from there (`PocketJob::between`), cleared adaptive back to its first circle where the straight way over the
+  floor is clear; a facing back over the level just cut to its first row, past the edge (`FaceJob::between`)
 - `Entry`, `EntrySlope::new`, `EntrySlope::DEFAULT`, `EntrySlope::takes_degrees`, `EntrySlope::angle`, `HelixEntry::new`, `HelixEntry::radius`, `HelixEntry::slope`, `EntryRefusal` - how a cutter goes down to a level, and why a slope or a radius is not taken
 - `InnerCorners` - the inner corners of the walls left round or relieved
 - `RunOut::new`, `RunOut::DEFAULT`, `RunOut::length` - how far a facing runs past the edge of the block

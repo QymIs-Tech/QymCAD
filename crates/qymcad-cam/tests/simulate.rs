@@ -392,6 +392,28 @@ fn a_cut_into_the_part_is_named_and_one_down_to_its_faces_is_not() {
     assert_eq!((kinds(&unread), gouged(&unread)), (Vec::new(), 0.0), "a part with no shape to read");
 }
 
+/// A facing whose depth is typed past its own level cuts a flat into the part as asked - the tool told how deep it goes
+/// in - and is no gouge, at every depth typed; one taken past the part by the top of the stock alone still is.
+#[test]
+fn a_facing_typed_past_its_level_cuts_a_flat_into_the_part_and_one_past_it_by_the_stock_is_a_gouge() {
+    let bench = bench(SetupSide::Top);
+    let shape = bench.shape([10.0; 16]);
+    let faced = |bottom: HeightAt| {
+        let mut face = bench.faced();
+        if let OperationKind::Face(record) = &mut face.asked.kind {
+            record.heights.bottom = bottom;
+        }
+        face
+    };
+    for into in [0.1, 0.5, 2.0] {
+        let typed = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-into) };
+        let flat = bench.run_on(&shape, &[faced(typed)]);
+        assert_eq!((kinds(&flat), gouged(&flat)), (Vec::new(), 0.0), "a flat {into} mm into the part");
+        let past = bench.run_on(&shape, &[faced(under_stock(-1.0 - into))]);
+        assert!(kinds(&past).contains(&SimEventKind::Gouge), "{into} mm past by the stock: {:?}", past.events());
+    }
+}
+
 #[test]
 fn an_engraving_and_the_point_of_a_drill_go_into_the_part_and_a_deeper_hole_is_named() {
     let bench = bench(SetupSide::Top);

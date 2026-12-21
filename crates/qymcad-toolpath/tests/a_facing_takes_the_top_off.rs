@@ -7,14 +7,16 @@
 
 use proptest::prelude::*;
 use qymcad_math::{Length, Point2, Point3, Span2, Vec2, tol};
-use qymcad_toolpath::{Direction, FaceJob, FaceRows, MoveKind, RunOut, SpindleTurn, Start, Stepover, Toolpath};
+use qymcad_toolpath::{
+    Between, Direction, FaceJob, FaceRows, MoveKind, RunOut, SpindleTurn, Start, Stepover, Toolpath,
+};
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
 
 /// What is faced: the rectangle from a corner, the corner of the cutter, the stepover as a share of the width
-/// of its flat, the rows, the spindle.
+/// of its flat, the rows, the spindle, how it goes from level to level.
 #[derive(Clone, Copy, Debug)]
 struct Case {
     area: Span2,
@@ -23,6 +25,7 @@ struct Case {
     run_out: f64,
     rows: FaceRows,
     spindle: SpindleTurn,
+    between: Between,
 }
 
 impl Case {
@@ -38,6 +41,7 @@ impl Case {
             feeds: kit::feeds(),
             rows: self.rows,
             spindle: self.spindle,
+            between: self.between,
         }
     }
 }
@@ -51,10 +55,12 @@ fn case() -> impl Strategy<Value = Case> {
     let spindle = prop_oneof![Just(SpindleTurn::Clockwise), Just(SpindleTurn::CounterClockwise)];
     let corner = prop_oneof![Just(0.0), 0.2..2.5f64];
     let at = (-50.0..50.0f64, -50.0..50.0f64);
-    (at, (2.0..120.0f64, 2.0..120.0f64), corner, 0.1..1.0f64, 0.0..20.0f64, rows, spindle).prop_map(
-        |((x, y), (wide, tall), corner, share, run_out, rows, spindle)| {
+    let ways = (rows, spindle, prop_oneof![Just(Between::Lift), Just(Between::StayDown)]);
+    (at, (2.0..120.0f64, 2.0..120.0f64), corner, 0.1..1.0f64, 0.0..20.0f64, ways).prop_map(
+        |((x, y), (wide, tall), corner, share, run_out, (rows, spindle, between))| {
             let min = Point2 { x, y };
-            Case { area: Span2 { min, max: min + Vec2 { x: wide, y: tall } }, corner, share, run_out, rows, spindle }
+            let area = Span2 { min, max: min + Vec2 { x: wide, y: tall } };
+            Case { area, corner, share, run_out, rows, spindle, between }
         },
     )
 }
@@ -153,6 +159,22 @@ proptest! {
     fn a_facing_sweeps_the_whole_rectangle_and_comes_down_beside_it(case in case()) {
         faced_as_it_should(&case)?;
     }
+
+    /// Staying down, a facing cuts the same rows at the same levels and rises once less for every level after the
+    /// first: back over the level just cut, down past the edge.
+    #[test]
+    fn a_facing_asked_to_stay_down_cuts_the_same_rows_and_rises_once_less_a_level(case in case()) {
+        let lifted = Case { between: Between::Lift, ..case }.job();
+        let down = Case { between: Between::StayDown, ..case }.job();
+        let fail = |refused| TestCaseError::fail(format!("{refused:?}"));
+        let lifted_path = lifted.toolpath().map_err(fail)?;
+        let down_path = down.toolpath().map_err(fail)?;
+        let ends = |path: &Toolpath| rows_of(path).iter().map(|row| [row.from, row.to]).collect::<Vec<_>>();
+        prop_assert_eq!(ends(&lifted_path), ends(&down_path), "other rows");
+        let rises = |path: &Toolpath| path.legs().filter(|leg| leg.step.kind() == MoveKind::Retract).count();
+        let levels = lifted.heights.levels(lifted.step_down).expect("levels").len();
+        prop_assert_eq!(rises(&down_path) + levels - 1, rises(&lifted_path));
+    }
 }
 
 /// A STOCK NO WIDER THAN THE STEPOVER IS TAKEN BY ONE ROW ALONG ITS MIDDLE.
@@ -160,7 +182,8 @@ proptest! {
 fn a_narrow_stock_is_faced_by_one_row_along_its_middle() {
     let area = Span2 { min: Point2 { x: 0.0, y: 10.0 }, max: Point2 { x: 4.0, y: 60.0 } };
     let spindle = SpindleTurn::Clockwise;
-    let case = Case { area, corner: 0.0, share: 0.8, run_out: 2.0, rows: FaceRows::BothWays, spindle };
+    let case =
+        Case { area, corner: 0.0, share: 0.8, run_out: 2.0, rows: FaceRows::BothWays, spindle, between: Between::Lift };
     let path = case.job().toolpath().expect("a facing");
     let rows = rows_of(&path);
     let levels = kit::heights().levels(kit::step_2()).expect("levels").len();
@@ -191,6 +214,7 @@ fn every_refusal_of_a_facing_is_met_by_its_own_input_and_said_by_its_own_key() {
         run_out: 2.0,
         rows: FaceRows::BothWays,
         spindle: SpindleTurn::Clockwise,
+        between: Between::Lift,
     };
     for row in &rows {
         let refusal = case(row).job().toolpath().expect_err(row.what);

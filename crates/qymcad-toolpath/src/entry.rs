@@ -24,7 +24,8 @@ pub enum Between {
     /// Down from where the pass before ended along the course itself - round a closed one by the slope of the way
     /// down, straight down for a cutter that cuts at its point - led on at the first level and off at the last only;
     /// up only where it cannot go on: a course that does not close, tabs under the pass, anything told to the
-    /// controller along it (the radius or the wear).
+    /// controller along it (the radius or the wear). A cut of many ways at a level - a pocket, an adaptive clearing, a
+    /// facing - goes back over the floor of the level just cut to where the level began, and down there.
     StayDown,
 }
 

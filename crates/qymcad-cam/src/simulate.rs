@@ -20,8 +20,8 @@ pub use start::{RestBefore, StockStart};
 
 use crate::clash::{self, ClashGrounds, ClashKind, GroundsAsk};
 use crate::{
-    CamRefusal, CurvesTaken, FixturesLaid, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts,
-    PathOf, PathWork, SetupLaid,
+    CamRefusal, CurvesTaken, FixturesLaid, HeightAt, HeightFrom, OperationDraft, OperationId, OperationInput,
+    OperationKind, OperationParts, PathOf, PathWork, SetupLaid,
 };
 
 /// How many cells of the longer side of the stock its grid has: a part of 100 mm is cut in cells of 0.1 mm.
@@ -280,6 +280,9 @@ impl GoesIn {
             // the holes of a sketch go into the part where the drawing asks them
             OperationKind::Drill(drill) if drill.holes.sketch().is_some() => GoesIn::Meant,
             OperationKind::Bore(bore) if bore.holes.sketch().is_some() => GoesIn::Meant,
+            // a facing whose depth was typed past its own level - the top of the part, the face picked - cuts a flat
+            // into the part as asked; the tool told how deep it goes in before it was made
+            OperationKind::Face(face) if under_its_level(face.heights.bottom) => GoesIn::Meant,
             // a cone, a tap and a reamer cut past the plain wall of the hole drawn: a countersink, a thread, a size
             OperationKind::Drill(_) => match asked.tool.hole_cutter() {
                 Ok(HoleCutter::Twist(drill)) => GoesIn::ByPoint(drill.tip_length()),
@@ -294,6 +297,12 @@ impl GoesIn {
             | OperationKind::Bore(_) => GoesIn::Never,
         }
     }
+}
+
+/// Whether `bottom` stands under the level of the cut it is counted from by more than [`tol::HELD`]: past that the
+/// tool of the cut says how deep it goes into the part.
+fn under_its_level(bottom: HeightAt) -> bool {
+    bottom.from == HeightFrom::Chain && bottom.offset.mm < -tol::HELD.mm
 }
 
 impl PathOf {

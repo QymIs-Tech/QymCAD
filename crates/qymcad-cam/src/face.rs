@@ -75,6 +75,9 @@ pub struct FaceRecord {
     pub rows: FaceRows,
     /// How far past the edge of the stock the side of the cutter runs at both ends of a row.
     pub run_out: Length,
+    /// How the cutter goes from one level to the next: up and down again, or back over the level just cut and down
+    /// past the edge of the stock.
+    pub between: qymcad_toolpath::Between,
 }
 
 /// A FACING AS ITS FILE KEEPS IT: the curves it goes down to as they were always kept, or the part whose top it goes
@@ -103,31 +106,33 @@ struct FaceStored {
     rows: FaceRows,
     #[serde(default = "usual_run_out", skip_serializing_if = "is_usual_run_out")]
     run_out: Length,
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    between: qymcad_toolpath::Between,
 }
 
 impl TryFrom<FaceStored> for FaceRecord {
     type Error = StoredFault;
 
     fn try_from(stored: FaceStored) -> Result<FaceRecord, StoredFault> {
-        let FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out } = stored;
+        let FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out, between } = stored;
         let to = match (curves, top_of) {
             (Some(curves), None) => FaceTo::Plane(curves),
             (None, Some(part)) => FaceTo::TopOf(part),
             (Some(_), Some(_)) | (None, None) => return Err(StoredFault::NoChains),
         };
-        Ok(FaceRecord { to, heights, step_down, stepover, rates, rows, run_out })
+        Ok(FaceRecord { to, heights, step_down, stepover, rates, rows, run_out, between })
     }
 }
 
 impl From<FaceRecord> for FaceStored {
     fn from(record: FaceRecord) -> FaceStored {
-        let FaceRecord { to, heights, step_down, stepover, rates, rows, run_out } = record;
+        let FaceRecord { to, heights, step_down, stepover, rates, rows, run_out, between } = record;
         let top_of = match to {
             FaceTo::Plane(_) => None,
             FaceTo::TopOf(part) => Some(part),
         };
         let curves = to.curves().cloned();
-        FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out }
+        FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out, between }
     }
 }
 
@@ -165,6 +170,7 @@ impl FaceRecord {
             rates: OpRates::DEFAULT,
             rows: FaceRows::BothWays,
             run_out: usual_run_out(),
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

@@ -1,6 +1,7 @@
 //! EVERY CUT ASKED TO STAY DOWN BETWEEN LEVELS RISES FEWER TIMES AND CUTS THE SAME LEVELS: an engraving and a slot
-//! along a closed square, a slot wider than its cutter along a line, a flat area - each cut lifted and staying down -
-//! staying down it rises fewer times than lifted, its cuts stand at the same levels and reach the same bottom.
+//! along a closed square, a slot wider than its cutter along a line, a flat area, a facing - each cut lifted and
+//! staying down - staying down it rises fewer times than lifted, its cuts stand at the same levels and reach the same
+//! bottom.
 //!
 //! Reported behaviour: a cut rose to the retract plane after every level and came down again, with no setting in any
 //! tool but the contour to keep the cutter down as other CAM programs do.
@@ -10,8 +11,8 @@ mod common;
 
 use common::{Cut, SetUp, chain, flat, path_by, places, set_up};
 use qymcad_cam::{
-    CamTool, CurveRun, CurvesTaken, EngraveRecord, FlatsRecord, HeightAt, HeightFrom, OpHeights, OperationKind,
-    PathWork, SetupSide, SlotRecord,
+    CamTool, CurveRun, CurvesTaken, EngraveRecord, FaceRecord, FaceTo, FlatsRecord, HeightAt, HeightFrom, OpHeights,
+    OperationKind, PathWork, SetupSide, SlotRecord,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_math::{Frame3, Length, Point2, Point3};
@@ -75,6 +76,12 @@ fn flats(held: &SetUp, between: Between) -> OperationKind {
     OperationKind::Flats(FlatsRecord { step_down: Length::mm(1.0), between, ..record })
 }
 
+/// A facing down to 2 mm under the top of the part, half a millimetre a level.
+fn facing(held: &SetUp, between: Between) -> OperationKind {
+    let record = FaceRecord::of(FaceTo::Plane(on_top(held)), &CamTool::fresh_end_mill());
+    OperationKind::Face(FaceRecord { heights: under(), step_down: step(), between, ..record })
+}
+
 /// `row` cut from the top going between levels by `between`.
 fn cut(held: &SetUp, row: &Row, between: Between) -> CutDone {
     let kind = (row.kind)(held, between);
@@ -99,6 +106,7 @@ fn every_cut_asked_to_stay_down_rises_fewer_times_and_cuts_the_same_levels() {
         Row { name: "slot round a square", kind: slot_round, tool: CamTool::fresh_end_mill() },
         Row { name: "slot wider than its cutter", kind: slot_wide, tool: CamTool::fresh_end_mill() },
         Row { name: "flat area", kind: flats, tool: CamTool::fresh_end_mill() },
+        Row { name: "facing", kind: facing, tool: CamTool::fresh_end_mill() },
     ];
     for row in &rows {
         let lifted = cut(&held, row, Between::Lift);

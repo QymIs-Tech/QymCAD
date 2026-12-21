@@ -165,7 +165,10 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)
         }
-        CutSort::Face => put_run_out(spec, curves),
+        CutSort::Face => {
+            spec.modes.push(BETWEEN.spec()?);
+            put_run_out(spec, curves)
+        }
     }
 }
 
@@ -249,7 +252,7 @@ pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitF
         .concat(),
         CutSort::Pocket | CutSort::Flats => [ENTRY.cases(made)?, BETWEEN.cases(made)?].concat(),
         CutSort::Slot => [ENTRY_OF_SLOT.cases(made)?, BETWEEN.cases(made)?].concat(),
-        CutSort::Face => Vec::new(),
+        CutSort::Face => BETWEEN.cases(made)?,
     })
 }
 
@@ -347,7 +350,7 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
         }),
         OperationKind::Face(record) => {
             let run_out = length_typed(request, RUN_OUT)?.unwrap_or(record.run_out);
-            OperationKind::Face(FaceRecord { run_out, ..record })
+            OperationKind::Face(FaceRecord { run_out, between: BETWEEN.asked(request), ..record })
         }
         OperationKind::Drill(_)
         | OperationKind::Bore(_)
@@ -396,7 +399,7 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         }
         OperationKind::Flats(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
         OperationKind::Slot(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
-        OperationKind::Face(record) => with_number(state, RUN_OUT, record.run_out.mm),
+        OperationKind::Face(record) => BETWEEN.put(with_number(state, RUN_OUT, record.run_out.mm), record.between),
         OperationKind::Drill(_)
         | OperationKind::Bore(_)
         | OperationKind::Thread(_)
