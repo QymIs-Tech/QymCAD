@@ -120,6 +120,7 @@ impl FrameHost<Ask> for Program {
         self.keep_title(ctx);
         self.remember_file();
         self.serve_plugins();
+        self.bench_ready();
         self.poll_chooser();
         self.open_wanted_chooser();
         self.retry_previews();
@@ -369,6 +370,21 @@ impl Program {
                 }
                 Arrival::Asks(asks) => self.bench_asks(asks),
             }
+        }
+    }
+
+    /// WHAT THE ADD-ON WORKED IN ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked
+    /// while its pictures were drawn, written as they stand.
+    fn bench_ready(&mut self) {
+        let Some(chosen) = self.world.add_on.clone() else { return };
+        let bench = self.world.registry.benches().find(|bench| bench.id() == chosen);
+        let asks = bench.map(|bench| {
+            let held = super::tool::held_records(&self.hand.tools);
+            self.world.with_bench(&held, |view| bench.ready(view))
+        });
+        let asks = asks.unwrap_or_default();
+        if !asks.is_empty() {
+            self.bench_asks(asks);
         }
     }
 

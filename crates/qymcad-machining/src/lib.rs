@@ -25,6 +25,7 @@ mod drills;
 mod engrave_tool;
 mod engraves;
 mod entry_fields;
+mod eyes;
 mod find_tool;
 mod fixture_strikes;
 mod fixture_tool;
@@ -74,6 +75,7 @@ mod program_asks;
 mod program_records;
 mod program_writes;
 mod programs;
+mod programs_tree;
 mod programs_window;
 mod rim;
 mod row_state;
@@ -168,6 +170,39 @@ pub struct MachiningBench {
 }
 
 impl MachiningBench {
+    /// The marks of the setups shown, laid over the space `over` shows.
+    fn marks_laid(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Option<marks::SetupMarks> {
+        marks::SetupMarks::lay(view, over, &self.section)
+    }
+
+    /// THE ROWS OF THE WINDOW `panel` - "Programs", the libraries or the import - off the section the document holds,
+    /// or why it does not read; `None` for a panel of none of them.
+    fn window_rows(&self, panel: &PanelCode, view: &BenchView<'_>) -> Option<Vec<qymcad_tool::UiRow>> {
+        let ours = *panel == self.programs.panel || *panel == self.libraries.panel || *panel == self.import.panel;
+        if !ours {
+            return None;
+        }
+        let section = match self.section.held_in(view.doc) {
+            Ok(section) => section,
+            Err(refusal) => return Some(vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))]),
+        };
+        Some(if *panel == self.programs.panel {
+            self.programs.rows(view, programs_window::WindowOf { section: &section, own: &self.section })
+        } else if *panel == self.import.panel {
+            self.import.rows(view, &section)
+        } else {
+            self.libraries.rows(view, &section)
+        })
+    }
+
+    /// The rows of the plan: the bar of a setup sheet kept waiting over the tree of the plan, its ticks as the view
+    /// shows the setups and operations.
+    fn plan_rows(&self, view: &BenchView<'_>) -> Vec<qymcad_tool::UiRow> {
+        let mut rows: Vec<qymcad_tool::UiRow> = self.programs.sheet_bar(view).into_iter().collect();
+        rows.extend(plan::rows(view, &self.id, &self.section));
+        rows
+    }
+
     /// What `event` asks of the windows and the rows of sketches - the libraries, the import, the programs - before
     /// the rows of the panels; `None` for an event of none of them.
     fn window_event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
@@ -474,32 +509,26 @@ impl Workbench for MachiningBench {
     /// table of tools.
     fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel {
         if *panel == self.plan {
-            DeclaredPanel { rows: plan::rows(view, &self.id, &self.section) }
+            DeclaredPanel { rows: self.plan_rows(view) }
         } else if *panel == self.tools {
             DeclaredPanel { rows: tool_table::rows(view, &self.section) }
-        } else if *panel == self.programs.panel {
-            let rows = match self.section.held_in(view.doc) {
-                Ok(section) => {
-                    self.programs.rows(view, programs_window::WindowOf { section: &section, own: &self.section })
-                }
-                Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
-            };
-            DeclaredPanel { rows }
-        } else if *panel == self.libraries.panel || *panel == self.import.panel {
-            let rows = match self.section.held_in(view.doc) {
-                Ok(section) if *panel == self.import.panel => self.import.rows(view, &section),
-                Ok(section) => self.libraries.rows(view, &section),
-                Err(refusal) => vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))],
-            };
-            DeclaredPanel { rows }
         } else {
-            DeclaredPanel { rows: Vec::new() }
+            DeclaredPanel { rows: self.window_rows(panel, view).unwrap_or_default() }
         }
     }
 
+    /// A setup sheet asked while its paths or pictures were drawn, written as they stand.
+    fn ready(&self, view: &BenchView<'_>) -> Vec<BenchAsk> {
+        if !self.programs.sheet_waits(view) {
+            return Vec::new();
+        }
+        let Ok(section) = self.section.held_in(view.doc) else { return Vec::new() };
+        self.programs.ready(view, programs_window::WindowOf { section: &section, own: &self.section })
+    }
+
     /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool,
-    /// a row let go on another is carried there; the buttons of the card of a tool update it from its library or take it
-    /// out of the table.
+    /// a row let go on another is carried there, the tick of a setup or an operation shows or hides it in the view; the
+    /// buttons of the card of a tool update it from its library or take it out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
         if let Some(asks) = self.window_event(event, view) {
             return ActOutcome { asks };
@@ -511,11 +540,11 @@ impl Workbench for MachiningBench {
             }
             UiEvent::Button(code) => tool_table::button_asked(&self.id, code),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
+            UiEvent::ListTicked(picked) => eyes::Hidden::of(view.eyes).ticked(picked),
             UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),
             UiEvent::ListPicked(_)
             | UiEvent::ListChosen(_)
             | UiEvent::ListCarriedOut(_)
-            | UiEvent::ListTicked(_)
             | UiEvent::ListDeleted(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
@@ -555,8 +584,7 @@ impl Workbench for MachiningBench {
 
     /// The stock and the zero of every setup, laid over the copies; nothing while the CAD stands.
     fn layouts(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Vec<Arc<dyn ViewLayout>> {
-        let laid =
-            (self.claims(view) == Claim::Active).then(|| marks::SetupMarks::lay(view, over, &self.section)).flatten();
+        let laid = (self.claims(view) == Claim::Active).then(|| self.marks_laid(view, over)).flatten();
         laid.map(|laid| -> Arc<dyn ViewLayout> { Arc::new(laid) }).into_iter().collect()
     }
 

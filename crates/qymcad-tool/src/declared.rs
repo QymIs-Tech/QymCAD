@@ -221,6 +221,8 @@ pub enum UiRow {
     Line,
     /// A caption and what it reads.
     Readout(ReadoutRow),
+    /// A bar of how far a work stands: what is done of how much, the window kept drawing while it shows.
+    Progress(ProgressRow),
     /// A value of the document, shown and edited in place through [`value_request`].
     Value(ValueRow),
     /// A choice among words.
@@ -318,6 +320,17 @@ pub struct ReadoutRow {
     pub caption: MessageKey,
     /// What it reads.
     pub reads: Phrase,
+}
+
+/// A bar of how far a work stands, its words on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProgressRow {
+    /// What the work is and how far it stands, in words, written over the bar.
+    pub caption: Phrase,
+    /// How many of its parts are done.
+    pub done: u32,
+    /// How many parts it has; a work of none reads as begun.
+    pub of: u32,
 }
 
 /// A value of the document shown and edited in place.

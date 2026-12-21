@@ -21,6 +21,7 @@ use qymcad_view::{ArrowAt, Camera, ScreenVec};
 
 use crate::clash_view::{ClashRead, clashes_seen};
 use crate::derived::Seen;
+use crate::eyes::Hidden;
 use crate::kept::OwnSection;
 use crate::kit::{Flying, KitAt, KitFrom, controller_of, flying_of, machine_of};
 use crate::path_view::{PathAt, aside, path_seen, setup_measured};
@@ -62,62 +63,86 @@ pub(crate) struct SetupMarks {
 }
 
 impl SetupMarks {
-    /// The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown
-    /// or no setup measured.
+    /// The marks of every setup the section `own` holds, laid over the space `over` shows, but those the person unticked
+    /// ([`Hidden`]); `None` with no space shown or no setup measured.
     pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks> {
         let camera = over.space?;
         let section = own.held_in(view.doc).ok()?;
-        let mut marks = Vec::new();
+        let read = MarksRead { view, own, section: &section, hidden: Hidden::of(view.eyes), camera };
         let mut rates = MachineRates::default();
-        // the setup the tool in hand changes is shown by its preview, as it will stand
-        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
-        for entry in section.setups().filter(|entry| Some(entry.id) != changed) {
-            let Ok(laid) = section.measured(entry.setup) else { continue };
-            // a setup of the other side of the parts is cut with them turned: its stock and its zero would hang under
-            // the table here
-            if !stands_up(camera, laid) {
-                continue;
-            }
-            // a stock being cut stands in place of its box
-            if view.laid_by == LaidBy::Workbench {
-                let read = ShapeRead { held: &section, from: KitFrom::of_view(view, own), facts: view.facts };
-                marks.extend(stock_veil(laid, &stock_shape(entry.setup, read, &mut rates)));
-            }
-            let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, own) };
-            marks.extend(zero_marks(camera, laid, offset_said(&section, at)));
-        }
-        // the path of every operation, as the preview of its tool drew it; a path refused is said on its row of the
-        // plan, one left out is not cut. With a setup or an operation selected its paths stand bright and the others
-        // aside. The operation the tool in hand changes is shown by its preview, as it will stand.
-        let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
-        let picked = PlanPicked::of(view.selection.items(), own);
-        let mut bright = Vec::new();
-        let mut struck = Vec::new();
-        let of = BodiesOf { held: &section, sides: KitFrom::of_view(view, own).sides };
-        for entry in section.worked().filter(|entry| Some(entry.id) != changed) {
-            let up = setup_measured(entry.op.setup, &section).is_ok_and(|laid| stands_up(camera, laid));
-            if !up {
-                continue;
-            }
-            let Seen::Ready(found) = path_seen(entry.op, &section, view.facts) else { continue };
-            match picked.looks(entry) {
-                PathLook::Bright => bright.extend(found.runs.iter().cloned()),
-                PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
-            }
-            let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
-            let Some(flying) = rates.flying(&section, at) else { continue };
-            let Ok(at) = PathAt::of(entry.op, &section) else { continue };
-            if let Seen::Ready(clashes) =
-                clashes_seen(&at, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
-            {
-                struck.extend(clashes.runs.iter().cloned());
-            }
-        }
-        // over those set aside, the moves gone wrong over all
-        marks.extend(bright);
-        marks.extend(struck);
+        let mut marks = stock_marks(&read, &mut rates);
+        marks.extend(path_marks(&read, &mut rates));
         (!marks.is_empty()).then_some(SetupMarks { marks })
     }
+}
+
+/// What the marks of the setups are laid from: the view, the section and what is left out of sight.
+struct MarksRead<'a> {
+    view: &'a BenchView<'a>,
+    own: &'a OwnSection,
+    section: &'a CamSection,
+    hidden: Hidden<'a>,
+    camera: &'a Camera,
+}
+
+/// THE STOCK AND THE ZERO OF EVERY SETUP SHOWN, standing up in the view; the setup the tool in hand changes is shown by
+/// its preview, as it will stand.
+fn stock_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
+    let MarksRead { view, own, section, hidden, camera } = *read;
+    let mut marks = Vec::new();
+    let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
+    for entry in section.setups().filter(|entry| Some(entry.id) != changed && !hidden.setup_hidden(entry.id)) {
+        let Ok(laid) = section.measured(entry.setup) else { continue };
+        // a setup of the other side of the parts is cut with them turned: its stock and its zero would hang under
+        // the table here
+        if !stands_up(camera, laid) {
+            continue;
+        }
+        // a stock being cut stands in place of its box
+        if view.laid_by == LaidBy::Workbench {
+            let shape = ShapeRead { held: section, from: KitFrom::of_view(view, own), facts: view.facts };
+            marks.extend(stock_veil(laid, &stock_shape(entry.setup, shape, rates)));
+        }
+        let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, own) };
+        marks.extend(zero_marks(camera, laid, offset_said(section, at)));
+    }
+    marks
+}
+
+/// THE PATH OF EVERY OPERATION SHOWN, as the preview of its tool drew it, and the moves of it gone wrong over all; a
+/// path refused is said on its row of the plan, one left out is not cut. With a setup or an operation selected its
+/// paths stand bright and the others aside. The operation the tool in hand changes is shown by its preview.
+fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
+    let MarksRead { view, own, section, hidden, camera } = *read;
+    let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::OperationId>).map(|named| named.id);
+    let picked = PlanPicked::of(view.selection.items(), own);
+    let mut marks = Vec::new();
+    let mut bright = Vec::new();
+    let mut struck = Vec::new();
+    let of = BodiesOf { held: section, sides: KitFrom::of_view(view, own).sides };
+    let shown = |entry: &qymcad_cam::OperationEntry<'_>| !hidden.path_hidden(entry);
+    for entry in section.worked().filter(|entry| Some(entry.id) != changed && shown(entry)) {
+        if !setup_measured(entry.op.setup, section).is_ok_and(|laid| stands_up(camera, laid)) {
+            continue;
+        }
+        let Seen::Ready(found) = path_seen(entry.op, section, view.facts) else { continue };
+        match picked.looks(entry) {
+            PathLook::Bright => bright.extend(found.runs.iter().cloned()),
+            PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
+        }
+        let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
+        let Some(flying) = rates.flying(section, at) else { continue };
+        let Ok(at) = PathAt::of(entry.op, section) else { continue };
+        if let Seen::Ready(clashes) =
+            clashes_seen(&at, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
+        {
+            struck.extend(clashes.runs.iter().cloned());
+        }
+    }
+    // over those set aside, the moves gone wrong over all
+    marks.extend(bright);
+    marks.extend(struck);
+    marks
 }
 
 /// What the check of a path reads of the machine of a setup, read once a frame: its file is parsed for it.

@@ -617,6 +617,21 @@ How the cutter of a cut gets into the material and out of it, as its tool shows 
 - `pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState` - `state` WITH THE WAY IN AND OUT OF THE OPERATION `kind` REOPENED.
 - `pub(crate) fn typical(key: &FieldKey) -> Option<f64>` - What the contract types into the field `key`, if it is one of the way in and out: a slope of 5 deg, sizes of 2 mm that fit beside the block.
 
+## `qymcad_machining::eyes`
+
+THE TICKS OF THE SETUPS AND OPERATIONS of the plan, as the tree of the CAD ticks its bodies and components: a setup
+
+- `pub(crate) struct Hidden` - What the view leaves out, read off the person's ticks.
+- `impl<'a> Hidden<'a>`
+  - `pub(crate) fn of(eyes: &'a dyn SketchEyes) -> Hidden<'a>` - The ticks as `eyes` holds them.
+  - `fn seen<R: SectionRecord>(self, named: Named<R>) -> Visibility` - How the person ticked the item of `named`: shown where they never did.
+  - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out.
+  - `pub(crate) fn path_hidden(self, entry: &OperationEntry<'_>) -> bool` - Whether the path of the operation `entry` is left out: it, or its setup, unticked.
+  - `pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick` - The tick of the row of `setup`.
+  - `pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick` - The tick of the row of the operation `named`.
+  - `pub(crate) fn ticked(self, picked: &ListPicked) -> Option<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: its setup or operation shown again or left out; `None` for a row of neither.
+- `fn tick_of(seen: Visibility) -> ItemTick` - The tick a row shows of `seen`.
+
 ## `qymcad_machining::find_tool`
 
 The tool "Find holes": every hole of a copy of a part that is drilled from the top of its setup found, grouped by
@@ -1239,6 +1254,9 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `const HELP_ORDER: u16` - The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 - `pub struct MachiningBench` - The Machining workbench, as the program's list of built-in workbenches holds it.
 - `impl MachiningBench`
+  - `fn marks_laid(&self, view: &BenchView<'_>, over: &ViewOver<'_>) -> Option<marks::SetupMarks>` - The marks of the setups shown, laid over the space `over` shows.
+  - `fn window_rows(&self, panel: &PanelCode, view: &BenchView<'_>) -> Option<Vec<qymcad_tool::UiRow>>` - THE ROWS OF THE WINDOW `panel` - "Programs", the libraries or the import - off the section the document holds, or why it does not read; `None` for a panel of none of them.
+  - `fn plan_rows(&self, view: &BenchView<'_>) -> Vec<qymcad_tool::UiRow>` - The rows of the plan: the bar of a setup sheet kept waiting over the tree of the plan, its ticks as the view shows the setups and operations.
   - `fn window_event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - What `event` asks of the windows and the rows of sketches - the libraries, the import, the programs - before the rows of the panels; `None` for an event of none of them.
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn rows_of(&self) -> RowsOf<'_>` - Whose rows the plan shows.
@@ -1265,7 +1283,8 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn laid_deleted(&self, view: &BenchView<'_>) -> Vec<BenchAsk>`
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the table of tools.
-  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there; the buttons of the card of a tool update it from its library or take it out of the table.
+  - `fn ready(&self, view: &BenchView<'_>) -> Vec<BenchAsk>` - A setup sheet asked while its paths or pictures were drawn, written as they stand.
+  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there, the tick of a setup or an operation shows or hides it in the view; the buttons of the card of a tool update it from its library or take it out of the table.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in: it shows what it lays itself.
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, standing on their copies while the CAD stands aside, so their curves are seen and picked by any operation; each hidden by its tick, as one an operation of the CAD is made of is.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is worked in.
@@ -1477,7 +1496,10 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `const LETTERS: f64` - The size of the letters of a zero, points: the size of the captions of dimensions by factory.
 - `pub(crate) struct SetupMarks` - The setups of the section as they are laid: the stock and the zero of each, on the camera of the frame.
 - `impl SetupMarks`
-  - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows; `None` with no space shown or no setup measured.
+  - `pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks>` - The marks of every setup the section `own` holds, laid over the space `over` shows, but those the person unticked ([`Hidden`]); `None` with no space shown or no setup measured.
+- `struct MarksRead` - What the marks of the setups are laid from: the view, the section and what is left out of sight.
+- `fn stock_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay>` - THE STOCK AND THE ZERO OF EVERY SETUP SHOWN, standing up in the view; the setup the tool in hand changes is shown by its preview, as it will stand.
+- `fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay>` - THE PATH OF EVERY OPERATION SHOWN, as the preview of its tool drew it, and the moves of it gone wrong over all; a path refused is said on its row of the plan, one left out is not cut.
 - `struct SetupRates` - What the check of a path reads of the machine of a setup, read once a frame: its file is parsed for it.
 - `pub(crate) struct MachineRates` - THE RATES OF THE MACHINES OF THE SETUPS read so far in one frame: the file of a machine is parsed for them, once for each setup.
 - `impl MachineRates`
@@ -1985,7 +2007,7 @@ THE PANEL "WORK PLAN": one tree of the parts brought into the machining, each wi
 - `fn row_words(view: &BenchView<'_>, part: &ImportedPart) -> Phrase` - The words of the row of a part: its name, and of a sheet how thick it is.
 - `fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Option<ListItem>` - The row of one part.
 - `struct PlanRows` - What the rows of the setups and of their operations are read off.
-- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups, each over its operations and manual steps, or a word of what to do while there is no part.
+- `pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups, each over its operations and manual steps, each setup and operation with its tick ([`Hidden`]), or a word of what to do while there is no part.
 - `impl PlanRows<'_>`
   - `fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem>` - The row of the setup `entry`, the `place`-th from 0, and those under it: its operations and manual steps in the order of the plan.
   - `fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem>` - The row of the operation `op`, saying `says`: the number and the diameter of its tool, its time, its state.
@@ -2088,6 +2110,18 @@ THE PROGRAMS OF THE DOCUMENT AS THEY WOULD BE WRITTEN NOW, made off the window's
 - `impl Derive for DiskLooked`
   - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 
+## `qymcad_machining::programs_tree`
+
+THE TREE OF THE WINDOW "PROGRAMS": each program over its files, with their O-numbers and how they stand in the
+
+- `pub(crate) const PROGRAM_ROW: &str` - The beginning of the code of the row of a program in the tree: its place among the programs follows.
+- `pub(crate) const FILE_ROW: &str` - The beginning of the code of the row of a file in the tree: its place among the files of every program follows.
+- `pub(crate) struct TreeOf` - What the tree is laid from.
+- `pub(crate) fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem>` - THE ITEMS OF THE TREE: each program, its files under it with their O-number and how they stand; a program says the worst of its files.
+- `fn number_words(number: u32) -> Phrase` - The words of an O-number.
+- `fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState` - How a file stands, said on its row: written, out of date, changed outside the program, never written, refused with why, or no folder yet.
+- `fn rank(state: WorkState) -> u8` - How much a state of a file says over another: what its program says of them.
+
 ## `qymcad_machining::programs_window`
 
 THE WINDOW "PROGRAMS": every program of the document as a tree - a program over its files, each with its O-number
@@ -2095,16 +2129,16 @@ THE WINDOW "PROGRAMS": every program of the document as a tree - a program over 
 - `const PANEL: &str` - The code of the window among the panels of the Machining.
 - `const TREE_SHARE: NonZeroU8` - The share of the width the tree takes.
 - `const CHOSEN_SHARE: NonZeroU8` - The share of the width what is chosen takes.
-- `const PROGRAM_ROW: &str` - The beginning of the code of the row of a program in the tree: its place among the programs follows.
-- `const FILE_ROW: &str` - The beginning of the code of the row of a file in the tree: its place among the files of every program follows.
 - `struct Codes` - The rows of the window, as their events name them.
 - `enum Button` - A button of the window.
 - `impl Button`
   - `const ALL: [Self; 9]` - Every button of the window.
 - `pub(crate) struct ProgramsWindow` - The window.
 - `struct Desk` - What is chosen in the window, of one document.
-- `enum Shown` - A row of the tree.
-- `struct FileAt` - The file of `operation` in the program `of`.
+- `enum SheetAsked` - What making the sheet answered: the request that writes its file or says why not, or how far it stands while it is kept waiting.
+- `struct SheetCall` - The sheet asked made: of which setup, and the pictures of it drawn so far.
+- `pub(crate) enum Shown` - A row of the tree.
+- `pub(crate) struct FileAt` - The file of `operation` in the program `of`.
 - `pub(crate) enum OpenedOn` - What the window is opened on.
 - `pub(crate) struct WindowOf` - What the window reads beside the view: the section it shows and the Machining's own.
 - `impl ProgramsWindow`
@@ -2119,16 +2153,15 @@ THE WINDOW "PROGRAMS": every program of the document as a tree - a program over 
   - `fn code_of(&self, button: Button) -> &RowCode` - The code of the row of `button`.
   - `fn pressed(&self, code: &RowCode, view: &BenchView<'_>, of: WindowOf<'_>, program: Option<ProgramOf>) -> Option<Vec<BenchAsk>>` - What a button of the window asks; `None` for a button of another panel.
   - `fn added(&self, section: &CamSection, program: Option<ProgramOf>) -> Option<BenchAsk>` - The program asked made on the setup of `program`, or on the active setup: whole, numbered after the last.
-  - `pub(crate) fn sheet_written(&self, view: &BenchView<'_>, of: WindowOf<'_>, setup: SetupId) -> BenchAsk` - WHAT WRITING THE SETUP SHEET OF `setup` ASKS: its file written into the folder of programs, asked over one of its name; with no folder yet, the folder asked first and the press made again; why not yet, in words.
+  - `pub(crate) fn sheet_written(&self, view: &BenchView<'_>, of: WindowOf<'_>, setup: SetupId) -> BenchAsk` - WHAT WRITING THE SETUP SHEET OF `setup` ASKS: its file written into the folder of programs, asked over one of its name; with no folder yet, the folder asked first and the press made again; while its paths or pictures are still being made, the sheet kept waiting - its bar shown ([`ProgramsWindow::sheet_bar`]) and the file written as they stand ([`ProgramsWindow::ready`]); why not, in words.
+  - `pub(crate) fn ready(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<BenchAsk>` - WHAT THE SHEET KEPT WAITING ASKS ONCE ITS PATHS AND PICTURES STAND: its file written, or why not, in words, and the sheet waits no more; nothing while they are still being made, or with no sheet waiting.
+  - `pub(crate) fn sheet_waits(&self, view: &BenchView<'_>) -> bool` - Whether a sheet is kept waiting in the document of `view`.
+  - `fn sheet_asked(&self, view: &BenchView<'_>, of: WindowOf<'_>, call: SheetCall) -> SheetAsked` - THE SHEET `call` NAMES made with the pictures drawn so far: the request that writes its file, the folder asked where there is none, or why not; the sheet kept waiting where its paths or pictures are still being made.
+  - `pub(crate) fn sheet_bar(&self, view: &BenchView<'_>) -> Option<UiRow>` - THE BAR OF THE SHEET KEPT WAITING: how many of its paths and pictures stand; `None` with no sheet waiting.
   - `fn folder_asked(&self, view: &BenchView<'_>) -> BenchAsk` - The folder of programs asked of the person, or why not: a project not saved has no place to keep it beside.
   - `fn folder_chosen(&self, view: &BenchView<'_>, chosen: &std::path::Path) -> BenchAsk` - The folder `chosen` made the folder of programs, beside the project file; why not, in words.
   - `fn written(&self, view: &BenchView<'_>, of: WindowOf<'_>, writes: &Writes) -> BenchAsk` - WHAT WRITING `writes` ASKS: every file of its programs, made already, written by the export's job into the folder of programs, those that stand written left out; a program is written whole or not at all - one file refused, being made or over an old copy not asked for refuses it in words, naming the operation, before a folder is asked for.
 - `fn said(refusal: &dyn Said) -> BenchAsk` - A refusal said.
-- `struct TreeOf` - What the tree is laid from.
-- `fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem>` - THE ITEMS OF THE TREE: each program, its files under it with their O-number and how they stand; a program says the worst of its files.
-- `fn number_words(number: u32) -> Phrase` - The words of an O-number.
-- `fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState` - How a file stands, said on its row: written, out of date, changed outside the program, never written, refused with why, or no folder yet.
-- `fn rank(state: WorkState) -> u8` - How much a state of a file says over another: what its program says of them.
 - `fn shown_of(section: &CamSection, picked: &ListPicked) -> Option<Shown>` - The row of the tree `picked` names: a program by its place, a file by its place among every file.
 - `fn folder_of(section: &CamSection, view: &BenchView<'_>) -> Option<PathBuf>` - The folder of programs on this machine: the one chosen, beside the project file; none for a project never saved or no folder chosen.
 - `fn folder_missing(view: &BenchView<'_>) -> Refusal` - Why no folder of programs stands: the project never saved, or none chosen.
@@ -2344,15 +2377,31 @@ THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data (
 - `const PICTURE: PixelSize` - The size of a picture of a sheet, pixels: two side by side fill the width of an A4 page printed at 150 dpi (180 mm between the margins is 1063 pixels: two of 520 and the gap between them).
 - `const SIGHTS: [Sight; 2]` - The two pictures of a sheet: the view each is looked from and the words under it.
 - `struct Sight` - One picture of a sheet: whence it is looked at and what is written under it.
-- `pub(crate) enum SheetSaid` - Why a sheet is not written yet, beyond what the section, the paths and the kit say.
+- `pub(crate) enum SheetSaid` - Why a sheet is not written, beyond what the section, the paths and the kit say.
 - `impl Said for SheetSaid`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
-- `pub(crate) fn sheet_file(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, setup: SetupId) -> Result<BenchFile, Refusal>` - THE FILE OF THE SHEET OF `setup`, named by the setup, or why not yet.
+- `pub(crate) enum SheetNot` - Why the file of a sheet is not there.
+- `impl Said for SheetNot`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
+- `impl From<Refusal> for SheetNot`
+  - `fn from(refusal: Refusal) -> SheetNot`
+- `pub(crate) struct SheetDrawn` - How many of the parts of a sheet stand: the paths of its operations and its two pictures.
+- `pub(crate) struct DrawnPicture` - A picture of a sheet drawn, kept by the key it was asked under: the program hands a picture drawn once, so one drawn while the other is still being drawn is kept until both stand.
+- `pub(crate) struct SheetWait` - A sheet kept waiting: of which setup, how far it stands, and the pictures of it drawn so far.
+- `pub(crate) struct SheetOf` - The sheet asked: of which setup, and the pictures of it drawn so far, which the sheet adds to.
+- `pub(crate) fn sheet_file(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, of: SheetOf<'_>) -> Result<BenchFile, SheetNot>` - THE FILE OF THE SHEET `of` ASKS, named by the setup, or how far it stands, or why not.
 - `struct FoundPath` - The path of an operation, as the plan derived it.
-- `fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, Refusal>` - THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
+- `fn parts_of(paths: usize) -> u32` - The count of the parts of a sheet of `paths` paths: they and its pictures.
+- `fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetNot>` - THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
 - `struct Drawn` - What the pictures of a sheet are drawn of.
-- `fn pictures_of(drawn: &Drawn<'_>) -> Result<Vec<PagePicture>, Refusal>` - THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its stock veiled and its paths drawn as the view draws them.
+- `fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<PagePicture>, SheetNot>` - THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its stock veiled and its paths drawn as the view draws them.
+- `fn sight_key(view: &BenchView<'_>, setup: SetupId, sight: Sight) -> u128` - The key a picture of the sheet of `setup` from `sight` is asked under: what the view shows and whence.
+- `struct Scene` - What every picture of a sheet shows: the setup laid alone, its frame, the stock veiled and the paths drawn.
+- `struct Sighted` - A picture asked: whence, and under which key.
+- `fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot>` - THE SCENE OF THE PICTURES of the sheet `drawn` names; `None` while its stock is still being made - a picture made then would keep the box of the stock.
+- `fn one_sight(view: &BenchView<'_>, scene: &Scene, sighted: Sighted) -> Result<Option<PagePicture>, SheetNot>` - THE PICTURE OF `scene` from `sighted`, with the words under it; `None` while it is drawn.
 - `struct Saying` - What the words of a sheet are said from.
 - `impl Saying<'_>`
   - `fn say(&self, phrase: &Phrase) -> String` - `phrase` said.

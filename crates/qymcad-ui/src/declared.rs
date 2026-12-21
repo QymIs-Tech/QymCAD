@@ -303,6 +303,18 @@ pub(crate) fn rows(
     events
 }
 
+/// The bar of `row`: its share done filled, its words and its count on it; the window drawn again while it shows, as
+/// the work goes on. It answers no event.
+fn progress_row(ui: &mut Ui, row: &qymcad_tool::ProgressRow, words: &Words) -> Vec<DeclaredEvent> {
+    let done = row.done.min(row.of);
+    let share = if row.of == 0 { 0.0 } else { f64::from(done) / f64::from(row.of) };
+    // the caption a label of its own beside the bar: its words, the counts within, come from the catalogue
+    ui.label(words.say(&row.caption));
+    ui.add(egui::ProgressBar::new(qymcad_math::single(share)));
+    ui.ctx().request_repaint();
+    Vec::new()
+}
+
 /// One row, drawn by its kind.
 fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent> {
     let words = look.words;
@@ -338,6 +350,7 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
             });
             Vec::new()
         }
+        UiRow::Progress(row) => progress_row(ui, row, words),
         UiRow::Value(value) => value_row(ui, value, look, state),
         UiRow::Choice(row) => {
             let items: Vec<Labelled<qymcad_tool::ChoiceKey>> = row

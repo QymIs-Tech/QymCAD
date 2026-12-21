@@ -122,6 +122,10 @@ impl qymcad_tool::SketchEyes for World {
     fn ticked(&self, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) -> qymcad_doc::Visibility {
         sketch_ticks(self).ticked(sketch)
     }
+
+    fn hand_ticked(&self, item: &qymcad_doc::ItemRef) -> Option<qymcad_doc::Visibility> {
+        qymcad_scene::hand_tick(self.session.read().hand_shown(), *item)
+    }
 }
 
 /// THE TREE OF `world` read now.

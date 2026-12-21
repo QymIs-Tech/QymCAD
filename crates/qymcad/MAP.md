@@ -1362,6 +1362,7 @@ THE TREE AS THE PANEL READS IT: the rows `qymcad_tree` gives for the context the
 - `pub(crate) fn sketch_ticks(world: &World) -> qymcad_scene::SketchTicks<'_>` - THE TICKS OF THE SKETCHES of `world` now: the operations made of each kept with the tree, the person's ticks and the setting that hides a sketch an operation is made of.
 - `impl qymcad_tool::SketchEyes for World`
   - `fn ticked(&self, sketch: qymcad_doc::Id<qymcad_doc::SketchRec>) -> qymcad_doc::Visibility`
+  - `fn hand_ticked(&self, item: &qymcad_doc::ItemRef) -> Option<qymcad_doc::Visibility>`
 - `fn seen(world: &World) -> Seen` - THE TREE OF `world` read now.
 - `pub(crate) fn record_name(world: &World, id: AnyId) -> DisplayName` - THE NAME OF A RECORD AS THE TREE WRITES IT: the words of its row in the tree of the context (a node the program named by what it does with its numbers), a body by the name the document keeps for it; a record with no row in the context by its shown name.
 - `fn record_row(seen: &Seen, id: AnyId) -> Option<&SeenRow>` - The row of the record `id` itself in `seen`, not the row of a body it shows.
@@ -1623,6 +1624,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn end_if_asked(&mut self, ctx: &egui::Context)` - THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked about unsaved work first).
   - `pub(crate) fn after_unsaved(&mut self, answer: UnsavedAnswer)` - After the answer about unsaved work: a close that waited for it is asked again, or given up when cancelled.
   - `fn serve_plugins(&mut self)` - THE PLUGINS: their letters answered, what they said put on the board, their late answers carried out.
+  - `fn bench_ready(&mut self)` - WHAT THE ADD-ON WORKED IN ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked while its pictures were drawn, written as they stand.
   - `fn show_space_for_a_drawing(&mut self)` - A DRAWING BROUGHT IN WAITING FOR ITS PLANE WHILE A SKETCH IS OPEN is placed in 3D: the 3D view the sketch put aside comes in front of its sheet, where the base planes, the datums and the faces are clicked; the sheet in front holds no plane, and a click there would land nothing.
   - `fn open_session_dialogs(&mut self)` - THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the shell.
   - `pub(crate) fn end(self)` - END THE PROGRAM after its window closed: the session waits for its jobs, the plugins and the threads stop, and the run ends with how it ended.

@@ -80,3 +80,57 @@ fn the_plan_at_rest_derives_nothing_over_ten_frames() {
     driver.quit();
     assert_eq!(derived, 0);
 }
+
+/// The tick before the words of the row of the plan showing `words` pressed, the program come to rest.
+fn tick_pressed(driver: &mut Driver, words: &str) {
+    let line = driver.widget(words).and_then(|node| node.bounds).expect("the row is shown");
+    let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds).expect("the row has a tick");
+    driver.click(tick.center()).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// THE TICKS OF THE PLAN SHOW AND HIDE WHAT THE VIEW DRAWS: the tick of the setup taken off alone hides every path of
+/// it, and ticked back shows them; the tick of the pocket hides its path alone; that of the contour too, no path
+/// stands; that of the setup then takes its stock and its zero away; all ticked back, the view is the one it was. Red
+/// before: the rows of the plan had no tick.
+#[test]
+fn the_ticks_of_the_plan_hide_a_path_alone_or_a_setup_with_its_stock_and_zero() {
+    let mut driver = two_operations("machining-tree-ticks");
+    let both = cut_pixels(&mut driver);
+    let first = crate::view_picture(&mut driver);
+    let setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    let contour = plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
+    let pocket = plan_row_words(&driver, key!("cam-plan-pocket-row"), 1);
+    tick_pressed(&mut driver, &setup);
+    let under_setup = cut_pixels(&mut driver);
+    tick_pressed(&mut driver, &setup);
+    let setup_back = cut_pixels(&mut driver);
+    tick_pressed(&mut driver, &pocket);
+    let one = cut_pixels(&mut driver);
+    tick_pressed(&mut driver, &contour);
+    let none = cut_pixels(&mut driver);
+    let no_paths = crate::view_picture(&mut driver);
+    tick_pressed(&mut driver, &setup);
+    let no_setup = crate::view_picture(&mut driver);
+    for words in [&setup, &contour, &pocket] {
+        tick_pressed(&mut driver, words);
+    }
+    let again = cut_pixels(&mut driver);
+    let back = crate::view_picture(&mut driver);
+    driver.quit();
+    assert!(under_setup < 10, "a path stands with its setup unticked: {under_setup} pixels");
+    assert_eq!(setup_back, both, "the paths do not come back with the tick of their setup");
+    assert!(
+        one > 50 && one + 50 < both,
+        "the pocket's path is not hidden alone: {one} pixels of a cut, {both} of both"
+    );
+    assert!(none < 10, "a path stands with both operations unticked: {none} pixels");
+    let gone = crate::pictures_apart(qymcad_harness::Against { want: &no_paths, got: &no_setup });
+    assert!(
+        gone > crate::SAME_SHARE,
+        "the stock and the zero stay with the setup unticked: {gone} of the pixels moved"
+    );
+    assert_eq!(again, both, "the paths do not come back with their ticks");
+    let apart = crate::pictures_apart(qymcad_harness::Against { want: &first, got: &back });
+    assert!(apart <= crate::SAME_SHARE, "the view ticked back is not the one it was: {apart} of the pixels differ");
+}

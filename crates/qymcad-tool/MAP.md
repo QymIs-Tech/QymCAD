@@ -22,7 +22,7 @@ A workbench: an interface plus what that interface calls. The one job owned here
 - `pub struct BenchView` - What a workbench reads: the document and the numbers of its values, the facts of the derived data, the selection, the component path worked in, the open sketch, the add-on chosen on the path bar and the switches of the path bar.
 - `pub struct BenchLaid` - What a workbench lays in the view ([`Workbench::laid`]).
 - `pub struct Stand` - WHAT IS LAID STANDS ON THIS PLATE, SEEN SO: the plate and the frame the 3D view is seated in over it, one value, so the plate stays where it stands on the screen while what lies on it is moved, turned and turned over.
-- `pub trait SketchEyes` - THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
+- `pub trait SketchEyes` - THE TICKS OF THE VIEW as the person set them: whether a sketch stands in the view at rest, hidden by the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]); how the person ticked any item, a record of an add-on too, by the one door of the ticks (`BenchAsk::HandShow`).
 - `pub struct LaidNamed` - A name typed for a record of an add-on.
 - `pub struct LaidShape` - An exact shape a workbench keeps in a side file of its section, laid in the view.
 - `pub struct Watched` - A condition a workbench sees standing after a rebuild: its words, said once when it first stands, and a number the workbench keeps for itself to the next rebuild (what it compared already, so it need not compare again).
@@ -339,6 +339,7 @@ What a workbench puts on screen besides its tools, as data: its cards of the pro
 - `pub enum NameEmpty` - What a name row does with a text left empty.
 - `pub struct TintedRow` - Small words in the colour of a role of the scheme, with what they say under the pointer.
 - `pub struct ReadoutRow` - A caption and what it reads.
+- `pub struct ProgressRow` - A bar of how far a work stands, its words on it.
 - `pub struct ValueRow` - A value of the document shown and edited in place.
 - `pub struct ChoiceRow` - A choice among words.
 - `pub enum ChoiceLook` - How the choices of a row are laid.

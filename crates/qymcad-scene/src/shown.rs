@@ -689,8 +689,9 @@ impl<'a> Rules<'a> {
     }
 }
 
-/// The tick the person gave `item`, when they gave one.
-fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility> {
+/// The tick the person gave `item`, when they gave one: the one reading of the ticks of [`HandShown`].
+#[must_use]
+pub fn hand_tick(hand: &[HandShown], item: ItemRef) -> Option<Visibility> {
     hand.iter().rev().find(|tick| tick.item == item).map(|tick| tick.visibility)
 }
 

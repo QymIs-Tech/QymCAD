@@ -39,7 +39,7 @@ in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, the coo
 the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, one file an
 operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`); two cutters of one
 number, which a file of an older version may hold, are not written. The window "Programs" (`programs_window.rs`) shows
-every program of the document as a tree - a program over its files, each with its O-number and how it stands in the
+every program of the document as a tree (`programs_tree.rs`) - a program over its files, each with its O-number and how it stands in the
 folder of programs: written, out of date, never written, refused with why - and beside it, for a program, its name,
 its first number and its operations ticked, for a file its text by its numbered lines; a change of a program is a step
 of the section (`program_asks.rs`). The folder of programs is chosen once, beside the project file and kept relative
@@ -52,7 +52,15 @@ name on the disk by a second small job (`programs.rs`, `qymcad_home::OnDisk`). T
 sheet (`setup_sheet.rs`): the sheet of `qymcad_cam::CamSection::sheet` in the person's words, with two pictures of the
 setup on its table - from the corner of the home view and from above, its stock and paths marked as the view marks
 them, drawn by the program off the window's thread (`BenchView::picture`) - written as one printable page
-(`qymcad_io::write_page`) beside its programs. The controller is
+(`qymcad_io::write_page`) beside its programs; asked while its paths or pictures are still being made, the sheet waits
+(`programs_window.rs`, `SheetNot::Drawing`) under a bar over the plan of how many of them stand, and is written by
+itself as they stand (`Workbench::ready`), with no second press; the pictures drawn while the other is still being drawn
+are kept with the wait (`DrawnPicture`), as the program hands a picture once. The ticks of the setups and operations of
+the plan (`eyes.rs`) leave out of the view the stock, the zero and the paths of a setup, the path of an operation, for
+the document open; they change no record and are not saved: a tick is the person's tick of the item of the record,
+kept by the one door of the ticks (`BenchAsk::HandShow`) and read back by `SketchEyes::hand_ticked`. A sheet pressed
+again while it waits keeps the pictures drawn, one of another setup is refused while it waits; the folder of programs
+gone meanwhile lets it go with the words why. The controller is
 read off the person's shelf (`BenchView::shelves`), built in or their own; the shelf hands the bytes, read here by the post's one reader of a controller.
 After every rebuild the Machining tells a part whose source changed in the CAD - by its recipe, and when the recipe
 moved by copying the body and comparing its shape with the copy kept, once for each recipe - or is gone there: said

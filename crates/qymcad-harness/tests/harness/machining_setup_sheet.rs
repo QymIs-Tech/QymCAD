@@ -1,8 +1,9 @@
 //! THE SETUP SHEET OF A SETUP, from the click: the entry "Write the setup sheet" of the menu of the row of the setup
 //! asks for the folder of programs first where the project has none, then writes the page beside the programs, named
 //! by the setup: every operation of the setup in the order of the plan, the heading of the tools and the two pictures
-//! of the stock on the table; written again over itself after one question it is the same bytes. A setup of no
-//! operation is refused in words and no page is written.
+//! of the stock on the table, once, by itself, as soon as its paths and pictures are drawn - one press, its bar
+//! shown meanwhile; written again over itself after one question it is the same bytes. A setup of no operation is
+//! refused in words and no page is written.
 
 use std::path::{Path, PathBuf};
 
@@ -11,10 +12,6 @@ use qymcad_home::Chooser;
 use qymcad_phrase::{Arg, Phrase, key};
 
 use crate::machining_programs::{NC, two_contours_saved};
-
-/// How many times the entry is pressed while the paths or the pictures of the sheet are still being made: each press
-/// after the program came to rest finds them made, two at most in the runs this was measured on.
-const TRIES: usize = 5;
 
 /// The entry "Write the setup sheet" of the menu of the row of the first setup pressed.
 fn sheet_pressed(driver: &mut Driver) {
@@ -31,16 +28,14 @@ fn pages_in(folder: &Path) -> Vec<String> {
         .collect()
 }
 
-/// THE SHEET OF THE FIRST SETUP WRITTEN into `folder`: the entry pressed until its page stands there - while its
-/// paths or pictures are being made the press says so and writes nothing.
+/// THE SHEET OF THE FIRST SETUP WRITTEN into `folder` by one press: the page stands once the program came to rest,
+/// written by itself as its paths and pictures are drawn, with no second press.
 fn sheet_written(driver: &mut Driver, folder: &Path) -> PathBuf {
-    for _ in 0..TRIES {
-        sheet_pressed(driver);
-        if let Some(page) = pages_in(folder).first() {
-            return folder.join(page);
-        }
+    sheet_pressed(driver);
+    match pages_in(folder).first() {
+        Some(page) => folder.join(page),
+        None => panic!("the setup sheet is not written by one press: {:?}", driver.harness().words_since(0)),
     }
-    panic!("the setup sheet is not written after {TRIES} presses: {:?}", driver.harness().words_since(0));
 }
 
 /// THE SHEET OF A SETUP OF TWO CONTOURS: the entry with no folder of programs asks for one first; the page then stands
@@ -58,6 +53,11 @@ fn the_setup_sheet_is_written_beside_the_programs_names_the_operations_in_order_
     assert!(pages_in(&folder).is_empty(), "the sheet is written before it is asked for again");
 
     let file = sheet_written(&mut driver, &folder);
+    // written once by itself: no question of a file replaced, one page, and the bar of the wait gone
+    let question = driver.say(key!("win-replace-q"));
+    assert!(driver.widgets(&question).is_empty(), "the sheet written by itself is written twice");
+    assert_eq!(pages_in(&folder).len(), 1, "the sheet written by itself makes more than one file");
+    assert!(!bar_stands(&driver), "the bar of the sheet stands after it is written");
     let setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     let title = driver.harness().say(&Phrase::new(key!("cam-sheet-title")).with("setup", Arg::Text(setup)));
     let name = file.file_name().and_then(|name| name.to_str()).map(str::to_owned);
@@ -71,13 +71,9 @@ fn the_setup_sheet_is_written_beside_the_programs_names_the_operations_in_order_
     assert_eq!(page.matches("data:image/png;base64,").count(), 2, "the two pictures of the stock on the table");
 
     let first = std::fs::read(&file).expect("the sheet");
-    // pressed again until the question stands: a press while the pictures are made again says so and asks nothing
-    let question = driver.say(key!("win-replace-q"));
-    let asked = (0..TRIES).any(|_| {
-        sheet_pressed(&mut driver);
-        !driver.widgets(&question).is_empty()
-    });
-    assert!(asked, "the sheet written again asks nothing before its file is replaced");
+    // pressed again once: the question stands as soon as the pictures are drawn again
+    sheet_pressed(&mut driver);
+    assert!(!driver.widgets(&question).is_empty(), "the sheet written again asks nothing before its file is replaced");
     driver.press(key!("confirm-yes")).expect("the question before the file is replaced answered Yes");
     driver.settle().expect("the program comes to rest");
     assert_eq!(pages_in(&folder).len(), 1, "written again the sheet makes another file");
@@ -106,4 +102,18 @@ fn the_sheet_of_a_setup_of_no_operation_is_refused_in_words_and_nothing_is_writt
     assert!(!told.is_empty(), "the sheet of the empty setup is refused without a word");
     assert!(pages_in(&folder).is_empty(), "a sheet is written of a setup of no operation");
     driver.quit();
+}
+
+/// Whether the bar of a sheet kept waiting stands: words beginning as its caption does, before its counts.
+fn bar_stands(driver: &Driver) -> bool {
+    let caption = driver
+        .harness()
+        .say(&Phrase::new(key!("cam-sheet-drawing")).with("done", Arg::count(0_u32)).with("of", Arg::count(0_u32)));
+    let before: String = caption.chars().take_while(|letter| !letter.is_ascii_digit()).collect();
+    driver
+        .harness()
+        .seen()
+        .nodes
+        .iter()
+        .any(|node| qymcad_harness::words_of(node).is_some_and(|words| words.starts_with(&before)))
 }

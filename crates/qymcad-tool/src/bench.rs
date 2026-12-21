@@ -113,6 +113,13 @@ pub trait Workbench: Send + Sync {
         Vec::new()
     }
 
+    /// WHAT IT ASKS ONCE WHAT IT WAITED FOR STANDS, asked at every frame while the person works in it: a file the
+    /// person asked for while the pictures it holds were still being drawn, written as they stand. It answers nothing
+    /// until then, and nothing again after. Nothing by default.
+    fn ready(&self, _view: &BenchView<'_>) -> Vec<BenchAsk> {
+        Vec::new()
+    }
+
     /// The looks it asks the scene to lay on bodies while the person stands where `view` says (the bodies of a clash
     /// painted in the colour of a clash while its switch is on). The program adds them to the looks of every frame and
     /// knows no switch of a workbench by name. None by default.
@@ -428,11 +435,15 @@ pub struct Stand {
     pub plate: qymcad_scene::LaidPlate,
 }
 
-/// THE TICKS OF THE SKETCHES as the tree of the CAD shows them: whether a sketch stands in the view at rest, hidden by
-/// the person or, not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]).
+/// THE TICKS OF THE VIEW as the person set them: whether a sketch stands in the view at rest, hidden by the person or,
+/// not ticked by them, by the operation made of it ([`qymcad_scene::SketchTicks`]); how the person ticked any item, a
+/// record of an add-on too, by the one door of the ticks (`BenchAsk::HandShow`).
 pub trait SketchEyes {
     /// Whether `sketch` is ticked shown.
     fn ticked(&self, sketch: Id<SketchRec>) -> Visibility;
+
+    /// How the person ticked `item`; `None` where they never did.
+    fn hand_ticked(&self, item: &qymcad_doc::ItemRef) -> Option<Visibility>;
 }
 
 /// A name typed for a record of an add-on.

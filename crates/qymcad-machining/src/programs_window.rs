@@ -17,25 +17,25 @@ use qymcad_doc::{Name, Refusal};
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, DialogKey, FolderAsk, ItemPlace, ItemState,
-    ListItem, ListPicked, Lit, NameEmpty, NameRow, NumberRow, PanelCode, ReadoutRow, Replace, RowCode, ToggleRow,
-    UiEvent, UiRow, WorkState, WorkbenchId, WriteInto, window_key,
+    BenchAsk, BenchView, CodeRow, Column, ColumnHeight, ColumnsRow, DialogKey, FolderAsk, ListPicked, Lit, NameEmpty,
+    NameRow, NumberRow, PanelCode, ProgressRow, ReadoutRow, Replace, RowCode, ToggleRow, UiEvent, UiRow, WorkbenchId,
+    WriteInto, window_key,
 };
 
 use crate::derived::Seen;
 use crate::kept::OwnSection;
+use crate::setup_sheet::{DrawnPicture, SheetDrawn, SheetNot, SheetOf, SheetSaid, SheetWait};
 
 use crate::kit::{KitAt, KitFrom};
 use crate::marks::MachineRates;
 use crate::program_asks::{ProgramSent, TREE, folder_request, program_request};
-use crate::program_records::{
-    OPERATION_ROW, operation_items, operation_said, program_name, record_of, ticked, whole_or_all,
-};
+use crate::program_records::{OPERATION_ROW, operation_items, program_name, record_of, ticked, whole_or_all};
 use crate::program_writes::{Asked, Unwritten, WriteAsked, WriteRead, Writes, unwritten, write_refused};
-use crate::programs::{FileMade, FileStands, ProgramsMade, disk_seen, programs_seen};
+use crate::programs::{ProgramsMade, disk_seen, programs_seen};
+use crate::programs_tree::{FILE_ROW, PROGRAM_ROW, TreeOf, tree_items};
 use crate::row_state::{RowsOf, RowsRead};
 use crate::section::told;
-use crate::window_rows::{Face, button, buttons, list_of, plain};
+use crate::window_rows::{Face, button, buttons, list_of};
 
 /// The code of the window among the panels of the Machining.
 const PANEL: &str = "programs";
@@ -43,10 +43,6 @@ const PANEL: &str = "programs";
 const TREE_SHARE: NonZeroU8 = Column::share(4);
 /// The share of the width what is chosen takes.
 const CHOSEN_SHARE: NonZeroU8 = Column::share(7);
-/// The beginning of the code of the row of a program in the tree: its place among the programs follows.
-const PROGRAM_ROW: &str = "programs-program-";
-/// The beginning of the code of the row of a file in the tree: its place among the files of every program follows.
-const FILE_ROW: &str = "programs-file-";
 
 /// The rows of the window, as their events name them.
 #[derive(Clone, Debug)]
@@ -127,11 +123,28 @@ struct Desk {
     shown: Option<Shown>,
     /// What is written anyway: asked by the entry of the menu or the button that says so.
     asked: WriteAsked,
+    /// The sheet asked while its paths or pictures were still being made: written as they stand.
+    sheet: Option<SheetWait>,
+}
+
+/// What making the sheet answered: the request that writes its file or says why not, or how far it stands while it
+/// is kept waiting.
+enum SheetAsked {
+    /// The file written, the folder asked, or the words why not.
+    Ask(Box<BenchAsk>),
+    /// Kept waiting, this far.
+    Waits(SheetDrawn),
+}
+
+/// The sheet asked made: of which setup, and the pictures of it drawn so far.
+struct SheetCall {
+    setup: SetupId,
+    pictures: Vec<DrawnPicture>,
 }
 
 /// A row of the tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shown {
+pub(crate) enum Shown {
     /// A program.
     Program(ProgramOf),
     /// The file of an operation in a program.
@@ -140,9 +153,11 @@ enum Shown {
 
 /// The file of `operation` in the program `of`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct FileAt {
-    of: ProgramOf,
-    operation: OperationId,
+pub(crate) struct FileAt {
+    /// The program.
+    pub(crate) of: ProgramOf,
+    /// The operation.
+    pub(crate) operation: OperationId,
 }
 
 /// What the window is opened on.
@@ -522,13 +537,73 @@ impl ProgramsWindow {
     }
 
     /// WHAT WRITING THE SETUP SHEET OF `setup` ASKS: its file written into the folder of programs, asked over one of
-    /// its name; with no folder yet, the folder asked first and the press made again; why not yet, in words.
+    /// its name; with no folder yet, the folder asked first and the press made again; while its paths or pictures are
+    /// still being made, the sheet kept waiting - its bar shown ([`ProgramsWindow::sheet_bar`]) and the file written
+    /// as they stand ([`ProgramsWindow::ready`]); why not, in words. A press while the same sheet waits keeps the
+    /// pictures already drawn; one while the sheet of another setup waits is refused and that one kept.
     pub(crate) fn sheet_written(&self, view: &BenchView<'_>, of: WindowOf<'_>, setup: SetupId) -> BenchAsk {
-        let Some(folder) = folder_of(of.section, view) else { return self.folder_asked(view) };
-        match crate::setup_sheet::sheet_file(view, of.own, of.section, setup) {
-            Ok(file) => BenchAsk::WriteInto(WriteInto { files: vec![file], folder, replace: Replace::Asked }),
-            Err(refusal) => BenchAsk::Say(Notice::of(&refusal)),
+        let other = self.desk(view).sheet.as_ref().filter(|wait| wait.setup != setup).map(|wait| wait.drawn);
+        if let Some(drawn) = other {
+            // one sheet waits at a time: the other one is kept and said, nothing is let go unseen
+            return BenchAsk::Say(Notice::of(&SheetSaid::Busy { drawn }));
         }
+        let pictures = self.desk(view).sheet.take().map(|wait| wait.pictures).unwrap_or_default();
+        match self.sheet_asked(view, of, SheetCall { setup, pictures }) {
+            SheetAsked::Ask(ask) => *ask,
+            SheetAsked::Waits(drawn) => BenchAsk::Say(Notice::of(&SheetNot::Drawing { drawn })),
+        }
+    }
+
+    /// WHAT THE SHEET KEPT WAITING ASKS ONCE ITS PATHS AND PICTURES STAND: its file written, or why not, in words, and
+    /// the sheet waits no more; nothing while they are still being made, or with no sheet waiting. The one place the
+    /// sheet is made while it waits, once a frame: a picture the program hands is handed once. The folder of programs
+    /// taken away meanwhile lets the sheet go with the words why: no chooser opens by itself.
+    pub(crate) fn ready(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<BenchAsk> {
+        let Some(wait) = self.desk(view).sheet.take() else { return Vec::new() };
+        if folder_of(of.section, view).is_none() {
+            return vec![BenchAsk::Say(Notice::of(&folder_missing(view)))];
+        }
+        match self.sheet_asked(view, of, SheetCall { setup: wait.setup, pictures: wait.pictures }) {
+            SheetAsked::Ask(ask) => vec![*ask],
+            SheetAsked::Waits(_) => Vec::new(),
+        }
+    }
+
+    /// Whether a sheet is kept waiting in the document of `view`.
+    pub(crate) fn sheet_waits(&self, view: &BenchView<'_>) -> bool {
+        self.desk(view).sheet.is_some()
+    }
+
+    /// THE SHEET `call` NAMES made with the pictures drawn so far: the request that writes its file, the folder asked
+    /// where there is none, or why not; the sheet kept waiting where its paths or pictures are still being made.
+    fn sheet_asked(&self, view: &BenchView<'_>, of: WindowOf<'_>, call: SheetCall) -> SheetAsked {
+        let Some(folder) = folder_of(of.section, view) else {
+            return SheetAsked::Ask(Box::new(self.folder_asked(view)));
+        };
+        let SheetCall { setup, mut pictures } = call;
+        match crate::setup_sheet::sheet_file(view, of.own, of.section, SheetOf { setup, drawn: &mut pictures }) {
+            Ok(file) => {
+                let files = vec![file];
+                SheetAsked::Ask(Box::new(BenchAsk::WriteInto(WriteInto { files, folder, replace: Replace::Asked })))
+            }
+            Err(SheetNot::Drawing { drawn: now }) => {
+                self.desk(view).sheet = Some(SheetWait { setup, drawn: now, pictures });
+                SheetAsked::Waits(now)
+            }
+            Err(refused) => SheetAsked::Ask(Box::new(BenchAsk::Say(Notice::of(&refused)))),
+        }
+    }
+
+    /// THE BAR OF THE SHEET KEPT WAITING: how many of its paths and pictures stand; `None` with no sheet waiting.
+    pub(crate) fn sheet_bar(&self, view: &BenchView<'_>) -> Option<UiRow> {
+        let drawn = self.desk(view).sheet.as_ref()?.drawn;
+        Some(UiRow::Progress(ProgressRow {
+            caption: Phrase::new(key!("cam-sheet-drawing"))
+                .with("done", Arg::count(drawn.done))
+                .with("of", Arg::count(drawn.of)),
+            done: drawn.done,
+            of: drawn.of,
+        }))
     }
 
     /// The folder of programs asked of the person, or why not: a project not saved has no place to keep it beside.
@@ -594,100 +669,6 @@ impl ProgramsWindow {
 /// A refusal said.
 fn said(refusal: &dyn Said) -> BenchAsk {
     BenchAsk::Say(Notice::of(&told(refusal)))
-}
-
-/// What the tree is laid from.
-#[derive(Clone, Copy)]
-struct TreeOf<'a> {
-    section: &'a CamSection,
-    made: &'a ProgramsMade,
-    /// How every file stands, in order; `None` while it is being looked at.
-    stands: Option<&'a [FileStands]>,
-    shown: Option<Shown>,
-}
-
-/// THE ITEMS OF THE TREE: each program, its files under it with their O-number and how they stand; a program says the
-/// worst of its files.
-fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
-    let mut items = Vec::new();
-    let mut place = 0;
-    for (index, program) in tree.made.programs.iter().enumerate() {
-        let Some(held) = record_of(tree.section, program.of) else { continue };
-        let Some(id) = RowCode::numbered(PROGRAM_ROW, u64::try_from(index).unwrap_or(u64::MAX)) else { continue };
-        let mut row = plain(id, program_name(tree.section, &held));
-        row.lit = crate::window_rows::lit_for(&Shown::Program(program.of), tree.shown.as_ref());
-        row.extras.place = if program.files.is_empty() { ItemPlace::at(0) } else { ItemPlace::over(0) };
-        row.extras.cells =
-            vec![qymcad_tool::ItemCell { words: number_words(held.number.get()), hint: None, order: None }];
-        let mut worst: Option<ItemState> = None;
-        let mut under = Vec::new();
-        for file in &program.files {
-            let stands = tree.stands.and_then(|stands| stands.get(place).copied());
-            let at = place;
-            place += 1;
-            let Some(id) = RowCode::numbered(FILE_ROW, u64::try_from(at).unwrap_or(u64::MAX)) else { continue };
-            let state = state_of(file, stands);
-            if worst.as_ref().is_none_or(|was| rank(state.state) > rank(was.state)) {
-                worst = Some(state.clone());
-            }
-            let text = match &file.made {
-                Ok(bytes) => Phrase::new(key!("choice-named"))
-                    .with("name", Arg::Text(bytes.file.stem.with_extension(&bytes.file.extension))),
-                Err(_) => operation_said(tree.section, file.operation),
-            };
-            let mut item = plain(id, text);
-            item.lit = crate::window_rows::lit_for(
-                &Shown::File(FileAt { of: program.of, operation: file.operation }),
-                tree.shown.as_ref(),
-            );
-            item.extras.place = ItemPlace::at(1);
-            item.extras.state = Some(state);
-            if let Ok(bytes) = &file.made {
-                item.extras.cells =
-                    vec![qymcad_tool::ItemCell { words: number_words(bytes.number), hint: None, order: None }];
-            }
-            under.push(item);
-        }
-        row.extras.state = worst;
-        items.push(row);
-        items.extend(under);
-    }
-    items
-}
-
-/// The words of an O-number.
-fn number_words(number: u32) -> Phrase {
-    Phrase::new(key!("cam-program-o-number")).with("number", Arg::count(number))
-}
-
-/// How a file stands, said on its row: written, out of date, changed outside the program, never written, refused with
-/// why, or no folder yet.
-fn state_of(file: &FileMade, stands: Option<FileStands>) -> ItemState {
-    let says = |state, word| ItemState { state, said: Phrase::new(word) };
-    if let Err(why) = &file.made {
-        return ItemState { state: WorkState::Refused, said: why.clone() };
-    }
-    match stands {
-        Some(FileStands::Written) => says(WorkState::Ready, key!("cam-program-written")),
-        Some(FileStands::OutOfDate) => says(WorkState::Outdated, key!("cam-program-out-of-date")),
-        Some(FileStands::ChangedOutside) => says(WorkState::Warned, key!("cam-program-changed-outside")),
-        Some(FileStands::NotWritten) => says(WorkState::Warned, key!("cam-program-not-written")),
-        Some(FileStands::NoFolder) => says(WorkState::Warned, key!("cam-programs-folder-none")),
-        Some(FileStands::Refused) => says(WorkState::Refused, key!("cam-program-refused")),
-        None => says(WorkState::Computing, key!("cam-programs-making")),
-    }
-}
-
-/// How much a state of a file says over another: what its program says of them.
-fn rank(state: WorkState) -> u8 {
-    match state {
-        WorkState::Suppressed => 0,
-        WorkState::Ready => 1,
-        WorkState::Computing => 2,
-        WorkState::Warned => 3,
-        WorkState::Outdated => 4,
-        WorkState::Refused => 5,
-    }
 }
 
 /// The row of the tree `picked` names: a program by its place, a file by its place among every file.

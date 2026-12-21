@@ -5,7 +5,8 @@
 //!
 //! The heavy parts are not done on the window's thread: the paths are the values the plan already derived
 //! ([`crate::path_view::path_seen`]); the pictures are drawn by the program off it ([`BenchView::picture`]). While one
-//! of them is not there the sheet says so and is not written; once all are, it is a page of words and two pictures.
+//! of them is not there the sheet answers how many of its parts stand ([`SheetNot::Drawing`]); once all do, it is a
+//! page of words and two pictures.
 
 use qymcad_cam::{CamSection, SetupId, SetupSheet, SheetAsk, SheetOperation, SheetPath, SheetTool, StandsOut};
 use qymcad_doc::Refusal;
@@ -43,51 +44,127 @@ struct Sight {
     caption: Key,
 }
 
-/// Why a sheet is not written yet, beyond what the section, the paths and the kit say.
+/// Why a sheet is not written, beyond what the section, the paths and the kit say.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SheetSaid {
-    /// The path of an operation is still being computed.
-    PathsComputing,
-    /// A picture is still being drawn.
-    PictureDrawing,
     /// A picture was not drawn.
     PictureRefused {
         /// Why.
         why: Phrase,
+    },
+    /// The sheet of another setup is still being drawn: one waits at a time.
+    Busy {
+        /// How far that one stands.
+        drawn: SheetDrawn,
     },
 }
 
 impl Said for SheetSaid {
     fn phrase(&self) -> Phrase {
         match self {
-            SheetSaid::PathsComputing => Phrase::new(key!("cam-sheet-paths-computing")),
-            SheetSaid::PictureDrawing => Phrase::new(key!("cam-sheet-picture-drawing")),
             SheetSaid::PictureRefused { why } => {
                 Phrase::new(key!("cam-sheet-picture-refused")).with("why", Arg::Phrase(Box::new(why.clone())))
             }
+            SheetSaid::Busy { drawn } => Phrase::new(key!("cam-sheet-busy"))
+                .with("done", Arg::count(drawn.done))
+                .with("of", Arg::count(drawn.of)),
         }
     }
 
     fn tone(&self) -> Tone {
         match self {
-            SheetSaid::PathsComputing | SheetSaid::PictureDrawing => Tone::Info,
-            SheetSaid::PictureRefused { .. } => Tone::Refusal,
+            SheetSaid::PictureRefused { .. } | SheetSaid::Busy { .. } => Tone::Refusal,
         }
     }
 }
 
-/// THE FILE OF THE SHEET OF `setup`, named by the setup, or why not yet.
+/// Why the file of a sheet is not there.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum SheetNot {
+    /// Its paths and pictures are still being made: how many of them stand.
+    Drawing {
+        /// How far it stands.
+        drawn: SheetDrawn,
+    },
+    /// It is refused, in words.
+    Refused {
+        /// Why.
+        refusal: Refusal,
+    },
+}
+
+impl Said for SheetNot {
+    fn phrase(&self) -> Phrase {
+        match self {
+            SheetNot::Drawing { .. } => Phrase::new(key!("cam-sheet-waits")),
+            SheetNot::Refused { refusal } => refusal.phrase(),
+        }
+    }
+
+    fn tone(&self) -> Tone {
+        match self {
+            SheetNot::Drawing { .. } => Tone::Info,
+            SheetNot::Refused { refusal } => refusal.tone(),
+        }
+    }
+}
+
+impl From<Refusal> for SheetNot {
+    fn from(refusal: Refusal) -> SheetNot {
+        SheetNot::Refused { refusal }
+    }
+}
+
+/// How many of the parts of a sheet stand: the paths of its operations and its two pictures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SheetDrawn {
+    /// The parts that stand.
+    pub(crate) done: u32,
+    /// All its parts.
+    pub(crate) of: u32,
+}
+
+/// A picture of a sheet drawn, kept by the key it was asked under: the program hands a picture drawn once, so one
+/// drawn while the other is still being drawn is kept until both stand.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DrawnPicture {
+    key: u128,
+    picture: PagePicture,
+}
+
+/// A sheet kept waiting: of which setup, how far it stands, and the pictures of it drawn so far.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SheetWait {
+    /// The setup.
+    pub(crate) setup: SetupId,
+    /// How far it stood when it was last made.
+    pub(crate) drawn: SheetDrawn,
+    /// The pictures drawn so far.
+    pub(crate) pictures: Vec<DrawnPicture>,
+}
+
+/// The sheet asked: of which setup, and the pictures of it drawn so far, which the sheet adds to.
+pub(crate) struct SheetOf<'a> {
+    /// The setup.
+    pub(crate) setup: SetupId,
+    /// The pictures drawn so far.
+    pub(crate) drawn: &'a mut Vec<DrawnPicture>,
+}
+
+/// THE FILE OF THE SHEET `of` ASKS, named by the setup, or how far it stands, or why not.
 ///
 /// # Errors
 ///
-/// A path being computed or refused (named by its operation), a picture being drawn or refused, the rapids of the
-/// machine that do not read, what [`CamSection::sheet`] refuses.
+/// [`SheetNot::Drawing`] while a path is computed or a picture drawn; [`SheetNot::Refused`] for a path refused (named
+/// by its operation), a picture refused, the rapids of the machine that do not read, what [`CamSection::sheet`]
+/// refuses.
 pub(crate) fn sheet_file(
     view: &BenchView<'_>,
     own: &OwnSection,
     section: &CamSection,
-    setup: SetupId,
-) -> Result<BenchFile, Refusal> {
+    of: SheetOf<'_>,
+) -> Result<BenchFile, SheetNot> {
+    let SheetOf { setup, drawn } = of;
     let lost = LostRead { section, sides: KitFrom::of_view(view, own).sides, facts: view.facts };
     let found = paths_of(lost, setup)?;
     let paths: Vec<SheetPath<'_>> =
@@ -95,7 +172,7 @@ pub(crate) fn sheet_file(
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };
     let rates = rapid_rates(machine_of(section, at).as_ref())?.rates;
     let sheet = section.sheet(SheetAsk { setup, paths: &paths, rates }).map_err(|refusal| told(&refusal))?;
-    let pictures = pictures_of(&Drawn { view, own, section, sheet: &sheet, found: &found })?;
+    let pictures = pictures_of(&Drawn { view, own, section, sheet: &sheet, found: &found }, drawn)?;
     let name = name_of_setup(section, setup).unwrap_or_else(|| Phrase::new(key!("cam-sheet-setup")));
     let title = view.words.say(&Phrase::new(key!("cam-sheet-title")).with("setup", Arg::Phrase(Box::new(name))));
     let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at) };
@@ -114,22 +191,34 @@ struct FoundPath {
     found: std::sync::Arc<PathFound>,
 }
 
+/// The count of the parts of a sheet of `paths` paths: they and its pictures.
+fn parts_of(paths: usize) -> u32 {
+    qymcad_value::count32(paths).saturating_add(qymcad_value::count32(SIGHTS.len()))
+}
+
 /// THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
 ///
 /// # Errors
 ///
-/// One still being computed; one refused, named by its operation.
-fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, Refusal> {
+/// [`SheetNot::Drawing`] with the paths that stand while one is computed; one refused, named by its operation.
+fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetNot> {
+    let worked: Vec<_> = worked_named(lost.section, setup).collect();
+    let all = worked.len();
     let mut found = Vec::new();
-    for named in worked_named(lost.section, setup) {
+    let mut waiting = false;
+    for named in worked {
         match path_seen(named.entry.op, lost.section, lost.facts) {
             Seen::Ready(path) => found.push(FoundPath { operation: named.entry.id, found: path }),
-            Seen::Waiting => return Err(told(&SheetSaid::PathsComputing)),
+            Seen::Waiting => waiting = true,
             Seen::Refused(why) => {
                 let notice = qymcad_phrase::Notice { tone: Tone::Refusal, phrase: lost.refused_said(named.entry, why) };
-                return Err(told(&crate::row_state::said_in_setup(named.name, notice)));
+                return Err(SheetNot::Refused { refusal: told(&crate::row_state::said_in_setup(named.name, notice)) });
             }
         }
+    }
+    if waiting {
+        let drawn = SheetDrawn { done: qymcad_value::count32(found.len()), of: parts_of(all) };
+        return Err(SheetNot::Drawing { drawn });
     }
     Ok(found)
 }
@@ -148,47 +237,108 @@ struct Drawn<'a> {
 ///
 /// # Errors
 ///
-/// A picture being drawn or refused, the stock that does not measure.
-fn pictures_of(drawn: &Drawn<'_>) -> Result<Vec<PagePicture>, Refusal> {
+/// [`SheetNot::Drawing`] while the stock is made or a picture drawn; a picture refused, the stock that does not
+/// measure.
+fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<PagePicture>, SheetNot> {
+    let Drawn { view, sheet, found, .. } = *drawn;
+    let sighted: Vec<Sighted> =
+        SIGHTS.iter().map(|sight| Sighted { sight: *sight, key: sight_key(view, sheet.setup, *sight) }).collect();
+    // a picture of what stood before an edit is asked under another key: it is let go
+    kept.retain(|held| sighted.iter().any(|one| one.key == held.key));
+    let drawing = |kept: &[DrawnPicture]| {
+        let done = qymcad_value::count32(found.len()).saturating_add(qymcad_value::count32(kept.len()));
+        SheetNot::Drawing { drawn: SheetDrawn { done, of: parts_of(found.len()) } }
+    };
+    let missing: Vec<Sighted> =
+        sighted.iter().copied().filter(|one| !kept.iter().any(|held| held.key == one.key)).collect();
+    if !missing.is_empty() {
+        // the stock and the paths are laid out for the pictures not drawn yet alone
+        let Some(scene) = scene_of(drawn)? else { return Err(drawing(kept)) };
+        for one in missing {
+            if let Some(picture) = one_sight(view, &scene, one)? {
+                kept.push(DrawnPicture { key: one.key, picture });
+            }
+        }
+    }
+    let pictures: Vec<PagePicture> = sighted
+        .iter()
+        .filter_map(|one| kept.iter().find(|held| held.key == one.key))
+        .map(|held| held.picture.clone())
+        .collect();
+    if pictures.len() < SIGHTS.len() {
+        return Err(drawing(kept));
+    }
+    Ok(pictures)
+}
+
+/// The key a picture of the sheet of `setup` from `sight` is asked under: what the view shows and whence.
+fn sight_key(view: &BenchView<'_>, setup: SetupId, sight: Sight) -> u128 {
+    let mut hash = Fnv128::new();
+    hash.bytes(b"machining-sheet-picture");
+    hash.bytes(&view.key.bits().to_le_bytes());
+    hash.bytes(&setup.raw().to_le_bytes());
+    hash.bytes(&[u8::from(sight.view == StandardView::Top)]);
+    hash.value()
+}
+
+/// What every picture of a sheet shows: the setup laid alone, its frame, the stock veiled and the paths drawn.
+struct Scene {
+    laid: qymcad_tool::BenchLaid,
+    frame: Placement,
+    overlays: OverlayList,
+}
+
+/// A picture asked: whence, and under which key.
+#[derive(Clone, Copy)]
+struct Sighted {
+    sight: Sight,
+    key: u128,
+}
+
+/// THE SCENE OF THE PICTURES of the sheet `drawn` names; `None` while its stock is still being made - a picture made
+/// then would keep the box of the stock.
+///
+/// # Errors
+///
+/// The setup gone, the stock that does not measure.
+fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot> {
     let Drawn { view, own, section, sheet, found } = *drawn;
     let setup =
         section.setup(sheet.setup).ok_or_else(|| told(&qymcad_cam::CamRefusal::NoSuchSetup { setup: sheet.setup }))?;
     let measured = section.measured(setup).map_err(|refusal| told(&refusal))?;
-    let laid = crate::laid::setup_laid(view, own, section, sheet.setup);
-    let frame = laid.stand.map_or(Placement::IDENTITY, |stand| stand.frame);
     let read = ShapeRead { held: section, from: KitFrom::of_view(view, own), facts: view.facts };
     let shape = stock_shape(setup, read, &mut MachineRates::default());
-    // a picture made while the stock is still being made would be kept with its box
     if matches!(shape, StockShape::Waiting) {
-        return Err(told(&SheetSaid::PictureDrawing));
+        return Ok(None);
     }
+    let laid = crate::laid::setup_laid(view, own, section, sheet.setup);
+    let frame = laid.stand.map_or(Placement::IDENTITY, |stand| stand.frame);
     let mut marks = stock_veil(measured, &shape);
     marks.extend(found.iter().flat_map(|one| one.found.runs.iter().cloned()));
-    let overlays = OverlayList { items: marks };
-    let mut pictures = Vec::new();
-    for sight in SIGHTS {
-        let mut hash = Fnv128::new();
-        hash.bytes(b"machining-sheet-picture");
-        hash.bytes(&view.key.bits().to_le_bytes());
-        hash.bytes(&sheet.setup.raw().to_le_bytes());
-        hash.bytes(&[u8::from(sight.view == StandardView::Top)]);
-        let ask = LaidPictureAsk {
-            key: hash.value(),
-            laid: laid.clone(),
-            overlays: overlays.clone(),
-            framing: Framing { frame, view: sight.view },
-            size: PICTURE,
-        };
-        let picture = match view.picture(&ask) {
-            LaidPictureSeen::Ready(picture) => picture,
-            LaidPictureSeen::Waiting => return Err(told(&SheetSaid::PictureDrawing)),
-            LaidPictureSeen::Refused(why) => return Err(told(&SheetSaid::PictureRefused { why })),
-        };
-        let png = picture.png().map_err(|refused| told(&SheetSaid::PictureRefused { why: refused.phrase() }))?;
-        pictures
-            .push(PagePicture { png: PngBytes { bytes: png }, caption: view.words.say(&Phrase::new(sight.caption)) });
-    }
-    Ok(pictures)
+    Ok(Some(Scene { laid, frame, overlays: OverlayList { items: marks } }))
+}
+
+/// THE PICTURE OF `scene` from `sighted`, with the words under it; `None` while it is drawn.
+///
+/// # Errors
+///
+/// The picture refused, or its bytes not made.
+fn one_sight(view: &BenchView<'_>, scene: &Scene, sighted: Sighted) -> Result<Option<PagePicture>, SheetNot> {
+    let Sighted { sight, key } = sighted;
+    let ask = LaidPictureAsk {
+        key,
+        laid: scene.laid.clone(),
+        overlays: scene.overlays.clone(),
+        framing: Framing { frame: scene.frame, view: sight.view },
+        size: PICTURE,
+    };
+    let picture = match view.picture(&ask) {
+        LaidPictureSeen::Ready(picture) => picture,
+        LaidPictureSeen::Waiting => return Ok(None),
+        LaidPictureSeen::Refused(why) => return Err(told(&SheetSaid::PictureRefused { why }).into()),
+    };
+    let png = picture.png().map_err(|refused| told(&SheetSaid::PictureRefused { why: refused.phrase() }))?;
+    Ok(Some(PagePicture { png: PngBytes { bytes: png }, caption: view.words.say(&Phrase::new(sight.caption)) }))
 }
 
 /// What the words of a sheet are said from.

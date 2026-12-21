@@ -490,8 +490,7 @@ pub fn plan_row_words(driver: &Driver, row: Key, place: u32) -> String {
 }
 
 /// The presses of "Write" the files still being made are waited for by, at most: a press while they are made says so
-/// and writes nothing, and each press comes after the program came to rest - the setup sheet, made the same way, took
-/// two presses at most in the runs its probe was measured on.
+/// and writes nothing, and each press comes after the program came to rest.
 const WRITE_TRIES: usize = 5;
 
 /// The setup whose programs are written, by its place in the "Work plan" from 1, and the folder of programs beside the

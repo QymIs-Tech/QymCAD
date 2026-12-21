@@ -69,8 +69,10 @@ programs without opening the project.
 
 1. Right-click the row of the setup (**Setup 1**) in the **Work plan** and choose **Write the setup sheet**, or press
    **Write the setup sheet** beside a program of the setup in the window **Programs**.
-2. The sheet is written into the folder of the programs as `Setup 1 - setup sheet.html`; when a file of that name is
-   there, the program asks before it replaces it. With no folder chosen yet, the folder is asked first: press again
+2. The sheet is written into the folder of the programs as `Setup 1 - setup sheet.html`. While its paths or pictures
+   are still being made, the bar **Setup sheet: 1 of 4 paths and pictures** stands over the **Work plan** and the sheet is
+   written by itself as soon as they are ready: no second press. When a file of that name is there, the program asks
+   before it replaces it. With no folder chosen yet, the folder is asked first: press again
    once it is chosen.
 3. Open it in any web browser. To print it or keep it as PDF, use the browser's **Print**.
 
@@ -129,8 +131,10 @@ rises to the clearance height, then goes across to the cut.
 - **"The setup has no operations to write".** Add an operation to the setup first.
 - **The message line says the file could not be written.** The folder is not writable or the disk is full: choose
   another folder and press **Write all** again.
-- **"The paths are still being computed"** or **"The pictures of the setup are being drawn"**: wait until the rows of
-  the setup show their times, then write the setup sheet again.
+- **The bar "Setup sheet" went away and no sheet was written**: the path of an operation is not made - the message
+  line and the row of the operation in the **Work plan** say why. Mend the operation and write the sheet again.
+- **"The setup sheet of another setup is still being drawn"**: one sheet is drawn at a time. Wait until its bar
+  goes away, then write this one.
 - **"T1 stands out ... set it further out of the collet"** on the setup sheet: the cutter is set too short for the
   deepest cut. Set it further out of the collet, or give its real stick-out on its card in the **Tools** panel.
 - **The stick-out of the setup sheet says "Not given"**: type the stick-out on the card of the tool in the **Tools**

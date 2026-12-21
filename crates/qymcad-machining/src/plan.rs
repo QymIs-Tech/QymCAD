@@ -19,6 +19,7 @@ use qymcad_tool::{
     Watched, WorkState, WorkbenchId,
 };
 
+use crate::eyes::Hidden;
 use crate::fixtures::FixtureKind;
 use crate::import_rows::{source_put, sources_now};
 use crate::kept::OwnSection;
@@ -179,16 +180,20 @@ struct PlanRows<'a> {
     own: &'a OwnSection,
     section: &'a CamSection,
     read: RowsRead<'a>,
+    /// The setups and operations the view leaves out: their rows unticked.
+    hidden: Hidden<'a>,
 }
 
 /// THE ROWS OF THE PLAN: the machine worked with at its head, then one tree of the parts brought in and the setups,
-/// each over its operations and manual steps, or a word of what to do while there is no part.
+/// each over its operations and manual steps, each setup and operation with its tick ([`Hidden`]), or a word of what to
+/// do while there is no part.
 pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) -> Vec<UiRow> {
     let section = match own.held_in(view.doc) {
         Ok(section) => section,
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
-    let plan = PlanRows { own, section: &section, read: RowsRead::of(view, &RowsOf { bench, own }, &section) };
+    let read = RowsRead::of(view, &RowsOf { bench, own }, &section);
+    let plan = PlanRows { own, section: &section, read, hidden: Hidden::of(view.eyes) };
     let sketches = crate::sketch_rows::sketches(view, &section);
     let mut items: Vec<ListItem> = crate::machine_tool::row(view, &section, own).into_iter().collect();
     // with no machine ever chosen, the machine is the first step, whatever stands in the plan
@@ -256,6 +261,7 @@ impl PlanRows<'_> {
         let mut row = record_row(Named { id: entry.id, sort: SetupSort::Setup }, setup_name(place, entry.setup));
         if let Some(row) = &mut row {
             row.extras.place = stands;
+            row.extras.tick = self.hidden.setup_tick(entry.id);
             row.extras.state = worst_of(&seen);
             row.extras.button = Some(self.active_button(entry.id));
             row.extras.cells = vec![
@@ -274,6 +280,7 @@ impl PlanRows<'_> {
     fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem> {
         let mut row = record_row(named, says.name.clone())?;
         row.extras.place = ItemPlace::at(1);
+        row.extras.tick = self.hidden.operation_tick(named);
         row.extras.state = Some(says.seen.state.clone());
         let tool = self.section.tool(op.tool).map_or_else(no_cell, tool_cell);
         row.extras.cells = vec![tool, time_cell(says.seen.seconds.map(SetupTime::Whole))];

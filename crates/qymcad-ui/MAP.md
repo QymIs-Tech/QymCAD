@@ -68,6 +68,7 @@ THE DECLARED PANELS AND CARDS OF A WORKBENCH, drawn from their rows ([`DeclaredP
 - `fn values_first(events: Vec<DeclaredEvent>) -> Vec<DeclaredEvent>` - `events` WITH WHAT WAS TYPED BEFORE WHAT WAS PRESSED: a click on a button ends the typing in a field, and the button drawn above the field is told of first in the frame both happen in.
 - `pub fn declared_card(ui: &mut Ui, card: &DeclaredCard, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - Draws a declared card: its title, then its rows.
 - `pub(crate) fn rows(ui: &mut Ui, rows: &[UiRow], look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - The rows, top to bottom.
+- `fn progress_row(ui: &mut Ui, row: &qymcad_tool::ProgressRow, words: &Words) -> Vec<DeclaredEvent>` - The bar of `row`: its share done filled, its words and its count on it; the window drawn again while it shows, as the work goes on.
 - `fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut DeclaredState) -> Vec<DeclaredEvent>` - One row, drawn by its kind.
 - `fn picture_row(ui: &mut Ui, row: &PictureRow, look: &DeclaredLook<'_>)` - The picture of a body, a square as wide as the panel gives, up to [`PICTURE_MOST`]; a cube while there is none.
 - `pub(crate) fn fold_caret(fold: Fold) -> &'static str` - The arrow before what folds by it.
