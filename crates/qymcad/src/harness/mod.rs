@@ -644,11 +644,12 @@ impl Harness {
         self.frontend.program().map(|program| program.world.session.read().state().clone())
     }
 
-    /// Whether a job of the program runs.
+    /// Whether a job of the program runs, or a value an add-on asked derived waits to be started.
     #[must_use]
     pub fn busy(&self) -> Busy {
         match self.frontend.program() {
             Some(program) if !program.world.session.read().running().is_empty() => Busy::Working,
+            Some(program) if program.world.session.read().derived_waits() => Busy::Working,
             Some(_) | None => Busy::Idle,
         }
     }

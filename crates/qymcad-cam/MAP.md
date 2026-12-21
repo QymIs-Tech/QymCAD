@@ -526,6 +526,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
 - `impl OperationKind`
+  - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies the operation cuts, each once, in the order taken: of an operation held and of one drafted by a tool alike.
   - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
   - `pub fn holes(&self) -> Option<&crate::HolesTaken>` - The holes it goes down or round, as taken: of a drilling, a boring and a thread milling; `None` of the others.
   - `pub fn holes_mut(&mut self) -> Option<&mut crate::HolesTaken>` - The holes it goes down or round, to be taken again; `None` of the others.

@@ -160,6 +160,13 @@ impl<'s> SessionView<'s> {
         &self.session.board
     }
 
+    /// WHETHER A VALUE AN ADD-ON ASKED DERIVED WAITS TO BE STARTED: asked by a frame after its tick, it starts at the
+    /// next tick - the window asks for that frame, and a check at rest waits for it as for a job running.
+    #[must_use]
+    pub fn derived_waits(&self) -> bool {
+        self.session.derived_waits()
+    }
+
     /// The jobs running that someone waits for: an import the person left is no longer one.
     #[must_use]
     pub fn running(&self) -> Vec<RunningView> {

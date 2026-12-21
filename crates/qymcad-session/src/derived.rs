@@ -3,7 +3,7 @@
 //! facts is noted as wanted under its key, computed by a job of the one job runner the next tick starts - a frame
 //! never computes it - and answered from what landed, kept as it is asked to be ([`Keeps`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use qymcad_jobs::{Job, JobEnd, JobId, JobKind, JobSpec, JobWatch, Presence, Stoppable};
@@ -19,6 +19,10 @@ pub(crate) struct DerivedSeat {
     seat: JobSeat<u128, Arc<dyn Derive>, DerivedAnswer>,
     /// The key asked last under each name of [`Keeps::Last`] and each name and subject of [`Keeps::LastOf`].
     last: BTreeMap<LastUnder, u128>,
+    /// The keys asked kept for the document ([`Keeps::Document`]): a key asked so is never forgotten, though it was
+    /// asked kept last under a name too - the path of a draft of a tool is the path at rest of its operation once
+    /// applied, under one key.
+    documents: BTreeSet<u128>,
 }
 
 /// What the key asked last is kept under: a name alone, or a name and a subject.
@@ -49,9 +53,13 @@ impl DerivedSeat {
             Keeps::LastOf(last) => Some(LastUnder { name: last.name, of: Some(last.of) }),
             Keeps::Document | Keeps::Once => None,
         };
+        if ask.keeps == Keeps::Document {
+            let _new = self.documents.insert(ask.key);
+        }
         if let Some(under) = under
             && let Some(was) = self.last.insert(under, ask.key)
             && was != ask.key
+            && !self.documents.contains(&was)
         {
             self.seat.forget(&was);
         }

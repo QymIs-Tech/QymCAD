@@ -847,6 +847,7 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
   - `fn drawings_tick(&mut self)` - Starts the drawings of the copies the view asked since the last tick ([`crate::drawings`]); they wait for the rebuild going, as the counts do.
+  - `pub(crate) fn derived_waits(&self) -> bool` - Whether a value the add-ons asked derived waits to be started by the next tick.
   - `fn derived_tick(&mut self)` - Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and wait for nothing.
   - `fn autosave_tick(&mut self, now: Instant)` - Writes the autosave when it is due and no save, autosave or rebuild of the document runs: its job holds a permit, which leaves the kernel's own pool off for the rebuild, and it waits on the kernel the rebuild holds.
 
@@ -901,6 +902,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn view(&self) -> &'s ViewState` - The view of the document.
   - `pub fn faults(&self) -> Arc<Vec<qymcad_notice::FaultRow>>` - Every fault of the document shown and of its rebuild, from the session's one memory of them ([`Session::faults`]).
   - `pub fn board(&self) -> &'s NoticeBoard` - The board: the status line, the rebuild line, the history of notices.
+  - `pub fn derived_waits(&self) -> bool` - WHETHER A VALUE AN ADD-ON ASKED DERIVED WAITS TO BE STARTED: asked by a frame after its tick, it starts at the next tick - the window asks for that frame, and a check at rest waits for it as for a job running.
   - `pub fn running(&self) -> Vec<RunningView>` - The jobs running that someone waits for: an import the person left is no longer one.
   - `pub fn save_waited_for(&self) -> Option<RunningView>` - THE SAVE A LEAVING WAITS FOR: the person answered "Save" to leaving unsaved work (quit, a new document, another file), or left while a save ran, and the leaving goes on when this write lands; `None` while no leaving waits.
   - `pub fn names(&self) -> HistoryNames` - The names of the steps undo and redo reach.

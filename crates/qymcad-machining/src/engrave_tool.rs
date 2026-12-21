@@ -118,8 +118,8 @@ impl EngraveTool {
             let depth = -record.heights.bottom.offset.mm;
             seen.derived.defaults = vec![FieldSet { field: self.step.clone(), input: ValueInput::Literal(depth) }];
         }
-        let path = seen.path();
-        seen.finished(path)
+        let path = seen.path(read.facts);
+        seen.finished(&path)
     }
 
     /// The tool of `sort` of the workbench `bench`.
@@ -241,7 +241,7 @@ impl Tool for EngraveTool {
 
     /// The engraving held, made as one request on the section; nothing while its path is refused ([`checked`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked(self.drafted(state, read), || self.drafted_request(state, read))
+        checked(self.drafted(state, read), read.facts, || self.drafted_request(state, read))
     }
 
     fn back(&self, state: &ToolState) -> Back {

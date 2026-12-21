@@ -100,6 +100,15 @@ impl CamOperation {
     /// The parts whose copies it cuts, each once, in the order taken.
     #[must_use]
     pub fn parts(&self) -> Vec<PartCopyId> {
+        self.kind.parts()
+    }
+}
+
+impl OperationKind {
+    /// The parts whose copies the operation cuts, each once, in the order taken: of an operation held and of one
+    /// drafted by a tool alike.
+    #[must_use]
+    pub fn parts(&self) -> Vec<PartCopyId> {
         let mut parts: Vec<PartCopyId> = Vec::new();
         for taken in self.taken() {
             if !parts.contains(&taken.part) {
@@ -108,9 +117,7 @@ impl CamOperation {
         }
         parts
     }
-}
 
-impl OperationKind {
     /// THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the
     /// bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
     #[must_use]

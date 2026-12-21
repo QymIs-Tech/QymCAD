@@ -86,6 +86,8 @@ pub enum WorkKind {
     LibraryRead,
     /// The file of a machine or of a controller read into its profile.
     KitRead,
+    /// The toolpath of an operation computed, at every copy of it.
+    PathComputed,
 }
 
 impl WorkKind {
@@ -127,6 +129,7 @@ impl WorkKind {
         WorkKind::SectionRead,
         WorkKind::LibraryRead,
         WorkKind::KitRead,
+        WorkKind::PathComputed,
     ];
 
     fn place(self) -> usize {
@@ -167,12 +170,13 @@ impl WorkKind {
             WorkKind::SectionRead => 33,
             WorkKind::LibraryRead => 34,
             WorkKind::KitRead => 35,
+            WorkKind::PathComputed => 36,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 36;
+const KINDS: usize = 37;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

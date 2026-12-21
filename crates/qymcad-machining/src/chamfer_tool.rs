@@ -68,8 +68,8 @@ impl ChamferTool {
         let of = PreviewOf { bar: &self.bar, section: &self.section, state, read };
         match opened(of, self.drafted(state, read)) {
             Opened::Drafted(seen) => {
-                let path = seen.path();
-                seen.finished(path)
+                let path = seen.path(read.facts);
+                seen.finished(&path)
             }
             Opened::Shown(derived) => *derived,
         }
@@ -204,7 +204,7 @@ impl Tool for ChamferTool {
 
     /// The chamfer held, made as one request on the section; nothing while its path is refused ([`checked`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked(self.drafted(state, read), || self.drafted_request(state, read))
+        checked(self.drafted(state, read), read.facts, || self.drafted_request(state, read))
     }
 
     fn back(&self, state: &ToolState) -> Back {

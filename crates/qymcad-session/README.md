@@ -56,7 +56,7 @@ read.
 - `ModelSize::of`, `Factors::same`, `unit_by_factor` - whether a model's size is taken without asking; whether two factors are one; the unit a typed factor names
 - `ImportUnits::from_codes`, `ImportUnits::codes`, `ImportUnits::of`, `Session::import_units_known`, `SessionView::import_units` - the unit last chosen for each format whose files name none, kept between runs
 - `ExportAsk`, `MeshDetail`, `MeshDeflection::new`, `MeshPreset`, `MESH_PRESETS`, `ShownNames::of` - an export of bodies to an exact or a mesh file: which bodies, how finely (the four details a mesh file is offered at), named as the tree names them
-- the seat of the values the add-ons derive (`DerivedFacts::derived` of the facts): asked by key, computed by a job of the next tick, kept for the life of the document, until another of its name is asked, or until another of its name and subject is asked (`Keeps`, `LastOf`)
+- the seat of the values the add-ons derive (`DerivedFacts::derived` of the facts): asked by key, computed by a job of the next tick, kept for the life of the document, until another of its name is asked, or until another of its name and subject is asked (`Keeps`, `LastOf`) - a key once asked for the life of the document never let go by a name; `SessionView::derived_waits` says one waits to be started, so the window asks for the next frame
 - `FilesExportAsk`, `NamedBytes` (`FileRequest::ExportFiles`) - several files a workbench made written into one folder by one such job, each over a file of its name
 - `SketchExportAsk`, `SessionView::drawing_curves` - an export of a sketch's curves to a drawing file; the curves it writes
 - `SavePartAsk`, `InsertPartAsk` - a component saved into the person's library as a part; a library part put into an assembly

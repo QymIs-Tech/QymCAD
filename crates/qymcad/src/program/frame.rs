@@ -202,6 +202,12 @@ impl FrameHost<Ask> for Program {
     }
 
     fn commit(&mut self, _report: &FrameReport) {
+        // a value an add-on asked derived during this frame starts at the next tick: that frame is asked for
+        if self.world.session.read().derived_waits()
+            && let Some(ctx) = &self.hand.ctx
+        {
+            ctx.request_repaint();
+        }
         let head = self.world.session.read().head().rev;
         if self.hand.told_head != Some(head) {
             self.hand.told_head = Some(head);

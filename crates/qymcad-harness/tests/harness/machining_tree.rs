@@ -134,3 +134,29 @@ fn the_ticks_of_the_plan_hide_a_path_alone_or_a_setup_with_its_stock_and_zero() 
     let apart = crate::pictures_apart(qymcad_harness::Against { want: &first, got: &back });
     assert!(apart <= crate::SAME_SHARE, "the view ticked back is not the one it was: {apart} of the pixels differ");
 }
+
+/// THE TOOL IN HAND COMPUTES ITS PATH ONLY AS A JOB, ONCE: a pocket taken on the top of the block and left in hand
+/// draws its path, every path computed came as a job that landed - its preview and its check before Enter read the
+/// one path - and ten frames after it at rest compute and derive nothing, so no two drafts let each other go. Red
+/// before: the preview and the check each computed the path on the window's thread at every refresh.
+#[test]
+fn the_path_of_the_tool_in_hand_is_computed_as_a_job_and_never_on_the_window() {
+    let mut driver = two_operations("machining-tree-draft-path");
+    let rest = done_here();
+    let aim = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+    let run = qymcad_harness::RunOn { aim: &aim, command: code!("pocket"), ends: qymcad_harness::RunEnds::InHand };
+    qymcad_harness::run_on(&mut driver, run).expect("the pocket in hand on the top of the block");
+    driver.settle().expect("the program comes to rest");
+    let landed = done_here();
+    driver.frames_seen(10, |_| {});
+    let quiet = done_here().since(landed);
+    let done = landed.since(rest);
+    let drawn = cut_pixels(&mut driver);
+    driver.quit();
+    let computed = done.of(WorkKind::PathComputed);
+    let jobs = done.of(WorkKind::Derived);
+    assert!(drawn > 50, "the pocket in hand draws no path: {drawn} pixels of a cut");
+    assert!(computed <= jobs, "{computed} paths computed for {jobs} jobs landed: a path was computed on the window");
+    let again = quiet.of(WorkKind::PathComputed) + quiet.of(WorkKind::Derived);
+    assert_eq!(again, 0, "the tool in hand at rest computes or derives again over ten frames");
+}

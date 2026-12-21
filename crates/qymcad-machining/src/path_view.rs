@@ -8,11 +8,12 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, CamSection, OperationDraft, OperationInput, OperationParts, PathOf, SetupId, SetupLaid,
+    CamOperation, CamRefusal, CamSection, OpCopies, OperationDraft, OperationInput, OperationKind, OperationParts,
+    PartCopyId, PathOf, SetupId, SetupLaid,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::{Fnv128, tol};
-use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
+use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_toolpath::RunKind;
@@ -43,16 +44,6 @@ pub(crate) fn setup_measured(id: SetupId, held: &CamSection) -> Result<SetupLaid
     held.measured(held.setup(id).ok_or(CamRefusal::NoSuchSetup { setup: id })?)
 }
 
-/// THE PATH OF THE OPERATION `op` as the section holds its setup and its part, at every copy of it
-/// ([`qymcad_cam::laid_path`]).
-///
-/// # Errors
-///
-/// The setup or the part is gone, the setup does not measure, the path is refused.
-pub(crate) fn path_of(op: &OperationDraft, held: &CamSection) -> Result<PathOf, Refusal> {
-    asked_of(op, held, |input| qymcad_cam::laid_path(input, &op.copies))
-}
-
 /// What `ask` answers of the operation `op` as the section holds its setup and its part.
 fn asked_of<R>(
     op: &OperationDraft,
@@ -69,19 +60,13 @@ fn asked_of<R>(
 ///
 /// # Errors
 ///
-/// That of [`path_of`].
+/// The setup or the part is gone, the setup does not measure, the areas are refused.
 pub(crate) fn unreached(op: &OperationDraft, held: &CamSection) -> Result<usize, Refusal> {
     asked_of(op, held, qymcad_cam::flats_unreached)
 }
 
-/// THE PATH OF THE OPERATION `op` LAID IN THE WORLD: every run of its path drawn by the toolpath's one drawing, its
-/// points carried from the frame of the setup to the world by the setup's zero - the preview of a tool and the path at
-/// rest drawn alike. The refusal of a path that is not computed.
-pub(crate) fn path_in_world(op: &OperationDraft, held: &CamSection) -> Result<Vec<Overlay>, Refusal> {
-    path_of(op, held).map(|path| laid(&path))
-}
-
-/// The runs of `path` laid in the world.
+/// THE RUNS OF `path` LAID IN THE WORLD: every run drawn by the toolpath's one drawing, its points carried from the
+/// frame of the setup to the world by the setup's zero - the preview of a tool and the path at rest drawn alike.
 pub(crate) fn laid(path: &PathOf) -> Vec<Overlay> {
     path.drawn(tol::SAG_MAX)
         .into_iter()
@@ -183,16 +168,89 @@ pub(crate) struct PathAsked<'a> {
     pub(crate) tool: &'a qymcad_cam::CamTool,
 }
 
-/// What the path of an operation is computed from put into the key `hash`: the digest of its kind with its values, of
-/// its tool and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool
-/// changed in the table changes the key, a name given to the operation does not. Read every frame, so nothing is
-/// cloned for it.
+/// What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
-    hash.bytes(&qymcad_doc::record_digest(&asked.op.kind).to_le_bytes());
-    hash.bytes(&qymcad_doc::record_digest(&asked.op.copies).to_le_bytes());
-    hash.bytes(&qymcad_doc::record_digest(asked.tool).to_le_bytes());
-    for part in asked.op.parts().into_iter().filter_map(|part| held.part(part)) {
+    let parts = asked.op.parts();
+    let inputs = PathInputs { kind: &asked.op.kind, copies: &asked.op.copies, tool: asked.tool, parts: &parts };
+    inputs_in(hash, inputs, held);
+}
+
+/// What the path of an operation is computed from, held or drafted by a tool alike.
+#[derive(Clone, Copy)]
+struct PathInputs<'a> {
+    kind: &'a OperationKind,
+    copies: &'a OpCopies,
+    tool: &'a qymcad_cam::CamTool,
+    parts: &'a [PartCopyId],
+}
+
+/// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool and of every
+/// part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table
+/// changes the key, a name given to the operation does not. Read every frame, so nothing is cloned for it.
+fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
+    hash.bytes(&qymcad_doc::record_digest(inputs.kind).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(inputs.copies).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(inputs.tool).to_le_bytes());
+    for part in inputs.parts.iter().filter_map(|part| held.part(*part)) {
         hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
+    }
+}
+
+/// THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held
+/// would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its
+/// check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
+/// One draft is kept at each `place` among the drafts of the tool: a value typed again lets the path of the one before
+/// go, two drafts of one tool keep their own, and a path at rest asked of the same key stays.
+pub(crate) fn draft_seen(
+    op: &OperationDraft,
+    held: &CamSection,
+    facts: &dyn DerivedFacts,
+    place: u32,
+) -> Seen<Arc<PathFound>> {
+    let setup = match setup_measured(op.setup, held) {
+        Ok(setup) => setup,
+        Err(refusal) => return Seen::Refused(refusal.phrase()),
+    };
+    let parts = op.kind.parts();
+    let mut hash = Fnv128::new();
+    hash.bytes(PATH_TAG.as_bytes());
+    inputs_in(&mut hash, PathInputs { kind: &op.kind, copies: &op.copies, tool: &op.tool, parts: &parts }, held);
+    setup_in(&mut hash, setup);
+    let make = || -> Arc<dyn Derive> {
+        Arc::new(PathLaid { op: op.clone(), setup, parts: OperationParts::of(held, &op.kind) })
+    };
+    let keeps = Keeps::LastOf(LastOf { name: DRAFT_TAG, of: u128::from(place) });
+    seen(facts, &DeriveAsk { key: hash.value(), make: &make, keeps }, key!("cam-path-unfinished"))
+}
+
+/// What tells the drafts of a tool in hand apart among the values kept one of a subject.
+const DRAFT_TAG: &str = "machining-draft-path";
+
+/// Why a tool in hand does not apply for its path.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum PathSaid {
+    /// Its path is still being computed: Enter waits for it.
+    Computing,
+    /// Its path is refused, in words.
+    Refused {
+        /// Why.
+        why: Phrase,
+    },
+}
+
+impl Said for PathSaid {
+    fn phrase(&self) -> Phrase {
+        match self {
+            PathSaid::Computing => Phrase::new(key!("cam-path-computing")),
+            PathSaid::Refused { why } => why.clone(),
+        }
+    }
+
+    fn tone(&self) -> qymcad_phrase::Tone {
+        match self {
+            PathSaid::Computing => qymcad_phrase::Tone::Info,
+            PathSaid::Refused { .. } => qymcad_phrase::Tone::Refusal,
+        }
     }
 }
 

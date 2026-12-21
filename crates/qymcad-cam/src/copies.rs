@@ -83,6 +83,7 @@ impl OpCopies {
 ///
 /// The refusal of [`operation_path`]; [`CamRefusal::CopiesBad`] for copies that break their law.
 pub fn laid_path(input: OperationInput<'_>, copies: &OpCopies) -> Result<PathOf, CamRefusal> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::PathComputed, 1);
     let path = operation_path(input)?;
     if copies.is_one() {
         return Ok(path);

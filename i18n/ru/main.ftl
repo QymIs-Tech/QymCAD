@@ -1912,6 +1912,7 @@ cam-operation-said = { $operation }: { $why }
 cam-write-as-copied = Записать программу по прежней копии
 cam-write-as-copied-hint = Записать программу выделенного по прежней копии, хотя деталь в CAD изменилась
 cam-path-unfinished = Путь не посчитан. Откройте операцию, измените в ней любое значение и нажмите Enter, чтобы посчитать его заново.
+cam-path-computing = Путь ещё считается. Enter сработает, как только он появится.
 cam-plan-contour-row = Контур { $number }
 cam-plan-pocket-row = Карман { $number }
 cam-plan-slot-row = Паз { $number }

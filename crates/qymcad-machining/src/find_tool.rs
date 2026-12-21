@@ -27,10 +27,9 @@ use crate::kit::KitAt;
 use crate::laid::{CopiesRead, copies_alone, copy_hit};
 use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
-use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::sketch_rows::KINDS;
-use crate::tool_parts::{Drafted, drafted};
+use crate::tool_parts::{Drafted, DraftsAt, drafted, drafts_drawn};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "find-holes";
@@ -126,18 +125,16 @@ impl FindTool {
         let mut derived = goes
             .map(|goes| self.setup.shown_in(state, &held, KitAt::of_read(read, &self.section, goes)))
             .unwrap_or_default();
-        let mut lines = OverlayList::default();
-        for (drilling, op) in found.drillings.iter().zip(found.operations()) {
+        for drilling in &found.drillings {
             derived.says.extend(drilling.said.iter().cloned());
-            match path_in_world(&op, &held) {
-                Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
-                Err(refusal) => derived.says.push(Notice::of(&refusal)),
-            }
         }
+        // what stands before Enter is the paths alone
+        derived.inputs = OverlayList::default();
+        let at = DraftsAt { held: &held, facts: read.facts, first: 0 };
+        let mut derived = drafts_drawn(derived, found.operations().iter(), at);
         if found.left > 0 {
             derived.says.push(Notice::of(&FoundSaid::Left { count: found.left }));
         }
-        derived.inputs = lines;
         derived
     }
 
@@ -183,10 +180,10 @@ impl Tool for FindTool {
         let refused = |refusal| Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole });
         match self.drafted(state, read) {
             Ok(Some(drafted)) => {
-                let paths = drafted.asked.operations().into_iter().map(|op| path_in_world(&op, &drafted.held));
-                match paths.collect::<Result<Vec<_>, Refusal>>() {
-                    Ok(_) => self.drafted_request(state),
-                    Err(refusal) => refused(refusal),
+                let ops = drafted.asked.operations();
+                match crate::tool_parts::paths_refused(ops.iter(), &drafted.held, read.facts) {
+                    None => self.drafted_request(state),
+                    Some(refusal) => refused(refusal),
                 }
             }
             Ok(None) => self.drafted_request(state),

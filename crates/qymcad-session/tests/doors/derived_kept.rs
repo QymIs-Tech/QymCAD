@@ -108,3 +108,24 @@ fn a_value_let_go_while_its_job_runs_is_dropped_as_it_lands_and_answers_when_ask
         assert_eq!(told.times.load(Ordering::SeqCst), 2, "{back}: a running job is started again");
     }
 }
+
+/// A VALUE KEPT FOR THE DOCUMENT IS NEVER LET GO BY A NAME IT WAS ALSO ASKED UNDER, the order of the two asks either
+/// way: a key asked kept for the document and kept last of a subject outlives the next key of that subject, and is not
+/// computed again.
+#[test]
+fn a_value_kept_for_the_document_outlives_the_next_key_of_a_subject_it_was_also_kept_under() {
+    let draft = Keeps::LastOf(LastOf { name: "draft", of: 1 });
+    for document_first in [true, false] {
+        let mut bench = Bench::new("derived-kept-both");
+        let told = Arc::new(Told::default());
+        let order = if document_first { [Keeps::Document, draft] } else { [draft, Keeps::Document] };
+        let mut held = Vec::new();
+        for keeps in order {
+            held.push(landed(&mut bench, 1, keeps, &told));
+        }
+        let _next = landed(&mut bench, 2, draft, &told);
+        assert!(held.iter().all(|one| one.upgrade().is_some()), "document first {document_first}: the value is let go");
+        let _again = landed(&mut bench, 1, Keeps::Document, &told);
+        assert_eq!(told.times.load(Ordering::SeqCst), 2, "document first {document_first}: computed again");
+    }
+}

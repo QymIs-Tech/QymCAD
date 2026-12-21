@@ -10,7 +10,6 @@ use qymcad_doc::{Refusal, ValueInput};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Key, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
-use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, Derived, Draft, DraftRefusal,
@@ -25,7 +24,6 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::named::SectionRecord;
-use crate::path_view::path_in_world;
 use crate::patterns::{
     ANGLE, CENTRE_X, CENTRE_Y, COUNT, GRID, KIND, KINDS, MOST_COUNT, ONCE, ROW, ROW_STEP_X, ROW_STEP_Y, ROWS, STEP_X,
     STEP_Y, TURN, copies_asked,
@@ -33,7 +31,7 @@ use crate::patterns::{
 use crate::section::CamStep;
 use crate::setup_stock::group_of;
 use crate::tool_parts::{ChangeOn, ContractOn};
-use crate::tool_parts::{Drafted, count_spec, drafted, field_range};
+use crate::tool_parts::{Drafted, DraftsAt, count_spec, drafted, drafts_drawn, field_range};
 
 /// The words of the row of the operation the contract cuts at copies: the first contour of the plan.
 const CONTOUR_ROW: &str = "Contour 1";
@@ -287,17 +285,14 @@ impl PatternTool {
             derived.says.push(Notice::of(&refusal));
             return derived;
         }
-        let mut lines = OverlayList::default();
-        for op in ask.rows.iter().filter_map(|id| held.operation(*id)) {
-            let Some(draft) = held.draft(op) else { continue };
-            let draft = qymcad_cam::OperationDraft { copies: ask.copies, ..draft };
-            match path_in_world(&draft, &held) {
-                Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
-                Err(refusal) => derived.says.push(Notice::of(&refusal)),
-            }
-        }
-        derived.inputs = lines;
-        derived
+        let drafts: Vec<qymcad_cam::OperationDraft> = ask
+            .rows
+            .iter()
+            .filter_map(|id| held.operation(*id))
+            .filter_map(|op| held.draft(op))
+            .map(|draft| qymcad_cam::OperationDraft { copies: ask.copies, ..draft })
+            .collect();
+        drafts_drawn(derived, drafts.iter(), DraftsAt { held: &held, facts: read.facts, first: 0 })
     }
 }
 

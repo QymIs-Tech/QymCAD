@@ -35,8 +35,8 @@ use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked_each, count_spec,
-    kept, opened, operations_drafted, section_draft, with_rest,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each,
+    count_spec, kept, opened, operations_drafted, section_draft, with_rest,
 };
 
 /// The head of the command of a boring.
@@ -122,9 +122,9 @@ impl HelicalTool {
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => Vec::new(),
         };
-        let path = seen.path();
+        let path = seen.path(read.facts);
         // holes picked on several copies: an operation to each, the path of every one drawn
-        with_rest(seen.finished(path), every.collect())
+        with_rest(seen.finished(&path), Rest { drafted: every.collect(), facts: read.facts })
     }
 
     /// The tool of `sort` of the workbench `bench`.
@@ -282,7 +282,9 @@ impl Tool for HelicalTool {
     /// The operation held, made as one request on the section; nothing while the path of any operation it makes is
     /// refused ([`checked_each`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked_each(self.every_drafted(state, read), || self.drafted_request(state, read))
+        checked_each(Rest { drafted: self.every_drafted(state, read), facts: read.facts }, || {
+            self.drafted_request(state, read)
+        })
     }
 
     fn back(&self, state: &ToolState) -> Back {

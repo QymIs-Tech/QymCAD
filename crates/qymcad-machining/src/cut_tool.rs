@@ -219,7 +219,11 @@ impl CutTool {
             Opened::Drafted(seen) => seen,
             Opened::Shown(derived) => return *derived,
         };
-        let path = boxed.path();
+        let path = boxed.path(read.facts);
+        let found = match &path {
+            crate::derived::Seen::Ready(found) => Some(&found.path),
+            crate::derived::Seen::Waiting | crate::derived::Seen::Refused(_) => None,
+        };
         let start = start_pick::start_of(&boxed.op.kind).and_then(|start| start_pick::in_world(start, &boxed.held));
         let seen = &mut *boxed;
         let derived = &mut seen.derived;
@@ -249,18 +253,18 @@ impl CutTool {
             derived.defaults.extend(self.sort.usual_stepover(&op.tool).map(set));
             // the arrow of the depth over the middle of the chain, down the Z of the setup
             let bottom = refs.level(cut.heights.bottom);
-            let on_ways = path.as_ref().ok().and_then(|path| into_part_on_ways(asked, path, from));
+            let on_ways = found.and_then(|path| into_part_on_ways(asked, path, from));
             let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
             let past = over.and_then(|over| PastPart::of(over, CutAt { refs, cut, sort: self.sort }));
             derived.says.extend(past.map(|past| past.notice()));
             let arrow = ArrowOnBox { at: Point3 { z: bottom, ..laid.in_setup(centre) }, dir: Unit3::Z.reversed() };
             derived.handles = vec![arrow_handle(&self.depth_arrow, arrow, laid.frame, HandleRate::AsDragged)];
         }
-        let hangs = path.as_ref().ok().filter(|path| crate::cuts::hangs_in_the_way(asked, path, from));
+        let hangs = found.filter(|path| crate::cuts::hangs_in_the_way(asked, path, from));
         derived.says.extend(hangs.map(|_| Notice::of(&flats::FlatsSaid::Hangs)));
         derived.says.extend(flats::said_of(op, held));
         derived.says.extend(foot::left_by(op, held));
-        let mut derived = boxed.finished(path);
+        let mut derived = boxed.finished(&path);
         if let Some(at) = start {
             derived.inputs = Overlay::snap_mark(at).into_iter().fold(derived.inputs, OverlayList::with);
         }
@@ -525,7 +529,7 @@ impl Tool for CutTool {
 
     /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked(self.drafted(state, read), || self.drafted_request(state, read))
+        checked(self.drafted(state, read), read.facts, || self.drafted_request(state, read))
     }
 
     fn back(&self, state: &ToolState) -> Back {

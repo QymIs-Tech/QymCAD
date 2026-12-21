@@ -1906,6 +1906,7 @@ cam-operation-said = { $operation }: { $why }
 cam-write-as-copied = Бағдарламаны бұрынғы көшірме бойынша жазу
 cam-write-as-copied-hint = CAD-та бөлшек өзгерсе де, таңдалғанның бағдарламасын бұрынғы көшірме бойынша жазу
 cam-path-unfinished = Жол есептелмеді. Оны қайта есептеу үшін операцияны ашып, кез келген мәнін өзгертіңіз де, Enter басыңыз.
+cam-path-computing = Жол әлі есептелуде. Ол пайда болғанда Enter қолданылады.
 cam-plan-contour-row = Контур { $number }
 cam-plan-pocket-row = Қалта { $number }
 cam-plan-slot-row = Ойық { $number }

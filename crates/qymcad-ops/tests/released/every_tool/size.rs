@@ -57,6 +57,7 @@ impl Size {
             | WorkKind::FaceMeshed
             | WorkKind::TriangleSought
             | WorkKind::TextTraced
+            | WorkKind::PathComputed
             | WorkKind::EdgeSought => 0,
         }
     }

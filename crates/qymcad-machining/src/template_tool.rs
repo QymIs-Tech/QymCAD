@@ -22,13 +22,12 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::op_setup::SetupChoice;
-use crate::path_view::path_in_world;
 use crate::section::CamStep;
 use crate::shelved::{chosen_of, shelved};
 use crate::taken::{CURVES, curves_slot};
 use crate::templates::{NO_TEMPLATE, TEMPLATE, TemplateAsked, TemplateSaid, template_asked};
 use crate::tool_parts::{ChangeOn, ContractOn};
-use crate::tool_parts::{Drafted, FirstChoice, drafted};
+use crate::tool_parts::{Drafted, DraftsAt, FirstChoice, drafted, drafts_drawn};
 
 /// The code of the tool and of its command.
 pub(crate) const TOOL: &str = "apply-template";
@@ -138,17 +137,12 @@ impl TemplateTool {
         let mut derived = goes
             .map(|goes| self.setup.shown_in(state, &held, KitAt::of_read(read, &self.section, goes)))
             .unwrap_or_default();
-        let mut lines = OverlayList::default();
-        for op in ops {
-            match path_in_world(op, &held) {
-                Ok(drawn) => lines = drawn.into_iter().fold(lines, OverlayList::with),
-                Err(refusal) => derived.says.push(Notice::of(&refusal)),
-            }
-        }
+        // what stands before Enter is the paths alone
+        derived.inputs = OverlayList::default();
+        let mut derived = drafts_drawn(derived, ops, DraftsAt { held: &held, facts: read.facts, first: 0 });
         if !asked.drafts.missed.is_empty() {
             derived.says.push(Notice::of(&TemplateSaid::Missed { steps: asked.drafts.missed }));
         }
-        derived.inputs = lines;
         derived
     }
 }
@@ -196,12 +190,12 @@ impl Tool for TemplateTool {
         match self.drafted(state, read) {
             Ok(Some(drafted)) => {
                 let ops = drafted.asked.drafts.rows.iter().filter_map(|row| match row {
-                    RowDraft::Operation(op) => Some(path_in_world(op, &drafted.held)),
+                    RowDraft::Operation(op) => Some(op.as_ref()),
                     RowDraft::Manual(_) => None,
                 });
-                match ops.collect::<Result<Vec<_>, Refusal>>() {
-                    Ok(_) => self.drafted_request(state),
-                    Err(refusal) => refused(refusal),
+                match crate::tool_parts::paths_refused(ops, &drafted.held, read.facts) {
+                    None => self.drafted_request(state),
+                    Some(refusal) => refused(refusal),
                 }
             }
             Ok(None) => self.drafted_request(state),

@@ -238,7 +238,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn row_name(&self, id: qymcad_doc::AnyId) -> Option<String>` - THE NAME OF A RECORD AS THE TREE WRITES IT on its row, what follows the name with it (a loft's " - union"): a node by its label (an extrusion by its height), every other record by its shown name; a record with no row by its shown name; `None` when the program has ended.
   - `pub fn os(&self) -> &Recording` - The system as the program saw it: the files it was asked to choose, the messages it was asked to show.
   - `pub fn document(&self) -> Option<qymcad_doc::DocState>` - The shown revision of the document.
-  - `pub fn busy(&self) -> Busy` - Whether a job of the program runs.
+  - `pub fn busy(&self) -> Busy` - Whether a job of the program runs, or a value an add-on asked derived waits to be started.
   - `pub fn glyphs_missing(&self, text: &str) -> Option<Vec<char>>` - The characters of `text` the window's fonts have no glyph for, in the family the interface writes with: each one is drawn as a box.
   - `pub fn tools_bar_laid(&self) -> Option<egui::Rect>` - WHERE THE BAR OF THE TOOLS of the workbench worked in stood in the last frame; `None` when that frame did not draw it.
   - `pub fn panel_laid(&self, key: &str) -> Option<egui::Rect>` - WHERE THE PANEL `key` STOOD in the last frame; `None` when that frame did not draw it (hidden, or not of the workbench worked in).

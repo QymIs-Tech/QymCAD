@@ -5,11 +5,12 @@
 //! every tool of the section is made of, written once.
 
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
-use qymcad_cam::PathOf;
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, tol};
 use qymcad_notice::Notice;
+use qymcad_ops::DerivedFacts;
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
@@ -27,7 +28,8 @@ use crate::kit::KitAt;
 use crate::named::{OperationSort, put_of, reopened};
 use crate::op_bar::{Going, OpBar};
 use crate::op_rates::Rates;
-use crate::path_view::{laid, path_of};
+use crate::path_view::{PathFound, PathSaid, draft_seen};
+use crate::section::told;
 
 /// How long Apply of a tool of the Machining may take in its contract, and one frame: one step of the document's
 /// section takes well under 10 s, a frame of the preview under 2 s, on the machine that runs the contracts.
@@ -215,7 +217,7 @@ pub(crate) struct Drafted<A> {
     /// What it asks: an operation, the drillings found.
     pub(crate) asked: A,
     /// The section as the document holds it.
-    pub(crate) held: std::sync::Arc<qymcad_cam::CamSection>,
+    pub(crate) held: Arc<qymcad_cam::CamSection>,
 }
 
 /// WHAT THE REQUEST `draft` OF A TOOL ASKS, read by `asked` off the section `own` of the document `read` shows: what
@@ -276,20 +278,104 @@ pub(crate) fn operations_drafted(
 /// THE PATHS OF THE OPERATIONS `rest` drawn into `derived` beside the one its preview was finished with: what a tool of
 /// holes picked on several copies shows of the copies after the first, with what the reading of each said; a refusal
 /// said.
-pub(crate) fn with_rest(mut derived: Derived, rest: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>) -> Derived {
-    for one in rest {
-        let drawn = one.and_then(|drafted| match drafted {
-            Some(drafted) => {
+pub(crate) fn with_rest(mut derived: Derived, rest: Rest<'_>) -> Derived {
+    // the first draft is the one the preview was finished with: the rest stand after it
+    let mut drafted = rest.drafted.into_iter();
+    for place in 1_u32.. {
+        let Some(one) = drafted.next() else { break };
+        match one {
+            Ok(Some(drafted)) => {
                 derived.says.extend(drafted.asked.said.iter().cloned());
-                crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held)
+                let path = draft_seen(&drafted.asked.operation(), &drafted.held, rest.facts, place);
+                derived = drawn_into(derived, &path);
             }
-            None => Ok(Vec::new()),
-        });
-        match drawn {
-            Ok(drawn) => {
-                derived.inputs = drawn.into_iter().fold(std::mem::take(&mut derived.inputs), OverlayList::with);
-            }
+            Ok(None) => {}
             Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+    }
+    derived
+}
+
+/// The operations a tool of holes drafted on the copies after the first, and the seat their paths are asked of.
+pub(crate) struct Rest<'a> {
+    /// Each operation drafted, or why not.
+    pub(crate) drafted: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>,
+    /// The seat of derived values.
+    pub(crate) facts: &'a dyn DerivedFacts,
+}
+
+/// THE PATHS OF THE DRAFTS `ops` OF ONE TOOL drawn into `derived`, each asked of the seat at its place from
+/// `at.first` on ([`draft_seen`]): its runs laid, nothing while it is computed, its refusal said.
+pub(crate) fn drafts_drawn<'o>(
+    mut derived: Derived,
+    ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>,
+    at: DraftsAt<'_>,
+) -> Derived {
+    let mut ops = ops;
+    for place in at.first.. {
+        let Some(op) = ops.next() else { break };
+        derived = drawn_into(derived, &draft_seen(op, at.held, at.facts, place));
+    }
+    derived
+}
+
+/// Where the drafts of one tool are asked for their paths: the section, the seat, and the place of the first.
+#[derive(Clone, Copy)]
+pub(crate) struct DraftsAt<'a> {
+    /// The section the drafts are read against.
+    pub(crate) held: &'a qymcad_cam::CamSection,
+    /// The seat of derived values.
+    pub(crate) facts: &'a dyn DerivedFacts,
+    /// The place of the first draft among those of its tool.
+    pub(crate) first: u32,
+}
+
+/// Why the path `seen` keeps Enter from applying: refused, or still being computed; `None` once it stands.
+fn refusal_of(seen: crate::derived::Seen<Arc<PathFound>>) -> Option<Refusal> {
+    match seen {
+        crate::derived::Seen::Ready(_) => None,
+        crate::derived::Seen::Waiting => Some(told(&PathSaid::Computing)),
+        crate::derived::Seen::Refused(why) => Some(told(&PathSaid::Refused { why })),
+    }
+}
+
+/// THE FIRST REFUSAL OF THE PATHS OF `ops`, drafts of one tool in their order, asked of the seat `facts`
+/// ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
+pub(crate) fn paths_refused<'o>(
+    ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>,
+    held: &qymcad_cam::CamSection,
+    facts: &dyn DerivedFacts,
+) -> Option<Refusal> {
+    let mut ops = ops;
+    for place in 0_u32.. {
+        let op = ops.next()?;
+        if let Some(refusal) = refusal_of(draft_seen(op, held, facts, place)) {
+            return Some(refusal);
+        }
+    }
+    None
+}
+
+/// Where the path of a draft is asked: the seat of derived values, and the place of the draft among those of its tool.
+#[derive(Clone, Copy)]
+struct DraftAt<'a> {
+    facts: &'a dyn DerivedFacts,
+    place: u32,
+}
+
+/// `path` drawn into `derived`: its runs laid in the world, nothing while it is computed, its refusal said.
+fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived {
+    match path {
+        crate::derived::Seen::Ready(found) => {
+            let mut inputs = std::mem::take(&mut derived.inputs);
+            for run in &found.runs {
+                inputs = inputs.with(run.clone());
+            }
+            derived.inputs = inputs;
+        }
+        crate::derived::Seen::Waiting => {}
+        crate::derived::Seen::Refused(phrase) => {
+            derived.says.push(Notice { tone: qymcad_phrase::Tone::Refusal, phrase: phrase.clone() });
         }
     }
     derived
@@ -297,34 +383,43 @@ pub(crate) fn with_rest(mut derived: Derived, rest: Vec<Result<Option<Drafted<Op
 
 /// THE REQUESTS OF A TOOL CHECKED BEFORE ENTER, each as [`checked`] checks one: the request `draft` makes while every
 /// operation `drafted` reads and computes its path; else the first refusal.
-pub(crate) fn checked_each(
-    drafted: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>,
-    draft: impl FnOnce() -> Draft,
-) -> Draft {
-    match drafted.into_iter().find_map(path_refused) {
+pub(crate) fn checked_each(drafted: Rest<'_>, draft: impl FnOnce() -> Draft) -> Draft {
+    let facts = drafted.facts;
+    let mut every = drafted.drafted.into_iter();
+    let mut refused = None;
+    for place in 0_u32.. {
+        let Some(one) = every.next() else { break };
+        refused = path_refused(one, DraftAt { facts, place });
+        if refused.is_some() {
+            break;
+        }
+    }
+    match refused {
         None => draft(),
         Some(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
     }
 }
 
-/// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its
-/// path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes
-/// nothing a path refuses. A tool waiting for a pick gives its request as it is.
+/// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes once the operation `drafted` reads and its
+/// path is computed ([`draft_seen`]); else the refusal, said where the tool is, so Enter makes nothing a path refuses -
+/// and nothing while the path is still being computed. A tool waiting for a pick gives its request as it is.
 pub(crate) fn checked(
     drafted: Result<Option<Drafted<OperationAsked>>, Refusal>,
+    facts: &dyn DerivedFacts,
     draft: impl FnOnce() -> Draft,
 ) -> Draft {
-    checked_each(vec![drafted], draft)
+    checked_each(Rest { drafted: vec![drafted], facts }, draft)
 }
 
-/// Why the operation `drafted` makes no path: its reading or its path refused; `None` while it waits or its path
-/// computes.
-fn path_refused(drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Option<Refusal> {
-    let path = drafted.and_then(|drafted| match drafted {
-        Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held).map(|_| ()),
-        None => Ok(()),
-    });
-    path.err()
+/// Why the operation `drafted` makes no path yet: its reading or its path refused, or its path still being computed;
+/// `None` while it waits for a pick or once its path stands.
+fn path_refused(drafted: Result<Option<Drafted<OperationAsked>>, Refusal>, at: DraftAt<'_>) -> Option<Refusal> {
+    let drafted = match drafted {
+        Ok(Some(drafted)) => drafted,
+        Ok(None) => return None,
+        Err(refusal) => return Some(refusal),
+    };
+    refusal_of(draft_seen(&drafted.asked.operation(), &drafted.held, at.facts, at.place))
 }
 
 /// THE CHOICE A GROUP OF THE BAR HOLDS IN ITS SPEC, listed first before the choices the take lists live: the fresh tool
@@ -405,7 +500,7 @@ pub(crate) struct Seen {
     /// What the request asks.
     pub(crate) asked: OperationAsked,
     /// The section as the document holds it.
-    pub(crate) held: std::sync::Arc<qymcad_cam::CamSection>,
+    pub(crate) held: Arc<qymcad_cam::CamSection>,
     /// The operation asked, with its tool whole.
     pub(crate) op: qymcad_cam::OperationDraft,
 }
@@ -427,23 +522,21 @@ pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<Opera
 }
 
 impl Seen {
-    /// The path of the operation as the section holds its setup and its part ([`path_of`]).
-    pub(crate) fn path(&self) -> Result<PathOf, Refusal> {
-        path_of(&self.op, &self.held)
+    /// The path of the operation as the section holds its setup and its part, asked of the seat `facts`
+    /// ([`draft_seen`]).
+    pub(crate) fn path(&self, facts: &dyn DerivedFacts) -> crate::derived::Seen<Arc<PathFound>> {
+        draft_seen(&self.op, &self.held, facts, 0)
     }
 
     /// THE PREVIEW FINISHED, the one end of the preview of every tool of the section: the rates the program offers,
-    /// what the request said, and `path` drawn in the world or its refusal said.
-    pub(crate) fn finished(self, path: Result<PathOf, Refusal>) -> Derived {
+    /// what the request said, and `path` drawn in the world, nothing while it is computed, or its refusal said.
+    pub(crate) fn finished(self, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived {
         let Seen { mut derived, asked, op, .. } = self;
         derived.defaults.extend(Rates::from(&op.kind).offered());
         derived.defaults.extend(crate::op_heights::offered(&op.kind));
         derived.says.extend(asked.said);
-        match path {
-            Ok(path) => derived.inputs = laid(&path).into_iter().fold(OverlayList::default(), OverlayList::with),
-            Err(refusal) => derived.says.push(Notice::of(&refusal)),
-        }
-        derived
+        derived.inputs = OverlayList::default();
+        drawn_into(derived, path)
     }
 }
 

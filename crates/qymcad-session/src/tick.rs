@@ -277,6 +277,11 @@ impl Session {
         drawings.start_wanted(&kernel, &mut |job| jobs.spawn(crate::drawings::draw_spec(), job));
     }
 
+    /// Whether a value the add-ons asked derived waits to be started by the next tick.
+    pub(crate) fn derived_waits(&self) -> bool {
+        self.host.add_on_values.lock().unwrap_or_else(PoisonError::into_inner).wants_any()
+    }
+
     /// Starts the values the add-ons asked derived since the last tick ([`crate::derived`]); they hold no kernel and
     /// wait for nothing.
     fn derived_tick(&mut self) {

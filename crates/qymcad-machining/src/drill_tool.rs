@@ -36,8 +36,8 @@ use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked_each, kept, opened,
-    operations_drafted, section_draft, with_rest,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each, kept,
+    opened, operations_drafted, section_draft, with_rest,
 };
 
 /// The code of the tool and of its command.
@@ -87,9 +87,9 @@ impl DrillTool {
                 FieldSet { field: self.across.clone(), input: ValueInput::Literal(fresh_across(hole).mm) },
             ];
         }
-        let path = seen.path();
+        let path = seen.path(read.facts);
         // holes picked on several copies: a drilling to each, the path of every one drawn
-        with_rest(seen.finished(path), every.collect())
+        with_rest(seen.finished(&path), Rest { drafted: every.collect(), facts: read.facts })
     }
 
     /// The tool of the workbench `bench`.
@@ -290,7 +290,9 @@ impl Tool for DrillTool {
     /// The operation held, made as one request on the section; nothing while the path of any drilling it makes is
     /// refused ([`checked_each`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked_each(self.every_drafted(state, read), || self.drafted_request(state, read))
+        checked_each(Rest { drafted: self.every_drafted(state, read), facts: read.facts }, || {
+            self.drafted_request(state, read)
+        })
     }
 
     fn back(&self, state: &ToolState) -> Back {

@@ -1908,6 +1908,7 @@ cam-operation-said = { $operation }: { $why }
 cam-write-as-copied = Write the program of the copy as it was brought in
 cam-write-as-copied-hint = Write the program of what is selected by the copy as it was brought in, though the part has changed in the CAD
 cam-path-unfinished = The path was not computed. Open the operation, change any value of it and press Enter to compute it again.
+cam-path-computing = The path is still being computed. Enter applies once it is drawn.
 cam-plan-contour-row = Contour { $number }
 cam-plan-pocket-row = Pocket { $number }
 cam-plan-slot-row = Slot { $number }

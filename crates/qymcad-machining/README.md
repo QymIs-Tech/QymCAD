@@ -133,8 +133,11 @@ the place a contour begins at, clicked on its part (`start_pick.rs`); "Clearing"
 stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`). A group of choices kept by a record - the
 coolant, the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
 `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at
-rest and the program) and `Toolpath::drawn` lays it, in the four colours of a path (cut, rapid, lead, plunge); a path
-refused is said and Enter makes nothing; a part with no setup is said.
+rest and the program) and `Toolpath::drawn` lays it, in the four colours of a path (cut, rapid, lead, plunge). The
+path of the tool in hand is asked of the session's seat of derived values (`draft_seen`) under the key its operation
+will have at rest, so it is computed once off the window's thread for its preview and its check alike, and the path
+at rest after Enter is the one computed; a path refused is said and Enter makes nothing, nor while it is still being
+computed; a part with no setup is said.
 Enter adds the cut to the setup chosen as one step, read from one request by `cuts.rs`. At
 rest the path of every operation stands in the view beside the setups, drawn as the preview drew it and derived once
 by a job of the session under the digest of the operation, its part and its setup (`path_seen`), never every frame; the operation

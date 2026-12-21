@@ -1904,6 +1904,7 @@ cam-operation-said = { $operation }: { $why }
 cam-write-as-copied = Записати програму за попередньою копією
 cam-write-as-copied-hint = Записати програму виділеного за попередньою копією, хоча деталь у CAD змінилася
 cam-path-unfinished = Шлях не обчислено. Відкрийте операцію, змініть у ній будь-яке значення й натисніть Enter, щоб обчислити його знову.
+cam-path-computing = Шлях ще обчислюється. Enter спрацює, щойно він з’явиться.
 cam-plan-contour-row = Контур { $number }
 cam-plan-pocket-row = Кишеня { $number }
 cam-plan-slot-row = Паз { $number }
