@@ -158,25 +158,21 @@ struct AfterRestart {
     home: CheckHome,
 }
 
-/// The document `file` opened again in a program started on `home`, the Machining chosen, the button of the row of T2
-/// pressed.
+/// The document `file` opened again in a program started on `home`, the Machining chosen, the button "Update from the
+/// library" of the card of T2 pressed.
 fn updated_after_restart(home: CheckHome, file: &Path, t2: &CamTool) -> AfterRestart {
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts again");
     driver.open(file).expect("the document opened again");
     driver.settle().expect("the program comes to rest");
     qymcad_harness::machining_on(&mut driver).expect("the Machining on");
     qymcad_harness::press_machining(&mut driver).expect("the Machining chosen");
-    let words = qymcad_harness::tool_row_words(&driver, t2);
-    driver
-        .press_row_button(qymcad_harness::RowButton { words: &words, glyph: egui_phosphor::regular::SWAP })
-        .expect("the button pressed");
-    driver.settle().expect("the program comes to rest");
+    qymcad_harness::press_on_tool_card(&mut driver, t2, key!("cam-tool-update")).expect("the button pressed");
     let section = cam_section(&driver);
     AfterRestart { section, home: driver.quit_keeping_home() }
 }
 
 #[test]
-fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_updates_it_from_the_persons_library() {
+fn the_card_of_a_tool_no_operation_cuts_with_takes_it_out_and_updates_it_from_the_persons_library() {
     let home = CheckHome::under(Path::new(env!("CARGO_TARGET_TMPDIR")), "machining-tool-panel").expect("a home");
     LibraryAfter::Same.put(&home);
     let mut driver = Driver::start(Machine::of(home)).expect("the program starts");
@@ -189,11 +185,8 @@ fn the_cross_of_a_tool_no_operation_cuts_with_takes_it_out_and_its_button_update
     let contour = qymcad_harness::plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     crate::row_deleted(&mut driver, &contour);
     let before = cam_section(&driver);
-    let t1 = qymcad_harness::tool_row_words(&driver, &numbered(&before, 1));
-    driver
-        .press_row_button(qymcad_harness::RowButton { words: &t1, glyph: egui_phosphor::regular::X })
+    qymcad_harness::press_on_tool_card(&mut driver, &numbered(&before, 1), key!("cam-tool-remove"))
         .expect("T1 taken out");
-    driver.settle().expect("the program comes to rest");
     let taken = cam_section(&driver);
     let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("machining-tool-panel.qcad");
     driver.save_as(&file).expect("saved");

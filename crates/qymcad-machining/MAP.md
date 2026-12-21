@@ -1239,6 +1239,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
 - `const HELP_ORDER: u16` - The place of the Machining's section in the contents of the help: after the Assembly's (4), the reading order.
 - `pub struct MachiningBench` - The Machining workbench, as the program's list of built-in workbenches holds it.
 - `impl MachiningBench`
+  - `fn window_event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>>` - What `event` asks of the windows and the rows of sketches - the libraries, the import, the programs - before the rows of the panels; `None` for an event of none of them.
   - `pub fn new() -> Result<MachiningBench, KitFault>` - The workbench.
   - `fn rows_of(&self) -> RowsOf<'_>` - Whose rows the plan shows.
   - `fn picked(&self, view: &BenchView<'_>) -> PlanPicked` - What of the plan is selected, when the section reads.
@@ -1264,7 +1265,7 @@ The Machining workbench: the work of a part on a machine tool, in setups and ope
   - `fn laid_deleted(&self, view: &BenchView<'_>) -> Vec<BenchAsk>`
   - `fn card(&self, _card: &CardKey, _view: &BenchView<'_>) -> DeclaredCard` - The Machining declares no card yet.
   - `fn panel(&self, panel: &PanelCode, view: &BenchView<'_>) -> DeclaredPanel` - The plan of work: the parts brought in, each with its mark, or a word of what to do while there is none; the table of tools.
-  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there; the button of the row of a tool updates it from its library, its cross takes it out of the table.
+  - `fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome` - The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool, a row let go on another is carried there; the buttons of the card of a tool update it from its library or take it out of the table.
   - `fn outlines(&self, view: &BenchView<'_>) -> qymcad_scene::HelperOutlines` - The CAD stands aside while the Machining is worked in: it shows what it lays itself.
   - `fn looks(&self, view: &BenchView<'_>) -> Vec<qymcad_scene::ItemLook>` - The sketches of the parts brought in, standing on their copies while the CAD stands aside, so their curves are seen and picked by any operation; each hidden by its tick, as one an operation of the CAD is made of is.
   - `fn laid(&self, view: &BenchView<'_>) -> qymcad_tool::BenchLaid` - The copies of the parts brought in and the table under them, in place of the CAD; nothing while the CAD is worked in.
@@ -1696,7 +1697,6 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 - `fn carried_onto(bench: &WorkbenchId, moved: Named<OperationId>, onto: Onto) -> Option<BenchAsk>` - The row `moved` put beside another.
 - `pub(crate) fn carried_into(bench: &WorkbenchId, rows: &[Named<OperationId>], setup: SetupId) -> Option<BenchAsk>` - WHAT PUTS THE ROWS `rows` INTO THE SETUP `setup`, after its last, asks, as one step.
 - `pub(crate) fn request_on(bench: &WorkbenchId, step: CamStep, picks: Vec<SlotPut>) -> Option<SectionRequest>` - The request of the operation `step` of the section on `picks`.
-- `pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a record asks: the record removed, as one step.
 - `pub(crate) fn record_request<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked, step: CamStep) -> Option<BenchAsk>` - THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names, as one step; `None` for a row of none.
 
 ## `qymcad_machining::op_bar`
@@ -3032,18 +3032,18 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 
 ## `qymcad_machining::tool_table`
 
-The panel "Tools": the table of tools of the Machining's section, each tool a row "T1 Flat end mill 6 mm, 2
+The panel "Tools": the table of tools of the Machining's section, each tool one folded row "T1 Flat end mill 6 mm, 2
 
 - `const CARD: &str` - The beginning of the code of the card of a tool: the number of its id follows.
 - `const NUMBER_ROW: &str` - The beginning of the code of the row of the number of a tool: the number of its id follows.
+- `const UPDATE: &str` - The beginning of the code of the button that copies a tool again from its library: the number of its id follows.
+- `const REMOVE: &str` - The beginning of the code of the button that takes a tool out of the table: the number of its id follows.
 - `pub(crate) const NUMBER: &str` - The field of the number of a request that gives a tool another.
 - `pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<BenchAsk>` - What a number typed on the card of a tool asks: the tool numbered so, as one step; `None` for another row.
-- `pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PANEL OF THE TOOLS: the list of the table and the card of every tool, or a word of what to do while the table holds none.
-- `fn row_of(entry: TableTool<'_>) -> Option<ListItem>` - The row of one tool: its name, its cross, and the button of its update for a tool copied from a library.
-- `fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) -> Option<UiRow>` - The card of one tool, folded: its number, its cutter, what it is made of, where it came from.
+- `pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow>` - THE ROWS OF THE PANEL OF THE TOOLS: the card of every tool, one folded row each, or a word of what to do while the table holds none.
+- `fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) -> Option<UiRow>` - The card of one tool, folded under its name: its number, its cutter, what it is made of, where it came from, what cuts with it, and its buttons.
 - `fn origin_words(shelves: &dyn ShelfDoor, origin: &ToolOrigin) -> Phrase` - Where a tool came from, in words: typed, an older file, or its library by its name while the shelf holds it.
-- `pub(crate) fn update_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the button of the row of a tool asks: the tool updated from its library, as one step.
-- `pub(crate) fn remove_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk>` - What the cross of the row of a tool asks: the tool taken out of the table, as one step.
+- `pub(crate) fn button_asked(bench: &WorkbenchId, code: &RowCode) -> Option<BenchAsk>` - WHAT A BUTTON OF THE CARD OF A TOOL ASKS: the tool copied again from its library, or taken out of the table, as one step; `None` for another button.
 
 ## `qymcad_machining::tools`
 

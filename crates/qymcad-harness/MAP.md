@@ -772,7 +772,7 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn machining_section(driver: &Driver) -> Option<qymcad_cam::CamSection>` - THE DATA OF THE MACHINING the document holds now: empty while it holds none, `None` while its bytes do not read.
 - `pub fn first_copy_box(driver: &Driver) -> Option<qymcad_math::Span3>` - THE BOX OF THE FIRST COPY OF A PART the Machining holds, where it lies on the table; `None` with no copy, or one never measured.
 - `pub fn active_setup_place(driver: &Driver) -> Option<usize>` - THE PLACE OF THE SETUP NEW WORK GOES INTO among the setups, from 0; `None` with no setup made.
-- `pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
+- `pub fn plan_row_words(driver: &Driver, row: Key, place: u32) -> String` - THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 - `const WRITE_TRIES: usize` - The presses of "Write" the files still being made are waited for by, at most: a press while they are made says so and writes nothing, and each press comes after the program came to rest - the setup sheet, made the same way, took two presses at most in the runs its probe was measured on.
 - `pub struct ProgramsInto` - The setup whose programs are written, by its place in the "Work plan" from 1, and the folder of programs beside the saved project the person chooses for them.
 - `pub fn programs_written(driver: &mut Driver, into: ProgramsInto<'_>) -> Result<Vec<String>, DriverError>` - THE PROGRAMS OF A SETUP WRITTEN AS A PERSON WRITES THEM: "Write the program" of the menu of its row opens the window "Programs" on it; "Write" with no folder asks for one - answered with the folder - and is pressed again, as again while the files are still being made; the window is closed by its cross so the plan stands uncovered.
@@ -785,6 +785,8 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub fn manual_step(driver: &mut Driver, words: &str) -> Result<(), DriverError>` - A MANUAL STEP PUT AFTER THE LAST ROW OF THE PLAN: its tool taken, `words` typed, Enter.
 - `pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String` - THE WORDS OF THE ROW OF `tool` in the panel of the tools: its number and its cutter ("T1 Flat end mill 6 mm, 2 flutes").
 - `pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str) -> Result<(), DriverError>` - THE NUMBER OF A TOOL TYPED ON ITS CARD in the panel "Tools", its card unfolded first where it is folded, Enter.
+- `pub fn press_on_tool_card(driver: &mut Driver, tool: &qymcad_cam::CamTool, key: Key) -> Result<(), DriverError>` - THE BUTTON `key` OF THE CARD OF `tool` in the panel "Tools" pressed, its card unfolded first where it is folded.
+- `fn on_tool_card(driver: &mut Driver, tool: &qymcad_cam::CamTool, words: &str) -> Result<egui::Rect, DriverError>` - Where `words` stand on the card of `tool`: the first such words between its title and the title of the card under it, the card unfolded by a click on its title where none stand there.
 - `pub fn laid_volume(driver: &mut Driver, tag: &str) -> Result<f64, DriverError>` - The volume of what the view shows laid by the Machining under `tag`, mm^3: what a person sees of the stock of a simulation, of its cutter, or of the copies.
 
 ## `qymcad_harness::fixture`

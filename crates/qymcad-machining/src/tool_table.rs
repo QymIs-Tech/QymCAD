@@ -1,31 +1,36 @@
-//! The panel "Tools": the table of tools of the Machining's section, each tool a row "T1 Flat end mill 6 mm, 2
-//! flutes" with its cross that takes it out and, for a tool copied from a library, its button that copies the cutter
-//! again as the library holds it now; under the list the card of every tool - its number, typed in place, its cutter,
-//! what it is made of, where it came from and what cuts with it. The one job owned here: the rows of the panel of the
-//! tools read off the section, and the requests its buttons make.
+//! The panel "Tools": the table of tools of the Machining's section, each tool one folded row "T1 Flat end mill 6 mm, 2
+//! flutes" that opens on its card - its number, typed in place, its cutter, what it is made of, where it came from and
+//! what cuts with it - and its buttons: the one that takes it out of the table and, for a tool copied from a library,
+//! the one that copies the cutter again as the library holds it now. The one job owned here: the rows of the panel of
+//! the tools read off the section, and the requests its buttons make.
 
 use qymcad_cam::{CamSection, CamToolId, TableTool, ToolOrigin};
 use qymcad_doc::ValueInput;
 use qymcad_phrase::{Arg, MessageKey, Notice, Phrase, key};
 use qymcad_tool::{
-    BenchAsk, BenchView, FieldKey, FieldSet, Fold, GroupRow, ItemButton, ItemDelete, ItemExtras, ItemGlyph, ItemLit,
-    ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, OpCode, ReadoutRow, RowCode, SectionRequest,
-    ShelfDoor, UiRow, WorkbenchId,
+    BenchAsk, BenchView, FieldKey, FieldSet, Fold, GroupRow, NumberRow, Numbered, OpCode, ReadoutRow, RowCode,
+    SectionRequest, ShelfDoor, UiRow, WorkbenchId,
 };
 use qymcad_tooling::{described, made_of};
 use qymcad_toolpath::ToolNumber;
 
 use crate::kept::OwnSection;
-use crate::named::{Named, SectionRecord, ToolSort, put_of, record_request, removed, used_by};
+use crate::named::{Named, SectionRecord, ToolSort, put_of, request_on, used_by};
 use crate::section::CamStep;
 use crate::tool_parts::count_spec;
 use crate::tools::{cutter_of, tool_name};
+use crate::window_rows::{Face, button, buttons};
 
 /// The beginning of the code of the card of a tool: the number of its id follows.
 const CARD: &str = "tool-card-";
 
 /// The beginning of the code of the row of the number of a tool: the number of its id follows.
 const NUMBER_ROW: &str = "tool-number-";
+/// The beginning of the code of the button that copies a tool again from its library: the number of its id follows.
+const UPDATE: &str = "tool-update-";
+/// The beginning of the code of the button that takes a tool out of the table: the number of its id follows.
+const REMOVE: &str = "tool-remove-";
+
 /// The field of the number of a request that gives a tool another.
 pub(crate) const NUMBER: &str = "number";
 
@@ -40,8 +45,8 @@ pub(crate) fn number_asked(bench: &WorkbenchId, given: &Numbered) -> Option<Benc
     }))
 }
 
-/// THE ROWS OF THE PANEL OF THE TOOLS: the list of the table and the card of every tool, or a word of what to do while
-/// the table holds none.
+/// THE ROWS OF THE PANEL OF THE TOOLS: the card of every tool, one folded row each, or a word of what to do while the
+/// table holds none.
 pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
     let section = match own.held_in(view.doc) {
         Ok(section) => section,
@@ -51,34 +56,11 @@ pub(crate) fn rows(view: &BenchView<'_>, own: &OwnSection) -> Vec<UiRow> {
     if tools.is_empty() {
         return vec![UiRow::Note(Phrase::new(key!("cam-tools-none")))];
     }
-    let Ok(id) = RowCode::new(CamToolId::ROWS) else { return Vec::new() };
-    let items = tools.iter().filter_map(|entry| row_of(*entry)).collect();
-    let mut rows =
-        vec![UiRow::List(ListRow { id, items, picks: Vec::new(), carry: ListCarry::Fixed, search: None, heads: None })];
-    rows.extend(tools.iter().filter_map(|entry| card_of(view.shelves, &section, *entry)));
-    rows
+    tools.iter().filter_map(|entry| card_of(view.shelves, &section, *entry)).collect()
 }
 
-/// The row of one tool: its name, its cross, and the button of its update for a tool copied from a library.
-fn row_of(entry: TableTool<'_>) -> Option<ListItem> {
-    let named = Named { id: entry.id, sort: ToolSort::Tool };
-    let button = matches!(entry.tool.origin, ToolOrigin::Library(_)).then(|| ItemButton {
-        glyph: ItemGlyph::Swap,
-        hint: Phrase::new(key!("cam-tool-update-hint")),
-        menu: Vec::new(),
-    });
-    Some(ListItem {
-        id: RowCode::numbered(CamToolId::row(named.sort), named.id.raw())?,
-        text: tool_name(entry.tool),
-        icon: None,
-        about: None,
-        delete: ItemDelete::Offered,
-        lit: ItemLit::Plain,
-        extras: ItemExtras { button, ..ItemExtras::default() },
-    })
-}
-
-/// The card of one tool, folded: its number, its cutter, what it is made of, where it came from.
+/// The card of one tool, folded under its name: its number, its cutter, what it is made of, where it came from, what
+/// cuts with it, and its buttons.
 fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) -> Option<UiRow> {
     let readout = |caption, reads| UiRow::Readout(ReadoutRow { caption: MessageKey::Builtin(caption), reads });
     let mut rows = vec![
@@ -98,6 +80,14 @@ fn card_of(shelves: &dyn ShelfDoor, section: &CamSection, entry: TableTool<'_>) 
         let names = Phrase::new(key!("choice-named")).with("name", Arg::List(used));
         rows.push(readout(key!("cam-tool-card-used-by"), names));
     }
+    let mut pressed = Vec::new();
+    if matches!(entry.tool.origin, ToolOrigin::Library(_)) {
+        let face = Face { word: key!("cam-tool-update"), hint: key!("cam-tool-update-hint") };
+        pressed.push(button(&RowCode::numbered(UPDATE, entry.id.raw())?, &face));
+    }
+    let face = Face { word: key!("cam-tool-remove"), hint: key!("cam-tool-remove-hint") };
+    pressed.push(button(&RowCode::numbered(REMOVE, entry.id.raw())?, &face));
+    rows.push(buttons(pressed));
     Some(UiRow::Group(GroupRow {
         id: RowCode::numbered(CARD, entry.id.raw())?,
         title: tool_name(entry.tool),
@@ -118,12 +108,15 @@ fn origin_words(shelves: &dyn ShelfDoor, origin: &ToolOrigin) -> Phrase {
     }
 }
 
-/// What the button of the row of a tool asks: the tool updated from its library, as one step.
-pub(crate) fn update_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
-    record_request::<CamToolId>(bench, picked, CamStep::UpdateTool)
-}
-
-/// What the cross of the row of a tool asks: the tool taken out of the table, as one step.
-pub(crate) fn remove_asked(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
-    removed::<CamToolId>(bench, picked)
+/// WHAT A BUTTON OF THE CARD OF A TOOL ASKS: the tool copied again from its library, or taken out of the table, as
+/// one step; `None` for another button.
+pub(crate) fn button_asked(bench: &WorkbenchId, code: &RowCode) -> Option<BenchAsk> {
+    let on = |raw: u64, step: CamStep| {
+        let named = Named { id: CamToolId::of_raw(raw), sort: ToolSort::Tool };
+        request_on(bench, step, vec![put_of(named)?]).map(BenchAsk::Section)
+    };
+    match code.number(UPDATE) {
+        Some(raw) => on(raw, CamStep::UpdateTool),
+        None => on(code.number(REMOVE)?, CamToolId::REMOVE),
+    }
 }

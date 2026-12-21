@@ -168,6 +168,22 @@ pub struct MachiningBench {
 }
 
 impl MachiningBench {
+    /// What `event` asks of the windows and the rows of sketches - the libraries, the import, the programs - before
+    /// the rows of the panels; `None` for an event of none of them.
+    fn window_event(&self, event: &UiEvent, view: &BenchView<'_>) -> Option<Vec<BenchAsk>> {
+        if let Some(asks) = self.libraries.event(event, view, &self.id) {
+            return Some(asks);
+        }
+        let section = self.section.held_in(view.doc).ok()?;
+        if let Some(ask) = sketch_rows::event(event, view, &section) {
+            return Some(vec![ask]);
+        }
+        if let Some(asks) = self.import.event(event, view, &section) {
+            return Some(asks);
+        }
+        self.programs.event(event, view, programs_window::WindowOf { section: &section, own: &self.section })
+    }
+
     /// The workbench.
     ///
     /// # Errors
@@ -482,36 +498,25 @@ impl Workbench for MachiningBench {
     }
 
     /// The button of the row of a setup makes it the active one, a double click on a row of the plan reopens its tool,
-    /// a row let go on another is carried there; the button of the row of a tool updates it from its library, its cross
-    /// takes it out of the table.
+    /// a row let go on another is carried there; the buttons of the card of a tool update it from its library or take it
+    /// out of the table.
     fn ui_event(&self, event: &UiEvent, view: &BenchView<'_>) -> ActOutcome {
-        if let Some(asks) = self.libraries.event(event, view, &self.id) {
+        if let Some(asks) = self.window_event(event, view) {
             return ActOutcome { asks };
         }
         let held = || self.section.held_in(view.doc).ok();
-        if let Some(ask) = held().and_then(|section| sketch_rows::event(event, view, &section)) {
-            return ActOutcome { asks: vec![ask] };
-        }
-        if let Some(asks) = held().and_then(|section| self.import.event(event, view, &section)) {
-            return ActOutcome { asks };
-        }
-        let window = |section: &qymcad_cam::CamSection| {
-            self.programs.event(event, view, programs_window::WindowOf { section, own: &self.section })
-        };
-        if let Some(asks) = held().and_then(|section| window(&section)) {
-            return ActOutcome { asks };
-        }
         let ask = match event {
-            UiEvent::ListPressed(picked) => tool_table::update_asked(&self.id, picked)
-                .or_else(|| plan::setup_activated(&*held()?, &self.id, picked)),
-            UiEvent::ListDeleted(picked) => tool_table::remove_asked(&self.id, picked),
+            UiEvent::ListPressed(picked) => {
+                held().and_then(|section| plan::setup_activated(&section, &self.id, picked))
+            }
+            UiEvent::Button(code) => tool_table::button_asked(&self.id, code),
             UiEvent::ListOpened(picked) => plan::record_opened(picked),
             UiEvent::ListCarried(carry) => held().and_then(|section| named::carried(&self.id, &section, carry)),
             UiEvent::ListPicked(_)
             | UiEvent::ListChosen(_)
             | UiEvent::ListCarriedOut(_)
             | UiEvent::ListTicked(_)
-            | UiEvent::Button(_)
+            | UiEvent::ListDeleted(_)
             | UiEvent::ChoiceMade(_)
             | UiEvent::Toggled(_)
             | UiEvent::Renamed(_)

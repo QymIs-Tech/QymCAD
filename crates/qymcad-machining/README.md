@@ -228,11 +228,13 @@ the run.
 An operation is cut with a tool of the table of its section, chosen on its bar from a live list (`tools.rs`): a fresh
 tool of the diameter typed, a tool of the table as it is, or a cutter of a library of the shelf copied into the table
 under the next number, where it came from kept; a reopened operation opens on its own tool.
-The panel "Tools" (`tool_table.rs`) lists the table, each tool "T1 Flat end mill 6 mm, 2 flutes" with its cross that
-takes out a tool no operation cuts with and, for a tool copied from a library, its button that copies its cutter again
-as the library of the shelf holds it now (the operation of the section "tool-update", one change of the tool for every
-operation naming it); under the list a folded card of each tool reads its cutter, what it is made of and where it came
-from, and takes its number, its place in the changer (the operation of the section "tool-number"). The card of a
+The panel "Tools" (`tool_table.rs`) shows the table, each tool one folded card "T1 Flat end mill 6 mm, 2 flutes": it
+reads its cutter, what it is made of, where it came from and what cuts with it, takes its number, its place in the
+changer (the operation of the section "tool-number"), and bears its buttons: "Take out of the table" for a tool no
+operation cuts with (the operation "tool-remove") and, for a tool copied from a library, "Update from the library",
+its cutter copied again as the library of the shelf holds it now (the operation "tool-update", one change of the tool
+for every operation naming it); the buttons send the codes `tool-update-<id>` and `tool-remove-<id>`, read by
+`tool_table::button_asked`. The card of a
 cutter holds its holder too (`cutter_card.rs`): how many steps and the height and the diameters at the bottom and the
 top of each, the same fields as the card of a holder of the library (`holder_card.rs`); a step added copies the top
 one, or a usual collet chuck. Under **Own feeds and speeds** the card of a cutter keeps its presets

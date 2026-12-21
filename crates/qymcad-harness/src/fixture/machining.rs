@@ -2,7 +2,7 @@
 //! Machining on, choose it and bring the selection in - the ones the chain of real use takes too - and what the checks
 //! read back of it: its section and the words of a row of its table of tools.
 
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::{Arg, Key, Phrase, key};
 use qymcad_tool::{Aim, ModeIs, code};
 
 use super::Setup;
@@ -485,7 +485,7 @@ pub fn active_setup_place(driver: &Driver) -> Option<usize> {
 
 /// THE WORDS OF A ROW OF THE "WORK PLAN": the `place`-th (from 1) of the records named by `row` ("Contour 2").
 #[must_use]
-pub fn plan_row_words(driver: &Driver, row: qymcad_phrase::Key, place: u32) -> String {
+pub fn plan_row_words(driver: &Driver, row: Key, place: u32) -> String {
     driver.harness().say(&Phrase::new(row).with("number", Arg::count(place)))
 }
 
@@ -646,19 +646,53 @@ pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String {
 /// The panel shows no card of `tool`, or its card no field of the number.
 pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str) -> Result<(), DriverError> {
     let caption = driver.say(key!("cam-tool-card-number"));
-    if driver.field_in_panels(&caption).is_none() {
-        // the title of the card is the name its row of the list shows, under the list
-        let words = tool_row_words(driver, tool);
-        let title = driver.widgets(&words).into_iter().filter_map(|node| node.bounds);
-        let title = title.max_by(|a, b| a.top().total_cmp(&b.top()));
-        driver.click(title.ok_or(DriverError::NoSuchWords { words })?.center())?;
-        driver.settle()?;
-    }
-    let field = driver.field_in_panels(&caption).and_then(|node| node.bounds);
-    driver.click(field.ok_or(DriverError::NoSuchWords { words: caption })?.center())?;
+    let field = on_tool_card(driver, tool, &caption)?;
+    driver.click(field.center())?;
     driver.replace_text(number)?;
     driver.enter()?;
     driver.settle()
+}
+
+/// THE BUTTON `key` OF THE CARD OF `tool` in the panel "Tools" pressed, its card unfolded first where it is folded.
+///
+/// # Errors
+///
+/// The panel shows no card of `tool`, or its card no such button.
+pub fn press_on_tool_card(driver: &mut Driver, tool: &qymcad_cam::CamTool, key: Key) -> Result<(), DriverError> {
+    let words = driver.say(key);
+    let button = on_tool_card(driver, tool, &words)?;
+    driver.click(button.center())?;
+    driver.settle()
+}
+
+/// Where `words` stand on the card of `tool`: the first such words between its title and the title of the card under
+/// it, the card unfolded by a click on its title where none stand there. A title is the lowest widget of its words:
+/// the live list of a bar in hand names a tool the same way, above the panels.
+fn on_tool_card(driver: &mut Driver, tool: &qymcad_cam::CamTool, words: &str) -> Result<egui::Rect, DriverError> {
+    let title_of = |driver: &Driver, of: &qymcad_cam::CamTool| {
+        let found = driver.widgets(&tool_row_words(driver, of)).into_iter().filter_map(|node| node.bounds);
+        found.max_by(|a, b| a.top().total_cmp(&b.top()))
+    };
+    let within = |driver: &Driver| -> Result<Option<egui::Rect>, DriverError> {
+        let name = tool_row_words(driver, tool);
+        let title = title_of(driver, tool).ok_or(DriverError::NoSuchWords { words: name })?;
+        let others = machining_section(driver).map(|section| {
+            let titles =
+                section.tools().filter(|entry| entry.tool != tool).filter_map(|entry| title_of(driver, entry.tool));
+            titles.map(|at| at.top()).filter(|top| *top > title.top()).fold(f32::INFINITY, f32::min)
+        });
+        let below = others.unwrap_or(f32::INFINITY);
+        let found = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
+        let found = found.filter(|at| at.top() > title.top() && at.top() < below);
+        Ok(found.min_by(|a, b| a.top().total_cmp(&b.top())))
+    };
+    if within(driver)?.is_none() {
+        let name = tool_row_words(driver, tool);
+        let title = title_of(driver, tool).ok_or(DriverError::NoSuchWords { words: name })?;
+        driver.click(title.center())?;
+        driver.settle()?;
+    }
+    within(driver)?.ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })
 }
 
 /// The volume of what the view shows laid by the Machining under `tag`, mm^3: what a person sees of the stock of a

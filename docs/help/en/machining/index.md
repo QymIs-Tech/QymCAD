@@ -51,16 +51,17 @@ Right-click a row for its menu:
 
 ## The Tools panel
 
-The **Tools** panel lists the tools of the document by their numbers: **T1 Flat end mill 6 mm, 2 flutes**. An
-operation puts in the tool it cuts with; choose it on the bar of the next operation to cut with it again. Unfold the
-card under the list to read the cutter of a tool, what it is made of and where it came from. Type the **T number** on
-the card to number the tool as its place in the changer of your machine: every operation that cuts with it follows.
+The **Tools** panel lists the tools of the document by their numbers, one row a tool: **T1 Flat end mill 6 mm, 2
+flutes**. An operation puts in the tool it cuts with; choose it on the bar of the next operation to cut with it again.
+Click the row to unfold the card of the tool: its cutter, what it is made of, where it came from and which operations
+cut with it. Type the **T number** on the card to number the tool as its place in the changer of your machine: every
+operation that cuts with it follows.
 
-- The cross of a row takes the tool out. A tool an operation cuts with stays: choose another tool for that operation
-  first.
-- A tool copied from a library bears a button on its row: press it to copy its cutter again as the library holds it
-  now, for every operation that cuts with it. Your own cutters are made in the window **Libraries** (**Open libraries**
-  on the bar).
+- **Take out of the table** on the card takes the tool out. A tool an operation cuts with stays: choose another tool
+  for that operation first.
+- A tool copied from a library has **Update from the library** on its card: press it to copy its cutter again as the
+  library holds it now, for every operation that cuts with it. Your own cutters are made in the window **Libraries**
+  (**Open libraries** on the bar).
 
 ## When it did not work
 

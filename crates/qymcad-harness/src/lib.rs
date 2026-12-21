@@ -51,7 +51,7 @@ pub use fixture::machining::{
     LONE_SPOT, ProgramsInto, RowCarried, RunEnds, RunOn, SPOT_CIRCLE, SPOT_RADIUS, TALLER, active_setup_place,
     bring_in_at, carry_plan_row, choose_machine, choose_setup, files_in, first_copy_box, laid_volume, machining_on,
     machining_section, made_taller, manual_step, number_tool, part_set_up, plan_row_words, press_machining,
-    programs_written, run_on, run_on_line, seen_on_last_sketch, tool_row_words,
+    press_on_tool_card, programs_written, run_on, run_on_line, seen_on_last_sketch, tool_row_words,
 };
 pub use fixture::{
     Corners, FaceDrawn, Fixture, PARAMETER, PARAMETER_VALUE, Parameter, Place, Round, Setup, block, circle, cylinder,

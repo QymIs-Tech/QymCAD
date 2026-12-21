@@ -682,11 +682,6 @@ pub(crate) fn request_on(bench: &WorkbenchId, step: CamStep, picks: Vec<SlotPut>
     Some(SectionRequest { picks, ..SectionRequest::of(bench, &OpCode::new(step.code()).ok()?) })
 }
 
-/// What the cross of the row of a record asks: the record removed, as one step.
-pub(crate) fn removed<R: SectionRecord>(bench: &WorkbenchId, picked: &ListPicked) -> Option<BenchAsk> {
-    record_request::<R>(bench, picked, R::REMOVE)
-}
-
 /// THE REQUEST A BUTTON OF THE ROW OF A RECORD MAKES: the operation `step` of the section on the record the row names,
 /// as one step; `None` for a row of none.
 pub(crate) fn record_request<R: SectionRecord>(
