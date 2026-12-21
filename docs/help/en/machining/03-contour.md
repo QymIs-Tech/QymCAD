@@ -114,6 +114,20 @@ always computed in the program: only the passes along the walls are compensated.
 
 The drawn path and the simulation always show where the centre of the cutter goes, whatever the file carries.
 
+## Between levels
+
+**Between levels**, under **Compensation**, says what the cutter does after one level of a loop before the next:
+
+- **Lift** - it leaves the wall by the lead-out, rises to the retract height, comes down over the start again and goes
+  in by the lead-in. This is the usual choice.
+- **Stay down** - it goes on round the loop and down to the next level as it goes, by the slope of the way down (a
+  cutter that cuts at its point goes straight down where the loop begins). It goes in by the lead-in at the first level
+  and out by the lead-out at the last only, and rises once for the whole loop.
+
+The cutter still rises where it cannot go on: along a line that does not close, at a level that runs over tabs, and
+along the walls with any **Compensation** but **In computer**. The passes before a finishing pass are computed in the
+program, so they stay down whatever **Compensation** says.
+
 GRBL and grblHAL do not read `G41` and `G42`: for a machine with them, keep **In computer**.
 
 ## Stock and finishing pass

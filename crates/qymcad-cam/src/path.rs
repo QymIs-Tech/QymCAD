@@ -201,6 +201,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         direction: contour.direction,
         spindle: SpindleTurn::Clockwise,
         compensation: contour.compensation,
+        between: contour.between,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path: as_typed(path, contour.overcut) })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
@@ -765,6 +766,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
+        between: qymcad_toolpath::Between::Lift,
     };
     let toolpath = job.toolpath().map_err(|path| CamRefusal::Path { path })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })

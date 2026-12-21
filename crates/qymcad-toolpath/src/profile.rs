@@ -15,7 +15,8 @@
 //! The moves of one chain: a rapid to the start of the lead at the clearance height, down to the retract height,
 //! then for every level the way down ([`crate::entry::go_down`]) - straight, round a helix beside the start, along the
 //! lead or along the loop or the run itself - the lead in, the loop or run, the lead out and a rapid up to the retract
-//! height; after the chain up to the clearance height. With a finishing pass asked, the levels are cut farther from the
+//! height; asked to stay down ([`Between::StayDown`]), a closed loop goes on down round itself from level to level, led
+//! on at the first and off at the last only; after the chain up to the clearance height. With a finishing pass asked, the levels are cut farther from the
 //! wall, then the cutter goes down once more where they cleared the way, onto the wall at its full depth. A closed loop
 //! begins at the middle of its longest piece, the one nearest the start asked at its place nearest to it.
 
@@ -27,11 +28,11 @@ use qymcad_math::{Length, Point2, Point3, Unit2, tol};
 
 use crate::before::CutBefore;
 use crate::compensation::{Compensation, Told};
-use crate::cut::{Layer, Pass, PassTold, Stand, ToldLine, Way, layers, rapid, way_round};
-use crate::entry::Meet;
+use crate::cut::{Comes, Layer, Leaves, Pass, PassTold, Stand, ToldLine, Way, layers, rapid, way_round};
+use crate::entry::{Between, Meet};
 use crate::piece::{Piece, begun_at, begun_mid_longest, length_of, nearest, pieces_of, reversed};
 use crate::relief::{Walls, relieved};
-use crate::tabs::{CourseBeside, Held, TabCut, Tabs, TabsBeside, begun_off};
+use crate::tabs::{CourseBeside, Cut, Held, TabCut, Tabs, TabsBeside, begun_off};
 use crate::{
     EndMill, Entry, FeedTable, FinishStock, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Toolpath, ToolpathWriter,
@@ -110,6 +111,8 @@ pub struct ProfileJob<'a, T: Copy> {
     pub spindle: SpindleTurn,
     /// How the radius of the cutter is told to the controller along the walls.
     pub compensation: Compensation,
+    /// How the cutter goes from one level of a course to the next.
+    pub between: Between,
 }
 
 /// How far the cutter's centre keeps from the chains of a job.
@@ -247,6 +250,24 @@ struct Laid<'a> {
     lane: Option<Point2>,
     /// What the controller is told along it; `None` for nothing.
     told: Option<PassTold<'a>>,
+}
+
+/// A level of a course and the one below it, as the way between them is chosen by.
+#[derive(Clone, Copy)]
+struct LevelPair<'c, 'd> {
+    course: &'d Course,
+    /// The course at the level.
+    now: Cut<'c>,
+    /// The course at the level below; `None` at the last.
+    next: Option<Cut<'c>>,
+    /// What the controller is told along it; `None` for nothing.
+    told: Option<PassTold<'d>>,
+}
+
+/// How the cutter leaves a level, and so comes to the next.
+struct Onward<'c> {
+    leaves: Leaves,
+    comes: Comes<'c>,
 }
 
 /// The pieces of the lead in and of the lead out of one course.
@@ -605,6 +626,21 @@ impl<T: Copy> ProfileJob<'_, T> {
         Ok(TabCut { tool: self.tool, top })
     }
 
+    /// HOW THE CUTTER GOES FROM A LEVEL OF A COURSE TO THE NEXT: on down round it where it is asked to stay down and
+    /// can go on - a closed course, free of tabs at both levels, nothing told to the controller - else up and down again.
+    fn onward<'c>(&self, ask: LevelPair<'c, '_>) -> Onward<'c> {
+        let LevelPair { course, now, next, told } = ask;
+        let stays = self.between == Between::StayDown && course.closure == Closure::Closed && told.is_none();
+        let free_below = match next {
+            Some(Cut::Free(pieces)) if stays && matches!(now, Cut::Free(_)) => Some(pieces),
+            Some(Cut::Free(_) | Cut::OverTabs(_)) | None => None,
+        };
+        match free_below {
+            Some(course) => Onward { leaves: Leaves::Down, comes: Comes::Along { course } },
+            None => Onward { leaves: Leaves::Up, comes: Comes::FromAbove },
+        }
+    }
+
     /// The moves of one course, every level of it.
     fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>) -> Result<(), MoveRefusal> {
         let Laid { course, held, passway, levels, lane, told } = laid;
@@ -613,7 +649,11 @@ impl<T: Copy> ProfileJob<'_, T> {
         let retract = self.heights.retract();
         writer.push(rapid(MoveKind::Rapid, Point3::at(down, clearance))?)?;
         writer.push(rapid(MoveKind::Rapid, Point3::at(down, retract))?)?;
+        let mut comes = Comes::FromAbove;
+        let mut below = levels.iter().skip(1);
         for &layer in levels {
+            let next = below.next().map(|next| held.at(next.z));
+            let onward = self.onward(LevelPair { course, now: held.at(layer.z), next, told });
             let pass = Pass {
                 down,
                 lane,
@@ -627,8 +667,11 @@ impl<T: Copy> ProfileJob<'_, T> {
                 entry: self.entry,
                 retract,
                 told,
+                comes,
+                leaves: onward.leaves,
             };
             crate::cut::pass(writer, &pass)?;
+            comes = onward.comes;
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(passway.up, clearance))?)?;
         Ok(())

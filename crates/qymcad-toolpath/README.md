@@ -62,6 +62,9 @@ which piece of it goes into a body on a move and how deep (`ToolReach`, `wrong_i
 - `Heights::new`, `HeightsSpec`, `Heights::clearance`, `Heights::retract`, `Heights::top`, `Heights::bottom`, `Heights::depth`, `Heights::levels` - the four heights of an operation and THE division of its depth into passes
 - `WorkOffset::new`, `WorkOffset::FIRST`, `WorkOffset::index`, `WorkOffset::whole` - the offset of the controller (`G54`, ...) that holds the zero of a setup, one value for the setup that keeps it and the post that writes it
 - `StepDown::new`, `StepDown::length`, `FinishStock::new`, `FinishStock::fits`, `FinishStock::length`, `Stepover::new`, `Stepover::fits`, `Stepover::leaves_no_ridge`, `Stepover::length`, `LeadSize::new`, `LeadSize::length`, `Lead`, `Leads` - the step down and the leads of a pass, the stepover of a pocket and of a facing
+- `Between` - how the cutter goes from one level of a course to the next: up to the retract plane and down again, or
+  on down round a closed course from where the level above ended, rising only where it cannot go on
+  (`ProfileJob::between`)
 - `Entry`, `EntrySlope::new`, `EntrySlope::DEFAULT`, `EntrySlope::takes_degrees`, `EntrySlope::angle`, `HelixEntry::new`, `HelixEntry::radius`, `HelixEntry::slope`, `EntryRefusal` - how a cutter goes down to a level, and why a slope or a radius is not taken
 - `InnerCorners` - the inner corners of the walls left round or relieved
 - `RunOut::new`, `RunOut::DEFAULT`, `RunOut::length` - how far a facing runs past the edge of the block

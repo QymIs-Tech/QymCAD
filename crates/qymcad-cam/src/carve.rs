@@ -103,6 +103,7 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         direction: chamfer.direction,
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
+        between: qymcad_toolpath::Between::Lift,
     };
     // the cutter the profile is told of is as wide as the cone, its centre held off the edges by the offset of the
     // point: an outline it does not fit is one the cone stands too far off

@@ -210,9 +210,14 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
+- `pub(crate) enum Comes` - How the cutter comes to a pass.
+- `pub(crate) enum Leaves` - How the cutter leaves a pass.
 - `pub(crate) struct PassTold` - What the controller is told along the leads and the course of a pass: the side it compensates on, and the line of the part where the radius is left to it.
 - `pub(crate) struct ToldLine` - The line of the part a controller is told in place of the centre: its lead in, beginning where the centre's does, its course, and its lead out, ending where the centre's does.
-- `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut level, the rise to the retract plane over its end.
+- `pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - THE MOVES OF ONE PASS: the way to its level ([`Pass::comes`]), the course cut level, and the way off it ([`Pass::leaves`]).
+- `fn from_above(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way of `pass` from over its start at the retract plane down into the material and onto its course, compensation gone on where it is told; the level the cutter stands at then.
+- `fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - The way of `pass` off its course and up to the retract plane over its end, compensation gone off where it is told and the line of the part told in its place.
+- `fn down_along(writer: &mut ToolpathWriter, pass: &Pass<'_>, course: &[Piece]) -> Result<f64, MoveRefusal>` - THE WAY DOWN OF A PASS FROM THE ONE ABOVE IT along the closed `course`, the cutter standing where that one ended on it, at its level - its start: round it by the slope of the way down, or straight down for a cutter that cuts at its point; the level it stands at then.
 - `fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal>` - The moves of the line `line` told at the level `z`.
 - `fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
@@ -344,6 +349,7 @@ The drilling of holes: the holes ordered by the shortest way found between them 
 
 How a cutter gets down into solid material: straight down, down a slope along what it is about to run, or down a
 
+- `pub enum Between` - HOW THE CUTTER GOES FROM ONE PASS OF A COURSE TO THE NEXT ONE BELOW IT. Kept by the record of an operation in the document.
 - `pub enum Entry` - How the cutter goes down to the level of a pass.
 - `impl Entry`
   - `pub(crate) fn slope(self) -> EntrySlope` - How steep the cutter goes down where it has to go down along the course: between two tabs.
@@ -366,7 +372,7 @@ How a cutter gets down into solid material: straight down, down a slope along wh
 - `pub enum EntryRefusal` - Why a way down into the material was not taken.
 - `const MOST_LAPS: f64` - The most laps a ramp goes down by: along a course too short for its slope the ramp is as steep as these laps make it, rather than a thousand laps of a tenth of a millimetre.
 - `pub(crate) struct Descent` - A ramp: the loop it runs round, begun and ended at the start of its first piece, and the levels it goes between.
-- `fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as its slope lets it - steeper round a loop too short for it ([`MOST_LAPS`]) - level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
+- `pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower as its slope lets it - steeper round a loop too short for it ([`MOST_LAPS`]) - level once the bottom is reached; it ends where it began, at the level of the pass, with the loop still to be cut level.
 - `fn helix(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A HELIX, the cutter standing over the start of its circle: as many laps as its slope asks, never steeper.
 - `pub(crate) fn laps(writer: &mut ToolpathWriter, descent: Descent<'_>, fall: f64) -> Result<(), MoveRefusal>` - Whole laps of the loop of `descent`, `fall` down for a millimetre along it, until its level is reached.
 - `pub(crate) fn zigzag(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal>` - THE MOVES DOWN A RAMP ALONG A STRETCH THAT DOES NOT CLOSE, the cutter standing over its start: there and back along it as many times as its slope asks, so it ends over the start again, at the level of the pass, with the whole stretch still to be cut level.
@@ -850,6 +856,8 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn level(&self) -> impl Iterator<Item = &Piece>` - The pieces cut level on the ways: the leads.
 - `struct HeldWall` - A course along a wall with the tabs left on it.
 - `struct Laid` - A course ready to be cut.
+- `struct LevelPair` - A level of a course and the one below it, as the way between them is chosen by.
+- `struct Onward` - How the cutter leaves a level, and so comes to the next.
 - `struct LeadPieces` - The pieces of the lead in and of the lead out of one course.
 - `impl<T: Copy> ProfileJob<'_, T>`
   - `pub fn toolpath(&self) -> Result<Toolpath, ProfileRefusal>` - THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom, then with a finishing pass asked once more at the full depth along its walls.
@@ -871,6 +879,7 @@ The 2D profile: the cutter run along chains of plane curves, beside them or on t
   - `fn held<'c>(&self, course: &'c Course, longest: f64) -> Result<Held<'c>, ProfileRefusal>` - A course with its tabs, where tabs are asked: the longest, `longest` long, with every one of them, a shorter one - a hole beside the outline - with as many as it holds.
   - `fn held_beside<'c>(&self, course: &'c Course, beside: &'c TabsBeside) -> Result<Option<Held<'c>>, ProfileRefusal>` - The course `course` of the passes before a finishing pass with the tabs of the walls beside it; `None` for one too short to hold them.
   - `fn tab_cut(&self, tabs: Tabs) -> Result<TabCut, ProfileRefusal>` - What `tabs` are left by in this job.
+  - `fn onward<'c>(&self, ask: LevelPair<'c, '_>) -> Onward<'c>` - HOW THE CUTTER GOES FROM A LEVEL OF A COURSE TO THE NEXT: on down round it where it is asked to stay down and can go on - a closed course, free of tabs at both levels, nothing told to the controller - else up and down again.
   - `fn moves(&self, writer: &mut ToolpathWriter, laid: Laid<'_>) -> Result<(), MoveRefusal>` - The moves of one course, every level of it.
 - `pub enum ProfileRefusal` - Why a profile was not laid.
 

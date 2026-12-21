@@ -7,10 +7,26 @@ use std::ops::RangeInclusive;
 
 use qymcad_curve2::{Arc2, Ends2, OffsetSide, Winding};
 use qymcad_math::{Angle, Length, Point2, Point3, Unit2, Vec2, tol};
+use serde::{Deserialize, Serialize};
 
 use crate::cut::fed;
 use crate::piece::{Piece, length_of, reversed};
 use crate::{FeedRef, InputRefusal, Motion, Move, MoveKind, MoveRefusal, ToolpathWriter};
+
+/// HOW THE CUTTER GOES FROM ONE PASS OF A COURSE TO THE NEXT ONE BELOW IT. Kept by the record of an operation in the
+/// document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum Between {
+    /// Up to the retract plane after every pass and down again over the start of the next, led off and on at every
+    /// level.
+    #[default]
+    Lift,
+    /// Down from where the pass before ended along the course itself - round a closed one by the slope of the way
+    /// down, straight down for a cutter that cuts at its point - led on at the first level and off at the last only;
+    /// up only where it cannot go on: a course that does not close, tabs under the pass, anything told to the
+    /// controller along it (the radius or the wear).
+    StayDown,
+}
 
 /// How the cutter goes down to the level of a pass.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,7 +189,7 @@ pub(crate) struct Descent<'a> {
 /// THE MOVES DOWN A RAMP, the cutter standing over the start of the loop: whole laps round it, each piece as much lower
 /// as its slope lets it - steeper round a loop too short for it ([`MOST_LAPS`]) - level once the bottom is reached; it
 /// ends where it began, at the level of the pass, with the loop still to be cut level.
-fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal> {
+pub(crate) fn ramp(writer: &mut ToolpathWriter, descent: Descent<'_>) -> Result<(), MoveRefusal> {
     let Descent { course, above, z, slope } = descent;
     let lap = length_of(course);
     if lap <= tol::SAME_POINT.mm {

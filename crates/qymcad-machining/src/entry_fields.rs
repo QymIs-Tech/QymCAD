@@ -20,6 +20,7 @@ use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
 use crate::card_fields::{Choosable, Offered};
 use crate::cuts::{CutSaid, CutSort, length_typed, switched};
+use crate::op_between::BETWEEN;
 use crate::op_choice::OpChoice;
 use crate::op_compensation::COMPENSATION;
 use crate::section::typed;
@@ -142,6 +143,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
                 field(spec, size, *radius, FieldDefault::Derived, Some(led))?;
             }
             spec.modes.push(COMPENSATION.spec()?);
+            spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)?;
             relief(spec)
         }
@@ -206,6 +208,7 @@ pub(crate) fn rows(spec: &ToolSpec) -> Vec<BoxRow> {
         LEAD_OUT.by.row(spec),
         field(LEAD_OUT.size),
         COMPENSATION.row(spec),
+        BETWEEN.row(spec),
         switch(RELIEVED),
         switch(crate::start_pick::PLACED),
         field(RUN_OUT),
@@ -215,9 +218,15 @@ pub(crate) fn rows(spec: &ToolSpec) -> Vec<BoxRow> {
 
 /// What is chosen of the way in and out, as a request carries it.
 pub(crate) fn chosen(state: &ToolState) -> impl Iterator<Item = ModeIs> {
-    [ENTRY.chosen(state), LEAD_IN.by.chosen(state), LEAD_OUT.by.chosen(state), COMPENSATION.chosen(state)]
-        .into_iter()
-        .flatten()
+    [
+        ENTRY.chosen(state),
+        LEAD_IN.by.chosen(state),
+        LEAD_OUT.by.chosen(state),
+        COMPENSATION.chosen(state),
+        BETWEEN.chosen(state),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 /// What the contract of a tool of a cut of `sort` chooses, each making what `made` says.
@@ -227,9 +236,14 @@ pub(crate) fn chosen(state: &ToolState) -> impl Iterator<Item = ModeIs> {
 /// A code is no code.
 pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
     Ok(match sort {
-        CutSort::Contour => {
-            [ENTRY.cases(made)?, LEAD_IN.by.cases(made)?, LEAD_OUT.by.cases(made)?, COMPENSATION.cases(made)?].concat()
-        }
+        CutSort::Contour => [
+            ENTRY.cases(made)?,
+            LEAD_IN.by.cases(made)?,
+            LEAD_OUT.by.cases(made)?,
+            COMPENSATION.cases(made)?,
+            BETWEEN.cases(made)?,
+        ]
+        .concat(),
         CutSort::Pocket | CutSort::Flats => ENTRY.cases(made)?,
         CutSort::Slot => ENTRY_OF_SLOT.cases(made)?,
         CutSort::Face => Vec::new(),
@@ -309,6 +323,7 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
             lead_out: lead_asked(request, &LEAD_OUT, tool)?,
             corners: corners_asked(request),
             compensation: COMPENSATION.asked(request),
+            between: BETWEEN.asked(request),
             ..record
         }),
         OperationKind::Pocket(record) => OperationKind::Pocket(PocketRecord {
@@ -364,7 +379,7 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
             let state = entry_again(state, record.entry);
             let state = lead_again(state, &LEAD_IN, record.lead_in);
             let state = corners_again(lead_again(state, &LEAD_OUT, record.lead_out), record.corners);
-            COMPENSATION.put(state, record.compensation)
+            BETWEEN.put(COMPENSATION.put(state, record.compensation), record.between)
         }
         OperationKind::Pocket(record) => corners_again(entry_again(state, record.entry), record.corners),
         OperationKind::Flats(record) => entry_again(state, record.entry),

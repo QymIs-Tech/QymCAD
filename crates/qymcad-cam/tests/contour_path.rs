@@ -353,6 +353,28 @@ proptest! {
     }
 }
 
+/// A CONTOUR ASKED TO STAY DOWN BETWEEN LEVELS RISES ONCE FOR ITS LOOP, outside and inside, of every lead: the record
+/// carries the choice to the strategy, where it lifted rises after every level.
+#[test]
+fn a_contour_asked_to_stay_down_rises_once_for_its_loop_where_lifted_it_rises_every_level() {
+    let placed = Placement::IDENTITY;
+    let section = section_placed(placed);
+    let setup = setup_of(placed);
+    let rises = |between| {
+        let mut record = ContourRecord::of(vec![chain(top())], &mill());
+        record.between = between;
+        record.heights.bottom = HeightAt { from: HeightFrom::Zero, offset: Length::mm(-8.0) };
+        let parts = OperationParts::of(&section, &OperationKind::Contour(record.clone()));
+        let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, parts: &parts }).expect("a path");
+        let qymcad_cam::PathWork::Moves(moves) = path.work else { panic!("a contour of moves") };
+        moves.moves().iter().filter(|step| step.kind() == qymcad_toolpath::MoveKind::Retract).count()
+    };
+    let lifted = rises(qymcad_toolpath::Between::Lift);
+    let down = rises(qymcad_toolpath::Between::StayDown);
+    assert!(lifted > 2, "lifted it rises {lifted} times");
+    assert_eq!(down, 2, "staying down it rises {down} times, lifted {lifted}");
+}
+
 #[test]
 fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not_of_the_copy() {
     let standing = Placement { rotation: Rotation3::about(Unit3::X, Angle::degrees(90.0)), shift: Vec3::ZERO };

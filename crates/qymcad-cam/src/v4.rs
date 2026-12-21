@@ -163,6 +163,7 @@ impl KindV4 {
                     finish: None,
                     overcut: Length::mm(0.0),
                     compensation: qymcad_toolpath::Compensation::InComputer,
+                    between: qymcad_toolpath::Between::Lift,
                 };
                 Raised { kind: OperationKind::Contour(record), tool }
             }

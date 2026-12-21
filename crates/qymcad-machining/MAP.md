@@ -1744,6 +1744,12 @@ THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setu
   - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen in the three, as a request carries it.
   - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL, THE SETUP AND THE COOLANT OF `op` CHOSEN: what its reopening opens on.
 
+## `qymcad_machining::op_between`
+
+HOW THE CUTTER GOES FROM ONE LEVEL OF A LOOP TO THE NEXT, chosen at the tool of a cut that takes it down in levels:
+
+- `pub(crate) const BETWEEN: OpChoice<Between>` - THE WAY BETWEEN LEVELS OF A CUT, up and down again until chosen.
+
 ## `qymcad_machining::op_choice`
 
 ONE THING CHOSEN AMONG A FEW AT THE TOOL OF AN OPERATION, as a table of the choices: its coolant, the cycle of a

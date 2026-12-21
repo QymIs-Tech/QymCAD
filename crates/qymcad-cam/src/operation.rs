@@ -517,6 +517,8 @@ pub struct ContourRecord {
     pub overcut: Length,
     /// How the radius of the cutter is told to the controller along its walls.
     pub compensation: Compensation,
+    /// How the cutter goes from one level of a loop to the next: up and down again, or on round the loop.
+    pub between: qymcad_toolpath::Between,
 }
 
 /// The tabs of a contour as the document keeps them: what holds the part in its stock once it is cut round.
@@ -656,6 +658,7 @@ impl ContourRecord {
             finish: None,
             overcut: Length::mm(0.0),
             compensation: Compensation::InComputer,
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

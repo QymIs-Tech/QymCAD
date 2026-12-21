@@ -1,12 +1,13 @@
 //! The moves every strategy lays alike: the way round a loop for a cutter standing on a side of it, a rapid, a fed
-//! move along a piece at a level, and one pass down, along and up. The one job owned here: what the profile and the
-//! pocket share, laid one way.
+//! move along a piece at a level, and one pass - down from above or on down the course from the pass above it, along,
+//! and up or left down for the pass below. The one job owned here: what the profile and the pocket share, laid one
+//! way.
 
 use qymcad_curve2::{Closure, OffsetSide, Winding};
 use qymcad_math::{Point2, Point3};
 
 use crate::compensation::CompSide;
-use crate::entry::{Entry, RampOn, WayDown, go_down, plunge};
+use crate::entry::{Descent, Entry, RampOn, WayDown, go_down, plunge};
 use crate::piece::{Piece, turn_of};
 use crate::tabs::{Cut, Stood, TabWay, over_tabs};
 use crate::{
@@ -124,6 +125,31 @@ pub(crate) struct Pass<'a> {
     pub(crate) retract: f64,
     /// What the controller is told of the radius along the leads and the course; `None` for nothing.
     pub(crate) told: Option<PassTold<'a>>,
+    /// How the cutter comes to the pass.
+    pub(crate) comes: Comes<'a>,
+    /// How it leaves the pass.
+    pub(crate) leaves: Leaves,
+}
+
+/// How the cutter comes to a pass.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Comes<'a> {
+    /// From over its start at the retract plane, down into the material by the way down, led onto the course.
+    FromAbove,
+    /// Down the closed course itself, free of tabs, from where the pass above ended on it at its level: its start.
+    Along {
+        /// The course, whole at the level of the pass.
+        course: &'a [Piece],
+    },
+}
+
+/// How the cutter leaves a pass.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Leaves {
+    /// Led off the course, up to the retract plane.
+    Up,
+    /// Where the course ends, at its level, for the pass below to go on down from.
+    Down,
 }
 
 /// What the controller is told along the leads and the course of a pass: the side it compensates on, and the line of
@@ -149,8 +175,10 @@ pub(crate) struct ToldLine<'a> {
     pub(crate) lead_out: &'a [Piece],
 }
 
-/// THE MOVES OF ONE PASS: a rapid over its start at the retract plane, the way down into the material, the course cut
-/// level, the rise to the retract plane over its end. Straight down it goes to its level and is led onto the course
+/// THE MOVES OF ONE PASS: the way to its level ([`Pass::comes`]), the course cut level, and the way off it
+/// ([`Pass::leaves`]). From above it is a rapid over its start at the retract plane and the way down into the material;
+/// on from the pass above it goes down the course itself ([`down_along`]). Up it is led off the course and rises to the
+/// retract plane over its end; left down it stays where the course ends, for the pass below. Straight down it goes to its level and is led onto the course
 /// there; by a helix and by a ramp it comes down to the level above, where the pass before cut, and goes on down round
 /// the circle of the helix or there and back along the lead, then is led onto the course at its level. A ramp with no
 /// lead goes down along the course - round it, or there and back along one that does not close; over tabs along every
@@ -161,12 +189,10 @@ pub(crate) struct ToldLine<'a> {
 /// last piece of the lead out, both straight; the line of the part told in their place is kept with the span.
 pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
     let z = pass.layer.z;
-    writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
-    let stood = onto_course(writer, pass)?;
-    if let Some(told) = pass.told {
-        writer.compensate(told.side)?;
-    }
-    run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z })?;
+    let stood = match pass.comes {
+        Comes::FromAbove => from_above(writer, pass)?,
+        Comes::Along { course } => down_along(writer, pass, course)?,
+    };
     match pass.course {
         Cut::Free(pieces) => run(writer, Along { kind: MoveKind::Cut, pieces, z })?,
         Cut::OverTabs(tabbed) => {
@@ -174,6 +200,28 @@ pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), M
             over_tabs(writer, tabbed, pass.layer, Stood { level: stood, slope: pass.entry.slope(), way })?;
         }
     }
+    match pass.leaves {
+        Leaves::Down => Ok(()),
+        Leaves::Up => up(writer, pass),
+    }
+}
+
+/// The way of `pass` from over its start at the retract plane down into the material and onto its course, compensation
+/// gone on where it is told; the level the cutter stands at then.
+fn from_above(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal> {
+    writer.push(rapid(MoveKind::Rapid, Point3::at(pass.down, pass.retract))?)?;
+    let stood = onto_course(writer, pass)?;
+    if let Some(told) = pass.told {
+        writer.compensate(told.side)?;
+    }
+    run(writer, Along { kind: MoveKind::LeadIn, pieces: pass.lead_in, z: pass.layer.z })?;
+    Ok(stood)
+}
+
+/// The way of `pass` off its course and up to the retract plane over its end, compensation gone off where it is told
+/// and the line of the part told in its place.
+fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
+    let z = pass.layer.z;
     let split = pass.lead_out.len().saturating_sub(1);
     let before = pass.lead_out.get(..split).unwrap_or_default();
     let last = pass.lead_out.get(split..).unwrap_or_default();
@@ -186,6 +234,23 @@ pub(crate) fn pass(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), M
         writer.tell(told_moves(line, z)?)?;
     }
     writer.push(rapid(MoveKind::Retract, Point3::at(pass.up, pass.retract))?)
+}
+
+/// THE WAY DOWN OF A PASS FROM THE ONE ABOVE IT along the closed `course`, the cutter standing where that one ended on
+/// it, at its level - its start: round it by the slope of the way down, or straight down for a cutter that cuts at its
+/// point; the level it stands at then.
+fn down_along(writer: &mut ToolpathWriter, pass: &Pass<'_>, course: &[Piece]) -> Result<f64, MoveRefusal> {
+    let Layer { above, z } = pass.layer;
+    match pass.entry {
+        Entry::Plunge => {
+            let at = course.first().map_or(pass.down, |piece| piece.start());
+            plunge(writer, Point3::at(at, z))?;
+        }
+        Entry::Ramp(_) | Entry::Helix(_) => {
+            crate::entry::ramp(writer, Descent { course, above, z, slope: pass.entry.slope() })?;
+        }
+    }
+    Ok(z)
 }
 
 /// The moves of the line `line` told at the level `z`.

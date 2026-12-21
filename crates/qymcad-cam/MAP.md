@@ -192,6 +192,7 @@ HOW AN OPERATION GETS INTO THE MATERIAL AND OUT OF IT, as the document keeps it:
   - `pub(crate) fn is_usual(&self) -> bool` - Whether it is the one a file does not say.
 - `pub(crate) fn by_rings(clearing: &qymcad_toolpath::ClearBy) -> bool` - Whether a pocket is cleared by rings, which a file does not say.
 - `pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool` - Whether what is done at the corners is what a file does not say.
+- `pub(crate) fn lifted(between: &qymcad_toolpath::Between) -> bool` - Whether the way between levels is what a file does not say: up after every level.
 - `pub(crate) fn in_computer(compensation: &qymcad_toolpath::Compensation) -> bool` - Whether the compensation is what a file does not say: the centre told.
 
 ## `qymcad_cam::face`

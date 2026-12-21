@@ -78,7 +78,7 @@ pub use cutting::{
 };
 pub use drawn::{DrawnRun, RunKind};
 pub use drill::{DrillJob, HoleAt};
-pub use entry::{Entry, EntryRefusal, EntrySlope, HelixEntry};
+pub use entry::{Between, Entry, EntryRefusal, EntrySlope, HelixEntry};
 pub use face::{FaceJob, FaceRefusal, FaceRows, RunOut};
 pub use flats::{FlatArea, FlatsJob};
 pub use holder::{Holder, HolderStep, SpindleNose, StepOver};

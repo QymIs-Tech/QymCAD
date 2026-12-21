@@ -200,6 +200,7 @@ pub(crate) fn job(chains: &[SidedChain<usize>], direction: Direction, leads: Lea
         direction,
         spindle: SpindleTurn::Clockwise,
         compensation: qymcad_toolpath::Compensation::InComputer,
+        between: qymcad_toolpath::Between::Lift,
     }
 }
 

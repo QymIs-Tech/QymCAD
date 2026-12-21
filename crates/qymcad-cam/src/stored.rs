@@ -5,7 +5,7 @@
 use qymcad_curve2::Curve;
 use qymcad_doc::NameId;
 use qymcad_math::{Frame3, Length};
-use qymcad_toolpath::{ClearBy, Compensation, Direction, InnerCorners};
+use qymcad_toolpath::{Between, ClearBy, Compensation, Direction, InnerCorners};
 use serde::{Deserialize, Serialize};
 
 use crate::codec::StoredFault;
@@ -86,6 +86,8 @@ pub(crate) struct ContourStored {
     overcut: Length,
     #[serde(default, skip_serializing_if = "crate::entries::in_computer")]
     compensation: Compensation,
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    between: Between,
 }
 
 /// The length a file of before a length was kept means.
@@ -122,6 +124,7 @@ impl TryFrom<ContourStored> for ContourRecord {
             finish,
             overcut,
             compensation,
+            between,
         } = stored;
         let of_chain = |chain: ChainStored| chain.curves(Vec::new());
         let curves = match (curves, chains, chain) {
@@ -149,6 +152,7 @@ impl TryFrom<ContourStored> for ContourRecord {
             finish,
             overcut,
             compensation,
+            between,
         })
     }
 }
@@ -172,6 +176,7 @@ impl From<ContourRecord> for ContourStored {
             finish,
             overcut,
             compensation,
+            between,
         } = record;
         ContourStored {
             curves: Some(curves),
@@ -192,6 +197,7 @@ impl From<ContourRecord> for ContourStored {
             finish,
             overcut,
             compensation,
+            between,
         }
     }
 }

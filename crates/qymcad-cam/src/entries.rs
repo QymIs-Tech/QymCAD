@@ -102,6 +102,12 @@ pub(crate) fn rounded(corners: &qymcad_toolpath::InnerCorners) -> bool {
     *corners == qymcad_toolpath::InnerCorners::default()
 }
 
+/// Whether the way between levels is what a file does not say: up after every level.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde calls it with the field by reference")]
+pub(crate) fn lifted(between: &qymcad_toolpath::Between) -> bool {
+    *between == qymcad_toolpath::Between::Lift
+}
+
 /// Whether the compensation is what a file does not say: the centre told.
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 pub(crate) fn in_computer(compensation: &qymcad_toolpath::Compensation) -> bool {
