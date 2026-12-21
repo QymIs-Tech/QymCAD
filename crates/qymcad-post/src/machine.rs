@@ -331,8 +331,8 @@ struct MachineFile {
 }
 
 /// The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
-#[derive(Clone, Default, Deserialize)]
-enum NoseFile {
+#[derive(Clone, Default, Deserialize, Serialize)]
+pub(crate) enum NoseFile {
     #[default]
     Unknown,
     Steps {
@@ -341,13 +341,13 @@ enum NoseFile {
 }
 
 /// A step of the nose as the file writes it, from the face of the spindle up.
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 #[expect(clippy::struct_field_names, reason = "every size of the file of a machine names its unit, as its others do")]
-struct NoseStepFile {
-    height_mm: f64,
-    bottom_mm: f64,
-    top_mm: f64,
+pub(crate) struct NoseStepFile {
+    pub(crate) height_mm: f64,
+    pub(crate) bottom_mm: f64,
+    pub(crate) top_mm: f64,
 }
 
 /// The tool change as the file writes it.

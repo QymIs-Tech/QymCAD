@@ -406,7 +406,7 @@ const DRAWN_DIAMETERS: f64 = 4.0;
 fn drawing(tool: &ToolRecord) -> CardPart {
     let reach = tool.reach();
     let ToolBody { length, stickout, .. } = tool.body;
-    let held = stickout.and_then(|stickout| tool.holder.as_ref().map(|holder| stickout.mm + holder.height().mm));
+    let held = reach.told_top().map(|top| top.mm);
     let shank = stickout.map(|stickout| length.unwrap_or(stickout).mm);
     let flutes = tool.shape.flute_length().map(|flutes| flutes.mm);
     let tall = held.or(shank).or(flutes).unwrap_or(reach.widest().mm * 2.0 * DRAWN_DIAMETERS);

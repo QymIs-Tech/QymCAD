@@ -9,8 +9,8 @@ use common::{comments, text_of};
 use std::num::NonZeroU16;
 
 use qymcad_post::{
-    Machine, MachinePut, PlatePut, RatesPut, RpmPut, SpindleRange, Table, ToolChange, Travels, TravelsPut,
-    built_in_machines,
+    Machine, MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, SpindleRange, Table, ToolChange, Travels,
+    TravelsPut, built_in_machines,
 };
 use qymcad_toolpath::MachineFrame;
 
@@ -22,6 +22,9 @@ const THICK: PlatePut = PlatePut { width_mm: 700.0, depth_mm: 500.0, thickness_m
 const THIN: PlatePut = PlatePut { width_mm: 300.0, depth_mm: 200.0, thickness_mm: None };
 /// Speeds put.
 const RPM: RpmPut = RpmPut { min_rpm: 6000.0, max_rpm: 24000.0 };
+
+/// A nose put: the body of a spindle of 52 mm round an ER11 collet, 80 mm of it drawn.
+const NOSE: NosePut = NosePut { diameter_mm: 52.0, height_mm: 80.0 };
 
 /// A field put and whether a machine holds it.
 struct Asked {
@@ -70,6 +73,14 @@ fn asked() -> Vec<Asked> {
             holds: |machine| matches!(machine.tool_change(), ToolChange::Changer { pockets } if pockets.get() == 12),
         },
         Asked {
+            put: MachinePut::Nose(Some(NOSE)),
+            holds: |machine| NoseShown::of(machine.spindle_nose()) == NoseShown::Cylinder(NOSE),
+        },
+        Asked {
+            put: MachinePut::Nose(None),
+            holds: |machine| NoseShown::of(machine.spindle_nose()) == NoseShown::Unknown,
+        },
+        Asked {
             put: MachinePut::Source("https://example.org/a \"quoted\" page".to_owned()),
             holds: |machine| machine.source() == "https://example.org/a \"quoted\" page",
         },
@@ -112,6 +123,7 @@ fn a_value_the_profile_refuses_writes_nothing() {
         MachinePut::Travels(Some(TravelsPut { x_mm: -1.0, y_mm: 100.0, z_mm: 100.0 })),
         MachinePut::Spindle(Some(RpmPut { min_rpm: 20000.0, max_rpm: 1000.0 })),
         MachinePut::Rapid(Some(RatesPut { xy_mm_min: 0.0, z_mm_min: 100.0 })),
+        MachinePut::Nose(Some(NosePut { diameter_mm: 0.0, height_mm: 80.0 })),
     ];
     for put in refused {
         assert!(Machine::rewritten(&text, &put).is_err(), "{put:?} is written");

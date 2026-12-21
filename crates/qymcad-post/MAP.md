@@ -166,8 +166,8 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `struct MachineFile` - A profile as the file writes it.
-- `enum NoseFile` - The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
-- `struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
+- `pub(crate) enum NoseFile` - The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
+- `pub(crate) struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
 - `pub(crate) enum ToolChangeFile` - The tool change as the file writes it.
 - `pub(crate) enum TravelsFile` - The travels as the file writes them.
 - `pub(crate) enum TableFile` - The table as the file writes it.
@@ -225,6 +225,10 @@ ONE FIELD OF THE FILE OF A MACHINE WRITTEN AGAIN IN ITS TEXT, as a card of field
 - `pub struct PlatePut` - The size of a plate of the table, mm.
 - `pub struct RpmPut` - The slowest and the fastest speed of the spindle, turns a minute.
 - `pub struct RatesPut` - The rates of the axes, mm a minute.
+- `pub struct NosePut` - The nose of the spindle as one cylinder over the holder, mm: the body of a router's spindle round its collet.
+- `pub enum NoseShown` - The nose of the spindle as a card shows it.
+- `impl NoseShown`
+  - `pub fn of(nose: Option<&SpindleNose>) -> NoseShown` - THE NOSE `nose` AS A CARD SHOWS IT: one step as wide at its top as at its bottom in fields, any other in the text alone.
 - `impl TravelsPut`
   - `pub fn of(travels: Travels) -> Option<TravelsPut>` - The travels `travels` as a card shows them; `None` while not known.
 - `impl PlatePut`

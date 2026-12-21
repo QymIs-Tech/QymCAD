@@ -119,6 +119,15 @@ impl<'a> Hidden<'a> {
         self.setup_of_part_away(part_picked(picked)?)
     }
 
+    /// THE STEP THAT MAKES ACTIVE THE SETUP OF THE ROW `picked` on the bench `bench`, where the view leaves the row out
+    /// because its setup is not the active one ([`Hidden::setup_to_activate`]): what a tick pressed on it and a double
+    /// click that opens it ask first. `None` for a row of the active setup or of none.
+    pub(crate) fn activation(self, picked: &ListPicked, bench: &WorkbenchId) -> Option<BenchAsk> {
+        let setup = self.setup_to_activate(picked)?;
+        let put = put_of(Named { id: setup, sort: SetupSort::Setup })?;
+        request_on(bench, CamStep::ActivateSetup, vec![put]).map(BenchAsk::Section)
+    }
+
     /// The items the rows of `folder` stand for, in their order.
     fn folder_items(self, folder: PlanFolder) -> Vec<LaidRef> {
         match folder {
@@ -139,10 +148,8 @@ impl<'a> Hidden<'a> {
     /// shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every
     /// one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
     pub(crate) fn ticked(self, picked: &ListPicked, bench: &WorkbenchId) -> Vec<BenchAsk> {
-        if let Some(setup) = self.setup_to_activate(picked) {
-            let put = put_of(Named { id: setup, sort: SetupSort::Setup });
-            let ask = put.and_then(|put| request_on(bench, CamStep::ActivateSetup, vec![put]));
-            return ask.map(BenchAsk::Section).into_iter().collect();
+        if self.setup_to_activate(picked).is_some() {
+            return self.activation(picked, bench).into_iter().collect();
         }
         if let Some(folder) = PlanFolder::picked(picked) {
             let visibility = match self.folder_count(folder).tick() {

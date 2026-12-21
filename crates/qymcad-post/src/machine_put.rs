@@ -3,14 +3,14 @@
 //! read again by the one reader ([`Machine::parse`]), so a card never writes a file that does not read. The one job
 //! owned here: the values a card puts, as the file writes them.
 
-use qymcad_toolpath::MachineFrame;
+use qymcad_toolpath::{MachineFrame, SpindleNose};
 
 use qymcad_home::{Put, RonWrong, quoted, ron_line, with_field_added, with_values};
 use serde::Serialize;
 
 use crate::machine::{
-    AxisRates, Machine, MachineProblem, RatesFile, SpindleFile, SpindleRange, Table, TableFile, ToolChange,
-    ToolChangeFile, Travels, TravelsFile,
+    AxisRates, Machine, MachineProblem, NoseFile, NoseStepFile, RatesFile, SpindleFile, SpindleRange, Table, TableFile,
+    ToolChange, ToolChangeFile, Travels, TravelsFile,
 };
 
 /// The travels of the three axes, mm, each above zero.
@@ -51,6 +51,44 @@ pub struct RatesPut {
     pub xy_mm_min: f64,
     /// Along Z.
     pub z_mm_min: f64,
+}
+
+/// The nose of the spindle as one cylinder over the holder, mm: the body of a router's spindle round its collet.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NosePut {
+    /// How wide.
+    pub diameter_mm: f64,
+    /// How tall, from the face the holder stands out of up.
+    pub height_mm: f64,
+}
+
+/// The nose of the spindle as a card shows it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum NoseShown {
+    /// Not told.
+    Unknown,
+    /// One cylinder, its sizes in fields.
+    Cylinder(NosePut),
+    /// Steps or cones, changed in the text of the file: how many.
+    Steps {
+        /// How many steps.
+        count: usize,
+    },
+}
+
+impl NoseShown {
+    /// THE NOSE `nose` AS A CARD SHOWS IT: one step as wide at its top as at its bottom in fields, any other in the
+    /// text alone.
+    #[must_use]
+    pub fn of(nose: Option<&SpindleNose>) -> NoseShown {
+        let Some(nose) = nose else { return NoseShown::Unknown };
+        match nose.steps() {
+            [step] if (step.top.mm - step.bottom.mm).abs() <= qymcad_math::tol::WELD.mm => {
+                NoseShown::Cylinder(NosePut { diameter_mm: step.bottom.mm, height_mm: step.height.mm })
+            }
+            steps => NoseShown::Steps { count: steps.len() },
+        }
+    }
 }
 
 impl TravelsPut {
@@ -123,6 +161,8 @@ pub enum MachinePut {
     ToolChange(ToolChange),
     /// Where its numbers come from.
     Source(String),
+    /// The nose of the spindle, one cylinder.
+    Nose(Option<NosePut>),
 }
 
 impl MachinePut {
@@ -137,6 +177,7 @@ impl MachinePut {
             MachinePut::Frame(_) => "frame",
             MachinePut::ToolChange(_) => "tool_change",
             MachinePut::Source(_) => "source",
+            MachinePut::Nose(_) => "spindle_nose",
         }
     }
 
@@ -169,6 +210,13 @@ impl MachinePut {
                 ToolChange::Changer { pockets } => ToolChangeFile::Changer { pockets: pockets.get() },
             }),
             MachinePut::Source(source) => quoted(source),
+            MachinePut::Nose(nose) => one_line(&nose.map_or(NoseFile::Unknown, |nose| NoseFile::Steps {
+                steps: vec![NoseStepFile {
+                    height_mm: nose.height_mm,
+                    bottom_mm: nose.diameter_mm,
+                    top_mm: nose.diameter_mm,
+                }],
+            })),
         }
     }
 }

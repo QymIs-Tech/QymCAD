@@ -10,7 +10,9 @@
 use std::num::NonZeroU16;
 
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
-use qymcad_post::{Machine, MachinePut, PlatePut, RatesPut, RpmPut, SpindleRange, ToolChange, TravelsPut};
+use qymcad_post::{
+    Machine, MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, SpindleRange, ToolChange, TravelsPut,
+};
 use qymcad_tool::{NameEmpty, NumberEmpty};
 use qymcad_toolpath::MachineFrame;
 use qymcad_value::{CountRange, Quantity, ValueSpec, count_of};
@@ -26,6 +28,9 @@ const MOST_THICKNESS: f64 = 1_000.0;
 
 /// The fastest spindle a field takes, turns a minute.
 const MOST_RPM: f64 = 100_000.0;
+
+/// The widest or tallest nose of a spindle a field takes, mm: the head of a large mill.
+const MOST_NOSE: f64 = 1_000.0;
 
 /// The fastest rate of an axis a field takes, mm a minute.
 const MOST_RATE: f64 = 200_000.0;
@@ -50,6 +55,10 @@ const TABLE_THICK: &str = "table-thick";
 const RPM_MIN: &str = "rpm-min";
 /// The code of a field of the card.
 const RPM_MAX: &str = "rpm-max";
+/// The code of a field of the card.
+const NOSE_DIAMETER: &str = "nose-diameter";
+/// The code of a field of the card.
+const NOSE_HEIGHT: &str = "nose-height";
 /// The code of a field of the card.
 const RAPID_XY: &str = "rapid-xy";
 /// The code of a field of the card.
@@ -130,6 +139,7 @@ pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart> {
             ]);
         }
     }
+    parts.extend(nose_parts(machine));
     parts.extend([
         CardPart::Title(Phrase::new(key!("cam-machine-card-rates"))),
         field(RAPID_XY, key!("cam-machine-field-rapid-xy"), group_number(rapid.map(|at| at.xy_mm_min), rate)),
@@ -151,6 +161,30 @@ pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart> {
     let source = Worded { text: machine.source().to_owned(), empty: NameEmpty::Given };
     parts.push(field(SOURCE, key!("cam-machine-field-source"), Holds::Text(source)));
     parts
+}
+
+/// THE PARTS OF THE NOSE OF THE SPINDLE of `machine`: the body over the holder a simulation draws the tool up into -
+/// one cylinder in two fields known together, steps told in the text alone said so.
+fn nose_parts(machine: &Machine) -> Vec<CardPart> {
+    let title = CardPart::Title(Phrase::new(key!("cam-machine-card-nose")));
+    let size = bounded_spec(Quantity::Length, MOST_NOSE);
+    let cylinder = match NoseShown::of(machine.spindle_nose()) {
+        NoseShown::Unknown => None,
+        NoseShown::Cylinder(nose) => Some(nose),
+        NoseShown::Steps { count } => {
+            let said = Phrase::new(key!("cam-machine-card-nose-steps")).with("count", Arg::count(count));
+            return vec![title, CardPart::Title(said)];
+        }
+    };
+    vec![
+        title,
+        field(
+            NOSE_DIAMETER,
+            key!("cam-machine-field-nose-diameter"),
+            group_number(cylinder.map(|at| at.diameter_mm), size),
+        ),
+        field(NOSE_HEIGHT, key!("cam-machine-field-nose-height"), group_number(cylinder.map(|at| at.height_mm), size)),
+    ]
 }
 
 /// A group of numbers known together as a card changes it.
@@ -199,7 +233,19 @@ pub(crate) fn machine_put(machine: &Machine, field: &str, given: &Given) -> Opti
     let whole = |rate| RatesPut { xy_mm_min: rate, z_mm_min: rate };
     let rapid = Group { now: RatesPut::of(machine.rapid()), whole, put: MachinePut::Rapid };
     let feed = Group { now: RatesPut::of(machine.feed_most()), whole, put: MachinePut::FeedMost };
+    let nose = Group {
+        now: match NoseShown::of(machine.spindle_nose()) {
+            NoseShown::Cylinder(nose) => Some(nose),
+            NoseShown::Unknown | NoseShown::Steps { .. } => None,
+        },
+        whole: |mm| NosePut { diameter_mm: mm, height_mm: mm },
+        put: MachinePut::Nose,
+    };
     match field {
+        // a nose of steps is changed in the text alone: a field never writes a cylinder over it
+        NOSE_DIAMETER | NOSE_HEIGHT if matches!(NoseShown::of(machine.spindle_nose()), NoseShown::Steps { .. }) => None,
+        NOSE_DIAMETER => in_group(nose, given, |at, mm| at.diameter_mm = mm),
+        NOSE_HEIGHT => in_group(nose, given, |at, mm| at.height_mm = mm),
         TRAVEL_X => in_group(travels, given, |at, mm| at.x_mm = mm),
         TRAVEL_Y => in_group(travels, given, |at, mm| at.y_mm = mm),
         TRAVEL_Z => in_group(travels, given, |at, mm| at.z_mm = mm),

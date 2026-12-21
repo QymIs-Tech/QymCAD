@@ -540,7 +540,14 @@ impl Workbench for MachiningBench {
                 held().and_then(|section| plan::setup_activated(&section, &self.id, picked))
             }
             UiEvent::Button(code) => tool_table::button_asked(&self.id, code),
-            UiEvent::ListOpened(picked) => plan::record_opened(picked),
+            UiEvent::ListOpened(picked) => {
+                // a row of another setup opened: that setup made the active one first, so its tool works over it
+                // alone. Reported behaviour: the preview of an operation of another setup was drawn over the active one
+                let hidden = held()
+                    .map(|section| eyes::Hidden::of(view.eyes, &self.section, &section).activation(picked, &self.id));
+                let asks = hidden.flatten().into_iter().chain(plan::record_opened(picked)).collect();
+                return ActOutcome { asks };
+            }
             UiEvent::ListTicked(picked) => {
                 let Some(section) = held() else { return ActOutcome { asks: Vec::new() } };
                 let asks = eyes::Hidden::of(view.eyes, &self.section, &section).ticked(picked, &self.id);

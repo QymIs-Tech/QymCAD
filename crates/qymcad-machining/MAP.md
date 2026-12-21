@@ -642,6 +642,7 @@ THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CA
   - `pub(crate) fn setup_tick(self, setup: SetupId) -> ItemTick` - The tick of the row of `setup`: off while it is not the active one, as the view leaves it out.
   - `pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick` - The tick of the row of the operation `named`: off while its setup is not the active one.
   - `fn setup_to_activate(self, picked: &ListPicked) -> Option<SetupId>` - THE SETUP A TICK PRESSED ON `picked` MAKES ACTIVE: of a row the view leaves out because its setup is not the active one - the setup, an operation of it, a part it alone clamps - the setup; `None` for any other row.
+  - `pub(crate) fn activation(self, picked: &ListPicked, bench: &WorkbenchId) -> Option<BenchAsk>` - THE STEP THAT MAKES ACTIVE THE SETUP OF THE ROW `picked` on the bench `bench`, where the view leaves the row out because its setup is not the active one ([`Hidden::setup_to_activate`]): what a tick pressed on it and a double click that opens it ask first.
   - `fn folder_items(self, folder: PlanFolder) -> Vec<LaidRef>` - The items the rows of `folder` stand for, in their order.
   - `pub(crate) fn folder_count(self, folder: PlanFolder) -> TickCount` - How many rows of `folder` are ticked, of how many: the tick of the folder over theirs.
   - `pub(crate) fn ticked(self, picked: &ListPicked, bench: &WorkbenchId) -> Vec<BenchAsk>` - THE TICK OF THE ROW `picked` TURNED: of a row left out because its setup is not the active one, that setup made active as one step on the bench `bench` ([`Hidden::setup_to_activate`]); else its part, setup or operation shown again or left out; of a folder, every row under it shown where all were ticked off or some, else every one left out, as a heading of the tree of the CAD does; nothing for a row of none of them.
@@ -1398,6 +1399,7 @@ THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spi
 - `const MOST_TRAVEL: f64` - The longest travel or side of a table a field takes, mm: a gantry router of the largest sheets.
 - `const MOST_THICKNESS: f64` - The thickest table a field takes, mm.
 - `const MOST_RPM: f64` - The fastest spindle a field takes, turns a minute.
+- `const MOST_NOSE: f64` - The widest or tallest nose of a spindle a field takes, mm: the head of a large mill.
 - `const MOST_RATE: f64` - The fastest rate of an axis a field takes, mm a minute.
 - `const MOST_POCKETS: u32` - The most pockets of a changer a field takes.
 - `const TRAVEL_X: &str` - The code of a field of the card.
@@ -1408,6 +1410,8 @@ THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spi
 - `const TABLE_THICK: &str` - The code of a field of the card.
 - `const RPM_MIN: &str` - The code of a field of the card.
 - `const RPM_MAX: &str` - The code of a field of the card.
+- `const NOSE_DIAMETER: &str` - The code of a field of the card.
+- `const NOSE_HEIGHT: &str` - The code of a field of the card.
 - `const RAPID_XY: &str` - The code of a field of the card.
 - `const RAPID_Z: &str` - The code of a field of the card.
 - `const FEED_XY: &str` - The code of a field of the card.
@@ -1421,6 +1425,7 @@ THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spi
 - `const CHANGES: [Offered<Change>; 2]` - The ways a tool is changed.
 - `fn group_number(value: Option<f64>, spec: ValueSpec) -> Holds` - A number of a group known together: its field left empty makes the group not known.
 - `pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart>` - THE PARTS OF THE CARD OF `machine`, top to bottom.
+- `fn nose_parts(machine: &Machine) -> Vec<CardPart>` - THE PARTS OF THE NOSE OF THE SPINDLE of `machine`: the body over the holder a simulation draws the tool up into - one cylinder in two fields known together, steps told in the text alone said so.
 - `struct Group` - A group of numbers known together as a card changes it.
 - `fn in_group<T: Copy>(group: Group<T>, given: &Given, member: fn(&mut T, f64)) -> Option<MachinePut>` - THE FIELD OF THE FILE `group` PUTS with `given` in the member `member` sets: not known for a field left empty; of a group not known, every member the number typed.
 - `pub(crate) fn machine_put(machine: &Machine, field: &str, given: &Given) -> Option<MachinePut>` - THE FIELD OF THE FILE `given` IN THE FIELD `field` OF THE CARD OF `machine` PUTS; `None` for a field the card has not, or a thing given that is none.

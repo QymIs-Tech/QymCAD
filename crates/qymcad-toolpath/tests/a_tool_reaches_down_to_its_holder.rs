@@ -223,7 +223,8 @@ proptest! {
         let highest = outline.iter().map(|at| at.y).fold(f64::NEG_INFINITY, f64::max);
         prop_assert!((highest - nose_top).abs() <= HELD, "drawn up to {highest}, the nose ends at {nose_top}");
         // a tool of no holder tells no top
-        let bare = ToolBody { shank: Some(Length::mm(tool.shank)), length: None, stickout: Some(Length::mm(tool.stickout)) };
+        let shank = Some(Length::mm(tool.shank));
+        let bare = ToolBody { shank, length: None, stickout: Some(Length::mm(tool.stickout)) };
         prop_assert_eq!(ToolReach::of(&mill(tool.flutes), bare, None).told_top(), None);
     }
 

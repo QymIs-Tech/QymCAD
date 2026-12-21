@@ -41,7 +41,7 @@ pub use machine::{
     built_in_machines,
 };
 pub use machine_check::{MachineCheck, MachineRefusal};
-pub use machine_put::{MachinePut, PlatePut, RatesPut, RpmPut, TravelsPut};
+pub use machine_put::{MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, TravelsPut};
 pub use number::{DecimalPoint, LeadingZero, MAX_DECIMALS, NumberFormat, NumberSpec, Places, Same, Sign, Zeros};
 pub use problem::{ControllerProblem, CoolantName, NumberRole, PostRefusal};
 pub use schema::{ArcPlane, BlockName, CycleName};

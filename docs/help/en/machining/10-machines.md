@@ -25,25 +25,27 @@ your own copy and edit it, and see at once what the program becomes.
 
 1. On the tab **Machines** choose the machine most like yours and press **Make my own copy**.
 2. Type its numbers into the fields of the card: **How far the axes travel**, the **Table**, the slowest and the fastest
-   speed of the **Spindle**, the rapids and the fastest feeds, the **Frame** and the **Tool change**, and **Where the
-   numbers come from**. A field left empty is a number not known. The numbers of one group are known together: a
-   number typed into a group not known goes into each of its fields, then type the others; a field of it emptied makes
-   the whole group not known.
+   speed of the **Spindle**, the **Spindle nose over the holder** (the diameter and the height of the body of the
+   spindle over the nut of the collet), the rapids and the fastest feeds, the **Frame** and the **Tool change**, and
+   **Where the numbers come from**. A field left empty is a number not known. The numbers of one group are known
+   together: a number typed into a group not known goes into each of its fields, then type the others; a field of it
+   emptied makes the whole group not known.
 3. Press **Write**, then **Choose machine**, choose yours and press Enter. After that a program that does not fit the
    travels of the machine is not written, and the message says why.
 
-A field of a size, a speed or a rate takes only a number above zero. A number the machine cannot have with the
-others - the slowest speed above the fastest - is refused in words, and the card keeps what it held. What the card has
-no field for is changed in the group **Text of the file** under it: the line `controller`, the id of the controller as
-the line `id` of its file says it, and the nose of the spindle. A spindle turned by a dial of steps shows its steps on
-the card and is changed in the text too.
+A field of a size, a speed or a rate takes only a number above zero. A number the machine cannot have with the others -
+the slowest speed above the fastest - is refused in words, and the card keeps what it held. What the card has no field
+for is changed in the group **Text of the file** under it: the line `controller`, the id of the controller as the line
+`id` of its file says it, and a nose of the spindle of several steps or a cone. A spindle turned by a dial of steps
+shows its steps on the card and is changed in the text too.
 
-The nose of the spindle under the holder is checked against the part and the clamps when the file of the machine
-gives it, steps from the face of the spindle up, in millimetres:
+The nose of the spindle over the holder is checked against the part and the clamps, and the simulation draws the
+cutter with its holder and the nose whole. A nose that is one cylinder is typed into the card; a nose of steps is given
+in the text - steps from the face of the spindle up, in millimetres:
 
     spindle_nose: Steps(steps: [(height_mm: 40.0, bottom_mm: 80.0, top_mm: 80.0)]),
 
-Without this line the nose is not known and not checked.
+Without this line the nose is not known and not checked, and nothing is drawn over the holder in the simulation.
 
 ## What the buttons do
 

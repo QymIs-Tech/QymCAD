@@ -277,7 +277,8 @@ out of the folder by hand shows as it is in the open window; one taken out goes 
 "Import..." brings a library file the person chooses into their folder (`ShelfAsk::Import`, the program asks for the
 file); "Export..." writes the file of the library listed, as the shelf holds it, into a folder they choose.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
-of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, each field put by
+of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, the nose of the
+spindle one cylinder in two fields, each field put by
 `Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is
