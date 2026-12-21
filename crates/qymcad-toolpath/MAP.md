@@ -968,6 +968,7 @@ The whole tool as what it passes sees it: the cutter, its shank over the flutes 
 - `impl ToolReach`
   - `pub fn of(shape: &CutterShape, body: ToolBody, holder: Option<&Holder>) -> ToolReach` - THE TOOL OF `shape` with the body `body` in the holder `holder`.
   - `pub fn under(mut self, nose: &SpindleNose) -> ToolReach` - THE TOOL UNDER THE NOSE `nose` of its spindle: the steps of the nose over the top of the holder, met and drawn as the holder's are; the tool as it was where its holder is not known - where the nose stands is not known then.
+  - `pub fn told_top(&self) -> Option<Length>` - HOW HIGH OVER THE TIP ITS LAST PIECE TOLD ENDS: the top of the holder, or of the nose of the spindle over it - what a drawing of the whole tool reaches up to at least.
   - `pub fn known(&self) -> Known` - What of it is known.
   - `pub fn widest(&self) -> Length` - The widest it is: how far from its axis any piece reaches.
   - `pub fn met(&self, course: Course, body: Ground<'_>, pieces: Pieces) -> Option<Reached>` - THE LOWEST PIECE THAT GOES INTO `body` ON THE WAY `course`, of those `pieces` names, and how deep; `None` where none goes in past [`TOUCHED`].

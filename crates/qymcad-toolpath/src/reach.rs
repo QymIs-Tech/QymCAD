@@ -55,6 +55,9 @@ pub struct ToolReach {
     known: Known,
     /// How high over the tip the holder ends: where a spindle nose stands; `None` where the holder is not known.
     holder_top: Option<f64>,
+    /// How high over the tip its last piece told ends: the top of the holder, or of the nose of the spindle over it;
+    /// `None` where the holder is not known.
+    told_top: Option<f64>,
 }
 
 /// What of the tool past its flutes is known.
@@ -123,7 +126,7 @@ impl ToolReach {
         let cutter = shape.swept();
         let mut bands = vec![Band { piece: ToolPiece::Flutes, lift: 0.0, swept: cutter, look: BandLook::AsChecked }];
         let Some(stickout) = body.stickout else {
-            return ToolReach { bands, known: Known::NoStickout, holder_top: None };
+            return ToolReach { bands, known: Known::NoStickout, holder_top: None, told_top: None };
         };
         let flutes = shape.flute_length().map_or_else(|| cutter.over(cutter.radius.mm), |length| length.mm);
         let shank = body.shank.map_or(cutter.radius, |shank| Length::mm(shank.mm / 2.0));
@@ -136,10 +139,11 @@ impl ToolReach {
             });
         }
         let Some(holder) = holder else {
-            return ToolReach { bands, known: Known::NoHolder, holder_top: None };
+            return ToolReach { bands, known: Known::NoHolder, holder_top: None, told_top: None };
         };
         bands.extend(holder.over_tip(stickout).into_iter().map(|over| step_band(ToolPiece::Holder, over)));
-        ToolReach { bands, known: Known::Whole, holder_top: Some(stickout.mm + holder.height().mm) }
+        let top = Some(stickout.mm + holder.height().mm);
+        ToolReach { bands, known: Known::Whole, holder_top: top, told_top: top }
     }
 
     /// THE TOOL UNDER THE NOSE `nose` of its spindle: the steps of the nose over the top of the holder, met and drawn
@@ -148,9 +152,17 @@ impl ToolReach {
     pub fn under(mut self, nose: &SpindleNose) -> ToolReach {
         if let Some(top) = self.holder_top {
             let over = nose.over_tip(Length::mm(top));
+            self.told_top = over.last().map(|last| last.lift.mm + last.step.height.mm).or(self.told_top);
             self.bands.extend(over.into_iter().map(|over| step_band(ToolPiece::Spindle, over)));
         }
         self
+    }
+
+    /// HOW HIGH OVER THE TIP ITS LAST PIECE TOLD ENDS: the top of the holder, or of the nose of the spindle over it -
+    /// what a drawing of the whole tool reaches up to at least. `None` where the holder is not known.
+    #[must_use]
+    pub fn told_top(&self) -> Option<Length> {
+        self.told_top.map(Length::mm)
     }
 
     /// What of it is known.

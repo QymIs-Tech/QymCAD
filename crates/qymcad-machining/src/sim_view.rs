@@ -445,7 +445,10 @@ impl RunShown {
         let fresh = || {
             let tall = self.tall(at.cutter);
             let outline = match self.run.runs().iter().find(|run| run.operation == at.operation) {
-                Some(run) => run.reach.outline(tall),
+                // the holder and the nose of the spindle drawn whole, not cut off over the stock
+                Some(run) => {
+                    run.reach.outline(run.reach.told_top().map_or(tall, |top| Length::mm(top.mm.max(tall.mm))))
+                }
                 None => at.cutter.swept().outline(tall),
             };
             CutterDrawn { operation: at.operation, drawn: cutter_drawn(&outline) }

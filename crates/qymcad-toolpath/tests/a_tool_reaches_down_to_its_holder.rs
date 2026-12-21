@@ -205,6 +205,28 @@ fn cones() -> impl Strategy<Value = Vec<HolderStep>> {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 24, ..ProptestConfig::default() })]
 
+    /// Reported behaviour: the nut of an ER11 collet was drawn cut off over the stock, a hat with nothing over it.
+    #[test]
+    fn a_tool_tells_how_high_its_holder_and_the_nose_over_it_reach_and_is_drawn_up_to_there(
+        tool in asked(),
+        nose_steps in cones(),
+    ) {
+        let holder_top = tool.stickout + tool.steps.iter().map(|step| step.height.mm).sum::<f64>();
+        let reach = tool.reach();
+        prop_assert!(reach.told_top().is_some_and(|top| (top.mm - holder_top).abs() <= HELD), "{:?}", reach.told_top());
+        let nose = SpindleNose::of(nose_steps.clone()).expect("a nose");
+        let nose_top = holder_top + nose_steps.iter().map(|step| step.height.mm).sum::<f64>();
+        let under = reach.under(&nose);
+        let top = under.told_top().expect("the top told");
+        prop_assert!((top.mm - nose_top).abs() <= HELD, "the nose ends at {nose_top}, told {}", top.mm);
+        let outline = under.outline(top);
+        let highest = outline.iter().map(|at| at.y).fold(f64::NEG_INFINITY, f64::max);
+        prop_assert!((highest - nose_top).abs() <= HELD, "drawn up to {highest}, the nose ends at {nose_top}");
+        // a tool of no holder tells no top
+        let bare = ToolBody { shank: Some(Length::mm(tool.shank)), length: None, stickout: Some(Length::mm(tool.stickout)) };
+        prop_assert_eq!(ToolReach::of(&mill(tool.flutes), bare, None).told_top(), None);
+    }
+
     #[test]
     fn every_step_of_a_holder_is_drawn_from_its_bottom_to_its_top_as_it_is_told(
         tool in asked(),
