@@ -58,6 +58,12 @@ radius typed, or **Straight down** - for a cutter that cuts with its end, or ove
 corners** runs the cutter into every inner corner, so a part with square corners fits into the pocket; corners sharper
 than 30° are not relieved.
 
+**Between levels**, in the same section, says what the cutter does when a level is cleared: **Lift** rises to the
+retract height and comes down again at the start of the next level; **Stay down** goes back over the floor it has
+cleared to where the level began and goes down to the next one from there, by **Into the material**. The cutter still
+rises where it cannot go back over a cleared floor: between pockets apart, where the rings of a level part round an
+island, and in **Adaptive** clearing.
+
 A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
 

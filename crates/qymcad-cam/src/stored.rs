@@ -236,6 +236,8 @@ pub(crate) struct PocketStored {
     entry: OpEntry,
     #[serde(default, skip_serializing_if = "crate::entries::rounded")]
     corners: InnerCorners,
+    #[serde(default, skip_serializing_if = "crate::entries::lifted")]
+    between: Between,
 }
 
 impl TryFrom<PocketStored> for PocketRecord {
@@ -258,6 +260,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             windows,
             entry,
             corners,
+            between,
         } = stored;
         let first = match (curves, outline) {
             (Some(curves), None) if islands.is_empty() => curves,
@@ -278,6 +281,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             windows,
             entry,
             corners,
+            between,
         })
     }
 }
@@ -297,6 +301,7 @@ impl From<PocketRecord> for PocketStored {
             windows,
             entry,
             corners,
+            between,
         } = record;
         let mut curves = curves.into_iter();
         PocketStored {
@@ -315,6 +320,7 @@ impl From<PocketRecord> for PocketStored {
             windows,
             entry,
             corners,
+            between,
         }
     }
 }

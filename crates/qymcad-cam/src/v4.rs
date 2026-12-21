@@ -193,6 +193,7 @@ impl KindV4 {
                     windows: crate::WindowsIn::PassedOver,
                     entry: OpEntry::default(),
                     corners: InnerCorners::Rounded,
+                    between: qymcad_toolpath::Between::Lift,
                 };
                 Raised { kind: OperationKind::Pocket(record), tool }
             }

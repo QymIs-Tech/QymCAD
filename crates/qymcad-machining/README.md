@@ -189,7 +189,8 @@ against them. The parts and the clamps of a setup are read once for the
 simulation, the check of a path and the preview of a tool (`setup_bodies.rs`).
 The walls of a contour are told to the controller by the compensation chosen at its tool (`op_compensation.rs`): in
 the computer, in the control, by the wear or by the wear turned round; how it goes from one level of a loop to the next
-by the choice beside it (`op_between.rs`): up and down again, or on round the loop.
+by the choice beside it (`op_between.rs`): up and down again, or on round the loop; a pocket takes the same choice: up
+and down again, or back over its cleared floor.
 The tool "Pattern" (`pattern_tool.rs`, `patterns.rs`) cuts the operations selected again at copies in a row, a grid or
 round a centre - parts on one sheet, the pockets of a flange - or once again; the path of every copy is drawn before
 Enter. "Save as template" in the menu of rows keeps them as a template of operations in a library of the person's

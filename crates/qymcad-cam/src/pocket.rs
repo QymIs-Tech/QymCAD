@@ -43,6 +43,8 @@ pub struct PocketRecord {
     pub entry: OpEntry,
     /// What is done at the inner corners of its walls.
     pub corners: InnerCorners,
+    /// How the cutter goes from one level to the next: up and down again, or back over the floor and on down.
+    pub between: qymcad_toolpath::Between,
 }
 
 /// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
@@ -98,6 +100,7 @@ impl PocketRecord {
             windows: WindowsIn::PassedOver,
             entry: OpEntry::default(),
             corners: InnerCorners::Rounded,
+            between: qymcad_toolpath::Between::Lift,
         }
     }
 

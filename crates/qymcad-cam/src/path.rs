@@ -392,6 +392,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
         direction: pocket.direction,
         spindle: SpindleTurn::Clockwise,
+        between: pocket.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
@@ -446,6 +447,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         feeds: values.feeds,
         direction: qymcad_toolpath::Direction::Climb,
         spindle: SpindleTurn::Clockwise,
+        between: qymcad_toolpath::Between::Lift,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })

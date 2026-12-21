@@ -221,6 +221,7 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
         feeds: feeds(),
         direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,
+        between: qymcad_toolpath::Between::Lift,
     }
 }
 
@@ -433,4 +434,22 @@ pub(crate) fn cone(degrees: f64) -> ConeSize {
 /// How much deeper the point of `cone` stands for every mm wider: one over the tangent of half its angle.
 pub(crate) fn rise(cone: ConeSize) -> f64 {
     1.0 / (cone.included.to_radians() / 2.0).tan()
+}
+
+/// How many times the cutter rises to the retract plane or over it along `path`.
+pub(crate) fn rises(path: &Toolpath) -> usize {
+    path.moves().iter().filter(|step| step.kind() == MoveKind::Retract).count()
+}
+
+/// The levels the cutter cuts at along `path`, in thousandths of a mm, each once.
+pub(crate) fn levels_cut(path: &Toolpath) -> Vec<i64> {
+    let mut levels: Vec<i64> = path
+        .moves()
+        .iter()
+        .filter(|step| step.kind() == MoveKind::Cut)
+        .filter_map(|step| qymcad_value::grid_cell(step.to().z * 1000.0, qymcad_value::CellSide::UNIT))
+        .collect();
+    levels.sort_unstable();
+    levels.dedup();
+    levels
 }

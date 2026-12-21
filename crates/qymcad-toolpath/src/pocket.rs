@@ -5,17 +5,17 @@
 //! The one job owned here: the moves of a pocket.
 
 use qymcad_curve2::arrange::Region;
-use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide};
+use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::before::CutBefore;
-use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
-use crate::entry::{Meet, RampOn, Turning, WayDown, go_down, plunge};
-use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed};
+use crate::cut::{Along, Layer, LoopDown, Stand, Way, down_round, layers, rapid, run, way_round};
+use crate::entry::{Between, Descent, Meet, RampOn, Turning, WayDown, go_down, plunge};
+use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed, turn_of};
 use crate::relief::{Spur, Walls, relieved};
 use crate::rings::{PocketWalls, Reach, Room, Rooms, Round, Visit};
 use crate::{
-    Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners, InputRefusal,
+    ArcTo, Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners, InputRefusal,
     Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
@@ -65,6 +65,8 @@ pub struct PocketJob<'a, T: Copy> {
     pub direction: Direction,
     /// The way the spindle turns, which decides the way round for a direction.
     pub spindle: SpindleTurn,
+    /// How the cutter goes from one level to the next.
+    pub between: Between,
 }
 
 impl<T: Copy> PocketJob<'_, T> {
@@ -260,25 +262,66 @@ impl<T: Copy> PocketJob<'_, T> {
         let Some(start) = first.and_then(|loops| loops.iter().find_map(Ready::start)) else { return Ok(()) };
         writer.push(rapid(MoveKind::Rapid, Point3::at(start, clearance))?)?;
         let mut over = start;
+        let mut stays = Stays::Up;
         for (index, &layer) in levels.iter().enumerate() {
             let loops = if index + 1 == levels.len() { last } else { before };
-            over = self.level(writer, loops, layer)?.unwrap_or(over);
+            let next = match levels.len().saturating_sub(index + 1) {
+                0 => None,
+                1 => Some(last),
+                _ => Some(before),
+            };
+            let left = self.level(writer, &LevelOf { loops, layer, stays, next })?;
+            over = left.at.unwrap_or(over);
+            stays = left.stays;
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(over, clearance))?)
     }
 
-    /// The moves of one level, up to the retract plane after its last loop; where the cutter stands then, `None` with
-    /// nothing to run.
-    fn level(&self, writer: &mut ToolpathWriter, loops: &[Ready], layer: Layer) -> Result<Option<Point2>, MoveRefusal> {
+    /// THE MOVES OF ONE LEVEL; the first loop gone down onto round itself where the level above stayed down. After its
+    /// last loop the cutter goes back over the floor of the level to the start of its first loop where it is asked to
+    /// stay down and the next level begins there ([`PocketJob::stays_on`]), else up to the retract plane. Where it
+    /// stands then, `None` with nothing run.
+    fn level(&self, writer: &mut ToolpathWriter, of: &LevelOf<'_>) -> Result<LevelLeft, MoveRefusal> {
+        let LevelOf { loops, layer, stays, next } = *of;
         let mut at = None;
         for ready in loops {
             let Some(start) = ready.start() else { continue };
-            self.enter(writer, &Entering { ready, start, at, layer })?;
+            match (at, stays) {
+                (None, Stays::Down) => {
+                    let Layer { above, z } = layer;
+                    let descent = Descent { course: &ready.pieces, above, z, slope: self.entry.slope() };
+                    down_round(writer, self.entry, LoopDown { descent, start })?;
+                }
+                (None, Stays::Up) | (Some(_), Stays::Up | Stays::Down) => {
+                    self.enter(writer, &Entering { ready, start, at, layer })?;
+                }
+            }
             run(writer, Along { kind: MoveKind::Cut, pieces: &ready.pieces, z: layer.z })?;
             at = Some(start);
         }
+        if let Some(first) = self.stays_on(loops, next) {
+            back_over(writer, loops, layer.z)?;
+            return Ok(LevelLeft { at: Some(first), stays: Stays::Down });
+        }
         self.lift(writer, at)?;
-        Ok(at)
+        Ok(LevelLeft { at, stays: Stays::Up })
+    }
+
+    /// WHERE THE CUTTER STAYS DOWN after the loops `loops` of a level, for the level below to begin: the start of their
+    /// first loop, where it is asked to stay down ([`Between::StayDown`]), every loop after the first was come onto
+    /// over the floor - so the way back over it stays on the floor cut - and the first loop of the level below,
+    /// `next`, begins where it does, gone down into the material. `None` where the cutter goes up.
+    fn stays_on(&self, loops: &[Ready], next: Option<&[Ready]>) -> Option<Point2> {
+        if self.between != Between::StayDown {
+            return None;
+        }
+        let first = loops.first()?;
+        let below = next?.first()?;
+        let over_floor = loops.iter().skip(1).all(|ready| matches!(ready.reach, Reach::Floor { .. }));
+        let downs = matches!(first.reach, Reach::Down) && matches!(below.reach, Reach::Down);
+        let start = first.start()?;
+        let same = below.start()?.distance(start) <= tol::SAME_POINT.mm;
+        (over_floor && downs && same).then_some(start)
     }
 
     /// The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
@@ -335,6 +378,67 @@ struct Passes<'a> {
     last: &'a [Ready],
     /// The levels, from the top down.
     levels: &'a [Layer],
+}
+
+/// Whether the cutter stays down from a level to the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stays {
+    /// Up to the retract plane, and down again from above.
+    Up,
+    /// Down at the start of the first loop, gone down round it to the next level.
+    Down,
+}
+
+/// A level of a pocket about to be cut.
+#[derive(Clone, Copy)]
+struct LevelOf<'a> {
+    /// Its loops in their turn.
+    loops: &'a [Ready],
+    layer: Layer,
+    /// How the cutter came from the level above.
+    stays: Stays,
+    /// The loops of the level below; `None` at the last.
+    next: Option<&'a [Ready]>,
+}
+
+/// How a level of a pocket was left: where the cutter stands over the floor, `None` with nothing run, and whether it
+/// stays down for the next.
+struct LevelLeft {
+    at: Option<Point2>,
+    stays: Stays,
+}
+
+/// THE WAY BACK OVER THE FLOOR OF A LEVEL from the start of its last loop to the start of its first, at its level `z`:
+/// the ways it came onto every loop after the first, run backwards from the last to the first - each over the floor
+/// cut already ([`Reach::Floor`]), so the way back takes nothing off.
+fn back_over(writer: &mut ToolpathWriter, loops: &[Ready], z: f64) -> Result<(), MoveRefusal> {
+    for place in (1..loops.len()).rev() {
+        let Some(Reach::Floor { by }) = loops.get(place).map(|ready| &ready.reach) else { continue };
+        let Some(from) = loops.get(place - 1).and_then(Ready::start) else { continue };
+        // the way is run forward by the ends of its pieces alone (`fed`), and the start a piece keeps need not meet
+        // the end before it (on the kit a ring 1.5 apart: 17 mm against 2 from the centre of an arc), so the way back
+        // goes to the end of the piece before, not to the start of the piece: `piece::reversed` would leave the circle
+        let began =
+            |index: usize| index.checked_sub(1).and_then(|before| by.get(before)).map_or(from, |piece| piece.end());
+        let end = by.last().map_or(from, |piece| piece.end());
+        writer.push(Move::new(MoveKind::LeadIn, Motion::Line { to: Point3::at(end, z), feed: FeedRef::Cut })?)?;
+        for index in (0..by.len()).rev() {
+            let Some(piece) = by.get(index) else { continue };
+            let to = Point3::at(began(index), z);
+            let motion = match piece {
+                Piece::Line(_) => Motion::Line { to, feed: FeedRef::Cut },
+                Piece::Arc(arc) => {
+                    let turn = match turn_of(*arc) {
+                        Winding::CounterClockwise => Winding::Clockwise,
+                        Winding::Clockwise => Winding::CounterClockwise,
+                    };
+                    Motion::Arc { arc: ArcTo { to, centre: arc.centre, turn }, feed: FeedRef::Cut }
+                }
+            };
+            writer.push(Move::new(MoveKind::LeadIn, motion)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// Where a ring of a pocket stands.

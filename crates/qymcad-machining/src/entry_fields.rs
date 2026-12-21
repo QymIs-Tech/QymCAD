@@ -150,6 +150,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         CutSort::Pocket => {
             spec.modes.push(ENTRY.spec()?);
             helix(spec)?;
+            spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)?;
             relief(spec)
         }
@@ -244,7 +245,8 @@ pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitF
             BETWEEN.cases(made)?,
         ]
         .concat(),
-        CutSort::Pocket | CutSort::Flats => ENTRY.cases(made)?,
+        CutSort::Pocket => [ENTRY.cases(made)?, BETWEEN.cases(made)?].concat(),
+        CutSort::Flats => ENTRY.cases(made)?,
         CutSort::Slot => ENTRY_OF_SLOT.cases(made)?,
         CutSort::Face => Vec::new(),
     })
@@ -329,6 +331,7 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
         OperationKind::Pocket(record) => OperationKind::Pocket(PocketRecord {
             entry: entry_asked(request, tool)?,
             corners: corners_asked(request),
+            between: BETWEEN.asked(request),
             ..record
         }),
         OperationKind::Flats(record) => {
@@ -381,7 +384,9 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
             let state = corners_again(lead_again(state, &LEAD_OUT, record.lead_out), record.corners);
             BETWEEN.put(COMPENSATION.put(state, record.compensation), record.between)
         }
-        OperationKind::Pocket(record) => corners_again(entry_again(state, record.entry), record.corners),
+        OperationKind::Pocket(record) => {
+            BETWEEN.put(corners_again(entry_again(state, record.entry), record.corners), record.between)
+        }
         OperationKind::Flats(record) => entry_again(state, record.entry),
         OperationKind::Slot(record) => entry_again(state, record.entry),
         OperationKind::Face(record) => with_number(state, RUN_OUT, record.run_out.mm),

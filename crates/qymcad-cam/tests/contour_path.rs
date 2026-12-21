@@ -376,6 +376,36 @@ fn a_contour_asked_to_stay_down_rises_once_for_its_loop_where_lifted_it_rises_ev
 }
 
 #[test]
+fn a_pocket_asked_to_stay_down_rises_fewer_times_than_lifted_and_cuts_as_deep() {
+    let placed = Placement::IDENTITY;
+    let section = section_placed(placed);
+    let setup = setup_of(placed);
+    let cut = |between| {
+        let mut record = PocketRecord::of(vec![chain(top())], &mill());
+        record.between = between;
+        record.heights.bottom = HeightAt { from: HeightFrom::Zero, offset: Length::mm(-8.0) };
+        let parts = OperationParts::of(&section, &OperationKind::Pocket(record.clone()));
+        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts }).expect("a path");
+        let runs = path.drawn(tol::SAG_MIN);
+        let lowest = runs.iter().flat_map(|run| run.points.iter()).map(|p| p.z).fold(f64::INFINITY, f64::min);
+        let qymcad_cam::PathWork::Moves(moves) = path.work else { panic!("a pocket of moves") };
+        let rises = moves.moves().iter().filter(|step| step.kind() == qymcad_toolpath::MoveKind::Retract).count();
+        PocketCut { rises, lowest }
+    };
+    let lifted = cut(qymcad_toolpath::Between::Lift);
+    let down = cut(qymcad_toolpath::Between::StayDown);
+    assert!(lifted.rises > 2, "lifted it rises {} times", lifted.rises);
+    assert_eq!(down.rises, 2, "staying down it rises {} times, lifted {}", down.rises, lifted.rises);
+    assert!((down.lowest - lifted.lowest).abs() <= tol::WELD.mm, "down {} lifted {}", down.lowest, lifted.lowest);
+}
+
+/// What a pocket cut came to: how many times the cutter rose, and its lowest point.
+struct PocketCut {
+    rises: usize,
+    lowest: f64,
+}
+
+#[test]
 fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not_of_the_copy() {
     let standing = Placement { rotation: Rotation3::about(Unit3::X, Angle::degrees(90.0)), shift: Vec3::ZERO };
     let section = section_placed(standing);

@@ -241,16 +241,34 @@ fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal> {
 /// point; the level it stands at then.
 fn down_along(writer: &mut ToolpathWriter, pass: &Pass<'_>, course: &[Piece]) -> Result<f64, MoveRefusal> {
     let Layer { above, z } = pass.layer;
-    match pass.entry {
-        Entry::Plunge => {
-            let at = course.first().map_or(pass.down, |piece| piece.start());
-            plunge(writer, Point3::at(at, z))?;
-        }
-        Entry::Ramp(_) | Entry::Helix(_) => {
-            crate::entry::ramp(writer, Descent { course, above, z, slope: pass.entry.slope() })?;
-        }
-    }
+    let descent = Descent { course, above, z, slope: pass.entry.slope() };
+    down_round(
+        writer,
+        pass.entry,
+        LoopDown { descent, start: course.first().map_or(pass.down, |first| first.start()) },
+    )?;
     Ok(z)
+}
+
+/// THE WAY DOWN ROUND A CLOSED LOOP CUT AT THE LEVEL ABOVE, the cutter standing at its start there: round it by the
+/// slope of `entry`, or straight down at its start for a cutter that cuts at its point - the way a cutter that stays
+/// down between levels goes on, in a contour and in a pocket alike.
+pub(crate) fn down_round(writer: &mut ToolpathWriter, entry: Entry, down: LoopDown<'_>) -> Result<(), MoveRefusal> {
+    let LoopDown { descent, start } = down;
+    match entry {
+        Entry::Plunge => plunge(writer, Point3::at(start, descent.z)),
+        Entry::Ramp(_) | Entry::Helix(_) => crate::entry::ramp(writer, descent),
+    }
+}
+
+/// A closed loop to go down round: the descent along it, and its start, where a cutter that cuts at its point goes
+/// straight down.
+#[derive(Clone, Copy)]
+pub(crate) struct LoopDown<'a> {
+    /// The descent along the loop.
+    pub(crate) descent: Descent<'a>,
+    /// The start of the loop, where the cutter stands.
+    pub(crate) start: Point2,
 }
 
 /// The moves of the line `line` told at the level `z`.

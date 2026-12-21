@@ -162,6 +162,7 @@ impl<T: Copy> FlatsJob<'_, T> {
             feeds: self.feeds,
             direction: self.direction,
             spindle: self.spindle,
+            between: crate::Between::Lift,
         }
     }
 

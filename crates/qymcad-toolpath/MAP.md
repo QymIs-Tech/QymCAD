@@ -218,6 +218,8 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `fn from_above(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way of `pass` from over its start at the retract plane down into the material and onto its course, compensation gone on where it is told; the level the cutter stands at then.
 - `fn up(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<(), MoveRefusal>` - The way of `pass` off its course and up to the retract plane over its end, compensation gone off where it is told and the line of the part told in its place.
 - `fn down_along(writer: &mut ToolpathWriter, pass: &Pass<'_>, course: &[Piece]) -> Result<f64, MoveRefusal>` - THE WAY DOWN OF A PASS FROM THE ONE ABOVE IT along the closed `course`, the cutter standing where that one ended on it, at its level - its start: round it by the slope of the way down, or straight down for a cutter that cuts at its point; the level it stands at then.
+- `pub(crate) fn down_round(writer: &mut ToolpathWriter, entry: Entry, down: LoopDown<'_>) -> Result<(), MoveRefusal>` - THE WAY DOWN ROUND A CLOSED LOOP CUT AT THE LEVEL ABOVE, the cutter standing at its start there: round it by the slope of `entry`, or straight down at its start for a cutter that cuts at its point - the way a cutter that stays down between levels goes on, in a contour and in a pocket alike.
+- `pub(crate) struct LoopDown` - A closed loop to go down round: the descent along it, and its start, where a cutter that cuts at its point goes straight down.
 - `fn told_moves(line: ToldLine<'_>, z: f64) -> Result<Vec<Move>, MoveRefusal>` - The moves of the line `line` told at the level `z`.
 - `fn onto_course(writer: &mut ToolpathWriter, pass: &Pass<'_>) -> Result<f64, MoveRefusal>` - The way down of `pass` from over its start onto its course; the level the cutter stands at then.
 - `pub(crate) struct Along` - Pieces fed level as one kind of move.
@@ -771,11 +773,16 @@ The 2D pocket: the material inside a region - an outline less its islands - clea
   - `pub(crate) fn ring(&self, along: &Contour<T>, stand: Stand) -> Result<Vec<Piece>, PocketRefusal>` - The loop `along`, the cutter standing `stand` of it, run the way round the direction asks from the middle of its longest piece.
   - `fn cut(&self, writer: &mut ToolpathWriter, passes: &Passes<'_>) -> Result<(), PocketRefusal>` - The moves: to the clearance over the first loop, every loop of every level in its turn, up to the clearance.
   - `fn moves(&self, writer: &mut ToolpathWriter, passes: &Passes<'_>) -> Result<(), MoveRefusal>` - The moves of [`PocketJob::cut`].
-  - `fn level(&self, writer: &mut ToolpathWriter, loops: &[Ready], layer: Layer) -> Result<Option<Point2>, MoveRefusal>` - The moves of one level, up to the retract plane after its last loop; where the cutter stands then, `None` with nothing to run.
+  - `fn level(&self, writer: &mut ToolpathWriter, of: &LevelOf<'_>) -> Result<LevelLeft, MoveRefusal>` - THE MOVES OF ONE LEVEL; the first loop gone down onto round itself where the level above stayed down.
+  - `fn stays_on(&self, loops: &[Ready], next: Option<&[Ready]>) -> Option<Point2>` - WHERE THE CUTTER STAYS DOWN after the loops `loops` of a level, for the level below to begin: the start of their first loop, where it is asked to stay down ([`Between::StayDown`]), every loop after the first was come onto over the floor - so the way back over it stays on the floor cut - and the first loop of the level below, `next`, begins where it does, gone down into the material.
   - `fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal>` - The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
   - `pub(crate) fn lift(&self, writer: &mut ToolpathWriter, at: Option<Point2>) -> Result<(), MoveRefusal>` - Up to the retract plane from where the cutter stands at a level, if it does.
 - `pub(crate) struct Clearing` - A region about to be cleared: how far the centre of the cutter keeps off its walls, mm, and the levels.
 - `struct Passes` - The loops run at the levels of a region.
+- `enum Stays` - Whether the cutter stays down from a level to the next.
+- `struct LevelOf` - A level of a pocket about to be cut.
+- `struct LevelLeft` - How a level of a pocket was left: where the cutter stands over the floor, `None` with nothing run, and whether it stays down for the next.
+- `fn back_over(writer: &mut ToolpathWriter, loops: &[Ready], z: f64) -> Result<(), MoveRefusal>` - THE WAY BACK OVER THE FLOOR OF A LEVEL from the start of its last loop to the start of its first, at its level `z`: the ways it came onto every loop after the first, run backwards from the last to the first - each over the floor cut already ([`Reach::Floor`]), so the way back takes nothing off.
 - `struct RingAt` - Where a ring of a pocket stands.
 - `struct Ready` - A loop ready to be cut: relieved at its corners, with the way down into it.
 - `impl Ready`

@@ -26,28 +26,10 @@ const LEVELS: usize = 4;
 /// How far a fed move of the cutter of the kit may come to the part, mm: its radius, less the rounding of an arc.
 const KEEPS: f64 = 3.0 - 1e-6;
 
-/// How many times the cutter rises to the retract plane or over it along `path`.
-fn rises(path: &Toolpath) -> usize {
-    path.moves().iter().filter(|step| step.kind() == MoveKind::Retract).count()
-}
-
 /// The lowest a fed move of `path` goes.
 fn lowest(path: &Toolpath) -> f64 {
     let fed = path.moves().iter().filter(|step| step.kind() != MoveKind::Rapid && step.kind() != MoveKind::Retract);
     fed.map(|step| step.to().z).fold(f64::INFINITY, f64::min)
-}
-
-/// The levels the cutter cuts at along `path`, in thousandths of a mm, each once.
-fn levels_cut(path: &Toolpath) -> Vec<i64> {
-    let mut levels: Vec<i64> = path
-        .moves()
-        .iter()
-        .filter(|step| step.kind() == MoveKind::Cut)
-        .filter_map(|step| qymcad_value::grid_cell(step.to().z * 1000.0, qymcad_value::CellSide::UNIT))
-        .collect();
-    levels.sort_unstable();
-    levels.dedup();
-    levels
 }
 
 /// Whether the cutter goes straight down anywhere after its first cut along `path`.
@@ -100,11 +82,11 @@ fn a_cutter_asked_to_stay_down_rises_once_for_a_closed_course_and_cuts_every_lev
                     let down = path_of(&shape.chain, ask(Between::StayDown));
                     let row = format!("{} {side:?} {entry:?} {}", shape.name, named.name);
                     // after every level and once more to the clearance plane, lifted; once and the clearance, down
-                    assert_eq!(rises(&lifted), LEVELS + 1, "{row}: lifted");
-                    assert_eq!(rises(&down), 2, "{row}: staying down it rises {} times", rises(&down));
+                    assert_eq!(kit::rises(&lifted), LEVELS + 1, "{row}: lifted");
+                    assert_eq!(kit::rises(&down), 2, "{row}: staying down it rises {} times", kit::rises(&down));
                     assert!((lowest(&down) - BOTTOM).abs() < 1e-9, "{row}: it stops at {}", lowest(&down));
-                    assert_eq!(levels_cut(&down), levels_cut(&lifted), "{row}: the levels cut differ");
-                    assert_eq!(levels_cut(&down).len(), LEVELS, "{row}: levels cut");
+                    assert_eq!(kit::levels_cut(&down), kit::levels_cut(&lifted), "{row}: the levels cut differ");
+                    assert_eq!(kit::levels_cut(&down).len(), LEVELS, "{row}: levels cut");
                     if matches!(entry, Entry::Ramp(_)) {
                         assert!(!plunges_after_a_cut(&down), "{row}: it goes straight down between levels");
                     }
@@ -127,7 +109,7 @@ fn a_course_that_does_not_close_rises_after_every_level_even_asked_to_stay_down(
         let ask = Ask::plain(side, Entry::Ramp(EntrySlope::DEFAULT), kit::direct());
         let lifted = path_of(&chain, ask(Between::Lift));
         let down = path_of(&chain, ask(Between::StayDown));
-        assert_eq!(rises(&down), rises(&lifted), "{side:?}");
+        assert_eq!(kit::rises(&down), kit::rises(&lifted), "{side:?}");
         assert_eq!(down.moves(), lifted.moves(), "{side:?}: an open course is cut alike either way");
     }
 }
@@ -142,8 +124,13 @@ fn a_level_over_tabs_and_a_radius_told_make_the_cutter_rise_as_it_does_lifted() 
     let lifted = path_of(&chain, tabbed(Between::Lift));
     let down = path_of(&chain, tabbed(Between::StayDown));
     // down from -2 to -4 only, up after -4, -6 and -7 as lifted: one rise fewer, the hops over the tabs alike
-    assert_eq!(rises(&down) + 1, rises(&lifted), "staying down over tabs it rises {} times", rises(&down));
-    assert_eq!(levels_cut(&down), levels_cut(&lifted), "over tabs the levels cut differ");
+    assert_eq!(
+        kit::rises(&down) + 1,
+        kit::rises(&lifted),
+        "staying down over tabs it rises {} times",
+        kit::rises(&down)
+    );
+    assert_eq!(kit::levels_cut(&down), kit::levels_cut(&lifted), "over tabs the levels cut differ");
     let straight = Lead::Straight(LeadSize::new(Length::mm(2.0)).expect("a lead"));
     let led = Leads { lead_in: straight, lead_out: straight };
     for compensation in [Compensation::InControl, Compensation::Wear, Compensation::InverseWear] {
