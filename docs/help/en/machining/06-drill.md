@@ -9,6 +9,8 @@ reamer or a counterbore - in one cycle, by the shortest way between them.
 2. Select a hole of the part on the table - its wall, or the circle of its rim - and press **Drill holes** on the bar.
    With nothing selected, press **Drill holes** and click the holes one by one. Press **Same diameter** on the bar to
    take every hole of the part of the diameter selected.
+3. Holes of several parts may be selected together: Enter makes a drilling for each part, each in the setup of its
+   part, as one step to undo. The paths of all of them are drawn before Enter.
 
 The path of the drill is drawn at once: the moves through the air in dashed yellow, the strokes down in red. Choose
 the **Cycle** on the bar:

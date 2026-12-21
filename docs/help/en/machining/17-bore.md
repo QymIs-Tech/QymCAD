@@ -11,7 +11,8 @@ helix of the pitch.
 1. Make a setup of the part (**Set up**).
 2. Select a hole of the part on the table - its wall, or the circle of its rim - or a circle of a sketch lying on the
    part, and press **Bore** on the bar. A circle of a sketch is bored through the part under it. With nothing
-   selected, press **Bore** and click the holes one by one.
+   selected, press **Bore** and click the holes one by one. Holes of several parts selected together make a boring
+   for each part, as one step to undo; a thread milling does the same.
 
 The path is drawn at once: the cutter goes down a helix from the top of the material to the floor of the hole, or 1 mm
 past the bottom of a hole that comes out, goes round once there and leaves along the axis. Choose what to **Take out**

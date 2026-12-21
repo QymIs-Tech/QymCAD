@@ -588,9 +588,7 @@ impl CamSectionOp {
             CamStep::RemoveSetup => Ok(CamOp::Record(RecordOp::RemoveSetup(named(request)?))),
             CamStep::ActivateSetup => Ok(CamOp::Record(RecordOp::ActivateSetup(named(request)?))),
             CamStep::OrderByTools => Ok(CamOp::Record(RecordOp::OrderByTools(named(request)?))),
-            CamStep::Add(sort) => {
-                Ok(CamOp::Record(RecordOp::AddOperation(Box::new(operation_asked(request, read, sort)?.operation()))))
-            }
+            CamStep::Add(sort) => Ok(CamOp::Record(crate::cuts::operations_added(request, read, sort)?)),
             CamStep::Change(sort) => {
                 Ok(CamOp::Record(RecordOp::ChangeOperation(Box::new(operation_changed(request, read, sort)?))))
             }

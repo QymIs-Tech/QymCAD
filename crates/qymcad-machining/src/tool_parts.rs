@@ -250,6 +250,54 @@ pub(crate) fn operation_drafted(
     drafted(draft, read, own, |request, chain| operation_asked(request, chain, sort))
 }
 
+/// THE OPERATIONS OF `sort` A TOOL HOLDS NOW, one to each request its add is read as ([`crate::cuts::asks_of`]: for
+/// holes on several copies, one to a copy), each read by [`operation_drafted`]; the first is what the bar shows. One
+/// entry for a request that waits or is refused.
+pub(crate) fn operations_drafted(
+    draft: Draft,
+    read: &ToolRead<'_>,
+    own: &OwnSection,
+    sort: OperationSort,
+) -> Vec<Result<Option<Drafted<OperationAsked>>, Refusal>> {
+    let Draft::Ready(Product::Section(request)) = &draft else {
+        return vec![operation_drafted(draft, read, own, sort)];
+    };
+    crate::cuts::asks_of(request, own, sort)
+        .into_iter()
+        .map(|one| operation_drafted(Draft::Ready(Product::Section(one)), read, own, sort))
+        .collect()
+}
+
+/// THE PATHS OF THE OPERATIONS `rest` drawn into `derived` beside the one its preview was finished with: what a tool of
+/// holes picked on several copies shows of the copies after the first; a refusal said.
+pub(crate) fn with_rest(mut derived: Derived, rest: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>) -> Derived {
+    for one in rest {
+        let drawn = one.and_then(|drafted| match drafted {
+            Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held),
+            None => Ok(Vec::new()),
+        });
+        match drawn {
+            Ok(drawn) => {
+                derived.inputs = drawn.into_iter().fold(std::mem::take(&mut derived.inputs), OverlayList::with);
+            }
+            Err(refusal) => derived.says.push(Notice::of(&refusal)),
+        }
+    }
+    derived
+}
+
+/// THE REQUESTS OF A TOOL CHECKED BEFORE ENTER, each as [`checked`] checks one: the request `draft` makes while every
+/// operation `drafted` reads and computes its path; else the first refusal.
+pub(crate) fn checked_each(
+    drafted: Vec<Result<Option<Drafted<OperationAsked>>, Refusal>>,
+    draft: impl FnOnce() -> Draft,
+) -> Draft {
+    match drafted.into_iter().find_map(path_refused) {
+        None => draft(),
+        Some(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
+    }
+}
+
 /// THE REQUEST OF A TOOL CHECKED BEFORE ENTER: the request `draft` makes while the operation `drafted` reads and its
 /// path computes ([`crate::path_view::path_in_world`]); else the refusal, said where the tool is, so Enter makes
 /// nothing a path refuses. A tool waiting for a pick gives its request as it is.
@@ -257,14 +305,20 @@ pub(crate) fn checked(
     drafted: Result<Option<Drafted<OperationAsked>>, Refusal>,
     draft: impl FnOnce() -> Draft,
 ) -> Draft {
+    match path_refused(drafted) {
+        None => draft(),
+        Some(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
+    }
+}
+
+/// Why the operation `drafted` makes no path: its reading or its path refused; `None` while it waits or its path
+/// computes.
+fn path_refused(drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Option<Refusal> {
     let path = drafted.and_then(|drafted| match drafted {
         Some(drafted) => crate::path_view::path_in_world(&drafted.asked.operation(), &drafted.held).map(|_| ()),
         None => Ok(()),
     });
-    match path {
-        Ok(()) => draft(),
-        Err(refusal) => Draft::Refused(DraftRefusal { refusal, at: InputRef::Whole }),
-    }
+    path.err()
 }
 
 /// THE CHOICE A GROUP OF THE BAR HOLDS IN ITS SPEC, listed first before the choices the take lists live: the fresh tool

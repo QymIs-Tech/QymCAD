@@ -6,7 +6,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, ModeIs, code};
 
 use super::Setup;
-use super::steps::{Corners, Round, block_part, cylinder, part_in_assembly};
+use super::steps::{Corners, HoleSize, Round, block, block_part, cylinder, hole, part_in_assembly};
 use crate::driver::Driver;
 use crate::error::DriverError;
 
@@ -268,6 +268,42 @@ pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(
     let top = Aim::Face(qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
     bring_in_at(driver, &top)?;
     run_on(driver, RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied })
+}
+
+/// How far apart the two holed blocks of [`two_holed_blocks_on_setup`] stand along X, mm.
+const HOLED_STEP: f64 = 60.0;
+/// The depth of a hole right through a block 10 high, mm.
+const THROUGH_BLOCK: f64 = 15.0;
+
+/// TWO BLOCKS WITH A HOLE ON ONE SETUP: two parts of an assembly, blocks 40 x 30 x 10 standing 60 apart along X, each
+/// drilled through at (20, 15) of its own, 20 across; both brought into the Machining and set up together by clicks
+/// on their tops at (5, 5) of each, clear of the holes; nothing selected.
+pub(super) fn two_holed_blocks_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError> {
+    super::assembly::empty_assembly(driver, setup)?;
+    let height = qymcad_tool::kit::BLOCK.height;
+    let mut tops: Vec<Aim> = Vec::new();
+    for along in [0.0, HOLED_STEP] {
+        part_in_assembly(driver, |driver| {
+            let corners = Corners {
+                from: qymcad_math::Point2 { x: along, y: 0.0 },
+                to: qymcad_math::Point2 { x: along + 40.0, y: 30.0 },
+            };
+            block(driver, corners, height)?;
+            let centre = qymcad_math::Point3 { x: along + 20.0, y: 15.0, z: height };
+            hole(driver, centre, HoleSize { diameter: 20.0, depth: THROUGH_BLOCK })
+        })?;
+        tops.push(Aim::Face(qymcad_math::Point3 { x: along + 5.0, y: 5.0, z: height }));
+    }
+    machining_on(driver)?;
+    for top in &tops {
+        bring_in_at(driver, top)?;
+    }
+    driver.clear_selection()?;
+    driver.select(&tops)?;
+    driver.run_named(qymcad::harness::MACHINING, code!("setup"))?;
+    driver.enter()?;
+    driver.settle()?;
+    driver.clear_selection()
 }
 
 /// THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought

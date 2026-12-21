@@ -15,11 +15,14 @@ use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::builtin;
-use qymcad_tool::{Need, Reset, RowKind, SectionRequest, Shown, SlotKey, SlotSpec, SlotValue, Takes, TakesBefore};
+use qymcad_tool::{
+    Need, Reset, RowKind, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, SlotValue, Takes, TakesBefore,
+};
 
 use crate::card_fields::{Choosable, Offered};
 use crate::chain::{ChainRead, PickedCopy, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
+use crate::kept::OwnSection;
 use crate::laid::copy_item;
 use crate::named::{operation_named, picks_in};
 use crate::op_choice::OpChoice;
@@ -215,6 +218,30 @@ pub(crate) fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Resul
     spot_holes(ask, |part| crate::op_setup::of_parts(request, read.section, &[part.id]), read)
 }
 
+/// THE REQUEST `request` SPLIT BY THE COPIES ITS HOLES LIE ON: a request to a copy, each holding the picks of the holes
+/// on that copy and the rest of `request` as it is, in the order the copies were first picked
+/// ([`crate::chain::copies_picked`]); `request` alone where its holes lie on one copy, or are not all picks of copies
+/// (points of a sketch), which its own reading judges.
+pub(crate) fn by_copy(request: &SectionRequest, own: &OwnSection) -> Vec<SectionRequest> {
+    let Ok(copies) = crate::chain::copies_picked(&picks_in(request, HOLES), own) else { return vec![request.clone()] };
+    if copies.len() < 2 {
+        return vec![request.clone()];
+    }
+    copies
+        .iter()
+        .map(|copy| {
+            let on = |put: &&SlotPut| put.slot.as_str() != HOLES || copy_of_pick(&put.value, own) == Some(copy.part);
+            SectionRequest { picks: request.picks.iter().filter(on).cloned().collect(), ..request.clone() }
+        })
+        .collect()
+}
+
+/// The copy a pick lies on; `None` for a pick of no copy.
+fn copy_of_pick(value: &SlotValue, own: &OwnSection) -> Option<PartCopyId> {
+    let SlotValue::Item(Picked { item: ItemRef::Laid(laid), .. }) = value else { return None };
+    crate::laid::copy_of(*laid, own)
+}
+
 /// The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
 struct CopyRead {
     /// The holes picked.
@@ -384,7 +411,7 @@ pub(crate) fn holes_slot(holes: &SlotKey, ask: Key) -> SlotSpec {
 
 /// THE WALLS OF `holes` AS PICKS on their copy, or what was picked of their sketch: what the tool reopened on an
 /// operation of holes shows picked.
-pub(crate) fn walls_of(own: &crate::kept::OwnSection, holes: &HolesTaken) -> Vec<SlotValue> {
+pub(crate) fn walls_of(own: &OwnSection, holes: &HolesTaken) -> Vec<SlotValue> {
     if let Some(source) = holes.sketch() {
         return crate::taken::sketch_picks(source);
     }

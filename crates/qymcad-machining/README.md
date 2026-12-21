@@ -144,7 +144,11 @@ cutter; told changed after a rebuild, "Take the holes again" in its menu), feeds
 counterbore - in the cycle chosen on its bar (by the tool, drill, dwell, peck, chip break, tap, ream, ream with a pause), to
 the bottom of the holes, to a width at the top or to a depth, the cutter's diameter, the peck, the pause, the width and
 the depth in its box, "Same
-diameter" on its bar taking every hole of the copy of that diameter; its row "Drill 1" reopens it. "Find holes"
+diameter" on its bar taking every hole of the copy of that diameter; its row "Drill 1" reopens it. Holes picked on
+several copies make a drilling to each copy as one step (`cuts::operations_added`, the request split by
+`drills::by_copy` through `cuts::asks_of`); its preview draws every one (`tool_parts::operations_drafted`,
+`tool_parts::with_rest`) and Enter waits for the path of each (`tool_parts::checked_each`); "Bore" and "Mill a thread"
+do the same. "Find holes"
 (`find_tool.rs`) takes a copy, finds every hole drilled from the top of the setup chosen and adds a drilling to each
 diameter as one step - a counterbore for the flat step a narrower hole opens under, then the countersinking of the
 countersunk holes - the holes left out counted.

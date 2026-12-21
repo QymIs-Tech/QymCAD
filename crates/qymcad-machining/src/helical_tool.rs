@@ -35,8 +35,8 @@ use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
 use crate::tool_parts::{
-    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked, count_spec, kept,
-    opened, operation_drafted, section_draft,
+    CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, bounded_spec, checked_each, count_spec,
+    kept, opened, operations_drafted, section_draft, with_rest,
 };
 
 /// The head of the command of a boring.
@@ -97,7 +97,8 @@ impl HelicalTool {
     /// The preview of the tool in hand, before the choices of its tool are put on it ([`Tool::derive`]).
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
         let of = PreviewOf { bar: &self.bar, section: &self.section, state, read };
-        let mut seen = match opened(of, self.drafted(state, read)) {
+        let mut every = self.every_drafted(state, read).into_iter();
+        let mut seen = match opened(of, every.next().unwrap_or(Ok(None))) {
             Opened::Drafted(seen) => seen,
             Opened::Shown(derived) => return *derived,
         };
@@ -122,7 +123,8 @@ impl HelicalTool {
             | OperationKind::Chamfer(_) => Vec::new(),
         };
         let path = seen.path();
-        seen.finished(path)
+        // holes picked on several copies: an operation to each, the path of every one drawn
+        with_rest(seen.finished(path), every.collect())
     }
 
     /// The tool of `sort` of the workbench `bench`.
@@ -239,10 +241,13 @@ impl HelicalTool {
         )
     }
 
-    /// THE OPERATION THE TOOL HOLDS NOW, read off the section: what the preview draws. `Ok(None)` while the request
-    /// waits for a pick; the refusal of a request that names none.
-    fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal> {
-        operation_drafted(self.drafted_request(state, read), read, &self.section, self.sort.operation())
+    /// THE OPERATIONS THE TOOL HOLDS NOW: one to each copy its holes lie on ([`operations_drafted`]).
+    fn every_drafted(
+        &self,
+        state: &ToolState,
+        read: &ToolRead<'_>,
+    ) -> Vec<Result<Option<Drafted<OperationAsked>>, Refusal>> {
+        operations_drafted(self.drafted_request(state, read), read, &self.section, self.sort.operation())
     }
 }
 
@@ -274,9 +279,10 @@ impl Tool for HelicalTool {
         self.bar.listed(self.preview(state, read), state, read, &self.section)
     }
 
-    /// The operation held, made as one request on the section; nothing while its path is refused ([`checked`]).
+    /// The operation held, made as one request on the section; nothing while the path of any operation it makes is
+    /// refused ([`checked_each`]).
     fn request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        checked(self.drafted(state, read), || self.drafted_request(state, read))
+        checked_each(self.every_drafted(state, read), || self.drafted_request(state, read))
     }
 
     fn back(&self, state: &ToolState) -> Back {

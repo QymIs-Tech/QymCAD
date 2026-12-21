@@ -16,6 +16,7 @@ use qymcad_tool::{Lit, SectionRequest};
 use qymcad_toolpath::{Coolant, CutterSwept, CutterUse, Direction, FaceRows, MoveKind};
 
 use crate::chain::{ChainRead, copy_drawn};
+use crate::kept::OwnSection;
 use crate::named::OperationSort;
 use crate::section::{told, typed};
 use crate::swept::{CutOver, OffWalls, PartUnder, Swept, WaysOver};
@@ -132,6 +133,44 @@ pub(crate) fn operation_asked(
         OperationSort::Thread => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Thread),
     }?;
     crate::op_heights::raised(crate::op_rates::rated(asked, request, read)?, request)
+}
+
+/// THE OPERATIONS AN ADD OF `sort` MAKES, as one step: the one `request` asks ([`operation_asked`]); for holes picked on
+/// several copies, a drilling, a boring or a thread milling to each copy ([`crate::drills::by_copy`]), each in the setup
+/// of its copy.
+///
+/// # Errors
+///
+/// The refusal of the reading of any of them.
+pub(crate) fn operations_added(
+    request: &SectionRequest,
+    read: ChainRead<'_>,
+    sort: OperationSort,
+) -> Result<qymcad_cam::RecordOp, Refusal> {
+    let asked = asks_of(request, read.own, sort)
+        .iter()
+        .map(|one| operation_asked(one, read, sort))
+        .collect::<Result<Vec<OperationAsked>, Refusal>>()?;
+    if let [one] = asked.as_slice() {
+        return Ok(qymcad_cam::RecordOp::AddOperation(Box::new(one.operation())));
+    }
+    Ok(qymcad_cam::RecordOp::AddRows(asked.iter().map(|one| qymcad_cam::RowDraft::from(one.operation())).collect()))
+}
+
+/// THE REQUESTS AN ADD OF `sort` IS READ AS: one to each copy its holes lie on for an operation of holes
+/// ([`crate::drills::by_copy`]); `request` itself for any other.
+pub(crate) fn asks_of(request: &SectionRequest, own: &OwnSection, sort: OperationSort) -> Vec<SectionRequest> {
+    match sort {
+        OperationSort::Drill | OperationSort::Bore | OperationSort::Thread => crate::drills::by_copy(request, own),
+        OperationSort::Contour
+        | OperationSort::Pocket
+        | OperationSort::Face
+        | OperationSort::Flats
+        | OperationSort::Slot
+        | OperationSort::Engrave
+        | OperationSort::VCarve
+        | OperationSort::Chamfer => vec![request.clone()],
+    }
 }
 
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).

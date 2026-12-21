@@ -754,6 +754,9 @@ The fixtures of the Machining: a part brought into it, worked in. The one job ow
 - `pub(super) fn template_chosen_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK ON A SETUP WITH ITS CONTOUR KEPT AS A TEMPLATE AND CHOSEN: [`contour_on_setup`]; the row of the contour kept by "Save as template" of its menu unless the person's library lists that template already, so a second build over the same folder adds none; "Apply template" taken on the top, the template chosen on its bar by its name and the tool let go by Esc - it keeps the choice for its next take, as it does for a person; nothing selected.
 - `fn kept_template(driver: &mut Driver, apply: RunOn<'_>) -> Result<ModeIs, DriverError>` - THE TEMPLATE OF THE FIRST CONTOUR on the bar of "Apply template" in hand: the one the library lists already, else the row of the contour kept by "Save as template" of its menu and the tool taken again by `apply`.
 - `pub(super) fn hole_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH A HOLE ON A SETUP: the block drilled through at (20, 15), 20 across, brought into the Machining and set up, both by a click on its top at (5, 5), clear of the hole; nothing selected.
+- `const HOLED_STEP: f64` - How far apart the two holed blocks of [`two_holed_blocks_on_setup`] stand along X, mm.
+- `const THROUGH_BLOCK: f64` - The depth of a hole right through a block 10 high, mm.
+- `pub(super) fn two_holed_blocks_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - TWO BLOCKS WITH A HOLE ON ONE SETUP: two parts of an assembly, blocks 40 x 30 x 10 standing 60 apart along X, each drilled through at (20, 15) of its own, 20 across; both brought into the Machining and set up together by clicks on their tops at (5, 5) of each, clear of the holes; nothing selected.
 - `pub(super) fn holes_block_on_setup(driver: &mut Driver, setup: Setup) -> Result<(), DriverError>` - THE BLOCK WITH HOLES OF TWO DIAMETERS ON A SETUP: the block with holes from its top and one into its front, brought into the Machining and set up, both by a click on its top at (36, 26), clear of the holes; nothing selected.
 - `pub fn run_on_line(driver: &mut Driver, command: qymcad_value::Code, at: qymcad_math::Point3) -> Result<(), DriverError>` - THE COMMAND `command` TAKEN AND A CURVE CLICKED at `at` in the world - the sketches of the parts brought in shown while it is in hand - the tool left in hand.
 - `pub fn seen_on_last_sketch(driver: &Driver, at: qymcad_math::Point2) -> Result<qymcad_math::Point3, DriverError>` - Where `at` of the sheet of the last sketch of the document stands in the world, as the rebuild seated the sketch.
@@ -792,7 +795,7 @@ THE DOCUMENTS THE TOOL CONTRACTS START FROM, each built through the driver as a 
 
 - `pub enum Fixture` - A DOCUMENT A CONTRACT STARTS FROM.
 - `impl Fixture`
-  - `pub const ALL: [Fixture; 62]` - Every fixture.
+  - `pub const ALL: [Fixture; 63]` - Every fixture.
   - `pub fn code(self) -> &'static str` - The code a contract names the fixture by.
   - `pub fn of(fixture: &FixtureRef) -> Option<Fixture>` - The fixture a contract names; `None` for a document of a plugin's archive or a code the harness does not build.
   - `pub fn missing(contracts: &[ToolContract]) -> Vec<FixtureRef>` - Every fixture the contracts name that the harness does not build: empty when the catalogue is whole.

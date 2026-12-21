@@ -298,3 +298,35 @@ fn find_holes_cuts_a_counterbore_before_the_hole_under_it() {
     assert!(tools[0].starts_with("Counterbore"), "the recess is cut by {}", tools[0]);
     assert!((made[1].drill - 6.0).abs() < 1e-6, "the hole is not drilled after: {tools:?}");
 }
+
+/// THE HOLES OF TWO PARTS ARE DRILLED BY ONE TAKE OF "Drill holes", from the click: two blocks of an assembly, each with
+/// a hole, set up together; the rims of both holes selected, "Drill holes" run, Enter - a drilling to each part, each
+/// of the hole of its own part, as one step undone at once. Reported behaviour: the holes of two parts could not be
+/// drilled ("The faces and edges are of two parts").
+#[test]
+fn the_holes_of_two_parts_selected_before_drill_holes_are_drilled_each_in_its_part_as_one_step() {
+    let mut driver = crate::start("machining-drill-two-parts");
+    Fixture::TwoHoledBlocksOnSetup.build(&mut driver).expect("two holed blocks on one setup");
+    let height = qymcad_tool::kit::BLOCK.height;
+    // a point of the rim of each hole 20 across at (20, 15) of its block, the second block 60 along X
+    let rims = [Aim::Edge(Point3 { x: 20.0, y: 5.0, z: height }), Aim::Edge(Point3 { x: 80.0, y: 5.0, z: height })];
+    driver.select(&rims).expect("the rims of both holes selected");
+    driver.settle().expect("the program comes to rest");
+    let steps = driver.undo_steps().expect("the steps");
+    driver.run_named(qymcad::harness::MACHINING, code!("drill")).expect("Drill holes");
+    driver.settle().expect("the program comes to rest");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    let made = drillings(&driver);
+    let after = driver.undo_steps().expect("the steps");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    let undone = drillings(&driver).len();
+    driver.quit();
+    assert_eq!(made.len(), 2, "a drilling to each part is not made");
+    let parts: Vec<qymcad_cam::PartCopyId> = made.iter().map(|one| one.holes.holes.part).collect();
+    assert_ne!(parts[0], parts[1], "the two drillings drill one part");
+    assert!(made.iter().all(|one| one.holes.holes.holes.len() == 1), "each drilling does not drill its one hole");
+    assert_eq!(after, steps + 1, "the drillings are not one step");
+    assert_eq!(undone, 0, "one undo does not take both drillings back");
+}
