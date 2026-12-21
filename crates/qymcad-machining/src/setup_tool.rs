@@ -6,13 +6,12 @@
 //! its command and its contract; what it makes is a request on the Machining's section, read by [`crate::setups`].
 
 use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid};
-use qymcad_doc::{Axis3, ItemRef, Refusal, ValueInput};
+use qymcad_doc::{Axis3, Refusal, ValueInput};
 use qymcad_math::{Length, Point3};
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, Stroke};
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxOption, BoxPlace, BoxRow, BoxSection, ChoiceKey, CommandRow, Condition,
@@ -21,7 +20,7 @@ use qymcad_tool::{
     HandleRate, HandleSpec, HitAnswer, IconId, LiveChoice, LiveChoices, Made, ModeCase, ModeIs, ModeKey, ModeOutcome,
     MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
     ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, Reset, SectionOutcome, SectionRequest, SequenceCase,
-    SequenceOutcome, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, SlotValue, Stand, TakenBy, Takes, TakesBefore, Tool,
+    SequenceOutcome, Shown, SlotFill, SlotKey, SlotPut, SlotSpec, Stand, TakenBy, Takes, TakesBefore, Tool,
     ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_tool::{ContractPoint, Skip, SkipWhy};
@@ -33,7 +32,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, KitNow, controller_of, kit_of_new, machine_of};
-use crate::laid::{CopiesRead, copy_hit, copy_item, whole_copies};
+use crate::laid::{CopiesRead, copy_hit, copy_whole, whole_copies};
 use crate::marks::{MachineRates, ShapeRead, StockShape, stock_shape, stock_veil};
 use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
@@ -47,7 +46,7 @@ use crate::setups::{
 use crate::shelved::{shelved, shelved_key};
 use crate::sketch_rows::KINDS;
 use crate::start_pick::{PointHit, space_hit};
-use crate::table::{Stood, past, stand_of};
+use crate::table::{Stood, Under, past, stand_of};
 use crate::tool_parts::{FirstChoice, field_range, kept};
 
 /// The code of the tool and of its command.
@@ -286,7 +285,7 @@ impl SetupTool {
             Some(setup) => machine_of(&section, KitAt { setup, from }),
             None => kit_of_new(&section, from, read.settings).machine(from),
         };
-        let stand = stand_of(Stood { laid: Some(laid), section: &section, machine: machine.as_ref() });
+        let stand = stand_of(&Stood { under: Under::Setup(laid), machine: machine.as_ref() });
         let says = machine.map(|machine| past(laid, &machine)).unwrap_or_default();
         Some(DraftedSetup { setup, laid, stand, says })
     }
@@ -548,10 +547,7 @@ impl Tool for SetupTool {
             record_of::<SetupId>(item).and_then(|named| section.setup(named.id)).ok_or_else(|| target.gone())?;
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
-        let copies = setup
-            .parts
-            .iter()
-            .map(|part| SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(&self.section, *part)))));
+        let copies = setup.parts.iter().map(|part| copy_whole(&self.section, *part));
         state.slots.insert(self.parts.clone(), SlotFill::of(copies.collect()));
         if let Some(margins) = setup.stock.margins() {
             state.fields.insert(self.side.clone(), kept(margins.side().mm));

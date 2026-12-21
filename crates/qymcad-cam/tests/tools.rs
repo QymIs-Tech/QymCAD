@@ -111,7 +111,7 @@ proptest! {
         let expected = (mill.diameter / 2.0).min(mill.flutes);
         let curves = chain(parts[0], 4);
         let steps = [
-            FaceRecord::of(curves.clone(), &tool).step_down,
+            FaceRecord::of(qymcad_cam::FaceTo::Plane(curves.clone()), &tool).step_down,
             PocketRecord::of(vec![curves.clone()], &tool).step_down,
             FlatsRecord::of(vec![flat(curves.clone())], &tool).step_down,
             SlotRecord::of(curves, &tool).step_down,

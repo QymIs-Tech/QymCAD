@@ -260,6 +260,19 @@ pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Resul
     drawn_copy(copy_picked(picks, read.own)?, read)
 }
 
+/// THE COPY `picks` ASK A FACING DOWN TO THE TOP OF: the copy picked whole, or faces of one copy and no edge, none of
+/// them lying level on the table - the side of a cylinder laid down, an end of it standing up, a slope. `None` for
+/// anything else - an edge, a level face, picks on no copy or on several, a copy not drawn yet: those are read as a
+/// facing down to the face picked, and refused there in its words.
+pub(crate) fn top_faced(picks: &[SlotValue], read: ChainRead<'_>) -> Option<PartCopyId> {
+    let PickedCopy { picked, imported, drawn } = picked_copy(picks, read).ok()?;
+    let level = |face: &NameId| {
+        let face = FaceDrawn { built: &drawn.built, lines: &drawn.lines, face: *face };
+        crate::rim::level_frame(face, imported.placed).is_some()
+    };
+    (picked.edges.is_empty() && !picked.faces.iter().any(level)).then_some(picked.part)
+}
+
 /// The copy of `picked` as the view draws it.
 ///
 /// # Errors

@@ -11,8 +11,8 @@
 //! the Machining's section, read by [`crate::cuts`].
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, ContourSide, CurvesTaken, CutView, HeightAt, HeightFrom, HeightRefs, OpHeights, OpRates,
-    OperationId, OperationKind, PartEntry,
+    CamOperation, CamRefusal, CamSection, ContourSide, CurvesTaken, FaceRecord, FaceTo, HeightAt, HeightFrom,
+    HeightRefs, OpHeights, OpRates, OperationId, OperationKind, PartEntry, PartExtent, SetupId,
 };
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Length, Point2, Point3, Unit3, tol};
@@ -39,6 +39,7 @@ use crate::entry_fields;
 use crate::flats;
 use crate::foot;
 use crate::kept::OwnSection;
+use crate::laid::copy_whole;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
@@ -142,20 +143,20 @@ struct PastPart {
     sort: CutSort,
 }
 
-/// A cut of a sort over the heights of its setup.
+/// A cut of a sort over the heights of its setup, the lowest its cutter goes.
 #[derive(Clone, Copy)]
-struct CutAt<'a> {
+struct CutAt {
     refs: HeightRefs,
-    cut: CutView<'a>,
+    under: HeightAt,
     sort: CutSort,
 }
 
 impl PastPart {
     /// The cut `at` against a part that stands `over` its chain; `None` for one that stops over it.
-    fn of(over: Length, at: CutAt<'_>) -> Option<PastPart> {
-        let CutAt { refs, cut, sort } = at;
+    fn of(over: Length, at: CutAt) -> Option<PastPart> {
+        let CutAt { refs, under, sort } = at;
         let face = HeightAt { from: HeightFrom::Chain, offset: over };
-        let into = refs.level(face) - refs.level(cut.under().bottom);
+        let into = refs.level(face) - refs.level(under);
         (into > tol::HELD.mm).then(|| PastPart { into: Length::mm(into), to_face: refs.depth(face), sort })
     }
 
@@ -193,6 +194,11 @@ impl CutTool {
         let section = self.section.held_in(read.doc)?;
         let again = self.drafted(state, read).ok().flatten();
         let offered = again.as_ref().and_then(|again| again.asked.bottom).unwrap_or(OpHeights::DEFAULT.bottom);
+        // a facing down to the top of a part counts its depth from that top as the part stands now
+        if let OperationKind::Face(FaceRecord { to: FaceTo::TopOf(part), heights, .. }) = &op.kind {
+            let typed = (heights.bottom != offered).then_some(heights.bottom);
+            return Ok(typed.and_then(|bottom| section.top_refs(op.setup, *part).ok().map(|refs| refs.depth(bottom))));
+        }
         let Some(cut) = op.kind.cut().filter(|cut| cut.heights.bottom != offered) else { return Ok(None) };
         let refs = match (section.height_refs(op.setup, cut.curves), section.part(cut.curves.part)) {
             (Err(CamRefusal::ChainNotOfCopy), Some(part)) => {
@@ -232,16 +238,9 @@ impl CutTool {
         let op = &seen.op;
         let laid = held.setup(asked.setup).and_then(|setup| held.measured(setup).ok());
         let from = held.side_of(asked.setup);
-        let cut = op.kind.cut();
-        let placed = cut.and_then(|cut| held.part(cut.curves.part)).map(|part| part.placed);
         if let Some(laid) = laid
-            && let Some(placed) = placed
-            && let Some(cut) = cut
-            && let Ok(refs) = held.height_refs(asked.setup, cut.curves)
+            && let Some(DepthShown { refs, centre, bottom, under }) = depth_shown(&op.kind, asked.setup, held)
         {
-            let curves = cut.curves;
-            let plane = curves.plane.moved(placed);
-            let centre = middle_of(curves).map_or(plane.origin, |at| placed.point(curves.plane.lift(at)));
             let depth = refs.depth(asked.bottom.unwrap_or(OpHeights::DEFAULT.bottom)).mm;
             derived.defaults = vec![
                 FieldSet { field: self.depth.clone(), input: ValueInput::Literal(depth) },
@@ -252,10 +251,10 @@ impl CutTool {
             let set = |step: Length| FieldSet { field: self.stepover.clone(), input: ValueInput::Literal(step.mm) };
             derived.defaults.extend(self.sort.usual_stepover(&op.tool).map(set));
             // the arrow of the depth over the middle of the chain, down the Z of the setup
-            let bottom = refs.level(cut.heights.bottom);
+            let bottom = refs.level(bottom);
             let on_ways = found.and_then(|path| into_part_on_ways(asked, path, from));
             let over = asked.part_at.into_iter().chain(on_ways).max_by(|one, other| one.mm.total_cmp(&other.mm));
-            let past = over.and_then(|over| PastPart::of(over, CutAt { refs, cut, sort: self.sort }));
+            let past = over.and_then(|over| PastPart::of(over, CutAt { refs, under, sort: self.sort }));
             derived.says.extend(past.map(|past| past.notice()));
             let arrow = ArrowOnBox { at: Point3 { z: bottom, ..laid.in_setup(centre) }, dir: Unit3::Z.reversed() };
             derived.handles = vec![arrow_handle(&self.depth_arrow, arrow, laid.frame, HandleRate::AsDragged)];
@@ -410,6 +409,32 @@ impl CutTool {
     }
 }
 
+/// Where the depth of a cut is shown and counted: the heights of its setup, the middle of what it cuts in the world,
+/// its bottom as typed and the lowest its cutter goes.
+struct DepthShown {
+    refs: HeightRefs,
+    centre: Point3,
+    bottom: HeightAt,
+    under: HeightAt,
+}
+
+/// THE DEPTH OF A CUT OF `kind` IN `setup` AS ITS TOOL SHOWS IT in `held`: over the middle of its curves, or of the
+/// part whose top a facing goes down to ([`FaceTo::TopOf`]). `None` for an operation of no such cut, or on a part gone
+/// or not measured.
+fn depth_shown(kind: &OperationKind, setup: SetupId, held: &CamSection) -> Option<DepthShown> {
+    if let OperationKind::Face(FaceRecord { to: FaceTo::TopOf(part), heights, .. }) = kind {
+        let PartExtent::Measured(span) = held.part(*part)?.extent else { return None };
+        let refs = held.top_refs(setup, *part).ok()?;
+        return Some(DepthShown { refs, centre: span.centre(), bottom: heights.bottom, under: heights.bottom });
+    }
+    let cut = kind.cut()?;
+    let placed = held.part(cut.curves.part)?.placed;
+    let refs = held.height_refs(setup, cut.curves).ok()?;
+    let curves = cut.curves;
+    let centre = middle_of(curves).map_or(curves.plane.moved(placed).origin, |at| placed.point(curves.plane.lift(at)));
+    Some(DepthShown { refs, centre, bottom: cut.heights.bottom, under: cut.under().bottom })
+}
+
 /// Where the arrow of the depth stands in the plane of `curves`: over the middle of the first region they bound; of
 /// curves that bound none, half way along the first of them.
 fn middle_of(curves: &CurvesTaken) -> Option<Point2> {
@@ -550,7 +575,11 @@ impl Tool for CutTool {
         let op = record_of::<OperationId>(item)
             .and_then(|named| section.operation(named.id))
             .ok_or_else(|| target.gone())?;
-        let picks = op.kind.curves().into_iter().flat_map(|curves| picks_of(&self.section, curves)).collect();
+        let picks = if let OperationKind::Face(FaceRecord { to: FaceTo::TopOf(part), .. }) = &op.kind {
+            vec![copy_whole(&self.section, *part)]
+        } else {
+            op.kind.curves().into_iter().flat_map(|curves| picks_of(&self.section, curves)).collect()
+        };
         let mut state = usual::reopen_state(&self.spec, read.settings);
         state.editing = Editing::AddOn(item);
         state.slots.insert(self.chain.clone(), SlotFill::of(picks));

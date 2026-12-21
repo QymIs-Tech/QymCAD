@@ -19,11 +19,16 @@ use crate::named::{FixtureSort, Named, RowSort, SetupSort, item_of};
 use crate::section::told;
 use crate::setups::SetupSaid;
 use crate::sketch_rows::{KINDS, part_meant};
-use crate::table::{Stood, stand_of};
+use crate::table::{Stood, Under, stand_of};
 
 /// THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef {
     LaidRef::new(own.code().as_str(), part.raw())
+}
+
+/// THE COPY OF `part` PICKED WHOLE, as the slot of a tool holds it: no face, no edge of it.
+pub(crate) fn copy_whole(own: &OwnSection, part: PartCopyId) -> SlotValue {
+    SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(own, part))))
 }
 
 /// THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `own` ([`copy_item`]); `None` for the
@@ -83,12 +88,17 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
     let Laying { own, section, setup, parts } = *laying;
     let from = KitFrom::of_view(view, own);
     let held = setup.and_then(|id| section.setup(id));
+    let shown = |part: PartCopyId| match parts {
+        PartsLaid::Ticked(hidden) => !hidden.copy_hidden(part),
+        PartsLaid::OfSetup => held.is_some_and(|held| held.parts.contains(&part)),
+    };
+    // the table stands under the stock of the setup shown; with its row unticked, under the parts shown
+    let setup = setup.filter(|id| match parts {
+        PartsLaid::Ticked(hidden) => !hidden.setup_hidden(*id),
+        PartsLaid::OfSetup => true,
+    });
     let shape = |entry: PartEntry<'_>| {
-        let wanted = match parts {
-            PartsLaid::Ticked(hidden) => !hidden.copy_hidden(entry.id),
-            PartsLaid::OfSetup => held.is_some_and(|held| held.parts.contains(&entry.id)),
-        };
-        if !wanted {
+        if !shown(entry.id) {
             return None;
         }
         let shape = copy_side(from.sides?, entry)?.clone();
@@ -96,13 +106,13 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
         Some(LaidShape { item: copy_item(own, entry.id), shape, world: entry.part.placed, look })
     };
     let machine = kit_now(section, from, view.settings).and_then(|kit| kit.machine(from));
-    let laid = held.and_then(|held| section.measured(held).ok());
+    let laid = setup.and_then(|id| section.setup(id)).and_then(|held| section.measured(held).ok());
     let of = crate::setup_bodies::BodiesOf { held: section, sides: from.sides };
     let bodies = setup.map_or_else(Vec::new, |id| crate::setup_bodies::fixtures_at_rest(of, view.facts, id));
     BenchLaid {
         shapes: section.parts().filter_map(shape).collect(),
         bodies,
-        stand: Some(stand_of(Stood { laid, section, machine: machine.as_ref() })),
+        stand: Some(stand_of(&Stood { under: Under::of(laid, section, &shown), machine: machine.as_ref() })),
         records: Vec::new(),
         carried: Vec::new(),
     }
@@ -181,7 +191,7 @@ pub(crate) fn copy_meant(value: &SlotValue, read: CopiesRead<'_>) -> Option<Slot
         SlotValue::Item(Picked { item: ItemRef::Record(id), .. }) if KINDS.contains(&RowKind::of(id)) => {
             let section = own.held_in(doc).ok()?;
             let part = part_meant(&section, doc, id)?;
-            Some(SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(own, part)))))
+            Some(copy_whole(own, part))
         }
         SlotValue::Item(_) | SlotValue::Plane(_) | SlotValue::Axis(_) | SlotValue::Space(_) | SlotValue::Sheet(_) => {
             Some(*value)

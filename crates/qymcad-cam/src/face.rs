@@ -1,20 +1,68 @@
-//! THE FACING as the document keeps it: the face whose level it goes down to, its heights, its passes and the way its
-//! rows run. What it takes off is the whole top of the stock of its setup, read when its path is computed. The one job
-//! owned here: the record of a facing.
+//! THE FACING as the document keeps it: what it goes down to - the level of a face picked, or the top of a part with
+//! no level face of its own - its heights, its passes and the way its rows run. What it takes off is the whole top of
+//! the stock of its setup, read when its path is computed. The one job owned here: the record of a facing.
 
 use qymcad_math::Length;
 use qymcad_toolpath::{FaceRows, InputRefusal, RunOut, Stepover};
 use serde::{Deserialize, Serialize};
 
+use crate::codec::StoredFault;
 use crate::operation::CutAsk;
-use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
+use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates, PartCopyId};
+
+/// WHAT A FACING GOES DOWN TO: the level its heights are measured from.
+#[derive(Clone, Debug, PartialEq)]
+pub enum FaceTo {
+    /// The plane of the outline of a flat, level face picked, or of curves picked.
+    Plane(CurvesTaken),
+    /// The top of a part as its setup sees it, the top of its box toward the spindle ([`crate::PartLevels`]): a part
+    /// with no level face of its own - a cylinder laid on its side - faced down to its top.
+    TopOf(PartCopyId),
+}
+
+impl FaceTo {
+    /// The part it is on.
+    #[must_use]
+    pub fn part(&self) -> PartCopyId {
+        match self {
+            FaceTo::Plane(curves) => curves.part,
+            FaceTo::TopOf(part) => *part,
+        }
+    }
+
+    /// What it was taken from: the copy of the face picked, or the part whose top it goes down to, stale on none.
+    #[must_use]
+    pub fn taken(&self) -> crate::TakenFrom {
+        match self {
+            FaceTo::Plane(curves) => curves.taken(),
+            FaceTo::TopOf(part) => crate::TakenFrom { part: *part, imports: None },
+        }
+    }
+
+    /// The curves picked, if it goes down to their plane.
+    #[must_use]
+    pub fn curves(&self) -> Option<&CurvesTaken> {
+        match self {
+            FaceTo::Plane(curves) => Some(curves),
+            FaceTo::TopOf(_) => None,
+        }
+    }
+
+    /// The curves picked, to be changed, if it goes down to their plane.
+    pub fn curves_mut(&mut self) -> Option<&mut CurvesTaken> {
+        match self {
+            FaceTo::Plane(curves) => Some(curves),
+            FaceTo::TopOf(_) => None,
+        }
+    }
+}
 
 /// THE FACING as the document keeps it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "FaceStored", into = "FaceStored")]
 pub struct FaceRecord {
-    /// The outline of the face it goes down to: the level its heights are measured from.
-    pub curves: CurvesTaken,
+    /// What it goes down to: the level its heights are measured from.
+    pub to: FaceTo,
     /// The four heights, each from its reference.
     pub heights: OpHeights,
     /// How deep each level cuts below the one before.
@@ -26,8 +74,61 @@ pub struct FaceRecord {
     /// Which way its rows run.
     pub rows: FaceRows,
     /// How far past the edge of the stock the side of the cutter runs at both ends of a row.
-    #[serde(default = "usual_run_out", skip_serializing_if = "is_usual_run_out")]
     pub run_out: Length,
+}
+
+/// A FACING AS ITS FILE KEEPS IT: the curves it goes down to as they were always kept, or the part whose top it goes
+/// down to - one of the two.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FaceStored {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::codec::bare",
+        serialize_with = "crate::codec::write_bare"
+    )]
+    curves: Option<CurvesTaken>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::codec::bare",
+        serialize_with = "crate::codec::write_bare"
+    )]
+    top_of: Option<PartCopyId>,
+    heights: OpHeights,
+    step_down: Length,
+    stepover: Length,
+    rates: OpRates,
+    rows: FaceRows,
+    #[serde(default = "usual_run_out", skip_serializing_if = "is_usual_run_out")]
+    run_out: Length,
+}
+
+impl TryFrom<FaceStored> for FaceRecord {
+    type Error = StoredFault;
+
+    fn try_from(stored: FaceStored) -> Result<FaceRecord, StoredFault> {
+        let FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out } = stored;
+        let to = match (curves, top_of) {
+            (Some(curves), None) => FaceTo::Plane(curves),
+            (None, Some(part)) => FaceTo::TopOf(part),
+            (Some(_), Some(_)) | (None, None) => return Err(StoredFault::NoChains),
+        };
+        Ok(FaceRecord { to, heights, step_down, stepover, rates, rows, run_out })
+    }
+}
+
+impl From<FaceRecord> for FaceStored {
+    fn from(record: FaceRecord) -> FaceStored {
+        let FaceRecord { to, heights, step_down, stepover, rates, rows, run_out } = record;
+        let top_of = match to {
+            FaceTo::Plane(_) => None,
+            FaceTo::TopOf(part) => Some(part),
+        };
+        let curves = to.curves().cloned();
+        FaceStored { curves, top_of, heights, step_down, stepover, rates, rows, run_out }
+    }
 }
 
 /// The run-out a file that does not say it means.
@@ -52,12 +153,12 @@ impl FaceRecord {
         Length::mm(tool.level_width().mm * FaceRecord::STEPOVER_SHARE)
     }
 
-    /// A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of
+    /// A fresh facing down to `to` cut with `tool`, with the defaults of a router: the heights and the rates of
     /// their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, rows there and back.
     #[must_use]
-    pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord {
+    pub fn of(to: FaceTo, tool: &CamTool) -> FaceRecord {
         FaceRecord {
-            curves,
+            to,
             heights: OpHeights::DEFAULT,
             step_down: tool.step_down(),
             stepover: FaceRecord::usual_stepover(tool),

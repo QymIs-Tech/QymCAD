@@ -6,17 +6,17 @@
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{Contour, Frames, Map2, TaggedEdge};
-use qymcad_math::{Angle, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Span2, Unit3, tol};
+use qymcad_math::{Angle, Frame3, Handedness, Length, Placement, Plane, Point2, Point3, Unit3, tol};
 use qymcad_toolpath::{
-    DrawnRun, Entry, FaceJob, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob,
-    PocketRefusal, ProfileJob, ProfileRefusal, RunOut, Side, SidedChain, SpindleTurn, Toolpath,
+    DrawnRun, Entry, FlatArea, FlatsJob, Heights, HeightsSpec, InnerCorners, InputRefusal, PocketJob, PocketRefusal,
+    ProfileJob, ProfileRefusal, Side, SidedChain, SpindleTurn, Toolpath,
 };
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
 use crate::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FlatPasses, FlatTaken,
-    FlatsRecord, HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord,
-    SetupId, SetupLaid, SlotRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FlatPasses, FlatTaken, FlatsRecord,
+    HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupId,
+    SetupLaid, SlotRecord,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -135,7 +135,9 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
         OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
         OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts }),
         OperationKind::Flats(flats) => flats_path(FlatsInput { flats, tool, setup, parts }),
-        OperationKind::Face(face) => face_path(FaceInput { face, tool, setup, part: one(face.curves.part)? }),
+        OperationKind::Face(face) => {
+            crate::face_path::face_path(crate::face_path::FaceInput { face, tool, setup, part: one(face.to.part())? })
+        }
         OperationKind::Slot(slot) => slot_path(SlotInput { slot, tool, setup, part: one(slot.curves.part)? }),
         OperationKind::Engrave(engrave) => {
             // an engraver and a cone cut at their point
@@ -454,43 +456,6 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
 }
 
-/// What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the
-/// part its face lies on.
-#[derive(Clone, Copy)]
-struct FaceInput<'a> {
-    /// The record.
-    face: &'a FaceRecord,
-    /// The tool.
-    tool: &'a CamTool,
-    /// The setup as it stands.
-    setup: SetupLaid,
-    /// The part the face lies on.
-    part: &'a ImportedPart,
-}
-
-/// THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level
-/// of its face in straight rows; its heights resolved as a contour's are.
-fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
-    let FaceInput { face, tool, setup, part } = input;
-    let laid = plane_laid(&face.curves, setup, part)?;
-    let value = |value| CamRefusal::Value { value };
-    let values = face.job_values(tool).map_err(value)?;
-    let stock = setup.block;
-    let job = FaceJob {
-        area: Span2 { min: stock.min.flat(), max: stock.max.flat() },
-        tool: values.tool,
-        heights: heights_of(face.heights, laid.refs).map_err(value)?,
-        step_down: values.step_down,
-        stepover: face.stepover(tool).map_err(value)?,
-        run_out: RunOut::new(face.run_out).map_err(value)?,
-        feeds: values.feeds,
-        rows: face.rows,
-        spindle: SpindleTurn::Clockwise,
-    };
-    let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Facing { facing: refusal })?;
-    Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
-}
-
 /// What the path of flat areas is computed from: the record, its tool, the setup as it stands, the parts of the areas.
 #[derive(Clone, Copy)]
 struct FlatsInput<'a> {
@@ -662,9 +627,9 @@ pub(crate) fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Con
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HeightRefs {
     /// The top of the stock.
-    stock_top: f64,
+    pub(crate) stock_top: f64,
     /// The plane of the chain.
-    chain: f64,
+    pub(crate) chain: f64,
 }
 
 impl HeightRefs {
@@ -708,6 +673,32 @@ impl CamSection {
         let part = self.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
         let setup = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
         plane_laid(curves, setup, part).map(|laid| laid.refs)
+    }
+
+    /// WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its
+    /// stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
+    /// [`CamRefusal::PartUnmeasured`].
+    pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal> {
+        let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
+        let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
+        crate::face_path::top_refs_laid(held, part, laid)
+    }
+
+    /// THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the
+    /// spindle sees it.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
+    /// [`CamRefusal::PartUnmeasured`].
+    pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal> {
+        let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
+        let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
+        crate::face_path::levels_of(held, part, laid)
     }
 }
 

@@ -12,7 +12,8 @@
 use qymcad_math::{Frame3, Length};
 
 use crate::{
-    CopyPick, CopyTaken, CurvesFrom, CurvesTaken, FlatTaken, FlatsOf, HolesFrom, HolesTaken, OperationKind, PartCopyId,
+    CopyPick, CopyTaken, CurvesFrom, CurvesTaken, FaceRecord, FaceTo, FlatTaken, FlatsOf, HolesFrom, HolesTaken,
+    OperationKind, PartCopyId,
 };
 
 /// WHAT AN OPERATION WAS TAKEN ON, whatever its kind: the one shape of the geometry a kind gives up and takes back.
@@ -25,6 +26,8 @@ pub enum OpGeometry {
     Areas(Vec<FlatTaken>),
     /// Holes of a drilling, a boring, a thread milling.
     Holes(HolesTaken),
+    /// The part a facing goes down to the top of ([`crate::FaceTo::TopOf`]).
+    TopOf(PartCopyId),
 }
 
 /// Why geometry does not fit a kind: of another shape, or a count the kind does not take.
@@ -78,6 +81,7 @@ impl OperationKind {
             OperationKind::Drill(drill) => OpGeometry::Holes(drill.holes.clone()),
             OperationKind::Bore(bore) => OpGeometry::Holes(bore.holes.clone()),
             OperationKind::Thread(thread) => OpGeometry::Holes(thread.holes.clone()),
+            OperationKind::Face(FaceRecord { to: FaceTo::TopOf(part), .. }) => OpGeometry::TopOf(*part),
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
             | OperationKind::Face(_)
@@ -102,7 +106,8 @@ impl OperationKind {
             OperationKind::Pocket(pocket) => pocket.curves = vec![CurvesTaken::blank()],
             OperationKind::Chamfer(chamfer) => chamfer.curves = vec![CurvesTaken::blank()],
             OperationKind::Flats(flats) => flats.areas.clear(),
-            OperationKind::Face(face) => face.curves = CurvesTaken::blank(),
+            // down to a face or to the top of a part alike: the rule of the step of a template tells them apart
+            OperationKind::Face(face) => face.to = FaceTo::Plane(CurvesTaken::blank()),
             OperationKind::Slot(slot) => slot.curves = CurvesTaken::blank(),
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => engrave.curves = CurvesTaken::blank(),
             OperationKind::Drill(drill) => drill.holes = HolesTaken::blank(),
@@ -136,6 +141,10 @@ impl OperationKind {
                 Some(held) => *held = holes,
                 None => return Err(GeometryMisfit::OtherShape),
             },
+            OpGeometry::TopOf(part) => {
+                let OperationKind::Face(face) = &mut kind else { return Err(GeometryMisfit::OtherShape) };
+                face.to = FaceTo::TopOf(part);
+            }
         }
         Ok(kind)
     }
@@ -157,7 +166,7 @@ fn put_curves(kind: &mut OperationKind, mut curves: Vec<CurvesTaken>) -> Result<
         OperationKind::Contour(contour) => contour.curves = curves,
         OperationKind::Pocket(pocket) => pocket.curves = curves,
         OperationKind::Chamfer(chamfer) => chamfer.curves = curves,
-        OperationKind::Face(face) => face.curves = one(&mut curves)?,
+        OperationKind::Face(face) => face.to = FaceTo::Plane(one(&mut curves)?),
         OperationKind::Slot(slot) => slot.curves = one(&mut curves)?,
         OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => engrave.curves = one(&mut curves)?,
         OperationKind::Flats(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {

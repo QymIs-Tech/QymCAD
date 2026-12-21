@@ -663,7 +663,7 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
     // a pocket, a facing and an engraving of the top, from below: each cut in the turned axes, the cutter coming from
     // under the stock and reaching the level of the top
     let pocket = PocketRecord::of(vec![round_the_island()], &mill());
-    let facing = OperationKind::Face(FaceRecord::of(round_the_island(), &mill()));
+    let facing = OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(round_the_island()), &mill()));
     let engraving = OperationKind::Engrave(engraved());
     let cuts = [
         Cut { what: "pocket", kind: OperationKind::Pocket(pocket), tool: mill() },

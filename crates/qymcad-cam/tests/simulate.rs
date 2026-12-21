@@ -73,7 +73,7 @@ impl Bench {
     /// The whole top of the stock faced down to the top of the part.
     fn faced(&self) -> SimOperation {
         let mill = CamTool::fresh_end_mill();
-        let mut record = FaceRecord::of(chain(self.part, 4), &mill);
+        let mut record = FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(self.part, 4)), &mill);
         record.heights.bottom = under_stock(-1.0);
         self.operation(4, mill, OperationKind::Face(record))
     }

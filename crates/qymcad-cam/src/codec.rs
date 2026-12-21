@@ -132,7 +132,8 @@ pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, 
 pub(crate) enum StoredFault {
     /// A setup of both a kit and a controller.
     NoKit,
-    /// A contour or a pocket kept by none of its shapes, or by two at once.
+    /// A contour, a pocket or a facing kept by none of its shapes, or by two at once: a facing names its curves or the
+    /// part whose top it goes down to.
     NoChains,
     /// Curves or holes taken from neither a copy nor a sketch, or from both.
     NoSource,
@@ -151,7 +152,7 @@ impl std::fmt::Display for StoredFault {
         match self {
             StoredFault::NoKit => f.write_str("a setup names both a kit and a controller"),
             StoredFault::NoChains => {
-                f.write_str("a contour or a pocket names none of its curves, or two kinds of them")
+                f.write_str("a contour, a pocket or a facing names none of what it is cut on, or two kinds of it")
             }
             StoredFault::NoSource => f.write_str("curves or holes name neither a copy nor a sketch, or both"),
             StoredFault::NoShape => f.write_str("a part names neither a body nor a sheet, both, or no thickness"),

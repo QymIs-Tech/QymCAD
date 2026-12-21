@@ -10,18 +10,17 @@ use std::num::NonZeroU8;
 use std::sync::{Mutex, MutexGuard};
 
 use qymcad_cam::{CamSection, PartCopyId, SheetSource, SourceOf};
-use qymcad_doc::{BodyRef, ItemRef, Refusal, RefusalPlace, ValueInput};
+use qymcad_doc::{BodyRef, Refusal, RefusalPlace, ValueInput};
 use qymcad_math::{Box3, Length, Span3};
 use qymcad_notice::Notice;
 use qymcad_ops::SketchRead;
 use qymcad_phrase::{Arg, LengthArg, Phrase, Tone, UnitWritten, key};
-use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnHeight, ColumnsRow, CommandRow, DialogKey, FieldKey,
     FieldSet, IconId, IconRef, ItemButton, ItemCell, ItemDelete, ItemExtras, ItemGlyph, ItemLit, ItemPlace, ItemSaid,
     ItemTick, ListCarry, ListItem, ListPicked, ListRow, NumberRow, Numbered, PanelCode, PictureRow, RowCode,
-    SectionRequest, SlotKey, SlotPut, SlotValue, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
+    SectionRequest, SlotKey, SlotPut, TickCount, UiEvent, UiRow, WorkbenchId, window_key,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
@@ -31,7 +30,7 @@ use crate::import_rows::{
     ImportRow, ImportShape, ImportSort, ImportState, fresh_of, fresh_selected, import_rows, source_put,
 };
 use crate::kept::OwnSection;
-use crate::laid::copy_item;
+use crate::laid::copy_whole;
 use crate::named::request_on;
 use crate::plan::{part_request, part_row};
 use crate::section::{CamStep, THICKNESS};
@@ -184,10 +183,8 @@ impl ImportWindow {
     fn brought(&self, bringing: Bringing) -> Option<BenchAsk> {
         let Bringing { sources, thickness, unseen } = bringing;
         let picks = sources.into_iter().map(|of| SlotPut { slot: self.bodies.clone(), value: source_put(of) });
-        let aside = unseen.into_iter().map(|part| SlotPut {
-            slot: self.unseen.clone(),
-            value: SlotValue::Item(Picked::whole(ItemRef::Laid(copy_item(&self.own, part)))),
-        });
+        let aside =
+            unseen.into_iter().map(|part| SlotPut { slot: self.unseen.clone(), value: copy_whole(&self.own, part) });
         let request = request_on(&self.bench, CamStep::Import, picks.chain(aside).collect())?;
         Some(BenchAsk::Section(self.thick(request, thickness)))
     }

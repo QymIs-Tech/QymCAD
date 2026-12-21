@@ -9,9 +9,12 @@ A facing takes the whole top of the stock off down to the face selected: a flat 
 1. Make a setup of the part (**Set up**) and give the stock a margin over the top: that is what is taken off.
 2. Select the flat top of the part on the table and press **Face** on the bar. With nothing selected, press **Face** and
    click the face to go down to.
+3. A part with no flat top - a cylinder laid on its side - has no face to go down to: click any face of it, the round
+   side or an end standing up, and the stock is taken off down to the top of the part.
 
-The whole stock of the setup is taken off, not the face alone: the face says how high to stop. With several parts in the
-setup the top goes over all of them at once; a part standing higher than the face selected is cut too, and a message
+The whole stock of the setup is taken off, not the face alone: the face says how high to stop; a part with no flat top
+stops it at its own top, and the **Depth** is at first the stock left over the top. With several parts in the setup the
+top goes over all of them at once; a part standing higher than the face selected is cut too, and a message
 says how deep.
 
 The rows run along the longer side of the stock. The cutter comes down and turns round past its edge, so leave room

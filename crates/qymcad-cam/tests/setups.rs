@@ -152,7 +152,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
             refused: CamRefusal::ToolNotFit,
         },
         Row {
-            op: add_with(&ball, OperationKind::Face(FaceRecord::of(chain(one, 4), &ball))),
+            op: add_with(&ball, OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(one, 4)), &ball))),
             refused: CamRefusal::ToolNotFit,
         },
         Row { op: CamOp::Record(RecordOp::AddRows(Vec::new())), refused: CamRefusal::NothingToAdd },

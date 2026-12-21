@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 use qymcad_cam::{
     BoreRecord, CamSection, CamTool, ContourRecord, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken,
-    DrillBottom, DrillRecord, EngraveRecord, FaceRecord, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept,
+    DrillBottom, DrillRecord, EngraveRecord, FaceRecord, FaceTo, FlatPasses, FlatTaken, FlatsRecord, HoleEndKept,
     HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, OpEntry, OpLead, OperationDraft, OperationKind, PartCopyId,
     PartPoint, PocketRecord, SketchPick, SketchSource, SlotRecord, ThreadKept, ThreadRecord,
 };
@@ -137,7 +137,8 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
         }
         KindDraw::Face => {
             let run_out = Length::mm(f64::from(draw.step));
-            let record = FaceRecord { step_down, run_out, ..FaceRecord::of(square(draw.chain, part), &mill) };
+            let record =
+                FaceRecord { step_down, run_out, ..FaceRecord::of(FaceTo::Plane(square(draw.chain, part)), &mill) };
             draft(mill, OperationKind::Face(record))
         }
         KindDraw::Drill => {

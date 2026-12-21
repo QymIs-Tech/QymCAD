@@ -36,6 +36,8 @@ pub enum GeometryRule {
     Picked,
     /// Flat areas found anew on the part as a whole ([`OperationKind::finds_its_own`]).
     FoundFlats,
+    /// The top of the part the template is laid on, which a facing goes down to ([`crate::FaceTo::TopOf`]).
+    TopOfPart,
     /// The holes of the part of this diameter: the drilling of a 6.8 for M8 finds every 6.8 hole.
     HolesOf {
         /// The diameter.
@@ -232,11 +234,13 @@ impl OpTemplate {
     }
 }
 
-/// How the step of `kind` finds its geometry: holes of one diameter by it, flat areas found anew so, the rest picked.
+/// How the step of `kind` finds its geometry: holes of one diameter by it, flat areas found anew so, the top of a
+/// part a facing goes down to on the part laid on, the rest picked.
 fn rule_of(kind: &OperationKind) -> GeometryRule {
     match kind.holes().and_then(crate::HolesTaken::one_diameter) {
         Some(diameter) => GeometryRule::HolesOf { diameter },
         None if kind.finds_its_own() => GeometryRule::FoundFlats,
+        None if matches!(kind.geometry(), crate::OpGeometry::TopOf(_)) => GeometryRule::TopOfPart,
         None => GeometryRule::Picked,
     }
 }

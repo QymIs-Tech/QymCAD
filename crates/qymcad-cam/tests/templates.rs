@@ -25,7 +25,8 @@ use qymcad_toolpath::{Coolant, RecordName};
 /// The most steps a template holds, as its law says it (`MOST_STEPS` of `src/template.rs`).
 const MOST_STEPS: usize = 200;
 
-/// An operation of every kind on the first part of `held`: those of [`of_every_kind`], and a facing and a slot.
+/// An operation of every kind on the first part of `held`: those of [`of_every_kind`], a facing down to a face and one
+/// down to the top of the part, and a slot.
 fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
     let mill = CamTool::fresh_end_mill();
     let mut drafts = of_every_kind(held.parts[0], held.setups[0]);
@@ -37,7 +38,8 @@ fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
         tool: mill.clone(),
         kind,
     };
-    drafts.push(draft(OperationKind::Face(FaceRecord::of(chain(held.parts[0], 4), &mill))));
+    drafts.push(draft(OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(held.parts[0], 4)), &mill))));
+    drafts.push(draft(OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::TopOf(held.parts[0]), &mill))));
     drafts.push(draft(OperationKind::Slot(SlotRecord::of(chain(held.parts[0], 4), &mill))));
     drafts
 }
@@ -74,6 +76,7 @@ fn holds_nothing(geometry: &OpGeometry) -> bool {
         OpGeometry::Curves(curves) => curves.iter().all(|taken| taken.runs.is_empty()),
         OpGeometry::Areas(areas) => areas.is_empty(),
         OpGeometry::Holes(holes) => holes.holes.is_empty(),
+        OpGeometry::TopOf(_) => false,
     }
 }
 
@@ -161,6 +164,9 @@ fn geometry_of_another_shape_or_a_count_a_kind_does_not_take_is_refused_for_ever
         let blank = draft.kind.blanked();
         let misfit = |geometry: OpGeometry| blank.taking(geometry).err();
         let other = Some(GeometryMisfit::OtherShape);
+        // the top of a part is taken by a facing alone, down to a face or to a top alike
+        let top = misfit(OpGeometry::TopOf(held.parts[0]));
+        assert_eq!(top, if matches!(draft.kind, OperationKind::Face(_)) { None } else { other }, "{what}: a top");
         match takes(&draft.kind) {
             Takes::SeveralCurves => {
                 assert_eq!(misfit(holes()), other, "{what}");
@@ -243,6 +249,31 @@ fn a_template_of_the_rows_of_a_plan_laid_back_on_their_geometry_adds_the_same_ro
     let order = |of: &CamSection| of.rows().map(|entry| entry.id).collect::<Vec<OperationId>>();
     assert_eq!(plan(&removed.section), plan(&section));
     assert_eq!(order(&removed.section), order(&section));
+}
+
+#[test]
+fn a_facing_down_to_the_top_of_a_part_is_kept_in_a_template_as_such_and_laid_down_to_the_top_of_the_part_laid_on() {
+    let mut held = set_up(2);
+    let mill = CamTool::fresh_end_mill();
+    for at in 0..2 {
+        let kind = OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::TopOf(held.parts[at]), &mill));
+        let draft = OperationDraft { kind, ..held.contour(at) };
+        held.add_row(RecordOp::AddOperation(Box::new(draft)));
+    }
+    let ids: Vec<OperationId> = held.section.rows().map(|entry| entry.id).collect();
+    let template = OpTemplate::of_rows(&held.section, &ids, RecordName::Typed("Plate".to_owned())).expect("a template");
+    for (step, id) in template.steps().iter().zip(&ids) {
+        let TemplateStep::Operation(kept) = step else { panic!("{id:?}: an operation kept as a manual step") };
+        assert_eq!(kept.takes, GeometryRule::TopOfPart, "{id:?}");
+        assert!(kept.kind.is_blank(), "{id:?}: a step holds its part");
+        // laid on another part, it goes down to the top of that part, its values as they were
+        let other = held.parts[1];
+        let laid = kept.kind.taking(OpGeometry::TopOf(other)).expect("laid");
+        let op = held.section.operation(*id).expect("the row");
+        let OperationKind::Face(record) = &op.kind else { panic!("{id:?}: not a facing") };
+        let asked = OperationKind::Face(FaceRecord { to: qymcad_cam::FaceTo::TopOf(other), ..record.clone() });
+        assert_eq!(laid, asked, "{id:?}");
+    }
 }
 
 #[test]

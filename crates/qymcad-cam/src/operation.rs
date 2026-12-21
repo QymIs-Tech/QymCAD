@@ -123,9 +123,9 @@ impl OperationKind {
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
         match self {
+            OperationKind::Face(face) => vec![face.to.taken()],
             OperationKind::Contour(_)
             | OperationKind::Pocket(_)
-            | OperationKind::Face(_)
             | OperationKind::Flats(_)
             | OperationKind::Slot(_)
             | OperationKind::Engrave(_)
@@ -181,7 +181,7 @@ impl OperationKind {
             OperationKind::Contour(contour) => contour.curves.iter().collect(),
             OperationKind::Pocket(pocket) => pocket.curves.iter().collect(),
             OperationKind::Flats(flats) => flats.areas.iter().map(|area| &area.curves).collect(),
-            OperationKind::Face(face) => vec![&face.curves],
+            OperationKind::Face(face) => face.to.curves().into_iter().collect(),
             OperationKind::Slot(slot) => vec![&slot.curves],
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => vec![&engrave.curves],
             OperationKind::Chamfer(chamfer) => chamfer.curves.iter().collect(),
@@ -195,7 +195,7 @@ impl OperationKind {
         match self {
             OperationKind::Contour(contour) => &mut contour.curves,
             OperationKind::Pocket(pocket) => &mut pocket.curves,
-            OperationKind::Face(face) => core::slice::from_mut(&mut face.curves),
+            OperationKind::Face(face) => face.to.curves_mut().map_or(&mut [], core::slice::from_mut),
             OperationKind::Slot(slot) => core::slice::from_mut(&mut slot.curves),
             OperationKind::Engrave(engrave) | OperationKind::VCarve(engrave) => {
                 core::slice::from_mut(&mut engrave.curves)
@@ -295,7 +295,7 @@ impl OperationKind {
             OperationKind::Flats(flats) => {
                 flats.areas.first().map(|area| CutView::to_bottom(&area.curves, flats.heights))
             }
-            OperationKind::Face(face) => Some(CutView::to_bottom(&face.curves, face.heights)),
+            OperationKind::Face(face) => face.to.curves().map(|curves| CutView::to_bottom(curves, face.heights)),
             OperationKind::Slot(slot) => {
                 Some(CutView { curves: &slot.curves, heights: slot.heights, overcut: slot.overcut })
             }
@@ -368,7 +368,7 @@ impl OperationKind {
             OperationKind::Flats(flats) => {
                 flats.areas.iter().find_map(|area| refused(&area.curves)).or_else(|| flats.shape_refused())
             }
-            OperationKind::Face(face) => refused(&face.curves),
+            OperationKind::Face(face) => face.to.curves().and_then(refused),
             OperationKind::Slot(slot) => slot.curves.contours().err(),
             OperationKind::Drill(drill) => drill.holes_refused(tool),
             OperationKind::Bore(crate::BoreRecord { holes, .. })

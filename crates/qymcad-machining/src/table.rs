@@ -3,7 +3,7 @@
 //! stock of a setup lies on it where the setup says. The one job owned here: how large the table is, where it stands
 //! under a setup, and what of the setup goes past it or past the travels of the machine, in words.
 
-use qymcad_cam::{CamSection, PartExtent, SetupLaid};
+use qymcad_cam::{CamSection, PartCopyId, PartExtent, SetupLaid};
 use qymcad_doc::LaidRef;
 use qymcad_math::{Box3, Placement, Point3, Rotation3, Span3, tol};
 use qymcad_notice::Notice;
@@ -46,12 +46,26 @@ impl Halves {
 /// What a table is drawn under.
 #[derive(Clone, Copy)]
 pub(crate) struct Stood<'a> {
-    /// The setup it is drawn for, measured; `None` before one is made.
-    pub(crate) laid: Option<SetupLaid>,
-    /// The section: the parts laid.
-    pub(crate) section: &'a CamSection,
+    /// What it stands under.
+    pub(crate) under: Under,
     /// The machine worked with; `None` for none.
     pub(crate) machine: Option<&'a Machine>,
+}
+
+/// What a table stands under.
+#[derive(Clone, Copy)]
+pub(crate) enum Under {
+    /// The stock of a setup, measured.
+    Setup(SetupLaid),
+    /// The parts, by their box ([`parts_box`]): before a setup is made, or while its setup is not shown.
+    Parts(Box3),
+}
+
+impl Under {
+    /// Under the setup `laid`, else under the parts `section` leaves in by `shown` - their box made only then.
+    pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Under {
+        laid.map_or_else(|| Under::Parts(parts_box(section, shown)), Under::Setup)
+    }
 }
 
 /// The size the maker gives the table of `machine`.
@@ -70,9 +84,9 @@ fn travelled(machine: &Machine) -> Option<Halves> {
     }
 }
 
-/// THE BOX OF EVERY PART of `section` where it is laid in the world; empty while none is measured.
-fn parts_box(section: &CamSection) -> Box3 {
-    let spans = section.parts().filter_map(|entry| match entry.part.extent {
+/// THE BOX OF THE PARTS of `section` `shown` leaves in, where they are laid in the world; empty while none is measured.
+fn parts_box(section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Box3 {
+    let spans = section.parts().filter(|entry| shown(entry.id)).filter_map(|entry| match entry.part.extent {
         PartExtent::Measured(span) => Some([span.min, span.max]),
         PartExtent::Unmeasured => None,
     });
@@ -82,19 +96,19 @@ fn parts_box(section: &CamSection) -> Box3 {
 /// HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle
 /// of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the
 /// machine, the cutter over them. Under the stock of a setup where the setup puts it; before one is made, under the
-/// middle of the parts as they stand in the world; with nothing brought in, at the origin.
-pub(crate) fn stand_of(stood: Stood<'_>) -> Stand {
-    let parts = parts_box(stood.section);
-    let frame = match (stood.laid, parts) {
-        (Some(laid), _) => laid.table(),
-        (None, Box3::Spanned(span)) => {
+/// middle of the parts as they stand in the world; with nothing brought in, at the origin. Reported behaviour: a part
+/// brought in while the one setup was unticked stood off at the edge of the table, under that setup's stock.
+pub(crate) fn stand_of(stood: &Stood<'_>) -> Stand {
+    let frame = match stood.under {
+        Under::Setup(laid) => laid.table(),
+        Under::Parts(Box3::Spanned(span)) => {
             let shift = Point3 { z: span.min.z, ..span.centre() }.to_vec();
             Placement { rotation: Rotation3::IDENTITY, shift }
         }
-        (None, Box3::Empty) => Placement::IDENTITY,
+        Under::Parts(Box3::Empty) => Placement::IDENTITY,
     };
     let size = stood.machine.and_then(|machine| told(machine).or_else(|| travelled(machine)));
-    let halves = size.unwrap_or_else(|| around(parts.placed(frame.inverse()), stood.laid));
+    let halves = size.unwrap_or_else(|| around(stood.under, frame));
     let depth = stood.machine.and_then(thickness).unwrap_or_else(|| {
         let longer = halves.x.max(halves.y) * 2.0;
         TABLE_DEPTH.max(longer * DEPTH_SHARE)
@@ -115,14 +129,16 @@ fn thickness(machine: &Machine) -> Option<f64> {
     }
 }
 
-/// The halves of a table of no size told around the stock of `laid`, which holds the parts it clamps; before a setup
-/// is made, around `parts`, their box on the table. The parts of other setups are clamped in their turn and do not
+/// The halves of a table of no size told, standing at `frame`, around what it is `under`: the stock of a setup, which
+/// holds the parts it clamps; else the box of the parts. The parts of other setups are clamped in their turn and do not
 /// widen the table of this one.
-fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves {
-    let on = match (laid, parts) {
-        (Some(laid), _) => laid.on_table(),
-        (None, Box3::Spanned(span)) => span,
-        (None, Box3::Empty) => return EMPTY,
+fn around(under: Under, frame: Placement) -> Halves {
+    let on = match under {
+        Under::Setup(laid) => laid.on_table(),
+        Under::Parts(parts) => match parts.placed(frame.inverse()) {
+            Box3::Spanned(span) => span,
+            Box3::Empty => return EMPTY,
+        },
     };
     let reach = |low: f64, high: f64| high.abs().max(low.abs()) * TABLE_REACH;
     Halves { x: reach(on.min.x, on.max.x), y: reach(on.min.y, on.max.y) }
@@ -132,7 +148,8 @@ fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves {
 /// `None` for a setup gone.
 pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand> {
     let laid = section.measured(section.setup(at.setup)?).ok();
-    Some(stand_of(Stood { laid, section, machine: machine_of(section, at).as_ref() }))
+    let under = Under::of(laid, section, &|_| true);
+    Some(stand_of(&Stood { under, machine: machine_of(section, at).as_ref() }))
 }
 
 /// What there is to say of a table and of a setup on it.

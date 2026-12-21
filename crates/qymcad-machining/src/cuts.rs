@@ -5,9 +5,9 @@
 //! reading the operation of the section and the preview of the tool make.
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FlatsRecord, HeightAt,
-    HeightFrom, OpEntry, OperationDraft, OperationKind, PartCopyId, PartEntry, PartExtent, PathOf, PocketRecord,
-    SetupId, SetupSide, SlotRecord,
+    CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FaceTo, FlatsRecord,
+    HeightAt, HeightFrom, OpEntry, OperationDraft, OperationKind, PartCopyId, PartEntry, PathOf, PocketRecord, SetupId,
+    SetupSide, SlotRecord,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
@@ -173,6 +173,50 @@ pub(crate) fn asks_of(request: &SectionRequest, own: &OwnSection, sort: Operatio
     }
 }
 
+/// THE FACING DOWN TO THE TOP OF `part` `request` ASKS where the faces picked on its copy have no level to go down to
+/// ([`crate::chain::top_faced`]): the whole top of the stock taken off down to the top of that part
+/// ([`FaceTo::TopOf`]), the depth typed counted from the top of the stock as for a facing down to a face.
+///
+/// # Errors
+///
+/// The setup, the tool or a number refused; the part not measured.
+fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyId) -> Result<OperationAsked, Refusal> {
+    let setup = crate::op_setup::of_parts(request, read.section, &[part])?;
+    let tool = tool_asked(request, read)?;
+    let offered = HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) };
+    let refs = read.section.top_refs(setup, part).map_err(|refusal| told(&refusal))?;
+    let bottom = length_typed(request, DEPTH)?.map_or(offered, |depth| refs.at_depth(depth));
+    let typed = CutTyped { step: length_typed(request, STEP)?, bottom };
+    let kind = crate::entry_fields::of_kind(request, face_asked(request, FaceTo::TopOf(part), &tool, typed)?, &tool)?;
+    let coolant = crate::op_coolant::COOLANT.asked(request);
+    // the other parts of the setup standing higher are faced down to this top too: said as a cut into a part
+    let parts = read.section.setup(setup).map(|held| held.parts.clone()).unwrap_or_default();
+    let chain = refs.level(offered);
+    let tops = parts.iter().filter_map(|other| read.section.part_levels(setup, *other).ok());
+    let part_at = tops.map(|levels| Length::mm(levels.top - chain)).max_by(|one, other| one.mm.total_cmp(&other.mm));
+    let bottom = Some(offered);
+    Ok(OperationAsked { setup, tool, kind, coolant, part_at, beside: Vec::new(), bottom, said: Vec::new() })
+}
+
+/// THE TOOL `request` CUTS WITH: the one chosen, else a fresh end mill of the diameter typed - the field of the
+/// diameter stands hidden while another tool is chosen.
+fn tool_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<CamTool, Refusal> {
+    let chosen = crate::tools::chosen(request, read)?;
+    let diameter = if chosen.is_none() { length_typed(request, DIAMETER)? } else { None };
+    Ok(chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(diameter)))
+}
+
+/// THE FACING DOWN TO `to` WITH `tool` `request` ASKS: the step down and the bottom `typed`, the stepover and the way
+/// of the rows in their fields.
+fn face_asked(request: &SectionRequest, to: FaceTo, tool: &CamTool, typed: CutTyped) -> Result<OperationKind, Refusal> {
+    let mut record = FaceRecord::of(to, tool);
+    record.step_down = typed.step.unwrap_or_else(|| tool.step_down());
+    record.heights.bottom = typed.bottom;
+    record.stepover = length_typed(request, STEPOVER)?.unwrap_or(record.stepover);
+    record.rows = rows_of(request);
+    Ok(OperationKind::Face(record))
+}
+
 /// THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal> {
     let picked = || curves_asked(request, read, sort.asks(request)?);
@@ -187,15 +231,16 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
             said.extend((covered > 0).then(|| Notice::of(&crate::flats::FlatsSaid::LeftCovered { count: covered })));
             areas
         }
-        CutSort::Face | CutSort::Slot => vec![one_taken(picked()?)?],
+        CutSort::Face => match crate::chain::top_faced(&crate::named::picks_in(request, crate::taken::CURVES), read) {
+            Some(part) => return face_top_asked(request, read, part),
+            None => vec![one_taken(picked()?)?],
+        },
+        CutSort::Slot => vec![one_taken(picked()?)?],
     };
     let parts: Vec<PartCopyId> = taken.iter().map(|one| one.curves.part).collect();
     let setup = crate::op_setup::of_parts(request, read.section, &parts)?;
-    let chosen = crate::tools::chosen(request, read)?;
-    // the diameter is typed for the fresh tool alone: its field stands hidden while another tool is chosen
-    let diameter = if chosen.is_none() { length_typed(request, DIAMETER)? } else { None };
     let depth = length_typed(request, DEPTH)?;
-    let tool = chosen.unwrap_or_else(|| CamTool::fresh_end_mill().typed(diameter));
+    let tool = tool_asked(request, read)?;
     let offered = bottom_offered(read.section, CutIn { setup, sort, half: tool.radius() }, &taken);
     let bottom = match depth {
         Some(depth) => bottom_at(&taken, read.section, DepthIn { setup, depth })?,
@@ -306,14 +351,7 @@ fn kind_asked(request: &SectionRequest, cutting: Cutting<'_>) -> Result<Operatio
             record.passes = crate::flats::passes_asked(request);
             OperationKind::Flats(crate::wall_fields::of_flats(request, record)?)
         }
-        CutSort::Face => {
-            let mut record = FaceRecord::of(one()?, tool);
-            record.step_down = step_down;
-            record.heights.bottom = typed.bottom;
-            record.stepover = stepover(record.stepover)?;
-            record.rows = rows_of(request);
-            OperationKind::Face(record)
-        }
+        CutSort::Face => face_asked(request, FaceTo::Plane(one()?), tool, typed)?,
         CutSort::Slot => {
             let mut record = SlotRecord::of(one()?, tool);
             record.step_down = step_down;
@@ -437,15 +475,10 @@ pub(crate) struct Sides {
 
 /// THE SIDES OF THE PART `curves` LIE ON, over them in `setup`; `None` for a part not measured.
 pub(crate) fn part_sides(section: &CamSection, setup: SetupId, curves: &CurvesTaken) -> Option<Sides> {
-    let part = section.part(curves.part)?;
-    let PartExtent::Measured(span) = part.extent else { return None };
+    let levels = section.part_levels(setup, curves.part).ok()?;
     let refs = section.height_refs(setup, curves).ok()?;
-    let laid = section.measured(section.setup(setup)?).ok()?;
     let chain = refs.level(HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) });
-    let levels = span.corners().map(|corner| laid.in_setup(corner).z - chain);
-    let near = levels.into_iter().fold(f64::NEG_INFINITY, f64::max);
-    let far = levels.into_iter().fold(f64::INFINITY, f64::min);
-    Some(Sides { near, far })
+    Some(Sides { near: levels.top - chain, far: levels.bottom - chain })
 }
 
 /// HOW HIGH THE PART STANDS OVER THE CURVES `taken` where a cut of `sort` and `band` goes into it

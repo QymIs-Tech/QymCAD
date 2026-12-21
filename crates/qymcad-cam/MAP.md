@@ -197,17 +197,39 @@ HOW AN OPERATION GETS INTO THE MATERIAL AND OUT OF IT, as the document keeps it:
 
 ## `qymcad_cam::face`
 
-THE FACING as the document keeps it: the face whose level it goes down to, its heights, its passes and the way its
+THE FACING as the document keeps it: what it goes down to - the level of a face picked, or the top of a part with
 
+- `pub enum FaceTo` - WHAT A FACING GOES DOWN TO: the level its heights are measured from.
+- `impl FaceTo`
+  - `pub fn part(&self) -> PartCopyId` - The part it is on.
+  - `pub fn taken(&self) -> crate::TakenFrom` - What it was taken from: the copy of the face picked, or the part whose top it goes down to, stale on none.
+  - `pub fn curves(&self) -> Option<&CurvesTaken>` - The curves picked, if it goes down to their plane.
+  - `pub fn curves_mut(&mut self) -> Option<&mut CurvesTaken>` - The curves picked, to be changed, if it goes down to their plane.
 - `pub struct FaceRecord` - THE FACING as the document keeps it.
+- `struct FaceStored` - A FACING AS ITS FILE KEEPS IT: the curves it goes down to as they were always kept, or the part whose top it goes down to - one of the two.
+- `impl TryFrom<FaceStored> for FaceRecord`
+  - `type Error`
+  - `fn try_from(stored: FaceStored) -> Result<FaceRecord, StoredFault>`
+- `impl From<FaceRecord> for FaceStored`
+  - `fn from(record: FaceRecord) -> FaceStored`
 - `fn usual_run_out() -> Length` - The run-out a file that does not say it means.
 - `fn is_usual_run_out(run_out: &Length) -> bool` - Whether `run_out` is the one a file does not say.
 - `impl FaceRecord`
   - `const STEPOVER_SHARE: f64` - The share of the flat of the cutter a fresh facing steps over: 0.7, so its edge runs inside the row before and a spindle a little out of square leaves no ridge between two rows.
   - `pub fn usual_stepover(tool: &CamTool) -> Length` - The stepover a fresh facing cut with `tool` takes: 0.7 of the width it cuts a floor level by.
-  - `pub fn of(curves: CurvesTaken, tool: &CamTool) -> FaceRecord` - A fresh facing down to `curves` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, rows there and back.
+  - `pub fn of(to: FaceTo, tool: &CamTool) -> FaceRecord` - A fresh facing down to `to` cut with `tool`, with the defaults of a router: the heights and the rates of their `DEFAULT`, a level of [`CamTool::step_down`] deep, the usual stepover, rows there and back.
   - `pub fn stepover(&self, tool: &CamTool) -> Result<Stepover, InputRefusal>` - The stepover of the record as the toolpath takes it, checked against `tool` ([`Stepover::leaves_no_ridge`]).
   - `pub fn job_values(&self, tool: &CamTool) -> Result<JobValues, InputRefusal>` - The values every cut of the facing takes with `tool` ([`JobValues`]).
+
+## `qymcad_cam::face_path`
+
+THE PATH OF A FACING: the whole top of the stock of its setup taken off, down to the level of a face picked or to
+
+- `pub(crate) struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part it goes down to.
+- `pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to what it goes down to ([`FaceTo`]) in straight rows; its heights resolved as a contour's are, the chain the level of the face or the top of the part.
+- `pub(crate) fn top_refs_laid(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<HeightRefs, CamRefusal>` - THE HEIGHTS A FACING DOWN TO THE TOP OF `part`, the copy of `of`, IN `setup` IS RESOLVED BY: the top of the stock, the chain the top of the part's box.
+- `pub struct PartLevels` - How high the box of a part stands in a setup, over its zero: the side the spindle meets first and the side on the table.
+- `pub(crate) fn levels_of(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<PartLevels, CamRefusal>` - THE LEVELS OF `part`, the copy of `of`, AS `setup` SEES IT: the highest and the lowest corner of its box.
 
 ## `qymcad_cam::fixture`
 
@@ -623,8 +645,6 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level of the first, the regions they bound cleared by the 2D pocket in the order taken, its heights resolved as a contour's are.
 - `struct SlotInput` - What the path of a slot is computed from: the record, its tool, the setup as it stands, the part its line lies on.
 - `fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A SLOT: the centre of the cutter run along its line ([`line_path`]), or, wider than the cutter, the line widened on both sides cleared by the 2D pocket, its rings the usual stepover of a pocket apart.
-- `struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part its face lies on.
-- `fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to the level of its face in straight rows; its heights resolved as a contour's are.
 - `struct FlatsInput` - What the path of flat areas is computed from: the record, its tool, the setup as it stands, the parts of the areas.
 - `fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF FLAT AREAS: each laid in the XY plane of its setup and cleared at its own level, the cutter keeping off what stands over it ([`FlatsJob::toolpath`]), the highest first.
 - `pub fn flats_unreached(input: OperationInput<'_>) -> Result<usize, CamRefusal>` - HOW MANY OF THE FLAT AREAS OF AN OPERATION ITS CUTTER DOES NOT GET OVER; none of another operation.
@@ -645,6 +665,8 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
   - `pub fn at_depth(self, depth: Length) -> HeightAt` - THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it is in the part.
 - `impl CamSection`
   - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
+  - `pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
+  - `pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal>` - THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the spindle sees it.
 - `pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 - `fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved, each its reference plus its offset.
 - `struct LineCut` - A cut of the centre of the cutter along curves.
@@ -1241,7 +1263,7 @@ A TEMPLATE OF OPERATIONS: operations and manual steps of a plan kept apart from 
   - `pub fn laid(&self, setup: SetupId, found: &dyn Fn(&TemplateOperation) -> Option<OperationKind>) -> TemplateDrafts` - THE ROWS IT LAYS into the setup `setup`: every operation step as `found` makes it on the geometry it finds for it ([`OperationKind::taking`], or flat areas found anew with what stands over them), every manual step as it is.
   - `pub fn name(&self) -> &RecordName` - Its name.
   - `pub fn steps(&self) -> &[TemplateStep]` - Its steps, in order.
-- `fn rule_of(kind: &OperationKind) -> GeometryRule` - How the step of `kind` finds its geometry: holes of one diameter by it, flat areas found anew so, the rest picked.
+- `fn rule_of(kind: &OperationKind) -> GeometryRule` - How the step of `kind` finds its geometry: holes of one diameter by it, flat areas found anew so, the top of a part a facing goes down to on the part laid on, the rest picked.
 - `struct TemplateRow` - A template of a library as its file writes it.
 - `struct TemplateFile` - A library of templates as its file writes it.
 - `impl Shelvable for OpTemplate`

@@ -103,6 +103,7 @@ The loops of a copy as the person picked them: a flat face of it - its outer loo
 - `fn loops_whole(on: &RimOn<'_>, edges: &[NameId], laid: Result<LaidLoops, Refusal>) -> Result<LaidLoops, Refusal>` - THE CLOSED LOOPS `edges` STAND FOR: the runs `laid` of them where every one closes of itself, else the whole loops they lie on ([`RimOn::of_edges`]), with what stands under them ([`RimOn::under`]).
 - `pub(crate) struct PickedCopy` - What was picked on a copy, the part brought in it is the copy of, and the copy as the view draws it.
 - `pub(crate) fn picked_copy<'a>(picks: &[SlotValue], read: ChainRead<'a>) -> Result<PickedCopy<'a>, Refusal>` - THE COPY `picks` LIE ON, as the view draws it: the one reading of picks on a copy, for a cut and a drilling alike.
+- `pub(crate) fn top_faced(picks: &[SlotValue], read: ChainRead<'_>) -> Option<PartCopyId>` - THE COPY `picks` ASK A FACING DOWN TO THE TOP OF: the copy picked whole, or faces of one copy and no edge, none of them lying level on the table - the side of a cylinder laid down, an end of it standing up, a slope.
 - `pub(crate) fn drawn_copy(picked: CopyPicked, read: ChainRead<'_>) -> Result<PickedCopy<'_>, Refusal>` - The copy of `picked` as the view draws it.
 - `pub(crate) fn copy_drawn(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Arc<Drawn>, ChainSaid>` - The copy of the part `entry` as the view draws it.
 - `pub(crate) struct CopyPicked` - The faces and the edges picked, of one copy.
@@ -272,9 +273,9 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
 - `const DEPTH_ARROW: &str` - The arrow down at the chain that drives the depth.
 - `pub(crate) struct CutTool` - The tool of one sort of cut.
 - `struct PastPart` - A cut that goes into the part.
-- `struct CutAt` - A cut of a sort over the heights of its setup.
+- `struct CutAt` - A cut of a sort over the heights of its setup, the lowest its cutter goes.
 - `impl PastPart`
-  - `fn of(over: Length, at: CutAt<'_>) -> Option<PastPart>` - The cut `at` against a part that stands `over` its chain; `None` for one that stops over it.
+  - `fn of(over: Length, at: CutAt) -> Option<PastPart>` - The cut `at` against a part that stands `over` its chain; `None` for one that stops over it.
   - `fn notice(&self) -> Notice` - WHAT IS SAID OF IT: how far it goes into the part and the depth that stops at it; where the part stands at the top of the stock, with nothing over it to take away, what to cut instead of a contour or a pocket.
 - `impl CutTool`
   - `fn depth_again(&self, op: &CamOperation, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Length>, Refusal>` - THE DEPTH OF THE CUT `op` REOPENED in `state`, from the top of the stock as it stands now down to its bottom.
@@ -283,6 +284,8 @@ The tools of the 2D cuts: "Cut contour" - the cutter run outside or inside a clo
   - `pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection, sort: CutSort) -> Result<CutTool, KitFault>` - The tool of the cuts of `sort` of the workbench `bench`.
   - `fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft` - THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
   - `fn drafted(&self, state: &ToolState, read: &ToolRead<'_>) -> Result<Option<Drafted<OperationAsked>>, Refusal>` - THE CUT THE TOOL HOLDS NOW, read off the section: what the preview draws.
+- `struct DepthShown` - Where the depth of a cut is shown and counted: the heights of its setup, the middle of what it cuts in the world, its bottom as typed and the lowest its cutter goes.
+- `fn depth_shown(kind: &OperationKind, setup: SetupId, held: &CamSection) -> Option<DepthShown>` - THE DEPTH OF A CUT OF `kind` IN `setup` AS ITS TOOL SHOWS IT in `held`: over the middle of its curves, or of the part whose top a facing goes down to ([`FaceTo::TopOf`]).
 - `fn middle_of(curves: &CurvesTaken) -> Option<Point2>` - Where the arrow of the depth stands in the plane of `curves`: over the middle of the first region they bound; of curves that bound none, half way along the first of them.
 - `struct CutKeys` - The keys the fields of a cut are shown by: once its chain is picked, the depth at its arrow.
 - `struct FieldAsk` - One length field asked of a cut.
@@ -334,6 +337,9 @@ A cut of the Machining's section - a 2D contour, a 2D pocket, flat areas, a faci
 - `pub(crate) fn operation_asked(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<OperationAsked, Refusal>` - THE OPERATION OF `sort` `request` ASKS - a drilling read by [`crate::drills::drill_asked`] - and for a cut: the curves its picks make ([`curves_asked`]), cut in the setup chosen ([`crate::op_setup::of_parts`]); the cutter of the diameter typed (6 mm untyped) stepping down half of it, at most its flutes, unless typed; down from the top of the stock by the depth typed - kept against the chain, so it stays in the part whatever the stock becomes ([`qymcad_cam::HeightRefs::at_depth`]) - to the one offered where none is ([`bottom_offered`]).
 - `pub(crate) fn operations_added(request: &SectionRequest, read: ChainRead<'_>, sort: OperationSort) -> Result<qymcad_cam::RecordOp, Refusal>` - THE OPERATIONS AN ADD OF `sort` MAKES, as one step: the one `request` asks ([`operation_asked`]); for holes picked on several copies, a drilling, a boring or a thread milling to each copy ([`crate::drills::by_copy`]), each in the setup of its copy.
 - `pub(crate) fn asks_of(request: &SectionRequest, own: &OwnSection, sort: OperationSort) -> Vec<SectionRequest>` - THE REQUESTS AN ADD OF `sort` IS READ AS: one to each copy its holes lie on for an operation of holes ([`crate::drills::by_copy`]); `request` itself for any other.
+- `fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyId) -> Result<OperationAsked, Refusal>` - THE FACING DOWN TO THE TOP OF `part` `request` ASKS where the faces picked on its copy have no level to go down to ([`crate::chain::top_faced`]): the whole top of the stock taken off down to the top of that part ([`FaceTo::TopOf`]), the depth typed counted from the top of the stock as for a facing down to a face.
+- `fn tool_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<CamTool, Refusal>` - THE TOOL `request` CUTS WITH: the one chosen, else a fresh end mill of the diameter typed - the field of the diameter stands hidden while another tool is chosen.
+- `fn face_asked(request: &SectionRequest, to: FaceTo, tool: &CamTool, typed: CutTyped) -> Result<OperationKind, Refusal>` - THE FACING DOWN TO `to` WITH `tool` `request` ASKS: the step down and the bottom `typed`, the stepover and the way of the rows in their fields.
 - `fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Result<OperationAsked, Refusal>` - THE CUT OF `sort` `request` ASKS ([`operation_asked`]).
 - `pub(crate) fn hangs_in_the_way(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> bool` - WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no loop at that level tells of it ([`PartUnder::hangs_over`]).
 - `pub(crate) fn into_part_on_ways(asked: &OperationAsked, path: &PathOf, from: SetupSide) -> Option<Length>` - HOW HIGH A PART STANDS OVER ITS CURVES where the cutter of the contour `asked` goes onto its walls and off them along `path`: leads and a helix reach farther from the walls than its passes do.
@@ -1183,6 +1189,7 @@ THE TAB OF THE MACHINES, OR OF THE CONTROLLERS, OF THE WINDOW OF THE LIBRARIES: 
 What the Machining lays in the view: the copy of every part brought in, where the section lays it, and the table
 
 - `pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef` - THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
+- `pub(crate) fn copy_whole(own: &OwnSection, part: PartCopyId) -> SlotValue` - THE COPY OF `part` PICKED WHOLE, as the slot of a tool holds it: no face, no edge of it.
 - `pub(crate) fn copy_of(laid: LaidRef, own: &OwnSection) -> Option<PartCopyId>` - THE PART WHOSE COPY `laid` IS, when it is the item of a copy of the section `own` ([`copy_item`]); `None` for the table, the item of another section or of none.
 - `pub(crate) fn up_in_copy(placed: Placement, side: SetupSide) -> Unit3` - THE WAY UP TO THE SPINDLE in the frame of a copy placed by `placed`, its setup cutting from `side`.
 - `pub(crate) fn copy_side<'a>(sides: &'a Section, entry: PartEntry<'_>) -> Option<&'a SideFile>` - THE SIDE FILE OF THE COPY OF `entry` in `sides`, the section it is of: the shape a view draws it by; `None` when the section lost it.
@@ -2938,12 +2945,15 @@ THE TABLE THE PARTS STAND ON: that of the machine worked with, of the size its m
 - `impl Halves`
   - `fn passed_by(self, on: Span3) -> Option<f64>` - How far past a table of these halves `on`, a box from the middle of the table, reaches; `None` for one within.
 - `pub(crate) struct Stood` - What a table is drawn under.
+- `pub(crate) enum Under` - What a table stands under.
+- `impl Under`
+  - `pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Under` - Under the setup `laid`, else under the parts `section` leaves in by `shown` - their box made only then.
 - `fn told(machine: &Machine) -> Option<Halves>` - The size the maker gives the table of `machine`.
 - `fn travelled(machine: &Machine) -> Option<Halves>` - How far the axes of `machine` travel either way from the middle of its table.
-- `fn parts_box(section: &CamSection) -> Box3` - THE BOX OF EVERY PART of `section` where it is laid in the world; empty while none is measured.
-- `pub(crate) fn stand_of(stood: Stood<'_>) -> Stand` - HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
+- `fn parts_box(section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Box3` - THE BOX OF THE PARTS of `section` `shown` leaves in, where they are laid in the world; empty while none is measured.
+- `pub(crate) fn stand_of(stood: &Stood<'_>) -> Stand` - HOW THE PARTS STAND ON THE TABLE, as `stood` says: the view seated in the frame of the table, its origin the middle of its top and its axes those of the machine, so the parts, the stock, the zero and the path lie as they lie on the machine, the cutter over them.
 - `fn thickness(machine: &Machine) -> Option<f64>` - How thick the maker makes the table of `machine`, mm.
-- `fn around(parts: Box3, laid: Option<SetupLaid>) -> Halves` - The halves of a table of no size told around the stock of `laid`, which holds the parts it clamps; before a setup is made, around `parts`, their box on the table.
+- `fn around(under: Under, frame: Placement) -> Halves` - The halves of a table of no size told, standing at `frame`, around what it is `under`: the stock of a setup, which holds the parts it clamps; else the box of the parts.
 - `pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand>` - How the parts of the setup `at` of `section` stand ([`stand_of`]), on the table of the machine it is written for; `None` for a setup gone.
 - `pub(crate) enum TableSaid` - What there is to say of a table and of a setup on it.
 - `impl Said for TableSaid`
@@ -3061,7 +3071,7 @@ TEMPLATES OF OPERATIONS IN THE MACHINING: rows of the plan kept as a template in
 - `impl LaidOn<'_>`
   - `fn found(&self, op: &TemplateOperation) -> Option<OperationKind>` - The kind of the step `op` on the geometry its rule finds; `None` where it finds none.
   - `fn flats(&self, record: &FlatsRecord) -> Option<FlatsRecord>` - Every flat area of the parts of the setup, found anew as `record` finds them.
-  - `fn one_part(&self) -> Option<PartCopyId>` - The part holes are found on: that of the copy picked, else the one part of the setup.
+  - `fn one_part(&self) -> Option<PartCopyId>` - The part holes are found on and a facing goes down to the top of: that of the copy picked, else the one part of the setup.
 - `pub(crate) fn saved(view: &BenchView<'_>, section: &CamSection, rows: &[OperationId]) -> Result<BenchAsk, Notice>` - THE ROWS `rows` OF `section` WRITTEN AS A TEMPLATE into the person's library of templates - their first, else a new one - named by the first operation and the count of its steps.
 - `fn shelved_libraries(view: &BenchView<'_>) -> Vec<Library<OpTemplate>>` - The person's own libraries of templates, in the order of the shelf.
 

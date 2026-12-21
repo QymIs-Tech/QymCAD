@@ -30,7 +30,7 @@ use crate::kit::{
 };
 use crate::named::PLAN;
 use crate::section::CamStep;
-use crate::table::{Stood, drawn_by, past, stand_of};
+use crate::table::{Stood, Under, drawn_by, past, stand_of};
 use crate::tool_parts::FirstChoice;
 
 /// The code of the tool and of its command.
@@ -258,7 +258,7 @@ impl Tool for MachineTool {
         let laid = section.active_setup().and_then(|entry| section.measured(entry.setup).ok());
         let size = machine.as_ref().and_then(drawn_by).map(|said| Notice::of(&said));
         let beyond = laid.zip(machine.as_ref()).map(|(laid, machine)| past(laid, machine)).unwrap_or_default();
-        let mut stand = stand_of(Stood { laid, section: &section, machine: machine.as_ref() });
+        let mut stand = stand_of(&Stood { under: Under::of(laid, &section, &|_| true), machine: machine.as_ref() });
         // the table is what is chosen: the whole of it is looked at
         stand.plate.framed = PlateFramed::Whole;
         Derived {

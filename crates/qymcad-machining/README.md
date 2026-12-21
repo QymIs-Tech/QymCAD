@@ -114,7 +114,9 @@ one wall of a window, of a recess or of the part standing for the whole loop of 
 bosses standing in it for a pocket (`rim.rs`), or a curve, a text,
 a region or the whole of a sketch of a part brought in, read by `qymcad_ops::sketch_runs` and carried into the frame
 of the part. Each tool says what it asks (`CurvesAsk`): a contour the outline of a region and closed runs, a pocket the
-region round what stands in it, a facing the outline of the face whose level it goes down to, an engraving and a slot any run; a contour
+region round what stands in it, a facing the outline of the face whose level it goes down to - faces of a copy none of which is
+level (round, or standing up), or the copy picked whole, face down to the top of that part (`chain.rs`), its depth at
+first the stock over that top, said where another part of the setup stands higher, an engraving and a slot any run; a contour
 takes a line of a sketch that does not close too and cuts beside it, an edge that does not close is refused.
 The sketches of the parts brought in stand on the copies while the CAD stands aside (`sketch_rows.rs`), carried with
 the copy, and each has its row under its part in the plan: its tick shows and hides it as the tree of the CAD does, a
@@ -228,7 +230,8 @@ fifth of them, and the bar says which. A setup lies on it where the setup says (
 turned by a ring, or by the numbers in the box; the parts stay in the world and the view is seated in the frame of the
 table, so on the screen the table stands and the parts, the stock, the zero and the paths move, turn and turn over with
 them. What of the stock goes past the table or the travels is said in words and stops nothing. The stand is that of
-the active setup at rest, of the setup a tool works in while it is in hand, before its Enter too; a setup of the other
+the active setup at rest while its row is ticked - unticked, the table stands under the middle of the parts shown, so
+a part brought in then stands in the middle -, of the setup a tool works in while it is in hand, before its Enter too; a setup of the other
 side is marked in the view only then.
 
 The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine, from its start or from the

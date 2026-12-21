@@ -43,6 +43,7 @@ mod drill;
 mod engrave;
 mod entries;
 mod face;
+mod face_path;
 mod fixture;
 mod flats;
 mod geometry;
@@ -90,7 +91,8 @@ pub use drill::{
 };
 pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
 pub use entries::{OpEntry, OpLead};
-pub use face::FaceRecord;
+pub use face::{FaceRecord, FaceTo};
+pub use face_path::PartLevels;
 pub use fixture::{
     BlockSize, BoltSize, CopyLaid, Fixture, FixtureAt, FixtureBox, FixtureBoxOf, FixtureChangeAsk, FixtureEntry,
     FixtureId, FixtureRecord, FixtureRefusal, FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize,

@@ -126,7 +126,7 @@ fn a_loop_cut_through_with_no_tabs_lets_go_of_every_operation_inside_it_and_of_n
             assert_eq!(fresh(&held, &asked), None, "{slot:?}: outside, {:?}", asked.kind);
         }
         // a facing is cut over the whole stock
-        let face = OperationKind::Face(FaceRecord::of(chain(held.parts[0], 4), &mill));
+        let face = OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(held.parts[0], 4)), &mill));
         assert_eq!(fresh(&held, &draft(&held, &mill, face)), Some(id), "{slot:?}: a facing");
         // a pocket of the whole of the piece clears inside the loop it stands on
         let whole = OperationKind::Pocket(PocketRecord::of(vec![chain(held.parts[0], 4)], &mill));
@@ -221,7 +221,7 @@ fn a_hole_no_wider_than_two_cuts_is_cut_with_no_piece_left_in_it() {
         let cut = draft(&held, &mill, OperationKind::Contour(record));
         let id = put(&mut held, &cut);
         let left = side == ContourSide::Outside || 2.0 * diameter < 20.0;
-        let face = OperationKind::Face(FaceRecord::of(chain(held.parts[0], 4), &mill));
+        let face = OperationKind::Face(FaceRecord::of(qymcad_cam::FaceTo::Plane(chain(held.parts[0], 4)), &mill));
         let asked = draft(&held, &mill, face);
         assert_eq!(fresh(&held, &asked), left.then_some(id), "{side:?} by {diameter}");
     }

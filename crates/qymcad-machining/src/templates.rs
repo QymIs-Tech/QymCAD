@@ -8,10 +8,9 @@ use qymcad_cam::{
     CamSection, FlatsRecord, GeometryRule, OpGeometry, OpTemplate, OperationId, OperationKind, PartCopyId, SetupId,
     TemplateDrafts, TemplateOperation,
 };
-use qymcad_doc::{ItemRef, Refusal};
+use qymcad_doc::Refusal;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
-use qymcad_select::Picked;
 use qymcad_tool::{BenchAsk, BenchView, SectionRequest, ShelfFrom, SlotValue};
 use qymcad_tooling::{Library, LibraryEntry};
 use qymcad_toolpath::RecordName;
@@ -19,7 +18,7 @@ use qymcad_toolpath::RecordName;
 use crate::card_fields::FirstLibrary;
 use crate::chain::ChainRead;
 use crate::flats::FlatsAgain;
-use crate::laid::copy_item;
+use crate::laid::copy_whole;
 use crate::named::{chosen_in, name_of_operation, picks_in};
 use crate::section::told;
 use crate::shelved::{chosen_of, shelved};
@@ -128,6 +127,7 @@ impl LaidOn<'_> {
                 let OperationKind::Flats(record) = &op.kind else { return None };
                 self.flats(record).map(OperationKind::Flats)
             }
+            GeometryRule::TopOfPart => op.kind.taking(OpGeometry::TopOf(self.one_part()?)).ok(),
             GeometryRule::HolesOf { diameter } => {
                 let part = self.one_part()?;
                 let holes = crate::drills::holes_across(part, diameter, self.setup, self.read).ok()?;
@@ -140,15 +140,13 @@ impl LaidOn<'_> {
     fn flats(&self, record: &FlatsRecord) -> Option<FlatsRecord> {
         let own = self.read.own;
         let parts = self.read.section.setup(self.setup)?.parts.clone();
-        let picks: Vec<SlotValue> = parts
-            .iter()
-            .map(|part| SlotValue::Item(Picked { item: ItemRef::Laid(copy_item(own, *part)), sub: None }))
-            .collect();
+        let picks: Vec<SlotValue> = parts.iter().map(|part| copy_whole(own, *part)).collect();
         let from = self.read.section.side_of(self.setup);
         crate::flats::again(record, &picks, FlatsAgain { read: self.read, from }).ok()
     }
 
-    /// The part holes are found on: that of the copy picked, else the one part of the setup.
+    /// The part holes are found on and a facing goes down to the top of: that of the copy picked, else the one part of
+    /// the setup.
     fn one_part(&self) -> Option<PartCopyId> {
         let picks = picks_in(self.request, CURVES);
         let picked = picks.iter().find_map(|value| crate::setups::picked_copy(value, self.read.own));
