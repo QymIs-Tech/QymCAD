@@ -87,7 +87,7 @@ const SIZED: [SizedOf; 7] = [
         arrow: BOTTOM_ARROW,
         at: BoxFace::Bottom,
         caption: key!("cam-setup-bottom"),
-        kinds: &[StockKind::AroundParts, StockKind::Bar],
+        kinds: &[StockKind::AroundParts],
         least: Least::Zero,
     },
     SizedOf {
@@ -216,10 +216,13 @@ impl StockFields {
             .map(|one| HandleSpec::of_command(&one.arrow, HandleKind::Arrow, Drives::Field(one.field.clone())))
     }
 
-    /// The numbers typed or kept in `state`, as a request carries them: a size not typed is the one the parts grown
-    /// by the first margins take, which the section works out.
+    /// The numbers typed or kept in `state`, as a request carries them: a size not typed - the one offered stands in
+    /// its field - is left to the section, which works it out as the parts take it, so a bar no size is typed of
+    /// follows them.
     pub(crate) fn values(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet> {
-        let number = |one: &Sized| usual::field_number(state, &one.field, read);
+        let number = |one: &Sized| {
+            if state.untouched(&one.field) { None } else { usual::field_number(state, &one.field, read) }
+        };
         let set =
             |one: &Sized| number(one).map(|n| FieldSet { field: one.field.clone(), input: ValueInput::Literal(n) });
         self.sized.iter().filter_map(set).collect()
@@ -229,14 +232,21 @@ impl StockFields {
     pub(crate) fn placed(&self, kind: StockKind, laid: SetupLaid) -> Vec<HandlePlace> {
         let block = laid.block;
         let shown = |one: &&Sized| one.of.kinds.contains(&kind);
-        let place =
-            |one: &Sized| arrow_handle(&one.arrow, arrow_at(one.of.at, block), laid.frame, HandleRate::AsDragged);
+        let place = |one: &Sized| {
+            let at = bar_face(one.of.what, laid.form).unwrap_or(one.of.at);
+            arrow_handle(&one.arrow, arrow_at(at, block), laid.frame, rate_of(one.of.what, laid.form))
+        };
         self.sized.iter().filter(shown).map(place).collect()
     }
 
     /// THE NUMBERS THE FIELDS OFFER while they are not typed: those the stock `laid` of `setup` measures.
     pub(crate) fn defaults(&self, setup: &Setup, laid: SetupLaid) -> Vec<FieldSet> {
         let size = laid.block.max - laid.block.min;
+        let axis = match laid.form {
+            StockForm::Bar(axis) => axis,
+            StockForm::Block | StockForm::Body(_) | StockForm::Rest(_) => BarAxis::Z,
+        };
+        let bar = axis.size_in(laid.block);
         let offered = |what: What| -> f64 {
             match what {
                 What::BottomMargin => setup.stock.margins().map_or(0.0, |margins| margins.bottom().mm),
@@ -247,18 +257,8 @@ impl StockFields {
                     Stock::Box(fixed) => fixed.parts_at().over_bottom.mm,
                     Stock::AroundParts(_) | Stock::Bar(_) | Stock::Body(_) | Stock::Rest(_) => 0.0,
                 },
-                What::Diameter => match laid.form {
-                    StockForm::Bar(BarAxis::Z) => size.x,
-                    StockForm::Bar(BarAxis::X | BarAxis::Y)
-                    | StockForm::Block
-                    | StockForm::Body(_)
-                    | StockForm::Rest(_) => size.z,
-                },
-                What::Length => match laid.form {
-                    StockForm::Bar(BarAxis::X) => size.x,
-                    StockForm::Bar(BarAxis::Y) => size.y,
-                    StockForm::Bar(BarAxis::Z) | StockForm::Block | StockForm::Body(_) | StockForm::Rest(_) => size.z,
-                },
+                What::Diameter => bar.diameter.mm,
+                What::Length => bar.length.mm,
             }
         };
         let set = |one: &Sized| FieldSet { field: one.field.clone(), input: ValueInput::Literal(offered(one.of.what)) };
@@ -284,7 +284,7 @@ impl StockFields {
                         What::Length => Some(own.length.mm),
                         What::BottomMargin | What::SizeX | What::SizeY | What::SizeZ | What::Under => None,
                     },
-                    BarSizes::Around(_) => margin_of(margins, what),
+                    BarSizes::Around(_) | BarSizes::Grown(_) => None,
                 },
                 Stock::AroundParts(_) | Stock::Body(_) | Stock::Rest(_) => margin_of(margins, what),
             }
@@ -294,6 +294,36 @@ impl StockFields {
                 state.fields.insert(one.field.clone(), kept(number));
             }
         }
+    }
+}
+
+/// How far a size moves by a drag of its arrow: a diameter and the length of a bar lying down grow either way from the
+/// middle, so the face under the pointer goes half as far as the size.
+fn rate_of(what: What, form: StockForm) -> HandleRate {
+    let both_ways = match what {
+        What::Diameter => true,
+        What::Length => matches!(form, StockForm::Bar(BarAxis::X | BarAxis::Y)),
+        What::BottomMargin | What::SizeX | What::SizeY | What::SizeZ | What::Under => false,
+    };
+    if both_ways { HandleRate::Scaled { per: 2.0 } } else { HandleRate::AsDragged }
+}
+
+/// The face of the box of a bar the arrow of `what` stands on: that of the diameter beside or over it, that of the length
+/// at the end it is longer by - under a standing bar, whose top stays over the parts. `None` for a stock of another form
+/// and a field of another.
+fn bar_face(what: What, form: StockForm) -> Option<BoxFace> {
+    let StockForm::Bar(axis) = form else { return None };
+    match what {
+        What::Diameter => Some(match axis {
+            BarAxis::Z => BoxFace::Right,
+            BarAxis::X | BarAxis::Y => BoxFace::Top(TopIn::Front),
+        }),
+        What::Length => Some(match axis {
+            BarAxis::Z => BoxFace::Bottom,
+            BarAxis::X => BoxFace::Right,
+            BarAxis::Y => BoxFace::Back,
+        }),
+        What::BottomMargin | What::SizeX | What::SizeY | What::SizeZ | What::Under => None,
     }
 }
 

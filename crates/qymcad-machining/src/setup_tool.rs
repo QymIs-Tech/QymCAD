@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid};
+use qymcad_cam::{BarAxis, FixedBox, Margins, PartCopyId, Setup, SetupId, SetupLaid, Stock, StockForm};
 use qymcad_doc::{Axis3, Refusal, ValueInput};
 use qymcad_math::{Length, Point3};
 use qymcad_notice::Notice;
@@ -40,7 +40,8 @@ use crate::named::{SetupSort, kind_of, put_of, record_of, reopened};
 use crate::section::CamStep;
 use crate::setup_sizes::{StockFields, shown_with};
 use crate::setup_stock::{
-    StockKind, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices, second_click_modes, slots,
+    StockKind, bar_along, bar_top, building_modes, chosen_of, groups, offset_choices, parts_take, rest_choices,
+    second_click_modes, slots,
 };
 use crate::setups::{
     FROM, MATERIAL, NO_MATERIAL, PARTS, SIDE, SetupRead, TOP, ZERO, asked, picked_copy, place_number, place_spec,
@@ -117,13 +118,16 @@ impl SetupTool {
         let margin = |key: &FieldKey, caption, default: FieldDefault| FieldSpec {
             key: key.clone(),
             caption: builtin(caption),
-            value: FieldValue::Own(margin_spec()),
+            value: FieldValue::Own(margin_spec(Margins::MOST)),
             default,
             anchor: FieldAnchor::InBox,
             naming: Naming::Plain,
             shown: Shown::When(filled.clone()),
         };
-        let grown = shown_with(&filled, &[StockKind::AroundParts, StockKind::Bar])?;
+        let grown = shown_with(&filled, &[StockKind::AroundParts])?;
+        // a bar standing up has a top over the parts; the diameter of one lying down tells how far it is over them
+        let topped = Condition::Any(vec![StockKind::AroundParts.chosen()?, bar_along(BarAxis::Z)?]);
+        let topped = Shown::When(Condition::All(vec![filled.clone(), topped]));
         let sized = StockFields::new()?;
         let sized_fields = sized.fields(&filled)?;
         let stock_slots = slots(&parts)?;
@@ -146,11 +150,17 @@ impl SetupTool {
             fields: [
                 // the margin of the last setup comes back on the next
                 FieldSpec {
-                    shown: grown.clone(),
+                    shown: grown,
                     ..margin(&side, key!("cam-setup-side"), FieldDefault::Kept { first: Margins::DEFAULT.side().mm })
                 },
                 // offered by what is picked ([`SetupTool::top_offered`])
-                FieldSpec { shown: grown, ..margin(&top, key!("cam-setup-top"), FieldDefault::Derived) },
+                FieldSpec {
+                    shown: topped,
+                    // a long bar may stand over the parts by the most of its length; round the parts the section
+                    // refuses more than a margin
+                    value: FieldValue::Own(margin_spec(FixedBox::MOST)),
+                    ..margin(&top, key!("cam-setup-top"), FieldDefault::Derived)
+                },
             ]
             .into_iter()
             .chain(sized_fields)
@@ -213,10 +223,15 @@ impl SetupTool {
         let picks: Vec<SlotPut> = parts.into_iter().chain(self.own_slots.iter().flat_map(put)).collect();
         let mut values = Vec::new();
         let placed = self.gizmo.numbers().iter().map(|one| &one.field);
+        let shown = |field: &FieldKey| self.spec.field(field).is_some_and(|spec| spec.shown.holds(state));
         for field in [&self.side, &self.top].into_iter().chain(placed) {
             let offered = || (*field == self.top && state.untouched(field)).then(|| self.top_offered(state, read).mm);
             let Some(number) = usual::field_number(state, field, read).or_else(offered) else {
-                return Draft::Waiting(Wanted::Field(field.clone()));
+                // a margin the stock chosen does not show, left unread, would stop Enter unseen
+                if shown(field) {
+                    return Draft::Waiting(Wanted::Field(field.clone()));
+                }
+                continue;
             };
             values.push(FieldSet { field: field.clone(), input: ValueInput::Literal(number) });
         }
@@ -414,9 +429,9 @@ fn on_table(parts: &SlotKey) -> GizmoMoves {
     }
 }
 
-/// The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
-fn margin_spec() -> ValueSpec {
-    let range = field_range(0.0..=Margins::MOST.mm);
+/// The spec of a margin: a length from 0 (the stock is the box of the parts) to `most`.
+fn margin_spec(most: Length) -> ValueSpec {
+    let range = field_range(0.0..=most.mm);
     ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes }
 }
 
@@ -507,14 +522,14 @@ impl Tool for SetupTool {
             .fold(OverlayList::default(), OverlayList::with);
         let middle = block.centre();
         let kind = StockKind::of(setup.stock);
-        let mut handles = match kind {
-            StockKind::AroundParts | StockKind::Bar => vec![
-                arrow_handle(&self.side_arrow, arrow_at(BoxFace::Right, block), frame, HandleRate::AsDragged),
-                // on the face toward the spindle, a quarter of the depth in from its back: clear of the axis Z of a
-                // zero at its middle
-                arrow_handle(&self.top_arrow, arrow_at(BoxFace::Top(TopIn::Back), block), frame, HandleRate::AsDragged),
-            ],
-            StockKind::Box | StockKind::Body | StockKind::Rest => Vec::new(),
+        let arrow = |of: &HandleKey, face| arrow_handle(of, arrow_at(face, block), frame, HandleRate::AsDragged);
+        // on the face toward the spindle, a quarter of the depth in from its back: clear of the axis Z of a zero at its
+        // middle
+        let top = || arrow(&self.top_arrow, BoxFace::Top(TopIn::Back));
+        let mut handles = match (kind, laid.form) {
+            (StockKind::AroundParts, _) => vec![arrow(&self.side_arrow, BoxFace::Right), top()],
+            (StockKind::Bar, StockForm::Bar(BarAxis::Z)) => vec![top()],
+            (StockKind::Box | StockKind::Bar | StockKind::Body | StockKind::Rest, _) => Vec::new(),
         };
         handles.extend(self.sized.placed(kind, laid));
         // where the stock lies on the table, moved and turned by its middle along the axes of the machine
@@ -551,6 +566,11 @@ impl Tool for SetupTool {
         if let Some(margins) = setup.stock.margins() {
             state.fields.insert(self.side.clone(), kept(margins.side().mm));
             state.fields.insert(self.top.clone(), kept(margins.top().mm));
+        }
+        if let Stock::Bar(bar) = setup.stock
+            && let Some(top) = bar_top(&section, setup, bar)
+        {
+            state.fields.insert(self.top.clone(), kept(top.mm));
         }
         self.sized.reopened(&mut state, setup);
         for chosen in chosen_of(setup) {

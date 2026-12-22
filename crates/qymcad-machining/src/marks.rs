@@ -265,19 +265,16 @@ pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay> {
 /// it; `None` where no mesh holds it.
 fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>> {
     let block = laid.block;
-    let size = block.max - block.min;
+    let size = axis.size_in(block);
+    let r = size.diameter.mm / 2.0;
+    let length = size.length.mm;
     let middle = block.centre();
     // the bar about Z from its bottom, then laid along its axis through the middle of the box
-    let along = match axis {
-        BarAxis::Z => BarAlong { r: size.x / 2.0, length: size.z, turn: Rotation3::IDENTITY },
-        BarAxis::X => {
-            BarAlong { r: size.z / 2.0, length: size.x, turn: Rotation3::about(Unit3::Y, Angle::degrees(90.0)) }
-        }
-        BarAxis::Y => {
-            BarAlong { r: size.z / 2.0, length: size.y, turn: Rotation3::about(Unit3::X, Angle::degrees(-90.0)) }
-        }
+    let turn = match axis {
+        BarAxis::Z => Rotation3::IDENTITY,
+        BarAxis::X => Rotation3::about(Unit3::Y, Angle::degrees(90.0)),
+        BarAxis::Y => Rotation3::about(Unit3::X, Angle::degrees(-90.0)),
     };
-    let BarAlong { r, length, turn } = along;
     let outline =
         [Point2 { x: 0.0, y: 0.0 }, Point2 { x: r, y: 0.0 }, Point2 { x: r, y: length }, Point2 { x: 0.0, y: length }];
     let mesh = Mesh::turned(&outline, BAR_SIDES).ok()?;
@@ -292,13 +289,6 @@ fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overla
             .collect()
     };
     Some(mesh_veil(&mesh, stands, &[rim(0.0), rim(length)], look))
-}
-
-/// How a bar of a setup lies: its radius, its length and the turn from Z to its axis.
-struct BarAlong {
-    r: f64,
-    length: f64,
-    turn: Rotation3,
 }
 
 /// THE ZERO OF A SETUP: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and

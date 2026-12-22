@@ -146,10 +146,10 @@ pub trait DerivedFacts {
     /// (what a recognition of a heavy mesh is weighed by before Enter) and its box. `None` when the body is not built.
     fn body_facts(&self, body: BodyRef) -> Option<BodyFacts>;
 
-    /// The convex outline of a body as it was last built, in world space and seen from above: the points of its mesh
-    /// nothing of it reaches past, counter-clockwise. What a block cut round a body turned on a table is measured by,
-    /// as its box turned is wider than the body. Empty when the body is not built.
-    fn body_outline(&self, body: BodyRef) -> Vec<Point2>;
+    /// The convex outline of a body as it was last built, seen along the normal of `plane`, a frame of the world, in
+    /// that frame ([`Frame3::WORLD`] sees it from above): the points of its mesh nothing of it reaches past,
+    /// counter-clockwise. What a block or a bar round it is measured by. Empty when the body is not built.
+    fn body_outline(&self, body: BodyRef, plane: Frame3) -> Vec<Point2>;
 
     /// A face of a body as it was last built, in world space: the kind of its surface, its area, and for a round face
     /// the axis the kernel read off the surface with the span of the face along it (a thread's length is that span)
@@ -646,7 +646,7 @@ impl DerivedFacts for NothingDerived {
         None
     }
 
-    fn body_outline(&self, _body: BodyRef) -> Vec<Point2> {
+    fn body_outline(&self, _body: BodyRef, _plane: Frame3) -> Vec<Point2> {
         Vec::new()
     }
 

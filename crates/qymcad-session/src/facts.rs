@@ -422,11 +422,11 @@ impl DerivedFacts for Facts {
         })
     }
 
-    fn body_outline(&self, body: BodyRef) -> Vec<Point2> {
+    fn body_outline(&self, body: BodyRef, plane: Frame3) -> Vec<Point2> {
         let key = BodyKey::from(body);
         let (Some(derived), Some(world)) = (self.derived.body(key), self.world_of_body(key)) else { return Vec::new() };
-        let above = |p: &Point3| world.point(*p).flat();
-        qymcad_math::hull(derived.built.mesh().vertices().iter().map(above))
+        let seen = |p: &Point3| plane.project(world.point(*p));
+        qymcad_math::hull(derived.built.mesh().vertices().iter().map(seen))
     }
 
     /// The span and the radius are read off the face's mesh against the axis the kernel read off the exact surface

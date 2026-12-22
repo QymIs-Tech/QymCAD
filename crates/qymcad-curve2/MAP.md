@@ -483,11 +483,14 @@ A chain of lines and arcs said as a bulge polyline, and back: the form a sketch 
 
 ## `qymcad_curve2::circle`
 
-THE CIRCLE THROUGH THREE POINTS of the plane: what an arc or a circle drawn by three points is laid on, and the
+THE CIRCLES POINTS OF THE PLANE NAME: the one through three points - what an arc or a circle drawn by three points
 
 - `pub struct Circle2` - A circle of the plane by its centre and radius.
 - `pub struct ThreePoints` - Three points a circle runs through.
 - `pub fn circle_through(three: ThreePoints) -> Option<Circle2>` - The circle through three points; `None` when they lie on one line (judged by [`tol::DIRECTION`] on the cross of the two chords from the first, scaled by their lengths).
+- `pub fn circle_round(points: &[Point2]) -> Option<Circle2>` - THE LEAST CIRCLE THAT HOLDS `points`: the thinnest round bar a shape seen along its axis is cut from.
+- `struct Far` - A point and how far it stands from a centre.
+- `fn least_of(points: &[Point2]) -> Option<Circle2>` - The least of the circles across two of `points` and through three of them that holds them all: `points` are the few a circle runs through and the one outside it.
 
 ## `qymcad_curve2::contour`
 

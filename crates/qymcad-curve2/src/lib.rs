@@ -37,7 +37,7 @@ pub use bspline::{
     Approximation, BSpline, CubicSpan, Derivatives, FitSample, NodeTangents, SplineRefusal, SplineThrough,
 };
 pub use bulge::Bulge;
-pub use circle::{Circle2, ThreePoints, circle_through};
+pub use circle::{Circle2, ThreePoints, circle_round, circle_through};
 pub use contour::{Closure, Contour, ContourRefusal, Station, TaggedEdge, Winding};
 pub use corner::{ArmPair, ChamferCut, ChamferLegs, Half, Rounding, chamfer, rounding, rounding_within};
 pub use map::{Frames, Map2};

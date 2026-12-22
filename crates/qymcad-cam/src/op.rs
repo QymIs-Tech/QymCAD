@@ -12,8 +12,8 @@ use qymcad_toolpath::MachineLimits;
 use crate::rates::RatesStood;
 use crate::section::Thicknesses;
 use crate::{
-    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, Lay, OperationId, PartCopyId, PartExtent, PartSource,
-    Seen, SetupId, copy_name, drift, write_section,
+    CamRefusal, CamSection, Drift, Fingerprint, ImportedPart, Lay, OperationId, OwnOutlines, PartCopyId, PartExtent,
+    PartSource, Seen, SetupId, copy_name, drift, write_section,
 };
 
 /// The copy of the shape of a body to bring in: taken by the program as the operation is applied, not yet while a
@@ -43,6 +43,8 @@ pub struct Bring {
     pub extent: Span3,
     /// The convex outline of the body standing at `placed`, seen from above.
     pub outline: Vec<Point2>,
+    /// The convex outlines of the body seen along the axes of its own frame.
+    pub sides: OwnOutlines,
 }
 
 /// How far from the parts on the table a further part may stand in the CAD to be laid where it stood, mm: a hand's
@@ -119,6 +121,7 @@ impl Bring {
             placed: Placement { rotation, shift: shift + by },
             extent: PartExtent::Measured(self.extent.shifted(by)),
             outline: self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect(),
+            sides: self.sides.clone(),
             laid_by: by,
             turned: Angle::ZERO,
             tipped: Rotation3::IDENTITY,

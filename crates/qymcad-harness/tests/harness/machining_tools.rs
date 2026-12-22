@@ -249,19 +249,10 @@ fn a_project_with_two_cutters_of_one_number_writes_nothing_until_one_is_given_an
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     crate::applied_on_top(&mut driver, code!("contour"));
     contour_with(&mut driver, "Flat end mill 6 mm, 3 flutes");
-    let file = driver.home().file("twice.qcad");
-    driver.save_as(&file).expect("saved");
-    let limits = qymcad_io::ReadLimits::STANDARD;
-    let mut bundle =
-        qymcad_io::read_bundle(&std::fs::read(&file).expect("the project"), &limits).expect("the project reads");
-    let section = bundle.document.sections.get_mut(&code!("machining")).expect("the section of the Machining");
-    let text = String::from_utf8(section.main().to_vec()).expect("text");
-    assert_eq!(text.matches("number: 2,").count(), 1, "GUARD: the number of T2 stands once in the section");
-    let main = text.replace("number: 2,", "number: 1,").into_bytes().into();
-    *section = section.changed(&qymcad_doc::SectionChange { main, put: Vec::new(), drop: Vec::new() });
-    std::fs::write(&file, qymcad_io::write_bundle(&bundle, None).expect("written")).expect("the older project");
-    driver.open(&file).expect("the older project opened");
-    driver.settle().expect("the program comes to rest");
+    crate::machining::opened_as_older(&mut driver, |text| {
+        assert_eq!(text.matches("number: 2,").count(), 1, "GUARD: the number of T2 stands once in the section");
+        text.replace("number: 2,", "number: 1,")
+    });
     let held = cam_section(&driver);
     assert_eq!(numbers(&held), vec![1, 1], "GUARD: two cutters of T1");
 

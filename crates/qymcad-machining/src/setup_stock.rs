@@ -3,11 +3,11 @@
 //! here: those parts of the tool's spec and their reading into a [`qymcad_cam::Setup`] for [`crate::setups::asked`].
 
 use qymcad_cam::{
-    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, CamRefusal, FixedBox, Margins, MarginsAsked, PartsAt, RestStock,
-    RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
+    BarAxis, BarEnds, BarOwn, BarSize, BarSizes, BodyStock, BoxSizes, CamRefusal, FixedBox, Margins, MarginsAsked,
+    PartsAt, RestStock, RoundBar, Setup, SetupId, SetupSide, Stock, ZeroAt,
 };
 use qymcad_doc::Refusal;
-use qymcad_math::{Length, Span3};
+use qymcad_math::{Length, Span3, tol};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, WantKind, Wants};
 use qymcad_tool::kit::{KitFault, builtin, named_choice};
@@ -140,6 +140,12 @@ pub(crate) struct Offer {
     pub(crate) code: &'static str,
     /// The word of the choice.
     pub(crate) word: qymcad_phrase::Key,
+}
+
+/// The condition "the stock is a round bar along `axis`".
+pub(crate) fn bar_along(axis: BarAxis) -> Result<Condition, KitFault> {
+    let along = ModeIs { group: ModeKey::new(BAR_AXIS)?, choice: ChoiceKey::new(bar_axis_code(axis))? };
+    Ok(Condition::All(vec![StockKind::Bar.chosen()?, Condition::Mode(along)]))
 }
 
 /// THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a
@@ -311,8 +317,8 @@ impl StockRead<'_> {
 }
 
 /// THE STOCK A REQUEST ASKS of `so_far` - the setup it asks with its stock as it was: of the kind chosen, its numbers
-/// as
-/// typed; a size of a box or of a bar not typed is the one of the parts grown by the margins of a fresh setup.
+/// as typed; a size of a box not typed is the one of the parts grown by the margins, that of a bar the one the bar
+/// grown takes ([`bar_grown`]).
 ///
 /// # Errors
 ///
@@ -333,8 +339,8 @@ pub(crate) fn stock_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, 
     };
     match kind {
         StockKind::AroundParts => Ok(Stock::AroundParts(margins()?)),
-        StockKind::Box => box_asked(read, so_far),
-        StockKind::Bar => bar_asked(read, so_far, margins()?),
+        StockKind::Box => box_asked(read, so_far, margins()?),
+        StockKind::Bar => bar_asked(read, so_far),
         StockKind::Body => body_asked(read),
         StockKind::Rest => rest_asked(read),
     }
@@ -348,9 +354,9 @@ fn offered(read: StockRead<'_>, so_far: &Setup, stock: Stock) -> Option<Span3> {
 }
 
 /// A box of its own sizes: each size and the height of the parts in it as typed; a size not typed that of the box of
-/// the parts grown by the margins of a fresh setup, and the parts on its bottom.
-fn box_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal> {
-    let around = offered(read, so_far, Stock::DEFAULT);
+/// the parts grown by `margins`, and the parts on its bottom.
+fn box_asked(read: StockRead<'_>, so_far: &Setup, margins: Margins) -> Result<Stock, Refusal> {
+    let around = offered(read, so_far, Stock::AroundParts(margins));
     let size = |code, along: fn(Span3) -> f64| -> Result<Length, Refusal> {
         let offer = around.map(|span| Length::mm(along(span)));
         read.number(code)?.or(offer).ok_or_else(|| told(&StockSaid::SizeNotNumber))
@@ -364,33 +370,93 @@ fn box_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal> {
     FixedBox::new(sizes, parts_at).map(Stock::Box).ok_or_else(|| told(&StockSaid::SizeOutOfRange))
 }
 
-/// A round bar along the axis chosen: grown from the parts by the margins while its diameter and its length are not
-/// typed; of its own sizes once either is, the other the one the parts grown by the margins take.
-fn bar_asked(read: StockRead<'_>, so_far: &Setup, margins: Margins) -> Result<Stock, Refusal> {
-    let was_axis = match read.was.stock {
-        Stock::Bar(bar) => Some(bar.axis()),
+/// A round bar along the axis chosen: grown from the outline of the parts while its diameter and its length are not
+/// typed; of its own sizes once either is, the other the one the bar grown takes. Standing, its top is as far over the
+/// parts as asked and what is longer goes under them; lying, the parts are in its middle.
+fn bar_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal> {
+    let was = match read.was.stock {
+        Stock::Bar(bar) => Some(bar),
         Stock::AroundParts(_) | Stock::Box(_) | Stock::Body(_) | Stock::Rest(_) => None,
     };
     let axis = read
         .chosen(BAR_AXIS)
         .and_then(|code| named_choice(BarAxis::ALL, bar_axis_code, Some(code)))
-        .or(was_axis)
+        .or(was.map(RoundBar::axis))
         .unwrap_or(BarAxis::Z);
-    let around = RoundBar::new(axis, BarSizes::Around(margins)).ok_or_else(|| told(&StockSaid::SizeOutOfRange))?;
-    let diameter = read.number(DIAMETER)?;
-    let length = read.number(LENGTH)?;
-    if diameter.is_none() && length.is_none() {
-        return Ok(Stock::Bar(around));
-    }
-    let span = offered(read, so_far, Stock::Bar(around)).ok_or_else(|| told(&StockSaid::SizeNotNumber))?;
-    let size = span.max - span.min;
-    let offer = match axis {
-        BarAxis::Z => BarOwn { diameter: Length::mm(size.x), length: Length::mm(size.z) },
-        BarAxis::X => BarOwn { diameter: Length::mm(size.z), length: Length::mm(size.x) },
-        BarAxis::Y => BarOwn { diameter: Length::mm(size.z), length: Length::mm(size.y) },
+    let was = was.filter(|bar| bar.axis() == axis);
+    let over = match axis {
+        BarAxis::Z => read.margin(crate::setups::TOP)?,
+        BarAxis::X | BarAxis::Y => None,
     };
-    let own = BarOwn { diameter: diameter.unwrap_or(offer.diameter), length: length.unwrap_or(offer.length) };
-    RoundBar::new(axis, BarSizes::Own(own)).map(Stock::Bar).ok_or_else(|| told(&StockSaid::SizeOutOfRange))
+    let bar = |sizes| RoundBar::new(axis, sizes).map(Stock::Bar).ok_or_else(|| told(&StockSaid::SizeOutOfRange));
+    let grown = || bar(bar_grown(was, over)?);
+    let size = match (read.number(DIAMETER)?, read.number(LENGTH)?) {
+        (None, None) => return grown(),
+        (Some(diameter), Some(length)) => BarSize { diameter, length },
+        (diameter, length) => {
+            let span = offered(read, so_far, grown()?).ok_or_else(|| told(&StockSaid::SizeNotNumber))?;
+            let offer = axis.size_in(span);
+            BarSize { diameter: diameter.unwrap_or(offer.diameter), length: length.unwrap_or(offer.length) }
+        }
+    };
+    let BarSize { diameter, length } = size;
+    let ends = over.map_or(BarEnds::Middled, |top| bar_ends(was, BarEndsAsk { setup: so_far, length, top }, read));
+    bar(BarSizes::Own(BarOwn { diameter, length, ends }))
+}
+
+/// The sizes of a bar grown from the parts, its top `over` them where that is asked: `was` grown as it was, so a setup
+/// reopened keeps its stock where its zero may stand on it; else the least bar round them by the first margins.
+fn bar_grown(was: Option<RoundBar>, over: Option<Length>) -> Result<BarSizes, Refusal> {
+    let margins = |was: Margins| {
+        let asked = MarginsAsked { side: was.side(), top: over.unwrap_or(was.top()), bottom: was.bottom() };
+        Margins::new(asked).ok_or_else(|| told(&CamRefusal::MarginOutOfRange))
+    };
+    match was.map(RoundBar::sizes) {
+        Some(BarSizes::Around(was)) => margins(was).map(BarSizes::Around),
+        Some(BarSizes::Grown(was)) => margins(was).map(BarSizes::Grown),
+        Some(BarSizes::Own(_)) | None => margins(Margins::DEFAULT).map(BarSizes::Grown),
+    }
+}
+
+/// How long a standing bar of `setup` is asked to be and how far over the parts its top.
+#[derive(Clone, Copy)]
+struct BarEndsAsk<'a> {
+    setup: &'a Setup,
+    length: Length,
+    top: Length,
+}
+
+/// Where the parts stand along the standing bar asked: under its top as far as asked; in its middle still for a bar
+/// `was` a file kept so, neither its length nor its top changed.
+fn bar_ends(was: Option<RoundBar>, asked: BarEndsAsk<'_>, read: StockRead<'_>) -> BarEnds {
+    let BarEndsAsk { setup, length, top } = asked;
+    let same = |one: Length, other: Length| (one.mm - other.mm).abs() <= tol::SAME_POINT.mm;
+    let middled = was.filter(|bar| match bar.sizes() {
+        BarSizes::Own(own) => own.ends == BarEnds::Middled && same(own.length, length),
+        BarSizes::Around(_) | BarSizes::Grown(_) => false,
+    });
+    let stood = middled.and_then(|bar| bar_top(read.chain.section, setup, bar));
+    if stood.is_some_and(|stood| same(stood, top)) { BarEnds::Middled } else { BarEnds::TopOver(top) }
+}
+
+/// HOW FAR THE TOP OF THE STANDING BAR `bar` OF `setup` IS OVER ITS PARTS: as it was asked, or as it stands for a bar a
+/// file kept with its parts in its middle. `None` for a bar lying down, whose diameter tells it, and for a setup that
+/// does not measure.
+pub(crate) fn bar_top(section: &qymcad_cam::CamSection, setup: &Setup, bar: RoundBar) -> Option<Length> {
+    if bar.axis() != BarAxis::Z {
+        return None;
+    }
+    match bar.sizes() {
+        BarSizes::Around(margins) | BarSizes::Grown(margins) => Some(margins.top()),
+        BarSizes::Own(BarOwn { ends: BarEnds::TopOver(top), .. }) => Some(top),
+        BarSizes::Own(BarOwn { length, ends: BarEnds::Middled, .. }) => {
+            let bare =
+                Margins::new(MarginsAsked { side: Length::mm(0.0), top: Length::mm(0.0), bottom: Length::mm(0.0) })?;
+            let probe = Setup { stock: Stock::AroundParts(bare), zero: ZeroAt::DEFAULT, ..setup.clone() };
+            let parts = section.measured(&probe).ok()?.block;
+            Some(Length::mm((length.mm - (parts.max.z - parts.min.z)) / 2.0))
+        }
+    }
 }
 
 /// The body of the stock: the copy picked in its slot, else the one `was` holds. The section refuses a body that is

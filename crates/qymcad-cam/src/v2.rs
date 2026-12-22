@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::id::IdCounter;
 use crate::section::PartsRaw;
-use crate::{CamSection, Fingerprint, ImportedPart, PartCopyId, PartExtent, PartRecord, PartSource};
+use crate::{CamSection, Fingerprint, ImportedPart, OwnOutlines, PartCopyId, PartExtent, PartRecord, PartSource};
 
 /// A part as version 2 kept it.
 #[derive(Deserialize)]
@@ -48,6 +48,7 @@ impl SectionV2 {
                     placed,
                     extent: PartExtent::Unmeasured,
                     outline: Vec::new(),
+                    sides: OwnOutlines::default(),
                     laid_by: Vec3::ZERO,
                     turned: qymcad_math::Angle::ZERO,
                     tipped: qymcad_math::Rotation3::IDENTITY,

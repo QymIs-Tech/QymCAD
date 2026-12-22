@@ -11,10 +11,10 @@ use common::{Brought, brought, span};
 
 use proptest::prelude::*;
 use qymcad_cam::{
-    Along, BarAxis, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamOp, CamRefusal, CamSection, FaceAsk, FaceDown,
-    FixedBox, Made, Margins, MarginsAsked, PartCopyId, PartExtent, PartPoint, PartsAt, RecordOp, RestStock, RoundBar,
-    Setup, SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, XAlong, ZeroAt,
-    apply, check, read_section, write_section,
+    Along, BarAxis, BarEnds, BarOwn, BarSizes, BodyStock, BoxPoint, BoxSizes, CamOp, CamRefusal, CamSection, FaceAsk,
+    FaceDown, FixedBox, Made, Margins, MarginsAsked, PartCopyId, PartExtent, PartPoint, PartsAt, RecordOp, RestStock,
+    RoundBar, Setup, SetupAsk, SetupChangeAsk, SetupId, SetupLaid, SetupSide, Stock, StockFault, TablePlace, XAlong,
+    ZeroAt, apply, check, read_section, write_section,
 };
 use qymcad_math::{Angle, Box3, Length, Point3, Span3, Unit3, Vec3, tol};
 use qymcad_toolpath::WorkOffset;
@@ -149,18 +149,20 @@ fn stock_drawn() -> impl Strategy<Value = StockDrawn> {
         let parts_at = PartsAt { over_bottom: Length::mm(under * (z - 10.0)) };
         Stock::Box(FixedBox::new(sizes, parts_at).expect("a box past the part"))
     });
-    let own_bar = (axis.clone(), 80.0..400.0_f64, 60.0..400.0_f64).prop_map(|(axis, diameter, length)| {
-        let own = BarOwn { diameter: Length::mm(diameter), length: Length::mm(length) };
+    let own_bar = (axis.clone(), 80.0..400.0_f64, 60.0..400.0_f64, 0.0..40.0_f64);
+    let own_bar = own_bar.prop_map(|(axis, diameter, length, top)| {
+        let ends = if axis == BarAxis::Z { BarEnds::TopOver(Length::mm(top)) } else { BarEnds::Middled };
+        let own = BarOwn { diameter: Length::mm(diameter), length: Length::mm(length), ends };
         Stock::Bar(RoundBar::new(axis, BarSizes::Own(own)).expect("a bar past the part"))
     });
-    let around_bar = (axis, margins()).prop_map(|(axis, margins)| {
-        Stock::Bar(RoundBar::new(axis, BarSizes::Around(margins)).expect("a bar of margins in range"))
-    });
+    let sizes = prop_oneof![margins().prop_map(BarSizes::Around), margins().prop_map(BarSizes::Grown)];
+    let grown_bar = (axis, sizes)
+        .prop_map(|(axis, sizes)| Stock::Bar(RoundBar::new(axis, sizes).expect("a bar of margins in range")));
     prop_oneof![
         margins().prop_map(|margins| StockDrawn::Own(Stock::AroundParts(margins))),
         own_box.prop_map(StockDrawn::Own),
         own_bar.prop_map(StockDrawn::Own),
-        around_bar.prop_map(StockDrawn::Own),
+        grown_bar.prop_map(StockDrawn::Own),
         Just(StockDrawn::Body),
         Just(StockDrawn::Rest),
     ]
@@ -384,7 +386,7 @@ fn the_sizes_of_a_stock_are_made_inside_their_range_and_refused_past_it() {
         outcome(FixedBox::new(sizes, PartsAt { over_bottom: mm(over) }).as_ref())
     };
     let bar = |axis: BarAxis, diameter: f64, length: f64| {
-        let own = BarOwn { diameter: mm(diameter), length: mm(length) };
+        let own = BarOwn { diameter: mm(diameter), length: mm(length), ends: BarEnds::Middled };
         outcome(RoundBar::new(axis, BarSizes::Own(own)).as_ref())
     };
     let edge = |what, got, wanted| Edge { what, got, wanted };
@@ -434,7 +436,7 @@ fn every_setup_that_cannot_stand_is_refused_where_its_check_says_and_nothing_cha
     let of = |stock| Setup { stock, ..Setup::of(vec![part]) };
     let small = BoxSizes { x: mm(10.0), y: mm(10.0), z: mm(5.0) };
     let small_box = FixedBox::new(small, PartsAt { over_bottom: mm(0.0) }).expect("a small box");
-    let thin = BarOwn { diameter: mm(10.0), length: mm(10.0) };
+    let thin = BarOwn { diameter: mm(10.0), length: mm(10.0), ends: BarEnds::Middled };
     let thin_bar = RoundBar::new(BarAxis::Z, BarSizes::Own(thin)).expect("a thin bar");
     let far = SetupId::of_raw(99);
     let bottom_below: Margins =

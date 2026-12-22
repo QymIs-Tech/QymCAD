@@ -610,7 +610,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
   - `fn solved_world(&self, _view: &DocView<'_>, _component: Id<ComponentRec>) -> Option<Placement>`
   - `fn slot_reading(&self, _slot: RelationSlot) -> Option<f64>`
   - `fn part_body(&self, _part: Id<ComponentRec>) -> Option<BodyRef>`
-  - `fn body_outline(&self, _body: BodyRef) -> Vec<Point2>`
+  - `fn body_outline(&self, _body: BodyRef, _plane: Frame3) -> Vec<Point2>`
   - `fn body_recipe(&self, _body: BodyRef) -> Option<qymcad_math::Bits128>`
   - `fn part_body_after(&self, _part: Id<ComponentRec>, _node: Id<Node>) -> Option<BodyRef>`
   - `fn passed_on(&self, _view: DocView<'_>, _node: Id<Node>) -> Option<BodyRef>`

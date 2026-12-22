@@ -100,7 +100,7 @@ lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.
 them as a veil - the kind of stock chosen on its bar: the box of the copies grown by a side, a top and a bottom margin,
 each a field at its arrow on a face of the box, the top one offered as none over sheets alone and else as the last
 setup of the document that holds a body has it; a box of its own sizes with the height of the parts in it; a round bar
-standing up or lying along X or Y, its diameter and length; a body of the CAD clicked; or the rest of a setup before
+standing up or lying along X or Y, its diameter and length, and how far its top is over the parts while it stands; a body of the CAD clicked; or the rest of a setup before
 (`setup_stock.rs`, `setup_sizes.rs`) - with the side the parts are cut from (as in the CAD, turned over, or on a flat
 face of a part clicked, its X as in the model or along an edge clicked, either way - `setup_face.rs`), the work zero at one of the 27 points of the box of the stock - a ball clicked
 (`setup_zero.rs`) - or at a vertex, a hole, an edge or a face of a part clicked, and the work offset among those the controller has words for, chosen on its bar; Enter makes the

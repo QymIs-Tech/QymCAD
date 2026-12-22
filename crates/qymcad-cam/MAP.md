@@ -430,6 +430,11 @@ The ids of the records of the CAM section - parts, setups, operations - and the 
 A PART BROUGHT INTO THE CAM: where it came from, its fingerprint, where its copy is laid on the table and how far
 
 - `pub struct ImportedPart` - A part brought into the CAM.
+- `pub struct OwnOutlines` - THE CONVEX OUTLINES OF A COPY SEEN ALONG ITS OWN AXES, each in the plane across its axis ([`BarAxis::across`] of the frame of the copy).
+- `impl OwnOutlines`
+  - `pub fn of(mut seen: impl FnMut(Frame3) -> Vec<Point2>) -> OwnOutlines` - The outlines `seen` in the plane across each axis of the copy, told in the frame of the copy.
+  - `fn along(&self, axis: BarAxis) -> &[Point2]` - The outline seen along `axis`.
+  - `fn is_empty(&self) -> bool` - Whether none was taken, which a file does not write.
 - `pub struct Lay` - How a copy is laid again by the person: tipped over about its [`ImportedPart::middle`], moved along the table and turned about the upright line through its middle.
 - `impl Lay`
   - `pub fn is_still(self) -> bool` - Whether it leaves the copy where it lies: a move shorter than one point and a turn finer than parallel.
@@ -440,9 +445,11 @@ A PART BROUGHT INTO THE CAM: where it came from, its fingerprint, where its copy
 - `fn is_nowhere(shift: &Vec3) -> bool` - Whether `shift` is the one a file does not say.
 - `impl ImportedPart`
   - `pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as wide as it is.
+  - `pub(crate) fn seen_along(&self, axis: Unit3) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD NOTHING OF ITS COPY REACHES PAST ACROSS `axis`, a direction of the world: its outline seen along one of its own axes where `axis` runs along it, its outline from above where `axis` stands upright, else the prism of that outline, which holds the copy and is wider.
   - `pub fn middle(&self) -> Point3` - THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had unturned, carried with it.
   - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay` with nothing known of its shape but its outline and its box ([`ImportedPart::laid_drawn`] of no point): tipped over, it is held by the prism of its outline.
   - `pub fn laid_drawn(&self, lay: Lay, drawn: &[Point3]) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
+  - `fn with_sides_of(self, drawn: &[Point3]) -> ImportedPart` - The part with the outlines of its copy along its own axes taken from `drawn`, the points of the copy in its own frame, where a file kept it without them; as it is given no point.
   - `fn moved(&self, lay: Lay, moved: Placement, reach: Reach) -> ImportedPart` - The part carried by `moved`, reaching as `reach`, its turns and its shift those `lay` gives it more.
   - `fn shifted(self, by: Vec3) -> ImportedPart` - The part with its copy, its box and its outline shifted by `by`, how far it is laid by left as it is.
   - `fn reach_along(&self, along: Placement, pivot: Point3) -> Reach` - The outline and the box of the copy moved by `along`, a turn about the upright line through `pivot` and a shift.
@@ -1104,6 +1111,7 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `pub fn measured(&self, setup: &Setup) -> Result<SetupLaid, CamRefusal>` - THE ONE MEASURE OF A SETUP: the box of its stock grown from the boxes of the copies of its parts, and its zero on that box.
   - `fn measured_within(&self, setup: &Setup, depth: usize) -> Result<SetupLaid, CamRefusal>` - The measure of `setup`, a rest of a setup before measured through at most `depth` setups more: the setups a rest is of run back through the section, so a chain that loops is refused, never measured for ever.
   - `fn reached(&self, parts: &[PartCopyId], turn: Angle, seen: Placement, by: Vec3) -> Result<Span3, CamRefusal>` - The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table, each moved by `by` on the table first.
+  - `fn outline_across(&self, setup: &Setup, turn: Placement) -> Result<Vec<Point2>, CamRefusal>` - THE OUTLINE OF THE PARTS OF `setup` SEEN ALONG THE AXIS OF ITS BAR, in the plane across it: the points nothing of them reaches past.
   - `pub fn body_stands_by(&self, setup: &Setup) -> Result<Vec3, CamRefusal>` - HOW FAR THE BODY TAKEN AS THE STOCK OF `setup` STANDS FROM ITS COPY on the table: it stands round the parts as it stands round them in the CAD, and its copy was laid aside when it was brought in, so it is moved back by what tells its landing from that of the first part.
   - `pub fn copy_stands_by(&self, setup: &Setup, copy: PartCopyId) -> Result<Vec3, CamRefusal>` - HOW FAR THE COPY `copy` OF A BODY STANDS FROM WHERE IT LIES ON THE TABLE to stand by the parts of `setup` as it stands by them in the CAD: every copy was laid aside when it was brought in, so it is moved back by what tells its landing from that of the first part - the stock of a body and a clamp drawn in the CAD alike.
   - `fn grown_by_section(&self, setup: &Setup, laid: Laid, asked: StockSeen) -> Result<Laid, CamRefusal>` - THE STOCK OF A BODY OR OF A REST, grown from what the section holds: the box of the parts `laid` taken with the box of the copy of the body as it stands round them in the CAD - refused where it does not hold them - or of the stock of the setup before carried into the axes of this one, so the stock holds the parts as every stock does.
@@ -1281,11 +1289,18 @@ The stock of a setup: the box of the parts grown by margins, a box of its own si
 - `pub enum BarAxis` - Along which axis of the setup a round bar lies.
 - `impl BarAxis`
   - `pub const ALL: [BarAxis; 3]` - Every axis, standing up first: the order a tool offers them.
+  - `pub fn across(self) -> Frame3` - THE PLANE ACROSS IT: a frame whose normal is the axis, in which what is seen along the axis is told.
+  - `pub fn size_in(self, block: Span3) -> BarSize` - THE SIZE OF THE BAR ALONG IT THAT FILLS `block`, the box of a stock laid.
+- `pub struct BarSize` - How big a round bar laid is.
 - `pub struct RoundBar` - A ROUND BAR OF STOCK: its axis and its sizes.
 - `pub enum BarSizes` - How big a round bar is: grown from the parts by margins, or of sizes of its own.
-- `pub struct BarOwn` - The diameter and the length of a bar of its own sizes.
+- `pub struct BarOwn` - The diameter and the length of a bar of its own sizes, and where it stands along its axis.
+- `pub enum BarEnds` - Where the parts stand along a bar of its own length.
+- `impl BarEnds`
+  - `fn is_middled(&self) -> bool` - Whether the parts stand in the middle, which a file does not write.
 - `pub struct BodyStock` - A BODY OF THE CAD AS STOCK: a copy brought in as a part is, which the setup does not machine.
 - `pub struct RestStock` - THE REST OF A SETUP BEFORE: what its operations leave of its stock, as this setup sees the parts.
+- `fn fits_margin(margin: Length) -> bool` - Whether `margin` is one a stock can stand past the parts by: from none to [`Margins::MOST`].
 - `fn fits_size(size: Length) -> bool` - Whether `size` is one a side of a stock can be: above zero and no longer than [`FixedBox::MOST`].
 - `impl FixedBox`
   - `pub const MOST: Length` - The longest side a box of stock may have: ten metres, the bed of a gantry mill; past it a typing slip.
@@ -1294,22 +1309,22 @@ The stock of a setup: the box of the parts grown by margins, a box of its own si
   - `pub fn parts_at(self) -> PartsAt` - Where the parts stand in it.
   - `fn round(self, parts: Span3) -> Result<Laid, StockFault>` - The box round `parts`: their box in its middle across, their bottom `over_bottom` over its bottom.
 - `impl RoundBar`
-  - `pub fn new(axis: BarAxis, sizes: BarSizes) -> Option<RoundBar>` - The bar asked; `None` for a bar of its own sizes not above zero or past [`FixedBox::MOST`], or margins out of what [`Margins::new`] checks.
+  - `pub fn new(axis: BarAxis, sizes: BarSizes) -> Option<RoundBar>` - The bar asked; `None` for a bar of its own sizes not above zero or past [`FixedBox::MOST`], margins out of what [`Margins::new`] checks, or an end over the parts of a bar lying down, which has none.
   - `pub fn axis(self) -> BarAxis` - Its axis.
   - `pub fn sizes(self) -> BarSizes` - Its sizes.
-  - `fn round(self, parts: Span3) -> Result<Laid, StockFault>` - THE BOX OF THE BAR ROUND `parts`: across its axis the least circle round the corners of their box, grown by the side margin; along it their length grown by the top margin at each end; a bar standing up keeps the bottom margin under the parts and the top margin over them.
-- `struct Across` - The size of the parts split by the axis of a bar: square to it, and along it.
-- `impl Across`
-  - `fn of(axis: BarAxis, size: Vec3) -> Across` - `size` split by `axis`.
+  - `fn round(self, parts: &PartsSeen) -> Result<Laid, StockFault>` - THE BOX OF THE BAR ROUND `parts`.
+  - `fn circle(self, parts: &PartsSeen, least: Circle2) -> Circle2` - Its circle across its axis round `parts`, whose outline there is held by the circle `least`.
+  - `fn along(self, ends: BarSpan) -> BarSpan` - From where to where it reaches along its axis round parts that reach along `ends` of it.
+- `struct BarSpan` - From where to where something reaches along the axis of a bar.
 - `pub enum StockForm` - THE FORM OF A STOCK in the axes of the setup, beside its box: what the view draws and the simulation lays.
 - `pub enum StockFault` - Why a stock of its own sizes does not take the parts in.
 - `impl StockFault`
   - `pub(crate) fn key(self) -> qymcad_phrase::Key` - The key of the words of the refusal.
-- `pub(crate) struct PartsBox` - What a measure of a stock is grown from: the box of the parts in the axes of the setup.
+- `pub(crate) struct PartsSeen` - What a measure of a stock is grown from, in the axes of the setup.
 - `pub(crate) struct Laid` - A stock measured: its box and its form, in the axes of the setup before its zero is placed.
 - `impl Stock`
   - `pub const DEFAULT: Stock` - The stock of a fresh setup: the parts grown by the first margins.
-  - `pub(crate) fn over(self, parts: PartsBox) -> Result<Laid, StockFault>` - THE BOX AND THE FORM OF THE STOCK OVER `parts`, as far as the parts alone tell: whole for the kinds grown from them; for a body and a rest the box of the parts, which the section grows by what it holds of them.
+  - `pub(crate) fn over(self, parts: &PartsSeen) -> Result<Laid, StockFault>` - THE BOX AND THE FORM OF THE STOCK OVER `parts`, as far as the parts alone tell: whole for the kinds grown from them; for a body and a rest the box of the parts, which the section grows by what it holds of them.
   - `pub(crate) fn whole(self) -> bool` - Whether its numbers hold what their makers check: what a file read must hold.
   - `pub fn margins(self) -> Option<Margins>` - The margins it is grown by, where it is grown by margins: what the fields of the margins of a tool show.
 

@@ -21,12 +21,12 @@ use crate::sheet::{SheetSaid, SheetSeen};
 use crate::tools::{renumbered, replaced, updated};
 use qymcad_cam::{
     Bring, CamOp, CamRefusal, CamSection, CopyHeld, FixtureChangeAsk, ImportAsk, KitAsk, KitHome, OperationChangeAsk,
-    OperationDraft, OperationId, PartCopyId, PartSource, ProgramChangeAsk, RecordOp, ReimportAsk, RemoveAsk, RowUse,
-    RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource, SheetSource,
-    SourceOf,
+    OperationDraft, OperationId, OwnOutlines, PartCopyId, PartSource, ProgramChangeAsk, RecordOp, ReimportAsk,
+    RemoveAsk, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource,
+    SheetSource, SourceOf,
 };
 use qymcad_doc::{AnyId, BodyRef, Id, Refusal, RefusalPlace, Section, SectionChange, SketchRec, part_of_body};
-use qymcad_math::{Box3, Length};
+use qymcad_math::{Box3, Frame3, Length};
 use qymcad_ops::{PlateAsk, ShapeOf, ShownBody, SketchRead};
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
@@ -419,13 +419,24 @@ fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], source: ShapeSource) -> Resu
     let of = shape_of(source);
     if let Some(copy) = ctx.copies.iter().find(|copy| copy.of == of) {
         bring.copy = CopyHeld::Taken(Arc::clone(&copy.bytes));
+        // read as the step is made, not by every check of a draft: each outline walks every point of the shape
+        let placed = bring.placed;
+        bring.sides = match source {
+            ShapeSource::Body(body) => OwnOutlines::of(|plane| ctx.facts.body_outline(body, plane.moved(placed))),
+            ShapeSource::Sheet(sheet) => crate::sheet::sides(sketches_of(ctx), sheet)?,
+        };
     }
     Ok(bring)
 }
 
+/// The sketches of the document of `ctx` to read.
+fn sketches_of<'a>(ctx: &SectionCtx<'a>) -> SketchRead<'a> {
+    SketchRead { doc: ctx.doc, facts: ctx.facts, evaluation: ctx.evaluation }
+}
+
 /// The sheet `sheet` to bring in, its copy not taken: named after its sketch.
 fn bring_sheet(ctx: &SectionCtx<'_>, sheet: SheetSource) -> Result<Bring, Refusal> {
-    let read = SketchRead { doc: ctx.doc, facts: ctx.facts, evaluation: ctx.evaluation };
+    let read = sketches_of(ctx);
     let SheetSeen { component, print, placed, extent, outline, .. } = crate::sheet::seen(read, sheet)?;
     let name = ctx.doc.sketch(sheet.sketch()).map(|sketch| sketch.name.clone());
     Ok(Bring {
@@ -436,6 +447,7 @@ fn bring_sheet(ctx: &SectionCtx<'_>, sheet: SheetSource) -> Result<Bring, Refusa
         placed,
         extent,
         outline,
+        sides: OwnOutlines::default(),
     })
 }
 
@@ -457,8 +469,8 @@ fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Resul
         Some(Box3::Empty) | None => return Err(told(&MachiningSaid::BodyUnbuilt)),
     };
     let source = PartSource { component, shape: ShapeSource::Body(body) };
-    let outline = ctx.facts.body_outline(body);
-    Ok(Bring { source, name, recipe, copy: CopyHeld::Pending, placed, extent, outline })
+    let outline = ctx.facts.body_outline(body, Frame3::WORLD);
+    Ok(Bring { source, name, recipe, copy: CopyHeld::Pending, placed, extent, outline, sides: OwnOutlines::default() })
 }
 
 /// The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as

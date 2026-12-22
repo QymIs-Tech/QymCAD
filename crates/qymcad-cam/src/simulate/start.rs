@@ -56,14 +56,13 @@ pub(crate) fn untouched(setup: SetupLaid, cell: Length, start: StockStart<'_>) -
 fn bar_top(setup: SetupLaid, axis: BarAxis, at: Point2) -> Option<f64> {
     let span = setup.block;
     let middle = span.centre();
+    let r = axis.size_in(span).diameter.mm / 2.0;
     match axis {
         BarAxis::Z => {
-            let r = 0.5 * (span.max.x - span.min.x);
             let off = (at.x - middle.x).hypot(at.y - middle.y);
             (off <= r).then_some(span.max.z)
         }
         BarAxis::X | BarAxis::Y => {
-            let r = 0.5 * (span.max.z - span.min.z);
             let off = match axis {
                 BarAxis::X => at.y - middle.y,
                 BarAxis::Y | BarAxis::Z => at.x - middle.x,

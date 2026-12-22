@@ -85,6 +85,7 @@ pub(crate) fn bring_of(source: PartSource, extent: Span3) -> Bring {
         placed: Placement::IDENTITY,
         extent,
         outline: extent.corners()[..4].iter().map(|corner| corner.flat()).collect(),
+        sides: qymcad_cam::OwnOutlines::default(),
     }
 }
 

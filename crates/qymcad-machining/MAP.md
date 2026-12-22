@@ -1577,7 +1577,6 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `pub(crate) fn stock_veil(laid: SetupLaid, shape: &StockShape) -> Vec<Overlay>` - THE STOCK OF A SETUP as a veil the parts in it read through: of a setup made and of the one being made alike.
 - `pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay>` - A CLAMP of the setup `laid` as a veil over the parts and the stock, while it is placed: its own mesh where its shape has one, nothing for a copy of a part - the copy is drawn as the body it is.
 - `fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>>` - The round bar of `laid` along `axis` as a veil: turned about its axis in [`BAR_SIDES`] flats, its two rims over it; `None` where no mesh holds it.
-- `struct BarAlong` - How a bar of a setup lies: its radius, its length and the turn from Z to its axis.
 - `pub(crate) fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - THE ZERO OF A SETUP: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
 - `impl HitLayout for SetupMarks`
   - `fn id(&self) -> LayoutId`
@@ -2462,6 +2461,7 @@ The Machining's section of the document: the parts brought in as copies of shape
 - `fn sheet_of(sketch: Id<SketchRec>, thickness: Length) -> Result<SheetSource, Refusal>` - The sheet of `sketch`, `thickness` thick, refused in words past the range of one.
 - `pub(crate) fn shape_of(source: ShapeSource) -> ShapeOf` - The shape as the program copies it.
 - `fn bring(ctx: &SectionCtx<'_>, shown: &[ShownBody], source: ShapeSource) -> Result<Bring, Refusal>` - The shape `source` of the CAD to bring in: its part and the name of it now, the recipe or the print that stands for it, where it lies, and its copy when the program took it.
+- `fn sketches_of<'a>(ctx: &SectionCtx<'a>) -> SketchRead<'a>` - The sketches of the document of `ctx` to read.
 - `fn bring_sheet(ctx: &SectionCtx<'_>, sheet: SheetSource) -> Result<Bring, Refusal>` - The sheet `sheet` to bring in, its copy not taken: named after its sketch.
 - `fn bring_body(ctx: &SectionCtx<'_>, shown: &[ShownBody], body: BodyRef) -> Result<Bring, Refusal>` - The body `body` of the CAD to bring in, its copy not taken: its part, the name of the part now, the recipe that left it.
 - `fn picked_part(request: &SectionRequest, held: &CamSection, ctx: &SectionCtx<'_>) -> Result<PickedPart, Refusal>` - The part of the section copied from the first source picked, and what stands for it in the CAD now - a sheet as thick as the request types, or as it is: a row of the plan names its part by its source, one part to each.
@@ -2633,10 +2633,12 @@ THE FIELDS OF THE STOCK OF THE TOOL "SET UP" beside its two margins: the margin 
   - `pub(crate) fn new() -> Result<StockFields, KitFault>` - The fields.
   - `pub(crate) fn fields(&self, filled: &Condition) -> Result<Vec<FieldSpec>, KitFault>` - The specs of the fields, in the one box of the setup beside its other numbers, each driven by its arrow too; shown once `filled` holds and its kind of stock is chosen.
   - `pub(crate) fn handles(&self) -> impl Iterator<Item = HandleSpec> + '_` - The specs of their arrows, each driving its field.
-  - `pub(crate) fn values(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet>` - The numbers typed or kept in `state`, as a request carries them: a size not typed is the one the parts grown by the first margins take, which the section works out.
+  - `pub(crate) fn values(&self, state: &ToolState, read: &ToolRead<'_>) -> Vec<FieldSet>` - The numbers typed or kept in `state`, as a request carries them: a size not typed - the one offered stands in its field - is left to the section, which works it out as the parts take it, so a bar no size is typed of follows them.
   - `pub(crate) fn placed(&self, kind: StockKind, laid: SetupLaid) -> Vec<HandlePlace>` - WHERE THE ARROWS OF THE FIELDS OF `kind` STAND on the stock `laid`: each on the face it drives, pointing out.
   - `pub(crate) fn defaults(&self, setup: &Setup, laid: SetupLaid) -> Vec<FieldSet>` - THE NUMBERS THE FIELDS OFFER while they are not typed: those the stock `laid` of `setup` measures.
   - `pub(crate) fn reopened(&self, state: &mut ToolState, setup: &Setup)` - `state` of a setup reopened with the numbers its stock was given kept in their fields: a box of its own by its sizes, a bar of its own by its diameter and length, the margin under the bottom.
+- `fn rate_of(what: What, form: StockForm) -> HandleRate` - How far a size moves by a drag of its arrow: a diameter and the length of a bar lying down grow either way from the middle, so the face under the pointer goes half as far as the size.
+- `fn bar_face(what: What, form: StockForm) -> Option<BoxFace>` - The face of the box of a bar the arrow of `what` stands on: that of the diameter beside or over it, that of the length at the end it is longer by - under a standing bar, whose top stays over the parts.
 - `fn margin_of(margins: Option<qymcad_cam::Margins>, what: What) -> Option<f64>` - The margin under the bottom of `margins` for the field of `what` that holds it.
 
 ## `qymcad_machining::setup_stock`
@@ -2666,6 +2668,7 @@ THE STOCK, THE ZERO AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the 
 - `pub(crate) fn bar_axis_code(axis: BarAxis) -> &'static str` - The code of the axis of a bar on the bar of the tool.
 - `pub(crate) fn group_of(group: &str, caption: qymcad_phrase::Key, choices: &[Offer]) -> Result<ModeGroup, KitFault>` - A group of the bar of the codes and words `choices`, the first chosen in a fresh take.
 - `pub(crate) struct Offer` - A choice of a group: its code and its word.
+- `pub(crate) fn bar_along(axis: BarAxis) -> Result<Condition, KitFault>` - The condition "the stock is a round bar along `axis`".
 - `pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault>` - THE GROUPS OF THE BAR the stock, the zero and the side bring, in their order: the side of the parts (top, bottom, a face set down), the kind of stock and the axis of a bar, the zero on the stock or on a part and the point of the box a ball names.
 - `pub(crate) fn one_slot(code: &str, ask: qymcad_phrase::Key, wants: Vec<WantKind>, shown: Condition) -> Result<SlotSpec, KitFault>` - A slot of one thing a click on a copy names, asked with `ask`, shown while `shown` holds and taking clicks while it holds and the slot is empty: a slot filled leaves the clicks to the parts.
 - `pub(crate) fn slots(parts: &SlotKey) -> Result<Vec<SlotSpec>, KitFault>` - THE SLOTS the stock, the zero and the side bring, each shown while the bar asks for it, once `parts` are picked: the copy that is the body of the stock; the flat face of a copy the parts are set down on and the edge their X runs along; the point of the zero on a copy - a round edge names its centre, a hole, and another edge the end of it nearest the click.
@@ -2679,10 +2682,14 @@ THE STOCK, THE ZERO AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the 
   - `pub(crate) fn chosen(&self, group: &str) -> Option<&str>` - The code chosen in `group`, as the request carries it.
   - `fn margin(&self, code: &str) -> Result<Option<Length>, Refusal>` - The margin typed in the field `code`, mm; `None` where it is not.
   - `fn number(&self, code: &str) -> Result<Option<Length>, Refusal>` - The number typed in the field `code`, mm; `None` where it is not.
-- `pub(crate) fn stock_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal>` - THE STOCK A REQUEST ASKS of `so_far` - the setup it asks with its stock as it was: of the kind chosen, its numbers as typed; a size of a box or of a bar not typed is the one of the parts grown by the margins of a fresh setup.
+- `pub(crate) fn stock_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal>` - THE STOCK A REQUEST ASKS of `so_far` - the setup it asks with its stock as it was: of the kind chosen, its numbers as typed; a size of a box not typed is the one of the parts grown by the margins, that of a bar the one the bar grown takes ([`bar_grown`]).
 - `fn offered(read: StockRead<'_>, so_far: &Setup, stock: Stock) -> Option<Span3>` - The box of the stock of `so_far` were it grown from its parts as `stock` asks, in the axes of the setup; `None` where it does not measure.
-- `fn box_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal>` - A box of its own sizes: each size and the height of the parts in it as typed; a size not typed that of the box of the parts grown by the margins of a fresh setup, and the parts on its bottom.
-- `fn bar_asked(read: StockRead<'_>, so_far: &Setup, margins: Margins) -> Result<Stock, Refusal>` - A round bar along the axis chosen: grown from the parts by the margins while its diameter and its length are not typed; of its own sizes once either is, the other the one the parts grown by the margins take.
+- `fn box_asked(read: StockRead<'_>, so_far: &Setup, margins: Margins) -> Result<Stock, Refusal>` - A box of its own sizes: each size and the height of the parts in it as typed; a size not typed that of the box of the parts grown by `margins`, and the parts on its bottom.
+- `fn bar_asked(read: StockRead<'_>, so_far: &Setup) -> Result<Stock, Refusal>` - A round bar along the axis chosen: grown from the outline of the parts while its diameter and its length are not typed; of its own sizes once either is, the other the one the bar grown takes.
+- `fn bar_grown(was: Option<RoundBar>, over: Option<Length>) -> Result<BarSizes, Refusal>` - The sizes of a bar grown from the parts, its top `over` them where that is asked: `was` grown as it was, so a setup reopened keeps its stock where its zero may stand on it; else the least bar round them by the first margins.
+- `struct BarEndsAsk` - How long a standing bar of `setup` is asked to be and how far over the parts its top.
+- `fn bar_ends(was: Option<RoundBar>, asked: BarEndsAsk<'_>, read: StockRead<'_>) -> BarEnds` - Where the parts stand along the standing bar asked: under its top as far as asked; in its middle still for a bar `was` a file kept so, neither its length nor its top changed.
+- `pub(crate) fn bar_top(section: &qymcad_cam::CamSection, setup: &Setup, bar: RoundBar) -> Option<Length>` - HOW FAR THE TOP OF THE STANDING BAR `bar` OF `setup` IS OVER ITS PARTS: as it was asked, or as it stands for a bar a file kept with its parts in its middle.
 - `fn body_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The body of the stock: the copy picked in its slot, else the one `was` holds.
 - `fn rest_asked(read: StockRead<'_>) -> Result<Stock, Refusal>` - The rest of the setup chosen; of the one just before the setup in hand where that is chosen.
 - `pub(crate) fn rest_choices(section: &qymcad_cam::CamSection, changing: Option<SetupId>) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE LIVE CHOICES OF THE REST: the one just before first, then every setup worked before the one in hand by its name.
@@ -2724,7 +2731,7 @@ The tool "Setup": the copies of parts selected before the command are taken at o
 - `const LAID_BESIDE: f64` - How far beside the parts on the table a part standing over them in the CAD is laid, mm, as bringing it in lays it.
 - `fn box_layout(material: &ModeKey) -> BoxLayout` - THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar after the zero.
 - `fn on_table(parts: &SlotKey) -> GizmoMoves` - What the gizmo of the place on the table moves: numbers from the middle of the table, zero for a fresh setup.
-- `fn margin_spec() -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to [`Margins::MOST`].
+- `fn margin_spec(most: Length) -> ValueSpec` - The spec of a margin: a length from 0 (the stock is the box of the parts) to `most`.
 - `fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay>` - The three axes of the zero at `laid.zero`, each `length` long along its axis of the setup, in the colour of the axis, over everything.
 - `impl Tool for SetupTool`
   - `fn spec(&self) -> &ToolSpec`
@@ -2817,12 +2824,14 @@ THE SHEET A SKETCH CUTS, as the CAD gives it now: a plate by the closed contours
 - `fn runs_of(read: SketchRead<'_>, sheet: SheetSource) -> Result<InPart, Refusal>` - The runs of the contours of `sheet` in the frame of its component, as its sketch gives them now.
 - `pub(crate) fn print_now(read: SketchRead<'_>, sheet: SheetSource) -> Result<Bits128, Refusal>` - THE PRINT OF `sheet` AS ITS SKETCH GIVES IT NOW ([`SheetSource::print`]) alone: what tells after every rebuild whether a part brought in changed, with none of its box and its outline measured ([`seen`]).
 - `pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen, Refusal>` - THE SHEET `sheet` AS ITS SKETCH GIVES IT NOW: the runs of its contours ([`plate_contours`]) in the frame of its component for the print, as the curves of an operation are; its box in the world by how far those curves reach.
+- `pub(crate) fn sides(read: SketchRead<'_>, sheet: SheetSource) -> Result<OwnOutlines, Refusal>` - THE CONVEX OUTLINES OF `sheet` ALONG THE AXES OF ITS COMPONENT, as its sketch gives it now: what is kept with its copy as it is brought in.
+- `fn plate_of(run: &InPart, sheet: SheetSource) -> Reached<'_>` - The plate `sheet` cuts where its component stands in the world, by the runs of its sketch.
 - `fn boxed(reach: impl Fn(Unit3) -> Result<Reach, Refusal>) -> Result<Span3, Refusal>` - The box that reaches along each axis as far as `reach` says.
 - `struct Along` - How far something reaches along the three axes.
 - `struct Reach` - How far something reaches along an axis.
 - `struct Reached` - A plate on a plane: its curves there and how thick it is against the normal.
 - `impl Reached<'_>`
-  - `fn above(&self) -> Vec<Point2>` - Its convex outline seen from above: that of its curves, laid as points, on its face and on the far side.
+  - `fn seen_on(&self, plane: Frame3) -> Vec<Point2>` - Its convex outline seen along the normal of `plane`, in that frame: that of its curves, laid as points, on its face and on the far side.
   - `fn along(&self, axis: Unit3) -> Option<Reach>` - HOW FAR THE PLATE REACHES ALONG `axis`, exact for a plane turned any way: the axis seen in the plane is one direction there, along which the curves reach as far as the box of them turned to it; the far side is the same curves carried against the normal.
 
 ## `qymcad_machining::shelved`

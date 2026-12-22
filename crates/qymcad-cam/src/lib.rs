@@ -105,7 +105,7 @@ pub use geometry::{GeometryMisfit, OpGeometry};
 pub use height_refs::HeightRefs;
 pub use helical::{BoreRecord, HelicalHeights, ThreadKept, ThreadRecord, ThreadValues};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
-pub use imported::{ImportedPart, Lay, PartExtent, copy_name};
+pub use imported::{ImportedPart, Lay, OwnOutlines, PartExtent, copy_name};
 pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_name};
 pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
@@ -146,8 +146,8 @@ pub use simulate::{
 pub use slot::SlotRecord;
 pub use source::{PartSource, ShapeSource, SheetSource, SourceOf};
 pub use stock::{
-    BarAxis, BarOwn, BarSizes, BodyStock, BoxSizes, FixedBox, Margins, MarginsAsked, PartsAt, RestStock, RoundBar,
-    Stock, StockFault, StockForm,
+    BarAxis, BarEnds, BarOwn, BarSize, BarSizes, BodyStock, BoxSizes, FixedBox, Margins, MarginsAsked, PartsAt,
+    RestStock, RoundBar, Stock, StockFault, StockForm,
 };
 pub use template::{
     GeometryRule, OpTemplate, TemplateDrafts, TemplateLibrary, TemplateOperation, TemplateProblem, TemplateStep,

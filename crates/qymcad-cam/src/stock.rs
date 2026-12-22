@@ -3,7 +3,8 @@
 //! the box and the form each lays in the axes of a setup - read by [`CamSection::measured`], the view and the
 //! simulation alike.
 
-use qymcad_math::{Length, Point3, Span3, Vec3};
+use qymcad_curve2::{Circle2, circle_round};
+use qymcad_math::{Frame3, Length, Point2, Point3, Span3, Unit3, Vec2, tol};
 use serde::{Deserialize, Serialize};
 
 use crate::{PartCopyId, SetupId};
@@ -55,8 +56,7 @@ impl Margins {
     #[must_use]
     pub fn new(asked: MarginsAsked) -> Option<Margins> {
         let MarginsAsked { side, top, bottom } = asked;
-        let fits = |margin: Length| margin.mm.is_finite() && (0.0..=Margins::MOST.mm).contains(&margin.mm);
-        (fits(side) && fits(top) && fits(bottom)).then_some(Margins { side, top, bottom })
+        (fits_margin(side) && fits_margin(top) && fits_margin(bottom)).then_some(Margins { side, top, bottom })
     }
 
     /// The margin on the four sides.
@@ -148,6 +148,34 @@ pub enum BarAxis {
 impl BarAxis {
     /// Every axis, standing up first: the order a tool offers them.
     pub const ALL: [BarAxis; 3] = [BarAxis::Z, BarAxis::X, BarAxis::Y];
+
+    /// THE PLANE ACROSS IT: a frame whose normal is the axis, in which what is seen along the axis is told.
+    #[must_use]
+    pub fn across(self) -> Frame3 {
+        match self {
+            BarAxis::Z => Frame3::WORLD,
+            BarAxis::X => Frame3 { x: Unit3::Y, y: Unit3::Z, ..Frame3::WORLD },
+            BarAxis::Y => Frame3 { x: Unit3::Z, y: Unit3::X, ..Frame3::WORLD },
+        }
+    }
+
+    /// THE SIZE OF THE BAR ALONG IT THAT FILLS `block`, the box of a stock laid.
+    #[must_use]
+    pub fn size_in(self, block: Span3) -> BarSize {
+        let plane = self.across();
+        let across = plane.project(block.max) - plane.project(block.min);
+        let length = plane.depth(block.max) - plane.depth(block.min);
+        BarSize { diameter: Length::mm(across.x), length: Length::mm(length) }
+    }
+}
+
+/// How big a round bar laid is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BarSize {
+    /// The diameter.
+    pub diameter: Length,
+    /// The length along its axis.
+    pub length: Length,
 }
 
 /// A ROUND BAR OF STOCK: its axis and its sizes.
@@ -160,19 +188,45 @@ pub struct RoundBar {
 /// How big a round bar is: grown from the parts by margins, or of sizes of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum BarSizes {
-    /// The least bar round the parts, grown by the side margin across and by the top margin at each end of its axis.
+    /// The bar round the box of the parts, its corners held, grown by the side margin across and by the top margin at
+    /// each end of its axis: what a file kept before the outline was measured holds. It keeps its size, as a zero may
+    /// stand on its edge; a new bar is [`BarSizes::Grown`].
     Around(Margins),
-    /// A bar of its own diameter and length, its middle at the middle of the parts.
+    /// The least bar round the outline of the parts, grown by the same margins: it follows the parts when one is
+    /// brought in again.
+    Grown(Margins),
+    /// A bar of its own diameter and length.
     Own(BarOwn),
 }
 
-/// The diameter and the length of a bar of its own sizes.
+/// The diameter and the length of a bar of its own sizes, and where it stands along its axis.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BarOwn {
     /// The diameter.
     pub diameter: Length,
     /// The length along its axis.
     pub length: Length,
+    /// Where the parts stand along it.
+    #[serde(default, skip_serializing_if = "BarEnds::is_middled")]
+    pub ends: BarEnds,
+}
+
+/// Where the parts stand along a bar of its own length.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum BarEnds {
+    /// In its middle, as much past them at each end: a bar lying down, and a bar a file kept before its top was asked.
+    #[default]
+    Middled,
+    /// The end of a standing bar this far over the top of the parts, the rest of its length under them, for the chuck
+    /// or the vise to hold.
+    TopOver(Length),
+}
+
+impl BarEnds {
+    /// Whether the parts stand in the middle, which a file does not write.
+    fn is_middled(&self) -> bool {
+        *self == BarEnds::Middled
+    }
 }
 
 /// A BODY OF THE CAD AS STOCK: a copy brought in as a part is, which the setup does not machine.
@@ -187,6 +241,11 @@ pub struct BodyStock {
 pub struct RestStock {
     /// The setup it is left by: one made before this one.
     pub after: SetupId,
+}
+
+/// Whether `margin` is one a stock can stand past the parts by: from none to [`Margins::MOST`].
+fn fits_margin(margin: Length) -> bool {
+    margin.mm.is_finite() && (0.0..=Margins::MOST.mm).contains(&margin.mm)
 }
 
 /// Whether `size` is one a side of a stock can be: above zero and no longer than [`FixedBox::MOST`].
@@ -234,13 +293,19 @@ impl FixedBox {
 }
 
 impl RoundBar {
-    /// The bar asked; `None` for a bar of its own sizes not above zero or past [`FixedBox::MOST`], or margins out of
-    /// what [`Margins::new`] checks.
+    /// The bar asked; `None` for a bar of its own sizes not above zero or past [`FixedBox::MOST`], margins out of what
+    /// [`Margins::new`] checks, or an end over the parts of a bar lying down, which has none.
     #[must_use]
     pub fn new(axis: BarAxis, sizes: BarSizes) -> Option<RoundBar> {
         let whole = match sizes {
-            BarSizes::Around(margins) => margins.whole(),
-            BarSizes::Own(own) => fits_size(own.diameter) && fits_size(own.length),
+            BarSizes::Around(margins) | BarSizes::Grown(margins) => margins.whole(),
+            BarSizes::Own(own) => {
+                let ends = match own.ends {
+                    BarEnds::Middled => true,
+                    BarEnds::TopOver(top) => axis == BarAxis::Z && (0.0..=FixedBox::MOST.mm).contains(&top.mm),
+                };
+                fits_size(own.diameter) && fits_size(own.length) && ends
+            }
         };
         whole.then_some(RoundBar { axis, sizes })
     }
@@ -257,69 +322,71 @@ impl RoundBar {
         self.sizes
     }
 
-    /// THE BOX OF THE BAR ROUND `parts`: across its axis the least circle round the corners of their box, grown by the
-    /// side margin; along it their length grown by the top margin at each end; a bar standing up keeps the bottom
-    /// margin under the parts and the top margin over them.
-    fn round(self, parts: Span3) -> Result<Laid, StockFault> {
-        let middle = parts.centre();
-        let across = Across::of(self.axis, parts.max - parts.min);
-        let least = across.square.length();
-        let BarOwn { diameter, length } = match self.sizes {
-            BarSizes::Around(margins) => BarOwn {
-                diameter: Length::mm(least + 2.0 * margins.side().mm),
-                length: Length::mm(across.along + 2.0 * margins.top().mm),
-            },
-            BarSizes::Own(own) if own.diameter.mm >= least && own.length.mm >= across.along => own,
-            BarSizes::Own(_) => return Err(StockFault::BarUnderParts),
-        };
-        let r = diameter.mm / 2.0;
-        let half = length.mm / 2.0;
-        let span = match self.axis {
-            BarAxis::Z => {
-                let bottom = match self.sizes {
-                    BarSizes::Around(margins) => parts.min.z - margins.bottom().mm,
-                    BarSizes::Own(_) => middle.z - half,
-                };
-                let top = match self.sizes {
-                    BarSizes::Around(margins) => parts.max.z + margins.top().mm,
-                    BarSizes::Own(_) => middle.z + half,
-                };
-                Span3 {
-                    min: Point3 { x: middle.x - r, y: middle.y - r, z: bottom },
-                    max: Point3 { x: middle.x + r, y: middle.y + r, z: top },
-                }
-            }
-            BarAxis::X => Span3 {
-                min: Point3 { x: middle.x - half, y: middle.y - r, z: middle.z - r },
-                max: Point3 { x: middle.x + half, y: middle.y + r, z: middle.z + r },
-            },
-            BarAxis::Y => Span3 {
-                min: Point3 { x: middle.x - r, y: middle.y - half, z: middle.z - r },
-                max: Point3 { x: middle.x + r, y: middle.y + half, z: middle.z + r },
-            },
+    /// THE BOX OF THE BAR ROUND `parts`. Across its axis it holds their outline: about the middle of their box while it
+    /// is wide enough there, so the middle of the stock is the middle of the parts, else about the least circle round
+    /// the outline. Along it the parts stand where its sizes say; a bar grown by margins keeps the bottom margin under
+    /// the parts and the top margin over them while it stands, the top margin at each end while it lies.
+    fn round(self, parts: &PartsSeen) -> Result<Laid, StockFault> {
+        let plane = self.axis.across();
+        let ends = BarSpan { low: plane.depth(parts.span.min), high: plane.depth(parts.span.max) };
+        let least = circle_round(&parts.outline).ok_or(StockFault::BarUnderParts)?;
+        let circle = self.circle(parts, least);
+        let along = self.along(ends);
+        let short = along.low > ends.low + tol::HELD.mm || along.high < ends.high - tol::HELD.mm;
+        if short || circle.radius + tol::HELD.mm < least.radius {
+            return Err(StockFault::BarUnderParts);
+        }
+        let corner = Vec2 { x: circle.radius, y: circle.radius };
+        let normal = plane.normal().get();
+        let span = Span3 {
+            min: plane.lift(circle.centre - corner) + normal * along.low,
+            max: plane.lift(circle.centre + corner) + normal * along.high,
         };
         Ok(Laid { span, form: StockForm::Bar(self.axis) })
     }
-}
 
-/// The size of the parts split by the axis of a bar: square to it, and along it.
-#[derive(Clone, Copy)]
-struct Across {
-    /// The size square to the axis, the part along it zero: its length is the diagonal a bar must take in.
-    square: Vec3,
-    /// The size along the axis.
-    along: f64,
-}
-
-impl Across {
-    /// `size` split by `axis`.
-    fn of(axis: BarAxis, size: Vec3) -> Across {
-        match axis {
-            BarAxis::Z => Across { square: Vec3 { z: 0.0, ..size }, along: size.z },
-            BarAxis::X => Across { square: Vec3 { x: 0.0, ..size }, along: size.x },
-            BarAxis::Y => Across { square: Vec3 { y: 0.0, ..size }, along: size.y },
+    /// Its circle across its axis round `parts`, whose outline there is held by the circle `least`.
+    fn circle(self, parts: &PartsSeen, least: Circle2) -> Circle2 {
+        let plane = self.axis.across();
+        let middle = plane.project(parts.span.centre());
+        let rim = parts.outline.iter().map(|at| at.distance(middle)).fold(0.0, f64::max);
+        let about = |radius: f64| {
+            let centre = if radius + tol::HELD.mm < rim { least.centre } else { middle };
+            Circle2 { centre, radius }
+        };
+        match self.sizes {
+            BarSizes::Around(margins) => {
+                let corner = middle.distance(plane.project(parts.span.max));
+                Circle2 { centre: middle, radius: corner + margins.side().mm }
+            }
+            BarSizes::Grown(margins) => about(least.radius + margins.side().mm),
+            BarSizes::Own(own) => about(own.diameter.mm / 2.0),
         }
     }
+
+    /// From where to where it reaches along its axis round parts that reach along `ends` of it.
+    fn along(self, ends: BarSpan) -> BarSpan {
+        match self.sizes {
+            BarSizes::Around(margins) | BarSizes::Grown(margins) => {
+                let under = if self.axis == BarAxis::Z { margins.bottom() } else { margins.top() };
+                BarSpan { low: ends.low - under.mm, high: ends.high + margins.top().mm }
+            }
+            BarSizes::Own(own) => {
+                let high = match own.ends {
+                    BarEnds::Middled => f64::midpoint(ends.low, ends.high) + own.length.mm / 2.0,
+                    BarEnds::TopOver(top) => ends.high + top.mm,
+                };
+                BarSpan { low: high - own.length.mm, high }
+            }
+        }
+    }
+}
+
+/// From where to where something reaches along the axis of a bar.
+#[derive(Clone, Copy)]
+struct BarSpan {
+    low: f64,
+    high: f64,
 }
 
 /// THE FORM OF A STOCK in the axes of the setup, beside its box: what the view draws and the simulation lays. A body
@@ -343,7 +410,8 @@ pub enum StockForm {
 pub enum StockFault {
     /// A box narrower than the parts across, or lower than them over where they stand.
     BoxUnderParts,
-    /// A bar narrower than the parts across its axis, or shorter than them along it.
+    /// A bar narrower than the outline of the parts across its axis, or shorter than them - with what stands over
+    /// their top - along it.
     BarUnderParts,
     /// A body that does not hold the parts: a piece of a part would stand in the air.
     BodyUnderParts,
@@ -360,11 +428,14 @@ impl StockFault {
     }
 }
 
-/// What a measure of a stock is grown from: the box of the parts in the axes of the setup.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct PartsBox {
-    /// The box.
+/// What a measure of a stock is grown from, in the axes of the setup.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PartsSeen {
+    /// The box of the parts.
     pub(crate) span: Span3,
+    /// The outline of the parts seen along the axis of a bar, in the plane across it ([`BarAxis::across`]); empty for a
+    /// stock of another kind.
+    pub(crate) outline: Vec<Point2>,
 }
 
 /// A stock measured: its box and its form, in the axes of the setup before its zero is placed.
@@ -382,12 +453,12 @@ impl Stock {
 
     /// THE BOX AND THE FORM OF THE STOCK OVER `parts`, as far as the parts alone tell: whole for the kinds grown from
     /// them; for a body and a rest the box of the parts, which the section grows by what it holds of them.
-    pub(crate) fn over(self, parts: PartsBox) -> Result<Laid, StockFault> {
+    pub(crate) fn over(self, parts: &PartsSeen) -> Result<Laid, StockFault> {
         let over = parts.span;
         match self {
             Stock::AroundParts(margins) => Ok(Laid { span: margins.grown(over), form: StockForm::Block }),
             Stock::Box(fixed) => fixed.round(over),
-            Stock::Bar(bar) => bar.round(over),
+            Stock::Bar(bar) => bar.round(parts),
             Stock::Body(body) => Ok(Laid { span: over, form: StockForm::Body(body.copy) }),
             Stock::Rest(rest) => Ok(Laid { span: over, form: StockForm::Rest(rest.after) }),
         }
@@ -407,9 +478,8 @@ impl Stock {
     #[must_use]
     pub fn margins(self) -> Option<Margins> {
         match self {
-            Stock::AroundParts(margins) | Stock::Bar(RoundBar { sizes: BarSizes::Around(margins), .. }) => {
-                Some(margins)
-            }
+            Stock::AroundParts(margins)
+            | Stock::Bar(RoundBar { sizes: BarSizes::Around(margins) | BarSizes::Grown(margins), .. }) => Some(margins),
             Stock::Box(_) | Stock::Bar(RoundBar { sizes: BarSizes::Own(_), .. }) | Stock::Body(_) | Stock::Rest(_) => {
                 None
             }

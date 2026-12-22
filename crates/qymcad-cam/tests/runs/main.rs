@@ -62,6 +62,7 @@ impl World {
             placed: qymcad_math::Placement::shift(Vec3 { x: f64::from(recipe), y: 0.0, z: 0.0 }),
             extent: extent_of(which, recipe),
             outline: extent_of(which, recipe).corners()[..4].iter().map(|corner| corner.flat()).collect(),
+            sides: qymcad_cam::OwnOutlines::default(),
         }
     }
 }

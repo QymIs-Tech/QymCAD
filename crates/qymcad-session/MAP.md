@@ -257,7 +257,7 @@ The facts of the latest derived data, as the checks and the writes of the operat
   - `fn projected_curves(&self, sketch: Id<SketchRec>) -> Option<Vec<ProjectedEdge>>` - Every driven curve of a projection that follows its body, as the rebuild laid it again, with the edge it names.
   - `fn sketch_plane(&self, sketch: Id<SketchRec>) -> Option<Frame3>` - The plane the rebuild seated the sketch on, in the frame of its part, placed in the world as the last solve placed the part.
   - `fn body_facts(&self, body: BodyRef) -> Option<BodyFacts>`
-  - `fn body_outline(&self, body: BodyRef) -> Vec<Point2>`
+  - `fn body_outline(&self, body: BodyRef, plane: Frame3) -> Vec<Point2>`
   - `fn face_facts(&self, body: BodyRef, face: &TopoRef) -> Option<FaceFacts>` - The span and the radius are read off the face's mesh against the axis the kernel read off the exact surface when the body landed ([`BodyDerived::axes`]): the stretch of the axis the points of the face fall on, and their mean distance from it.
   - `fn edge_facts(&self, body: BodyRef, edge: &TopoRef) -> Option<EdgeFacts>` - The length is the edge's curve as the kernel laid it ([`BodyDerived::lines`]), its pieces added up; a closed edge (a whole circle) closes its last piece.
   - `fn edges_on_face(&self, body: BodyRef, face: NameId) -> Vec<NameId>`

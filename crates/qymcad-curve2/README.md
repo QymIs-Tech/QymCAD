@@ -10,6 +10,7 @@ Plane geometry of sketches, profiles and drawings: one exact curve type and one 
 - `Curve::at`, `Curve::tangent`, `Curve::velocity`, `Curve::acceleration`, `Curve::range`, `Curve::ends`, `Curve::held`, `Curve::is_closed`, `Curve::is_finite` - points, tangents and derivatives along a curve
 - `Curve::length`, `Curve::bounds`, `Curve::polyline` - the length, the box, and the points laid within a sag (`tol::sag_for_radius`)
 - `circle_through`, `ThreePoints`, `Circle2` - the circle through three points of the plane (an arc or a circle drawn by three points, an arc whose middle is dragged with its ends kept); `None` for points on one line
+- `circle_round` - the least circle that holds any number of points (the thinnest round bar a shape is cut from)
 - `Curve::piece`, `Curve::reversed`, `Curve::mapped`, `Curve::scaled` - a piece between two parameters, the curve run the other way, taken through a `Map2`, scaled about a point
 - `Curve::nearest`, `At`, `Curve::quadrants`, `Curve::half_way`, `Curve::at_length`, `Curve::lies_along`, `Curve::touching_share` - the nearest place to a point, the quadrant points, the middle by length and the place at any length along, whether one curve lies along another
 - `Curve::meet`, `Curve::meet_itself`, `meetings_among`, `MeetReach`, `Meeting`, `ListedMeeting` - the one intersection engine; regions, trim, corners, offsets and snapping all use it

@@ -6,12 +6,14 @@
 
 use qymcad_doc::Name;
 use qymcad_home::ResourceId;
-use qymcad_math::{Angle, Bits128, Box3, FrameAxes, Length, Placement, Point3, Rotation3, Span3, Unit3, Vec3, tol};
+use qymcad_math::{
+    Angle, Bits128, Box3, FrameAxes, Length, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3, tol,
+};
 use qymcad_toolpath::WorkOffset;
 use serde::{Deserialize, Serialize};
 
 use crate::rows::name_refused;
-use crate::stock::{Laid, PartsBox};
+use crate::stock::{Laid, PartsSeen};
 use crate::{
     CamRefusal, CamSection, FixtureRefusal, FixtureShape, PartCopyId, PartPoint, SetupId, Stock, StockFault, StockForm,
     StockMaterial, ZeroAt, codec::StoredFault,
@@ -564,7 +566,8 @@ impl CamSection {
         let seen = turn.inverse();
         let over = self.reached(&setup.parts, setup.place.turn, seen, Vec3::ZERO)?;
         // the stock there - its top toward the spindle - and its zero placed on it, carried to the world
-        let of_parts = setup.stock.over(PartsBox { span: over }).map_err(|fault| CamRefusal::Stock { fault })?;
+        let parts = PartsSeen { span: over, outline: self.outline_across(setup, turn)? };
+        let of_parts = setup.stock.over(&parts).map_err(|fault| CamRefusal::Stock { fault })?;
         let laid = self.grown_by_section(setup, of_parts, StockSeen { seen, depth })?;
         let at = match setup.zero {
             ZeroAt::Stock(point) => point.on(laid.span),
@@ -590,6 +593,22 @@ impl CamSection {
         }
         let Box3::Spanned(over) = over else { return Err(CamRefusal::NoParts) };
         Ok(over)
+    }
+
+    /// THE OUTLINE OF THE PARTS OF `setup` SEEN ALONG THE AXIS OF ITS BAR, in the plane across it: the points nothing of
+    /// them reaches past. `turn` carries the axes of the setup to the world. Empty for a stock of another kind.
+    fn outline_across(&self, setup: &Setup, turn: Placement) -> Result<Vec<Point2>, CamRefusal> {
+        let Stock::Bar(bar) = setup.stock else { return Ok(Vec::new()) };
+        let plane = bar.axis().across();
+        let along = turn.rotation.apply_unit(plane.normal());
+        let seen = turn.inverse();
+        let mut points = Vec::new();
+        for part in &setup.parts {
+            let held = self.part(*part).ok_or(CamRefusal::NoSuchPart { part: *part })?;
+            let rim = held.seen_along(along).ok_or(CamRefusal::PartUnmeasured { part: *part })?;
+            points.extend(rim.into_iter().map(|at| plane.project(seen.point(at))));
+        }
+        Ok(qymcad_math::hull(points))
     }
 
     /// HOW FAR THE BODY TAKEN AS THE STOCK OF `setup` STANDS FROM ITS COPY on the table: it stands round the parts as

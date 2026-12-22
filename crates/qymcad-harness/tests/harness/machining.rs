@@ -411,6 +411,23 @@ pub(crate) fn stock_of(laid: qymcad_cam::SetupLaid) -> qymcad_math::Span3 {
     stock
 }
 
+/// THE PROJECT OPENED AS AN OLDER VERSION KEPT IT: saved, the text of the section of the Machining in its file changed
+/// by `older` into what that version wrote, and the file opened.
+pub(crate) fn opened_as_older(driver: &mut Driver, older: impl FnOnce(&str) -> String) {
+    let file = driver.home().file("older.qcad");
+    driver.save_as(&file).expect("saved");
+    let limits = qymcad_io::ReadLimits::STANDARD;
+    let mut bundle =
+        qymcad_io::read_bundle(&std::fs::read(&file).expect("the project"), &limits).expect("the project reads");
+    let section =
+        bundle.document.sections.get_mut(&qymcad_value::code!("machining")).expect("the section of the Machining");
+    let main = older(std::str::from_utf8(section.main()).expect("text")).into_bytes().into();
+    *section = section.changed(&qymcad_doc::SectionChange { main, put: Vec::new(), drop: Vec::new() });
+    std::fs::write(&file, qymcad_io::write_bundle(&bundle, None).expect("written")).expect("the older project");
+    driver.open(&file).expect("the older project opened");
+    driver.settle().expect("the program comes to rest");
+}
+
 /// The item the copy of the part `part` of the Machining is laid as.
 pub(crate) fn copy_item(part: qymcad_cam::PartCopyId) -> qymcad_doc::ItemRef {
     qymcad_doc::ItemRef::Laid(qymcad_doc::LaidRef::new(qymcad::harness::MACHINING, part.raw()))

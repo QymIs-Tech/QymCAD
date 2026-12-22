@@ -3,10 +3,10 @@
 //! its copy - moved along the table and turned about its upright line by the person ([`ImportedPart::laid`]).
 
 use qymcad_doc::{Name, SideName};
-use qymcad_math::{Angle, AxisLine, Box2, Box3, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3};
+use qymcad_math::{Angle, AxisLine, Box2, Box3, Frame3, Placement, Point2, Point3, Rotation3, Span3, Unit3, Vec3, tol};
 use serde::{Deserialize, Serialize};
 
-use crate::{Fingerprint, PartCopyId, PartSource};
+use crate::{BarAxis, Fingerprint, PartCopyId, PartSource};
 
 /// A part brought into the CAM.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -30,6 +30,11 @@ pub struct ImportedPart {
     /// grown from it. Empty for a part kept before it was taken: the corners of its box stand for it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outline: Vec<Point2>,
+    /// The convex outlines of its copy seen along its own axes, however it is laid: a round bar standing or lying round
+    /// it is measured by them. Empty for a part kept before they were taken: its outline from above and its box stand
+    /// for them.
+    #[serde(default, skip_serializing_if = "OwnOutlines::is_empty")]
+    pub sides: OwnOutlines,
     /// How far its copy is laid from where its part stood in the CAD, so it lies on the table beside the parts brought
     /// in before it; nothing for one laid where it stood.
     #[serde(default = "nowhere", skip_serializing_if = "is_nowhere")]
@@ -43,6 +48,38 @@ pub struct ImportedPart {
     /// again, the copy is tipped as far again.
     #[serde(default = "untipped", skip_serializing_if = "is_untipped")]
     pub tipped: Rotation3,
+}
+
+/// THE CONVEX OUTLINES OF A COPY SEEN ALONG ITS OWN AXES, each in the plane across its axis ([`BarAxis::across`] of the
+/// frame of the copy).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OwnOutlines {
+    z: Vec<Point2>,
+    x: Vec<Point2>,
+    y: Vec<Point2>,
+}
+
+impl OwnOutlines {
+    /// The outlines `seen` in the plane across each axis of the copy, told in the frame of the copy.
+    #[must_use]
+    pub fn of(mut seen: impl FnMut(Frame3) -> Vec<Point2>) -> OwnOutlines {
+        let mut along = |axis: BarAxis| seen(axis.across());
+        OwnOutlines { z: along(BarAxis::Z), x: along(BarAxis::X), y: along(BarAxis::Y) }
+    }
+
+    /// The outline seen along `axis`.
+    fn along(&self, axis: BarAxis) -> &[Point2] {
+        match axis {
+            BarAxis::Z => &self.z,
+            BarAxis::X => &self.x,
+            BarAxis::Y => &self.y,
+        }
+    }
+
+    /// Whether none was taken, which a file does not write.
+    fn is_empty(&self) -> bool {
+        BarAxis::ALL.into_iter().all(|axis| self.along(axis).is_empty())
+    }
 }
 
 /// How a copy is laid again by the person: tipped over about its [`ImportedPart::middle`], moved along the table and
@@ -62,9 +99,9 @@ impl Lay {
     /// Whether it leaves the copy where it lies: a move shorter than one point and a turn finer than parallel.
     #[must_use]
     pub fn is_still(self) -> bool {
-        self.by.length() < qymcad_math::tol::SAME_POINT.mm
-            && self.turn.signed().to_radians().abs() < qymcad_math::tol::PARALLEL.to_radians()
-            && self.tip.vector().length() < qymcad_math::tol::PARALLEL.to_radians()
+        self.by.length() < tol::SAME_POINT.mm
+            && self.turn.signed().to_radians().abs() < tol::PARALLEL.to_radians()
+            && self.tip.vector().length() < tol::PARALLEL.to_radians()
     }
 }
 
@@ -102,6 +139,26 @@ impl ImportedPart {
         match self.extent {
             PartExtent::Measured(span) if turn == Angle::ZERO => Some(span.corners().to_vec()),
             PartExtent::Measured(_) | PartExtent::Unmeasured => self.prism(),
+        }
+    }
+
+    /// THE POINTS OF THE WORLD NOTHING OF ITS COPY REACHES PAST ACROSS `axis`, a direction of the world: its outline seen
+    /// along one of its own axes where `axis` runs along it, its outline from above where `axis` stands upright, else
+    /// the prism of that outline, which holds the copy and is wider. `None` for a part never measured.
+    pub(crate) fn seen_along(&self, axis: Unit3) -> Option<Vec<Point3>> {
+        let PartExtent::Measured(span) = self.extent else { return None };
+        // the same way as far as the copy is big: seen that much askew no point of it is off by more than a body holds,
+        // where the normal of a face it was set down on is no exact direction
+        let same = |other: Unit3| other.get().cross(axis.get()).length() * span.min.distance(span.max) <= tol::HELD.mm;
+        let own = BarAxis::ALL.into_iter().find(|own| same(self.placed.rotation.apply_unit(own.across().normal())));
+        let sides =
+            own.map(|own| self.sides.along(own).iter().map(move |at| self.placed.point(own.across().lift(*at))));
+        match sides {
+            Some(sides) if sides.len() > 0 => Some(sides.collect()),
+            _ if same(Unit3::Z) && !self.outline.is_empty() => {
+                Some(self.outline.iter().map(|at| Frame3::WORLD.lift(*at)).collect())
+            }
+            Some(_) | None => self.prism(),
         }
     }
 
@@ -151,10 +208,20 @@ impl ImportedPart {
         let points = self.points_of(drawn);
         let moved = self.tipped_by(lay.tip, pivot, &points).then(along);
         let reach = self.points_reach(&points, moved);
-        let laid = self.moved(lay, moved, reach);
+        let laid = self.moved(lay, moved, reach).with_sides_of(drawn);
         // the box of a copy tipped over has another middle: it is brought to where the copy was asked to stand
         let off = pivot + lay.by - laid.middle();
         laid.shifted(Vec3 { z: 0.0, ..off })
+    }
+
+    /// The part with the outlines of its copy along its own axes taken from `drawn`, the points of the copy in its own
+    /// frame, where a file kept it without them; as it is given no point.
+    fn with_sides_of(self, drawn: &[Point3]) -> ImportedPart {
+        if drawn.is_empty() || !self.sides.is_empty() {
+            return self;
+        }
+        let seen = |plane: Frame3| qymcad_math::hull(drawn.iter().map(|at| plane.project(*at)));
+        ImportedPart { sides: OwnOutlines::of(seen), ..self }
     }
 
     /// The part carried by `moved`, reaching as `reach`, its turns and its shift those `lay` gives it more.
@@ -264,7 +331,8 @@ impl ImportedPart {
 
     /// Whether its outline, the shift it is laid by, its turn and its tip are of numbers: what a file read must hold.
     pub(crate) fn laid_whole(&self) -> bool {
-        self.outline.iter().all(|at| at.is_finite())
+        let sides = BarAxis::ALL.into_iter().flat_map(|axis| self.sides.along(axis));
+        self.outline.iter().chain(sides).all(|at| at.is_finite())
             && self.laid_by.is_finite()
             && self.turned.to_radians().is_finite()
             && self.tipped.vector().is_finite()

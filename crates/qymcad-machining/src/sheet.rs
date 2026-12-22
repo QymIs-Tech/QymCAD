@@ -3,7 +3,7 @@
 //! it reaches - read off the sketch with no kernel. The plate itself is built by the program as its copy is taken
 //! ([`qymcad_ops::ShapeOf::Plate`]).
 
-use qymcad_cam::{CurveRun, SheetSource};
+use qymcad_cam::{CurveRun, OwnOutlines, SheetSource};
 use qymcad_curve2::Map2;
 use qymcad_doc::{AnyId, ComponentRec, Id, Refusal, SketchRec};
 use qymcad_math::work::{WorkKind, did};
@@ -108,8 +108,25 @@ pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen
         placed: run.placed,
         extent: boxed(|axis| reach(run.world, axis))?,
         laid: boxed(|axis| reach(Frame3::WORLD, axis))?,
-        outline: Reached { frame: run.world, runs: &run.runs, thickness: sheet.thickness() }.above(),
+        outline: plate_of(&run, sheet).seen_on(Frame3::WORLD),
     })
+}
+
+/// THE CONVEX OUTLINES OF `sheet` ALONG THE AXES OF ITS COMPONENT, as its sketch gives it now: what is kept with its
+/// copy as it is brought in.
+///
+/// # Errors
+///
+/// Those of [`seen`].
+pub(crate) fn sides(read: SketchRead<'_>, sheet: SheetSource) -> Result<OwnOutlines, Refusal> {
+    let run = runs_of(read, sheet)?;
+    let plate = plate_of(&run, sheet);
+    Ok(OwnOutlines::of(|plane| plate.seen_on(plane.moved(run.placed))))
+}
+
+/// The plate `sheet` cuts where its component stands in the world, by the runs of its sketch.
+fn plate_of(run: &InPart, sheet: SheetSource) -> Reached<'_> {
+    Reached { frame: run.world, runs: &run.runs, thickness: sheet.thickness() }
 }
 
 /// The box that reaches along each axis as far as `reach` says.
@@ -141,14 +158,15 @@ struct Reached<'a> {
 }
 
 impl Reached<'_> {
-    /// Its convex outline seen from above: that of its curves, laid as points, on its face and on the far side.
-    fn above(&self) -> Vec<Point2> {
+    /// Its convex outline seen along the normal of `plane`, in that frame: that of its curves, laid as points, on its
+    /// face and on the far side.
+    fn seen_on(&self, plane: Frame3) -> Vec<Point2> {
         let Reached { frame, runs, thickness } = self;
         let down = frame.normal().get() * -thickness.mm;
         let points = runs.iter().flat_map(|run| &run.curves).flat_map(|curve| curve.polyline(tol::SAG_MAX));
         qymcad_math::hull(points.flat_map(|at| {
             let face = frame.lift(at);
-            [face.flat(), (face + down).flat()]
+            [plane.project(face), plane.project(face + down)]
         }))
     }
 

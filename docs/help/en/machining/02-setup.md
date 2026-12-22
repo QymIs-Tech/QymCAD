@@ -31,7 +31,10 @@ Choose what the parts are cut from in **Stock** on the bar:
   on the stock. The parts stand in its middle; **Under the parts** says how far the bottom of the stock is under them.
   Until you type a size, the box of the parts with the usual margins is offered.
 - **Round bar** - choose its **Axis**: **Standing** (a disc, a bar cut on its end), **Along X** or **Along Y**. Its
-  **Diameter** and **Length** are offered round the parts; type them to set the bar you have.
+  **Diameter** and **Length** are offered round the parts with some to spare, and the bar follows the parts when one is
+  brought in again; type them to set the bar you have. A round boss of 14 mm is cut from a bar of 14.2; bring a part of
+  an older project in again first. A standing bar has a **Top margin** - how far its end is over the parts; the rest of
+  its length goes under them, into the chuck or the vise. A lying bar is longer than the parts by the same at both ends.
 - **Body** - a blank of its own shape (a casting, a part cut before): bring its body in with **Bring part in**, then
   choose **Body** and click it on the table. It is not machined as a part. The stock is drawn as the body, where it
   stands round the parts in the CAD.
@@ -144,8 +147,8 @@ button; its parts stay brought in. **Undo** takes either back.
 - **"Select a part on the table".** What was picked is not a part brought into the machining: the stock or a clamp,
   for one.
 - **"A margin of the stock must be from 0 to 1000 mm".** Type a smaller margin.
-- **"The box of the stock is smaller than the parts"**, **"The bar is narrower or shorter than the parts"**. Type
-  larger sizes, or clear them to take the sizes offered.
+- **"The box of the stock is smaller than the parts"**, **"The bar is thinner than the parts, or shorter than
+  them..."**. Type larger sizes, or clear them to take the sizes offered.
 - **"The body of the stock is one of the parts to machine".** Select a body that is not in the setup's parts.
 - **"The body taken as stock does not hold the parts".** The body stands smaller than the parts where it is in the
   CAD. Make it round the parts in the CAD and bring it in again, or choose another kind of stock.
