@@ -166,7 +166,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
 - `struct MachineFile` - A profile as the file writes it.
-- `pub(crate) enum NoseFile` - The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
+- `pub(crate) enum NoseFile` - The nose of the spindle as the file writes it: told where the maker of the machine gives its sizes, or, of a typical machine, as the machines of its kind carry.
 - `pub(crate) struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
 - `pub(crate) enum ToolChangeFile` - The tool change as the file writes it.
 - `pub(crate) enum TravelsFile` - The travels as the file writes them.

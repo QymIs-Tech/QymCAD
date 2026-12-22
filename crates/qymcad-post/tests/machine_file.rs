@@ -14,7 +14,7 @@ use qymcad_home::{BuiltIn, Resource, ResourceBytes, RonWrong};
 use qymcad_math::Length;
 use qymcad_phrase::{Said, Tone};
 use qymcad_post::{
-    AxisRates, Machine, MachineProblem, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
+    AxisRates, Machine, MachineProblem, NoseShown, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
     built_in_machines,
 };
 use qymcad_toolpath::{HolderStep, InputRefusal, SpindleNose};
@@ -168,6 +168,31 @@ fn the_nose_of_the_spindle_is_unknown_until_told_and_reads_back_its_steps() {
         machine.spindle_nose().map(SpindleNose::steps),
         Some(&[step(40.0, 80.0, 80.0), step(60.0, 100.0, 120.0)][..])
     );
+}
+
+/// The narrowest a spindle of a typical machine stands over its holder, mm: wider than the nut of an ER11 collet (19),
+/// the narrowest holder of the libraries, so a simulation draws the spindle over the holder and not the holder alone.
+const SPINDLE_WIDER_THAN: f64 = 19.0;
+
+/// THE SPINDLE OVER THE HOLDER OF EVERY BUILT-IN MACHINE: each typical machine carries a nose of its kind, one
+/// cylinder wider than the nut of an ER11 collet, so its card shows it in fields; a machine of a maker and one of any
+/// size tell none, as no page of a maker gives its sizes. Reported behaviour: the simulation drew the nut of the
+/// collet with nothing over it on every machine.
+#[test]
+fn every_typical_machine_carries_a_spindle_over_its_holder_and_no_other_built_in_machine_invents_one() {
+    for file in built_in_machines() {
+        let machine = Machine::read(file.bytes).expect("a built-in profile reads");
+        let id = machine.id().as_str();
+        let shown = NoseShown::of(machine.spindle_nose());
+        if id.starts_with("typical-") {
+            assert!(
+                matches!(shown, NoseShown::Cylinder(nose) if nose.diameter_mm > SPINDLE_WIDER_THAN),
+                "{id} carries no spindle of one cylinder over its holder: {shown:?}"
+            );
+        } else {
+            assert_eq!(shown, NoseShown::Unknown, "{id} tells a spindle no page gives");
+        }
+    }
 }
 
 /// A number of the whole range of a size, a speed or a rate: zero, below it, above it, and not a number.

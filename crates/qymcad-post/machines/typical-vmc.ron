@@ -12,5 +12,8 @@ Machine(
     feed_most: Known(xy_mm_min: 15000.0, z_mm_min: 15000.0),
     frame: Rigid,
     tool_change: Changer(pockets: 20),
+    // The spindle over the holder: the nose of a spindle taking a holder of the 40 taper, 150 across and 150 tall, as
+    // the machines of its kind carry; one cylinder straight over the holder, so its card changes it.
+    spindle_nose: Steps(steps: [(height_mm: 150.0, bottom_mm: 150.0, top_mm: 150.0)]),
     source: "",
 )

@@ -12,5 +12,8 @@ Machine(
     feed_most: Known(xy_mm_min: 10000.0, z_mm_min: 5000.0),
     frame: Rigid,
     tool_change: ByHand,
+    // The spindle over the collet: one cooled by water, 80 across and 190 tall, as the machines of its kind carry; one
+    // cylinder straight over the holder, so its card changes it.
+    spindle_nose: Steps(steps: [(height_mm: 190.0, bottom_mm: 80.0, top_mm: 80.0)]),
     source: "",
 )

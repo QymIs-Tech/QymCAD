@@ -330,7 +330,8 @@ struct MachineFile {
     source: String,
 }
 
-/// The nose of the spindle as the file writes it: told only where the maker of the machine gives its sizes.
+/// The nose of the spindle as the file writes it: told where the maker of the machine gives its sizes, or, of a
+/// typical machine, as the machines of its kind carry.
 #[derive(Clone, Default, Deserialize, Serialize)]
 pub(crate) enum NoseFile {
     #[default]

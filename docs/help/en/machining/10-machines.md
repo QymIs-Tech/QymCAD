@@ -47,6 +47,11 @@ in the text - steps from the face of the spindle up, in millimetres:
 
 Without this line the nose is not known and not checked, and nothing is drawn over the holder in the simulation.
 
+The typical machines ("Desktop router 3018 (typical)", "Hobby router (typical)", "Workshop router (typical)",
+"Bench-top mill (typical)", "Machining centre (typical)") carry a nose of one cylinder typical of their kind: check it
+against your spindle on the card of your copy of the machine. The machines of makers and those of any size tell no
+nose: type it into the card of your copy of the machine.
+
 ## What the buttons do
 
 - **Write** puts the text into the file of your folder. Until then the list says **not written** beside the file.

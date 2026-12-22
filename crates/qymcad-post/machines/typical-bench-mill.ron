@@ -12,5 +12,8 @@ Machine(
     feed_most: Known(xy_mm_min: 3000.0, z_mm_min: 2500.0),
     frame: Desktop,
     tool_change: ByHand,
+    // The spindle over the holder: the quill of a bench-top mill, 60 across and 80 tall, as the machines of its kind
+    // carry; one cylinder straight over the holder, so its card changes it.
+    spindle_nose: Steps(steps: [(height_mm: 80.0, bottom_mm: 60.0, top_mm: 60.0)]),
     source: "",
 )

@@ -12,5 +12,8 @@ Machine(
     feed_most: Known(xy_mm_min: 1500.0, z_mm_min: 600.0),
     frame: Desktop,
     tool_change: ByHand,
+    // The spindle over the collet: a motor of the 775 size, 42 across and 67 tall, as the machines of its kind carry;
+    // one cylinder straight over the holder, so its card changes it.
+    spindle_nose: Steps(steps: [(height_mm: 67.0, bottom_mm: 42.0, top_mm: 42.0)]),
     source: "",
 )

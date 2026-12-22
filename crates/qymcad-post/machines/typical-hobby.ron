@@ -12,5 +12,8 @@ Machine(
     feed_most: Known(xy_mm_min: 4000.0, z_mm_min: 2000.0),
     frame: Desktop,
     tool_change: ByHand,
+    // The spindle over the collet: a trimmer, its body 65 across and 90 tall - the size its clamp takes on the machines
+    // of its kind; one cylinder straight over the holder, so its card changes it.
+    spindle_nose: Steps(steps: [(height_mm: 90.0, bottom_mm: 65.0, top_mm: 65.0)]),
     source: "",
 )
