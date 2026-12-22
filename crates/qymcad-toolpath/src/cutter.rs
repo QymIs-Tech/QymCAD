@@ -100,10 +100,19 @@ pub struct ThreadMillSize {
     pub included: Angle,
     /// One tooth, or rows of teeth of one pitch.
     pub form: ThreadMillForm,
-    /// How far down from the holder its body reaches: the deepest the lowest tooth goes under the mouth of a hole.
+    /// How far up from its end its body goes into a hole: the deepest the end goes under the mouth.
     pub flute_length: Length,
     /// How many flutes cut.
     pub flutes: u32,
+    /// How far under its lowest tooth its end stands: zero for teeth down to the very end.
+    #[serde(default, skip_serializing_if = "to_the_end")]
+    pub tip: Length,
+}
+
+/// Whether the teeth of a thread mill go down to its end, which a file does not write.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+fn to_the_end(tip: &Length) -> bool {
+    tip.mm == 0.0
 }
 
 /// The teeth of a thread mill.
@@ -217,6 +226,18 @@ impl ConeSize {
             return Err(InputRefusal::AcrossOutOfCone { across, diameter: self.diameter });
         }
         Ok(Length::mm((across.mm - self.tip.mm) / 2.0 * cone_rise(self.included)))
+    }
+
+    /// THE CUTTER A CHAMFER `cut` IS RUN BY, as the 2D profile takes it: as wide as the cone where its axis stands off
+    /// the wall by its radius - its rim runs down the wall at the foot of the chamfer - cutting as deep as the flanks
+    /// of the cone.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of the sizes: a cone whose axis runs on the edge itself is of no width there.
+    pub fn at_foot(self, cut: ChamferCut) -> Result<EndMill, InputRefusal> {
+        let diameter = Length::mm(2.0 * cut.off.mm);
+        EndMill::new(FlatEndMillSize { diameter, flutes: self.flutes, flute_length: self.flank() })
     }
 
     /// THE CUT OF A CHAMFER `asked` along an edge: the point of the cone `width` x the rise of its flank under the edge

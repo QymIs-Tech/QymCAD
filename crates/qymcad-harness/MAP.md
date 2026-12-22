@@ -644,7 +644,8 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn say_message(&self, key: &MessageKey) -> String` - The words of a message key with no arguments.
   - `pub fn widgets(&self, words: &str) -> Vec<SeenNode>` - Every widget of the last frame showing `words`, in the order of the tree (a popup's after the window's): the buttons, rows and fields by their labels, the captions by their values.
   - `pub fn widget(&self, words: &str) -> Option<SeenNode>` - The widget showing `words` that a press reaches, standing on top: the last of the tree (where a popup or a menu opened over the window stands) that is not a bare label; a label only when nothing else shows the words.
-  - `pub(crate) fn caption(&self, words: &str) -> Option<SeenNode>` - The caption showing `words`: the last label of the tree that shows them, else any widget that does.
+  - `fn captions(&self, words: &str, takes: impl Fn(egui::Rect) -> bool) -> Vec<SeenNode>` - EVERY CAPTION SHOWING `words` among what `takes` lets through, in the order of the tree: the labels; where none writes them, the drop-down lists showing them (the sign "R" / "\u{d8}" that leads a round size); else the last widget of the words.
+  - `pub(crate) fn caption(&self, words: &str) -> Option<SeenNode>` - The caption showing `words`: the last of them ([`Driver::captions`]).
   - `pub fn place_of(&self, words: &str) -> Result<Pos2, DriverError>` - The middle of the widget showing `words`.
   - `pub fn press_words(&mut self, words: &str) -> Result<(), DriverError>` - PRESS THE WIDGET showing `words`.
   - `pub fn press(&mut self, key: Key) -> Result<(), DriverError>` - PRESS THE WIDGET showing the words of `key`.
@@ -654,6 +655,8 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub(crate) fn command_bar_rect(&self, words: &str) -> Option<egui::Rect>` - WHERE THE BAR OF THE COMMAND SHOWS `words` FIRST: the leftmost widget of those words standing on it, a label too, as the name of the tool at its head stands before a choice of the same words in a list; `None` when the bar shows no such words.
   - `fn on_command_bar(&self, words: &str) -> Vec<SeenNode>` - The widgets showing `words` ([`Driver::widgets`]) that stand on the bar of the command.
   - `pub fn list_showing(&self, current: &str) -> Option<egui::Rect>` - WHERE THE DROP-DOWN LIST SHOWING `current` STANDS: a list of a mode group shows the choice in force as its value; the one on the command bar first, else one at the geometry or in the box.
+  - `pub(crate) fn lists_showing(&self, current: &str) -> Vec<egui::Rect>` - Where every drop-down list showing `current` stands, in the order drawn.
+  - `fn list_nodes(&self, current: &str) -> impl Iterator<Item = &SeenNode>` - Every drop-down list showing `current`, in the order drawn: the toolkit writes the choice shown into the value of a list and leaves its label empty.
   - `pub fn listed_choices(&mut self) -> Result<Vec<String>, DriverError>` - THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read, and the list closed again by a second click, as a person looks at what a list holds.
   - `pub fn popup_opened(&mut self, at: Pos2) -> Result<Vec<SeenNode>, DriverError>` - THE WIDGETS A CLICK AT `at` OPENS: the list (or the menu) at `at` pressed, and what the frame after it holds that the frame before did not - the widgets of its popup, a widget of the ribbon of the same words aside.
   - `pub fn double_click_words(&mut self, words: &str) -> Result<(), DriverError>` - DOUBLE-CLICK THE WIDGET showing `words`: a row of the tree steps into its part, opens its sketch, reopens its node.
@@ -666,7 +669,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
   - `pub fn fields_at_geometry(&mut self, caption: &str) -> Vec<SeenNode>` - EVERY FIELD AT THE GEOMETRY after a caption `caption`: a box that writes the caption twice (the X of an origin and the X of a direction) holds a field after each.
   - `pub fn field_in_panels(&mut self, caption: &str) -> Option<SeenNode>` - THE FIELD OF A PANEL after the caption `caption`, read outside the view only: a card's field whose caption the view also writes (the X, Y and Z of a datum point beside the axes of the view).
   - `fn field_where(&mut self, caption: &str, place: Where) -> Option<SeenNode>` - The field after the last caption `caption` shown where `place` says, among the fields shown there.
-  - `fn fields_where(&mut self, caption: &str, place: Where) -> Vec<SeenNode>` - THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions: after each label of the words, or after the last node of them where no label writes them.
+  - `fn fields_where(&mut self, caption: &str, place: Where) -> Vec<SeenNode>` - THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions ([`Driver::captions`]).
   - `pub(crate) fn field_beside(&self, label: egui::Rect, takes: impl Fn(egui::Rect) -> bool) -> Option<SeenNode>` - The nearest field standing after `label`, on its line to its right or right under it, among those `takes`.
   - `pub fn fill_field(&mut self, entry: &Entry<'_>) -> Result<(), DriverError>` - TYPE TEXT INTO THE FIELD after a caption: the field clicked, its text replaced.
   - `pub fn run_command(&mut self, command: &CommandId) -> Result<(), DriverError>` - RUN A COMMAND of the registry as a person does: its button when one stands on screen, else through the search of the commands (its name typed, its row pressed).
@@ -1008,21 +1011,23 @@ THE SECTIONS AND THE SETS OF THE BOX OF THE TOOL IN HAND, as a person reaches th
 
 ## `qymcad_harness::person::modes`
 
-A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands: a drop-down list (every group of
+A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it: the drop-down list of the group opened where it stands -
 
 - `pub struct ListChoice` - A choice made in a drop-down list: the words the list shows now and the words of the choice.
+- `pub struct KeyChoice` - A choice made in a drop-down list, by the keys of the words: what the list shows now and the choice.
 - `pub enum Reached` - Whether a mode or a switch was set where it stands now, or is not on screen yet.
-- `enum Stands` - How a group of the tool in hand stands when it is not a list on screen.
 - `struct GroupNow` - What the group of a mode shows now and what is asked of it.
 - `impl Driver`
-  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE of the tool in hand where its group stands: a drop-down list showing the choice in force opened and the choice pressed in it, the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before); the button leading a row of the box pressed until it shows the choice; else the button of the choice pressed.
-  - `fn press_in_row(&mut self, group: &ModeKey, words: &str) -> Result<(), DriverError>` - The button `words` of the group `group` pressed: the one on the line of the caption of its row, where the box has a row of the group's own - two rows of a box offer choices of the same words (the leads of a contour) - else the one that shows the words.
-  - `pub fn set_mode_if_shown(&mut self, mode: &ModeIs) -> Result<Reached, DriverError>` - CHOOSE A MODE IF IT STANDS ON SCREEN ([`Driver::set_mode`]), as a person sets what is in sight and leaves the rest for when the picks bring it up: a group the tool does not show now, or whose list or buttons are not on screen, is [`Reached::NotShown`] and nothing is pressed.
+  - `pub fn set_mode(&mut self, mode: &ModeIs) -> Result<(), DriverError>` - CHOOSE A MODE of the tool in hand where its group stands: the drop-down list of the group opened and the choice pressed in it, the choice in force too, as a person chooses it again (a way of drawing chosen again lets go of the points clicked before).
+  - `fn list_of(&self, group: &ModeKey, shown: &str) -> Option<egui::Rect>` - Where the list of the group `group`, showing `shown`, stands: the one on the line of the caption of its row, where the box has a row of the group's own - two rows of a box show choices of the same words (the ways in and out of a contour) - else the one that shows the words ([`Driver::list_showing`]).
+  - `pub fn set_mode_if_shown(&mut self, mode: &ModeIs) -> Result<Reached, DriverError>` - CHOOSE A MODE IF IT STANDS ON SCREEN ([`Driver::set_mode`]), as a person sets what is in sight and leaves the rest for when the picks bring it up: a group the tool does not show now, or whose list is not on screen, is [`Reached::NotShown`] and nothing is pressed.
   - `pub fn mode_shown(&self, group: &ModeKey) -> Option<bool>` - Whether the tool in hand shows the mode group `group` now; `None` with nothing in hand or no such group.
   - `pub fn set_switch_if_shown(&mut self, switch: &SwitchIs) -> Result<Reached, DriverError>` - SET A SWITCH IF IT STANDS ON SCREEN ([`Driver::set_switch`]): a switch not on screen yet (in the popup a pick brings up) is [`Reached::NotShown`] and nothing is pressed.
   - `pub fn mode_named(&self, group: &ModeKey, words: &str) -> Option<ModeIs>` - THE CHOICE OF THE GROUP `group` of the tool in hand whose words hold `words`, the first of them, as a person reads the list; `None` with no tool in hand or no such words in it.
   - `fn group_now(&self, mode: &ModeIs) -> Option<GroupNow>` - What the group of `mode` shows now in the tool in hand: `None` with no tool in hand or no such group or choice.
   - `pub fn choose_in_list(&mut self, asked: ListChoice<'_>) -> Result<(), DriverError>` - CHOOSE A CHOICE IN A DROP-DOWN LIST: the list showing `asked.showing` opened and `asked.choice` pressed among what its popup adds, found by the search of a long list (a command of the ribbon of the same words aside) - the one the list shows too, as a person chooses it again.
+  - `pub fn choose_key(&mut self, asked: KeyChoice) -> Result<(), DriverError>` - CHOOSE A CHOICE IN A DROP-DOWN LIST by the keys of its words ([`Driver::choose_in_list`]).
+  - `fn choose_at(&mut self, list: egui::Rect, choice: &str) -> Result<(), DriverError>` - The list standing at `list` opened and `choice` pressed in it, as [`Driver::choose_in_list`] tells.
   - `pub fn open_list(&mut self, showing: &str) -> Result<(), DriverError>` - OPEN THE DROP-DOWN LIST SHOWING `showing` ([`Driver::list_showing`]).
   - `pub fn list_item(&self, choice: &str) -> Result<egui::Rect, DriverError>` - WHERE THE CHOICE `choice` OF THE OPEN LIST STANDS: its popup is laid last, so the last widget pressed by those words ([`Driver::widget`]) is the item, not the ribbon's command of the same words laid before it.
 
@@ -1161,7 +1166,17 @@ WHAT AN OPERATION MADE IN THE CHAIN OF REAL USE HOLDS of what was chosen in its 
 
 - `pub(super) fn led_in_by_an_arc(driver: &Driver) -> Result<(), DriverError>` - Whether the contour made is led onto its passes by an arc, as chosen in its box.
 - `pub(super) fn faced_staying_down(driver: &Driver) -> Result<(), DriverError>` - Whether the facing made stays down between levels, as chosen in its box.
+- `pub(super) fn faced_from_its_feed_height(driver: &Driver) -> Result<(), DriverError>` - Whether the facing made feeds from a height of its own, as typed in its box.
 - `pub(super) fn cleared_adaptive(driver: &Driver) -> Result<(), DriverError>` - Whether the pocket made clears its floor adaptive, as chosen in its box.
+
+## `qymcad_harness::user_case::machining::drill_steps`
+
+THE HOLES OF TWO PARTS DRILLED BY ONE COMMAND IN THE CHAIN OF REAL USE: two drilled blocks on one setup, the rims of
+
+- `const SET_UP: SectionHeld` - The two parts and their setup: what the section holds before a hole is drilled.
+- `const DRILLED: SectionHeld` - The same with an operation of each part.
+- `fn drill_both(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE HOLES OF BOTH BLOCKS SELECTED AND DRILLED by one command: two operations more, each of its own part.
+- `pub(crate) fn holes_of_two_parts(driver: &mut Driver, watch: &mut Watch)` - THE HOLES OF TWO PARTS DRILLED BY ONE COMMAND AND THAT UNDONE, on a project of their own: the last steps of the chain, as the project of the chain is let go.
 
 ## `qymcad_harness::user_case::machining::lay_steps`
 

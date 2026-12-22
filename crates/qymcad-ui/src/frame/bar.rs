@@ -84,13 +84,7 @@ pub(super) fn bar_body(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>, row
             let _head = ui.horizontal(|ui| head(ui, view, look));
         }
     }
-    let options = OptionLook {
-        words: look.words,
-        palette: look.palette,
-        tips: look.tips,
-        caption: GroupCaption::Said,
-        among: Among::Bar,
-    };
+    let options = OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said };
     let mut events = bar_options(ui, view, &options, rows);
     events.extend(bar_slots(ui, view, look, rows));
     // what the tool reads of the document or found, of no option, after the slots
@@ -346,17 +340,6 @@ pub(super) struct OptionLook<'a> {
     /// Whether a mode group says its caption: not in a row of a box that is captioned already ("Point (A)" after the
     /// row's own "Point").
     pub(super) caption: GroupCaption,
-    /// Where the option stands: on the bar of the tool, or in a box at the geometry.
-    pub(super) among: Among,
-}
-
-/// Where an option is drawn, which decides how a mode group lays its choices.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Among {
-    /// On the bar of the tool: a mode group is a drop-down list showing the choice in force.
-    Bar,
-    /// In a box at the geometry: a mode group is a row of buttons, a list past six choices.
-    Box,
 }
 
 /// Whether a mode group drawn as an option says its caption.
@@ -578,9 +561,9 @@ struct SearchTyped {
 /// The width of the field of the search of a drop-down list, in points: some thirty letters.
 const SEARCH_WIDTH: f32 = 220.0;
 
-/// A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row
-/// of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden. The choice in force chosen
-/// again is told too: a drawing begun in it starts anew.
+/// A mode group: its caption, then a drop-down list showing the choice in force, on the bar and in a box alike, however
+/// few its choices; a choice the tool cannot take now is dimmed, not hidden. The choice in force chosen again is told
+/// too: a drawing begun in it starts anew.
 fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent> {
     let words = look.words;
     let mut events = Vec::new();
@@ -596,51 +579,35 @@ fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<
         !view.derived.unavailable.contains(&ModeIs { group: group.key.clone(), choice: choice.key.clone() })
     };
     let refused = view.refusal_at(&InputRef::Mode(group.key.clone())).map(|refusal| Notice::of(refusal));
-    // on the bar a group is a drop-down list; in a box a row of buttons, a list past six choices
-    let as_list = match look.among {
-        Among::Bar => true,
-        Among::Box => choices.len() > LEADS_PAST,
-    };
-    if as_list {
-        let shown = view.choice_word(group, current).map(|word| words.say(&word)).unwrap_or_default();
-        // every choice in sight at once, no scroll: the list may run as tall as the window, and its popup is its own -
-        // keyed by the tool and the count of its choices, as the toolkit keeps the size a popup was last laid at by its
-        // key. Reported behaviour: the result of a loft, four choices, opened on three with a scroll bar after the
-        // result of an extrusion, three choices under the same key, had been opened.
-        let tall = ui.ctx().content_rect().height();
-        let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
-        let salt = id.with(choices.len()).with(times_searched(ui, id));
-        let list = ComboBox::from_id_salt(salt).selected_text(shown).height(tall);
-        // a click into the field of the search leaves the list open; a choice closes it
-        let drawn = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
-            let shown: Vec<_> = choices.iter().map(|choice| view.derived.choice_words(&group.key, choice)).collect();
-            let typed = choices_searched(ui, &ChoicesSearch { id, count: choices.len() }, words);
-            let names =
-                shown.iter().map(|shown| FoundRow { depth: 0, name: FoundName::Phrase(&shown.word), also: None });
-            let kept = kept_rows(names, &typed, words);
-            let standing = choices.iter().zip(&shown).zip(kept).filter(|(_, kept)| *kept == Kept::Shown);
-            // the rows scroll under the search, which stays
-            egui::ScrollArea::vertical().id_salt(id.with("rows")).show(ui, |ui| {
-                for ((choice, shown), _) in standing {
-                    let button = Button::selectable(choice.key == *current, words.say(&shown.word));
-                    if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
-                        chose(&choice.key);
-                        ui.close();
-                    }
+    let shown = view.choice_word(group, current).map(|word| words.say(&word)).unwrap_or_default();
+    // every choice in sight at once, no scroll: the list may run as tall as the window, and its popup is its own -
+    // keyed by the tool and the count of its choices, as the toolkit keeps the size a popup was last laid at by its
+    // key. Reported behaviour: the result of a loft, four choices, opened on three with a scroll bar after the
+    // result of an extrusion, three choices under the same key, had been opened.
+    let tall = ui.ctx().content_rect().height();
+    let id = egui::Id::new("tool-modes").with(view.spec.id.tool.as_str()).with(group.key.as_str());
+    let salt = id.with(choices.len()).with(times_searched(ui, id));
+    let list = ComboBox::from_id_salt(salt).selected_text(shown).height(tall);
+    // a click into the field of the search leaves the list open; a choice closes it
+    let drawn = list.close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show_ui(ui, |ui| {
+        let shown: Vec<_> = choices.iter().map(|choice| view.derived.choice_words(&group.key, choice)).collect();
+        let typed = choices_searched(ui, &ChoicesSearch { id, count: choices.len() }, words);
+        let names = shown.iter().map(|shown| FoundRow { depth: 0, name: FoundName::Phrase(&shown.word), also: None });
+        let kept = kept_rows(names, &typed, words);
+        let standing = choices.iter().zip(&shown).zip(kept).filter(|(_, kept)| *kept == Kept::Shown);
+        // the rows scroll under the search, which stays
+        egui::ScrollArea::vertical().id_salt(id.with("rows")).show(ui, |ui| {
+            for ((choice, shown), _) in standing {
+                let button = Button::selectable(choice.key == *current, words.say(&shown.word));
+                if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
+                    chose(&choice.key);
+                    ui.close();
                 }
-            });
-        });
-        if drawn.inner.is_none() {
-            search_put_away(ui, id);
-        }
-    } else {
-        for choice in &choices {
-            let shown = view.derived.choice_words(&group.key, choice);
-            let button = Button::selectable(choice.key == *current, words.say(&shown.word));
-            if hinted(ui.add_enabled(can(choice), button), shown.hint.as_ref(), look).clicked() {
-                chose(&choice.key);
             }
-        }
+        });
+    });
+    if drawn.inner.is_none() {
+        search_put_away(ui, id);
     }
     refused_mark(ui, refused.as_ref(), look);
     events
@@ -687,13 +654,7 @@ fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLoo
     refused_mark(
         ui,
         refused.as_ref(),
-        &OptionLook {
-            words: look.words,
-            palette: look.palette,
-            tips: look.tips,
-            caption: GroupCaption::Said,
-            among: Among::Bar,
-        },
+        &OptionLook { words: look.words, palette: look.palette, tips: look.tips, caption: GroupCaption::Said },
     );
     if let Some(face) = cross {
         let hint = own.and_then(|w| w.hint).unwrap_or_else(|| Phrase::new(key!("cmd-reset")));

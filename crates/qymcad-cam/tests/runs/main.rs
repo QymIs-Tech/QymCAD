@@ -21,11 +21,11 @@ use kinds::{KindDraw, kind_draw, operation_of};
 use proptest::prelude::*;
 use qymcad_cam::{
     Along, BoxPoint, Bring, CamOp, CamRefusal, CamSection, CopyHeld, ImportAsk, KitAsk, KitBytes, KitHeld, KitHome,
-    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, OperationChangeAsk, OperationId,
-    OperationMoveAsk, PartCopyId, PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed,
-    ResourceText, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk,
-    SetupCopyAsk, SetupId, SetupKit, SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt,
-    apply, check, copy_name, kit_name, read_section, write_section,
+    KitPart, Made, ManualChangeAsk, ManualStep, Margins, MarginsAsked, MoveAsk, OperationChangeAsk, OperationId,
+    PartCopyId, PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, ResourceText, RowPlace,
+    RowUse, RowsCarryAsk, RowsUseAsk, SECTION_VERSION, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId,
+    SetupKit, SetupSide, ShapeSource, SheetSource, SourceOf, StepWords, TablePlace, ZeroAt, apply, check, copy_name,
+    kit_name, read_section, write_section,
 };
 use qymcad_curve2::Closure;
 use qymcad_doc::{BodyRef, BodySlot, ComponentRec, Id, IdAlloc, Name, Node, Section};
@@ -113,6 +113,8 @@ enum OpDraw {
     CarryRows { rows: Vec<u64>, setup: u64 },
     /// A row by its place carried before or after another by its place.
     MoveOperation { id: u64, onto: u64, place: RowPlace },
+    /// A setup by its place carried before or after another by its place.
+    MoveSetup { id: u64, onto: u64, place: RowPlace },
 }
 
 /// What a draw names, by its place.
@@ -238,6 +240,8 @@ fn op_draw() -> impl Strategy<Value = OpDraw> {
         (rows_draw(), 0u64..3).prop_map(|(rows, setup)| OpDraw::CarryRows { rows, setup }),
         (0u64..3, 0u64..3, prop_oneof![Just(RowPlace::Before), Just(RowPlace::After)])
             .prop_map(|(id, onto, place)| OpDraw::MoveOperation { id, onto, place }),
+        (0u64..3, 0u64..3, prop_oneof![Just(RowPlace::Before), Just(RowPlace::After)])
+            .prop_map(|(id, onto, place)| OpDraw::MoveSetup { id, onto, place }),
     ]
 }
 
@@ -416,9 +420,14 @@ fn op_of(world: &World, stands: Stands<'_>, draw: &OpDraw) -> CamOp {
         OpDraw::CarryRows { rows: places, setup } => {
             CamOp::Record(RecordOp::CarryRows(RowsCarryAsk { rows: rows(places), setup: pick_setup(section, *setup) }))
         }
-        OpDraw::MoveOperation { id, onto, place } => CamOp::Record(RecordOp::MoveOperation(OperationMoveAsk {
+        OpDraw::MoveOperation { id, onto, place } => CamOp::Record(RecordOp::MoveOperation(MoveAsk {
             id: pick_operation(section, *id),
             onto: pick_operation(section, *onto),
+            place: *place,
+        })),
+        OpDraw::MoveSetup { id, onto, place } => CamOp::Record(RecordOp::MoveSetup(MoveAsk {
+            id: pick_setup(section, *id),
+            onto: pick_setup(section, *onto),
             place: *place,
         })),
     }

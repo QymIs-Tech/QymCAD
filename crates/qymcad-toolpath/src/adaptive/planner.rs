@@ -8,12 +8,14 @@ use qymcad_math::{Angle, Box2, Length, Point2, Vec2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
 use super::walk::{Heading, Sheet, WalkAsk, on_walls};
-use super::{MOST_STEPS, STEP_OF_RADIUS, Stretch};
-use crate::Entry;
-use crate::entry::Turning;
+use super::{CIRCLE_OF_RADIUS, MOST_STEPS, STEP_OF_RADIUS, Stretch};
+use crate::entry::{LEAST_HELIX, Turning};
 use crate::flats::{CoverAsk, along_walls, covered_from};
+use crate::lead::{Leading, LedLoop};
 use crate::piece::Piece;
 use crate::pocket::PocketRefusal;
+use crate::rings::Room;
+use crate::{Entry, Lead, LeadSize, Leads};
 
 /// The most places along a side of the grid of places a pass may start from: 4096, 16 million places at most.
 const SPOTS: CountRange = CountRange { min: 1, max: 4096 };
@@ -36,6 +38,15 @@ pub(super) struct Walking {
     pub(super) material: OffsetSide,
     /// The radius of the circle the cutter goes down round, mm.
     pub(super) circle: f64,
+}
+
+/// How the finishing rings are come onto.
+#[derive(Clone, Copy)]
+pub(super) struct Finishing {
+    /// By what leads; `None` where none are asked: by an arc of the program's own ([`Planner::onto`]).
+    pub(super) leading: Option<Leading>,
+    /// How much they take, mm.
+    pub(super) stock: f64,
 }
 
 /// A place the walk may start from or go down at, alive until no material is left for it.
@@ -253,53 +264,135 @@ impl<'a, T: Copy> Planner<'a, T> {
         let count = steps_of(Stride { span, step: self.sheet.cell() }, ALONG).unwrap_or(ALONG.max);
         let stands = |p: Point2| covered_from(self.centres, CoverAsk { p, reach: tol::OFFSET.mm });
         let inside = (0..=count).all(|k| stands(from + (to - from) * (f64::from(k) / f64::from(count))));
-        inside && self.sheet.clear_along(Segment2 { from, to })
+        inside && self.sheet.clear_along(&[Piece::Line(Segment2 { from, to })])
     }
 
-    /// A RING ROUND EVERY LOOP of `loops` into `stretches`, each taken off the layer: reached over the floor or over
-    /// the top where its start stands free, else gone down into by the entry asked along the ring itself.
-    pub(super) fn rings(&mut self, loops: &[Vec<Piece>], stretches: &mut Vec<Stretch>) {
-        for pieces in loops {
-            let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
-            let over = self.over_the_floor(start);
-            if over || self.sheet.free(start) {
-                stretches.push(if over { Stretch::Over(start) } else { Stretch::Above(start) });
-                stretches.push(Stretch::Ring(pieces.clone()));
-            } else {
-                stretches.push(Stretch::Down(pieces.clone()));
-            }
-            self.ran(pieces);
+    /// THE WAY BACK over the floor from where the cutter stands to `to`, the centre kept in one of `rooms`, those of
+    /// the centres: straight, and round an island that stands between along its wall; `None` where it meets material.
+    pub(super) fn back_to(&self, to: Point2, rooms: &[Room<T>]) -> Option<Vec<Piece>> {
+        let ends = Segment2 { from: self.at?, to };
+        if self.over_the_floor(to) {
+            return Some(vec![Piece::Line(ends)]);
         }
+        let room = rooms.iter().find(|room| room.holds(ends.from) && room.holds(to))?;
+        room.way(ends).filter(|way| self.sheet.clear_along(way))
     }
 
-    /// THE FINISHING RINGS round `loops` into `stretches`, the `stock` they take laid into the layer: each gone to at
-    /// the place of the walls of the centres nearest its start - a place the ring there cleared at every level - and
-    /// led in from there across the stock over the floor. Gone down into at its start, a ring would go through the
-    /// stock standing the whole depth by the walls; it is so only where the nearest place of the centres stands
-    /// farther off than the stock, round a neck the stock closed.
-    pub(super) fn finishing(&mut self, loops: &[Vec<Piece>], stock: f64, stretches: &mut Vec<Stretch>) {
-        for pieces in loops {
-            let Some(start) = pieces.first().map(|piece| piece.start()) else { continue };
-            let cleared = on_walls(self.centres, start).filter(|on| on.distance(start) <= stock + tol::OFFSET.mm);
-            let Some(cleared) = cleared else {
-                stretches.push(Stretch::Down(pieces.clone()));
-                self.ran(pieces);
-                continue;
-            };
-            stretches.push(self.link(cleared));
-            if cleared.distance(start) > tol::SAME_POINT.mm {
-                stretches.push(Stretch::Over(start));
-                self.sheet.cut(Segment2 { from: cleared, to: start });
+    /// A RING ROUND EVERY WALL of `rooms` into `stretches`, each taken off the layer: reached over the floor or over
+    /// the top where it is come to stands free, else gone down into by the entry asked along the ring itself. By
+    /// `leading` each begins at the first place along it whose leads stay in the room and stand on the floor.
+    ///
+    /// # Errors
+    ///
+    /// [`PocketRefusal::LeadHitsWall`] where no place of a wall lets its leads.
+    pub(super) fn rings(
+        &mut self,
+        rooms: &[Room<T>],
+        leading: Option<Leading>,
+        stretches: &mut Vec<Stretch>,
+    ) -> Result<(), PocketRefusal> {
+        for room in rooms {
+            for pieces in &room.loops {
+                let stands =
+                    |lap: &LedLoop| lap.begins().is_some_and(|at| self.over_the_floor(at) || self.sheet.free(at));
+                let lap = match leading {
+                    Some(leading) => leading
+                        .fitted(pieces, |lap| room.takes(lap) && stands(lap))
+                        .ok_or(PocketRefusal::LeadHitsWall)?,
+                    None => LedLoop::bare(pieces.clone()),
+                };
+                let Some(start) = lap.begins() else { continue };
+                if stands(&lap) {
+                    stretches.push(self.link(start));
+                    self.ran(&lap);
+                    stretches.push(Stretch::Ring(lap));
+                } else {
+                    self.ran(&lap);
+                    stretches.push(Stretch::Down(lap.pieces));
+                }
             }
-            stretches.push(Stretch::Ring(pieces.clone()));
-            self.ran(pieces);
         }
+        Ok(())
     }
 
-    /// The ring of `pieces` taken off the layer, the cutter standing at its start, where it ends.
-    fn ran(&mut self, pieces: &[Piece]) {
-        self.sheet.cut_along(pieces);
-        self.at = pieces.first().map(|piece| piece.start()).or(self.at);
+    /// THE FINISHING RINGS round the walls of `rooms` into `stretches`, the stock they take laid into the layer: each
+    /// by the leads asked, and with none led onto by an arc from the floor cleared, so the cutter meets the wall moving
+    /// along it and leaves no mark there ([`Planner::onto`]). It is gone to over the floor every level cleared - where
+    /// it is come to there, else at the place of the walls of the centres nearest that - and led in from there across
+    /// the stock. Gone down into at its start, a ring would go through the stock standing the whole depth by the walls;
+    /// it is so only with no leads and where the nearest place of the centres stands farther off than the stock, round
+    /// a neck the stock closed.
+    ///
+    /// # Errors
+    ///
+    /// [`PocketRefusal::LeadHitsWall`] where no place of a wall lets its leads.
+    pub(super) fn finishing(
+        &mut self,
+        rooms: &[Room<T>],
+        onto: Finishing,
+        stretches: &mut Vec<Stretch>,
+    ) -> Result<(), PocketRefusal> {
+        for room in rooms {
+            for pieces in &room.loops {
+                let cleared = |lap: &LedLoop| self.cleared_beside(lap.begins()?, onto.stock);
+                let led = match onto.leading {
+                    Some(leading) => {
+                        let lap = leading.fitted(pieces, |lap| room.takes(lap) && cleared(lap).is_some());
+                        Some(lap.ok_or(PocketRefusal::LeadHitsWall)?)
+                    }
+                    None => self.onto(pieces, room, onto.stock),
+                };
+                let lap = led.unwrap_or_else(|| LedLoop::bare(pieces.clone()));
+                let (Some(start), Some(cleared)) = (lap.begins(), cleared(&lap)) else {
+                    self.ran(&lap);
+                    stretches.push(Stretch::Down(lap.pieces));
+                    continue;
+                };
+                stretches.push(self.link(cleared));
+                if cleared.distance(start) > tol::SAME_POINT.mm {
+                    stretches.push(Stretch::Over(start));
+                    self.sheet.cut(Segment2 { from: cleared, to: start });
+                }
+                self.ran(&lap);
+                stretches.push(Stretch::Ring(lap));
+            }
+        }
+        Ok(())
+    }
+
+    /// The place of the floor every level cleared a cutter comes to `start` from: `start` itself where the centres hold
+    /// it, else the nearest place of their walls; `None` where that stands farther off than `stock`.
+    fn cleared_beside(&self, start: Point2, stock: f64) -> Option<Point2> {
+        if self.centres.iter().any(|centre| centre.contains(start)) {
+            return Some(start);
+        }
+        on_walls(self.centres, start).filter(|on| on.distance(start) <= stock + tol::OFFSET.mm)
+    }
+
+    /// THE LOOP `ring` LED ONTO BY AN ARC nobody asked for: a quarter circle on the side away from the wall of `room`,
+    /// along the ring where they meet, of the widest radius that has room - half the radius of the cutter, then half as
+    /// wide each time, no less than the `stock`, for it begins as far off the ring as it is wide, on the floor the
+    /// rings before cleared. Its start stands free of material in the centres, and all of it in the room; `None` where
+    /// no radius does.
+    fn onto(&self, ring: &[Piece], room: &Room<T>, stock: f64) -> Option<LedLoop> {
+        let least = stock.max(LEAST_HELIX.mm);
+        let widest = (self.sheet.radius() * CIRCLE_OF_RADIUS).max(least);
+        let radii = std::iter::successors(Some(widest), |radius| Some(radius / 2.0));
+        let led = |radius: f64| {
+            let arc = Lead::Arc(LeadSize::new(Length::mm(radius)).ok()?);
+            let leads = Leads { lead_in: arc, lead_out: Lead::Direct };
+            Leading { leads, air: self.walking.material.other() }.of_loop(ring.to_vec())
+        };
+        let stands =
+            |at: Point2| self.sheet.free(at) && covered_from(self.centres, CoverAsk { p: at, reach: tol::OFFSET.mm });
+        let fits = |lap: &LedLoop| lap.begins().is_some_and(stands) && room.takes(lap);
+        radii.take_while(|radius| *radius >= least).filter_map(led).find(fits)
+    }
+
+    /// The ring `lap` with its leads taken off the layer, the cutter standing where it ends.
+    fn ran(&mut self, lap: &LedLoop) {
+        self.sheet.cut_along(lap.whole());
+        self.at = lap.ends().or(self.at);
     }
 
     /// Material laid again into the layer where `more` holds: the stock a finishing pass takes.

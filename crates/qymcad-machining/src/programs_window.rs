@@ -6,12 +6,14 @@
 //! [`crate::programs`]; a change of a program is a step of the section ([`crate::program_asks`]); a file is written by
 //! the export's job ([`qymcad_tool::BenchAsk::WriteInto`]), never here.
 
+use std::collections::BTreeSet;
 use std::num::NonZeroU8;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
 use qymcad_cam::{
-    CamSection, NcProgram, OperationEntry, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramsFolder, SetupId,
+    CamSection, NcProgram, OperationEntry, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramPlan,
+    ProgramsFolder, SetupId,
 };
 use qymcad_doc::{Name, Refusal};
 use qymcad_phrase::{Arg, DisplayName, Notice, Phrase, Said, Tone, key};
@@ -250,8 +252,14 @@ impl ProgramsWindow {
             Seen::Ready(stands) => Some(stands),
             Seen::Waiting | Seen::Refused(_) => None,
         };
-        let items =
-            tree_items(TreeOf { section: of.section, made: &made, stands: stands.as_deref(), shown: desk.shown });
+        let plans = of.own.programs_of(of.section);
+        let items = tree_items(TreeOf {
+            section: of.section,
+            plans: &plans,
+            made: &made,
+            stands: stands.as_deref(),
+            shown: desk.shown,
+        });
         let tree = UiRow::List(list_of(&self.codes.tree, items));
         let read = RowsRead::of(view, &RowsOf { bench: &self.bench, own: of.own }, of.section);
         let beside = match desk.shown {
@@ -299,7 +307,8 @@ impl ProgramsWindow {
     /// old copy too where one of its operations cuts one, and with clashes where a path of it strikes a clamp or a
     /// part - and remove; the machine of its setup read from `from`.
     fn program_rows(&self, section: &CamSection, read: &RowsRead<'_>, of: ProgramOf, from: KitFrom<'_>) -> Vec<UiRow> {
-        let Some(held) = record_of(section, of) else {
+        let plans = from.own.programs_of(section);
+        let Some(held) = record_of(section, &plans, of) else {
             return vec![UiRow::Note(Phrase::new(key!("cam-programs-how")))];
         };
         let name = match &held.name {
@@ -336,10 +345,9 @@ impl ProgramsWindow {
             &self.codes.write,
             &Face { word: key!("cam-program-write"), hint: key!("cam-program-write-hint") },
         )];
-        let plan = section.program_plans().into_iter().find(|plan| plan.of == of);
-        let entries =
-            plan.iter().flat_map(|plan| &plan.files).filter_map(|file| section.operation_entry(file.operation));
-        let entries: Vec<_> = entries.collect();
+        let files = plans.iter().filter(|plan| plan.of == of).flat_map(|plan| &plan.files);
+        let written: BTreeSet<OperationId> = files.map(|file| file.operation).collect();
+        let entries: Vec<_> = section.operations().filter(|entry| written.contains(&entry.id)).collect();
         if entries.iter().any(|entry| read.old_copy(*entry).is_some()) {
             presses.push(button(
                 &self.codes.write_old,
@@ -388,6 +396,7 @@ impl ProgramsWindow {
     /// WHAT AN EVENT OF THE WINDOW ASKS; `None` for an event of another panel.
     pub(crate) fn event(&self, event: &UiEvent, view: &BenchView<'_>, of: WindowOf<'_>) -> Option<Vec<BenchAsk>> {
         let section = of.section;
+        let plans = of.own.programs_of(section);
         let shown = self.desk(view).shown;
         let program = shown.map(|shown| match shown {
             Shown::Program(program) => program,
@@ -395,12 +404,12 @@ impl ProgramsWindow {
         });
         let change = |change: &dyn Fn(NcProgram) -> NcProgram| -> Option<Vec<BenchAsk>> {
             let of = program?;
-            let changed = change(record_of(section, of)?);
+            let changed = change(record_of(section, &plans, of)?);
             Some(program_request(&self.bench, section, ProgramSent { of, program: &changed }).into_iter().collect())
         };
         match event {
             UiEvent::ListPicked(picked) if picked.row == self.codes.tree => {
-                self.desk(view).shown = shown_of(section, picked);
+                self.desk(view).shown = shown_of(&plans, picked);
                 Some(Vec::new())
             }
             UiEvent::ListTicked(picked) if picked.row == self.codes.operations => {
@@ -478,6 +487,7 @@ impl ProgramsWindow {
         program: Option<ProgramOf>,
     ) -> Option<Vec<BenchAsk>> {
         let section = of.section;
+        let plans = of.own.programs_of(section);
         let chosen = || program.into_iter().collect();
         let ask = match self.button(code)? {
             Button::Write => {
@@ -495,12 +505,12 @@ impl ProgramsWindow {
                 self.written(view, of, &Writes { programs: chosen(), asked })
             }
             Button::Sheet => {
-                let setup = program.and_then(|program| record_of(section, program)).map(|held| held.setup)?;
+                let setup = program.and_then(|program| record_of(section, &plans, program)).map(|held| held.setup)?;
                 self.sheet_written(view, of, setup)
             }
             Button::WriteAll => {
                 let asked = self.desk(view).asked;
-                let programs = section.program_plans().into_iter().map(|plan| plan.of).collect();
+                let programs = plans.iter().map(|plan| plan.of).collect();
                 self.written(view, of, &Writes { programs, asked })
             }
             Button::Folder => {
@@ -511,7 +521,7 @@ impl ProgramsWindow {
                 Some(folder) => BenchAsk::ShowFolder(folder),
                 None => BenchAsk::Say(Notice::of(&folder_missing(view))),
             },
-            Button::Add => self.added(section, program)?,
+            Button::Add => self.added(of, program)?,
             Button::Remove => {
                 let Some(ProgramOf::Made(id)) = program else { return Some(Vec::new()) };
                 let put = crate::named::put_of(crate::named::Named { id, sort: crate::named::ProgramSort::Program })?;
@@ -526,12 +536,14 @@ impl ProgramsWindow {
     }
 
     /// The program asked made on the setup of `program`, or on the active setup: whole, numbered after the last.
-    fn added(&self, section: &CamSection, program: Option<ProgramOf>) -> Option<BenchAsk> {
+    fn added(&self, of: WindowOf<'_>, program: Option<ProgramOf>) -> Option<BenchAsk> {
+        let section = of.section;
+        let plans = of.own.programs_of(section);
         let setup = program
-            .and_then(|program| record_of(section, program))
+            .and_then(|program| record_of(section, &plans, program))
             .map(|held| held.setup)
             .or_else(|| section.active_setup().map(|entry| entry.id))?;
-        let fresh = NcProgram { name: None, setup, ops: ProgramOps::Whole, number: section.next_program_number() };
+        let fresh = NcProgram { name: None, setup, ops: ProgramOps::Whole, number: ProgramNumber::after(&plans) };
         let sent = ProgramSent { of: ProgramOf::Implicit(setup), program: &fresh };
         program_request(&self.bench, section, sent)
     }
@@ -672,8 +684,7 @@ fn said(refusal: &dyn Said) -> BenchAsk {
 }
 
 /// The row of the tree `picked` names: a program by its place, a file by its place among every file.
-fn shown_of(section: &CamSection, picked: &ListPicked) -> Option<Shown> {
-    let plans = section.program_plans();
+fn shown_of(plans: &[ProgramPlan], picked: &ListPicked) -> Option<Shown> {
     if let Some(index) = picked.item.number(PROGRAM_ROW) {
         return plans.get(usize::try_from(index).ok()?).map(|plan| Shown::Program(plan.of));
     }

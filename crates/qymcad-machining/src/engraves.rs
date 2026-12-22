@@ -77,7 +77,7 @@ pub(crate) fn line_asked(
 ) -> Result<OperationAsked, Refusal> {
     let ask = match sort {
         LineSort::Engrave => CurvesAsk::LINE,
-        LineSort::VCarve => CurvesAsk::POCKET,
+        LineSort::VCarve => CurvesAsk::CARVE,
     };
     let curves = one_taken(curves_asked(request, read, ask)?)?.curves;
     let setup = crate::op_setup::of_parts(request, read.section, &[curves.part])?;

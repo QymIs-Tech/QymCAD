@@ -16,6 +16,17 @@ pub(crate) struct LaidSeen {
     pub(crate) built: std::sync::Arc<qymcad_mesh::Built<qymcad_doc::NameId>>,
 }
 
+/// THE BOX OF `item` AS IT IS DRAWN: of every corner of its mesh where it stands. The box the scene keeps is that of
+/// its box turned, a little wider for a body tipped over.
+fn box_drawn(item: &qymcad_scene::SceneItem) -> qymcad_math::Span3 {
+    let world = item.world();
+    let corners = item.built().mesh().vertices().iter().map(|corner| world.point(*corner));
+    let qymcad_math::Box3::Spanned(drawn) = qymcad_math::Box3::of_points(corners) else {
+        panic!("a laid body has a mesh")
+    };
+    drawn
+}
+
 /// What the view lays now.
 pub(crate) fn laid(driver: &mut Driver) -> Laid {
     let view = driver.view().expect("the view");
@@ -23,10 +34,7 @@ pub(crate) fn laid(driver: &mut Driver) -> Laid {
     let laid = items
         .iter()
         .filter(|item| matches!(item.item(), qymcad_doc::ItemRef::Laid(_)))
-        .map(|item| LaidSeen {
-            whole: item.full_bounds().expect("a laid body has a box"),
-            built: std::sync::Arc::clone(item.built()),
-        })
+        .map(|item| LaidSeen { whole: box_drawn(item), built: std::sync::Arc::clone(item.built()) })
         .collect();
     Laid { cad: items.iter().filter(|item| item.body().is_some()).count(), laid }
 }

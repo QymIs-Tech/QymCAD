@@ -15,7 +15,7 @@ use qymcad_tool::{
     Aim, BoxCell, Code, CommandId, FieldKey, ItemField, Keyboard, Lit, ModeIs, Opens, Runs, SwitchIs, ToolId,
 };
 
-pub use modes::{ListChoice, Reached};
+pub use modes::{KeyChoice, ListChoice, Reached};
 pub use rows::{CHECK_BOX, RowButton, RowEntry};
 
 use crate::driver::{Driver, Entry};
@@ -316,9 +316,9 @@ impl Driver {
         self.harness().seen().nodes.iter().filter(|node| node.role == TEXT_INPUT).filter_map(|node| node.bounds)
     }
 
-    /// TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by the
-    /// field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the set
-    /// and the row is the set's.
+    /// TYPE `text` INTO THE ROW OF ONE VALUE of a field of one number for each value of a slot: the row captioned by
+    /// the field's caption and the value's place in the slot; for a field given per set, `at.item` is the number of the
+    /// set and the row is the set's.
     ///
     /// # Errors
     /// [`DriverError::NoField`] when the tool in hand shows no such row.
@@ -364,8 +364,8 @@ impl Driver {
         self.harness().held(|tool| *tool.keyboard == Keyboard::InField(field.clone())).unwrap_or(false)
     }
 
-    /// SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded section
-    /// of the box holding it opened first.
+    /// SET A SWITCH on the bar or in the box of the tool in hand: pressed when it stands the other way, the folded
+    /// section of the box holding it opened first.
     ///
     /// # Errors
     /// [`DriverError::NoSuchWords`] when the switch is neither on the bar nor in a box standing.
@@ -374,8 +374,8 @@ impl Driver {
             self.harness().held(|tool| {
                 let spec = tool.spec.switches.iter().find(|spec| spec.key == switch.key)?;
                 let now = tool.lit(&spec.key);
-                // a switch the box lays out is pressed where it stands: the title of the section it opens, the "ref." of the
-                // value it makes a reference, else its own words
+                // a switch the box lays out is pressed where it stands: the title of the section it opens, the "ref."
+                // of the value it makes a reference, else its own words
                 let layout = &tool.spec.layout;
                 let titled = layout.sections.iter().find_map(|section| match &section.opens {
                     Opens::BySwitch(key) if *key == switch.key => {

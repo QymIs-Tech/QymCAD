@@ -106,9 +106,9 @@ fn an_edge_projected_unlinked_is_plain_geometry() {
 
 /// A CURVED EDGE PROJECTED FROM 3D LAYS A FEW NODES, NOT A HEAP OF POINTS: a cylinder 20 across standing on XY, a datum
 /// plane 20 over XY tilted 30 deg, a sketch on it; the projection tool in "face contour" with "Pick in 3D" ticked, the
-/// top of the cylinder clicked - its circle lands on the sheet as an ellipse, a spline through 64 nodes at most that
-/// runs within the sag of the mesh through its points, so the sketch holds no more than 70 points. Reported
-/// behaviour: faces and edges projected from a 3D pick hung the program, a line projected as a heap of points.
+/// top of the cylinder clicked - its circle lands on the sheet as an ellipse on its centre and the ends of its axes, so
+/// the sketch holds no more than 70 points. Reported behaviour: faces and edges projected from a 3D pick hung the
+/// program, a line projected as a heap of points.
 #[test]
 fn a_curved_edge_projected_from_3d_lays_a_few_nodes_not_a_heap_of_points() {
     let mut driver = start("project-curved-edge");

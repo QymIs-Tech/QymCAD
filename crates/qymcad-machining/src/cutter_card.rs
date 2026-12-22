@@ -97,6 +97,7 @@ struct Sizes {
     rows: u32,
     hand: Hand,
     lead: f64,
+    under_teeth: f64,
 }
 
 /// A size of a cutter.
@@ -114,6 +115,7 @@ enum Size {
     Inserts,
     Lead,
     Depth,
+    UnderTeeth,
 }
 
 /// The lead a face mill is given where it is made of another kind, deg: the common one.
@@ -123,7 +125,7 @@ const LEAD_DEGREES: f64 = 45.0;
 const MOST_ROWS: u32 = 50;
 
 impl Size {
-    const ALL: [Size; 12] = [
+    const ALL: [Size; 13] = [
         Size::Diameter,
         Size::Flutes,
         Size::Inserts,
@@ -136,6 +138,7 @@ impl Size {
         Size::Point,
         Size::Pitch,
         Size::Rows,
+        Size::UnderTeeth,
     ];
 
     /// Whether a cutter of `kind` has it.
@@ -154,6 +157,7 @@ impl Size {
             Size::Point => kind == Kind::Drill,
             Size::Pitch => matches!(kind, Kind::Tap | Kind::ThreadMillRows),
             Size::Rows => kind == Kind::ThreadMillRows,
+            Size::UnderTeeth => thread_mill,
         }
     }
 
@@ -171,6 +175,7 @@ impl Size {
             Size::Inserts => "inserts",
             Size::Lead => "lead",
             Size::Depth => "depth",
+            Size::UnderTeeth => "under-teeth",
         }
     }
 
@@ -188,6 +193,7 @@ impl Size {
             Size::Inserts => key!("cam-lib-field-inserts"),
             Size::Lead => key!("cam-lib-field-lead"),
             Size::Depth => key!("cam-lib-field-depth"),
+            Size::UnderTeeth => key!("cam-lib-field-under-teeth"),
         }
     }
 
@@ -214,7 +220,9 @@ impl Size {
                 number: NumberKind::Real,
                 zero: ZeroRule::Refused,
             },
-            Size::Tip => ValueSpec { zero: ZeroRule::Takes, range: field_range(0.0..=MOST_LENGTH), ..body_spec() },
+            Size::Tip | Size::UnderTeeth => {
+                ValueSpec { zero: ZeroRule::Takes, range: field_range(0.0..=MOST_LENGTH), ..body_spec() }
+            }
             Size::Lead => ValueSpec {
                 quantity: Quantity::Angle,
                 range: field_range(FaceMillSize::LEAST_LEAD..=FaceMillSize::SQUARE_LEAD),
@@ -247,6 +255,7 @@ impl Sizes {
             rows: 3,
             hand: Hand::Right,
             lead: LEAD_DEGREES,
+            under_teeth: 0.0,
         };
         match shape {
             CutterShape::FlatEnd(_)
@@ -260,10 +269,10 @@ impl Sizes {
             CutterShape::Drill(size) => Sizes { point: in_degrees(size.size.tip_angle), ..sizes },
             CutterShape::Tap(size) => Sizes { pitch: size.pitch.mm, hand: size.hand, ..sizes },
             CutterShape::ThreadMill(size) => {
-                let included = in_degrees(size.included);
+                let sizes = Sizes { included: in_degrees(size.included), under_teeth: size.tip.mm, ..sizes };
                 match size.form {
-                    ThreadMillForm::SinglePoint => Sizes { included, ..sizes },
-                    ThreadMillForm::MultiForm { pitch, rows } => Sizes { included, pitch: pitch.mm, rows, ..sizes },
+                    ThreadMillForm::SinglePoint => sizes,
+                    ThreadMillForm::MultiForm { pitch, rows } => Sizes { pitch: pitch.mm, rows, ..sizes },
                 }
             }
             CutterShape::FaceMill(size) => Sizes { lead: in_degrees(size.lead), ..sizes },
@@ -282,6 +291,7 @@ impl Sizes {
             Size::Point => self.point,
             Size::Pitch => self.pitch,
             Size::Rows => f64::from(self.rows),
+            Size::UnderTeeth => self.under_teeth,
         }
     }
 
@@ -297,6 +307,7 @@ impl Sizes {
             Size::Corner => Sizes { corner: value, ..self },
             Size::Included => Sizes { included: value, ..self },
             Size::Tip => Sizes { tip: value, ..self },
+            Size::UnderTeeth => Sizes { under_teeth: value, ..self },
             Size::Point => Sizes { point: value, ..self },
             Size::Pitch => Sizes { pitch: value, ..self },
             Size::Rows => Sizes { rows: count_of(value, CountRange { min: 1, max: MOST_ROWS })?, ..self },
@@ -340,7 +351,8 @@ impl Sizes {
                     ThreadMillForm::SinglePoint
                 };
                 let included = Angle::degrees(self.included);
-                CutterShape::ThreadMill(ThreadMillSize { diameter, included, form, flute_length, flutes })
+                let tip = Length::mm(self.under_teeth);
+                CutterShape::ThreadMill(ThreadMillSize { diameter, included, form, flute_length, flutes, tip })
             }
         }
     }

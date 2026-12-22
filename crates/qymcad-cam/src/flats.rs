@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::curves::{contours_of, regions_bound};
 use crate::operation::CutAsk;
 use crate::pocket::rings_apart;
-use crate::{CamRefusal, CamTool, CurveRun, CurvesTaken, JobValues, OpEntry, OpHeights, OpRates, PocketRecord};
+use crate::{
+    CamRefusal, CamTool, CurveRun, CurvesTaken, JobValues, OpEntry, OpHeights, OpLeads, OpRates, PocketRecord,
+};
 
 /// THE FLAT AREAS as the document keeps them, each cleared at its own level.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -42,6 +44,10 @@ pub struct FlatsRecord {
     /// How the cutter goes from one level of an area to the next: up and down again, or back over its floor.
     #[serde(default, skip_serializing_if = "crate::entries::lifted")]
     pub between: qymcad_toolpath::Between,
+    /// How the cutter comes onto the loops along the edges of an area and leaves them; none until asked, and none in
+    /// an area with no room for them.
+    #[serde(default, skip_serializing_if = "OpLeads::are_direct")]
+    pub leads: OpLeads,
 }
 
 /// A flat area taken of a copy.
@@ -89,6 +95,7 @@ impl FlatsRecord {
             direction: Direction::Climb,
             entry: OpEntry::default(),
             between: qymcad_toolpath::Between::Lift,
+            leads: OpLeads::default(),
         }
     }
 
@@ -132,6 +139,7 @@ impl FlatsRecord {
     pub(crate) fn refused(&self, tool: &CamTool) -> Option<InputRefusal> {
         let walls = |values: JobValues| values.tool.keeps_off(self.keeps_off());
         let refused = self.job_values(tool).and_then(walls).err();
-        refused.or_else(|| self.stepover(tool).err()).or_else(|| self.entry.entry().err())
+        let refused = refused.or_else(|| self.stepover(tool).err()).or_else(|| self.entry.entry().err());
+        refused.or_else(|| self.leads.leads().err())
     }
 }

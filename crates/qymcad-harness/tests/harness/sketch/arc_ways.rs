@@ -216,7 +216,7 @@ fn the_round_through_the_pointer_follows_a_centre_clicked() {
                     .items
                     .iter()
                     .filter_map(|item| match item {
-                        qymcad_raster::Overlay::Lines { points, .. } => Some(points.clone()),
+                        qymcad_raster::Overlay::Lines { points, .. } => Some(points.to_vec()),
                         qymcad_raster::Overlay::Glyph { .. }
                         | qymcad_raster::Overlay::Text { .. }
                         | qymcad_raster::Overlay::ScreenLines { .. }

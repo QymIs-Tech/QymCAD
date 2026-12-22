@@ -1,6 +1,8 @@
 //! A MACHINE OR A CONTROLLER AS A TEXT BEING EDITED. The one job owned here: the file of a kind read by its kind's one
 //! reader as it is typed, what is wrong in it and where, and a copy of it under a name of its own.
 
+use std::sync::Arc;
+
 use qymcad_doc::Refusal;
 use qymcad_home::{ResourceId, ResourceKind};
 use qymcad_notice::Notice;
@@ -67,9 +69,9 @@ impl TextFault {
 #[derive(Clone, Debug)]
 pub(crate) enum KitFile {
     /// A controller.
-    Controller(Box<Controller>),
+    Controller(Arc<Controller>),
     /// A machine.
-    Machine(Box<Machine>),
+    Machine(Arc<Machine>),
 }
 
 impl KitFile {
@@ -82,10 +84,10 @@ impl KitFile {
         let bytes = text.as_bytes();
         match kind {
             KitKind::Controller => Controller::parse(bytes)
-                .map(|read| KitFile::Controller(Box::new(read)))
+                .map(|read| KitFile::Controller(Arc::new(read)))
                 .map_err(|problem| TextFault::of_controller(&problem)),
             KitKind::Machine => Machine::parse(bytes)
-                .map(|read| KitFile::Machine(Box::new(read)))
+                .map(|read| KitFile::Machine(Arc::new(read)))
                 .map_err(|problem| TextFault::of_machine(&problem)),
         }
     }
@@ -102,8 +104,8 @@ impl KitFile {
     /// names.
     pub(crate) fn kit(&self, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
         match self {
-            KitFile::Controller(read) => Ok(KitRead { machine: None, controller: Controller::clone(read) }),
-            KitFile::Machine(read) => kit_with(Machine::clone(read), shelves),
+            KitFile::Controller(read) => Ok(KitRead { machine: None, controller: Arc::clone(read) }),
+            KitFile::Machine(read) => kit_with(Arc::clone(read), shelves),
         }
     }
 }

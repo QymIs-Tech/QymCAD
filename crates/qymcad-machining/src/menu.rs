@@ -19,8 +19,9 @@ use crate::named::{
 };
 use crate::picked::{OnePicked, PlanPicked};
 use crate::plan::part_request;
+use crate::plan_asks::NAME;
 use crate::row_state::RowsRead;
-use crate::section::{CamStep, NAME};
+use crate::section::CamStep;
 
 /// The code of the command that copies the row selected.
 pub(crate) const DUPLICATE: &str = "duplicate";
@@ -143,8 +144,9 @@ impl PlanMenu {
         let mut items = match over.picked.one() {
             Some(OnePicked::Part(part)) => {
                 let again = part_request(over.section, &self.bench, CamStep::Reimport, part);
+                let laid = self.command(crate::lay_tool::TOOL).map(|does| entry(key!("cam-lay-part"), does));
                 let compared = self.command(crate::compare_tool::TOOL).map(|does| entry(key!("cam-compare"), does));
-                asking(key!("cam-reimport-hint"), again).into_iter().chain(compared).collect()
+                laid.into_iter().chain(asking(key!("cam-reimport-hint"), again)).chain(compared).collect()
             }
             Some(OnePicked::Setup(setup)) => self.setup(over, setup),
             Some(OnePicked::Row(row)) => self.row(over, row),
@@ -242,7 +244,8 @@ impl PlanMenu {
         if !takes || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none()) {
             return None;
         }
-        let ask = request_on(&self.bench, CamStep::TakeAgain, vec![put_of(row)?]);
+        let step = if of_holes { CamStep::TakeHolesAgain } else { CamStep::TakeAgain };
+        let ask = request_on(&self.bench, step, vec![put_of(row)?]);
         asking(word, ask.map(BenchAsk::Section))
     }
 

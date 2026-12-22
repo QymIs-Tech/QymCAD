@@ -98,9 +98,9 @@ impl<'a> Hidden<'a> {
         tick_of(self.seen(setup_item(setup)))
     }
 
-    /// The tick of the row of the operation `named`: off while its setup is not the active one.
-    pub(crate) fn operation_tick(self, named: Named<OperationId>) -> ItemTick {
-        if self.section.operation(named.id).is_some_and(|op| self.away(op.setup)) {
+    /// The tick of the row of the operation `named` of the setup `setup`: off while that is not the active one.
+    pub(crate) fn operation_tick(self, named: Named<OperationId>, setup: SetupId) -> ItemTick {
+        if self.away(setup) {
             return ItemTick::Off;
         }
         tick_of(self.seen(item_of(named)))

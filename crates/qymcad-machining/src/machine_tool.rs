@@ -16,10 +16,10 @@ use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Back, BenchAsk, BenchView, BoxLayout, BoxPlace, ChoiceKey, CommandRow, ContextCase, ContextKind,
     ContractPoint, Derived, Draft, Ends, Flow, Follow, FrameHooks, HitAnswer, IconId, IconRef, ListItem, ListPicked,
-    LiveChoice, LiveChoices, Made, ModeCase, ModeIs, ModeKey, ModeOutcome, OpCode, Origin, Outcome, Pick, PressAnswer,
+    LiveChoice, LiveChoices, Made, ModeCase, ModeIs, ModeKey, ModeOutcome, OpCode, Outcome, Pick, PressAnswer,
     PressKey, PreviewKind, Product, ProductKind, ProductSet, Remember, ReopenTarget, RowCode, SectionOutcome,
-    SectionRequest, ShelfDoor, Skip, SkipWhy, TakeRequest, TakenBy, Tool, ToolContract, ToolId, ToolRead, ToolRequest,
-    ToolSpec, ToolStart, ToolState, WorkbenchId, usual,
+    SectionRequest, ShelfDoor, Skip, SkipWhy, TakenBy, Tool, ToolContract, ToolId, ToolRead, ToolSpec, ToolStart,
+    ToolState, WorkbenchId, usual,
 };
 
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
@@ -54,12 +54,12 @@ const USUAL_CHOICE: FirstChoice = FirstChoice { code: USUAL, word: key!("cam-con
 ///
 /// A code of it is no code: a fault of this crate's own data.
 pub(crate) fn id() -> Result<ToolId, KitFault> {
-    qymcad_tool::kit::tool_id(&qymcad_tool::kit::bench_id(crate::CODE)?, TOOL)
+    crate::command::tool_id(TOOL)
 }
 
 /// What asks for the tool taken afresh.
 pub(crate) fn taken() -> Option<BenchAsk> {
-    Some(BenchAsk::Tool(ToolRequest::Take(TakeRequest::fresh(id().ok()?, None, Origin::Button))))
+    crate::command::taken(TOOL)
 }
 
 /// The tool.
@@ -245,9 +245,9 @@ impl Tool for MachineTool {
         let controller = picked.as_ref().and_then(|picked| controller_picked(picked, Some(&held), from));
         let given = |id: Option<&ResourceId>| id.map(|id| DisplayName::Given(id.as_str().to_owned()));
         let chosen = Chosen {
-            machine: machine.as_ref(),
+            machine: machine.as_deref(),
             machine_named: machine
-                .as_ref()
+                .as_deref()
                 .map(Machine::shown)
                 .or_else(|| given(picked.as_ref().and_then(|picked| picked.machine.as_ref()))),
             controller_named: controller
@@ -256,11 +256,11 @@ impl Tool for MachineTool {
                 .or_else(|| given(picked.as_ref().and_then(|picked| picked.controller.as_ref()))),
         };
         let laid = section.active_setup().and_then(|entry| section.measured(entry.setup).ok());
-        let size = machine.as_ref().and_then(drawn_by).map(|said| Notice::of(&said));
-        let beyond = laid.zip(machine.as_ref()).map(|(laid, machine)| past(laid, machine)).unwrap_or_default();
+        let size = machine.as_deref().and_then(drawn_by).map(|said| Notice::of(&said));
+        let beyond = laid.zip(machine.as_deref()).map(|(laid, machine)| past(laid, machine)).unwrap_or_default();
         let mut stand = stand_of(&Stood {
             under: Under::of(laid, &section, crate::table::PartsSeen::EVERY),
-            machine: machine.as_ref(),
+            machine: machine.as_deref(),
         });
         // the table is what is chosen: the whole of it is looked at
         stand.plate.framed = PlateFramed::Whole;

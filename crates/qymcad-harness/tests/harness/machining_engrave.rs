@@ -3,7 +3,8 @@
 //! colour of a cut; Enter adds the engraving as one step, half a millimetre under the line, and undo takes it back.
 //! Its row "Engraving 1" double-clicked reopens "Engrave" on it: the depth typed changes it as one step. A sketch
 //! changed in the CAD after its engraving is said once and marks its row; the curves of a part moved in its assembly
-//! are kept in the frame of the part, where its copy carries them.
+//! are kept in the frame of the part, where its copy carries them. The letters of a text carved on a person's own
+//! document hold no small loop and no dot at the bottom, and the cutter goes down once for every wall of theirs.
 
 use qymcad_cam::{HeightFrom, OperationKind};
 use qymcad_doc::{AnyId, ComponentRec, Id};
@@ -39,6 +40,55 @@ fn engraved(driver: &Driver) -> Vec<f64> {
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => None,
     })
+}
+
+/// How many walls the letters of the name of the program have: six outlines and the islands of Q, A and D.
+const LETTER_WALLS: usize = 9;
+/// How many levels they are carved in: 1 mm deep by 0.25.
+const LEVELS: usize = 4;
+/// Under what width a closed pass at the bottom is a walk out along a centre line and back, mm: its two ways stand
+/// within 0.01 mm of the middle each.
+const WALKED: f64 = 0.05;
+/// Over what width a closed pass at the bottom rings a room a centre line cannot reach all of, mm: a ring is cut only
+/// round a room its middle line leaves more than a ridge of 0.1 mm in, under a cone of 40 deg with a flat of 0.2.
+const RINGED: f64 = 0.2;
+
+/// Reported behaviour: a text carved with a V-bit had small circles where the strokes of its "y" and "m" meet, and
+/// dots and dashes at the corners of its "D". On the reporter's document, from its file: at every level the cutter goes
+/// down once for every wall of the letters, and a pass over the floor is a walk along the middle of a stroke or rings
+/// a room wider than a ridge is left over - no loop between the two.
+#[test]
+fn the_letters_of_a_text_are_carved_with_no_small_loop_and_one_way_down_a_wall() {
+    use qymcad_toolpath::RunKind;
+    let Some(sample) = crate::private_samples::sample("cam/cam-test.qcad") else {
+        eprintln!("PASSED OVER: cam/cam-test.qcad is not among the private samples");
+        return;
+    };
+    let mut driver = crate::start("machining-letters-carved");
+    driver.open(&sample).expect("the sample opens");
+    driver.settle().expect("the program comes to rest");
+    let section = crate::machining::cam_section(&driver);
+    driver.quit();
+    let carved = section.operations().find(|entry| matches!(entry.op.kind, OperationKind::VCarve(_)));
+    let runs = crate::machining::path_in_world(&section, carved.expect("the document holds a V-carving"));
+    let ways_down = runs.iter().filter(|run| run.kind == RunKind::Plunge).count();
+    assert_eq!(ways_down, LEVELS * LETTER_WALLS, "the cutter goes down more than once a wall at a level");
+    // a pass over the floor stands between two ways across it, and is closed where nothing hangs on it in its turn
+    for three in runs.windows(3) {
+        let [before, pass, after] = three else { continue };
+        if pass.kind != RunKind::Cut || before.kind != RunKind::Lead || after.kind != RunKind::Lead {
+            continue;
+        }
+        let ring: Vec<Point2> = pass.points.iter().map(|p| Point2 { x: p.x, y: p.y }).collect();
+        let (Some(first), Some(last)) = (ring.first(), ring.last()) else { continue };
+        if first.distance(*last) >= 1e-6 {
+            continue;
+        }
+        let round: f64 = ring.windows(2).map(|side| side[0].distance(side[1])).sum();
+        let width = 4.0 * qymcad_math::ring_area(&ring).abs() / round;
+        assert!(width < WALKED || width > RINGED, "a loop {width} wide, {round} round, at {:?}", ring[0]);
+        assert!(round > RINGED, "a dot {round} round at {:?}", ring[0]);
+    }
 }
 
 /// The pixels of the colours a path into the part is drawn in: its cuts, under the top of the part and hidden by it,

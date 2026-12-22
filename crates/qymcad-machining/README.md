@@ -27,7 +27,7 @@ before, are read once for all who ask and remembered with what an operation wrot
 is named and drawn from one head (`CommandHead`): its tool, its button, its rows and the plan that leads on.
 The plan is one tree (`plan.rs`): the parts brought in, and the setups, each over its operations and manual steps in the
 order they are worked, with columns of the cutter, the time and the state. A double click reopens the tool of a row on
-it, Enter changes it as one step. A record bears the name typed over its row, or one by its kind and place ("Contour 1",
+it, on the row of a part takes "Lay part" with its copy (`command::taken`), Enter changes it as one step. A record bears the name typed over its row, or one by its kind and place ("Contour 1",
 "Pocket 2"; `named.rs` names a setup, an operation and a tool of the table as an item, one way for all).
 What is selected in the plan (`picked.rs`) is worked on by the menu of the right button and by the keys (`menu.rs`):
 edited, renamed (F2), copied (Ctrl+D), put into another setup, left out of the work and taken back into it, simulated
@@ -88,8 +88,10 @@ it, its bottom on the table (`ImportedPart::laid_by`), the copies unticked in th
 The tool "Lay part" (`lay_tool.rs`, step `CamStep::LayPart`, read by `lay_tool::lay_asked`) lays one copy where the
 person wants it: the copy selected or clicked, two arrows along the X and Y of the table and three rings at its middle
 (`MoveGizmo::on_table`), their fields showing where it stands and its turn; a place or a turn typed or dragged lays it
-there as one step, a turn about X or Y tipping it over onto another side, resting on the table; the copy and its outline
-go with the handles before Enter (`Derived::carried`); fields that say where it stands make nothing. The copies of a pick are read by one door of
+there as one step, a turn about X or Y tipping it over onto another side, resting on the table by its shape as drawn; a
+flat face of the copy held clicked (`setup_face::face_picked`) sets it down on that face, its turns put into the fields;
+the copy and its outline go with the handles before Enter (`Derived::carried`); fields that say where it stands make
+nothing. A part tipped and brought in again rests by its new shape (`carry.rs`). The copies of a pick are read by one door of
 `laid.rs` (`whole_copies`, `copy_hit`) for this tool, "Set up", "Find holes" and "Compare".
 The tool "Set up" takes the copies selected before it at once, or waits for a click on one - a sketch, or a contour of it
 lying on the sheet it cuts, means the copy of its part (`laid.rs`, `sketch_rows.rs`), as in "Find holes": their stock stands around
@@ -111,7 +113,9 @@ The tools "Face", "Cut contour", "Clear pocket", "Clear flat areas" and "Cut slo
 curves through one door (`taken.rs`), selected before the tool or clicked: a flat face of a copy - its outer loop, for a
 pocket with what stands up in it - or edges of a copy, read off the copy the view shows (`chain.rs`), one edge or
 one wall of a window, of a recess or of the part standing for the whole loop of the level face it bounds, with the
-bosses standing in it for a pocket (`rim.rs`), or a curve, a text,
+bosses standing in it for a pocket (`rim.rs`), or - for a contour and a pocket - a wall that bounds no level face, the
+round side of a cylinder laid down, standing for the outline of the whole part as the spindle sees it, convex
+(`chain.rs` `outline_loops`), a contour offered down through the part and a pocket down to its top, or a curve, a text,
 a region or the whole of a sketch of a part brought in, read by `qymcad_ops::sketch_runs` and carried into the frame
 of the part. Each tool says what it asks (`CurvesAsk`): a contour the outline of a region and closed runs, a pocket the
 region round what stands in it, a facing the outline of the face whose level it goes down to - faces of a copy none of which is
@@ -134,7 +138,7 @@ with the overcut or the depth that takes it away (`foot.rs`); the cutter's diame
 a pocket and of a facing in the box; "Inside" and "Tabs" on the bar of a contour, the number, the width and the height
 of its tabs in the box (`tab_fields.rs`), "One way" on the bar of a facing; the stock left on the walls, the finishing
 pass of a contour and of a pocket, the width of a slot, the overcut and "Conventional" stand in `wall_fields.rs`; the folded section "Entry and exit" of the box holds
-the way down, the leads, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
+the way down, the leads of a contour, of the walls of a pocket and of flat areas, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
 the place a contour begins at, clicked on its part (`start_pick.rs`); "Clearing" of a pocket - by rings or adaptive, the
 stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`). A group of choices kept by a record - the
 coolant, the turn of the spindle (`op_spindle.rs`), the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
@@ -153,7 +157,9 @@ The feed along the cut, the feed down into the material and the speed of the spi
 (`qymcad_cam::offered_rates`) until the person types it, and again when its field is cleared; what the offer had to give up is said beside it. The
 material is chosen on the bar of "Set up" from the libraries of the shelf (`shelved.rs`, the one list of records for the
 bars, off the libraries the shelf read when it was loaded: a frame reads none again). The box
-stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`).
+stands in sections - the tool, the heights, the passes - laid by one rule for all of them (`op_layout.rs`). The heights
+(`op_heights.rs`) are the clearance, the retract - the plane R of a drilling - the feed height and the top of a cut with
+what it is measured from, and where a drill returns between holes; a fresh take starts from the usual top and return.
 The tool "Drill holes" (`drill_tool.rs`) takes holes of a copy - the wall of a hole or the circle of its rim - read by
 `qymcad_ops::holes_along` (`drills.rs`), or points and circles of a sketch on a part and the row of a sketch, read by
 `qymcad_ops::sketch_spots` and drilled through the part under each (`sketch_holes.rs`, a lone point as wide as the
@@ -161,7 +167,8 @@ cutter; told changed after a rebuild, "Take the holes again" in its menu), feeds
 counterbore - in the cycle chosen on its bar (by the tool, drill, dwell, peck, chip break, tap, ream, ream with a pause), to
 the bottom of the holes, to a width at the top or to a depth, the cutter's diameter, the peck, the pause, the width and
 the depth in its box, "Same
-diameter" on its bar taking every hole of the copy of that diameter; its row "Drill 1" reopens it. Holes picked on
+diameter" on its bar (`same_diameter.rs`, of the boring and the thread milling as well) taking every hole of the copy,
+or every circle of the sketch, of the diameter picked; its row "Drill 1" reopens it. Holes picked on
 several copies make a drilling to each copy as one step (`cuts::operations_added`, the request split by
 `drills::by_copy` through `cuts::asks_of`); its preview draws every one (`tool_parts::operations_drafted`,
 `tool_parts::with_rest`) and Enter waits for the path of each (`tool_parts::checked_each`); "Bore" and "Mill a thread"
@@ -170,7 +177,8 @@ do the same. "Find holes"
 diameter as one step - a counterbore for the flat step a narrower hole opens under, then the countersinking of the
 countersunk holes - the holes left out counted.
 The tools "Bore" and "Mill a thread" (`helical_tool.rs`, `helicals.rs`, `HelicalSort`) take holes as "Drill holes" does
-and go round them on a helix: a boring with an end mill, the whole hole or its wall, its pitch typed; a thread milling
+and go round them on a helix: a boring with an end mill, the whole hole or its wall, its pitch typed, its finishing pass
+switched (`wall_fields::put_finishing`); a thread milling
 with a thread mill, the size, the pitch and the passes typed, the hand chosen; conventional milling switched; their rows
 "Bore 1" and "Thread 1" reopen them.
 The tool "Engrave" (`engrave_tool.rs`) cuts along its curves (`engraves.rs`) at the depth typed below them; its row "Engraving 1" reopens it, and Enter takes the sketch again as it stands.
@@ -211,7 +219,7 @@ The Machining counts the records of its section (`Workbench::section_records`): 
 operations and the manual steps.
 
 The rows selected are carried in the tree of the plan before or after another row, or onto a setup: the order the work is
-done in, as one step.
+done in, as one step. A setup is carried before or after another setup the same way, its rows with it.
 A contour runs along the loops picked on every part, in the order the parts were first picked; a pocket
 clears the regions of every part, one taking to a part.
 The machine and its controller are the project's (`kit.rs`), chosen by the tool "Choose machine" (`machine_tool.rs`):

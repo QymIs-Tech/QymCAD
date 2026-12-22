@@ -6,12 +6,13 @@
 use qymcad_cam::{CurveRun, SheetSource};
 use qymcad_curve2::Map2;
 use qymcad_doc::{AnyId, ComponentRec, Id, Refusal, SketchRec};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Bits128, Box2, Frame3, Length, Placement, Point2, Point3, Span3, Unit3, Vec2, tol};
 use qymcad_ops::{RegionRuns, RunsAsk, SketchRead, plate_contours};
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use crate::section::told;
-use crate::taken::run_in_part;
+use crate::taken::{InPart, run_in_part};
 
 #[cfg(test)]
 mod tests;
@@ -62,6 +63,31 @@ pub(crate) fn cuts_sheet(sketch: &SketchRec) -> bool {
     !plate_contours(sketch).outlines.is_empty()
 }
 
+/// The runs of the contours of `sheet` in the frame of its component, as its sketch gives them now.
+///
+/// # Errors
+///
+/// The sketch is gone or closes no contour; the refusal of its reading - not placed yet by the rebuild.
+fn runs_of(read: SketchRead<'_>, sheet: SheetSource) -> Result<InPart, Refusal> {
+    let sketch = read.doc.sketch(sheet.sketch()).ok_or_else(|| told(&SheetSaid::Gone))?;
+    let picks: Vec<AnyId> = plate_contours(sketch).all().map(AnyId::Contour).collect();
+    if picks.is_empty() {
+        return Err(told(&SheetSaid::NoOutline));
+    }
+    run_in_part(read, RunsAsk { picks: &picks, region: RegionRuns::Outline })
+}
+
+/// THE PRINT OF `sheet` AS ITS SKETCH GIVES IT NOW ([`SheetSource::print`]) alone: what tells after every rebuild
+/// whether a part brought in changed, with none of its box and its outline measured ([`seen`]).
+///
+/// # Errors
+///
+/// Those of [`seen`].
+pub(crate) fn print_now(read: SketchRead<'_>, sheet: SheetSource) -> Result<Bits128, Refusal> {
+    let run = runs_of(read, sheet)?;
+    Ok(sheet.print(run.plane, &run.runs))
+}
+
 /// THE SHEET `sheet` AS ITS SKETCH GIVES IT NOW: the runs of its contours ([`plate_contours`]) in the frame of its
 /// component for the print, as the curves of an operation are; its box in the world by how far those curves reach.
 ///
@@ -69,12 +95,8 @@ pub(crate) fn cuts_sheet(sketch: &SketchRec) -> bool {
 ///
 /// The sketch is gone or closes no contour; the refusal of its reading - not placed yet by the rebuild.
 pub(crate) fn seen(read: SketchRead<'_>, sheet: SheetSource) -> Result<SheetSeen, Refusal> {
-    let sketch = read.doc.sketch(sheet.sketch()).ok_or_else(|| told(&SheetSaid::Gone))?;
-    let picks: Vec<AnyId> = plate_contours(sketch).all().map(AnyId::Contour).collect();
-    if picks.is_empty() {
-        return Err(told(&SheetSaid::NoOutline));
-    }
-    let run = run_in_part(read, RunsAsk { picks: &picks, region: RegionRuns::Outline })?;
+    let run = runs_of(read, sheet)?;
+    did(WorkKind::SheetMeasured, 1);
     let reach = |frame: Frame3, axis: Unit3| {
         Reached { frame, runs: &run.runs, thickness: sheet.thickness() }
             .along(axis)

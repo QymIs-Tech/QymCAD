@@ -9,9 +9,9 @@ use qymcad_phrase::{Arg, Notice, Phrase, Tone, key};
 
 use crate::clash_view::{ClashRead, clashes_seen};
 use crate::derived::Seen;
+use crate::kept::OwnSection;
 use crate::kit::Flying;
 use crate::named::worked_named;
-use crate::path_view::PathAt;
 use crate::setup_bodies::{BodiesOf, HandClamp};
 
 /// What the count reads: the section and its side files, the seat of derived values and the machine of the setup.
@@ -19,6 +19,8 @@ use crate::setup_bodies::{BodiesOf, HandClamp};
 pub(crate) struct StrikesRead<'a> {
     /// The section and its side files.
     pub(crate) of: BodiesOf<'a>,
+    /// The section of the machining: the keys of its paths.
+    pub(crate) own: &'a OwnSection,
     /// The seat of derived values.
     pub(crate) facts: &'a dyn DerivedFacts,
     /// The machine of the setup.
@@ -53,9 +55,10 @@ pub(crate) fn strikes_said(hand: HandClamp, read: StrikesRead<'_>) -> Notice {
 /// The operations of the setup of `hand` whose paths strike a clamp with `hand` put; a part struck is not the clamp's.
 fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
     let section = read.of.held;
+    let paths = read.own.paths_of(section);
     let mut names = Vec::new();
     for named in worked_named(section, hand.fixture.setup) {
-        let Ok(at) = PathAt::of(named.entry, section) else { continue };
+        let Ok(at) = paths.at(named.entry) else { continue };
         let found = match at.seen(read.facts) {
             Seen::Ready(found) => found,
             Seen::Waiting => return Strikes::Counting,

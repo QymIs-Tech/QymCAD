@@ -75,6 +75,13 @@ impl ShelfRead {
     pub fn of<T: Any>(&self) -> Option<&T> {
         self.read.downcast_ref::<T>()
     }
+
+    /// What was read, as `T`, shared with the shelf: for whoever keeps it past the frame. `None` where it was read as
+    /// another type.
+    #[must_use]
+    pub fn shared<T: Any + Send + Sync>(&self) -> Option<Arc<T>> {
+        Arc::clone(&self.read).downcast::<T>().ok()
+    }
 }
 
 impl std::fmt::Debug for ShelfRead {

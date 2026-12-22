@@ -928,6 +928,7 @@ pp-kind = Түрі
 pp-manual = Қолмен
 pp-from-plane = Жазықтықтан
 pp-from-face = Беттен
+pp-on-body = Дене бойынша
 pp-offset-mm = Ығысу, мм
 pp-from = Неден
 pp-origin-mm = Басы, мм
@@ -1231,7 +1232,7 @@ sk-circle = Шеңбер
 sk-axis-picked = Ось таңдалды — екінші элементті шертіңіз (нүкте не сызық)
 sk-slot = Ойық
 sk-parallel = Параллель
-sk-toggle-rad-dia = Радиус пен диаметр арасында ауыстыру
+sk-toggle-rad-dia = Өлшемді радиуспен немесе диаметрмен беру
 sk-sign-diameter = Ø
 sk-sign-radius = R
 sk-overdefined-hint = Ол эскизді артық анықтайды (артық байланыс). Оны НЕМЕСЕ ол тәуелді байланысты жойыңыз. Бір-бірімен келісетін қосымша өлшемдер қате емес және белгіленбейді.
@@ -1991,7 +1992,7 @@ cam-setup-ask = Үстелдегі бөлшектерді таңдаңыз
 # The command that moves and turns one part brought in, on the table.
 cam-lay-part = Бөлшекті орналастыру
 # Its hint.
-cam-lay-part-hint = Үстелдегі бір бөлшекті жылжыту және бұру: көрсеткілер мен сақинаны тартыңыз немесе оның орны мен бұрылысын енгізіңіз
+cam-lay-part-hint = Үстелдегі бір бөлшекті жылжыту және бұру: көрсеткілер мен сақиналарды тартыңыз, оның орны мен бұрылысын енгізіңіз немесе ол жататын жақты шертіңіз
 # The ask of its slot.
 cam-lay-part-ask = Жылжытатын бөлшекті таңдаңыз
 # A click on nothing.
@@ -2064,12 +2065,27 @@ cam-contour-hint = Бөлшектің бетін, қырларын немесе 
 cam-contour-ask = Жазық қырды, тұйықталатын қабырғаларды немесе эскиз контурын таңдаңыз
 cam-take-again = Контурды қайта алу
 cam-step-take-again = Контурды қайта алу
+cam-step-take-holes-again = Тесіктерді қайта алу
 cam-cut-missed = Тимеді: қырды, қабырғаны немесе эскиз контурын басыңыз (Esc — шығу)
 cam-cut-depth = Тереңдік
 # The height over the top of the stock the cutter travels at between chains and holes.
 cam-clearance-height = Қауіпсіз биіктік
 # The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
 cam-retract-height = Шегіну биіктігі
+# The same height of a drilling: the plane R of its cycle.
+cam-retract-plane = R жазықтығы
+# The height over the top of the stock a cut comes down to at a rapid, below the retract, and feeds from.
+cam-feed-height = Беріс биіктігі
+# What the top of a cut is measured from: a drop-down, the offset beside it.
+cam-top-from = Өңдеу үсті
+cam-top-stock = Дайындамадан
+cam-top-chain = Контурдан
+cam-top-zero = Нөлден
+cam-top-offset = Үстінің ығысуы
+# Where the drill returns between holes: a drop-down.
+cam-drill-back = Тесіктер арасында
+cam-drill-back-clearance = Қауіпсіз биіктікке (G98)
+cam-drill-back-retract = R жазықтығына (G99)
 # A refusal: the travel heights typed out of their order.
 cam-retract-above-clearance = Шегіну биіктігі қауіпсіз биіктіктен жоғары. Шегінуді төмендетіңіз немесе қауіпсіз биіктікті көтеріңіз.
 cam-cutter-diameter = Фреза диаметрі
@@ -2146,7 +2162,7 @@ cam-drill-hint = Бөлшектің таңдалған тесіктерін бі
 cam-drill-ask = Үстелдегі бөлшектің тесігін — қабырғасын немесе жиегін — немесе ондағы эскиздің нүктесін не шеңберін таңдаңыз
 cam-drill-missed = Тимеді: үстелдегі бөлшектің тесігін немесе ондағы эскиздің нүктесін не шеңберін басыңыз (Esc — шығу)
 cam-drill-same-diameter = Сол диаметрлі
-cam-drill-same-diameter-hint = Бөлшектің сол диаметрлі барлық тесіктерін алу
+cam-drill-same-diameter-hint = Бөлшектің немесе эскиздің сол диаметрлі барлық тесіктері мен шеңберлерін алу
 cam-drill-cycle = Цикл
 cam-drill-cycle-by-tool = Құрал мен тереңдік бойынша
 cam-drill-cycle-drill = Бұрғылау
@@ -3121,6 +3137,7 @@ cam-lib-field-depth = Ең үлкен кесу тереңдігі
 cam-lib-field-corner = Бұрыш радиусы
 cam-lib-field-included = Ұш бұрышы
 cam-lib-field-tip = Ұштағы жазықтық
+cam-lib-field-under-teeth = Тістерден төмен ұшы
 cam-lib-field-point = Ұш бұрышы
 cam-lib-field-hand = Бұранда бағыты
 cam-lib-hand-right = Оң

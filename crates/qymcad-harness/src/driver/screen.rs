@@ -107,11 +107,23 @@ impl Driver {
         pressable.or_else(|| shown.last().cloned())
     }
 
-    /// The caption showing `words`: the last label of the tree that shows them, else any widget that does.
+    /// EVERY CAPTION SHOWING `words` among what `takes` lets through, in the order of the tree: the labels; where none
+    /// writes them, the drop-down lists showing them (the sign "R" / "\u{d8}" that leads a round size); else the last
+    /// widget of the words.
+    fn captions(&self, words: &str, takes: impl Fn(egui::Rect) -> bool) -> Vec<SeenNode> {
+        let inside = |node: &SeenNode| node.bounds.is_some_and(&takes);
+        let shown: Vec<SeenNode> = self.widgets(words).into_iter().filter(inside).collect();
+        let labels: Vec<SeenNode> = shown.iter().filter(|node| node.role == LABEL).cloned().collect();
+        if !labels.is_empty() {
+            return labels;
+        }
+        let lists: Vec<SeenNode> = self.list_nodes(words).filter(|node| inside(node)).cloned().collect();
+        if lists.is_empty() { shown.last().cloned().into_iter().collect() } else { lists }
+    }
+
+    /// The caption showing `words`: the last of them ([`Driver::captions`]).
     pub(crate) fn caption(&self, words: &str) -> Option<SeenNode> {
-        let shown: Vec<SeenNode> = self.widgets(words).into_iter().filter(|node| node.bounds.is_some()).collect();
-        let label = shown.iter().rev().find(|node| node.role == LABEL).cloned();
-        label.or_else(|| shown.last().cloned())
+        self.captions(words, |_| true).pop()
     }
 
     /// The middle of the widget showing `words`.
@@ -193,17 +205,22 @@ impl Driver {
     /// same words is no list.
     #[must_use]
     pub fn list_showing(&self, current: &str) -> Option<egui::Rect> {
-        let lists: Vec<egui::Rect> = self
-            .harness
-            .seen()
-            .nodes
-            .iter()
-            .filter(|node| node.role == COMBO_BOX && node.value.as_deref() == Some(current))
-            .filter_map(|node| node.bounds)
-            .collect();
+        let lists = self.lists_showing(current);
         let bar = self.harness.panel_laid(COMMAND_BAR);
         let on_bar = lists.iter().find(|rect| bar.is_some_and(|bar| bar.contains(rect.center())));
         on_bar.or_else(|| lists.first()).copied()
+    }
+
+    /// Where every drop-down list showing `current` stands, in the order drawn.
+    pub(crate) fn lists_showing(&self, current: &str) -> Vec<egui::Rect> {
+        self.list_nodes(current).filter_map(|node| node.bounds).collect()
+    }
+
+    /// Every drop-down list showing `current`, in the order drawn: the toolkit writes the choice shown into the value
+    /// of a list and leaves its label empty.
+    fn list_nodes(&self, current: &str) -> impl Iterator<Item = &SeenNode> {
+        let nodes = self.harness.seen().nodes.iter();
+        nodes.filter(move |node| node.role == COMBO_BOX && node.value.as_deref() == Some(current))
     }
 
     /// THE WORDS OF EVERY CHOICE THE DROP-DOWN LISTS ON SCREEN OFFER: each list opened, the words of its popup read,
@@ -372,19 +389,14 @@ impl Driver {
         self.fields_where(caption, place).pop()
     }
 
-    /// THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions: after each
-    /// label of the words, or after the last node of them where no label writes them.
+    /// THE FIELDS AFTER EVERY CAPTION `caption` shown where `place` says, in the order of the captions
+    /// ([`Driver::captions`]).
     fn fields_where(&mut self, caption: &str, place: Where) -> Vec<SeenNode> {
         // the panels stand over the view: a field is of the view where no panel covers it
         let Ok(view) = self.view().map(|view| view.clear) else { return Vec::new() };
         let inside = |rect: egui::Rect| view.contains(qymcad_ui::screen_of(rect.center())) == (place == Where::View);
-        let shown: Vec<SeenNode> =
-            self.widgets(caption).into_iter().filter(|node| node.bounds.is_some_and(inside)).collect();
-        let labels: Vec<egui::Rect> =
-            shown.iter().filter(|node| node.role == LABEL).filter_map(|node| node.bounds).collect();
-        let captions =
-            if labels.is_empty() { shown.last().and_then(|node| node.bounds).into_iter().collect() } else { labels };
-        captions.into_iter().filter_map(|label| self.field_beside(label, inside)).collect()
+        let captions = self.captions(caption, inside);
+        captions.iter().filter_map(|node| node.bounds).filter_map(|label| self.field_beside(label, inside)).collect()
     }
 
     /// The nearest field standing after `label`, on its line to its right or right under it, among those `takes`.

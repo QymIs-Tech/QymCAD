@@ -11,7 +11,7 @@ use qymcad_cam::{
     SimParts, fixtures_laid,
 };
 use qymcad_doc::{LaidRef, Section};
-use qymcad_kernel_port::{Junction, NodeKey};
+use qymcad_kernel_port::{Junction, NodeKey, Stop};
 use qymcad_math::{Box3, Fnv128, Length, Placement, Point3, Vec3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, ShapeDrawn};
 use qymcad_phrase::{Phrase, key};
@@ -295,7 +295,7 @@ struct AtRest {
 }
 
 impl Derive for AtRest {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let item = |id: FixtureId| item_of(Named { id, sort: FixtureSort::Fixture });
         Ok(Arc::new(Arc::new(self.held.bodies(self.laid, &item))))
     }

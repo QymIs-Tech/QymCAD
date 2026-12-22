@@ -124,6 +124,12 @@ fn kept_point(
     }
 }
 
+/// The centre a curve laid again keeps, where it had one: that of a circle or an arc, or of an ellipse, so a circle
+/// seen at an angle keeps the point it stands about and what is centred on it.
+fn centre_of(kind: &EntityKind) -> Option<Id<SketchPointRec>> {
+    if let EntityKind::Ellipse { frame, .. } = kind { Some(frame.centre) } else { kind.round_centre() }
+}
+
 /// The stored shape of `curve`.
 fn kind_for(
     work: &mut Work<'_, '_>,
@@ -138,7 +144,7 @@ fn kind_for(
             Ok(EntityKind::Line(LinePoints { start, end }))
         }
         Curve::Round(arc) => {
-            let kept = keep.and_then(EntityKind::round_centre);
+            let kept = keep.and_then(centre_of);
             let centre = kept_point(work, kept, arc.centre)?;
             match arc.sweep {
                 Sweep::Whole => Ok(EntityKind::Circle { centre, radius: Length::mm(arc.radius) }),
@@ -163,7 +169,7 @@ fn kind_for(
                 | None => (None, EllipseValues { width: None, height: None, turn: None }),
             };
             let frame = EllipseFrame {
-                centre: kept_point(work, kept.map(|f| f.centre), oval.centre)?,
+                centre: kept_point(work, keep.and_then(centre_of), oval.centre)?,
                 major: kept_point(work, kept.map(|f| f.major), oval.centre + oval.major)?,
                 minor: kept_point(work, kept.map(|f| f.minor), oval.centre + oval.minor)?,
             };

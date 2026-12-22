@@ -1,7 +1,8 @@
 //! A CUT AFTER A FACING STARTS AT THE FLOOR THE FACING LEFT: a contour, a pocket and a deeper facing planned after a
 //! facing of their setup cut nothing over its floor, the same cut with no facing before it starts at the top of the
 //! stock as it came; whatever the facings and their order, the top an operation finds is the lowest floor of the
-//! facings above it in the plan, the top of the stock under none.
+//! facings above it in the plan, the top of the stock under none; and the setups as every operation finds them, read
+//! in one walk of the plan, are the ones read before each.
 //!
 //! Reported behaviour: after a facing every cut of the setup began its first level at the top of the raw stock, its
 //! first pass in the air the facing had taken off.
@@ -14,8 +15,10 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Before, CamOp, CamSection, CamTool, ContourRecord, CurvesTaken, FaceRecord, FaceTo, HeightAt, HeightFrom, Margins,
     MarginsAsked, OpCopies, OpHeights, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts,
-    PartCopyId, PocketRecord, RecordOp, Setup, SetupAsk, SetupId, Stock, ZeroHeight, apply, laid_path,
+    PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, ZeroHeight, apply,
+    laid_path,
 };
+use qymcad_math::work::{Counted, WorkKind, counted};
 use qymcad_math::{Length, Point3, Vec3, tol};
 use qymcad_toolpath::{Coolant, RunKind, SpindleTurn};
 
@@ -188,6 +191,64 @@ proptest! {
         }
         let end = bench.section.measured_before(bench.setup, Before::End).expect("measured").left_top;
         prop_assert!((end - lowest).abs() <= tol::SAME_POINT.mm, "at the end: top {end}, not {lowest}");
+    }
+}
+
+/// A row of a seeded plan.
+#[derive(Clone, Copy, Debug)]
+enum Planned {
+    /// A facing, its floor so far under the top of the part, mm.
+    Facing(f64),
+    /// A contour round the part.
+    Contour,
+}
+
+/// Up to eight rows, each a facing or a contour and used or left out.
+fn planned() -> impl Strategy<Value = Vec<PlannedRow>> {
+    let row = prop_oneof![(0.0..4.0f64).prop_map(Planned::Facing), Just(Planned::Contour)];
+    let used = prop_oneof![3 => Just(RowUse::Worked), 1 => Just(RowUse::Suppressed)];
+    prop::collection::vec((row, used).prop_map(|(row, used)| PlannedRow { row, used }), 1..8)
+}
+
+/// A row and whether it is worked.
+#[derive(Clone, Copy, Debug)]
+struct PlannedRow {
+    row: Planned,
+    used: RowUse,
+}
+
+proptest! {
+    #[test]
+    fn the_setups_found_in_one_walk_are_the_ones_measured_before_each_operation(
+        rows in planned(),
+        zero in prop_oneof![Just(ZeroHeight::AsSet), Just(ZeroHeight::OnFaced)],
+    ) {
+        let mut bench = bench_of(zero);
+        for planned in &rows {
+            let kind = match planned.row {
+                Planned::Facing(under) => bench.facing(under),
+                Planned::Contour => {
+                    OperationKind::Contour(ContourRecord::of(vec![outline(bench.part)], &CamTool::fresh_end_mill()))
+                }
+            };
+            let id = bench.add(kind);
+            if planned.used == RowUse::Suppressed {
+                let leave = CamOp::Record(RecordOp::UseRows(RowsUseAsk { rows: vec![id], used: planned.used }));
+                bench.section = apply(&bench.section, &leave).expect("a row left out").section;
+            }
+        }
+        let Counted { answer: found, work } = counted(|| bench.section.setups_found());
+        prop_assert_eq!(found.len(), rows.len(), "an operation has no setup found");
+        for (id, setup) in &found {
+            let setup = setup.as_ref().expect("measured");
+            let before = Before::Op(*id);
+            prop_assert_eq!(setup.found, bench.section.measured_before(bench.setup, before).expect("measured"));
+            prop_assert_eq!(setup.to_cut, bench.section.measured_to_cut(bench.setup, before).expect("measured"));
+        }
+        // the worked rows and all of them: two walks, whatever the plan
+        let walked = work.of(WorkKind::PlanRowWalked);
+        let most = 2 * u64::try_from(rows.len()).expect("a count");
+        prop_assert!(walked <= most, "{} rows walked of a plan of {}", walked, rows.len());
     }
 }
 

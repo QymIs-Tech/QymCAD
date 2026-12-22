@@ -244,7 +244,7 @@ pub(crate) fn file_from(
     let setup = section.setup(op.setup).ok_or_else(gone)?;
     let touch = section.touched_off(op.setup, Before::Op(operation)).map_err(|refusal| told(&refusal))?;
     let steps = section.steps_around(operation);
-    let change = from.kit.machine.as_ref().map(qymcad_post::Machine::tool_change);
+    let change = from.kit.machine.as_deref().map(qymcad_post::Machine::tool_change);
     let program = program_of(&op, from.path, Around { steps: &steps, touch, change })?;
     let name = DisplayName::Made(operation_name(place, held));
     let info =

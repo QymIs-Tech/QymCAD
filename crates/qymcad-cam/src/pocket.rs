@@ -6,7 +6,7 @@ use qymcad_math::Length;
 use qymcad_toolpath::{ClearBy, Direction, FinishStock, InnerCorners, InputRefusal, Stepover};
 use serde::{Deserialize, Serialize};
 
-use crate::entries::OpEntry;
+use crate::entries::{OpEntry, OpLeads};
 use crate::operation::CutAsk;
 use crate::stored::PocketStored;
 use crate::{CamTool, CurvesTaken, JobValues, OpHeights, OpRates};
@@ -45,6 +45,8 @@ pub struct PocketRecord {
     pub corners: InnerCorners,
     /// How the cutter goes from one level to the next: up and down again, or back over the floor and on down.
     pub between: qymcad_toolpath::Between,
+    /// How the cutter comes onto the loops along the walls and the islands and leaves them; none until asked.
+    pub leads: OpLeads,
 }
 
 /// What a pocket does with the holes of the part going down from the face it clears: a window, a drilled hole.
@@ -101,6 +103,7 @@ impl PocketRecord {
             entry: OpEntry::default(),
             corners: InnerCorners::Rounded,
             between: qymcad_toolpath::Between::Lift,
+            leads: OpLeads::default(),
         }
     }
 

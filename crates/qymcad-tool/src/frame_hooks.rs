@@ -12,7 +12,7 @@ use crate::{FieldKey, ModeIs, SwitchIs, ToolRead, ToolState, Wanted};
 /// THE HOOKS OF A TOOL THE FRAME ASKS WITH AN ANSWER BY DEFAULT. A tool answers them through [`crate::Tool::hooks`].
 pub trait FrameHooks: Send + Sync {
     /// The state a mode chosen that changes the choice in force moves the tool to, `state` already holding the new
-    /// choice, when the tool reads more of the choice than the choice itself: the sign before a round value pressed
+    /// choice, when the tool reads more of the choice than the choice itself: the sign before a round value changed
     /// writes the number in its field anew as the other size. `None`, as most tools answer: the choice alone.
     fn chose(&self, _state: &ToolState, _mode: &ModeIs, _read: &ToolRead<'_>) -> Option<ToolState> {
         None

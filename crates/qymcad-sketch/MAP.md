@@ -120,7 +120,6 @@ The panel of the sketch open, as the Sketch workbench declares it: a section of 
 - `struct InBox` - What the list reads of the tool in hand: the record it reopened, and the numbers of the document.
 - `fn in_its_box(kind: &ConstraintKind, input: &ValueInput, number: f64) -> Phrase` - THE WORDS OF A DIMENSION WHOSE BOX STANDS AT THE GEOMETRY, in place of its field in the list: the formula it was typed as and an equals sign, then its value with its unit, as the released list wrote it while the box held it (`value_of_a_dimension`, `Typed::InItsBox`); a bare number leads with nothing.
 - `pub(crate) fn is_listed(sketch: &SketchRec, constraint: &ConstraintRec) -> bool` - Whether a constraint is the person's: not a pin of the frame of the sketch, not one a figure holds itself by, not the turn of a rectangle, not a tie of a point a dimension stands on by itself ([`SketchRec::ties_an_anchor`]).
-- `fn word(kind: &ConstraintKind) -> Key` - The word of a kind of constraint, as its row of the card names it.
 
 ## `qymcad_sketch::closed`
 
@@ -484,7 +483,7 @@ The polygon, slot and ellipse tools. A regular polygon by its centre and a point
 - `struct PolygonCircle` - The centre point of a polygon's circle, the circle's radius as it stands and what of the polygon stands on it.
 - `fn polygon_circle(read: &ToolRead<'_>, record: AnyId) -> Option<PolygonCircle>` - The circle a polygon `record` stands on.
 - `fn held_round(read: &ToolRead<'_>, record: AnyId) -> Option<HeldRound>` - The dimension that holds the size of the circle of polygon `record`, when one does.
-- `struct PolygonSign` - THE SIGN BEFORE THE SIZE OF A POLYGON in its box: "R" for the radius of its circle, the diameter's sign for its diameter, pressed to switch - the released box led the size of a polygon by its sign as a round size (`dim_rows`), the radius first.
+- `struct PolygonSign` - THE SIGN BEFORE THE SIZE OF A POLYGON in its box: "R" for the radius of its circle, the diameter's sign for its diameter, chosen from a list - the released box led the size of a polygon by its sign as a round size (`dim_rows`), the radius first.
 - `impl PolygonSign`
   - `fn new() -> Result<PolygonSign, KitFault>` - The sign, its names checked.
   - `fn group(&self) -> ModeGroup` - The group in the box, the radius first.
@@ -1865,7 +1864,7 @@ The sign before a round value in the box of a dimension: "R" for a radius, the d
   - `pub(super) fn size(&self, state: &ToolState) -> Option<RoundSize>` - The size the sign shows, once one is set.
   - `pub(super) fn showing(&self, size: RoundSize) -> ModeIs` - The choice of the sign that shows `size`.
   - `pub(super) fn set(&self, state: &mut ToolState, size: RoundSize)` - The sign set to show `size`.
-  - `pub(super) fn chose(&self, state: &ToolState, mode: &ModeIs, value: &FieldKey) -> Option<ToolState>` - The sign pressed: the number in `value` written anew as the size the sign shows now, half a diameter or twice a radius; a formula stays as it was typed.
+  - `pub(super) fn chose(&self, state: &ToolState, mode: &ModeIs, value: &FieldKey) -> Option<ToolState>` - The sign changed: the number in `value` written anew as the size the sign shows now, half a diameter or twice a radius; a formula stays as it was typed.
 - `pub(crate) fn held_round(held: DimensionValue, read: &ToolRead<'_>) -> Option<RoundSize>` - The size a round dimension `held` measures, when it is one.
 - `pub(super) fn reopened_dimension(state: &ToolState, read: &ToolRead<'_>) -> Option<DimensionValue>` - The dimension a box reopened edits, when it edits one.
 - `pub(crate) fn switch_step(held: DimensionValue, shown: Option<RoundSize>, field: &FieldKey, read: &ToolRead<'_>) -> Option<BatchStep>` - The step that switches `held` to measure `shown`, when it measures the other size; made for `field`.

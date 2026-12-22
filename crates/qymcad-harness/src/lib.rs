@@ -59,7 +59,7 @@ pub use fixture::{
 };
 pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
-pub use person::{CHECK_BOX, End, ListChoice, NewDoc, Reached, RowButton, RowEntry, ToolUse, Typed};
+pub use person::{CHECK_BOX, End, KeyChoice, ListChoice, NewDoc, Reached, RowButton, RowEntry, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};
 pub use qymcad::harness::{AnswerFrom, MachineGraphics, StartSplash, ThisCopy, WindowDensity, WorkersHeld};
 pub use user_case::{CaseReport, TourPart, TourReport, user_case, user_tour};

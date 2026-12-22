@@ -12,6 +12,7 @@ use qymcad_cam::{
     PartExtent, PartSource, RecordOp, ReimportAsk, RemoveAsk, Setup, SetupAsk, SetupLaid, SetupSide, ShapeSource,
     Stock, TablePlace, ZeroAt, apply, check, operation_path, read_section, write_section,
 };
+use qymcad_curve2::Segment2;
 use qymcad_math::{Angle, Length, Point2, Point3, Span3, Unit3, Vec3, hull, tol};
 use qymcad_toolpath::RunKind;
 
@@ -201,10 +202,33 @@ fn a_contour_of_a_part_turned_on_the_table_stays_on_the_part() {
     let middle = cuts(TablePlace::default());
     let place = TablePlace { x: Length::mm(100.0), y: Length::mm(-40.0), turn: Angle::degrees(90.0) };
     let turned = cuts(place);
-    // over the part in the world the cutter goes the same way round: every place of the one run is one of the other
-    for at in &turned {
-        let off = middle.iter().map(|one| one.distance(*at)).fold(f64::INFINITY, f64::min);
-        assert!(off < 0.1, "the turned part is cut {off} aside at {at:?}");
+    // over the part in the world the cutter runs along the same lines: every place of the one run stands on the other.
+    // It may begin at the middle of another side - the longest side lowest on the table, every side of a square as long
+    // - so the places of the two runs are not the same, and the last side runs back to the first place
+    for off in [Aside { run: &turned, other: &middle }.farthest(), Aside { run: &middle, other: &turned }.farthest()] {
+        assert!(off < 0.1, "the turned part is cut {off} aside");
+    }
+}
+
+/// The places of a run beside another closed run.
+struct Aside<'a> {
+    run: &'a [Point3],
+    other: &'a [Point3],
+}
+
+impl Aside<'_> {
+    /// How far the place of the run farthest from the sides of the other stands from them, mm.
+    fn farthest(&self) -> f64 {
+        let off = |at: &Point3| {
+            let next = self.other.iter().cycle().skip(1);
+            let sides = self.other.iter().zip(next).map(|(from, to)| {
+                let nearest = Segment2 { from: from.flat(), to: to.flat() }.distance(at.flat());
+                // the runs lie flat, each at its level
+                nearest.max((from.z - at.z).abs())
+            });
+            sides.fold(f64::INFINITY, f64::min)
+        };
+        self.run.iter().map(off).fold(0.0, f64::max)
     }
 }
 

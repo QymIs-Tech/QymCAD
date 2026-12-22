@@ -13,7 +13,7 @@ use egui::{Id, RichText, ScrollArea, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_math::tol;
 use qymcad_notice::Notice;
-use qymcad_phrase::{Arg, DisplayName, Key, LanguageChoice, LanguageCode, Phrase, Tone, key};
+use qymcad_phrase::{Arg, Key, LanguageChoice, LanguageCode, Phrase, Tone, key};
 use qymcad_scheme::Palette;
 use qymcad_settings::{
     Choice, ChoiceItem, Element, FieldId, HelpLanguageChoice, PageId, Projection, RowKind, RowRange, Samples,

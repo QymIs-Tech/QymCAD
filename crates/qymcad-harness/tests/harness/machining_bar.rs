@@ -312,7 +312,14 @@ const DRILLED: Section = Section {
 /// The section of the depth of an engraving: that of a contour and a pocket stands at its arrow.
 const HEIGHTS: Section = Section {
     title: key!("cam-box-heights"),
-    fields: &[key!("cam-cut-depth"), key!("cam-clearance-height"), key!("cam-retract-height")],
+    fields: &[
+        key!("cam-cut-depth"),
+        key!("cam-clearance-height"),
+        key!("cam-retract-height"),
+        key!("cam-feed-height"),
+        key!("cam-top-from"),
+        key!("cam-top-offset"),
+    ],
 };
 
 /// The section of the passes: of an engraving, of a facing, of a contour, of a pocket, of a slot, of a drilling in
@@ -398,11 +405,9 @@ fn the_box_of_every_operation_stands_in_sections_and_off_the_hint_at_the_foot_of
     driver.put_down().expect("nothing in hand");
 
     in_hand(&mut driver, &code!("drill"), &rim);
-    let showing = driver.say(key!("cam-drill-cycle-by-tool"));
-    let choice = driver.say(key!("cam-drill-cycle-peck"));
-    driver
-        .choose_in_list(qymcad_harness::ListChoice { showing: &showing, choice: &choice })
-        .expect("the cycle of pecks chosen");
+    let pecks =
+        qymcad_harness::KeyChoice { showing: key!("cam-drill-cycle-by-tool"), choice: key!("cam-drill-cycle-peck") };
+    driver.choose_key(pecks).expect("the cycle of pecks chosen");
     driver.settle().expect("the program comes to rest");
     boxed(&driver, &code!("drill"), &[DRILLED, PECKED]);
     driver.put_down().expect("nothing in hand");

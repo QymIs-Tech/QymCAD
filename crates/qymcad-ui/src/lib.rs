@@ -53,7 +53,7 @@ mod text_rows;
 mod voice;
 
 pub use carry::{Aim, CarryNews, Drops, LaidRow, Landed, LetGo, RowCarry, zone_at};
-pub use choice::{ChoiceList, Labelled, choice, choices_of};
+pub use choice::{ChoiceList, Labelled, Offer, choice, choices_of};
 pub use declared::{
     BodyPictures, DeclaredEvent, DeclaredLook, DeclaredState, DeclaredValues, ItemLetGo, ItemRenamed, ItemRenaming,
     ItemSelected, MenuPlace, PictureAsk, PictureSide, StoredField, TypedName, declared_card, declared_panel,

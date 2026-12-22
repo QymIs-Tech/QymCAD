@@ -4,8 +4,8 @@
 //! marks them. The one job owned here: a setup made the file of its sheet, written beside its programs.
 //!
 //! The heavy parts are not done on the window's thread: the paths are the values the plan already derived
-//! ([`crate::path_view::path_seen`]); the pictures are drawn by the program off it ([`BenchView::picture`]). While one
-//! of them is not there the sheet answers how many of its parts stand ([`SheetNot::Drawing`]); once all do, it is a
+//! ([`crate::path_view::Paths::seen`]); the pictures are drawn by the program off it ([`BenchView::picture`]). While
+//! one of them is not there the sheet answers how many of its parts stand ([`SheetNot::Drawing`]); once all do, it is a
 //! page of words and two pictures.
 
 use qymcad_cam::{CamSection, SetupId, SetupSheet, SheetAsk, SheetOperation, SheetPath, SheetTool, StandsOut};
@@ -22,7 +22,7 @@ use crate::kept::OwnSection;
 use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
 use crate::marks::{MachineRates, ShapeRead, StockShape, offset_said, stock_shape, stock_veil};
 use crate::named::{name_of_setup, operation_name, worked_named};
-use crate::path_view::{PathFound, path_seen};
+use crate::path_view::{PathFound, Paths};
 use crate::row_state::LostRead;
 use crate::section::told;
 use crate::simulate_tool::clock;
@@ -166,17 +166,17 @@ pub(crate) fn sheet_file(
 ) -> Result<BenchFile, SheetNot> {
     let SheetOf { setup, drawn } = of;
     let lost = LostRead { section, sides: KitFrom::of_view(view, own).sides, facts: view.facts };
-    let found = paths_of(lost, setup)?;
+    let found = paths_of(lost, &own.paths_of(section), setup)?;
     let paths: Vec<SheetPath<'_>> =
         found.iter().map(|one| SheetPath { operation: one.operation, path: &one.found.path }).collect();
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };
     let machine = machine_of(section, at);
-    let rates = rapid_rates(machine.as_ref())?.rates;
+    let rates = rapid_rates(machine.as_deref())?.rates;
     let sheet = section.sheet(SheetAsk { setup, paths: &paths, rates }).map_err(|refusal| told(&refusal))?;
     let pictures = pictures_of(&Drawn { view, own, section, sheet: &sheet, found: &found }, drawn)?;
     let name = name_of_setup(section, setup).unwrap_or_else(|| Phrase::new(key!("cam-sheet-setup")));
     let title = view.words.say(&Phrase::new(key!("cam-sheet-title")).with("setup", Arg::Phrase(Box::new(name))));
-    let change = machine.as_ref().map(qymcad_post::Machine::tool_change);
+    let change = machine.as_deref().map(qymcad_post::Machine::tool_change);
     let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at), change };
     let page = page_of(&saying, title.clone(), pictures);
     Ok(BenchFile {
@@ -203,13 +203,13 @@ fn parts_of(paths: usize) -> u32 {
 /// # Errors
 ///
 /// [`SheetNot::Drawing`] with the paths that stand while one is computed; one refused, named by its operation.
-fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetNot> {
+fn paths_of(lost: LostRead<'_>, paths: &Paths<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetNot> {
     let worked: Vec<_> = worked_named(lost.section, setup).collect();
     let all = worked.len();
     let mut found = Vec::new();
     let mut waiting = false;
     for named in worked {
-        match path_seen(named.entry, lost.section, lost.facts) {
+        match paths.seen(named.entry, lost.facts) {
             Seen::Ready(path) => found.push(FoundPath { operation: named.entry.id, found: path }),
             Seen::Waiting => waiting = true,
             Seen::Refused(why) => {

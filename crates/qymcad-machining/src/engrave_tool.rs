@@ -31,6 +31,7 @@ use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_between::BETWEEN;
+use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
@@ -87,6 +88,15 @@ fn words_of(sort: LineSort) -> LineWords {
             depth: key!("cam-v-carve-depth"),
             job: CutterUse::Flank,
         },
+    }
+}
+
+/// The heights the tool of `sort` asks: the top of an engraving at its curves until chosen; that of a V-carving is
+/// their plane.
+fn heights_of(sort: LineSort) -> HeightsOf {
+    match sort {
+        LineSort::Engrave => HeightsOf::Cut { top: HeightFrom::Chain },
+        LineSort::VCarve => HeightsOf::Cone,
     }
 }
 
@@ -188,7 +198,7 @@ impl EngraveTool {
         }
         let bar = OpBar::put_on(&mut spec, &diameter, words.job)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &curves)?;
-        crate::op_heights::put_on(&mut spec, &curves)?;
+        crate::op_heights::put_on(&mut spec, &curves, heights_of(sort))?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(EngraveTool { sort, spec, bench: bench.clone(), curves, depth, diameter, step, add, change, section, bar })
@@ -197,13 +207,14 @@ impl EngraveTool {
     /// THE REQUEST THE TOOL HOLDS NOW, by the one making of the request of a tool of the section ([`section_draft`]).
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
+        let chosen = BETWEEN.chosen(state).into_iter().chain(crate::op_heights::chosen(state));
         let ask = DraftAsk {
             spec: &self.spec,
             bench: &self.bench,
             slot: &self.curves,
             also: Vec::new(),
             ops,
-            choices: self.bar.asked(state).collect(),
+            choices: self.bar.asked(state).chain(chosen).collect(),
             switches: Vec::new(),
         };
         section_draft(state, read, ask)
@@ -223,7 +234,7 @@ impl Tool for EngraveTool {
 
     /// What was selected before the command is taken at once: the curves, texts and regions of a sketch of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), heights_of(self.sort)))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -375,7 +386,12 @@ impl crate::command::Offered for EngraveTool {
             reopened: Vec::new(),
             words: Vec::new(),
             modes: match self.sort {
-                LineSort::Engrave => [OpBar::cases(&made, CutterUse::Engrave)?, BETWEEN.cases(&made)?].concat(),
+                LineSort::Engrave => [
+                    OpBar::cases(&made, CutterUse::Engrave)?,
+                    BETWEEN.cases(&made)?,
+                    crate::op_heights::cases(heights_of(self.sort), &made)?,
+                ]
+                .concat(),
                 LineSort::VCarve => OpBar::cases(&made, CutterUse::Flank)?,
             },
             switches: Vec::new(),

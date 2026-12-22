@@ -1,8 +1,8 @@
 //! THE PRODUCER of the overlays of the scene: what the 3D view draws over the bodies from the scene itself, and what
 //! lights. The one job owned here: lay the datums by [`SceneDatum::shape`], the base planes by
 //! [`SceneBasePlane::square`], the sketches shown by their curves, points and texts, and the thing under the pointer or
-//! selected (a contour of a sketch among them) in the meaning it has, so every painter draws one list and the pick takes
-//! a plane where its square is drawn.
+//! selected (a contour of a sketch among them) in the meaning it has, so every painter draws one list and the pick
+//! takes a plane where its square is drawn.
 //!
 //! [`SceneDatum::shape`]: qymcad_scene::SceneDatum
 //! [`SceneBasePlane::square`]: qymcad_scene::SceneBasePlane
@@ -194,7 +194,7 @@ fn datum_marks(shape: DatumShape, paint: Paint) -> Vec<Overlay> {
                 square(&drawn, pick(OverlayRole::PlaneIdle), width),
                 Overlay::Lines {
                     space: Space::World,
-                    points: vec![origin, tip],
+                    points: Arc::from([origin, tip]),
                     role: OverlayRole::PlaneNormal,
                     stroke: Stroke::solid(AXIS_LINE),
                 },
@@ -202,7 +202,7 @@ fn datum_marks(shape: DatumShape, paint: Paint) -> Vec<Overlay> {
         }
         DatumShape::Piece(piece) => vec![Overlay::Lines {
             space: Space::World,
-            points: vec![piece.from, piece.to],
+            points: Arc::from([piece.from, piece.to]),
             role: pick(OverlayRole::DatumAxis),
             stroke: Stroke::solid(if hot { DATUM_AXIS_HOT_LINE } else { AXIS_LINE }),
         }],
@@ -237,7 +237,7 @@ fn square(drawn: &DrawnSquare, role: OverlayRole, width: f64) -> Overlay {
     let corners = drawn.corners();
     let mut points = corners.to_vec();
     points.push(corners[0]);
-    Overlay::Lines { space: Space::World, points, role, stroke: Stroke::solid(width) }
+    Overlay::Lines { space: Space::World, points: points.into(), role, stroke: Stroke::solid(width) }
 }
 
 /// The radius of the ring about the middle of a line picked there, points, and of the dot in it: a ring of 6 in the

@@ -197,6 +197,8 @@ pub enum CamRefusal {
         /// The id asked.
         operation: OperationId,
     },
+    /// The run of a setup was stopped: another was asked in its place.
+    Stopped,
     /// The row of the plan is as asked: nothing to change.
     OperationUnchanged {
         /// The row.
@@ -403,6 +405,7 @@ impl Said for CamRefusal {
             CamRefusal::ThicknessOutOfRange => Phrase::new(key!("cam-sheet-thickness-out-of-range")),
             CamRefusal::NoSuchOffset => Phrase::new(key!("cam-setup-no-such-offset")),
             CamRefusal::NoSuchOperation { .. } => Phrase::new(key!("cam-no-such-operation")),
+            CamRefusal::Stopped => Phrase::new(key!("cam-sim-stopped")),
             CamRefusal::OperationUnchanged { .. } => Phrase::new(key!("cam-operation-unchanged")),
             CamRefusal::KindChanged { .. } => Phrase::new(key!("cam-operation-kind-changed")),
             CamRefusal::LoopsCross => Phrase::new(key!("cam-curves-cross")),
@@ -461,7 +464,8 @@ impl Said for CamRefusal {
             | CamRefusal::OperationUnchanged { .. }
             | CamRefusal::FixtureUnchanged { .. }
             | CamRefusal::ProgramUnchanged { .. }
-            | CamRefusal::FolderUnchanged => Tone::Info,
+            | CamRefusal::FolderUnchanged
+            | CamRefusal::Stopped => Tone::Info,
             CamRefusal::KitEmpty
             | CamRefusal::KitNotHeld
             | CamRefusal::PlaceOutOfRange

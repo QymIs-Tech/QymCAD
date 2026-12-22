@@ -150,6 +150,12 @@ impl Said for InputRefusal {
             InputRefusal::RetractNotAboveTop { retract, top } => Phrase::new(key!("toolpath-retract-not-above-top"))
                 .with("retract", Arg::length(retract))
                 .with("top", Arg::length(top)),
+            InputRefusal::FeedAboveRetract { feed, retract } => Phrase::new(key!("toolpath-feed-above-retract"))
+                .with("feed", Arg::length(feed))
+                .with("retract", Arg::length(retract)),
+            InputRefusal::FeedNotAboveTop { feed, top } => Phrase::new(key!("toolpath-feed-not-above-top"))
+                .with("feed", Arg::length(feed))
+                .with("top", Arg::length(top)),
             InputRefusal::BottomNotBelowTop { top, bottom } => Phrase::new(key!("toolpath-bottom-not-below-top"))
                 .with("top", Arg::length(top))
                 .with("bottom", Arg::length(bottom)),
@@ -223,6 +229,8 @@ impl Said for InputRefusal {
             | InputRefusal::DwellZero
             | InputRefusal::ClearanceBelowRetract { .. }
             | InputRefusal::RetractNotAboveTop { .. }
+            | InputRefusal::FeedAboveRetract { .. }
+            | InputRefusal::FeedNotAboveTop { .. }
             | InputRefusal::BottomNotBelowTop { .. }
             | InputRefusal::TooManyPasses { .. }
             | InputRefusal::NoHoles
@@ -406,6 +414,7 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::NoRegions => Phrase::new(key!("toolpath-pocket-no-regions")),
             PocketRefusal::HelixTooWide { radius } => of(key!("toolpath-pocket-helix-too-wide"), "radius", radius),
             PocketRefusal::ToolTooBig { diameter } => of(key!("toolpath-pocket-tool-too-big"), "diameter", diameter),
+            PocketRefusal::LeadHitsWall => Phrase::new(key!("toolpath-pocket-lead-hits-wall")),
             PocketRefusal::TooManyRings { most } => {
                 Phrase::new(key!("toolpath-pocket-too-many-rings")).with("most", Arg::count(most))
             }
@@ -426,6 +435,7 @@ impl Said for crate::PocketRefusal {
             PocketRefusal::NoRegions
             | PocketRefusal::ToolTooBig { .. }
             | PocketRefusal::HelixTooWide { .. }
+            | PocketRefusal::LeadHitsWall
             | PocketRefusal::TooManyRings { .. }
             | PocketRefusal::NoRoomToEnter { .. }
             | PocketRefusal::TooManySteps { .. } => Tone::Refusal,
@@ -641,6 +651,9 @@ impl Said for crate::ThreadRefusal {
             ThreadRefusal::NoDepth { major, hole } => {
                 of(key!("toolpath-thread-no-depth"), "major", major).with("hole", Arg::length(hole.mm))
             }
+            ThreadRefusal::TipFillsHole { tip, depth } => {
+                of(key!("toolpath-thread-tip-fills-hole"), "tip", tip).with("depth", Arg::length(depth.mm))
+            }
             ThreadRefusal::PassesOutOfRange { passes, most } => {
                 Phrase::new(key!("toolpath-thread-passes-out-of-range"))
                     .with("passes", Arg::count(passes))
@@ -658,6 +671,7 @@ impl Said for crate::ThreadRefusal {
         use crate::ThreadRefusal;
         match self {
             ThreadRefusal::NoThreads
+            | ThreadRefusal::TipFillsHole { .. }
             | ThreadRefusal::CutterTooWide { .. }
             | ThreadRefusal::NoDepth { .. }
             | ThreadRefusal::PassesOutOfRange { .. }

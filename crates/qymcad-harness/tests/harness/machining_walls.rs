@@ -1,11 +1,11 @@
-//! THE WALLS OF A CONTOUR AND OF A POCKET, from the click: the stock, the finishing pass, the overcut and the way of
-//! milling typed in the box are kept in the record, stand in the box again when the operation is reopened, and a
-//! change of one of them leaves the rest as they were.
+//! THE WALLS OF A CONTOUR, OF A POCKET AND OF A BORING, from the click: the stock, the finishing pass, the overcut and
+//! the way of milling typed in the box are kept in the record, stand in the box again when the operation is reopened,
+//! and a change of one of them leaves the rest as they were.
 
 use qymcad_cam::{ContourRecord, PocketRecord};
 use qymcad_harness::{Driver, Fixture, RunEnds, RunOn};
 use qymcad_phrase::key;
-use qymcad_tool::{Aim, Code, FieldKey, code};
+use qymcad_tool::{Aim, Code, code};
 use qymcad_toolpath::Direction;
 
 use crate::machining::{contours, enter, pockets, reopened, the_one};
@@ -19,7 +19,7 @@ struct Typed {
 /// Types `fields` in turn.
 fn type_in(driver: &mut Driver, fields: &[Typed]) {
     for Typed { field, text } in fields {
-        driver.type_field(&FieldKey::of(field.clone()), text).unwrap_or_else(|fault| panic!("{field:?}: {fault:?}"));
+        crate::machining_entry::put(driver, field, text);
     }
 }
 
@@ -63,6 +63,40 @@ fn the_walls_of_a_contour_are_kept_as_typed_and_shown_again() {
     enter(&mut driver);
     let climb = the_one(contours(&driver));
     assert_eq!(climb, ContourRecord { finish: None, direction: Direction::Climb, ..changed });
+    driver.quit();
+}
+
+/// The borings the section holds.
+fn borings(driver: &Driver) -> Vec<qymcad_cam::BoreRecord> {
+    use qymcad_cam::OperationKind::Bore;
+    crate::machining::cam_operations(driver, |kind| if let Bore(one) = kind { Some(one.clone()) } else { None })
+}
+
+#[test]
+fn the_finishing_pass_of_a_boring_is_kept_as_typed_and_shown_again() {
+    let mut driver = crate::start("machining-walls-boring");
+    Fixture::HoleBlockOnSetup.build(&mut driver).expect("the block with a hole on its setup");
+    let rim = Aim::Edge(qymcad_math::Point3 { x: 20.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+    qymcad_harness::run_on(&mut driver, RunOn { aim: &rim, command: code!("bore"), ends: RunEnds::InHand })
+        .expect("Bore in hand");
+    driver.press(key!("cam-finishing")).expect("Finishing pass pressed");
+    driver.settle().expect("settled");
+    type_in(&mut driver, &[Typed { field: code!("finish-stock"), text: "0.4" }]);
+    enter(&mut driver);
+    let made = the_one(borings(&driver));
+    assert!(made.finish.is_some_and(|finish| (finish.mm - 0.4).abs() < 1e-9), "{:?}", made.finish);
+
+    // the pitch changed: the finishing pass stays as it was
+    reopened(&mut driver, key!("cam-plan-bore-row"));
+    type_in(&mut driver, &[Typed { field: code!("pitch"), text: "0.5" }]);
+    enter(&mut driver);
+    let changed = the_one(borings(&driver));
+    assert_eq!(changed, qymcad_cam::BoreRecord { pitch: qymcad_math::Length::mm(0.5), ..made });
+
+    reopened(&mut driver, key!("cam-plan-bore-row"));
+    driver.press(key!("cam-finishing")).expect("Finishing pass pressed off");
+    enter(&mut driver);
+    assert_eq!(the_one(borings(&driver)), qymcad_cam::BoreRecord { finish: None, ..changed });
     driver.quit();
 }
 

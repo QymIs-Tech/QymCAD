@@ -1,10 +1,10 @@
 //! The tool "Chamfer": the edges at the top of the walls of a part brought in bevelled by the flanks of a cone - a
-//! chamfer mill or a V-bit - outside them, or inside where its switch is on, climb or conventional by another. What was selected before the command - a
-//! face or edges of a copy - is taken at once; with nothing selected the tool waits for a click on a face or an edge
-//! of a copy. The width of the chamfer, how far the point of the cone goes under it and the cutter's diameter stand in
-//! the box at the edges. The path is drawn before Enter as the path is computed ([`crate::path_view`]); a path refused
-//! is said and Enter makes nothing. The one job owned here: the tool, its spec and its command; what it makes is a
-//! request on the Machining's section, read by [`crate::chamfers`].
+//! chamfer mill or a V-bit - outside them, or inside where its switch is on, climb or conventional by another. What was
+//! selected before the command - a face or edges of a copy - is taken at once; with nothing selected the tool waits for
+//! a click on a face or an edge of a copy. The width of the chamfer, how far the point of the cone goes under it and
+//! the cutter's diameter stand in the box at the edges. The path is drawn before Enter as the path is computed
+//! ([`crate::path_view`]); a path refused is said and Enter makes nothing. The one job owned here: the tool, its spec
+//! and its command; what it makes is a request on the Machining's section, read by [`crate::chamfers`].
 
 use qymcad_cam::{CamTool, ContourSide, OpRates, OperationId, OperationKind};
 use qymcad_doc::Refusal;
@@ -129,7 +129,7 @@ impl ChamferTool {
         let conventional = crate::wall_fields::put_direction(&mut spec)?;
         let bar = OpBar::put_on(&mut spec, &diameter, CutterUse::Flank)?;
         Rates::from(OpRates::ENGRAVER).put_on(&mut spec, &chain)?;
-        crate::op_heights::put_on(&mut spec, &chain)?;
+        crate::op_heights::put_on(&mut spec, &chain, crate::op_heights::HeightsOf::Cone)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         let bench = bench.clone();

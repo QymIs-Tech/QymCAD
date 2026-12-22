@@ -50,6 +50,7 @@ mod pairs;
 mod plate;
 mod prep;
 mod project;
+mod recast;
 mod rect;
 mod refusals;
 mod relaid;

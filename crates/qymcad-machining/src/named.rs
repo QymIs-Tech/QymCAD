@@ -3,9 +3,11 @@
 //! reopened on it or a row of a panel, the request a button of its row makes, and the row of the plan a setup and an
 //! operation stand in, with the manual steps between them.
 
+use std::collections::BTreeMap;
+
 use qymcad_cam::{
     CamOperation, CamSection, CamToolId, FixtureId, OperationEntry, OperationId, OperationKind, PlanRow, ProgramId,
-    RowPlace, Setup, SetupId,
+    RowEntry, RowPlace, RowUse, Setup, SetupId,
 };
 use qymcad_doc::{ItemRef, LaidKind, LaidRef, Name, Refusal, shown_name};
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
@@ -551,6 +553,36 @@ pub(crate) fn operations_named(section: &CamSection, setup: SetupId) -> impl Ite
         .map(|(place, entry)| OperationNamed { entry, name: operation_name(place, entry.op) })
 }
 
+/// A row of the plan with the name it goes by there.
+pub(crate) struct RowNamed<'a> {
+    /// The row.
+    pub(crate) row: RowEntry<'a>,
+    /// The name of an operation; `None` for a manual step, which says its own words.
+    pub(crate) name: Option<Phrase>,
+}
+
+/// THE ROWS OF EVERY SETUP in the order they are cut, each operation by the name of its row ([`operation_name`]), in
+/// one walk of the plan: for whoever lays every setup at once.
+pub(crate) fn rows_named(section: &CamSection) -> BTreeMap<SetupId, Vec<RowNamed<'_>>> {
+    let mut setups: BTreeMap<SetupId, Vec<RowNamed<'_>>> = BTreeMap::new();
+    let mut place = 0;
+    for row in section.rows() {
+        let name = row.row.operation().map(|op| operation_name(place, op));
+        place += usize::from(name.is_some());
+        setups.entry(row.row.setup()).or_default().push(RowNamed { row, name });
+    }
+    setups
+}
+
+/// The name of every operation as its row of the plan shows it, in one walk of the plan.
+pub(crate) fn operation_names(section: &CamSection) -> BTreeMap<OperationId, Phrase> {
+    let mut names = BTreeMap::new();
+    for (place, entry) in section.operations().enumerate() {
+        names.insert(entry.id, operation_name(place, entry.op));
+    }
+    names
+}
+
 /// The name the operation `operation` goes by in the plan.
 pub(crate) fn name_of_operation(section: &CamSection, operation: OperationId) -> Option<Phrase> {
     let setup = section.operation(operation)?.setup;
@@ -565,8 +597,12 @@ pub(crate) fn used_by(section: &CamSection, tool: CamToolId) -> Vec<Arg> {
 
 /// Those of [`operations_named`] that are worked.
 pub(crate) fn worked_named(section: &CamSection, setup: SetupId) -> impl Iterator<Item = OperationNamed<'_>> {
-    let worked: Vec<OperationId> = section.worked_in(setup).map(|entry| entry.id).collect();
-    operations_named(section, setup).filter(move |named| worked.contains(&named.entry.id))
+    let operations = section.rows().filter(|row| row.row.operation().is_some()).enumerate();
+    let worked = operations.filter(move |(_, row)| row.used == RowUse::Worked && row.row.setup() == setup);
+    worked.filter_map(|(place, row)| {
+        let entry = row.operation()?;
+        Some(OperationNamed { entry, name: operation_name(place, entry.op) })
+    })
 }
 
 /// The words `word` with the place `place` from 0 as their number from 1.
@@ -621,21 +657,25 @@ pub(crate) fn place_asked(request: &SectionRequest) -> Result<RowPlace, Refusal>
 
 /// WHAT A CARRY IN THE PLAN ASKS, as one step: a row let go on another is put before or after it, into its setup too;
 /// one let go on a setup goes into it after its last row, let go under it before its first, let go over it after the
-/// last row of the setup above. `None` for what is no row of the plan, and for a setup or a part carried.
+/// last row of the setup above. A setup let go on another is put before or after it ([`setup_carried`]). `None` for
+/// what is no row of the plan, and for a part carried.
 pub(crate) fn carried(bench: &WorkbenchId, section: &CamSection, carry: &qymcad_tool::ListCarried) -> Option<BenchAsk> {
     let picked = |item: &RowCode| ListPicked { row: carry.row.clone(), item: item.clone() };
-    let moved = record_picked::<OperationId>(&picked(&carry.item))?;
+    let dragged = picked(&carry.item);
+    if let Some(setup) = record_picked::<SetupId>(&dragged) {
+        return setup_carried(
+            bench,
+            section,
+            SetupCarried { moved: setup, onto: &picked(&carry.onto), zone: carry.zone },
+        );
+    }
+    let moved = record_picked::<OperationId>(&dragged)?;
     if let Some(onto) = record_picked::<OperationId>(&picked(&carry.onto)) {
-        let place = match carry.zone {
-            qymcad_ops::DropZone::Before => RowPlace::Before,
-            // nothing stands under a row: let go on it is let go after it
-            qymcad_ops::DropZone::After | qymcad_ops::DropZone::Onto => RowPlace::After,
-        };
-        return carried_onto(bench, moved, Onto { row: onto, place });
+        return carried_onto(bench, moved, Onto { row: onto, place: beside(carry.zone) });
     }
     let setup = record_picked::<SetupId>(&picked(&carry.onto))?.id;
     let rows = |of: SetupId| section.rows().filter(move |entry| entry.row.setup() == of && entry.id != moved.id);
-    let row = |entry: qymcad_cam::RowEntry<'_>| Named { id: entry.id, sort: RowSort::of(entry.row) };
+    let row = |entry: RowEntry<'_>| Named { id: entry.id, sort: RowSort::of(entry.row) };
     let last_of = |of: SetupId| match rows(of).last() {
         Some(last) => carried_onto(bench, moved, Onto { row: row(last), place: RowPlace::After }),
         None => carried_into(bench, &[moved], of),
@@ -653,6 +693,51 @@ pub(crate) fn carried(bench: &WorkbenchId, section: &CamSection, carry: &qymcad_
     }
 }
 
+/// A setup carried in the plan and where it is let go.
+#[derive(Clone, Copy)]
+struct SetupCarried<'a> {
+    moved: Named<SetupId>,
+    onto: &'a ListPicked,
+    zone: qymcad_ops::DropZone,
+}
+
+/// WHAT A SETUP CARRIED ASKS: put before the setup it is let go on, or after it - let go on a row of a setup counts as
+/// let go on that setup, its rows going with it.
+fn setup_carried(bench: &WorkbenchId, section: &CamSection, carried: SetupCarried<'_>) -> Option<BenchAsk> {
+    let SetupCarried { moved, onto, zone } = carried;
+    let onto = match record_picked::<SetupId>(onto) {
+        Some(setup) => setup.id,
+        None => section.row(record_picked::<OperationId>(onto)?.id)?.setup(),
+    };
+    let onto = put_of(Named { id: onto, sort: SetupSort::Setup })?;
+    placed_by(bench, CamStep::MoveSetup, Placed { moved: put_of(moved)?, onto, place: beside(zone) })
+}
+
+/// The side of a record of its own kind another is let go on: nothing stands under it, so let go on it is let go after
+/// it.
+fn beside(zone: qymcad_ops::DropZone) -> RowPlace {
+    match zone {
+        qymcad_ops::DropZone::Before => RowPlace::Before,
+        qymcad_ops::DropZone::After | qymcad_ops::DropZone::Onto => RowPlace::After,
+    }
+}
+
+/// A record carried to a place beside another of its kind.
+struct Placed {
+    moved: SlotPut,
+    onto: SlotPut,
+    place: RowPlace,
+}
+
+/// The request of the step `step` that puts a record beside another.
+fn placed_by(bench: &WorkbenchId, step: CamStep, placed: Placed) -> Option<BenchAsk> {
+    let Placed { moved, onto, place } = placed;
+    let onto = SlotPut { slot: SlotKey::new(ONTO).ok()?, ..onto };
+    let choice = crate::tool_parts::ChoiceOf::of(PLACE, place_code(place)).mode().ok()?;
+    let request = request_on(bench, step, vec![moved, onto])?;
+    Some(BenchAsk::Section(SectionRequest { choices: vec![choice], ..request }))
+}
+
 /// The row another is let go on, and the side of it.
 #[derive(Clone, Copy)]
 struct Onto {
@@ -662,12 +747,8 @@ struct Onto {
 
 /// The row `moved` put beside another.
 fn carried_onto(bench: &WorkbenchId, moved: Named<OperationId>, onto: Onto) -> Option<BenchAsk> {
-    let onto_put = SlotPut { slot: SlotKey::new(ONTO).ok()?, ..put_of(onto.row)? };
-    let choice = crate::tool_parts::ChoiceOf::of(PLACE, place_code(onto.place)).mode().ok()?;
-    Some(BenchAsk::Section(SectionRequest {
-        choices: vec![choice],
-        ..request_on(bench, CamStep::MoveOperation, vec![put_of(moved)?, onto_put])?
-    }))
+    let placed = Placed { moved: put_of(moved)?, onto: put_of(onto.row)?, place: onto.place };
+    placed_by(bench, CamStep::MoveOperation, placed)
 }
 
 /// WHAT PUTS THE ROWS `rows` INTO THE SETUP `setup`, after its last, asks, as one step.

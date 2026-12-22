@@ -1,6 +1,6 @@
 //! WHAT IS DONE WITH THE ROWS OF THE PLAN, from the click: the menu of the right button on a setup, an operation, a
-//! manual step and a part, the keys of a delete, a rename and a copy on what is selected - each one step that undo takes
-//! back whole, and nothing of the CAD touched.
+//! manual step and a part, the keys of a delete, a rename and a copy on what is selected - each one step that undo
+//! takes back whole, and nothing of the CAD touched.
 
 use qymcad_cam::{CamSection, RowUse};
 use qymcad_harness::{Driver, Fixture, active_setup_place, manual_step, plan_row_words, press_machining};
@@ -193,7 +193,7 @@ fn delete_in_the_machining_never_asks_about_a_record_of_the_cad_left_selected() 
     let steps = driver.undo_steps().expect("the steps");
     driver.key(egui::Key::Delete).expect("Delete");
     driver.settle().expect("the program comes to rest");
-    let asked = driver.widget(&driver.say(key!("tree-delete-yes"))).is_some();
+    let asked = driver.widget(&driver.say(key!("confirm-yes"))).is_some();
     let after = driver.undo_steps().expect("the steps");
     driver.quit();
     assert!(!asked, "a delete in the Machining asks about the CAD");
@@ -266,4 +266,36 @@ fn with_one_setup_there_is_nowhere_to_move_a_row_to() {
     assert_eq!(after, before);
     assert_eq!(setups, vec![0]);
     assert_eq!(active, Some(0));
+}
+
+/// A SETUP DRAGGED ABOVE ANOTHER IN THE PLAN IS WORKED BEFORE IT, its rows with it, from the click: the second setup
+/// dragged by its row onto the top edge of the row of the first; one step, which undo takes back.
+#[test]
+fn a_setup_dragged_above_another_in_the_plan_is_worked_before_it_with_its_rows() {
+    let mut driver = two_setups("machining-setup-carried");
+    let ids = |driver: &Driver| cam_section(driver).setups().map(|entry| entry.id).collect::<Vec<_>>();
+    // each row by the setup it stands in, whatever the order of the setups
+    let rows = |driver: &Driver| {
+        let mut stood: Vec<_> = cam_section(driver).rows().map(|entry| (entry.id, entry.row.setup())).collect();
+        stood.sort();
+        stood
+    };
+    let start = ids(&driver);
+    let stood = rows(&driver);
+    let steps = driver.undo_steps().expect("the steps");
+    let Rows { setup, other, .. } = Rows::of(&driver);
+    let carried = qymcad_harness::RowCarried { row: &other, above: &setup };
+    qymcad_harness::carry_plan_row(&mut driver, carried).expect("the second setup dragged above the first");
+    let turned = ids(&driver);
+    let with_it = rows(&driver);
+    let taken = driver.undo_steps().expect("the steps");
+    driver.undo().expect("undo");
+    driver.settle().expect("the program comes to rest");
+    let back = ids(&driver);
+    driver.quit();
+    assert_eq!(start.len(), 2, "two setups");
+    assert_eq!(turned, [start[1], start[0]], "the setup dragged does not stand first");
+    assert_eq!(with_it, stood, "a row left its setup");
+    assert_eq!(taken, steps + 1, "the drag is not one step");
+    assert_eq!(back, start, "undo does not give the order back");
 }

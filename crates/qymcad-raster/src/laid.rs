@@ -6,6 +6,9 @@
 //! A mark keeps whether a body in front hides it ([`OverDepth`]); a mark in the model carries the camera's reversed
 //! depth number at each end, so a painter with a depth buffer tests it, and a painter without one draws it over.
 
+use std::borrow::Cow;
+
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Frame3, Point3, Rgb};
 use qymcad_mesh::Triangle3;
 use qymcad_phrase::Phrase;
@@ -194,7 +197,7 @@ pub fn lay_overlays(ask: &LayAsk<'_>) -> LaidOverlays {
     for overlay in &ask.overlays.items {
         lay(&work, overlay, 0, &mut laid);
     }
-    qymcad_math::work::did(qymcad_math::work::WorkKind::MarkLaid, laid.marks.len());
+    did(WorkKind::MarkLaid, laid.marks.len());
     laid
 }
 
@@ -338,7 +341,7 @@ fn fill_faces(work: &Work<'_>, shaded: Shaded<'_>, marks: &mut Vec<LaidMark>) {
         // the names asked by a set: a rounding of a grid lights thousands of faces at once, and each triangle of the
         // body is read against them
         let faces: std::collections::BTreeSet<qymcad_doc::NameId> = faces.iter().copied().collect();
-        qymcad_math::work::did(qymcad_math::work::WorkKind::TriangleSought, shown.own_triangles().len());
+        did(WorkKind::TriangleSought, shown.own_triangles().len());
         for t in shown.triangles().filter(|t| t.face.is_some_and(|f| faces.contains(&f))) {
             fill_one(work, t.corners, fill, marks);
         }
@@ -387,17 +390,20 @@ struct Pen {
     dash: Dash,
 }
 
-/// The points of a polyline in the world; `None` for an item the scene does not show.
-fn placed(scene: &Scene, space: Space, points: &[Point3]) -> Option<Vec<Point3>> {
-    match space {
-        Space::World => Some(points.to_vec()),
+/// The points of a polyline in the world: those given there as they stand, the others carried, each counted as
+/// [`WorkKind::PointCarried`]; `None` for an item the scene does not show.
+fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'p, [Point3]>> {
+    let carried: Vec<Point3> = match space {
+        Space::World => return Some(Cow::Borrowed(points)),
         Space::Item(item) => {
             let world = scene.item(item)?.world();
-            Some(points.iter().map(|p| world.point(*p)).collect())
+            points.iter().map(|p| world.point(*p)).collect()
         }
-        Space::Sheet(frame) => Some(on_sheet(frame, points)),
-        Space::Sketch(sketch) => Some(on_sheet(scene.sketch(sketch)?.frame, points)),
-    }
+        Space::Sheet(frame) => on_sheet(frame, points),
+        Space::Sketch(sketch) => on_sheet(scene.sketch(sketch)?.frame, points),
+    };
+    did(WorkKind::PointCarried, points.len());
+    Some(Cow::Owned(carried))
 }
 
 /// Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.

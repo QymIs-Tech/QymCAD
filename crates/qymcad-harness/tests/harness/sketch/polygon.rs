@@ -6,7 +6,7 @@
 //! Reported behaviour: the choice "inscribed / circumscribed" did nothing - the polygon was always built inscribed.
 
 use qymcad_doc::{EntityKind, FigureShape, OnCircle};
-use qymcad_harness::{Button, DragPath, Driver, Fixture};
+use qymcad_harness::{Button, DragPath, Driver, Fixture, ListChoice};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
@@ -214,10 +214,9 @@ fn top_of(driver: &Driver, words: &str) -> Option<f32> {
 }
 
 /// THE SIZE OF A POLYGON IS LED BY ITS SIGN AND STANDS FIRST, as the released box laid it (`shape_now`: the radius led
-/// by "R", then the angle, then the sides; `dim_rows`: the sign a button that switches the size): a polygon drawn
-/// shows "R" above "Angle" above "Sides"; "R" pressed reads the diameter's sign and shows the diameter, and 50 typed
-/// lays the circle's dimension as a diameter of 50 - the circle 25 in radius. Red before: the size had no sign before
-/// it and no diameter to show.
+/// by "R", then the angle, then the sides; `dim_rows`: the sign switches the size): a polygon drawn shows "R" above
+/// "Angle" above "Sides"; the diameter's sign chosen from the list of the sign shows the diameter, and 50 typed lays
+/// the circle's dimension as a diameter of 50 - the circle 25 in radius.
 #[test]
 fn the_size_of_a_polygon_is_led_by_its_sign_first_and_the_sign_switches_it_to_a_diameter() {
     let mut wrong = Vec::new();
@@ -230,22 +229,23 @@ fn the_size_of_a_polygon_is_led_by_its_sign_first_and_the_sign_switches_it_to_a_
     driver.settle().expect("settled");
     let angle = driver.say(qymcad_phrase::key!("sk-angle"));
     let sides = driver.say(qymcad_phrase::key!("opt-sides"));
-    let tops = [top_of(&driver, "R"), top_of(&driver, &angle), top_of(&driver, &sides)];
+    let sign = driver.list_showing("R").map(|rect| rect.center().y);
+    let tops = [sign, top_of(&driver, &angle), top_of(&driver, &sides)];
     let ordered = matches!(tops, [Some(r), Some(a), Some(n)] if r < a && a < n);
     if !ordered {
         wrong.push(format!("the rows R, {angle}, {sides} stand at {tops:?}, wanted top to bottom"));
     }
-    if driver.widget("R").is_some_and(|node| node.role == "Button") {
-        driver.press_words("R").expect("R pressed");
+    if driver.list_showing("R").is_some() {
+        driver.choose_in_list(ListChoice { showing: "R", choice: "\u{d8}" }).expect("the diameter chosen");
         driver.settle().expect("settled");
-        if driver.widget("\u{d8}").is_none_or(|node| node.role != "Button") {
-            wrong.push("R pressed: the sign does not read the diameter's".to_owned());
+        if driver.list_showing("\u{d8}").is_none() {
+            wrong.push("the diameter chosen: the sign does not show it".to_owned());
         }
         driver.type_field(&FieldKey::of(code!("diameter")), "50").expect("the diameter typed");
         driver.enter().expect("Enter");
         driver.put_down().expect("put down");
     } else {
-        wrong.push("no button R before the size".to_owned());
+        wrong.push("no list showing R before the size".to_owned());
     }
     let now = driver
         .harness()

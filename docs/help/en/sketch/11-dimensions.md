@@ -11,7 +11,7 @@
   then dimension the line it lays - its own size is laid as a reference, a distance from it to the sketch drives. The bar also offers **Arc length dimension** and **Tangent dimension (edge to edge)**.
 - **Angular dimension**: **by 2 lines** (the angle between them, more than 0 and less than 180°) or **by 3 points** -
   A, the vertex, C (less than 360°).
-- **Radius / diameter**: a click on a circle or an arc; the R/Ø sign switches between them. A curve already sized gets
+- **Radius / diameter**: a click on a circle or an arc; the R/Ø list by the number picks one or the other. A curve already sized gets
   its value edited, not a second dimension.
 
 A placed dimension opens its box: type a number or a formula - `50`, `w/2` - and press **Enter**; the **ref.** tick

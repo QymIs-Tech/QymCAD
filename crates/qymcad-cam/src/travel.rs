@@ -1,11 +1,33 @@
-//! THE TRAVEL HEIGHTS OF AN OPERATION, whatever its kind: where the cutter travels between chains or holes, and where
-//! it comes down to at a rapid before it feeds. The one job owned here: reading and setting these two for every kind,
-//! each kept as its record keeps it - a height from its reference (the top of the stock for a fresh one) of a cut, the
-//! clearance and the plane R over the top of the stock of a drilling, a boring and a thread milling.
+//! THE HEIGHTS OF AN OPERATION A PERSON SETS BY HAND, whatever its kind: where the cutter travels between chains or
+//! holes, where it rises to, where it feeds from and the top of what it cuts. The one job owned here: reading and
+//! setting them for every kind that has them, each kept as its record keeps it - a height from its reference (the top
+//! of the stock for a fresh one) of a cut, the clearance and the plane R over the top of the stock of a drilling, a
+//! boring and a thread milling, which feed from that plane.
 
 use qymcad_math::Length;
+use serde::{Deserialize, Serialize};
 
-use crate::{DrillHeights, HelicalHeights, OpHeights, OperationKind};
+use crate::{
+    ChamferRecord, ContourRecord, DrillHeights, EngraveRecord, FaceRecord, FlatsRecord, HeightAt, HelicalHeights,
+    OpHeights, OperationKind, PocketRecord, SlotRecord,
+};
+
+/// Where the cutter of a cut feeds down from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum FeedHeight {
+    /// From the retract height, wherever it is set.
+    #[default]
+    Retract,
+    /// From a height of its own, between the retract and the top of the cut: down to it at a rapid.
+    At(HeightAt),
+}
+
+impl FeedHeight {
+    /// Whether it is the retract, which a file does not say.
+    pub(crate) fn is_retract(&self) -> bool {
+        matches!(self, FeedHeight::Retract)
+    }
+}
 
 /// The two heights of an operation a person sets by hand, each over its reference.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,6 +78,73 @@ impl DrillHeights {
 }
 
 impl OperationKind {
+    /// The heights a cut along curves keeps whole; `None` for a chamfer, whose top and bottom its cone tells, and for
+    /// an operation of holes.
+    fn cut_heights(&self) -> Option<&OpHeights> {
+        match self {
+            OperationKind::Contour(ContourRecord { heights, .. })
+            | OperationKind::Pocket(PocketRecord { heights, .. })
+            | OperationKind::Flats(FlatsRecord { heights, .. })
+            | OperationKind::Face(FaceRecord { heights, .. })
+            | OperationKind::Slot(SlotRecord { heights, .. })
+            | OperationKind::Engrave(EngraveRecord { heights, .. })
+            | OperationKind::VCarve(EngraveRecord { heights, .. }) => Some(heights),
+            OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
+                None
+            }
+        }
+    }
+
+    /// [`OperationKind::cut_heights`], to be set.
+    fn cut_heights_mut(&mut self) -> Option<&mut OpHeights> {
+        match self {
+            OperationKind::Contour(ContourRecord { heights, .. })
+            | OperationKind::Pocket(PocketRecord { heights, .. })
+            | OperationKind::Flats(FlatsRecord { heights, .. })
+            | OperationKind::Face(FaceRecord { heights, .. })
+            | OperationKind::Slot(SlotRecord { heights, .. })
+            | OperationKind::Engrave(EngraveRecord { heights, .. })
+            | OperationKind::VCarve(EngraveRecord { heights, .. }) => Some(heights),
+            OperationKind::Chamfer(_) | OperationKind::Drill(_) | OperationKind::Bore(_) | OperationKind::Thread(_) => {
+                None
+            }
+        }
+    }
+
+    /// THE TOP OF WHAT IT CUTS, where a person sets it; `None` for an operation of holes and for a cut of a cone, whose
+    /// top is the plane of its curves: the depth of its point is told by the width from there.
+    #[must_use]
+    pub fn top(&self) -> Option<HeightAt> {
+        if matches!(self, OperationKind::VCarve(_)) { None } else { self.cut_heights().map(|heights| heights.top) }
+    }
+
+    /// [`OperationKind::top`], to be set.
+    pub fn top_mut(&mut self) -> Option<&mut HeightAt> {
+        if matches!(self, OperationKind::VCarve(_)) {
+            None
+        } else {
+            self.cut_heights_mut().map(|heights| &mut heights.top)
+        }
+    }
+
+    /// WHERE IT FEEDS DOWN FROM; `None` for an operation of holes, which feeds from its plane R
+    /// ([`TravelHeights::retract`]).
+    #[must_use]
+    pub fn feed_height(&self) -> Option<FeedHeight> {
+        if let OperationKind::Chamfer(ChamferRecord { feed, .. }) = self {
+            return Some(*feed);
+        }
+        self.cut_heights().map(|heights| heights.feed)
+    }
+
+    /// [`OperationKind::feed_height`], to be set.
+    pub fn feed_height_mut(&mut self) -> Option<&mut FeedHeight> {
+        if let OperationKind::Chamfer(ChamferRecord { feed, .. }) = self {
+            return Some(feed);
+        }
+        self.cut_heights_mut().map(|heights| &mut heights.feed)
+    }
+
     /// ITS TRAVEL HEIGHTS, each over its reference.
     #[must_use]
     pub fn travel(&self) -> TravelHeights {

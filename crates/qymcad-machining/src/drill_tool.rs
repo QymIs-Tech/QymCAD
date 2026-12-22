@@ -16,24 +16,25 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, ContextCase, ContextKind, Derived, Draft,
     Editing, Ends, FieldAnchor, FieldCase, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, FixtureCase, Flow,
     Follow, FrameHooks, HitAnswer, IconId, Made, ModeOutcome, Naming, OpCode, Outcome, Pick, PressAnswer, PressKey,
-    PressSpec, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens,
-    SectionOutcome, Shown, SlotFill, SlotKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState,
-    WorkbenchId, WrongAim, usual,
+    PreviewKind, ProductKind, ProductSet, RefusalKind, Remember, ReopenTarget, Reopens, SectionOutcome, Shown,
+    SlotFill, SlotKey, TakenBy, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, WorkbenchId, WrongAim,
+    usual,
 };
 use qymcad_value::Quantity;
 
-use crate::chain::{ChainRead, SectionHeld};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::OperationAsked;
 use crate::drills::{
     ACROSS, BOTTOM, BottomChoice, CYCLE, CycleChoice, DEPTH, DRILL_DIAMETER, DWELL, HOLES, PECK, fresh_across,
-    holes_slot, same_diameter, walls_of,
+    holes_slot, walls_of,
 };
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
+use crate::same_diameter::{Pressed, SameDiameter};
 use crate::section::CamStep;
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each, kept,
@@ -45,8 +46,6 @@ pub(crate) const TOOL: &str = "drill";
 /// The head of its command.
 pub(crate) const HEAD: CommandHead =
     CommandHead { code: TOOL, word: key!("cam-drill"), icon: IconId::MachiningDrill, article: "machining/06-drill" };
-/// The button of the bar that takes every hole of the diameter picked.
-const SAME: &str = "same-diameter";
 /// The longest pause typed, seconds: a minute, past any pause at the bottom of a hole.
 const MOST_DWELL: f64 = 60.0;
 
@@ -60,7 +59,7 @@ pub(crate) struct DrillTool {
     dwell: FieldKey,
     across: FieldKey,
     depth: FieldKey,
-    same: PressKey,
+    same: SameDiameter,
     add: OpCode,
     change: OpCode,
     section: OwnSection,
@@ -104,7 +103,6 @@ impl DrillTool {
         let dwell = FieldKey::new(DWELL)?;
         let across = FieldKey::new(ACROSS)?;
         let depth = FieldKey::new(DEPTH)?;
-        let same = PressKey::new(SAME)?;
         let add = OpCode::new(CamStep::Add(OperationSort::Drill).code())?;
         let change = OpCode::new(CamStep::Change(OperationSort::Drill).code())?;
         let picked = Condition::Filled(holes.clone());
@@ -125,13 +123,7 @@ impl DrillTool {
             flow: Flow::Command,
             modes: vec![CYCLE.spec()?, BOTTOM.spec()?],
             switches: Vec::new(),
-            presses: vec![PressSpec {
-                key: same.clone(),
-                word: builtin(key!("cam-drill-same-diameter")),
-                face: qymcad_tool::PressFace::Words,
-                shown: Shown::When(picked.clone()),
-                hint: Some(builtin(key!("cam-drill-same-diameter-hint"))),
-            }],
+            presses: Vec::new(),
             slots: vec![holes_slot(&holes, key!("cam-drill-ask"))],
             fields: vec![
                 // the diameter of the holes picked, until the person types another drill
@@ -186,7 +178,8 @@ impl DrillTool {
         };
         let bar = OpBar::put_on(&mut spec, &diameter, qymcad_toolpath::CutterUse::Hole)?;
         Rates::from(DrillRates::DEFAULT).put_on(&mut spec, &holes)?;
-        crate::op_heights::put_on(&mut spec, &holes)?;
+        crate::op_heights::put_on(&mut spec, &holes, HeightsOf::Cycle)?;
+        let same = SameDiameter::put_on(&mut spec, &holes)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(DrillTool {
@@ -210,8 +203,8 @@ impl DrillTool {
     /// ([`section_draft`]): what Enter asks, and what the preview reads the operation from.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
-        let choices =
-            CYCLE.chosen(state).into_iter().chain(BOTTOM.chosen(state)).chain(self.bar.asked(state)).collect();
+        let own = CYCLE.chosen(state).into_iter().chain(BOTTOM.chosen(state));
+        let choices = own.chain(crate::op_heights::chosen(state)).chain(self.bar.asked(state)).collect();
         let switches = Vec::new();
         section_draft(
             state,
@@ -245,36 +238,16 @@ impl Tool for DrillTool {
 
     /// What was selected before the command is taken at once: the holes of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), HeightsOf::Cycle))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
         usual::fill_by_wants(&self.spec, state, pick)
     }
 
-    /// "Same diameter": every hole of the copy of the diameter of the holes picked put in the slot.
+    /// "Same diameter" ([`SameDiameter`]).
     fn pressed(&self, state: &ToolState, press: &PressKey, read: &ToolRead<'_>) -> PressAnswer {
-        if *press != self.same {
-            return PressAnswer::Pass;
-        }
-        let held = match self.section.held_in(read.doc) {
-            Ok(held) => held,
-            Err(refusal) => return PressAnswer::Refuse(refusal),
-        };
-        let chain_read = ChainRead::of_tool(read, SectionHeld { section: &held, own: &self.section });
-        let request = match self.drafted_request(state, read) {
-            Draft::Ready(Product::Section(request)) => request,
-            Draft::Refused(refused) => return PressAnswer::Refuse(refused.refusal),
-            Draft::Ready(_) | Draft::Waiting(_) | Draft::Settled(_) => return PressAnswer::Pass,
-        };
-        match same_diameter(&request, chain_read) {
-            Ok(values) => {
-                let mut next = state.clone();
-                next.slots.insert(self.holes.clone(), SlotFill::of(values));
-                PressAnswer::Replace(Box::new(next))
-            }
-            Err(refusal) => PressAnswer::Refuse(refusal),
-        }
+        self.same.answer(Pressed { press, state, own: &self.section }, read, || self.drafted_request(state, read))
     }
 
     fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow {
@@ -398,7 +371,9 @@ impl DrillTool {
             }
             case
         });
-        Ok(cycles.chain(bottoms).chain(OpBar::cases(made, qymcad_toolpath::CutterUse::Hole)?).collect())
+        let backs = crate::op_heights::cases(HeightsOf::Cycle, made)?;
+        let of_bar = OpBar::cases(made, qymcad_toolpath::CutterUse::Hole)?;
+        Ok(cycles.chain(bottoms).chain(backs).chain(of_bar).collect())
     }
 }
 

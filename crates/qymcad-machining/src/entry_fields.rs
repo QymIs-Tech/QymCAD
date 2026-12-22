@@ -1,11 +1,11 @@
 //! How the cutter of a cut gets into the material and out of it, as its tool shows it, in a section of its box of its
-//! own: the way down and its angle, the leads of a contour, the inner corners of the walls, and how far the rows of a
-//! facing run past the stock. The one job owned here: which of them a cut of each sort has, those rows and fields, what
-//! a request asks by them, and an operation reopened put back in them. The place a contour begins at is picked by
-//! [`crate::start_pick`].
+//! own: the way down and its angle, the leads of a contour, of the walls of a pocket and of flat areas, the inner
+//! corners of the walls, and how far the rows of a facing run past the stock. The one job owned here: which of them a
+//! cut of each sort has, those rows and fields, what a request asks by them, and an operation reopened put back in
+//! them. The place a contour begins at is picked by [`crate::start_pick`].
 
 use qymcad_cam::{
-    CamTool, ContourRecord, FaceRecord, FlatsRecord, OpEntry, OpLead, OperationKind, PocketRecord, SlotRecord,
+    CamTool, ContourRecord, FaceRecord, FlatsRecord, OpEntry, OpLead, OpLeads, OperationKind, PocketRecord, SlotRecord,
 };
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, Length};
@@ -25,7 +25,7 @@ use crate::op_choice::OpChoice;
 use crate::op_compensation::COMPENSATION;
 use crate::section::typed;
 use crate::tool_parts::{
-    BoxField, TickWords, bounded_spec, field_range, in_degrees, put_field, tick, with_number, with_switch,
+    BoxField, TickWords, bounded_spec, field_range, field_row, in_degrees, put_field, tick, with_number, with_switch,
 };
 
 /// The way down into the material.
@@ -70,7 +70,7 @@ const LEADS: &[Offered<LeadBy>] = &[
     Offered::new(LeadBy::Arc, Choosable { code: "arc", word: key!("cam-lead-arc") }),
 ];
 
-/// One of the two leads of a contour: its group and the field of its size.
+/// One of the two leads: its group and the field of its size.
 struct LeadRow {
     by: OpChoice<LeadBy>,
     size: &'static str,
@@ -86,13 +86,16 @@ const LEAD_IN: LeadRow = LeadRow {
     length: key!("cam-lead-in-length"),
     radius: key!("cam-lead-in-radius"),
 };
-/// The lead off the course: an arc, so no mark stays where the cutter leaves the wall.
+/// The lead off a contour: an arc, so no mark stays where the cutter leaves the wall.
 const LEAD_OUT: LeadRow = LeadRow {
     by: OpChoice { group: "lead-out", caption: key!("cam-lead-out"), all: LEADS, usual: LeadBy::Arc },
     size: "lead-out-size",
     length: key!("cam-lead-out-length"),
     radius: key!("cam-lead-out-radius"),
 };
+
+/// The lead off the walls of a pocket and of flat areas: none until chosen, the cutter goes on over the floor.
+const LEAD_OUT_OF_WALLS: LeadRow = LeadRow { by: OpChoice { usual: LeadBy::Nothing, ..LEAD_OUT.by }, ..LEAD_OUT };
 
 /// The switch of the relief of the inner corners.
 const RELIEVED: &str = "relieved-corners";
@@ -133,15 +136,19 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         spec.switches.push(tick(&SwitchKey::new(RELIEVED)?, &RELIEVED_WORDS));
         Ok(())
     };
+    let leads = |spec: &mut ToolSpec, both: [&LeadRow; 2]| -> Result<(), KitFault> {
+        for LeadRow { by, size, radius, length: _ } in both {
+            spec.modes.push(by.spec()?);
+            let led = Condition::Not(Box::new(by.is(LeadBy::Nothing)?));
+            field(spec, size, *radius, FieldDefault::Derived, Some(led))?;
+        }
+        Ok(())
+    };
     match sort {
         CutSort::Contour => {
             spec.modes.push(ENTRY.spec()?);
             helix(spec)?;
-            for LeadRow { by, size, radius, length: _ } in [&LEAD_IN, &LEAD_OUT] {
-                spec.modes.push(by.spec()?);
-                let led = Condition::Not(Box::new(by.is(LeadBy::Nothing)?));
-                field(spec, size, *radius, FieldDefault::Derived, Some(led))?;
-            }
+            leads(spec, [&LEAD_IN, &LEAD_OUT])?;
             spec.modes.push(COMPENSATION.spec()?);
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)?;
@@ -150,6 +157,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         CutSort::Pocket => {
             spec.modes.push(ENTRY.spec()?);
             helix(spec)?;
+            leads(spec, [&LEAD_IN, &LEAD_OUT_OF_WALLS])?;
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)?;
             relief(spec)
@@ -157,6 +165,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         CutSort::Flats => {
             spec.modes.push(ENTRY.spec()?);
             helix(spec)?;
+            leads(spec, [&LEAD_IN, &LEAD_OUT_OF_WALLS])?;
             spec.modes.push(BETWEEN.spec()?);
             put_slope(spec, curves)
         }
@@ -200,7 +209,7 @@ pub(crate) fn holds(key: &FieldKey) -> bool {
 /// THE ROWS OF THE WAY IN AND OUT in the box of the tool of `spec`: each choice over the sizes it asks for; of what the
 /// tool has not, nothing.
 pub(crate) fn rows(spec: &ToolSpec) -> Vec<BoxRow> {
-    let field = |code: &str| spec.fields.iter().find(|field| field.key.as_str() == code).map(|f| BoxRow::of(&f.key));
+    let field = |code: &str| field_row(spec, code);
     let switch = |code: &str| {
         let found = spec.switches.iter().find(|switch| switch.key.as_str() == code)?;
         Some(BoxRow::bare().option(BoxOption::Switch(found.key.clone())))
@@ -246,11 +255,14 @@ pub(crate) fn cases(sort: CutSort, made: &Outcome) -> Result<Vec<ModeCase>, KitF
             ENTRY.cases(made)?,
             LEAD_IN.by.cases(made)?,
             LEAD_OUT.by.cases(made)?,
-            COMPENSATION.cases(made)?,
+            crate::op_compensation::cases(made)?,
             BETWEEN.cases(made)?,
         ]
         .concat(),
-        CutSort::Pocket | CutSort::Flats => [ENTRY.cases(made)?, BETWEEN.cases(made)?].concat(),
+        CutSort::Pocket | CutSort::Flats => {
+            [ENTRY.cases(made)?, LEAD_IN.by.cases(made)?, LEAD_OUT_OF_WALLS.by.cases(made)?, BETWEEN.cases(made)?]
+                .concat()
+        }
         CutSort::Slot => [ENTRY_OF_SLOT.cases(made)?, BETWEEN.cases(made)?].concat(),
         CutSort::Face => BETWEEN.cases(made)?,
     })
@@ -269,8 +281,9 @@ pub(crate) fn offered(sort: CutSort, tool: &CamTool) -> Vec<FieldSet> {
     let helix = set(RADIUS, helix_offered(tool));
     let led = |lead: &LeadRow| set(lead.size, tool.radius());
     match sort {
-        CutSort::Contour => [helix, led(&LEAD_IN), led(&LEAD_OUT)].into_iter().flatten().collect(),
-        CutSort::Pocket | CutSort::Flats => helix.into_iter().collect(),
+        CutSort::Contour | CutSort::Pocket | CutSort::Flats => {
+            [helix, led(&LEAD_IN), led(&LEAD_OUT)].into_iter().flatten().collect()
+        }
         CutSort::Slot | CutSort::Face => Vec::new(),
     }
 }
@@ -308,6 +321,12 @@ fn lead_asked(request: &SectionRequest, lead: &LeadRow, tool: &CamTool) -> Resul
     })
 }
 
+/// The leads of the walls of a pocket or of flat areas `request` asks of the cutter `tool`.
+fn leads_asked(request: &SectionRequest, tool: &CamTool) -> Result<OpLeads, Refusal> {
+    let lead_in = lead_asked(request, &LEAD_IN, tool)?;
+    Ok(OpLeads { lead_in, lead_out: lead_asked(request, &LEAD_OUT_OF_WALLS, tool)? })
+}
+
 /// What `request` asks to be done at the inner corners.
 fn corners_asked(request: &SectionRequest) -> InnerCorners {
     match switched(request, RELIEVED) {
@@ -335,11 +354,13 @@ pub(crate) fn of_kind(request: &SectionRequest, kind: OperationKind, tool: &CamT
         OperationKind::Pocket(record) => OperationKind::Pocket(PocketRecord {
             entry: entry_asked(request, tool)?,
             corners: corners_asked(request),
+            leads: leads_asked(request, tool)?,
             between: BETWEEN.asked(request),
             ..record
         }),
         OperationKind::Flats(record) => OperationKind::Flats(FlatsRecord {
             entry: entry_asked(request, tool)?,
+            leads: leads_asked(request, tool)?,
             between: BETWEEN.asked(request),
             ..record
         }),
@@ -380,6 +401,11 @@ fn lead_again(state: ToolState, lead: &LeadRow, held: OpLead) -> ToolState {
     }
 }
 
+/// `state` with the leads `held` of the walls of a pocket or of flat areas put back.
+fn leads_again(state: ToolState, held: OpLeads) -> ToolState {
+    lead_again(lead_again(state, &LEAD_IN, held.lead_in), &LEAD_OUT_OF_WALLS, held.lead_out)
+}
+
 /// `state` with the switch of the inner corners standing as `corners` are.
 fn corners_again(state: ToolState, corners: InnerCorners) -> ToolState {
     with_switch(state, RELIEVED, if corners == InnerCorners::Relieved { Lit::On } else { Lit::Off })
@@ -395,9 +421,12 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
             BETWEEN.put(COMPENSATION.put(state, record.compensation), record.between)
         }
         OperationKind::Pocket(record) => {
-            BETWEEN.put(corners_again(entry_again(state, record.entry), record.corners), record.between)
+            let state = leads_again(entry_again(state, record.entry), record.leads);
+            BETWEEN.put(corners_again(state, record.corners), record.between)
         }
-        OperationKind::Flats(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
+        OperationKind::Flats(record) => {
+            BETWEEN.put(leads_again(entry_again(state, record.entry), record.leads), record.between)
+        }
         OperationKind::Slot(record) => BETWEEN.put(entry_again(state, record.entry), record.between),
         OperationKind::Face(record) => BETWEEN.put(with_number(state, RUN_OUT, record.run_out.mm), record.between),
         OperationKind::Drill(_)

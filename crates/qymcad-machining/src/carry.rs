@@ -6,13 +6,13 @@
 //! the step that brings a part in again carrying every operation it can.
 
 use qymcad_cam::{
-    Applied, CamOp, CamRefusal, CopyPick, CurvesFrom, CurvesTaken, HolesFrom, HolesTaken, OperationEntry, OperationId,
-    PartCopyId, PartEntry, RecordOp, ShapeSource,
+    Applied, CamOp, CamRefusal, CopyPick, CurvesFrom, CurvesTaken, HolesFrom, HolesTaken, Lay, LayAsk, OperationEntry,
+    OperationId, PartCopyId, PartEntry, RecordOp, ShapeSource,
 };
 use qymcad_curve2::Curve;
 use qymcad_doc::{NameId, Picked, PlaceHint, Refusal};
 use qymcad_kernel_port::Drawn;
-use qymcad_math::Frame3;
+use qymcad_math::{Angle, Frame3, Rotation3, Vec3};
 use qymcad_ops::{DerivedFacts, ShapeDrawn};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 use qymcad_rebuild::{ShapeNames, name_on};
@@ -63,13 +63,17 @@ fn carried(picks: &[Picked], shape: ShapeNames<'_>) -> Result<Vec<NameId>, Carry
 }
 
 /// THE PICK OF A COPY `curves` WERE TAKEN BY, carried onto `shape`: a face by its name and where it lay, edges each by
-/// its name and the middle of the curve it is in the record; `None` for curves of a sketch, which lie on no copy.
+/// its name and the middle of the curve it is in the record, the wall the outline of the part was asked by by its name
+/// alone - the outline stands nowhere on it; `None` for curves of a sketch, which lie on no copy.
 /// Within it, [`CarryLost`] when one of them is found nowhere.
 pub(crate) fn copy_pick_carried(curves: &CurvesTaken, shape: ShapeNames<'_>) -> Option<Result<CopyPick, CarryLost>> {
     let CurvesFrom::Copy(copy) = &curves.from else { return None };
+    let one = |pick: Picked| {
+        carried(&[pick], shape).and_then(|now| now.first().copied().ok_or(CarryLost { lost: 1, all: 1 }))
+    };
     Some(match &copy.picked {
-        CopyPick::Face(face) => carried(&[Picked { name: *face, seen: face_seen(curves) }], shape)
-            .and_then(|now| now.first().copied().map(CopyPick::Face).ok_or(CarryLost { lost: 1, all: 1 })),
+        CopyPick::Face(face) => one(Picked { name: *face, seen: face_seen(curves) }).map(CopyPick::Face),
+        CopyPick::Outline(wall) => one(Picked { name: *wall, seen: None }).map(CopyPick::Outline),
         CopyPick::Edges(edges) => carried(&edges_seen(edges, curves), shape).map(CopyPick::Edges),
     })
 }
@@ -172,8 +176,9 @@ pub(crate) struct CarryIn<'a> {
 pub(crate) fn carried_in(applied: Applied, ask: CarryIn<'_>) -> Result<Applied, CamRefusal> {
     let ShapeSource::Body(body) = ask.source else { return Ok(applied) };
     let ShapeDrawn::Drawn(drawn) = ask.ctx.facts.body_drawn(*body) else { return Ok(applied) };
-    let section = applied.section.clone();
     let fresh = FreshCopy { part: ask.part, drawn: &drawn };
+    let applied = rested(applied, fresh)?;
+    let section = applied.section.clone();
     let read = ChainRead {
         fresh: Some(fresh),
         ..ChainRead::of_section(ask.ctx, SectionHeld { section: &section, own: ask.own })
@@ -189,6 +194,22 @@ pub(crate) fn carried_in(applied: Applied, ask: CarryIn<'_>) -> Result<Applied, 
         step = step.then(&CamOp::Record(RecordOp::ChangeOperation(Box::new(change))))?;
     }
     Ok(step)
+}
+
+/// THE COPY `fresh` OF A PART THE PERSON TIPPED OVER, RESTED AND MEASURED BY ITS OWN SHAPE, in the step that brings it
+/// in again: the step tips it as far again knowing its outline alone, and a wedge held by the prism of its outline
+/// stands over the table. A part not tipped stays as the step left it.
+///
+/// # Errors
+///
+/// The refusal of the section ([`Applied::then`]); nothing changes.
+fn rested(applied: Applied, fresh: FreshCopy<'_>) -> Result<Applied, CamRefusal> {
+    if applied.section.part(fresh.part).is_none_or(|part| part.tipped.is_identity()) {
+        return Ok(applied);
+    }
+    let lay = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
+    let drawn = fresh.drawn.built.mesh().vertices().to_vec();
+    applied.then(&CamOp::Lay(LayAsk { part: fresh.part, lay, drawn }))
 }
 
 /// WHAT OF THE OPERATION `entry` IS GONE from the copy `drawn` its part holds now, its names read in `facts`; `None`

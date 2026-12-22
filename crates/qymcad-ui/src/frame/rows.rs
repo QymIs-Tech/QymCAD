@@ -14,12 +14,12 @@ use egui::{Button, RichText, Ui};
 use egui_phosphor::regular as ph;
 use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{
-    BoxCell, BoxField, BoxLayout, BoxOption, BoxRow, FieldSpec, FieldValue, Fold, FoldIs, Lit, ModeGroup, ModeIs,
-    Opens, PerItemField, SwitchIs, Tag, ToolEvent, ToolView, section_open,
+    BoxCell, BoxField, BoxLayout, BoxOption, BoxRow, FieldSpec, FieldValue, Fold, FoldIs, Lit, ModeKey, Opens,
+    PerItemField, SwitchIs, Tag, ToolEvent, ToolView, section_open,
 };
 
 use super::ToolFrameState;
-use super::bar::{Among, GroupCaption, OptionLook, draw_option, option_shown};
+use super::bar::{GroupCaption, OptionLook, draw_option, option_shown};
 use super::boxed::{BoxLook, FIELD_WIDTH, Items, item_rows, name_refused, name_row, one_field, quantity_of};
 
 /// The gap between the rows of a box, points: the toolkit's own 3, as the released box laid its rows.
@@ -95,7 +95,6 @@ impl Laying<'_, '_> {
             palette: self.look.palette,
             tips: self.look.tips,
             caption: GroupCaption::Said,
-            among: Among::Box,
         }
     }
 }
@@ -345,7 +344,7 @@ fn piece(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> f32 {
     ui.cursor().left() - from
 }
 
-/// The caption of a line: the lead of the row (the choice in force on a button), or its words.
+/// The caption of a line: the lead of the row (a drop-down list showing the choice in force), or its words.
 fn caption_cell(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, fields: &[Placed<'_>]) -> Vec<ToolEvent> {
     let look = laying.look;
     let lead = line.row.cells.iter().find_map(|cell| match cell {
@@ -353,7 +352,7 @@ fn caption_cell(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, fields: &
         BoxCell::Field(_) | BoxCell::Option(_) => None,
     });
     if let Some(group) = lead {
-        return lead_button(ui, laying.view, group, look);
+        return lead_list(ui, laying, &group.key);
     }
     let caption = match &line.caption {
         Caption::Row => line
@@ -486,26 +485,15 @@ fn said_under_the_row(ui: &mut Ui, laying: &Laying<'_, '_>, fields: &[Placed<'_>
     }
 }
 
-/// THE LEAD OF A ROW: the word of the choice in force on a button in the place of the caption, its hint under the
-/// pointer; pressed, the next choice is taken (the last one gives way to the first), as the released box switched a
-/// round size between "\u{d8}" and "R" by its sign.
-fn lead_button(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &BoxLook<'_>) -> Vec<ToolEvent> {
-    let current = view.chosen(group);
-    let choices = view.derived.choices_of(group);
-    let at = choices.iter().position(|choice| choice.key == *current).unwrap_or(0);
-    let Some(standing) = choices.get(at) else { return Vec::new() };
-    let shown = view.derived.choice_words(&group.key, standing);
-    let mut pressed = ui.button(look.words.say(&shown.word));
-    if let Some(hint) = &shown.hint {
-        pressed = pressed.on_hover_text(look.words.say(hint));
-    }
-    let next = choices.get(at + 1).or_else(|| choices.first());
-    match next {
-        Some(next) if pressed.clicked() && next.key != standing.key => {
-            vec![ToolEvent::Chose(ModeIs { group: group.key.clone(), choice: next.key.clone() })]
-        }
-        Some(_) | None => Vec::new(),
-    }
+/// THE LEAD OF A ROW: the drop-down list of its mode group in the place of the caption, no wider than the word it shows
+/// (the sign "\u{d8}" or "R" of a round size), so the column of captions stays as narrow as the captions.
+fn lead_list(ui: &mut Ui, laying: &Laying<'_, '_>, group: &ModeKey) -> Vec<ToolEvent> {
+    let look = OptionLook { caption: GroupCaption::Dropped, ..laying.options() };
+    ui.scope(|ui| {
+        ui.spacing_mut().combo_width = 0.0;
+        draw_option(ui, laying.view, &BoxOption::Mode(group.clone()), &look)
+    })
+    .inner
 }
 
 /// A field of a row and its spec.

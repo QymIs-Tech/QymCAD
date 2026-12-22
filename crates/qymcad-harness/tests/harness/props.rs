@@ -2,7 +2,7 @@
 //! every operation laid on it afterwards, in the tree and in its card; a sketch picked in the tree names on its card
 //! what is built on it.
 
-use qymcad_harness::{Driver, Entry, Fixture, ToolUse, Typed};
+use qymcad_harness::{Driver, Entry, Fixture, KeyChoice, ToolUse, Typed};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, code};
@@ -225,7 +225,8 @@ fn the_card_of_a_datum_plane_switches_its_base_types_its_offset_and_lays_a_sketc
         faults.push("no card of the plane under its title".to_owned());
     }
     let steps = crate::undo_steps(&driver);
-    match driver.press(key!("pp-base-xz")) {
+    let base = KeyChoice { showing: key!("pp-base-xy"), choice: key!("pp-base-xz") };
+    match driver.choose_key(base) {
         Ok(()) => match plane_def(&driver, node) {
             Some(PlaneDef::Offset(offset)) if offset.from == OffsetBase::World(BasePlane::Xz) => {}
             other => faults.push(format!("XZ pressed: {other:?}")),
@@ -241,7 +242,8 @@ fn the_card_of_a_datum_plane_switches_its_base_types_its_offset_and_lays_a_sketc
         (Ok(()), Some(PlaneDef::Offset(offset))) if offset.offset.input() == &ValueInput::Literal(12.0) => {}
         (typed, def) => faults.push(format!("the offset typed: {typed:?} {def:?}")),
     }
-    match driver.press(key!("pp-manual")).map(|()| plane_def(&driver, node)) {
+    let by_hand = KeyChoice { showing: key!("pp-from-plane"), choice: key!("pp-manual") };
+    match driver.choose_key(by_hand).map(|()| plane_def(&driver, node)) {
         Ok(Some(PlaneDef::Manual { origin, .. })) if (origin.y.abs() - 12.0).abs() < 1e-6 => {}
         other => faults.push(format!("given outright: {other:?}")),
     }
@@ -293,11 +295,13 @@ fn the_cards_of_a_datum_axis_and_point_switch_and_type_their_numbers() {
         faults.push("no card of the axis under its title".to_owned());
     }
     let steps = crate::undo_steps(&driver);
-    match driver.press(key!("dax-two-points")).map(|()| def(&driver).flatten()) {
+    let through = KeyChoice { showing: key!("pp-manual"), choice: key!("dax-two-points") };
+    match driver.choose_key(through).map(|()| def(&driver).flatten()) {
         Ok(Some(AxisDef::TwoPoints { .. })) if crate::undo_steps(&driver) == steps + 1 => {}
         other => faults.push(format!("through two points: {other:?}")),
     }
-    match driver.press(key!("pp-manual")).map(|()| def(&driver).flatten()) {
+    let by_hand = KeyChoice { showing: key!("dax-two-points"), choice: key!("pp-manual") };
+    match driver.choose_key(by_hand).map(|()| def(&driver).flatten()) {
         Ok(Some(AxisDef::Manual { origin, .. })) if origin.z.input() == &ValueInput::Literal(20.0) => {}
         other => faults.push(format!("given by hand where it stood: {other:?}")),
     }
@@ -344,7 +348,7 @@ fn from_a_face_on_a_plane_given_outright_waits_for_the_face() {
     let asked = driver.say(key!("pp-pick-face-hint"));
     let before = driver.harness().told_count();
     let steps = crate::undo_steps(&driver);
-    driver.press(key!("pp-from-face")).expect("From a face");
+    driver.choose_key(KeyChoice { showing: key!("pp-manual"), choice: key!("pp-from-face") }).expect("From a face");
     if !driver.harness().told_since(before).into_iter().any(|told| told.words == asked) {
         faults.push("the line does not ask for a face".to_owned());
     }
@@ -366,7 +370,9 @@ fn from_a_face_on_a_plane_given_outright_waits_for_the_face() {
         .flatten()
         .expect("a node beside the plane");
     driver.select_row(AnyId::Node(node)).expect("the row of the plane picked again");
-    driver.press(key!("pp-from-face")).expect("From a face again");
+    driver
+        .choose_key(KeyChoice { showing: key!("pp-manual"), choice: key!("pp-from-face") })
+        .expect("From a face again");
     driver.select_row(AnyId::Node(other)).expect("another row picked");
     driver.click_aim(&top).expect("the top of the block clicked");
     driver.settle().expect("settled");
@@ -381,7 +387,9 @@ fn from_a_face_on_a_plane_given_outright_waits_for_the_face() {
         faults.push(format!("the plane picked again waited by itself: {:?}", plane_def(&driver, node)));
     }
     driver.select_row(AnyId::Node(node)).expect("the row of the plane picked a fourth time");
-    driver.press(key!("pp-from-face")).expect("From a face a third time");
+    driver
+        .choose_key(KeyChoice { showing: key!("pp-manual"), choice: key!("pp-from-face") })
+        .expect("From a face a third time");
     let said_count = driver.harness().told_count();
     driver.click_aim(&top).expect("the top of the block clicked");
     driver.settle().expect("settled");

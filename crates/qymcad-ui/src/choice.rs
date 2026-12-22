@@ -3,9 +3,18 @@
 //! way, and a hover says what a variant does when it has words for it.
 
 use egui::{ComboBox, Id, Ui};
-use qymcad_phrase::{DisplayName, Phrase};
+use qymcad_phrase::{DisplayName, Key, Phrase};
 use qymcad_settings::Choice;
 use qymcad_words::Words;
+
+/// Whether a variant can be chosen now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offer {
+    /// It can.
+    Open,
+    /// It cannot: drawn dimmed, so the list says it is there.
+    Dimmed,
+}
 
 /// A variant of a choice with its name.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,6 +25,32 @@ pub struct Labelled<T> {
     pub label: DisplayName,
     /// What it does, shown on hover, when it has words for it.
     pub hint: Option<Phrase>,
+    /// Whether it can be chosen now.
+    pub offer: Offer,
+}
+
+impl<T> Labelled<T> {
+    /// `value` named `label`, with no hint, to be chosen.
+    pub fn new(value: T, label: DisplayName) -> Labelled<T> {
+        Labelled { value, label, hint: None, offer: Offer::Open }
+    }
+
+    /// `value` named by the catalogue phrase `word`, with no hint, to be chosen.
+    pub fn of_key(value: T, word: Key) -> Labelled<T> {
+        Labelled::new(value, DisplayName::Made(Phrase::new(word)))
+    }
+
+    /// The same, saying `hint` when pointed at.
+    #[must_use]
+    pub fn hinted(self, hint: Option<Phrase>) -> Labelled<T> {
+        Labelled { hint, ..self }
+    }
+
+    /// The same, offered as `offer`.
+    #[must_use]
+    pub fn offered(self, offer: Offer) -> Labelled<T> {
+        Labelled { offer, ..self }
+    }
 }
 
 /// What a choice is drawn from.
@@ -43,7 +78,8 @@ pub fn choice<T: Clone + PartialEq>(ui: &mut Ui, list: &ChoiceList<'_, T>) -> Op
     let _combo = ComboBox::from_id_salt(list.id).selected_text(shown).show_ui(ui, |ui| {
         for item in list.items {
             let here = item.value == *list.current;
-            let mut response = ui.selectable_label(here, words.name(&item.label));
+            let label = egui::Button::selectable(here, words.name(&item.label));
+            let mut response = ui.add_enabled(here || item.offer == Offer::Open, label);
             if let Some(hint) = &item.hint {
                 response = response.on_hover_text(words.say(hint));
             }
@@ -60,10 +96,6 @@ pub fn choice<T: Clone + PartialEq>(ui: &mut Ui, list: &ChoiceList<'_, T>) -> Op
 pub fn choices_of<T: Choice>() -> Vec<Labelled<T>> {
     T::ALL
         .iter()
-        .map(|variant| Labelled {
-            value: *variant,
-            label: DisplayName::Made(Phrase::new(variant.label())),
-            hint: variant.hint().map(Phrase::new),
-        })
+        .map(|variant| Labelled::of_key(*variant, variant.label()).hinted(variant.hint().map(Phrase::new)))
         .collect()
 }

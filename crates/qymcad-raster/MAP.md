@@ -197,7 +197,7 @@ THE OVERLAYS LAID OUT: every item of a display list placed by the camera into ma
 - `struct RegionLook` - How the fill of a region is drawn.
 - `fn region_look(fill: RegionFill) -> RegionLook` - THE LOOK OF A FILL OF A REGION: a profile picked in the colour of a profile at 110 of 255, the region a click would take in the colour of a contour under the pointer at 90 of 255, as the sketcher filled them.
 - `struct Pen` - How a polyline is drawn.
-- `fn placed(scene: &Scene, space: Space, points: &[Point3]) -> Option<Vec<Point3>>` - The points of a polyline in the world; `None` for an item the scene does not show.
+- `fn placed<'p>(scene: &Scene, space: Space, points: &'p [Point3]) -> Option<Cow<'p, [Point3]>>` - The points of a polyline in the world: those given there as they stand, the others carried, each counted as [`WorkKind::PointCarried`]; `None` for an item the scene does not show.
 - `fn on_sheet(frame: Frame3, points: &[Point3]) -> Vec<Point3>` - Points of a plane (`x`, `y` along its axes, `z` along its normal) in the world.
 - `fn dash_at(dash: Dash, along: f64) -> MarkDash` - Where a piece starting `along` points into its polyline stands in the dashes.
 - `fn world_lines(work: &Work<'_>, points: &[Point3], pen: Pen, depth: OverDepth, out: &mut Vec<LaidMark>)` - A polyline in the world as pieces of lines on the screen, cut at the near plane, the dashes running on along it.

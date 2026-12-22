@@ -13,10 +13,11 @@ use qymcad_toolpath::{
     ArcTo, BlockAsk, BlockLeft, BullNoseSize, ChamferAsk, ChipLoadPoint, ConeSize, CutterClass, CutterMaterial,
     CutterShape, CuttingAsk, CuttingPlan, CuttingRefusal, CycleReturn, Direction, DrillCycle, DrillSize, DrillSpec,
     Dwell, EndMill, Engagement, Entry, EntrySlope, Feed, FeedRef, FlatEndMillSize, Heights, HeightsSpec, HelixEntry,
-    InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind, MoveRefusal, Peck,
-    ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle, SpindleIntent,
-    SpindleSpeed, SpindleTurn, StepDown, Stepover, TapSize, ToolChange, ToolDiameter, ToolNumber, ToolRecord,
-    ToolpathWriter, TwistDrill, TwistDrillSize, VCarveJob, cutting_rates,
+    HoleLevels, InputRefusal, Lead, LeadSize, Leads, MachineLimits, MaterialCutting, Motion, Move, MoveKind,
+    MoveRefusal, Peck, ProfileJob, ProfileRefusal, ProgramRefusal, ProgramWriter, RoundTipSize, RunOut, Side, Spindle,
+    SpindleIntent, SpindleSpeed, SpindleTurn, StepDown, Stepover, TapSize, ThreadAt, ThreadMill, ThreadMillForm,
+    ThreadMillJob, ThreadMillSize, ToolChange, ToolDiameter, ToolNumber, ToolRecord, ToolpathWriter, TwistDrill,
+    TwistDrillSize, VCarveJob, cutting_rates,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -187,8 +188,8 @@ fn cutter_cases() -> Vec<Reached> {
     ]
 }
 
-/// The refusals of a V-carving: no region, a floor of 300 mm a cone of 60 deg clears in more rings than a pocket
-/// takes. `CarveRefusal::TooManyPlaces` no region a person draws reaches: walls of a hundred metres.
+/// The refusals of a V-carving: no region, a floor of a metre a cone of 60 deg clears in more rings than are taken.
+/// `CarveRefusal::TooManyPlaces` no region a person draws reaches: walls of a hundred metres.
 fn carve_cases() -> Vec<Reached> {
     let carved = |regions: &[Region<usize>]| {
         let heights =
@@ -196,11 +197,37 @@ fn carve_cases() -> Vec<Reached> {
         let step_down = StepDown::new(Length::mm(1.0)).expect("a step");
         VCarveJob { regions, cone: kit::cone(60.0), heights, step_down, feeds: feeds() }.toolpath()
     };
-    let wide = [Region { outer: square(300.0), holes: Vec::new() }];
+    let wide = [Region { outer: square(1000.0), holes: Vec::new() }];
     vec![
         Reached { said: refused(carved(&[])), key: "toolpath-carve-no-regions", tone: Tone::Refusal },
         Reached { said: refused(carved(&wide)), key: "toolpath-carve-floor-too-wide", tone: Tone::Refusal },
     ]
+}
+
+/// The refusal of a thread milling whose cutter ends 2 mm under its teeth, in a hole as deep.
+fn thread_cases() -> Vec<Reached> {
+    let origin = Point2 { x: 0.0, y: 0.0 };
+    let size = ThreadMillSize {
+        diameter: Length::mm(6.0),
+        included: Angle::degrees(60.0),
+        form: ThreadMillForm::SinglePoint,
+        flute_length: Length::mm(18.0),
+        flutes: 3,
+        tip: Length::mm(2.0),
+    };
+    let major = Length::mm(10.0);
+    let threads = [ThreadAt { centre: origin, major, blank: Length::mm(8.5), top: 0.0, bottom: -2.0 }];
+    let job = ThreadMillJob {
+        threads: &threads,
+        tool: ThreadMill::new(size).expect("a thread mill"),
+        pitch: Length::mm(1.5),
+        hand: qymcad_curve2::thread::Hand::Right,
+        direction: Direction::Climb,
+        spindle: SpindleTurn::Clockwise,
+        passes: 1,
+        levels: HoleLevels { clearance: 10.0, retract: 2.0, feeds: feeds(), from: origin },
+    };
+    vec![Reached { said: refused(job.toolpath()), key: "toolpath-thread-tip-fills-hole", tone: Tone::Refusal }]
 }
 
 /// The input refusals, one input each.
@@ -249,21 +276,6 @@ fn input_cases() -> Vec<Reached> {
         },
         Reached { said: refused(Dwell::new(Duration::ZERO)), key: "toolpath-dwell-zero", tone: Tone::Refusal },
         Reached {
-            said: refused(Heights::new(HeightsSpec { clearance: 2.0, retract: 3.0, top: 0.0, bottom: -1.0 })),
-            key: "toolpath-clearance-below-retract",
-            tone: Tone::Refusal,
-        },
-        Reached {
-            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 0.0, top: 0.0, bottom: -1.0 })),
-            key: "toolpath-retract-not-above-top",
-            tone: Tone::Refusal,
-        },
-        Reached {
-            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: 0.0 })),
-            key: "toolpath-bottom-not-below-top",
-            tone: Tone::Refusal,
-        },
-        Reached {
             said: refused(deep.levels(step(0.001).expect("a step"))),
             key: "toolpath-too-many-passes",
             tone: Tone::Refusal,
@@ -291,6 +303,42 @@ fn input_cases() -> Vec<Reached> {
         Reached {
             said: refused(DrillCycle::new(DrillSpec { peck: Peck::Steps { step: Length::mm(1e-4) }, ..one_hole() })),
             key: "toolpath-too-many-passes",
+            tone: Tone::Refusal,
+        },
+    ]
+}
+
+/// The refusals of the heights out of their order, one input each.
+fn height_cases() -> Vec<Reached> {
+    vec![
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 2.0, retract: 3.0, top: 0.0, bottom: -1.0 })),
+            key: "toolpath-clearance-below-retract",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 0.0, top: 0.0, bottom: -1.0 })),
+            key: "toolpath-retract-not-above-top",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(kit::heights().feeding_from(4.0)),
+            key: "toolpath-feed-above-retract",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(kit::heights().feeding_from(0.0)),
+            key: "toolpath-feed-not-above-top",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(kit::heights().feeding_from(f64::NAN)),
+            key: "toolpath-not-finite",
+            tone: Tone::Refusal,
+        },
+        Reached {
+            said: refused(Heights::new(HeightsSpec { clearance: 10.0, retract: 3.0, top: 0.0, bottom: 0.0 })),
+            key: "toolpath-bottom-not-below-top",
             tone: Tone::Refusal,
         },
     ]
@@ -484,6 +532,7 @@ fn block_cases() -> Vec<Reached> {
 fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
     let cases: Vec<Reached> = [
         input_cases(),
+        height_cases(),
         entry_cases(),
         cutter_cases(),
         move_cases(),
@@ -491,6 +540,7 @@ fn every_refusal_is_reached_by_an_input_and_says_its_own_key() {
         profile_cases(),
         block_cases(),
         carve_cases(),
+        thread_cases(),
     ]
     .into_iter()
     .flatten()

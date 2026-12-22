@@ -543,13 +543,21 @@ impl Harness {
     /// work offset beside the zero of a setup, the letters of its axes.
     pub fn words_laid_over(&self) -> Vec<String> {
         let Some(program) = self.frontend.program() else { return Vec::new() };
-        let hover = qymcad_pick::Hover { hit: None };
-        let marks = crate::scene::laid_over_by(program, &hover).into_iter().flat_map(|layout| layout.marks());
+        let marks = self.marks_laid_over().into_iter();
         let words = |mark| {
             let qymcad_raster::Overlay::Text { phrase, .. } = mark else { return None };
             Some(program.world.words.say(&phrase))
         };
         marks.filter_map(words).collect()
+    }
+
+    /// THE MARKS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now: the stocks, the zeros and the paths of
+    /// the setups, the overlays of the sketch.
+    #[must_use]
+    pub fn marks_laid_over(&self) -> Vec<qymcad_raster::Overlay> {
+        let Some(program) = self.frontend.program() else { return Vec::new() };
+        let hover = qymcad_pick::Hover { hit: None };
+        crate::scene::laid_over_by(program, &hover).into_iter().flat_map(|layout| layout.marks()).collect()
     }
 
     /// HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document

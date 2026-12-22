@@ -4,8 +4,8 @@
 use super::*;
 
 /// THE PREVIEW OF A FEATURE IN A PART MOVED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the second
-/// moved 25 along X by its card and stepped into, its top pushed 5 up - every line of the preview, placed in the world as
-/// the view lays it, stands over the second block, x from 85 to 125. Reported behaviour: with the part moved in its
+/// moved 25 along X by its card and stepped into, its top pushed 5 up - every line of the preview, placed in the world
+/// as the view lays it, stands over the second block, x from 85 to 125. Reported behaviour: with the part moved in its
 /// assembly, the constructions and the features were drawn elsewhere.
 #[test]
 fn the_preview_of_a_feature_in_a_part_moved_in_an_assembly_stands_on_the_part() {
@@ -49,9 +49,10 @@ fn the_preview_of_a_feature_in_a_part_moved_in_an_assembly_stands_on_the_part() 
 
 /// A PART DRAGGED AND TURNED BY ITS GIZMO AND STEPPED INTO AGAIN STANDS ON ITS OWN FLOOR, as the released view drew a
 /// part stepped into in the frame it was built in (`relative_transform`): of two blocks in an assembly, the second
-/// dragged along X and turned about Z by its gizmo and Enter pressed, then stepped into - the X axis of the floor runs along the part's
-/// own X and the Y axis along its own Y, 40 and 80 mm out from its zero. Reported behaviour: a part made at zero,
-/// dragged and turned by its gizmo and stepped into again, had everything inside it turned over and carried away.
+/// dragged along X and turned about Z by its gizmo and Enter pressed, then stepped into - the X axis of the floor runs
+/// along the part's own X and the Y axis along its own Y, 40 and 80 mm out from its zero. Reported behaviour: a part
+/// made at zero, dragged and turned by its gizmo and stepped into again, had everything inside it turned over and
+/// carried away.
 #[test]
 fn a_part_dragged_and_turned_by_its_gizmo_stands_on_its_own_floor_when_stepped_into() {
     let mut driver = start("own-floor-of-a-turned-part");
@@ -122,8 +123,8 @@ enum Colour {
 }
 
 /// THE PREVIEW OF A DATUM PLANE IN A PART MOVED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the
-/// second moved 25 along X by its card and stepped into, the datum plane tool on its base plane XY with an offset of 10 -
-/// the square of the preview stands about the part's own zero, (25, 0) and 10 up. Reported behaviour: in a part of a
+/// second moved 25 along X by its card and stepped into, the datum plane tool on its base plane XY with an offset of
+/// 10 - the square of the preview stands about the part's own zero, (25, 0) and 10 up. Reported behaviour: in a part of a
 /// sub-assembly, the plane a datum tool would make was drawn below and beside the part, about the world's zero.
 #[test]
 fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_part() {
@@ -146,7 +147,7 @@ fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_par
     let corners: Vec<Point3> = crate::held_overlays(&mut driver)
         .iter()
         .flat_map(|item| match item {
-            Overlay::Lines { space: Space::World, points, role: OverlayRole::PreviewHelper, .. } => points.clone(),
+            Overlay::Lines { space: Space::World, points, role: OverlayRole::PreviewHelper, .. } => points.to_vec(),
             Overlay::Lines { .. }
             | Overlay::ScreenLines { .. }
             | Overlay::Faces { .. }
@@ -169,10 +170,10 @@ fn the_preview_of_a_datum_plane_in_a_part_moved_in_an_assembly_stands_on_the_par
     );
 }
 
-/// THE PREVIEW OF A FEATURE IN A PART TURNED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the second
-/// turned a quarter about Z by its card and stepped into, its top pushed 5 up - every point of the preview, placed in the
-/// world as the view lays it, stands over the second block turned, x from -30 to 0 and y from 60 to 100. Reported
-/// behaviour: with the part placed in its assembly, the constructions and the features were drawn elsewhere.
+/// THE PREVIEW OF A FEATURE IN A PART TURNED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the
+/// second turned a quarter about Z by its card and stepped into, its top pushed 5 up - every point of the preview,
+/// placed in the world as the view lays it, stands over the second block turned, x from -30 to 0 and y from 60 to 100.
+/// Reported behaviour: with the part placed in its assembly, the constructions and the features were drawn elsewhere.
 #[test]
 fn the_preview_of_a_feature_in_a_part_turned_in_an_assembly_stands_on_the_part() {
     use qymcad_raster::{Overlay, OverlayRole, Space};
@@ -243,7 +244,8 @@ fn the_view_follows_the_frame_of_the_level_when_an_undo_takes_the_person_out() {
 /// THE SECTION BY A BASE PLANE OF A PART MOVED IN AN ASSEMBLY STANDS ON THE PART: of two blocks in an assembly, the
 /// second moved 25 along Y by its card and stepped into, the view section taken and the part's XZ plane clicked - the
 /// section stands at y = 25, where the part's XZ plane is, its normal across Y; not at y = 0, where the plane of the
-/// assembly is. Reported behaviour: the section and the mirror of an assembly read a base plane at the zero of the world.
+/// assembly is. Reported behaviour: the section and the mirror of an assembly read a base plane at the zero of the
+/// world.
 #[test]
 fn the_section_by_a_base_plane_of_a_part_moved_in_an_assembly_stands_on_the_part() {
     let mut driver = start("section-in-a-moved-part");

@@ -26,7 +26,8 @@ use crate::kit::shelf_item;
 use crate::kit_sample::{SampleAsk, sample_seen};
 use crate::kit_text::{CopyFrom, KitFile, KitKind, KitTextSaid, TextFault, copy_of};
 use crate::machine_card::{machine_parts, machine_put};
-use crate::named::name_of_operation;
+use crate::named::{name_of_operation, operation_name};
+use crate::programs_window::WindowOf;
 use crate::shelved::file_number;
 use crate::window_rows::{Face, button, buttons, group, list_of, lit_for, plain};
 
@@ -237,13 +238,13 @@ impl KitWindow {
     }
 
     /// THE ROWS OF THE WINDOW: the lists, the text and the sample beside each other.
-    pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow> {
+    pub(crate) fn rows(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<UiRow> {
         let mut desk = self.desk();
         let desk = &mut *desk;
         let Some(shown) = desk.shown(view, self.kind) else { return Vec::new() };
         let read = desk.read(&shown);
-        let lists = self.lists(desk, view, &Listed { shown: &shown, section });
-        let sample = self.sample(desk, view, &Sampled { shown: &shown, section, read: &read });
+        let lists = self.lists(desk, view, &Listed { shown: &shown, section: of.section });
+        let sample = self.sample(desk, view, &Sampled { shown: &shown, of, read: &read });
         // the lists are short; the text and the sample scroll themselves, the card of a machine over its text scrolls
         let text = match self.kind {
             KitKind::Machine => ColumnHeight::Scrolled,
@@ -271,8 +272,8 @@ impl KitWindow {
         });
         let mut rows = vec![UiRow::List(list_of(self.codes.list(kind), items.collect()))];
         let operation = operation_of(desk, listed.section);
-        let items = listed.section.operations().filter_map(|entry| {
-            let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, name_of_operation(listed.section, entry.id)?);
+        let items = listed.section.operations().enumerate().filter_map(|(place, entry)| {
+            let mut row = plain(RowCode::numbered(ITEM, entry.id.raw())?, operation_name(place, entry.op));
             row.lit = lit_for(&entry.id, operation.as_ref());
             Some(row)
         });
@@ -341,7 +342,8 @@ impl KitWindow {
     fn sample(&self, desk: &mut Desk, view: &BenchView<'_>, of: &Sampled<'_>) -> Vec<UiRow> {
         let mut rows = vec![UiRow::Heading(Phrase::new(key!("cam-kit-sample")))];
         let note = |key| UiRow::Note(Phrase::new(key));
-        let Some(operation) = operation_of(desk, of.section) else {
+        let WindowOf { section, own } = of.of;
+        let Some(operation) = operation_of(desk, section) else {
             rows.push(note(key!("cam-kit-sample-no-operation")));
             return rows;
         };
@@ -349,13 +351,12 @@ impl KitWindow {
         let stands = desk.sample.as_ref().is_some_and(|kept| kept.of == what);
         let made = of.read.as_ref().ok().map(|file| {
             let text = &of.shown.text;
-            sample_seen(&SampleAsk { file, text, section: of.section, operation }, view)
+            sample_seen(&SampleAsk { file, text, section, own, operation }, view)
         });
         rows.push(match made {
             Some(Seen::Ready(lines)) => {
                 desk.sample = Some(Sample { of: what, lines });
-                let named =
-                    name_of_operation(of.section, operation).map(|name| view.words.say(&name)).unwrap_or_default();
+                let named = name_of_operation(section, operation).map(|name| view.words.say(&name)).unwrap_or_default();
                 UiRow::Note(Phrase::new(key!("cam-kit-sample-of")).with("operation", Arg::Text(named)))
             }
             Some(Seen::Refused(phrase)) => {
@@ -458,7 +459,7 @@ struct Listed<'a> {
 /// What the sample of the window is made by.
 struct Sampled<'a> {
     shown: &'a Shown<'a>,
-    section: &'a CamSection,
+    of: WindowOf<'a>,
     read: &'a Result<Arc<KitFile>, TextFault>,
 }
 

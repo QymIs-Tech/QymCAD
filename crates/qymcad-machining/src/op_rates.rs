@@ -315,7 +315,7 @@ pub(crate) fn rated(
     let setup = read.section.setup(asked.setup);
     let material = setup.and_then(|setup| setup.material.as_ref()).map(|material| &material.record);
     let from = KitFrom { sides: read.doc.section(read.own.code()), shelves: read.shelves, own: read.own };
-    let limits = limits_of(machine_of(read.section, KitAt { setup: asked.setup, from }).as_ref());
+    let limits = limits_of(machine_of(read.section, KitAt { setup: asked.setup, from }).as_deref());
     let ask = RatesAsk { kind: &kind, cutter: &asked.tool.record, material, limits: &limits };
     let RatesOffered { kind, remarks, refusal } = offered_rates(ask);
     // the operation is made all the same, with the rates of the one before: word of it, no refusal

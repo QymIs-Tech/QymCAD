@@ -3,7 +3,7 @@
 //! each made the checked input of the toolpath.
 
 use qymcad_math::{Angle, Length};
-use qymcad_toolpath::{Entry, EntrySlope, HelixEntry, InputRefusal, Lead, LeadSize};
+use qymcad_toolpath::{Entry, EntrySlope, HelixEntry, InputRefusal, Lead, LeadSize, Leads};
 use serde::{Deserialize, Serialize};
 
 /// How a pass comes onto its course or goes off it, on the side away from the wall.
@@ -41,6 +41,34 @@ impl OpLead {
     /// Whether there is none, which a file does not say.
     pub(crate) fn is_direct(&self) -> bool {
         *self == OpLead::Direct
+    }
+}
+
+/// Both leads of the loops an operation runs along its walls, as a record keeps them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OpLeads {
+    /// Onto a loop.
+    #[serde(default, skip_serializing_if = "OpLead::is_direct")]
+    pub lead_in: OpLead,
+    /// Off it.
+    #[serde(default, skip_serializing_if = "OpLead::is_direct")]
+    pub lead_out: OpLead,
+}
+
+impl OpLeads {
+    /// The leads as the toolpath takes them.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of [`OpLead::lead`].
+    pub fn leads(self) -> Result<Leads, InputRefusal> {
+        Ok(Leads { lead_in: self.lead_in.lead()?, lead_out: self.lead_out.lead()? })
+    }
+
+    /// Whether there is none of them, which a file does not say.
+    pub(crate) fn are_direct(&self) -> bool {
+        *self == OpLeads::default()
     }
 }
 

@@ -427,7 +427,7 @@ impl ListedLit {
         let on_sheet = |p: Point2| Point3 { x: p.x, y: p.y, z: 0.0 };
         let lines = self.lines.iter().map(|line| Overlay::Lines {
             space: Space::Sketch(sketch),
-            points: vec![on_sheet(line.from), on_sheet(line.to)],
+            points: Arc::from([on_sheet(line.from), on_sheet(line.to)]),
             role: OverlayRole::Active,
             stroke: Stroke { width: LIT_LINE_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop },
         });

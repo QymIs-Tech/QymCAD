@@ -3,6 +3,7 @@
 
 mod a_datum_stands_on_what_is_made_after_it;
 mod a_plate_with_bosses_rounds_and_bevels_at_their_roots;
+mod a_projection_changes_kind_with_its_edge;
 mod a_projection_follows_its_rebuilt_body;
 mod a_refusal_after_an_edit_stands_as_the_opening_finds_it;
 mod a_saved_project_opens_as_it_ran;

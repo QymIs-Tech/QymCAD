@@ -1,7 +1,7 @@
 //! THE SIGN OF A ROUND DIMENSION IN EVERY BOX THAT SHOWS IT: the box of the radius dimension tool, the box a double
 //! click on a circle or an arc held by a size opens, and the box a double click on the label of that size opens - each
-//! leads the size by its sign, "\u{d8}" for a diameter and "R" for a radius, and the sign pressed and Enter switch the
-//! dimension to the other size.
+//! leads the size by its sign, "\u{d8}" for a diameter and "R" for a radius, and the other sign chosen from the list of
+//! the sign and Enter switch the dimension to the other size.
 //!
 //! Measured on the released window (stand `the_sign_of_a_round_dimension_in_its_box`): the radius tool on a circle of
 //! radius 10 opened "\u{d8} 20 mm", on an arc "R 10 mm"; pressed, the sign read "R" over 10 (the circle) and
@@ -11,7 +11,7 @@
 
 use egui::Pos2;
 use qymcad_doc::RoundSize;
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Driver, Fixture, ListChoice};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
@@ -79,11 +79,6 @@ fn other(size: RoundSize) -> RoundSize {
         RoundSize::Diameter => RoundSize::Radius,
         RoundSize::Radius => RoundSize::Diameter,
     }
-}
-
-/// Whether the window shows a button of exactly `words`.
-fn button_shows(driver: &Driver, words: &str) -> bool {
-    driver.widget(words).is_some_and(|node| node.role == "Button")
 }
 
 /// Where the last frame painted the label of a size: `sign` and a number after it; the middle of the first.
@@ -160,16 +155,16 @@ fn the_sign_of_a_round_dimension_switches_it_in_every_box_that_shows_it() {
             }
             let first = sign(round.size);
             let then = sign(other(round.size));
-            if !button_shows(&driver, first) {
+            if driver.list_showing(first).is_none() {
                 let held = driver.harness().held(|held| held.spec.id.tool.as_str().to_owned());
-                faults.push(format!("{name}: no button {first:?} before the size; {held:?} in hand"));
+                faults.push(format!("{name}: no list showing {first:?} before the size; {held:?} in hand"));
                 driver.quit();
                 continue;
             }
-            driver.press_words(first).expect("the sign pressed");
+            driver.choose_in_list(ListChoice { showing: first, choice: then }).expect("the other sign chosen");
             driver.settle().expect("settled");
-            if !button_shows(&driver, then) {
-                faults.push(format!("{name}: pressed {first:?}, the button does not read {then:?}"));
+            if driver.list_showing(then).is_none() {
+                faults.push(format!("{name}: chosen from {first:?}, the list does not show {then:?}"));
             }
             driver.enter().expect("Enter");
             driver.settle().expect("settled");

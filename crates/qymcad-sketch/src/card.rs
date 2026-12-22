@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 
 use qymcad_doc::{
     AnyId, BasePlane, ConstraintKind, ConstraintRec, ContourAsked, DependencyIndex, DimMode, DimensionValue, EntityRec,
-    Evaluation, Id, Name, NameLinks, RoundSize, SketchPlane, SketchRec, Touch, ValueInput, ValueKey, body_part_name,
+    Evaluation, Id, Name, NameLinks, SketchPlane, SketchRec, ValueInput, ValueKey, body_part_name, constraint_kind_key,
     display_name,
 };
 use qymcad_math::Length;
@@ -463,7 +463,7 @@ fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: 
                 let key = ValueKey::Dimension(DimensionValue { sketch: sketch.id, constraint: constraint.id });
                 (Phrase::new(word), dimension.is_some().then_some(key))
             }
-            None => (with_parts(&names, &constraint.kind, word(&constraint.kind)), None),
+            None => (with_parts(&names, &constraint.kind, constraint_kind_key(&constraint.kind)), None),
         };
         let tone = standings.tone(constraint.id);
         let argues = tone == BadgeTone::Conflict;
@@ -573,38 +573,4 @@ pub(crate) fn is_listed(sketch: &SketchRec, constraint: &ConstraintRec) -> bool 
         | ConstraintKind::ArcLength { .. } => true,
     };
     kept && !own && !sketch.ties_an_anchor(constraint)
-}
-
-/// The word of a kind of constraint, as its row of the card names it.
-fn word(kind: &ConstraintKind) -> Key {
-    match kind {
-        ConstraintKind::Fixed { .. } => key!("con-fixed"),
-        ConstraintKind::FixedRadius { .. } => key!("con-fixed-radius"),
-        ConstraintKind::Horizontal { .. } => key!("con-horizontal"),
-        ConstraintKind::Vertical { .. } => key!("con-vertical"),
-        ConstraintKind::Orientation { .. } => key!("con-rect-turn"),
-        ConstraintKind::Coincident { .. } => key!("con-coincident"),
-        ConstraintKind::Distance { .. } | ConstraintKind::CurveDistance { .. } => key!("con-name-distance"),
-        ConstraintKind::Parallel { .. } => key!("con-parallel"),
-        ConstraintKind::Perpendicular { .. } => key!("con-perpendicular"),
-        ConstraintKind::Equal { .. } => key!("con-equal-length"),
-        ConstraintKind::Angle { .. } | ConstraintKind::AngleLines { .. } => key!("con-name-angle"),
-        ConstraintKind::Collinear { .. } => key!("con-collinear"),
-        ConstraintKind::Midpoint { .. } | ConstraintKind::MidpointOnArc { .. } => key!("con-midpoint"),
-        ConstraintKind::Tangent { .. } | ConstraintKind::TangentCurves { .. } => key!("con-tangent"),
-        ConstraintKind::CircleTangent { touch: Touch::External, .. } => key!("con-circle-tangent-out"),
-        ConstraintKind::CircleTangent { touch: Touch::Internal, .. } => key!("con-circle-tangent-in"),
-        ConstraintKind::Symmetric { .. } => key!("con-symmetric"),
-        ConstraintKind::PointOnLine { .. } => key!("con-point-on-line"),
-        ConstraintKind::EqualRadius { .. } => key!("con-equal-radius"),
-        ConstraintKind::PointOnCircle { .. } => key!("con-point-on-circle"),
-        ConstraintKind::PointOnEllipse { .. } => key!("con-point-on-ellipse"),
-        ConstraintKind::PointOnCurve { .. } => key!("con-point-on-curve"),
-        ConstraintKind::Concentric { .. } => key!("con-concentric"),
-        ConstraintKind::Diameter { size: RoundSize::Diameter, .. } => key!("con-name-diameter"),
-        ConstraintKind::Diameter { size: RoundSize::Radius, .. } => key!("con-name-radius"),
-        ConstraintKind::DistancePL { .. } => key!("con-name-distance-pl"),
-        ConstraintKind::EdgeDistance { .. } => key!("con-name-edge-distance"),
-        ConstraintKind::ArcLength { .. } => key!("con-name-arc-length"),
-    }
 }

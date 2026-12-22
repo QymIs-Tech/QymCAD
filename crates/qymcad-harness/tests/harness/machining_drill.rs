@@ -194,6 +194,74 @@ fn same_diameter_takes_every_hole_of_the_diameter_picked_and_no_other() {
     driver.quit();
 }
 
+/// "SAME DIAMETER" STANDS IN THE BOX OF BORING AND OF THREAD MILLING TOO: the rim of one hole of 6 clicked, the command
+/// run, "Same diameter" pressed, Enter: one operation round the two holes of 6, none of 10.
+#[test]
+fn same_diameter_takes_every_hole_of_the_diameter_for_a_boring_and_a_thread_milling() {
+    for command in [code!("bore"), code!("thread-mill")] {
+        let mut driver = crate::start("machining-helix-same");
+        Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
+        let rim = Aim::Edge(Point3 { x: 8.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height });
+        let ends = qymcad_harness::RunEnds::InHand;
+        qymcad_harness::run_on(&mut driver, qymcad_harness::RunOn { aim: &rim, command: command.clone(), ends })
+            .expect("the tool in hand");
+        // a cutter that goes into a hole of 6
+        crate::machining::choose_typed(&mut driver);
+        driver.type_field(&FieldKey::of(code!("diameter")), "4").expect("the diameter typed");
+        same_diameter_applied(&mut driver);
+        let made = holes_taken(&driver);
+        let said = driver.harness().words_since(0);
+        driver.quit();
+        assert_eq!(made.len(), 1, "{command:?}: not one operation: {said:?}");
+        let wide: Vec<f64> = made[0].holes.iter().map(|hole| hole.diameter.mm).collect();
+        assert!(wide.len() == 2 && wide.iter().all(|mm| (mm - 6.0).abs() < 1e-6), "{command:?}: holes of {wide:?}");
+    }
+}
+
+/// "Same diameter" pressed and the operation made.
+fn same_diameter_applied(driver: &mut Driver) {
+    driver.press(key!("cam-drill-same-diameter")).expect("Same diameter pressed");
+    driver.settle().expect("the program comes to rest");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// "SAME DIAMETER" ON A CIRCLE OF A SKETCH TAKES EVERY CIRCLE OF THAT DIAMETER OF THE SKETCH, whether its line or its
+/// centre is clicked, and neither a circle of another diameter nor a lone point; on a lone point, every lone point.
+#[test]
+fn same_diameter_takes_the_circles_of_a_sketch_of_the_diameter_of_the_one_picked() {
+    let on_top = |at: qymcad_math::Point2| Point3 { x: at.x, y: at.y, z: qymcad_tool::kit::BLOCK.height };
+    let circle = qymcad_harness::SPOT_CIRCLE;
+    let on_line = Aim::Edge(on_top(qymcad_math::Point2 { x: circle.x, y: circle.y + qymcad_harness::SPOT_RADIUS }));
+    let picks = [(on_line, 2), (Aim::Vertex(on_top(circle)), 2), (Aim::Vertex(on_top(qymcad_harness::LONE_SPOT)), 1)];
+    for (pick, wanted) in picks {
+        let mut driver = crate::start("machining-sketch-same");
+        Fixture::SpottedBlockOnSetup.build(&mut driver).expect("the block with a sketch of a circle and a point");
+        qymcad_harness::press_machining(&mut driver).expect("the CAD worked in");
+        let sketch =
+            driver.harness().read(|read| read.doc().sketches().iter().last().map(|sketch| sketch.id)).flatten();
+        driver.open_row(qymcad_doc::AnyId::Sketch(sketch.expect("the sketch"))).expect("the sketch opened");
+        driver.settle().expect("settled");
+        for (centre, radius) in [((25.0, 8.0), qymcad_harness::SPOT_RADIUS), ((10.0, 22.0), 4.0)] {
+            let centre = qymcad_math::Point2 { x: centre.0, y: centre.1 };
+            qymcad_harness::circle(&mut driver, centre, radius).expect("a circle more");
+        }
+        driver.finish_open().expect("the sketch finished");
+        driver.settle().expect("the rebuild lands");
+        qymcad_harness::press_machining(&mut driver).expect("the Machining worked in");
+        driver.run_named(qymcad::harness::MACHINING, code!("drill")).expect("the command taken");
+        driver.settle().expect("the program comes to rest");
+        driver.click_aim(&pick).expect("the place clicked");
+        driver.settle().expect("the program comes to rest");
+        same_diameter_applied(&mut driver);
+        let made = holes_taken(&driver);
+        let said = driver.harness().words_since(0);
+        driver.quit();
+        let counts: Vec<usize> = made.iter().map(|one| one.holes.len()).collect();
+        assert_eq!(counts, [wanted], "{pick:?}: {said:?}");
+    }
+}
+
 /// "FIND HOLES" FROM A SETUP TURNED OVER DRILLS THE HOLE FROM BELOW, from the click: the setup of the block drilled
 /// through reopened from its row, "Turned over" chosen, Enter; "Find holes" run on the copy - its one hole
 /// drilled up the world, from the bottom of the block.

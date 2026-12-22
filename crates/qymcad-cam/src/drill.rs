@@ -381,7 +381,7 @@ impl DrillRecord {
             return Some(CamRefusal::Value { value: InputRefusal::NoHoles });
         };
         let narrowest = self.holes.holes.iter().map(|hole| hole.diameter.mm).fold(f64::INFINITY, f64::min);
-        if self.holes.holes.iter().any(|hole| (hole.diameter.mm - first.diameter.mm).abs() > tol::HELD.mm) {
+        if self.holes.holes.iter().any(|hole| !Diameters { one: hole.diameter, other: first.diameter }.same()) {
             return Some(CamRefusal::HolesOfTwoDiameters);
         }
         let hole = Length::mm(narrowest);
@@ -577,4 +577,21 @@ pub(crate) fn hole_laid(hole: &HoleTaken, setup: SetupLaid, part: &ImportedPart)
     }
     let top = setup.in_setup(part.placed.point(hole.top));
     Ok(HoleLaid { centre: top.flat(), mouth: top.z, floor: top.z - hole.depth.mm })
+}
+
+/// Two round things measured across, to tell whether they are of one diameter.
+#[derive(Clone, Copy, Debug)]
+pub struct Diameters {
+    /// The one.
+    pub one: Length,
+    /// The other.
+    pub other: Length,
+}
+
+impl Diameters {
+    /// WHETHER THE TWO ARE OF ONE DIAMETER, within the weld of holes held alike ([`tol::HELD`]).
+    #[must_use]
+    pub fn same(self) -> bool {
+        (self.one.mm - self.other.mm).abs() <= tol::HELD.mm
+    }
 }

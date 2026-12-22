@@ -4,7 +4,8 @@
 //! changed and removed is one step each, leaves the rows and the setups as they were and reads back from its bytes;
 //! rows that leave a setup leave its programs; after any seeded sequence of steps the programs as written agree with
 //! the records; every refusal of a program is met where its check says; a section with programs and a folder reads
-//! back as written, and one without them writes neither field.
+//! back as written, and one without them writes neither field; and the programs of a plan four times as long are read
+//! by four times the work.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -14,12 +15,13 @@ use std::path::{Path, PathBuf};
 use common::{SetUp, set_up};
 use proptest::prelude::*;
 use qymcad_cam::{
-    Applied, CamOp, CamOperation, CamRefusal, CamSection, FolderChosen, Made, NcProgram, OperationId, OperationMoveAsk,
+    Applied, CamOp, CamOperation, CamRefusal, CamSection, FolderChosen, Made, MoveAsk, NcProgram, OperationId,
     ProgramChangeAsk, ProgramFile, ProgramId, ProgramNumber, ProgramOf, ProgramOps, ProgramUnread, ProgramsFolder,
     RecordOp, RowPlace, RowUse, RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupId, apply, check, read_section,
     write_section,
 };
 use qymcad_doc::Name;
+use qymcad_math::work::{WorkKind, counted};
 
 /// The number before the first file of a setup with no program made: the file at the place `n` of the plan (from 1) is
 /// `1000 + n`, the numbers a setup was written under before programs were records.
@@ -372,7 +374,7 @@ fn rows_that_leave_a_setup_leave_its_programs_and_a_program_left_with_none_goes(
 fn a_program_made_keeps_its_numbers_when_rows_of_the_plan_move() {
     let Plan { held, first, second, third, .. } = plan();
     let made = step(&held.section, RecordOp::AddProgram(program_of(held.setups[0], ProgramOps::Whole, 2000)));
-    let ask = OperationMoveAsk { id: second, onto: first, place: RowPlace::Before };
+    let ask = MoveAsk { id: second, onto: first, place: RowPlace::Before };
     let moved = step(&made.section, RecordOp::MoveOperation(ask));
     let plans = moved.section.program_plans();
     assert_eq!(plans[0].files, vec![file(second, 0, Some(2000)), file(first, 1, Some(2001))]);
@@ -452,7 +454,7 @@ fn asked(held: &SetUp, setups: &[SetupId], drawn: &Drawn) -> Option<RecordOp> {
         Drawn::LeaveOut { row } => {
             RecordOp::UseRows(RowsUseAsk { rows: vec![pick(&rows, *row)?], used: RowUse::Suppressed })
         }
-        Drawn::MoveRow { row, onto } => RecordOp::MoveOperation(OperationMoveAsk {
+        Drawn::MoveRow { row, onto } => RecordOp::MoveOperation(MoveAsk {
             id: pick(&rows, *row)?,
             onto: pick(&rows, *onto)?,
             place: RowPlace::Before,
@@ -615,6 +617,30 @@ fn every_refusal_of_a_program_is_met_where_its_check_says_and_changes_nothing() 
     let other = ProgramsFolder::parse("../NC").expect("beside");
     assert_eq!(check(&chosen, &CamOp::Record(RecordOp::ChooseFolder(other))), None);
     assert_eq!(check(&made.section, &CamOp::Record(RecordOp::RemoveProgram(id))), None);
+}
+
+/// The rows of the plan walked to read the programs of a plan of `count` contours in one setup.
+fn walked_of(count: usize) -> u64 {
+    let mut held = set_up(1);
+    for _ in 0..count {
+        held.add_row(RecordOp::AddOperation(Box::new(held.contour(0))));
+    }
+    let read = counted(|| held.section.program_plans());
+    let files: usize = read.answer.iter().map(|plan| plan.files.len()).sum();
+    assert_eq!(files, count, "a file for each operation");
+    read.work.of(WorkKind::PlanRowWalked)
+}
+
+/// THE PROGRAMS OF A PLAN ARE READ IN WALKS OF IT, NOT IN A WALK FOR EACH OPERATION: a plan four times as long takes
+/// four times the rows walked.
+#[test]
+fn the_programs_of_a_plan_four_times_as_long_walk_four_times_the_rows() {
+    for count in [4, 16, 64] {
+        let few = walked_of(count);
+        let many = walked_of(4 * count);
+        assert!(few > 0, "GUARD: no row of the plan is counted");
+        assert!(many <= 4 * few, "{count} contours walk {few} rows, {} walk {many}", 4 * count);
+    }
 }
 
 /// A SECTION WITH PROGRAMS AND A FOLDER READS BACK AS WRITTEN; ONE WITHOUT THEM WRITES NEITHER FIELD, as a file before

@@ -67,12 +67,12 @@ impl Said for KitSaid {
     }
 }
 
-/// What a setup is written with.
+/// What a setup is written with, shared with whoever keeps it read: the shelf or the section.
 pub(crate) struct KitRead {
     /// The machine; `None` for a setup of no machine.
-    pub(crate) machine: Option<Machine>,
+    pub(crate) machine: Option<Arc<Machine>>,
     /// The controller.
-    pub(crate) controller: Controller,
+    pub(crate) controller: Arc<Controller>,
 }
 
 /// Where the bytes of a kit are read from.
@@ -101,14 +101,15 @@ impl<'a> KitFrom<'a> {
 /// A PART OF A COPY OF A KIT AS THE SECTION KEEPS IT READ.
 #[derive(Debug)]
 pub(crate) enum KitParsed {
-    /// A machine; each boxed, a controller holds four times the bytes of a machine.
-    Machine(Box<Machine>),
+    /// A machine.
+    Machine(Arc<Machine>),
     /// A controller.
-    Controller(Box<Controller>),
+    Controller(Arc<Controller>),
 }
 
-/// A PART OF A KIT AS IT IS READ: a machine or a controller, kept read by the shelf and by the section.
-pub(crate) trait KitPartRead: Clone + Send + Sync + 'static {
+/// A PART OF A KIT AS IT IS READ: a machine or a controller, kept read by the shelf and by the section and shared,
+/// never copied, by whoever asks.
+pub(crate) trait KitPartRead: Sized + Send + Sync + 'static {
     /// Which part it is.
     const PART: KitPart;
 
@@ -116,10 +117,10 @@ pub(crate) trait KitPartRead: Clone + Send + Sync + 'static {
     fn parsed(bytes: &[u8]) -> Option<Self>;
 
     /// It as the section keeps it.
-    fn kept(self) -> KitParsed;
+    fn kept(read: Arc<Self>) -> KitParsed;
 
     /// It among what the section keeps; `None` for the other part.
-    fn of_kept(kept: &KitParsed) -> Option<&Self>;
+    fn of_kept(kept: &KitParsed) -> Option<&Arc<Self>>;
 }
 
 impl KitPartRead for Machine {
@@ -129,13 +130,13 @@ impl KitPartRead for Machine {
         Machine::parse(bytes).ok()
     }
 
-    fn kept(self) -> KitParsed {
-        KitParsed::Machine(Box::new(self))
+    fn kept(read: Arc<Machine>) -> KitParsed {
+        KitParsed::Machine(read)
     }
 
-    fn of_kept(kept: &KitParsed) -> Option<&Machine> {
+    fn of_kept(kept: &KitParsed) -> Option<&Arc<Machine>> {
         match kept {
-            KitParsed::Machine(machine) => Some(machine.as_ref()),
+            KitParsed::Machine(machine) => Some(machine),
             KitParsed::Controller(_) => None,
         }
     }
@@ -148,21 +149,21 @@ impl KitPartRead for Controller {
         Controller::parse(bytes).ok()
     }
 
-    fn kept(self) -> KitParsed {
-        KitParsed::Controller(Box::new(self))
+    fn kept(read: Arc<Controller>) -> KitParsed {
+        KitParsed::Controller(read)
     }
 
-    fn of_kept(kept: &KitParsed) -> Option<&Controller> {
+    fn of_kept(kept: &KitParsed) -> Option<&Arc<Controller>> {
         match kept {
-            KitParsed::Controller(controller) => Some(controller.as_ref()),
+            KitParsed::Controller(controller) => Some(controller),
             KitParsed::Machine(_) => None,
         }
     }
 }
 
 /// THE PART OF A KIT OF THE ID `id` AS THE SHELF READ IT when its folder was looked at: no frame reads it again.
-fn shelf_read<T: KitPartRead>(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<T> {
-    shelf_item(shelves, shelved_as(T::PART), id)?.read.of::<T>().cloned()
+fn shelf_read<T: KitPartRead>(shelves: &dyn ShelfDoor, id: &ResourceId) -> Option<Arc<T>> {
+    shelf_item(shelves, shelved_as(T::PART), id)?.read.shared::<T>()
 }
 
 /// A setup and where the bytes of its kit are read from.
@@ -197,7 +198,7 @@ fn shelf_bytes(shelves: &dyn ShelfDoor, kind: ResourceKind, id: &ResourceId) -> 
 
 /// THE MACHINE OF THE SETUP `at` OF `section` for what is drawn and timed; `None` for none, its controller not read,
 /// and for a copy that does not read, which only the writing of a program refuses.
-pub(crate) fn machine_of(section: &CamSection, at: KitAt<'_>) -> Option<Machine> {
+pub(crate) fn machine_of(section: &CamSection, at: KitAt<'_>) -> Option<Arc<Machine>> {
     machine_read(&section.kit_in(at.setup), at.from).ok()?
 }
 
@@ -211,7 +212,7 @@ pub(crate) fn limits_of(machine: Option<&Machine>) -> MachineLimits {
 /// # Errors
 ///
 /// The copy lost or spoilt.
-fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Machine>, Refusal> {
+fn machine_read(held: &KitHeld, from: KitFrom<'_>) -> Result<Option<Arc<Machine>>, Refusal> {
     match &held.kit {
         SetupKit::Unbound { .. } => Ok(None),
         SetupKit::Copied(copy) => {
@@ -295,7 +296,7 @@ pub(crate) fn kit_of(section: &CamSection, at: KitAt<'_>) -> Result<KitRead, Ref
 /// # Errors
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
-pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Controller, Refusal> {
+pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Arc<Controller>, Refusal> {
     controller_held(&section.kit_in(at.setup), at.from)
 }
 
@@ -304,7 +305,7 @@ pub(crate) fn controller_of(section: &CamSection, at: KitAt<'_>) -> Result<Contr
 /// # Errors
 ///
 /// The controller gone from the shelf, the copy lost or spoilt.
-fn controller_held(held: &KitHeld, from: KitFrom<'_>) -> Result<Controller, Refusal> {
+fn controller_held(held: &KitHeld, from: KitFrom<'_>) -> Result<Arc<Controller>, Refusal> {
     match &held.kit {
         SetupKit::Unbound { controller } => {
             shelf_read(from.shelves, controller).ok_or_else(|| told(&KitSaid::NoController))
@@ -328,7 +329,7 @@ impl SideOf<'_> {
     }
 
     /// The part `T` of the copy read, once for its bytes; `None` when the section lost it or it does not read.
-    fn read<T: KitPartRead>(self, from: KitFrom<'_>) -> Option<T> {
+    fn read<T: KitPartRead>(self, from: KitFrom<'_>) -> Option<Arc<T>> {
         from.own.kit_read(&self.bytes(from, T::PART)?)
     }
 }
@@ -385,7 +386,7 @@ impl KitPicked {
 
     /// The kit `held` as it is chosen: its controller the usual one where its machine names it.
     pub(crate) fn of_held(held: &KitHeld, from: KitFrom<'_>) -> KitPicked {
-        let usual = usual_controller(machine_read(held, from).ok().flatten().as_ref());
+        let usual = usual_controller(machine_read(held, from).ok().flatten().as_deref());
         let controller = held.kit.controller();
         KitPicked {
             machine: held.kit.machine().cloned(),
@@ -494,7 +495,7 @@ pub(crate) fn kit_of_new(section: &CamSection, from: KitFrom<'_>, settings: &Too
 
 impl KitNow {
     /// Its machine, for what is drawn; `None` for none and for one that does not read.
-    pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Machine> {
+    pub(crate) fn machine(&self, from: KitFrom<'_>) -> Option<Arc<Machine>> {
         match self {
             KitNow::Held(held) => machine_read(held, from).ok()?,
             KitNow::Remembered(picked) => machine_picked(picked, None, from),
@@ -503,7 +504,7 @@ impl KitNow {
 
     /// Its controller, for the words of the program; `None` for one that does not read. A kit picked of no controller
     /// of its own takes the usual one of its machine, else the first.
-    pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Controller> {
+    pub(crate) fn controller(&self, from: KitFrom<'_>) -> Option<Arc<Controller>> {
         match self {
             KitNow::Held(held) => controller_held(held, from).ok(),
             KitNow::Remembered(picked) => controller_picked(picked, None, from),
@@ -513,20 +514,24 @@ impl KitNow {
 
 /// The machine `picked` names, off the shelf, or the copy `held` keeps of one gone from it; `None` for none and for one
 /// that does not read.
-pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Machine> {
+pub(crate) fn machine_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Arc<Machine>> {
     part_read(picked.machine.as_ref()?, held, from)
 }
 
 /// The controller `picked` names - its own, else the usual one of its machine - off the shelf, or the copy `held` keeps
 /// of one gone from it; `None` for one that does not read.
-pub(crate) fn controller_picked(picked: &KitPicked, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Controller> {
-    let id = picked.controller_id(machine_picked(picked, held, from).as_ref());
+pub(crate) fn controller_picked(
+    picked: &KitPicked,
+    held: Option<&KitHeld>,
+    from: KitFrom<'_>,
+) -> Option<Arc<Controller>> {
+    let id = picked.controller_id(machine_picked(picked, held, from).as_deref());
     part_read(&id, held, from)
 }
 
 /// THE PART `T` OF A KIT OF THE ID `id` READ: as the shelf read it, else out of the copy `held` keeps when it is the
 /// same one, read once for its bytes; `None` for one on neither or that does not read.
-fn part_read<T: KitPartRead>(id: &ResourceId, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<T> {
+fn part_read<T: KitPartRead>(id: &ResourceId, held: Option<&KitHeld>, from: KitFrom<'_>) -> Option<Arc<T>> {
     let copy = || from.own.kit_read(&kept_of(T::PART, id, kept_bytes(held?, from).as_ref())?);
     shelf_read(from.shelves, id).or_else(copy)
 }
@@ -556,9 +561,9 @@ fn kept_of(part: KitPart, id: &ResourceId, kept: Option<&KitBytes>) -> Option<Ar
 }
 
 /// The machine a kit asked brings; `None` for a controller alone.
-pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Machine> {
+pub(crate) fn machine_asked_of(ask: &KitAsk) -> Option<Arc<Machine>> {
     match ask {
-        KitAsk::Machine(bytes) => Machine::parse(&bytes.machine.bytes).ok(),
+        KitAsk::Machine(bytes) => Machine::parse(&bytes.machine.bytes).ok().map(Arc::new),
         KitAsk::Controller(_) => None,
     }
 }
@@ -615,7 +620,7 @@ impl Driven {
 /// # Errors
 ///
 /// The controller is on no shelf, or does not read.
-pub(crate) fn kit_with(machine: Machine, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
+pub(crate) fn kit_with(machine: Arc<Machine>, shelves: &dyn ShelfDoor) -> Result<KitRead, Refusal> {
     let controller = shelf_read(shelves, machine.controller()).ok_or_else(|| told(&KitSaid::MachineControllerGone))?;
     Ok(KitRead { machine: Some(machine), controller })
 }

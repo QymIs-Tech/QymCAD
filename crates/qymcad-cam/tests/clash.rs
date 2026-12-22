@@ -77,6 +77,7 @@ impl Bench {
             left_top: self.laid.left_top,
         }];
         let run = simulate(SimAsk {
+            stopped: &|| false,
             setup: self.laid,
             operations: &operations,
             rates: rates(),

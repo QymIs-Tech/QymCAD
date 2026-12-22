@@ -23,6 +23,10 @@ Where the floor of a recess lies at several heights, or a boss stands against it
 stops at the highest of them. To clear a lower place, click its own floor; to clear every height at once, take **Clear
 flat areas**.
 
+On a part with no level face - a cylinder laid on its side - click its round side or its end: the pocket takes the
+outline of the whole part seen from above, and the depth goes at first to the top of the part. Type a greater depth to
+cut a flat on the part: a message says how deep the cutter goes into it.
+
 The sketches of the parts brought in are seen on the parts on the table. A click inside a region of a sketch takes it
 with all that is drawn in it: the contours inside are islands the cutter runs round. A click on a text takes all its
 letters. When the sketch changes, the row of the pocket is marked: open its menu and press **Take the contour again**.
@@ -58,12 +62,18 @@ radius typed, or **Straight down** - for a cutter that cuts with its end, or ove
 corners** runs the cutter into every inner corner, so a part with square corners fits into the pocket; corners sharper
 than 30° are not relieved.
 
+The **Lead-in** and the **Lead-out** in the same section say how the cutter comes onto the last ring, the one along the
+walls and round the islands, and how it leaves it: **None** - straight across from the ring beside it (an adaptive
+clearing with a finishing pass comes onto that pass by a short arc even so, to leave no mark), **Straight** with a length, or **Arc** with a radius. An arc leaves no mark on the wall where the ring begins and ends. The leads run over
+the cleared floor on the side away from the wall, and the program chooses the place of the ring itself - one where they
+touch no wall and no island.
+
 **Between levels**, in the same section, says what the cutter does when a level is cleared: **Lift** rises to the
 retract height and comes down again at the start of the next level; **Stay down** goes back over the floor it has
 cleared to where the level began and goes down to the next one from there, by **Into the material**. The cutter still
 rises where it cannot go back over a cleared floor: between pockets apart, where the rings of a level part round an
-island, and in **Adaptive** clearing where the straight way back to the circle it went down round crosses an island or
-a wall.
+island, and in **Adaptive** clearing where no way leads back to the circle it went down round, neither straight nor along
+an island. In a pocket one ring wide with a lead the cutter rises at every level too.
 
 A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.
@@ -105,8 +115,11 @@ it. A double click on the row of the pocket in the **Work plan** opens **Clear p
   **Tabs**.
 - **"The contour does not close".** The edges selected leave a gap: select every edge round the pocket, or the floor.
 - **"The helix of radius ... does not fit in the pocket".** Type a smaller radius, or choose **On a ramp**.
-- **"The contour does not lie level in the setup".** The floor stands up on the table: a pocket is cleared at levels.
-  Select a face parallel to the table.
+- **"The lead does not fit beside the walls of the pocket".** The walls stand too close: type a shorter length or a
+  smaller radius, or choose **None**.
+- **"The contour does not lie level in the setup".** The edges selected stand up on the table: a pocket is cleared at
+  levels. Select edges or a face parallel to the table, or the round side of the part - the pocket then takes the outline
+  of the whole part.
 - **"A stepover ... leaves ridges between the rings".** Type a stepover of at most what the message names: half the flat
   of the tip of the cutter.
 - **"The pocket has no room for the cutter to go down round a circle ...".** The pocket is too narrow for an adaptive

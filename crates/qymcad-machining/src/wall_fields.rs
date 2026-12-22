@@ -1,8 +1,8 @@
 //! How a contour and a pocket take their walls, as their tools show it: the stock left on them and the way the teeth
 //! meet the material and the finishing pass; for a pocket whether it goes round the windows in its floor; for a contour
-//! how far under the bottom it goes. A slot has no walls of its own: it has its width and how far under the bottom it
-//! goes. The one job owned here: those fields and switches, what a request types in them,
-//! and an operation reopened put back in them.
+//! how far under the bottom it goes; a boring its finishing pass alone. A slot has no walls of its own: it has its
+//! width and how far under the bottom it goes. The one job owned here: those fields and switches, what a request types
+//! in them, and an operation reopened put back in them.
 
 use std::ops::RangeInclusive;
 
@@ -62,6 +62,18 @@ struct WallField {
     typical: f64,
 }
 
+/// The field of what a finishing pass takes, shown by its switch.
+fn finish_field() -> WallField {
+    WallField {
+        code: FINISH,
+        caption: key!("cam-finish-stock"),
+        takes: tol::WELD.mm..=MOST_LAYER,
+        default: FieldDefault::Kept { first: FINISH_OFFERED.mm },
+        switch: Some(FINISHING),
+        typical: FINISH_OFFERED.mm,
+    }
+}
+
 /// The fields a cut of `sort` has, in the order of the box.
 fn fields_of(sort: CutSort) -> Vec<WallField> {
     let stock = WallField {
@@ -80,14 +92,6 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
         switch: None,
         typical: 0.5,
     };
-    let finish = WallField {
-        code: FINISH,
-        caption: key!("cam-finish-stock"),
-        takes: tol::WELD.mm..=MOST_LAYER,
-        default: FieldDefault::Kept { first: FINISH_OFFERED.mm },
-        switch: Some(FINISHING),
-        typical: FINISH_OFFERED.mm,
-    };
     match sort {
         CutSort::Face => Vec::new(),
         CutSort::Slot => vec![
@@ -101,9 +105,9 @@ fn fields_of(sort: CutSort) -> Vec<WallField> {
             },
             overcut,
         ],
-        CutSort::Pocket => vec![stock, finish],
+        CutSort::Pocket => vec![stock, finish_field()],
         CutSort::Flats => vec![stock],
-        CutSort::Contour => vec![stock, finish, overcut],
+        CutSort::Contour => vec![stock, finish_field(), overcut],
     }
 }
 
@@ -129,13 +133,29 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey, sort: CutSort) -> Re
         }
         CutSort::Face | CutSort::Slot => {}
     }
-    for WallField { code, caption, takes, default, switch, typical: _ } in fields_of(sort) {
-        let range = field_range(takes);
-        let value = ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes };
-        let when = switch.map(switch_on).transpose()?;
-        put_field(spec, curves, BoxField { code, caption, value, default, when })?;
-    }
-    Ok(())
+    fields_of(sort).into_iter().try_for_each(|field| put_wall_field(spec, curves, field))
+}
+
+/// The field `field` put on `spec`, shown once something is picked in `picked` and its switch is on.
+fn put_wall_field(spec: &mut ToolSpec, picked: &SlotKey, field: WallField) -> Result<(), KitFault> {
+    let WallField { code, caption, takes, default, switch, typical: _ } = field;
+    let range = field_range(takes);
+    let value = ValueSpec { quantity: Quantity::Length, range, number: NumberKind::Real, zero: ZeroRule::Takes };
+    let when = switch.map(switch_on).transpose()?;
+    put_field(spec, picked, BoxField { code, caption, value, default, when })
+}
+
+/// THE SWITCH OF THE FINISHING PASS AND THE FIELD OF WHAT IT TAKES put on `spec`, for a tool whose walls are its own,
+/// shown once something is picked in `picked`; the key of the switch.
+///
+/// # Errors
+///
+/// A code is no code.
+pub(crate) fn put_finishing(spec: &mut ToolSpec, picked: &SlotKey) -> Result<SwitchKey, KitFault> {
+    let key = SwitchKey::new(FINISHING)?;
+    spec.switches.push(tick(&key, &FINISHING_WORDS));
+    put_wall_field(spec, picked, finish_field())?;
+    Ok(key)
 }
 
 /// What `request` asks a pocket to do with the windows in the face it clears.
@@ -178,7 +198,7 @@ pub(crate) fn direction_lit(direction: Direction) -> Lit {
 /// # Errors
 ///
 /// The value is a formula over names.
-fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal> {
+pub(crate) fn finish_asked(request: &SectionRequest) -> Result<Option<Length>, Refusal> {
     match switched(request, FINISHING) {
         Lit::On => Ok(Some(length_typed(request, FINISH)?.unwrap_or(FINISH_OFFERED))),
         Lit::Off => Ok(None),
@@ -284,10 +304,7 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
     let Walls { stock, finish, direction } = walls;
     state = with_number(state, STOCK, stock.mm);
     state = with_switch(state, CONVENTIONAL, direction_lit(direction));
-    state = with_switch(state, FINISHING, if finish.is_some() { Lit::On } else { Lit::Off });
-    if let Some(finish) = finish {
-        state = with_number(state, FINISH, finish.mm);
-    }
+    state = with_finish(state, finish);
     if let OperationKind::Pocket(record) = kind {
         state = with_switch(state, WINDOWS, if record.windows == WindowsIn::GoneRound { Lit::On } else { Lit::Off });
     }
@@ -295,6 +312,14 @@ pub(crate) fn reopened(state: ToolState, kind: &OperationKind) -> ToolState {
         state = with_number(state, OVERCUT, record.overcut.mm);
     }
     state
+}
+
+/// `state` with the finishing pass of an operation reopened: its switch as it stood, its field holding what it takes.
+pub(crate) fn with_finish(state: ToolState, finish: Option<Length>) -> ToolState {
+    match finish {
+        Some(finish) => with_number(with_switch(state, FINISHING, Lit::On), FINISH, finish.mm),
+        None => with_switch(state, FINISHING, Lit::Off),
+    }
 }
 
 /// HOW FAR OFF THE WALLS THE CUTTER OF `kind` GOES, for the warning of a cut into the part: what is left on them keeps
@@ -318,6 +343,11 @@ pub(crate) fn off_walls(kind: &OperationKind) -> OffWalls {
         | OperationKind::VCarve(_)
         | OperationKind::Chamfer(_) => of(Length::mm(0.0), None),
     }
+}
+
+/// What the contract types into the field `key`, if it is that of the finishing pass.
+pub(crate) fn finish_typical(key: &FieldKey) -> Option<f64> {
+    Some(finish_field()).filter(|field| field.code == key.as_str()).map(|field| field.typical)
 }
 
 /// What the contract types into the field `key`, if it is one of the walls of a cut of `sort`.

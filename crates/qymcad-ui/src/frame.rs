@@ -9,10 +9,11 @@
 //! the state of each field, where the box stands - is a [`ToolFrameState`] the caller owns, never a record in the
 //! toolkit's memory.
 //!
-//! One look for every tool: a mode group is a row of choices (a list past six), a switch is a tick box, a press is a
+//! One look for every tool: a mode group is a drop-down list, a switch is a tick box, a press is a
 //! button, a slot reads what it holds or what it asks for, and the bar ends with Apply and Cancel laid from the right,
 //! Apply outermost and shut by the gate with the gate's words on hover.
 
+mod at_geometry;
 mod bar;
 mod boxed;
 mod kept;

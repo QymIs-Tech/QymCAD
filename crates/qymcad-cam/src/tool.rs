@@ -207,6 +207,7 @@ impl CamTool {
             form: ThreadMillForm::SinglePoint,
             flute_length: jobber_flutes(hole),
             flutes: COUNTERBORE_FLUTES,
+            tip: Length::mm(0.0),
         };
         let record = ToolRecord::of(CutterShape::ThreadMill(size), CutterMaterial::Carbide);
         CamTool { number: 5, record, origin: ToolOrigin::Typed }

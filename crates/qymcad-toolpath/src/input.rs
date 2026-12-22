@@ -1,4 +1,4 @@
-//! What an operation is asked with, each checked once where it is made: the four heights, the step down, the leads,
+//! What an operation is asked with, each checked once where it is made: the heights, the step down, the leads,
 //! and why one of them (or a rate, a cutter, a dwell, a drilling cycle) was not taken.
 //!
 //! Heights are absolute Z in the frame of the setup. The levels of the passes come from one door,
@@ -30,14 +30,16 @@ pub struct HeightsSpec {
     pub bottom: f64,
 }
 
-/// The four heights of an operation: `clearance >= retract > top > bottom`, all finite. Made only by [`Heights::new`].
+/// The four heights of an operation and the one it feeds from: `clearance >= retract >= feed > top > bottom`, all
+/// finite. Made only by [`Heights::new`], which feeds from the retract, and [`Heights::feeding_from`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Heights {
     spec: HeightsSpec,
+    feed: f64,
 }
 
 impl Heights {
-    /// The heights of `spec`.
+    /// The heights of `spec`, fed from the retract.
     ///
     /// # Errors
     ///
@@ -57,7 +59,27 @@ impl Heights {
         if bottom >= top {
             return Err(InputRefusal::BottomNotBelowTop { top, bottom });
         }
-        Ok(Heights { spec })
+        Ok(Heights { spec, feed: retract })
+    }
+
+    /// THE SAME HEIGHTS FED FROM `feed`: the cutter comes down past the retract to it at a rapid and feeds from there,
+    /// so no feed is spent on the air between the two.
+    ///
+    /// # Errors
+    ///
+    /// [`InputRefusal::NotFinite`], [`InputRefusal::FeedAboveRetract`] and [`InputRefusal::FeedNotAboveTop`].
+    pub fn feeding_from(self, feed: f64) -> Result<Heights, InputRefusal> {
+        let HeightsSpec { retract, top, .. } = self.spec;
+        if !feed.is_finite() {
+            return Err(InputRefusal::NotFinite);
+        }
+        if feed > retract {
+            return Err(InputRefusal::FeedAboveRetract { feed, retract });
+        }
+        if feed <= top {
+            return Err(InputRefusal::FeedNotAboveTop { feed, top });
+        }
+        Ok(Heights { feed, ..self })
     }
 
     /// The clearance height.
@@ -70,6 +92,12 @@ impl Heights {
     #[must_use]
     pub fn retract(self) -> f64 {
         self.spec.retract
+    }
+
+    /// The feed height: where the cutter comes down to at a rapid and feeds from.
+    #[must_use]
+    pub fn feed(self) -> f64 {
+        self.feed
     }
 
     /// The top of the material.
@@ -275,6 +303,17 @@ pub struct Leads {
     pub lead_in: Lead,
     /// How the cutter leaves a pass.
     pub lead_out: Lead,
+}
+
+impl Leads {
+    /// No lead in and none out.
+    pub const DIRECT: Leads = Leads { lead_in: Lead::Direct, lead_out: Lead::Direct };
+
+    /// Whether there is none of them.
+    #[must_use]
+    pub fn is_direct(self) -> bool {
+        matches!(self, Leads { lead_in: Lead::Direct, lead_out: Lead::Direct })
+    }
 }
 
 /// Why a value an operation or a program is asked with was not taken.
@@ -512,6 +551,20 @@ pub enum InputRefusal {
     RetractNotAboveTop {
         /// The retract Z.
         retract: f64,
+        /// The top Z.
+        top: f64,
+    },
+    /// The feed height stands above the retract height.
+    FeedAboveRetract {
+        /// The feed height, Z.
+        feed: f64,
+        /// The retract Z.
+        retract: f64,
+    },
+    /// The feed height does not stand above the top of the material.
+    FeedNotAboveTop {
+        /// The feed height, Z.
+        feed: f64,
         /// The top Z.
         top: f64,
     },

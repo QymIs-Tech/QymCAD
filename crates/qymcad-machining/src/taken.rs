@@ -9,12 +9,12 @@ use qymcad_cam::{
     SketchSource, SourceOf, WindowsIn,
 };
 use qymcad_curve2::Closure;
-use qymcad_doc::{AnyId, DocView, ElementOf, Id, ItemRef, Refusal, SketchRec, TopoKind, item_owner};
+use qymcad_doc::{AnyId, DocView, Id, ItemRef, Refusal, SketchRec, TopoKind, item_owner};
 use qymcad_math::{Frame3, Length, Placement, Point2};
 use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
 use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
-use qymcad_select::{Picked, SubRef};
+use qymcad_select::Picked;
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
     Aim, CurveCase, CurveKind, ModeOutcome, Need, RefusalKind, Reset, RowCode, RowKind, SectionRequest, Shown, SlotKey,
@@ -24,7 +24,7 @@ use qymcad_tool::{
 use crate::chain::{ChainRead, LoopsAsk, LoopsOf, PickedCopy, copies_picked, copy_loops, drawn_copy};
 use crate::flats::FlatsAgain;
 use crate::kept::OwnSection;
-use crate::laid::copy_item;
+use crate::laid::{copy_item, part_of_copy};
 use crate::named::{OperationSort, RowSort, SectionRecord, operation_named, picks_in};
 use crate::section::told;
 use crate::sketch_rows::DrawnIn;
@@ -44,6 +44,16 @@ pub(crate) enum OpenRuns {
     Refused,
 }
 
+/// What walls of a copy give an operation where none of them rises from or to a level face - the round side of a
+/// cylinder laid down, the end of it standing up, a slope - so they have no loop of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RimlessWalls {
+    /// The outline of the whole part as the spindle sees it ([`crate::chain::LoopsOf::Outline`]).
+    OutlineOfPart,
+    /// Nothing: the operation cuts along an edge that is there, and such walls are refused in words.
+    Refused,
+}
+
 /// What an operation asks of its curves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct CurvesAsk {
@@ -53,20 +63,27 @@ pub(crate) struct CurvesAsk {
     pub(crate) open: OpenRuns,
     /// Whether the holes going down from a face are gone round too.
     pub(crate) windows: WindowsIn,
+    /// What walls with no loop of their own give.
+    pub(crate) rimless: RimlessWalls,
 }
 
 impl CurvesAsk {
-    /// An asking that passes over the holes going down from a face.
+    /// An asking that passes over the holes going down from a face and refuses walls with no loop of their own.
     const fn over(region: RegionRuns, open: OpenRuns) -> CurvesAsk {
-        CurvesAsk { region, open, windows: WindowsIn::PassedOver }
+        CurvesAsk { region, open, windows: WindowsIn::PassedOver, rimless: RimlessWalls::Refused }
     }
 
-    /// A contour runs round the outline of a face or a region, or beside a line of a sketch.
-    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::OfSketch);
+    /// A chamfer runs along the outline of a face or a region, or beside a line of a sketch: along an edge that is
+    /// there.
+    pub(crate) const CHAMFER: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::OfSketch);
+    /// A contour runs round what a chamfer does, and round the outline of a part whose walls have no loop.
+    pub(crate) const CONTOUR: CurvesAsk = CurvesAsk { rimless: RimlessWalls::OutlineOfPart, ..CurvesAsk::CHAMFER };
     /// A facing goes down to the level of a face: its outline says it.
     pub(crate) const FACE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Refused);
-    /// A pocket clears a region round what stands inside it, a V-carving carves it.
-    pub(crate) const POCKET: CurvesAsk = CurvesAsk::over(RegionRuns::WithInside, OpenRuns::Refused);
+    /// A V-carving carves a region round what stands inside it.
+    pub(crate) const CARVE: CurvesAsk = CurvesAsk::over(RegionRuns::WithInside, OpenRuns::Refused);
+    /// A pocket clears what a V-carving carves, and the outline of a part whose walls have no loop.
+    pub(crate) const POCKET: CurvesAsk = CurvesAsk { rimless: RimlessWalls::OutlineOfPart, ..CurvesAsk::CARVE };
     /// An engraving and a slot run along any curve.
     pub(crate) const LINE: CurvesAsk = CurvesAsk::over(RegionRuns::Outline, OpenRuns::Taken);
 
@@ -92,9 +109,11 @@ impl CurvesAsk {
     /// for flat areas, found by themselves ([`crate::flats`]).
     pub(crate) fn of(sort: OperationSort) -> Option<CurvesAsk> {
         match sort {
-            OperationSort::Contour | OperationSort::Chamfer => Some(CurvesAsk::CONTOUR),
+            OperationSort::Contour => Some(CurvesAsk::CONTOUR),
+            OperationSort::Chamfer => Some(CurvesAsk::CHAMFER),
             OperationSort::Face => Some(CurvesAsk::FACE),
-            OperationSort::Pocket | OperationSort::VCarve => Some(CurvesAsk::POCKET),
+            OperationSort::Pocket => Some(CurvesAsk::POCKET),
+            OperationSort::VCarve => Some(CurvesAsk::CARVE),
             OperationSort::Engrave | OperationSort::Slot => Some(CurvesAsk::LINE),
             OperationSort::Drill | OperationSort::Bore | OperationSort::Thread | OperationSort::Flats => None,
         }
@@ -432,10 +451,12 @@ fn on_copy(copy: PickedCopy<'_>, ask: LoopsAsk) -> Result<TakenOn, Refusal> {
     let laid = copy_loops(&copy, ask)?;
     let PickedCopy { picked, imported, drawn } = copy;
     let edges = || laid.loops.iter().flat_map(qymcad_curve2::Contour::edges).map(|edge| edge.tag).collect();
-    // a face cut down to itself is kept by its name; walls and edges by the edges of the loops they stand for
-    let of = match picked.faces.as_slice() {
-        [face] if laid.of == LoopsOf::Face => CopyPick::Face(*face),
-        _ => CopyPick::Edges(edges()),
+    // a face cut down to itself is kept by its name, and the outline of the part by the wall it was asked by; other
+    // walls and edges by the edges of the loops they stand for
+    let of = match laid.of {
+        LoopsOf::Face(face) => CopyPick::Face(face),
+        LoopsOf::Outline(wall) => CopyPick::Outline(wall),
+        LoopsOf::Edges => CopyPick::Edges(edges()),
     };
     // an island is found again from the rim each time: the record names the rim alone
     let runs = laid.loops.iter().chain(&laid.islands);
@@ -595,11 +616,9 @@ pub(crate) fn picks_of(own: &OwnSection, curves: &CurvesTaken) -> Vec<SlotValue>
 /// The pick `picked` of the copy of `part`, as the slot of a tool holds it.
 fn copy_picks(own: &OwnSection, part: PartCopyId, picked: &CopyPick) -> Vec<SlotValue> {
     let item = copy_item(own, part);
-    let on = |kind, name| SubRef::on(ElementOf::Laid(item), kind, name);
-    let value = |sub| SlotValue::Item(Picked { item: ItemRef::Laid(item), sub: Some(sub) });
     match picked {
-        CopyPick::Face(face) => vec![value(on(TopoKind::Face, *face))],
-        CopyPick::Edges(edges) => edges.iter().map(|edge| value(on(TopoKind::Edge, *edge))).collect(),
+        CopyPick::Face(face) | CopyPick::Outline(face) => vec![part_of_copy(item, TopoKind::Face, *face)],
+        CopyPick::Edges(edges) => edges.iter().map(|edge| part_of_copy(item, TopoKind::Edge, *edge)).collect(),
     }
 }
 

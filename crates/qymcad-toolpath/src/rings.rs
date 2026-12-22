@@ -9,7 +9,15 @@ use qymcad_math::{Length, Point2, tol};
 
 use crate::before::CutBefore;
 use crate::flats::{CoverAsk, covered_from};
+use crate::lead::{Leading, LedLoop};
 use crate::piece::{Piece, along_between, begun_at, length_of, nearest};
+
+/// The places of a piece of the walls inside a wall is tried to be led onto from, as parameters of the piece: its start
+/// and the quarters of it.
+const ALONG_WALL: [f64; 4] = [0.0, 0.25, 0.5, 0.75];
+
+/// The most of those places tried, the nearest first: those of sixteen pieces round where the cutter stands.
+const MOST_PLACES: usize = 64;
 
 /// How the cutter gets onto a loop at its level.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,22 +37,24 @@ pub(crate) enum Reach {
     },
 }
 
-/// A loop of the pocket in its turn: closed, begun where the cutter comes onto it.
+/// A loop of the pocket in its turn: closed, begun where the cutter comes onto it, with its leads.
 #[derive(Debug)]
 pub(crate) struct Visit {
     /// The loop.
-    pub(crate) pieces: Vec<Piece>,
+    pub(crate) lap: LedLoop,
     /// The way onto it.
     pub(crate) reach: Reach,
     /// The place of the floor it is reached from; `None` down from above.
     floor: Option<Point2>,
 }
 
-impl Visit {
-    /// Where the loop begins and ends.
-    pub(crate) fn start(&self) -> Option<Point2> {
-        self.pieces.first().map(|piece| piece.start())
-    }
+/// Why the loops of a pocket were not put in their turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotTurned {
+    /// A loop or a way was not laid as pieces: a fault of the strategy, never of lines and arcs.
+    NotLaid,
+    /// The leads of a loop along the walls fit nowhere along it.
+    NoLead,
 }
 
 /// A room of the pocket: one region the centre of the cutter may stand in, so many stepovers in from the walls, and
@@ -60,7 +70,7 @@ pub(crate) struct Room<T: Copy> {
 
 impl<T: Copy> Room<T> {
     /// Whether the centre may stand at `p`, a wall of the room included.
-    fn holds(&self, p: Point2) -> bool {
+    pub(crate) fn holds(&self, p: Point2) -> bool {
         covered_from(std::slice::from_ref(&self.region), CoverAsk { p, reach: tol::OFFSET.mm })
     }
 
@@ -78,7 +88,7 @@ impl<T: Copy> Room<T> {
 
     /// The way over the room between `ends`, two places of it: straight, and where a wall bars it, along that wall the
     /// shorter way round to where the straight way leaves it for the last time. Each wall bars it once, so it ends.
-    fn way(&self, ends: Segment2) -> Option<Vec<Piece>> {
+    pub(crate) fn way(&self, ends: Segment2) -> Option<Vec<Piece>> {
         let mut out = Vec::new();
         let mut at = ends.from;
         for _ in 0..=self.loops.len() {
@@ -97,6 +107,29 @@ impl<T: Copy> Room<T> {
         None
     }
 
+    /// Whether the centre stays in the room all along `pieces`.
+    pub(crate) fn clears(&self, pieces: &[Piece]) -> bool {
+        let long = |piece: &&Piece| piece.length() > tol::OFFSET.mm;
+        pieces.iter().filter(long).all(|piece| self.leaves_at(&piece.curve()).is_none())
+    }
+
+    /// Whether the leads of `lap` stay in the room.
+    pub(crate) fn takes(&self, lap: &LedLoop) -> bool {
+        self.clears(&lap.leads.lead_in) && self.clears(&lap.leads.lead_out)
+    }
+
+    /// Where along `way` the centre leaves the room first: read in the middle of every span between two places the way
+    /// meets a wall, as each such span stands wholly in the room or wholly out of it. `None` for a way that stays in.
+    fn leaves_at(&self, way: &Curve) -> Option<f64> {
+        let mets = self.loops.iter().flat_map(|wall| mets_on(way, wall));
+        let mut mets: Vec<f64> = mets.chain([0.0, 1.0]).collect();
+        mets.sort_by(f64::total_cmp);
+        mets.windows(2).find_map(|pair| match pair {
+            [from, to] if !self.holds(way.at(f64::midpoint(*from, *to))) => Some(*from),
+            _ => None,
+        })
+    }
+
     /// The first wall the straight way between `ends` goes through, with where it meets the wall there and where it
     /// meets the same wall last; `None` for a way that stays in the room.
     fn barred(&self, ends: Segment2) -> Option<Bar<'_>> {
@@ -104,23 +137,20 @@ impl<T: Copy> Room<T> {
             return None;
         }
         let way = Curve::Line(ends);
-        let met_by = |wall: &[Piece]| -> Vec<f64> {
-            let mets = wall.iter().flat_map(|piece| way.meet(&piece.curve(), MeetReach::Touch));
-            mets.map(|met| met.on_first).collect()
-        };
-        let mut mets: Vec<f64> = self.loops.iter().flat_map(|wall| met_by(wall)).chain([0.0, 1.0]).collect();
-        mets.sort_by(f64::total_cmp);
-        let out = mets.windows(2).find_map(|pair| match pair {
-            [from, to] if !self.holds(way.at(f64::midpoint(*from, *to))) => Some(*from),
-            _ => None,
-        })?;
+        let out = self.leaves_at(&way)?;
         let from = way.at(out);
         let off = |wall: &[Piece]| nearest(wall, from).map_or(f64::INFINITY, |near| near.distance);
         let wall = self.loops.iter().min_by(|a, b| off(a).total_cmp(&off(b)))?;
         let ends_on_it = nearest(wall, ends.to).is_some_and(|near| near.distance <= tol::OFFSET.mm);
-        let last = if ends_on_it { 1.0 } else { met_by(wall).into_iter().fold(out, f64::max) };
+        let last = if ends_on_it { 1.0 } else { mets_on(&way, wall).into_iter().fold(out, f64::max) };
         Some(Bar { wall, between: Segment2 { from, to: way.at(last) } })
     }
+}
+
+/// Where along `way` it meets the wall `wall`.
+fn mets_on(way: &Curve, wall: &[Piece]) -> Vec<f64> {
+    let mets = wall.iter().flat_map(|piece| way.meet(&piece.curve(), MeetReach::Touch));
+    mets.map(|met| met.on_first).collect()
 }
 
 /// A wall a straight way goes through, and where it meets it first and last.
@@ -225,14 +255,34 @@ impl<T: Copy> Rooms<T> {
 
     /// THE LOOPS OF THE ROOMS IN THEIR TURN, of the walls of the pocket itself those of `walls`: everything inside a
     /// room before the walls of the room, one room to its end before the next one beside it, and within a room the
-    /// loop next to the one just cut before the others. `None` never for lines and arcs.
-    pub(crate) fn turns(&self, walls: PocketWalls<'_>) -> Option<Vec<Visit>> {
+    /// loop next to the one just cut before the others. The walls of the pocket are come onto and left by `leading`;
+    /// every other loop, and with `None` those too, straight across.
+    ///
+    /// # Errors
+    ///
+    /// [`NotTurned::NoLead`] where the leads fit nowhere along a wall; [`NotTurned::NotLaid`] never for lines and arcs.
+    pub(crate) fn turns(&self, walls: PocketWalls<'_>, leading: Option<Leading>) -> Result<Vec<Visit>, NotTurned> {
         let mut order = Order { rooms: self, apart: Length::mm(0.0), visits: Vec::new() };
         for place in &self.outermost {
-            order.clear(self.list.get(*place)?, walls)?;
+            order.clear(self.list.get(*place).ok_or(NotTurned::NotLaid)?, WallsRun { walls, leading })?;
         }
-        Some(order.visits)
+        Ok(order.visits)
     }
+}
+
+/// The walls of a room about to be cut: which of them, and by what leads.
+#[derive(Clone, Copy)]
+struct WallsRun<'a> {
+    walls: PocketWalls<'a>,
+    leading: Option<Leading>,
+}
+
+/// Where a loop is led onto: by what leads, in the room it is a wall of, over the floor of the rooms inside that.
+#[derive(Clone, Copy)]
+struct LedIn<'a, T: Copy> {
+    leading: Leading,
+    room: &'a Room<T>,
+    inside: &'a [&'a Room<T>],
 }
 
 /// The order being laid.
@@ -244,10 +294,12 @@ struct Order<'a, T: Copy> {
 }
 
 impl<T: Copy> Order<'_, T> {
-    /// Those of the loops of `held` that are of `walls`, after those of every room inside it.
-    fn clear(&mut self, held: &Held<T>, walls: PocketWalls<'_>) -> Option<()> {
+    /// Those of the loops of `held` that are of `run`, after those of every room inside it.
+    fn clear(&mut self, held: &Held<T>, run: WallsRun<'_>) -> Result<(), NotTurned> {
+        let WallsRun { walls, leading } = run;
         for place in &held.inside {
-            self.clear(self.rooms.list.get(*place)?, PocketWalls::All)?;
+            let inner = self.rooms.list.get(*place).ok_or(NotTurned::NotLaid)?;
+            self.clear(inner, WallsRun { walls: PocketWalls::All, leading: None })?;
         }
         self.apart = held.apart;
         let inside: Vec<&Room<T>> =
@@ -256,12 +308,61 @@ impl<T: Copy> Order<'_, T> {
         let own = self.visits.len();
         while !loops.is_empty() {
             let visit = match self.next(&loops, &inside, own) {
-                Some(Reached { index, by, to }) => begun_beside(&loops.swap_remove(index), to, Reach::Floor { by })?,
-                None => self.off_above(loops.swap_remove(0), &inside)?,
+                Some(Reached { index, by, to }) => begun_beside(&loops.swap_remove(index), to, Reach::Floor { by }),
+                None => self.off_above(loops.swap_remove(0), &inside),
+            };
+            let visit = visit.ok_or(NotTurned::NotLaid)?;
+            let visit = match leading {
+                Some(leading) => self.led(visit, LedIn { leading, room: &held.room, inside: &inside })?,
+                None => visit,
             };
             self.visits.push(visit);
         }
-        Some(())
+        Ok(())
+    }
+
+    /// THE LOOP OF `visit` WITH ITS LEADS, begun where they stay in the room it is a wall of - no part of the cutter in
+    /// a wall - and so does the way across onto the lead in: beside the place of the floor it is reached from, else
+    /// beside the nearest other place of the walls of the rooms inside that lets them; one gone down into, at the
+    /// first place along it that does ([`Leading::fitted`]).
+    ///
+    /// # Errors
+    ///
+    /// [`NotTurned::NoLead`] where none of the places tried ([`MOST_PLACES`]) lets them.
+    fn led(&self, visit: Visit, ask: LedIn<'_, T>) -> Result<Visit, NotTurned> {
+        let LedIn { leading, room, inside } = ask;
+        let Visit { lap: LedLoop { pieces, .. }, reach, floor } = visit;
+        let Some(floor) = floor else {
+            let lap = leading.fitted(&pieces, |lap| room.takes(lap)).ok_or(NotTurned::NoLead)?;
+            return Ok(Visit { lap, reach, floor: None });
+        };
+        let from_floor = |from: Point2| -> Option<LedLoop> {
+            let lap = leading.of_loop(begun_at(&pieces, nearest(&pieces, from)?.place)?)?;
+            let across = Piece::Line(Segment2 { from, to: lap.begins()? });
+            (room.takes(&lap) && room.clears(&[across])).then_some(lap)
+        };
+        if let Some(lap) = from_floor(floor) {
+            return Ok(Visit { lap, reach, floor: Some(floor) });
+        }
+        let walls = inside.iter().flat_map(|room| room.loops.iter().flatten());
+        let places = walls.flat_map(|piece| ALONG_WALL.map(|t| piece.curve().at(t)));
+        let mut places: Vec<Point2> = places.filter(|place| self.beside(&pieces, *place)).collect();
+        places.sort_by(|a, b| floor.distance(*a).total_cmp(&floor.distance(*b)));
+        let found = places.into_iter().take(MOST_PLACES).find_map(|from| {
+            let lap = from_floor(from)?;
+            let reach = match &reach {
+                Reach::Down => Reach::Down,
+                Reach::Above { .. } => Reach::Above { from },
+                Reach::Floor { by } => {
+                    let room = inside.iter().find(|room| room.holds(floor) && room.holds(from))?;
+                    let mut by = by.clone();
+                    by.extend(room.way(Segment2 { from: floor, to: from })?);
+                    Reach::Floor { by }
+                }
+            };
+            Some(Visit { lap, reach, floor: Some(from) })
+        });
+        found.ok_or(NotTurned::NoLead)
     }
 
     /// Whether the loop `pieces` passes as near `p` as the rooms inside stand, to within what an offset is laid by.
@@ -275,7 +376,7 @@ impl<T: Copy> Order<'_, T> {
         let mut places = inside.iter().flat_map(|room| &room.loops).flatten().map(|piece| piece.start());
         match places.find(|place| self.beside(&pieces, *place)) {
             Some(from) => begun_beside(&pieces, from, Reach::Above { from }),
-            None => Some(Visit { pieces, reach: Reach::Down, floor: None }),
+            None => Some(Visit { lap: LedLoop::bare(pieces), reach: Reach::Down, floor: None }),
         }
     }
 
@@ -298,8 +399,13 @@ impl<T: Copy> Order<'_, T> {
     /// The rooms `inside` the cutter stands in, or came onto the last loop from.
     fn stood_in(&self, inside: &[&Room<T>]) -> Vec<Stood> {
         let Some(last) = self.visits.last() else { return Vec::new() };
-        let Some(stands) = last.start() else { return Vec::new() };
-        let back = last.floor.map(|to| OverFloor { by: vec![Piece::Line(Segment2 { from: stands, to })], to });
+        let Some(stands) = last.lap.ends() else { return Vec::new() };
+        // back along its own leads: the cutter takes nothing off on a way it has cut
+        let back = last.floor.and_then(|to| {
+            let mut by = last.lap.back_out()?;
+            by.push(Piece::Line(Segment2 { from: last.lap.begins()?, to }));
+            Some(OverFloor { by, to })
+        });
         let places = std::iter::once(OverFloor { by: Vec::new(), to: stands }).chain(back);
         let held = places.filter_map(|way| {
             let room = inside.iter().position(|room| room.holds(way.to))?;
@@ -328,11 +434,11 @@ impl<T: Copy> Order<'_, T> {
     fn another_room(&self, inside: &[&Room<T>], stood: &[Stood], own: usize) -> Option<Stood> {
         let cut = self.visits.get(own..)?;
         cut.iter().rev().enumerate().find_map(|(back, visit)| {
-            let pieces = &visit.pieces;
+            let pieces = &visit.lap.pieces;
             let beside = |to: Point2| self.beside(pieces, to);
             // the last of them: the cutter stands on it
             let on = if back == 0 {
-                OverFloor { by: Vec::new(), to: visit.start()? }
+                OverFloor { by: visit.lap.back_on()?, to: visit.lap.start()? }
             } else {
                 stood.iter().find_map(|at| {
                     let room = inside.get(at.room)?;
@@ -394,5 +500,6 @@ struct Reached {
 
 /// The loop `pieces` begun beside `floor`, the place it is reached from by `reach`.
 fn begun_beside(pieces: &[Piece], floor: Point2, reach: Reach) -> Option<Visit> {
-    Some(Visit { pieces: begun_at(pieces, nearest(pieces, floor)?.place)?, reach, floor: Some(floor) })
+    let lap = LedLoop::bare(begun_at(pieces, nearest(pieces, floor)?.place)?);
+    Some(Visit { lap, reach, floor: Some(floor) })
 }

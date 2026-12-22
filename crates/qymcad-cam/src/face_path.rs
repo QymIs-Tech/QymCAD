@@ -1,14 +1,16 @@
 //! THE PATH OF A FACING: the whole top of the stock of its setup taken off, down to the level of a face picked or to
 //! the top of a part. The one job owned here: a facing turned into its moves.
 
+use std::collections::BTreeMap;
+
 use qymcad_math::Span2;
 use qymcad_toolpath::{FaceJob, RunOut, SpindleTurn};
 
 use crate::height_refs::{HeightRefs, heights_of};
 use crate::path::{PathOf, PathWork, plane_laid};
 use crate::{
-    CamRefusal, CamSection, CamTool, FaceRecord, FaceTo, ImportedPart, OperationId, OperationKind, PartCopyId,
-    PartExtent, SetupId, SetupLaid, ZeroHeight,
+    CamOperation, CamRefusal, CamSection, CamTool, FaceRecord, FaceTo, ImportedPart, OperationId, OperationKind,
+    PartCopyId, PartExtent, SetupId, SetupLaid, ZeroHeight,
 };
 
 /// What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the
@@ -73,6 +75,15 @@ pub enum Before {
     End,
 }
 
+/// A setup as one operation of it finds it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SetupFound {
+    /// The material left by the facings above it ([`CamSection::measured_before`]).
+    pub found: SetupLaid,
+    /// The same with its zero where its program reads it ([`CamSection::measured_to_cut`]).
+    pub to_cut: SetupLaid,
+}
+
 impl CamSection {
     /// THE SETUP `setup` AS AN OPERATION STANDING `before` FINDS IT: measured ([`CamSection::measured`]), its top
     /// faced down to the floor of every worked facing of the setup above it in the plan, each measured from the top
@@ -89,12 +100,47 @@ impl CamSection {
             if before == Before::Op(entry.id) {
                 break;
             }
-            let OperationKind::Face(face) = &entry.op.kind else { continue };
-            let Some(part) = self.part(face.to.part()) else { continue };
-            let Ok(refs) = face_refs(face, laid, part) else { continue };
-            laid = laid.faced_to(refs.level(face.heights.bottom));
+            laid = self.faced_by(laid, entry.op);
         }
         Ok(laid)
+    }
+
+    /// THE SETUP AS EVERY OPERATION OF THE PLAN FINDS IT, in one walk of the plan: for each what
+    /// [`CamSection::measured_before`] and [`CamSection::measured_to_cut`] answer standing before it, or their refusal.
+    /// For whoever asks of many operations at once: asked one by one, each walks the plan above it again.
+    #[must_use]
+    pub fn setups_found(&self) -> BTreeMap<OperationId, Result<SetupFound, CamRefusal>> {
+        let start = |setup| self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?);
+        let mut left: BTreeMap<SetupId, Result<SetupLaid, CamRefusal>> = BTreeMap::new();
+        let mut found = BTreeMap::new();
+        for entry in self.worked() {
+            let setup = entry.op.setup;
+            let laid = left.entry(setup).or_insert_with(|| start(setup));
+            found.insert(entry.id, self.found_of(setup, *laid));
+            *laid = laid.map(|laid| self.faced_by(laid, entry.op));
+        }
+        // an operation left out finds every facing of its setup, as one added at the end
+        for entry in self.operations() {
+            let setup = entry.op.setup;
+            let laid = *left.entry(setup).or_insert_with(|| start(setup));
+            found.entry(entry.id).or_insert_with(|| self.found_of(setup, laid));
+        }
+        found
+    }
+
+    /// The setup `setup` left as `laid`, with its zero where the program of a cut reads it.
+    fn found_of(&self, setup: SetupId, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal> {
+        let found = laid?;
+        Ok(SetupFound { found, to_cut: found.zero_touched(self.zero_height_of(setup)?) })
+    }
+
+    /// The setup left as `laid` once `op` is cut in it: its top faced down to the floor of a facing; as it stands for
+    /// any other operation and for a facing whose face or part is gone.
+    fn faced_by(&self, laid: SetupLaid, op: &CamOperation) -> SetupLaid {
+        let OperationKind::Face(face) = &op.kind else { return laid };
+        let Some(part) = self.part(face.to.part()) else { return laid };
+        let Ok(refs) = face_refs(face, laid, part) else { return laid };
+        laid.faced_to(refs.level(face.heights.bottom))
     }
 
     /// THE SETUP `setup` AS THE PROGRAM OF AN OPERATION STANDING `before` READS IT: the material left

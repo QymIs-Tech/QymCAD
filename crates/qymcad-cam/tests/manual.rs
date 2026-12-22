@@ -7,8 +7,8 @@ mod common;
 use common::{SetUp, set_up};
 use proptest::prelude::*;
 use qymcad_cam::{
-    CamOp, CamRefusal, CamSection, ManualChangeAsk, ManualStep, OperationId, OperationMoveAsk, PlanRow, RecordOp,
-    RowPlace, SetupId, StepWords, apply, check, read_section, write_section,
+    CamOp, CamRefusal, CamSection, ManualChangeAsk, ManualStep, MoveAsk, OperationId, PlanRow, RecordOp, RowPlace,
+    SetupId, StepWords, apply, check, read_section, write_section,
 };
 
 /// A row asked of the plan.
@@ -146,7 +146,7 @@ proptest! {
     ) {
         let Planned { mut section, setups, rows: made } = planned(&rows);
         if let (Some(from), Some(to)) = (made.get(carried), made.get(onto)) {
-            let ask = OperationMoveAsk { id: from.id, onto: to.id, place };
+            let ask = MoveAsk { id: from.id, onto: to.id, place };
             let moved = apply(&section, &CamOp::Record(RecordOp::MoveOperation(ask)));
             // an operation stays with its part, a step crosses
             let strange = matches!(moved, Err(CamRefusal::PartNotInSetup { .. }));

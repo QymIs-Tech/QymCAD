@@ -1,13 +1,17 @@
 //! The tool "Lay part": the copy of a part selected before the command is taken at once, the move gizmo in the middle
 //! of its box - two arrows that move it along the table, a ring that turns it about its upright line, two that tip it
-//! over onto another side - with their fields at them. With nothing selected the tool waits for a click on a copy. The
-//! copy and its outline go with the handles live; Enter lays it there as one step, Esc lets it go. Each copy is laid
-//! on its own: parts cut from one sheet are set side by side as the person wants them. The one job owned here: the tool, its spec, its command, its contract,
-//! and the reading of its request ([`lay_asked`]).
+//! over onto another side - with their fields at them. With nothing selected the tool waits for a click on a copy; a
+//! click on a flat face of the copy held sets it down on that face. The copy and its outline go with the handles live;
+//! Enter lays it there as one step, Esc lets it go. Each copy is laid on its own: parts cut from one sheet are set side
+//! by side as the person wants them. The one job owned here: the tool, its spec, its command, its contract, and the
+//! reading of its request ([`lay_asked`]).
 
-use qymcad_cam::{CamRefusal, CamSection, ImportedPart, Lay, LayAsk, PartCopyId, PartExtent, TablePlace};
-use qymcad_doc::{Axis3, Refusal, ValueInput};
-use qymcad_math::{Angle, Length, Point3, Rotation3, Unit3, Vec3, XyzTurns};
+use std::sync::Arc;
+
+use qymcad_cam::{CamRefusal, ImportedPart, Lay, LayAsk, PartCopyId, PartEntry, PartExtent, TablePlace};
+use qymcad_doc::{Axis3, Refusal, TopoKind, ValueInput};
+use qymcad_kernel_port::Drawn;
+use qymcad_math::{Angle, Length, Point3, Rotation3, Unit3, Vec3, XyzTurns, tol};
 use qymcad_ops::PlacementField;
 use qymcad_phrase::key;
 use qymcad_pick::{PickScope, WantKind, Wants};
@@ -15,19 +19,22 @@ use qymcad_raster::{Dash, OverDepth, Overlay, OverlayList, OverlayRole, Space, S
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, Condition, Derived, Draft, Ends, FieldCase,
-    FieldDefault, FieldSet, FieldValue, Flow, Follow, FrameHooks, GizmoFrame, GizmoMoves, HitAnswer, IconId, Made,
-    MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind, Product, ProductKind,
-    RefusalKind, Remember, ReopenTarget, Reset, SectionOutcome, SectionRequest, Shown, SlotFill, SlotKey, SlotPut,
-    SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted,
-    WorkbenchId, WrongAim, gizmo_typical, usual,
+    FieldDefault, FieldEntry, FieldOrigin, FieldSet, FieldValue, Flow, Follow, FrameHooks, GizmoFrame, GizmoMoves,
+    HitAnswer, IconId, Made, MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind,
+    Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionOutcome, SectionRequest, Shown, SlotFill,
+    SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
+    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, ProductSet};
 
+use crate::chain::{ChainRead, ChainSaid, SectionHeld, copy_drawn};
 use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::kept::OwnSection;
-use crate::laid::{CopiesRead, copy_hit, copy_item, whole_copies};
+use crate::laid::{CopiesRead, copy_hit, copy_item, hit_meant, whole_copies};
 use crate::named::picks_in;
 use crate::section::{CamStep, told, typed};
+use crate::setup_face::{FACE_DOWN, FaceSaid, face_picked};
+use crate::setup_stock::one_slot;
 use crate::setups::{SetupSaid, picked_copy, place_number, place_spec, placed_asked};
 use crate::sketch_rows::KINDS;
 
@@ -50,6 +57,9 @@ pub(crate) struct LayTool {
     spec: ToolSpec,
     bench: WorkbenchId,
     part: SlotKey,
+    /// The slot that takes a click on a flat face of the copy held. It holds nothing: the face is said by the turns
+    /// about X and Y it gives, so the next face lays the copy again and a turn typed after it stands.
+    face: SlotKey,
     /// The two arrows and the three rings of the move, with their fields.
     gizmo: MoveGizmo,
     op: OpCode,
@@ -64,6 +74,9 @@ impl LayTool {
     /// A code of the tool, its slot, fields, handles or operation is no code: a fault of this crate's own data.
     pub(crate) fn new(bench: &WorkbenchId, section: &OwnSection) -> Result<LayTool, KitFault> {
         let part = SlotKey::new(PART)?;
+        let wants = vec![WantKind::Face, WantKind::Laid];
+        let face = one_slot(FACE_DOWN, key!("cam-setup-face-ask"), wants, Condition::Filled(part.clone()))?;
+        let face_key = face.key.clone();
         let gizmo = MoveGizmo::on_table()?;
         let op = OpCode::new(CamStep::LayPart.code())?;
         let spec = ToolSpec {
@@ -73,7 +86,7 @@ impl LayTool {
             modes: Vec::new(),
             switches: Vec::new(),
             presses: Vec::new(),
-            slots: vec![part_slot(&part)],
+            slots: vec![part_slot(&part), face],
             fields: gizmo.fields(&moves(&part)),
             handles: gizmo.handles(),
             ends: Ends::ApplyCancel,
@@ -89,7 +102,7 @@ impl LayTool {
             preview: PreviewKind::InputsOnly,
             layout: BoxLayout::default(),
         };
-        Ok(LayTool { spec, bench: bench.clone(), part, gizmo, op, section: section.clone() })
+        Ok(LayTool { spec, bench: bench.clone(), part, face: face_key, gizmo, op, section: section.clone() })
     }
 
     /// THE REQUEST THE TOOL HOLDS NOW: the copy picked and the numbers its fields hold - where it is to stand; `None`
@@ -120,14 +133,50 @@ impl LayTool {
         })
     }
 
-    /// The copy picked, as it stands now, and how the request of the fields lays it from there ([`lay_asked`]);
+    /// The copy picked, as it stands now, and how the request of the fields lays it from there ([`laying_asked`]);
     /// `None` while nothing is picked or the request does not read.
     fn picked(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<Picking> {
         let request = self.request_of(state, read)?;
         let section = self.section.held_in(read.doc).ok()?;
-        let LayAsk { part, lay } = lay_asked(&request, &self.section, &section).ok()?;
-        let held = section.part(part)?.clone();
-        Some(Picking { part, now: standing(&held), held, lay })
+        let chain = ChainRead::of_tool(read, SectionHeld { section: &section, own: &self.section });
+        let laying = laying_asked(&request, chain).ok()?;
+        let held = section.part(laying.part)?.clone();
+        Some(Picking { now: standing(&held), held, laying })
+    }
+
+    /// The part whose copy the tool holds.
+    fn held_part(&self, state: &ToolState) -> Option<PartCopyId> {
+        state.values(&self.part).first().and_then(|value| picked_copy(value, &self.section))
+    }
+
+    /// THE COPY HELD SET DOWN ON THE FLAT FACE OF IT CLICKED: the turns about X and Y that turn the face down
+    /// ([`turns_down`]) put into their fields, everything else as it is; a face that is not flat refused in words.
+    /// `None` for a click on anything but a face of the copy held.
+    fn set_down(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> Option<HitAnswer> {
+        let held = self.held_part(state)?;
+        let HitAnswer::Fill(put) = usual::fill_slot(&self.spec, state, pick, &self.face) else { return None };
+        let SlotValue::Item(picked) = put.value else { return None };
+        let on_face = picked.sub.is_some_and(|sub| matches!(sub.kind(), TopoKind::Face));
+        if !on_face || picked_copy(&put.value, &self.section) != Some(held) {
+            return None;
+        }
+        let section = self.section.held_in(read.doc).ok()?;
+        let copy = section.part(held)?;
+        let chain = ChainRead::of_tool(read, SectionHeld { section: &section, own: &self.section });
+        let Some(face) = face_picked(&put.value, chain) else {
+            return Some(HitAnswer::Refuse(told(&FaceSaid::FaceNotFlat)));
+        };
+        let turns = turns_down(copy, face.normal);
+        let mut next = state.clone();
+        let mut turn = |axis: Axis3, by: Angle| {
+            if let Some(field) = self.gizmo.field(PlacementField::Turn(axis)) {
+                let entry = FieldEntry::of_input(&ValueInput::Literal(by.to_degrees()), FieldOrigin::Typed);
+                next.fields.insert(field.clone(), entry);
+            }
+        };
+        turn(Axis3::X, turns.x);
+        turn(Axis3::Y, turns.y);
+        Some(HitAnswer::Replace(Box::new(next)))
     }
 
     /// The request of the tool for Enter; fields that say where the copy stands already move nothing and make no step.
@@ -135,7 +184,7 @@ impl LayTool {
         let Some(request) = self.request_of(state, read) else {
             return Draft::Waiting(Wanted::Slot(self.part.clone()));
         };
-        if self.picked(state, read).is_some_and(|picking| picking.lay.is_still()) {
+        if self.picked(state, read).is_some_and(|picking| picking.laying.lay.is_still()) {
             return usual::makes_nothing(&self.spec, state);
         }
         Draft::Ready(Product::Section(request))
@@ -171,18 +220,66 @@ fn moves(part: &SlotKey) -> GizmoMoves {
     }
 }
 
+/// How a copy is laid, and the copy as it is drawn where it is tipped over.
+struct Laying {
+    part: PartCopyId,
+    lay: Lay,
+    /// The copy as it is drawn, which it is rested and measured by; `None` for one not tipped, and for one that could
+    /// not be drawn, held by the prism of its outline.
+    drawn: Option<Arc<Drawn>>,
+}
+
+impl Laying {
+    /// The points of the copy as it is drawn, in its own frame; none where it is held by the prism of its outline.
+    fn points(&self) -> &[Point3] {
+        self.drawn.as_ref().map_or(&[][..], |drawn| drawn.built.mesh().vertices())
+    }
+}
+
+/// THE LAYING A REQUEST OF THE TOOL ASKS as the section takes it ([`laying_asked`]), the points of a copy tipped over
+/// with it.
+///
+/// # Errors
+///
+/// Those of [`laying_asked`].
+pub(crate) fn lay_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<LayAsk, Refusal> {
+    let laying = laying_asked(request, read)?;
+    let drawn = laying.points().to_vec();
+    Ok(LayAsk { part: laying.part, lay: laying.lay, drawn })
+}
+
+/// THE COPY OF `entry` AS IT IS DRAWN, for one tipped over to rest on; `None` for one that cannot be drawn.
+///
+/// # Errors
+///
+/// The copy is still being drawn: the next frames have it.
+fn drawn_to_rest(entry: PartEntry<'_>, read: ChainRead<'_>) -> Result<Option<Arc<Drawn>>, Refusal> {
+    match copy_drawn(entry, read) {
+        Ok(drawn) => Ok(Some(drawn)),
+        Err(ChainSaid::CopyDrawing) => Err(told(&ChainSaid::CopyDrawing)),
+        Err(
+            ChainSaid::CopyUndrawn
+            | ChainSaid::NotOfCopy
+            | ChainSaid::TwoCopies
+            | ChainSaid::OneFace
+            | ChainSaid::FaceNotFlat,
+        ) => Ok(None),
+    }
+}
+
 /// THE LAYING A REQUEST OF THE TOOL ASKS: the copy it picks laid where its fields say it stands - the middle of its
-/// box along X and Y, in `held`, and its whole turn from the way it stood in the CAD as three turns about X, then Y,
-/// then Z of the table ([`whole_turns`]) - each number not said where it stands now: tipped about X and Y
+/// box along X and Y, in the section read, and its whole turn from the way it stood in the CAD as three turns about X,
+/// then Y, then Z of the table ([`whole_turns`]) - each number not said where it stands now: tipped about X and Y
 /// ([`ImportedPart::tip_to`]), then turned about its upright line.
 ///
 /// # Errors
 ///
-/// The pick is no copy of a part held, or a number is a formula over names.
-pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSection) -> Result<LayAsk, Refusal> {
+/// The pick is no copy of a part held, a number is a formula over names, or the copy to tip is still being drawn.
+fn laying_asked(request: &SectionRequest, read: ChainRead<'_>) -> Result<Laying, Refusal> {
     let pick = picks_in(request, PART).into_iter().next();
-    let part = pick.as_ref().and_then(|value| picked_copy(value, own)).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
-    let copy = held.part(part).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
+    let part = pick.as_ref().and_then(|value| picked_copy(value, read.own));
+    let part = part.ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
+    let copy = read.section.part(part).ok_or_else(|| told(&SetupSaid::PickNoCopy))?;
     let now = standing(copy);
     let asked = placed_asked(request, now, &CamRefusal::PlaceOutOfRange)?;
     let whole = whole_turns(copy);
@@ -193,14 +290,39 @@ pub(crate) fn lay_asked(request: &SectionRequest, own: &OwnSection, held: &CamSe
     let x = tipped(Axis3::X, whole.x)?;
     let y = tipped(Axis3::Y, whole.y)?;
     let tip = copy.tip_to(Rotation3::from_turns(XyzTurns { x, y, z: Angle::ZERO }));
-    Ok(LayAsk { part, lay: Relaid { now, asked, tip, turned: copy.turned }.lay() })
+    let drawn = if tip.is_identity() { None } else { drawn_to_rest(PartEntry { id: part, part: copy }, read)? };
+    Ok(Laying { part, lay: Relaid { now, asked, tip, turned: copy.turned }.lay(), drawn })
 }
 
-/// THE WHOLE TURN OF `copy` FROM THE WAY IT STOOD IN THE CAD, as three turns about X, then Y, then Z of the table: its
-/// tip, then its turn about its upright line - the turns its fields show and its rings turn
-/// ([`Rotation3::from_turns`]).
+/// The whole turn of `copy` from the way it stood in the CAD: its tip, then its turn about its upright line.
+fn whole_turn(copy: &ImportedPart) -> Rotation3 {
+    Rotation3::about(Unit3::Z, copy.turned).after(copy.tipped)
+}
+
+/// THE WHOLE TURN OF `copy` ([`whole_turn`]) as three turns about X, then Y, then Z of the table - the turns its fields
+/// show and its rings turn ([`Rotation3::from_turns`]).
 fn whole_turns(copy: &ImportedPart) -> XyzTurns {
-    Rotation3::about(Unit3::Z, copy.turned).after(copy.tipped).turns()
+    whole_turn(copy).turns()
+}
+
+/// The turns about X and Y that set a copy down on a face.
+#[derive(Clone, Copy)]
+struct TurnsDown {
+    x: Angle,
+    y: Angle,
+}
+
+/// THE TURNS THAT SET `copy` DOWN ON A FLAT FACE of the outward normal `normal` in the world, as the copy lies now: the
+/// normal told as the part stood in the CAD, turned about X until it leans neither way along Y and then about Y until
+/// it points down, whatever the turn about Z after them ([`Rotation3::from_turns`]). A normal along X has no lean to
+/// turn away: its turn about X is zero, told by the threshold [`Rotation3::turns`] reads the turns back by, as a lean
+/// of rounding alone would give any turn.
+fn turns_down(copy: &ImportedPart, normal: Unit3) -> TurnsDown {
+    let way = whole_turn(copy).inverse().apply_unit(normal).get();
+    let across = way.y.hypot(way.z);
+    // taken from zero, not negated: a zero negated is below zero, and the bottom of a part would be told by half a turn
+    let x = if across > tol::DIRECTION.sqrt() { (0.0 - way.y).atan2(0.0 - way.z) } else { 0.0 };
+    TurnsDown { x: Angle::radians(x), y: Angle::radians(way.x.atan2(across)) }
 }
 
 /// The number of the field `which` while nothing is typed in it: where the copy `held` stands now ([`place_number`]),
@@ -245,10 +367,9 @@ impl Relaid {
 
 /// The copy picked as it stands now, where that is, and how it is laid.
 struct Picking {
-    part: PartCopyId,
     held: ImportedPart,
     now: TablePlace,
-    lay: Lay,
+    laying: Laying,
 }
 
 impl Tool for LayTool {
@@ -266,9 +387,31 @@ impl Tool for LayTool {
         Ok(state)
     }
 
-    /// A copy of a part brought in goes into the slot; anything else laid there (a stock, a clamp) is refused.
+    /// A copy of a part brought in goes into the slot; anything else laid there (a stock, a clamp) is refused. A face
+    /// of the copy held sets it down on that face ([`LayTool::set_down`]); another copy is taken in its place, the
+    /// fields given back to it, as what they hold was said of the first.
     fn hit(&self, state: &ToolState, pick: &Pick, read: &ToolRead<'_>) -> HitAnswer {
-        copy_hit(&self.spec, state, pick, CopiesRead { doc: read.doc, own: &self.section })
+        let copies = CopiesRead { doc: read.doc, own: &self.section };
+        let Some(held) = self.held_part(state) else { return copy_hit(&self.spec, state, pick, copies) };
+        if let Some(answer) = self.set_down(state, pick, read) {
+            return answer;
+        }
+        let answer = hit_meant(usual::fill_slot(&self.spec, state, pick, &self.part), copies);
+        match answer {
+            HitAnswer::Fill(put) if picked_copy(&put.value, &self.section) != Some(held) => {
+                let mut next = state.clone();
+                next.slots.insert(put.slot, SlotFill::of(vec![put.value]));
+                next.fields.clear();
+                HitAnswer::Replace(Box::new(next))
+            }
+            HitAnswer::Fill(_)
+            | HitAnswer::Toggle(_)
+            | HitAnswer::Replace(_)
+            | HitAnswer::Finish(_)
+            | HitAnswer::Refuse(_)
+            | HitAnswer::HandOver(_)
+            | HitAnswer::Pass => answer,
+        }
     }
 
     fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
@@ -282,7 +425,7 @@ impl Tool for LayTool {
     /// The live preview: the copy carried where it will lie and its outline there, at its top; the arrows and the rings
     /// in the middle of its box there, along the axes of the table.
     fn derive(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Some(Picking { part, held, now, lay }) = self.picked(state, read) else { return Derived::default() };
+        let Some(Picking { held, now, laying }) = self.picked(state, read) else { return Derived::default() };
         let defaults = self
             .gizmo
             .numbers()
@@ -292,7 +435,7 @@ impl Tool for LayTool {
                 input: ValueInput::Literal(shown_number(&held, now, one.number)),
             })
             .collect();
-        let laid = held.laid(lay);
+        let laid = held.laid_drawn(laying.lay, laying.points());
         let PartExtent::Measured(span) = laid.extent else { return Derived::default() };
         let mut points: Vec<Point3> =
             laid.outline.iter().map(|at| Point3 { x: at.x, y: at.y, z: span.max.z }).collect();
@@ -308,7 +451,7 @@ impl Tool for LayTool {
             points.push(first);
         }
         let stroke = Stroke { width: OUTLINE_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
-        let outline = Overlay::Lines { space: Space::World, points, role: OverlayRole::Preview, stroke };
+        let outline = Overlay::Lines { space: Space::World, points: points.into(), role: OverlayRole::Preview, stroke };
         let middle = span.centre();
         // the arrows stand along the axes of the table whatever the turn: the move is along them, and an arrow turned
         // with the part drove it across the way it was dragged
@@ -317,7 +460,7 @@ impl Tool for LayTool {
         // will lie, as a body the move gizmo drags in the Part
         // drawn as `by.then(world)` with the world where it stands: `by` then the placement held is the one laid
         let by = laid.placed.then(held.placed.inverse());
-        let item = qymcad_doc::ItemRef::Laid(copy_item(&self.section, part));
+        let item = qymcad_doc::ItemRef::Laid(copy_item(&self.section, laying.part));
         let carried = vec![qymcad_scene::Carried { item, by }];
         Derived { defaults, inputs: OverlayList::default().with(outline), handles, carried, ..Derived::default() }
     }
@@ -327,8 +470,13 @@ impl Tool for LayTool {
         self.drafted_request(state, read)
     }
 
+    /// The copy let go takes its fields with it: where it was to stand and how it was to lie are said of it alone.
     fn back(&self, state: &ToolState) -> Back {
-        usual::release_every_pick(&self.spec, state)
+        let mut back = usual::release_every_pick(&self.spec, state);
+        if let Back::Replace(next) = &mut back {
+            next.fields.clear();
+        }
+        back
     }
 
     /// The copy laid, the tool stays on it, its fields given back to it: they show where it stands now, and the next

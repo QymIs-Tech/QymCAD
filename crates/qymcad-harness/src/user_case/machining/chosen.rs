@@ -2,7 +2,7 @@
 //! facing staying down between levels, a pocket cleared adaptive. The one job owned here: those checks of the records
 //! made.
 
-use qymcad_cam::{OpLead, OperationKind};
+use qymcad_cam::{FeedHeight, OpLead, OperationKind};
 use qymcad_phrase::key;
 use qymcad_toolpath::{Between, ClearBy};
 
@@ -40,6 +40,15 @@ pub(super) fn faced_staying_down(driver: &Driver) -> Result<(), DriverError> {
         .operations()
         .any(|entry| matches!(&entry.op.kind, OperationKind::Face(made) if made.between == Between::StayDown));
     if stays { Ok(()) } else { Err(DriverError::NoSuchWords { words: driver.say(key!("cam-between")) }) }
+}
+
+/// Whether the facing made feeds from a height of its own, as typed in its box.
+pub(super) fn faced_from_its_feed_height(driver: &Driver) -> Result<(), DriverError> {
+    let section = machining_section(driver).ok_or(DriverError::NotRunning)?;
+    let typed = section.operations().any(
+        |entry| matches!(&entry.op.kind, OperationKind::Face(made) if matches!(made.heights.feed, FeedHeight::At(_))),
+    );
+    if typed { Ok(()) } else { Err(DriverError::NoSuchWords { words: driver.say(key!("cam-feed-height")) }) }
 }
 
 /// Whether the pocket made clears its floor adaptive, as chosen in its box.

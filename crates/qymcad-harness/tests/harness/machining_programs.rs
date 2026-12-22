@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use qymcad_harness::{Driver, Fixture, ProgramsInto, plan_row_words};
 use qymcad_home::Chooser;
+use qymcad_math::work::{WorkKind, done_here};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{FieldKey, code};
 
@@ -26,6 +27,37 @@ pub(crate) fn two_contours_saved(driver: &mut Driver) -> PathBuf {
     crate::applied_on_top(driver, code!("contour"));
     crate::applied_on_top(driver, code!("contour"));
     project_saved(driver)
+}
+
+/// The rows of the plan walked by the frames of the window "Programs" of a plan of `count` contours, at rest.
+fn rows_walked_open(name: &str, count: usize) -> u64 {
+    let mut driver = crate::start(name);
+    let _folder = two_contours_saved(&mut driver);
+    for _ in 2..count {
+        crate::applied_on_top(&mut driver, code!("contour"));
+    }
+    driver.put_down().expect("nothing in hand");
+    let held = cam_section(&driver).operations().count();
+    programs_opened(&mut driver);
+    let before = done_here();
+    driver.frames_seen(FRAMES_OPEN, |_| {});
+    let walked = done_here().since(before).of(WorkKind::PlanRowWalked);
+    driver.quit();
+    assert_eq!(held, count, "GUARD: the contours of the plan");
+    walked
+}
+
+/// How many frames of the window are counted.
+const FRAMES_OPEN: u32 = 5;
+
+/// THE FRAMES OF THE WINDOW OF PROGRAMS WALK THE PLAN SO MANY TIMES, NOT ONCE FOR EACH OPERATION: eight contours take
+/// no more than four times the rows two take.
+#[test]
+fn a_frame_of_the_window_walks_the_plan_as_many_times_whatever_its_length() {
+    let two = rows_walked_open("machining-programs-walk-2", 2);
+    let eight = rows_walked_open("machining-programs-walk-8", 8);
+    assert!(two > 0, "GUARD: no row of the plan is counted");
+    assert!(eight <= 4 * two, "two contours walk {two} rows, eight walk {eight}");
 }
 
 /// THE PROJECT SAVED as `block.qcad` in a folder of its own, an empty folder of programs [`NC`] made beside it: the

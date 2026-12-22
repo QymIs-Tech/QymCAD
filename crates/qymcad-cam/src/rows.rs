@@ -20,14 +20,36 @@ pub enum RowPlace {
     After,
 }
 
-/// Carry the row `id` of the plan - an operation or a manual step - before or after the row `onto`: the order the work
-/// is done in. A row let go on one of another setup goes into that setup.
+/// Where a record stands in its order and where the one it is let go on does.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stood {
+    /// The record carried.
+    pub(crate) from: usize,
+    /// The one it is let go on.
+    pub(crate) onto: usize,
+}
+
+impl RowPlace {
+    /// THE PLACE A RECORD CARRIED TAKES once it is taken out of its order: before or after the one it is let go on,
+    /// which stands one nearer the start when it stood after the one carried.
+    pub(crate) fn beside(self, stood: Stood) -> usize {
+        let onto = if stood.onto > stood.from { stood.onto - 1 } else { stood.onto };
+        match self {
+            RowPlace::Before => onto,
+            RowPlace::After => onto + 1,
+        }
+    }
+}
+
+/// CARRY A RECORD OF THE PLAN before or after another of its kind: a row - an operation or a manual step - in the
+/// order the work is done in, one let go on a row of another setup going into that setup; or a setup in the order the
+/// setups are worked in, its rows with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct OperationMoveAsk {
-    /// The row carried.
-    pub id: OperationId,
-    /// The row it is let go on.
-    pub onto: OperationId,
+pub struct MoveAsk<Id> {
+    /// The record carried.
+    pub id: Id,
+    /// The one it is let go on.
+    pub onto: Id,
     /// Before it or after it.
     pub place: RowPlace,
 }
@@ -88,7 +110,7 @@ fn rows_gone(section: &CamSection, rows: &[OperationId]) -> Option<CamRefusal> {
 
 /// Why the row of `ask` may not be carried: either gone, carried where it stands in the plan, or let go on a row of a
 /// setup it may not be worked in.
-pub(crate) fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal> {
+pub(crate) fn move_refused(section: &CamSection, ask: MoveAsk<OperationId>) -> Option<CamRefusal> {
     let Some(held) = section.row(ask.id) else { return Some(CamRefusal::NoSuchOperation { operation: ask.id }) };
     let Some(onto) = section.row(ask.onto) else {
         return Some(CamRefusal::NoSuchOperation { operation: ask.onto });
@@ -97,6 +119,42 @@ pub(crate) fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Optio
         return Some(CamRefusal::OperationUnchanged { operation: ask.id });
     }
     (held.setup() != onto.setup()).then(|| section.row_refused(held, onto.setup())).flatten()
+}
+
+/// Why the setup of `ask` may not be carried: either gone, carried where it stands, or a setup whose stock is what
+/// another leaves would come before that other ([`rest_refused`]).
+pub(crate) fn setup_move_refused(section: &CamSection, ask: MoveAsk<SetupId>) -> Option<CamRefusal> {
+    if let Some(gone) = [ask.id, ask.onto].into_iter().find(|id| section.setup(*id).is_none()) {
+        return Some(CamRefusal::NoSuchSetup { setup: gone });
+    }
+    let Some(order) = section.setups_carried(ask) else { return Some(CamRefusal::SetupUnchanged { setup: ask.id }) };
+    // the carry moves the one carried alone past the others: only a rest it is an end of can be turned about
+    let touched = |entry: &crate::SetupEntry<'_>| {
+        entry.id == ask.id || matches!(entry.setup.stock, crate::Stock::Rest(rest) if rest.after == ask.id)
+    };
+    section
+        .setups()
+        .filter(touched)
+        .find_map(|entry| rest_refused(&order, StockOf { setup: entry.id, stock: entry.setup.stock }))
+}
+
+/// The stock of a setup.
+#[derive(Clone, Copy)]
+pub(crate) struct StockOf {
+    pub(crate) setup: SetupId,
+    pub(crate) stock: crate::Stock,
+}
+
+/// THE LAW OF A REST, for a setup carried and for one changed: the setup whose rest a stock is stands before the setup
+/// of that stock in the order `order` they are worked in - so no chain of rests loops.
+pub(crate) fn rest_refused(order: &[SetupId], of: StockOf) -> Option<CamRefusal> {
+    let place = |id: SetupId| order.iter().position(|held| *held == id);
+    match of.stock {
+        crate::Stock::Rest(rest) => {
+            (place(rest.after) >= place(of.setup)).then_some(CamRefusal::RestNotBefore { setup: rest.after })
+        }
+        crate::Stock::AroundParts(_) | crate::Stock::Box(_) | crate::Stock::Bar(_) | crate::Stock::Body(_) => None,
+    }
 }
 
 /// THE LAW OF A NAME of a setup or an operation: why `name` is none - blank, or not kept as [`one_line`] leaves it.
@@ -213,7 +271,7 @@ pub(crate) fn duplicate_row(section: &mut CamSection, id: OperationId) -> Result
     let made = section.fresh_operation().ok_or(CamRefusal::NoMoreIds)?;
     section.put_row(made, copy);
     section.use_rows(&[made], used);
-    section.move_row(OperationMoveAsk { id: made, onto: id, place: RowPlace::After });
+    section.move_row(MoveAsk { id: made, onto: id, place: RowPlace::After });
     Ok(RecordStep::of(Made::Operation(made)))
 }
 

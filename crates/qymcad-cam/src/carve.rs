@@ -1,6 +1,7 @@
 //! The paths of the cuts of a cone by its flanks: a V-carving of the regions its curves close, a chamfer along the
 //! edges at the top of the walls of a part. The one job owned here: their records made the checked inputs of their
-//! strategies of `qymcad-toolpath` and the strategies run, for every reader of a path alike ([`crate::operation_path`]).
+//! strategies of `qymcad-toolpath` and the strategies run, for every reader of a path alike
+//! ([`crate::operation_path`]).
 
 use qymcad_math::{Length, tol};
 use qymcad_toolpath::{
@@ -69,7 +70,9 @@ pub(crate) struct ChamferInput<'a> {
 
 /// THE PATH OF A CHAMFER: its edges laid as a contour's are, on the side asked ([`contour_laid`]), run in one pass by
 /// the 2D profile with the cone down at the depth and off the edges by what the chamfer asks of it
-/// ([`ChamferRecord::cut`]) - straight down at the start of each loop, its point clear of the wall, and straight up.
+/// ([`ChamferRecord::cut`]), as a cutter as wide as the cone at the foot of the chamfer
+/// ([`qymcad_toolpath::ConeSize::at_foot`]) - straight down at the start of each loop, its point clear of the wall, and
+/// straight up.
 ///
 /// # Errors
 ///
@@ -88,14 +91,18 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
     } else {
         laid.chains
     };
-    let stock = if on_edges { 0.0 } else { cut.off.mm - values.tool.radius().mm };
+    let cutter = if on_edges {
+        values.tool
+    } else {
+        tool.record.shape.cone().and_then(|cone| cone.at_foot(cut)).map_err(value)?
+    };
     let direct = Lead::Direct;
     let job = ProfileJob {
         chains: &chains,
-        tool: values.tool,
+        tool: cutter,
         heights: heights_of(heights, laid.refs).map_err(value)?,
         step_down: values.step_down,
-        stock_to_leave: Length::mm(stock),
+        stock_to_leave: Length::mm(0.0),
         finish: None,
         feeds: values.feeds,
         leads: Leads { lead_in: direct, lead_out: direct },
@@ -108,8 +115,8 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         compensation: qymcad_toolpath::Compensation::InComputer,
         between: qymcad_toolpath::Between::Lift,
     };
-    // the cutter the profile is told of is as wide as the cone, its centre held off the edges by the offset of the
-    // point: an outline it does not fit is one the cone stands too far off
+    // the cutter the profile is told of is as wide as the cone at the foot of the chamfer: an outline it does not fit
+    // is one the axis of the cone stands too far off
     let toolpath = job.toolpath().map_err(|path| match path {
         ProfileRefusal::ToolTooBig { .. } => CamRefusal::ChamferPastOutline { off: cut.off },
         path @ (ProfileRefusal::NoChains

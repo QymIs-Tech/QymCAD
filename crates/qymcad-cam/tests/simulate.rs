@@ -1,20 +1,23 @@
 //! A SETUP RUN WITHOUT A MACHINE: a part of 20 x 20 x 10 in a stock 2 mm wider a side and 1 mm higher, its wall cut
 //! round, a pocket cleared in its top and a hole drilled through - the stock left stands where the operations leave it,
 //! on either side of the part; the stock at any time is the one every move before it cuts from the start, reached by a
-//! jump or played on; a flight through material and a mill fed straight down are named with their operation.
+//! jump or played on; a flight through material and a mill fed straight down are named with their operation; a run
+//! nobody wants any more ends at the next move.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
+
+use std::cell::Cell;
 
 use common::{brought, chain, rates, span};
 use proptest::prelude::{ProptestConfig, prop_assert};
 use proptest::test_runner::TestRunner;
 use qymcad_cam::{
-    CamRefusal, CamSection, CamTool, ContourRecord, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind, DrillRecord,
-    EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom,
-    HolesTaken, OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup, SetupId,
-    SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource, StockAt,
-    StockStart, simulate,
+    CamRefusal, CamSection, CamTool, ContourRecord, CopyPick, CurveRun, CurvesFrom, CurvesTaken, DrillCycleKind,
+    DrillRecord, EngraveRecord, FaceRecord, FixturesLaid, HeightAt, HeightFrom, HoleEndKept, HoleMouthKept, HoleTaken,
+    HolesFrom, HolesTaken, OperationDraft, OperationId, OperationKind, OperationParts, PartCopyId, PocketRecord, Setup,
+    SetupId, SetupLaid, SetupSide, SimAsk, SimEventKind, SimOperation, SimParts, SimStep, Simulation, SketchSource,
+    StockAt, StockStart, simulate,
 };
 use qymcad_curve2::{Curve, Segment2};
 use qymcad_doc::IdAlloc;
@@ -119,6 +122,7 @@ impl Bench {
 
     fn run(&self, operations: &[SimOperation]) -> Simulation {
         simulate(SimAsk {
+            stopped: &|| false,
             setup: self.setup,
             operations,
             rates: rates(),
@@ -133,6 +137,7 @@ impl Bench {
     /// A run of `operations` held against the part `shape`.
     fn run_on(&self, shape: &SimParts, operations: &[SimOperation]) -> Simulation {
         simulate(SimAsk {
+            stopped: &|| false,
             setup: self.setup,
             operations,
             rates: rates(),
@@ -229,6 +234,54 @@ fn the_stock_left_stands_where_the_operations_of_the_setup_leave_it() {
         assert!((left - wanted).abs() < 1e-3, "{what}: {left} of {wanted}");
     }
     assert!((run.total() - run.runs().iter().map(|one| one.clocked.total()).sum::<f64>()).abs() < 1e-9);
+}
+
+/// A RUN WANTED NO MORE ENDS AT THE NEXT MOVE, whenever it is let go: the stop asked for at the first question, the
+/// second or the twentieth, the run is refused as stopped, having asked once more at most and swept less of the stock
+/// than the whole run.
+#[test]
+fn a_run_wanted_no_more_is_stopped_at_the_next_move_with_the_rest_of_the_stock_unswept() {
+    let bench = bench(SetupSide::Top);
+    let operations = [bench.wall(), bench.pocket(), bench.hole()];
+    let clamps = FixturesLaid::default();
+    let run_until = |after: u32| {
+        let asked = Cell::new(0_u32);
+        let stopped = || {
+            asked.set(asked.get() + 1);
+            asked.get() > after
+        };
+        let ask = SimAsk {
+            setup: bench.setup,
+            operations: &operations,
+            rates: rates(),
+            parts: None,
+            start: StockStart::OfSetup,
+            fixtures: &clamps,
+            nose: None,
+            stopped: &stopped,
+        };
+        let run = counted(|| simulate(ask));
+        RunUntil { refused: run.answer.err(), asked: asked.get(), swept: run.work.of(WorkKind::CellSwept) }
+    };
+    let whole = run_until(u32::MAX);
+    assert_eq!(whole.refused, None, "a run nobody stops");
+    assert!(whole.asked > 21, "GUARD: the whole run asks {} times", whole.asked);
+    for after in [0, 1, 20] {
+        let cut = run_until(after);
+        assert_eq!(cut.refused, Some(CamRefusal::Stopped), "stopped after {after}");
+        assert_eq!(cut.asked, after + 1, "stopped after {after}: asked again once it was told to stop");
+        assert!(cut.swept < whole.swept, "stopped after {after}: {} cells of {}", cut.swept, whole.swept);
+    }
+}
+
+/// What came of a run told to stop after so many questions.
+struct RunUntil {
+    /// Why it gave nothing, if it did not run to its end.
+    refused: Option<CamRefusal>,
+    /// How many times it asked whether it is still wanted.
+    asked: u32,
+    /// The cells of the stock it swept.
+    swept: u64,
 }
 
 #[test]
@@ -393,6 +446,43 @@ fn a_cut_into_the_part_is_named_and_one_down_to_its_faces_is_not() {
     assert_eq!((kinds(&unread), gouged(&unread)), (Vec::new(), 0.0), "a part with no shape to read");
 }
 
+/// The outline of the part, asked by a wall of it, in place of the edges `curves` were taken by; written and read back.
+fn outlined(mut curves: CurvesTaken) -> CurvesTaken {
+    if let CurvesFrom::Copy(copy) = &mut curves.from {
+        copy.picked = CopyPick::Outline(ron::from_str("(hash: 9)").expect("a name"));
+    }
+    let written = ron::to_string(&curves).expect("the curves written");
+    let read: CurvesTaken = ron::from_str(&written).expect("the curves read");
+    assert_eq!(read, curves, "{written}");
+    read
+}
+
+/// A pocket and a contour inside taken by the outline of the part - the round side of a cylinder laid down has no
+/// face to stop at - cut a flat into the part as asked and are no gouge, at every depth typed; taken by its edges, the
+/// same cuts are.
+#[test]
+fn a_cut_taken_by_the_outline_of_the_part_goes_into_it_as_asked_and_one_by_its_edges_is_a_gouge() {
+    let bench = bench(SetupSide::Top);
+    let shape = bench.shape([10.0; 16]);
+    for into in [0.1, 0.5, 2.0] {
+        let bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-into) };
+        for (taken, wanted) in [chain(bench.part, 4), outlined(chain(bench.part, 4))].into_iter().zip([true, false]) {
+            let mill = CamTool::fresh_end_mill();
+            let mut pocket = PocketRecord::of(vec![taken.clone()], &mill);
+            pocket.heights.bottom = bottom;
+            let mut contour = ContourRecord::of(vec![taken], &mill);
+            contour.heights.bottom = bottom;
+            contour.side = qymcad_cam::ContourSide::Inside;
+            for kind in [OperationKind::Pocket(pocket), OperationKind::Contour(contour)] {
+                let run = bench.run_on(&shape, &[bench.operation(5, mill.clone(), kind)]);
+                assert!(run.left_out().is_empty(), "{:?}", run.left_out());
+                let told = kinds(&run).contains(&SimEventKind::Gouge);
+                assert_eq!(told, wanted, "{into} mm into the part: {:?}", run.events());
+            }
+        }
+    }
+}
+
 /// A facing whose depth is typed past its own level cuts a flat into the part as asked - the tool told how deep it goes
 /// in - and is no gouge, at every depth typed; one taken past the part by the top of the stock alone still is.
 #[test]
@@ -549,6 +639,7 @@ fn a_setup_whose_stock_has_no_height_is_refused() {
     let mut bench = bench(SetupSide::Top);
     bench.setup.block.max.z = bench.setup.block.min.z;
     let refused = simulate(SimAsk {
+        stopped: &|| false,
         setup: bench.setup,
         operations: &[],
         rates: rates(),

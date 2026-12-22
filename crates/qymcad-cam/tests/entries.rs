@@ -1,14 +1,14 @@
-//! HOW AN OPERATION GETS INTO THE MATERIAL, from the record to the path: the way down and the leads of a contour reach
-//! the path they ask for; values the toolpath does not take are refused;
+//! HOW AN OPERATION GETS INTO THE MATERIAL, from the record to the path: the way down and the leads of a contour and of
+//! the walls of a pocket reach the path they ask for; values the toolpath does not take are refused;
 //! a file of before these were kept reads as it was cut.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{as_version, set_up};
+use common::{as_version, path_asked, set_up};
 use qymcad_cam::{
-    ContourRecord, OpEntry, OpLead, OperationInput, OperationKind, OperationParts, PartPoint, PathOf, PathWork,
-    RecordOp, operation_path, read_section, write_section,
+    ContourRecord, OpEntry, OpLead, OpLeads, OperationDraft, OperationInput, OperationKind, OperationParts, PartPoint,
+    PathOf, PathWork, RecordOp, SetupSide, operation_path, read_section, write_section,
 };
 use qymcad_math::{Angle, Length, Point3};
 use qymcad_toolpath::{InnerCorners, MoveKind, Toolpath};
@@ -88,6 +88,38 @@ fn a_value_the_toolpath_does_not_take_is_refused_before_the_operation_is_made() 
     for kind in [OperationKind::Slot(slot), OperationKind::Pocket(pocket), OperationKind::Face(face)] {
         assert!(kind.values_refused(&op.tool).is_some(), "{kind:?}");
     }
+}
+
+/// THE LEADS OF THE WALLS OF A POCKET are those of its record, kept by a file, left out of it where there are none, and
+/// refused by their size before the operation is made.
+#[test]
+fn the_leads_of_a_pocket_are_cut_kept_by_a_file_and_refused_by_their_size() {
+    let op = set_up(1).contour(0);
+    let curves = op.kind.curves()[0].clone();
+    let arc = OpLead::Arc { radius: Length::mm(1.0) };
+    let of = |leads: OpLeads| {
+        let pocket = qymcad_cam::PocketRecord { leads, ..qymcad_cam::PocketRecord::of(vec![curves.clone()], &op.tool) };
+        OperationKind::Pocket(pocket)
+    };
+    let rows = [
+        OpLeads::default(),
+        OpLeads { lead_in: arc, lead_out: OpLead::Direct },
+        OpLeads { lead_in: OpLead::Direct, lead_out: OpLead::Straight { length: Length::mm(1.5) } },
+        OpLeads { lead_in: arc, lead_out: arc },
+    ];
+    for leads in rows {
+        let mut held = set_up(1);
+        held.add_row(RecordOp::AddOperation(Box::new(OperationDraft { kind: of(leads), ..held.contour(0) })));
+        let laid = path_asked(&held, SetupSide::Top, &of(leads)).expect("a path");
+        let count = |kind| moves(&laid).moves().iter().filter(|step| step.kind() == kind).count();
+        assert_eq!(count(MoveKind::LeadOut) > 0, leads.lead_out != OpLead::Direct, "{leads:?}: led off");
+        let bytes = write_section(&held.section).expect("written");
+        assert_eq!(read_section(&bytes).expect("read"), held.section, "{leads:?}: what was kept comes back");
+        let text = String::from_utf8(bytes).expect("text");
+        assert_eq!(text.contains("lead_"), leads != OpLeads::default(), "{leads:?}: written with none, or not at all");
+    }
+    let nothing = OpLeads { lead_in: arc, lead_out: OpLead::Arc { radius: Length::mm(0.0) } };
+    assert!(of(nothing).values_refused(&op.tool).is_some(), "a lead of no size is taken");
 }
 
 /// A FILE OF BEFORE THESE WERE KEPT is a contour cut as it was: down a slope along its course, the one lead it has the

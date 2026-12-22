@@ -13,7 +13,7 @@ use qymcad_toolpath::{
 };
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
-use crate::height_refs::{HeightRefs, heights_of, specified};
+use crate::height_refs::{HeightRefs, fed_from, feed_level, heights_of, specified};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FlatPasses, FlatTaken, FlatsRecord,
     ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupLaid, SlotRecord,
@@ -409,6 +409,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         direction: pocket.direction,
         spindle: turn,
         between: pocket.between,
+        leads: pocket.leads.leads().map_err(value)?,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
@@ -470,6 +471,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         direction: qymcad_toolpath::Direction::Climb,
         spindle: turn,
         between: slot.between,
+        leads: qymcad_toolpath::Leads::DIRECT,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
     Ok(PathOf { work: PathWork::Moves(toolpath), frame: setup.frame })
@@ -533,8 +535,8 @@ fn flat_areas(input: FlatsInput<'_>) -> Result<Vec<FlatArea<u32>>, CamRefusal> {
         Heights::new(first).map_err(value)?;
     }
     let mut areas = Vec::new();
-    for AreaLaid { area, over: loops, spec } in laid.into_iter().filter(cuts) {
-        let heights = Heights::new(HeightsSpec { clearance: over.clearance, retract: over.retract, ..spec });
+    for AreaLaid { area, over: loops, spec, feed } in laid.into_iter().filter(cuts) {
+        let heights = fed_from(HeightsSpec { clearance: over.clearance, retract: over.retract, ..spec }, feed);
         areas.push(FlatArea { area, over: loops, heights: heights.map_err(value)? });
     }
     Ok(areas)
@@ -556,6 +558,7 @@ fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<Fl
         direction: flats.direction,
         spindle: turn,
         between: flats.between,
+        leads: flats.leads.leads().map_err(value)?,
     })
 }
 
@@ -575,6 +578,8 @@ struct AreaLaid {
     over: Vec<Contour<u32>>,
     /// Its heights, not checked yet.
     spec: HeightsSpec,
+    /// The level it feeds down from; `None` for the retract.
+    feed: Option<f64>,
 }
 
 /// The regions of the face `taken` of `flats` laid in their setup, each with what stands over it and its heights.
@@ -589,7 +594,8 @@ fn areas_laid(taken: &FlatTaken, flats: &FlatsRecord, on: LaidOn<'_>) -> Result<
     };
     let spec = HeightsSpec { top, ..spec };
     let regions = regions_bound(&runs_laid(&taken.curves, plane)?)?;
-    Ok(regions.into_iter().map(|area| AreaLaid { area, over: over.clone(), spec }).collect())
+    let feed = feed_level(flats.heights, plane.refs);
+    Ok(regions.into_iter().map(|area| AreaLaid { area, over: over.clone(), spec, feed }).collect())
 }
 
 /// What a plane of a copy is laid in its setup from.
@@ -674,7 +680,6 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
     let on = |chain| SidedChain { chain, side: Side::On };
     let runs: Vec<SidedChain<u32>> = runs_laid(curves, laid)?.into_iter().map(on).collect();
     let value = |value| CamRefusal::Value { value };
-    let direct = qymcad_toolpath::Lead::Direct;
     let job = ProfileJob {
         chains: &runs,
         tool: values.tool,
@@ -683,7 +688,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         stock_to_leave: Length::mm(0.0),
         finish: None,
         feeds: values.feeds,
-        leads: qymcad_toolpath::Leads { lead_in: direct, lead_out: direct },
+        leads: qymcad_toolpath::Leads::DIRECT,
         tabs: None,
         entry,
         start: None,

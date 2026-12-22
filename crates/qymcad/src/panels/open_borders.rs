@@ -36,7 +36,7 @@ impl OpenBorders {
                         points.extend(points.first().copied());
                         Overlay::Lines {
                             space: Space::Item(item.item()),
-                            points,
+                            points: points.into(),
                             role: OverlayRole::Remove,
                             stroke: Stroke { width: BORDER_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop },
                         }

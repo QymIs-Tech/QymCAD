@@ -21,7 +21,7 @@ enum OpPart {
     /// The coolant and the turn of the spindle; folded, as off and clockwise suit most cuts, so the box opened whole
     /// stays as tall as a window 800 high holds beside the part.
     Spindle,
-    /// How deep it goes, and the heights it travels at.
+    /// How deep it goes, the heights it travels at and feeds from, and the top of what it cuts.
     Heights,
     /// How the material is taken: the steps down and aside, the pecks and pauses of a drilling.
     Passes,
@@ -66,14 +66,19 @@ impl OpPart {
 }
 
 /// THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order, the
-/// coolant and the turn of the spindle folded under the tool, the choices of the way in and out among its sizes. A field at its arrow (the depth of a contour) stands there alone and takes no title.
+/// coolant and the turn of the spindle folded under the tool, the choices of the way in and out among its sizes. A
+/// field at its arrow (the depth of a contour) stands there alone and takes no title.
 pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
     let in_box = || spec.fields.iter().filter(|field| field.anchor == FieldAnchor::InBox);
     let fields =
         |part| in_box().filter(move |field| OpPart::of(&field.key) == part).map(|field| BoxRow::of(&field.key));
     let rows = |part: OpPart| -> Vec<BoxRow> {
         match part {
-            OpPart::Tool | OpPart::Heights => fields(part).collect(),
+            OpPart::Tool => fields(part).collect(),
+            OpPart::Heights => {
+                let depth = in_box().filter(|field| field.key.as_str() == DEPTH).map(|field| BoxRow::of(&field.key));
+                depth.chain(crate::op_heights::rows(spec)).collect()
+            }
             OpPart::Spindle => COOLANT.row(spec).into_iter().chain(SPINDLE_TURN.row(spec)).collect(),
             OpPart::Passes => crate::clear_fields::row(spec).into_iter().chain(fields(part)).collect(),
             OpPart::InAndOut => entry_fields::rows(spec),

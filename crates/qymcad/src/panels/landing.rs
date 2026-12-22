@@ -9,10 +9,12 @@ use qymcad_doc::ValueInput;
 use qymcad_io::{FileUnit, FileUnitSeen};
 use qymcad_math::Vec3;
 use qymcad_ops::ImportScale;
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::{Arg, DisplayName, Phrase, key};
 use qymcad_session::{Factors, ModelSize, PendingAnswer, PendingQuestion, ScaleQuestion, unit_by_factor};
 use qymcad_shell::{Dialog, DialogId, DialogOutcome, Modality, PanelView};
+use qymcad_ui::{ChoiceList, Labelled, choice};
 use qymcad_value::Quantity;
+use qymcad_words::Words;
 
 use crate::ask::Ask;
 use crate::program::Program;
@@ -20,7 +22,7 @@ use crate::program::Program;
 /// The window about the scale of a file brought in.
 pub(crate) const IMPORT_SCALE: &str = "import-scale";
 
-/// The factors offered as buttons, beside the field for any other: the steps between millimetres, centimetres and
+/// The factors offered in a list, beside the field for any other: the steps between millimetres, centimetres and
 /// metres both ways.
 const FACTORS: [f64; 7] = [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0];
 
@@ -80,15 +82,10 @@ impl Dialog<Ask> for ImportScaleWindow {
         ui.label(words.say(&Phrase::new(key!("import-scale-file")).with("file", Arg::Text(self.file.clone()))));
         if unitless {
             ui.label(words.say_key(key!("import-scale-unit")));
-            let _units = ui.horizontal_wrapped(|ui| {
-                for unit in FileUnit::ASKED {
-                    let Some(caption) = unit_word(unit) else { continue };
-                    if ui.selectable_label(unit_by_factor(self.factor) == Some(unit), words.say_key(caption)).clicked()
-                    {
-                        self.factor = unit.length().mm;
-                    }
-                }
-            });
+            // a factor typed that is no unit's shows no unit in the list
+            if let Some(unit) = unit_list(ui, words, unit_by_factor(self.factor)) {
+                self.factor = unit.length().mm;
+            }
         }
         factor_row(ui, words, &mut self.factor);
         let size = question.size.unwrap_or(Vec3::ZERO);
@@ -129,22 +126,31 @@ impl Dialog<Ask> for ImportScaleWindow {
     }
 }
 
-/// THE ROW OF THE FACTOR: a button for each step between millimetres, centimetres and metres, and the field for any
-/// other, as the window of a file brought in and the window of an import scaled again show it.
-pub(super) fn factor_row(ui: &mut egui::Ui, words: &qymcad_words::Words, factor: &mut f64) {
+/// The list of the units a file may be drawn in, showing `now`; the unit picked, when another was.
+fn unit_list(ui: &mut egui::Ui, words: &Words, now: Option<FileUnit>) -> Option<FileUnit> {
+    let named = |unit: FileUnit| Some(Labelled::of_key(Some(unit), unit_word(unit)?));
+    let units: Vec<Labelled<Option<FileUnit>>> = FileUnit::ASKED.into_iter().filter_map(named).collect();
+    let id = egui::Id::new("import-scale-unit");
+    choice(ui, &ChoiceList { id, current: &now, items: &units, words }).flatten()
+}
+
+/// THE ROW OF THE FACTOR: the list of the steps between millimetres, centimetres and metres, and the field for any
+/// other, as the window of a file brought in and the window of an import scaled again show it. A factor typed that is
+/// no step shows none in the list.
+pub(super) fn factor_row(ui: &mut egui::Ui, words: &Words, factor: &mut f64) {
     let _factors = ui.horizontal_wrapped(|ui| {
         ui.label(words.say_key(key!("import-scale-factor")));
-        for offered in FACTORS {
-            let set = Factors { set: *factor, with: offered }.same();
-            if ui.selectable_label(set, words.digits(Quantity::Scale, offered)).clicked() {
-                *factor = offered;
-            }
+        let steps = FACTORS.map(|step| Labelled::new(step, DisplayName::Given(words.digits(Quantity::Scale, step))));
+        let now = FACTORS.into_iter().find(|step| Factors { set: *factor, with: *step }.same()).unwrap_or(*factor);
+        let id = egui::Id::new("import-scale-factor");
+        if let Some(step) = choice(ui, &ChoiceList { id, current: &now, items: &steps, words }) {
+            *factor = step;
         }
         let _typed = ui.add(egui::DragValue::new(factor).speed(FACTOR_SPEED).range(LEAST_FACTOR..=MOST_FACTOR));
     });
 }
 
-/// The width of the window, points: the row of the units and of the factors in one line each.
+/// The width of the window, points: the size of a model in the file and as it lands in one line each.
 const WIDTH: f32 = 460.0;
 /// The height of the window, points.
 const HEIGHT: f32 = 220.0;

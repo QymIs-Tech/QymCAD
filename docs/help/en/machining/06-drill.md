@@ -8,7 +8,8 @@ reamer or a counterbore - in one cycle, by the shortest way between them.
 1. Make a setup of the part (**Set up**).
 2. Select a hole of the part on the table - its wall, or the circle of its rim - and press **Drill holes** on the bar.
    With nothing selected, press **Drill holes** and click the holes one by one. Press **Same diameter** on the bar to
-   take every hole of the part of the diameter selected.
+   take every hole of the part of the diameter selected; with a circle of a sketch selected, every circle of that
+   sketch of its diameter.
 3. Holes of several parts may be selected together: Enter makes a drilling for each part, each in the setup of its
    part, as one step to undo. The paths of all of them are drawn before Enter.
 
@@ -34,8 +35,12 @@ top of each hole as typed in **Depth from the top** (the deepest hole at first).
 
 The **Drill diameter** starts at the diameter of the holes. A hole that comes out of the part is drilled 1 mm past its
 bottom with the point of the drill below that. Type the **Feed** of the drill down, in mm/min, and the **Spindle
-speed** in turns per minute in the same box. Between the holes the drill comes down fast to 2 mm over the stock and
-feeds from there.
+speed** in turns per minute in the same box.
+
+Under **Heights** stands the **Plane R**: the drill comes down to it over the top of the stock at a rapid and feeds from
+there, 2 mm at first. **Between holes** the drill goes up to the **Clearance height (G98)**, chosen at first, or to the
+**Plane R (G99)**: faster, but nothing may stand higher than it between the holes, neither a clamp nor the part. Every new
+drilling starts with the clearance height again.
 
 A number you have not typed is offered by the program, from the material of the setup and the machine and from the
 cutter. Clear a number of your own, and the one offered comes back.

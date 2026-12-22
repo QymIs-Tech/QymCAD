@@ -126,39 +126,72 @@ impl ImportedPart {
         Point3 { x: forward.x, y: forward.y, z: centre.z }
     }
 
+    /// THE PART LAID AGAIN BY `lay` with nothing known of its shape but its outline and its box
+    /// ([`ImportedPart::laid_drawn`] of no point): tipped over, it is held by the prism of its outline.
+    #[must_use]
+    pub fn laid(&self, lay: Lay) -> ImportedPart {
+        self.laid_drawn(lay, &[])
+    }
+
     /// THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through
     /// it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the
     /// corners of its box turned for a part kept with none. A copy tipped over rests on the table: its bottom stays as
-    /// low as it was, and its outline is that of the prism of its old outline tipped, seen from above.
+    /// low as it was, its middle goes where `lay` moves it, and its box and its outline are those of `drawn` - the
+    /// points of the copy in its own frame - laid, seen from above. Given no point they are those of the prism of its
+    /// outline, which holds the copy and is larger than a wedge or a cone: such a copy would stand over the table by
+    /// what the prism has more.
     #[must_use]
-    pub fn laid(&self, lay: Lay) -> ImportedPart {
+    pub fn laid_drawn(&self, lay: Lay, drawn: &[Point3]) -> ImportedPart {
         let pivot = self.middle();
-        let tipped = self.tipped_by(lay.tip, pivot);
         let turn = Placement::about_line(AxisLine { origin: pivot, direction: Unit3::Z }, lay.turn);
-        let moved = tipped.then(turn).then(Placement::shift(lay.by));
-        let Reach { outline, extent } = if lay.tip.is_identity() {
-            let outline: Vec<Point2> =
-                self.outline.iter().map(|at| moved.point(Point3 { x: at.x, y: at.y, z: pivot.z }).flat()).collect();
-            let extent = match self.extent {
-                PartExtent::Measured(span) => PartExtent::Measured(turned_span(span, &outline, moved)),
-                PartExtent::Unmeasured => PartExtent::Unmeasured,
-            };
-            Reach { outline, extent }
-        } else {
-            self.tipped_reach(moved)
-        };
+        let along = turn.then(Placement::shift(lay.by));
+        if lay.tip.is_identity() && drawn.is_empty() {
+            return self.moved(lay, along, self.reach_along(along, pivot));
+        }
+        let points = self.points_of(drawn);
+        let moved = self.tipped_by(lay.tip, pivot, &points).then(along);
+        let reach = self.points_reach(&points, moved);
+        let laid = self.moved(lay, moved, reach);
+        // the box of a copy tipped over has another middle: it is brought to where the copy was asked to stand
+        let off = pivot + lay.by - laid.middle();
+        laid.shifted(Vec3 { z: 0.0, ..off })
+    }
+
+    /// The part carried by `moved`, reaching as `reach`, its turns and its shift those `lay` gives it more.
+    fn moved(&self, lay: Lay, moved: Placement, reach: Reach) -> ImportedPart {
         // the turn already given is carried through the tip, so the copy stays the turn of its tip: turned, then tipped
         let around = Rotation3::about(Unit3::Z, self.turned);
         let tip = around.inverse().after(lay.tip).after(around).after(self.tipped);
         ImportedPart {
             placed: self.placed.then(moved),
-            extent,
-            outline,
+            extent: reach.extent,
+            outline: reach.outline,
             laid_by: self.laid_by + lay.by,
             turned: Angle::radians(self.turned.to_radians() + lay.turn.to_radians()),
             tipped: tip,
             ..self.clone()
         }
+    }
+
+    /// The part with its copy, its box and its outline shifted by `by`, how far it is laid by left as it is.
+    fn shifted(self, by: Vec3) -> ImportedPart {
+        let extent = match self.extent {
+            PartExtent::Measured(span) => PartExtent::Measured(span.shifted(by)),
+            PartExtent::Unmeasured => PartExtent::Unmeasured,
+        };
+        let outline = self.outline.iter().map(|at| Point2 { x: at.x + by.x, y: at.y + by.y }).collect();
+        ImportedPart { placed: self.placed.then(Placement::shift(by)), extent, outline, ..self }
+    }
+
+    /// The outline and the box of the copy moved by `along`, a turn about the upright line through `pivot` and a shift.
+    fn reach_along(&self, along: Placement, pivot: Point3) -> Reach {
+        let outline: Vec<Point2> =
+            self.outline.iter().map(|at| along.point(Point3 { x: at.x, y: at.y, z: pivot.z }).flat()).collect();
+        let extent = match self.extent {
+            PartExtent::Measured(span) => PartExtent::Measured(turned_span(span, &outline, along)),
+            PartExtent::Unmeasured => PartExtent::Unmeasured,
+        };
+        Reach { outline, extent }
     }
 
     /// THE TIP OF A [`Lay`] THAT LEAVES THE COPY TIPPED AS `asked` ([`ImportedPart::tipped`]), whatever it is tipped
@@ -169,19 +202,30 @@ impl ImportedPart {
         around.after(asked).after(self.tipped.inverse()).after(around.inverse())
     }
 
-    /// The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so its bottom stays where it
-    /// was: it rests on the table.
-    fn tipped_by(&self, tip: Rotation3, pivot: Point3) -> Placement {
+    /// The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so the lowest of `points`,
+    /// which hold it where it lies, comes to where its bottom was: it rests on the table.
+    fn tipped_by(&self, tip: Rotation3, pivot: Point3, points: &[Point3]) -> Placement {
         let about = Placement::shift(Point3::ORIGIN - pivot)
             .then(Placement { rotation: tip, shift: Vec3::ZERO })
             .then(Placement::shift(pivot - Point3::ORIGIN));
-        if tip.is_identity() {
+        if points.is_empty() {
             return about;
         }
-        let Some(points) = self.prism() else { return about };
         let low = |placed: Placement| points.iter().map(|at| placed.point(*at).z).fold(f64::INFINITY, f64::min);
-        let rest = Vec3 { x: 0.0, y: 0.0, z: low(Placement::IDENTITY) - low(about) };
-        about.then(Placement::shift(rest))
+        let bottom = match self.extent {
+            PartExtent::Measured(span) => span.min.z,
+            PartExtent::Unmeasured => low(Placement::IDENTITY),
+        };
+        about.then(Placement::shift(Vec3 { x: 0.0, y: 0.0, z: bottom - low(about) }))
+    }
+
+    /// The points that hold the copy where it lies: `drawn`, told in its own frame, laid; the prism of its outline
+    /// where none is given; none for a part never measured.
+    fn points_of(&self, drawn: &[Point3]) -> Vec<Point3> {
+        if drawn.is_empty() {
+            return self.prism().unwrap_or_default();
+        }
+        drawn.iter().map(|at| self.placed.point(*at)).collect()
     }
 
     /// The points of the prism of its outline from its bottom to its top, or the corners of its box with no outline:
@@ -195,10 +239,8 @@ impl ImportedPart {
         Some(at(span.min.z).chain(at(span.max.z)).collect())
     }
 
-    /// The outline and the box of the copy laid by `moved` after a tip: the prism that held it laid, seen from above
-    /// and boxed.
-    fn tipped_reach(&self, moved: Placement) -> Reach {
-        let Some(points) = self.prism() else { return Reach { outline: Vec::new(), extent: PartExtent::Unmeasured } };
+    /// The outline and the box of the copy laid by `moved`: the `points` that held it laid, seen from above and boxed.
+    fn points_reach(&self, points: &[Point3], moved: Placement) -> Reach {
         let laid: Vec<Point3> = points.iter().map(|at| moved.point(*at)).collect();
         let outline = qymcad_math::hull(laid.iter().map(|at| at.flat()));
         let extent = match Box3::of_points(laid) {

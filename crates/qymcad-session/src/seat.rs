@@ -3,7 +3,7 @@
 //! job owned here: the state of each answer of such a seat - the drawings of copies and the values the add-ons derive
 //! keep theirs in it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_jobs::{Job, JobId};
 
@@ -42,11 +42,13 @@ pub(crate) enum Asked<A> {
 /// `A`.
 pub(crate) struct JobSeat<K, W, A> {
     asked: BTreeMap<K, Stand<W, A>>,
+    /// The jobs told to stop and not ended yet: what one gives is dropped when it lands.
+    stopped: BTreeSet<JobId>,
 }
 
 impl<K, W, A> Default for JobSeat<K, W, A> {
     fn default() -> Self {
-        JobSeat { asked: BTreeMap::new() }
+        JobSeat { asked: BTreeMap::new(), stopped: BTreeSet::new() }
     }
 }
 
@@ -80,6 +82,19 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
         }
     }
 
+    /// THE JOBS WHOSE ANSWERS WERE FORGOTTEN and not asked again since, for the tick to stop: a key asked after this
+    /// is computed anew by a job of its own, whatever the one stopped still gives.
+    pub(crate) fn take_forgotten(&mut self) -> Vec<JobId> {
+        let mut forgotten = Vec::new();
+        self.asked.retain(|_, state| {
+            let Stand::Forgotten(id) = state else { return true };
+            forgotten.push(*id);
+            false
+        });
+        self.stopped.extend(&forgotten);
+        forgotten
+    }
+
     /// The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
     /// `start` hands back the id of the job it started.
     pub(crate) fn start_wanted(
@@ -100,6 +115,9 @@ impl<K: Ord, W, A: Clone> JobSeat<K, W, A> {
 
     /// The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.
     pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf {
+        if self.stopped.remove(&id) {
+            return JobOf::Seat;
+        }
         let before = self.asked.len();
         self.asked.retain(|_, state| !matches!(state, Stand::Forgotten(running) if *running == id));
         if self.asked.len() < before {

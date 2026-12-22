@@ -102,11 +102,12 @@ The seat of the values the add-ons derive off the window's thread: the path of a
 - `impl DerivedSeat`
   - `pub(crate) fn answer(&mut self, ask: &DeriveAsk<'_>) -> DerivedAnswer` - The answer for `ask`: what landed, or that it waits; a key never asked is noted as wanted, what computes it made then.
   - `pub(crate) fn start_wanted(&mut self, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The values wanted and not started, each taken as running: what the tick starts.
+  - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - The jobs whose values were let go since this was asked last: what the tick stops.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether a value waits to be started.
   - `pub(crate) fn landed(&mut self, id: JobId, landed: DerivedLanded) -> JobOf` - A value landed as the job `id`; [`JobOf::Other`] when no value of the seat runs as that job.
   - `pub(crate) fn ended(&mut self, id: JobId) -> JobOf` - The job `id` ended without an answer; [`JobOf::Other`] when no value of the seat runs as that job.
-- `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, run to its end: what it computes knows no document, so an edit made meanwhile asks another key and waits for nothing of this one.
-- `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it.
+- `pub(crate) fn derive_spec() -> JobSpec` - The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an edit made meanwhile asks another key and waits for nothing of this one, and nobody reads what this one gives.
+- `fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>>` - The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it; one let go before it started computes nothing.
 
 ## `qymcad_session::door`
 
@@ -498,6 +499,12 @@ The seat of the counts of surfaces a mesh body is found to hold before a recogni
 
 The projections laid after a rebuild: a projection made where nothing was derived, or one whose face gained edges,
 
+- `struct TiesDropped` - The ties and dimensions a lay of the projections of a sketch took off it: they named a curve by what it is no more - a parallel of a line bent into an arc, the radius of a circle seen as an ellipse.
+- `impl TiesDropped`
+  - `fn since(view: DocView<'_>, was: &SketchRec) -> Option<TiesDropped>` - What `was`, a sketch before its lay, held that it holds no more in `view`; `None` when nothing went.
+- `impl Said for TiesDropped`
+  - `fn phrase(&self) -> Phrase`
+  - `fn tone(&self) -> Tone`
 - `impl Session`
   - `pub(crate) fn lay_projections(&mut self)` - Lays the projections the derived data of the head found unlaid, when the head is one a lay may run for.
 
@@ -714,6 +721,7 @@ The one shape of a seat of answers a job of the next tick computes: asked by key
 - `impl<K: Ord, W, A: Clone> JobSeat<K, W, A>`
   - `pub(crate) fn answer(&mut self, key: K, want: impl FnOnce() -> W) -> Asked<A>` - The answer of `key`: what landed, or that it waits; a key never asked is noted as wanted, its job made of what `want` gives - called only then.
   - `pub(crate) fn forget(&mut self, key: &K)` - The answer of `key` forgotten: dropped now, or when its job ends.
+  - `pub(crate) fn take_forgotten(&mut self) -> Vec<JobId>` - THE JOBS WHOSE ANSWERS WERE FORGOTTEN and not asked again since, for the tick to stop: a key asked after this is computed anew by a job of its own, whatever the one stopped still gives.
   - `pub(crate) fn start_wanted(&mut self, job: &mut dyn FnMut(&W) -> Box<dyn Job<JobOut>>, start: &mut dyn FnMut(Box<dyn Job<JobOut>>) -> JobId)` - The answers wanted and not started, each made a job by `job` and taken as running: what the tick starts.
   - `pub(crate) fn wants_any(&self) -> bool` - Whether an answer waits to be started.
   - `pub(crate) fn settle(&mut self, id: JobId, answer: A) -> JobOf` - The answer running as `id` settled as `answer`; [`JobOf::Other`] when no answer of the seat runs as that job.

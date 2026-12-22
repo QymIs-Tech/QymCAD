@@ -227,6 +227,7 @@ THE ONE DOOR A CHECK DRIVES THE PROGRAM THROUGH: the program started on a home t
   - `pub fn view(&mut self) -> Option<ViewSeen>` - THE 3D VIEW as the last frame laid it: the scene made by the scene's one door from what the program holds, the camera of the view shown and the sketch open.
   - `pub fn laid_over(&self) -> Vec<qymcad_pick::LayoutElement>` - THE ELEMENTS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now (the badges of the constraints of the open sketch), the pointer over nothing: what each stands for and whether it is drawn.
   - `pub fn words_laid_over(&self) -> Vec<String>` - THE WORDS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now, in the language of the program: the work offset beside the zero of a setup, the letters of its axes.
+  - `pub fn marks_laid_over(&self) -> Vec<qymcad_raster::Overlay>` - THE MARKS THE WORKBENCHES LAY OVER THE VIEW as the window lays them now: the stocks, the zeros and the paths of the setups, the overlays of the sketch.
   - `pub fn section_records(&self, code: &qymcad_value::Code) -> Option<u32>` - HOW MANY RECORDS THE SECTION OF `code` HOLDS, as the add-on that keeps it counts them; `None` for a document that holds no such section.
   - `pub fn bench(&self) -> Option<WorkbenchId>` - The workbench worked in now.
   - `pub fn setting_rows(&self) -> Vec<SettingShown>` - THE ROWS OF THE SETTINGS WINDOW, each with the value the window shows: the program's own and every row a workbench registered, in the order of the store.
@@ -549,7 +550,7 @@ THE PICTURES OF THE BODIES OF THE CAD beside the rows that name them: each drawn
 - `enum Edges` - Whether the edges of the faces of a picture are drawn.
 - `struct Draw` - The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them.
 - `impl Derive for Draw`
-  - `fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
+  - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 
 ## `qymcad::panels::delete`
 
@@ -815,7 +816,7 @@ THE SHEET OF THE OPEN SKETCH LAID FOR ITS PICK in the flat view, kept from the f
 THE UNITS AND THE SCALE OF A FILE BROUGHT IN, answered before it lands: a model whose file names no unit (STL, OBJ,
 
 - `pub(crate) const IMPORT_SCALE: &str` - The window about the scale of a file brought in.
-- `const FACTORS: [f64; 7]` - The factors offered as buttons, beside the field for any other: the steps between millimetres, centimetres and metres both ways.
+- `const FACTORS: [f64; 7]` - The factors offered in a list, beside the field for any other: the steps between millimetres, centimetres and metres both ways.
 - `const LEAST_FACTOR: f64` - The least and the most factor the field takes: a millionth to a million, past every unit a file is drawn in.
 - `const MOST_FACTOR: f64` - The most factor the field takes.
 - `const FACTOR_SPEED: f64` - How fast a drag of the field of the factor changes it, per point.
@@ -826,8 +827,9 @@ THE UNITS AND THE SCALE OF A FILE BROUGHT IN, answered before it lands: a model 
   - `fn title(&self, view: &dyn PanelView) -> String`
   - `fn size(&self) -> egui::Vec2`
   - `fn show(&mut self, ui: &mut egui::Ui, view: &dyn PanelView) -> DialogOutcome<Ask>`
-- `pub(super) fn factor_row(ui: &mut egui::Ui, words: &qymcad_words::Words, factor: &mut f64)` - THE ROW OF THE FACTOR: a button for each step between millimetres, centimetres and metres, and the field for any other, as the window of a file brought in and the window of an import scaled again show it.
-- `const WIDTH: f32` - The width of the window, points: the row of the units and of the factors in one line each.
+- `fn unit_list(ui: &mut egui::Ui, words: &Words, now: Option<FileUnit>) -> Option<FileUnit>` - The list of the units a file may be drawn in, showing `now`; the unit picked, when another was.
+- `pub(super) fn factor_row(ui: &mut egui::Ui, words: &Words, factor: &mut f64)` - THE ROW OF THE FACTOR: the list of the steps between millimetres, centimetres and metres, and the field for any other, as the window of a file brought in and the window of an import scaled again show it.
+- `const WIDTH: f32` - The width of the window, points: the size of a model in the file and as it lands in one line each.
 - `const HEIGHT: f32` - The height of the window, points.
 - `fn answer(question: &ScaleQuestion, factor: f64) -> PendingAnswer` - The answer for `factor`: a unit the file is drawn in when the factor is one of them and the file names none (so the landing remembers it), else the factor itself; the file's own numbers at one.
 - `fn unit_word(unit: FileUnit) -> Option<qymcad_phrase::Key>` - The words of a unit offered ([`FileUnit::ASKED`]); none for a unit only a file names.
@@ -1072,6 +1074,9 @@ THE CARD OF A PICKED DATUM in the properties - a work plane, a datum axis, a dat
   - `fn axis(&mut self, ui: &mut egui::Ui, drawn: &mut Drawn<'_, '_>, card: &AxisCard, asks: &mut Vec<Ask>)` - THE CARD OF A DATUM AXIS: how it is placed - by hand, through two datum points - the points it runs through, its numbers given by hand with the world axes a button each, where it stands, and its deletion.
   - `fn point(&mut self, ui: &mut egui::Ui, drawn: &mut Drawn<'_, '_>, card: &PointCard, asks: &mut Vec<Ask>)` - THE CARD OF A DATUM POINT: its coordinates as the values they are kept as (a point at a vertex: where it stands), and its deletion.
   - `fn numbers(&mut self, ui: &mut egui::Ui, place: &Place<'_>, numbers: &Numbers<'_>, asks: &mut Vec<Ask>)` - Numbers kept as values, X, Y, Z, each in its value field under its word.
+- `enum PlanePlaced` - How a work plane is placed, as the list of its card names it.
+- `enum AxisPlaced` - How a datum axis is placed, as the list of its card names it.
+- `fn axis_ways(now: AxisPlaced, at: Option<DatumAt>) -> Vec<Labelled<AxisPlaced>>` - The ways the list of the card of an axis placed as `now` offers.
 - `struct Drawn` - What the card of one datum is drawn for: the program, the datum, and the name being typed on a card.
 - `struct Outright` - A plane given outright: the plane, its point and normal, and its turn as kept.
 - `struct Numbers` - Numbers kept as values, X, Y, Z, and the words over them.

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Length, tol};
 use qymcad_toolpath::ToolNumber;
 use serde::{Deserialize, Serialize};
@@ -13,11 +14,12 @@ use serde::{Deserialize, Serialize};
 use crate::id::IdCounter;
 use crate::id::ToolKind;
 use crate::manual::HeldRow;
+use crate::rows::Stood;
 use crate::{
     CamOperation, CamTool, CamToolId, CurvesTaken, Fixture, FixtureEntry, FixtureId, FixtureRecord, HeightFrom,
-    ImportedPart, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId, PartRecord,
-    PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup, SetupEntry,
-    SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
+    ImportedPart, MoveAsk, NcProgram, OperationEntry, OperationId, OperationKind, OperationRecord, PartCopyId,
+    PartRecord, PlanRow, ProgramEntry, ProgramId, ProgramOps, ProgramRecord, ProgramsFolder, RowEntry, RowUse, Setup,
+    SetupEntry, SetupId, SetupKit, SetupRecord, SetupSide, SourceOf, StepsAround, TableTool,
 };
 
 /// Which side of an operation the rows read so far stand on.
@@ -58,6 +60,11 @@ pub struct CamSection {
     parts: BTreeMap<PartCopyId, ImportedPart>,
     next: IdCounter<PartRecord>,
     setups: BTreeMap<SetupId, Setup>,
+    /// The order the setups are worked in, once one was carried to another place: every setup held at the carry, those
+    /// made since after them. Empty while they stand in the order they were made, as in a file before the order was
+    /// kept.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    setup_order: Vec<SetupId>,
     next_setup: IdCounter<SetupRecord>,
     /// The setup the person made active; none while the last made is ([`CamSection::active_setup`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -160,9 +167,18 @@ impl CamSection {
         self.next.fresh()
     }
 
-    /// The setups, by id.
+    /// The setups in the order they are worked in: those carried to a place of their own first, then the others as
+    /// they were made.
     pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>> {
-        self.setups.iter().map(|(id, setup)| SetupEntry { id: *id, setup })
+        let ordered = self.setup_order.iter().filter_map(|id| Some(SetupEntry { id: *id, setup: self.setup(*id)? }));
+        let others = self.setups.iter().filter(|(id, _)| !self.setup_order.contains(id));
+        ordered.chain(others.map(|(id, setup)| SetupEntry { id: *id, setup }))
+    }
+
+    /// THE SETUPS WORKED BEFORE THE SETUP `id`, in their order: what may be left to it as its stock; every one for
+    /// none, a setup not made yet.
+    pub fn setups_before(&self, id: Option<SetupId>) -> impl Iterator<Item = SetupEntry<'_>> {
+        self.setups().take_while(move |entry| Some(entry.id) != id)
     }
 
     /// One setup.
@@ -187,7 +203,7 @@ impl CamSection {
     #[must_use]
     pub fn active_setup(&self) -> Option<SetupEntry<'_>> {
         let chosen = self.active.and_then(|id| Some(SetupEntry { id, setup: self.setup(id)? }));
-        chosen.or_else(|| self.setups().last())
+        chosen.or_else(|| self.setups.iter().next_back().map(|(id, setup)| SetupEntry { id: *id, setup }))
     }
 
     /// THE SETUP NEW WORK ON `parts` GOES INTO: the active one when it machines every one of them, else the only one
@@ -243,7 +259,8 @@ impl CamSection {
 
     /// THE ROWS OF THE PLAN in their order: the operations as they are cut, the manual steps between them.
     pub fn rows(&self) -> impl Iterator<Item = RowEntry<'_>> {
-        self.operations.iter().map(|held| RowEntry { id: held.id, used: held.used, row: &held.row })
+        let rows = self.operations.iter().map(|held| RowEntry { id: held.id, used: held.used, row: &held.row });
+        rows.inspect(|_| did(WorkKind::PlanRowWalked, 1))
     }
 
     /// One row of the plan, an operation or a manual step.
@@ -345,8 +362,14 @@ impl CamSection {
                 && self.setup_refused(entry.setup).is_none()
                 && *entry.setup == entry.setup.kept()
         });
-        let held = self.kit_whole() && self.rows_whole() && self.tools_whole();
+        let held = self.order_whole() && self.kit_whole() && self.rows_whole() && self.tools_whole();
         parts && setups && held && self.fixtures_whole() && self.programs_whole()
+    }
+
+    /// Whether the order of the setups names setups held, each once.
+    fn order_whole(&self) -> bool {
+        let named: BTreeSet<SetupId> = self.setup_order.iter().copied().collect();
+        named.len() == self.setup_order.len() && named.iter().all(|id| self.setups.contains_key(id))
     }
 
     /// Whether every program is whole: its id given by its counter, the program as the section takes it.
@@ -563,7 +586,29 @@ impl CamSection {
         self.fixtures.retain(|_, fixture| fixture.setup != id);
         self.programs.retain(|_, program| program.setup != id);
         self.active = self.active.filter(|active| *active != id);
+        self.setup_order.retain(|held| *held != id);
         self.setups.remove(&id)
+    }
+
+    /// THE ORDER THE SETUPS STAND IN once the setup of `ask` is carried before or after the one it is let go on; `None`
+    /// when either is gone or it would stand where it stands - the one rule of a carry, for its check and for the
+    /// carry itself.
+    pub(crate) fn setups_carried(&self, ask: MoveAsk<SetupId>) -> Option<Vec<SetupId>> {
+        let mut order: Vec<SetupId> = self.setups().map(|entry| entry.id).collect();
+        let from = order.iter().position(|id| *id == ask.id)?;
+        let onto = order.iter().position(|id| *id == ask.onto)?;
+        let at = ask.place.beside(Stood { from, onto });
+        if from == onto || at == from {
+            return None;
+        }
+        let carried = order.remove(from);
+        order.insert(at, carried);
+        Some(order)
+    }
+
+    /// Puts the setups in the order `order`.
+    pub(crate) fn order_setups(&mut self, order: Vec<SetupId>) {
+        self.setup_order = order;
     }
 
     /// A fresh id of a row of the plan, the next one moved past it; `None` when every id was given.
@@ -582,23 +627,18 @@ impl CamSection {
     /// THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is
     /// let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one
     /// rule of a carry, for its check and for the carry itself.
-    pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize> {
+    pub(crate) fn carried_to(&self, ask: MoveAsk<OperationId>) -> Option<usize> {
         let from = self.operations.iter().position(|held| held.id == ask.id)?;
         let onto = self.operations.iter().position(|held| held.id == ask.onto)?;
         let setup = |at: usize| self.operations.get(at).map(|held| held.row.setup());
         let crosses = setup(from) != setup(onto);
-        // the place of the one let go on once the carried one is taken out
-        let onto = if onto > from { onto - 1 } else { onto };
-        let at = match ask.place {
-            crate::RowPlace::Before => onto,
-            crate::RowPlace::After => onto + 1,
-        };
+        let at = ask.place.beside(Stood { from, onto });
         (ask.id != ask.onto && (crosses || at != from)).then_some(at)
     }
 
     /// The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on;
     /// nothing where it has none. Carried into another setup, it leaves the programs that chose it.
-    pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk) {
+    pub(crate) fn move_row(&mut self, ask: MoveAsk<OperationId>) {
         let Some(at) = self.carried_to(ask) else { return };
         let Some(from) = self.operations.iter().position(|held| held.id == ask.id) else { return };
         let setup = self.row(ask.onto).map(PlanRow::setup);

@@ -16,8 +16,8 @@ use crate::section::told;
 use crate::setup_stock::{Offer, StockRead, group_of, one_slot};
 use crate::tool_parts::ChoiceOf;
 
-/// The slot of the flat face of a copy the parts are set down on.
-const FACE_DOWN: &str = "face-down";
+/// The slot of the flat face of a copy the parts are set down on: of "Set up" and of "Lay part".
+pub(crate) const FACE_DOWN: &str = "face-down";
 /// The choice of the side: a face picked set down.
 pub(crate) const ON_FACE: &str = "face";
 /// The group of the way the X of a setup set down by a face runs.
@@ -164,9 +164,11 @@ pub(crate) fn side_asked(read: StockRead<'_>) -> Result<SetupSide, Refusal> {
 
 /// A flat face of a part: the part and the outward normal of the face, in the world.
 #[derive(Clone, Copy)]
-struct PartNormal {
-    part: PartCopyId,
-    normal: Unit3,
+pub(crate) struct PartNormal {
+    /// The part.
+    pub(crate) part: PartCopyId,
+    /// The outward normal of its face.
+    pub(crate) normal: Unit3,
 }
 
 impl PartNormal {
@@ -221,8 +223,9 @@ enum Way {
     Against,
 }
 
-/// The flat face `value` picks on a copy: its part and its outward normal carried to the world.
-fn face_picked(value: &SlotValue, read: ChainRead<'_>) -> Option<PartNormal> {
+/// THE FLAT FACE `value` PICKS ON A COPY: its part and its outward normal carried to the world, as the copy lies.
+/// `None` for a face that is not flat and for a pick of no face of a copy.
+pub(crate) fn face_picked(value: &SlotValue, read: ChainRead<'_>) -> Option<PartNormal> {
     let copy = picked_copy(std::slice::from_ref(value), read).ok()?;
     let name = *copy.picked.faces.first()?;
     let body = qymcad_ops::BodyDrawn { built: &copy.drawn.built, lines: &copy.drawn.lines };

@@ -9,13 +9,14 @@
 //! so the ties between drawn curves and projected ones are solved against the body as it stands.
 //!
 //! A curve is written back point by point, under its ids, when the re-laid curve is of its kind (a line as a line, an
-//! arc as an arc, a spline through as many nodes); a curve whose edge changed kind keeps its stored points, and the
-//! contours read the re-laid curve for it all the same.
+//! arc as an arc, a spline through as many nodes, with the tangents its nodes hold it by). A curve whose edge changed
+//! kind ([`of_another_kind`]) needs points it does not have: it is laid again by the lay of the projections
+//! ([`super::recast`]), and until that lay runs the contours read the re-laid curve for it.
 
 use std::collections::BTreeMap;
 
-use qymcad_curve2::{Curve, Sweep};
-use qymcad_doc::{EntityKind, EntityRec, Id, SketchPointRec, SketchRec, StoreEdit, Turning};
+use qymcad_curve2::{Curve, NodeTangents, Sweep};
+use qymcad_doc::{EntityKind, EntityRec, Id, SketchPointRec, SketchRec, SplineNode, StoreEdit, Turning};
 use qymcad_math::{Angle, Length, Point2};
 
 use super::project::drives;
@@ -37,14 +38,32 @@ pub(super) fn relaid(sketch: &SketchRec, facts: &dyn DerivedFacts) -> BTreeMap<I
     out
 }
 
-/// WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve
-/// puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored, or a whole circle whose radius it
-/// changes by more than that. The body was rebuilt since the sketch was last edited; the sketch is to follow it.
+/// The curves of `relaid` whose edge lays now as a curve of another kind than `sketch` stores: a line where an arc
+/// is stored, an ellipse where a circle is, a spline through another number of nodes. An edge that shrank to no length
+/// lays as no curve, and its stored curve is left.
+pub(super) fn of_another_kind(sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Vec<Id<EntityRec>> {
+    relaid
+        .iter()
+        .filter(|(_, curve)| curve.length() > qymcad_math::tol::SAME_POINT.mm)
+        .filter(|(entity, curve)| {
+            sketch.entities.get(**entity).is_some_and(|record| placed(sketch, &record.kind, curve).is_none())
+        })
+        .map(|(entity, _)| *entity)
+        .collect()
+}
+
+/// WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: it is of another kind now
+/// ([`of_another_kind`]), a point of it the re-laid curve puts more than [`qymcad_math::tol::SKETCH_WELD`] away from
+/// where it is stored, a tangent of a node of a spline or the radius of a whole circle it changes by more than that.
+/// The body was rebuilt since the sketch was last edited; the sketch is to follow it.
 /// Reported behaviour: a face projected as construction stayed where it was after the part was rebuilt, and every
 /// curve dimensioned to it with it. Reported behaviour: a circle projected off a cylinder grew with its diameter while
 /// the circle made equal to it kept its size - the centre stood still, and no point was seen to move.
 pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool {
     let relaid = relaid(sketch, facts);
+    if !of_another_kind(sketch, &relaid).is_empty() {
+        return true;
+    }
     let weld = qymcad_math::tol::SKETCH_WELD.mm;
     relaid.keys().any(|entity| {
         let Some(record) = sketch.entities.get(*entity) else { return false };
@@ -63,7 +82,7 @@ pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool
         } else {
             false
         };
-        moved || resized
+        moved || resized || placed.nodes.is_some()
     })
 }
 
@@ -87,12 +106,22 @@ struct Placed {
     points: Vec<Moved>,
     /// The radius of a whole circle.
     radius: Option<Length>,
+    /// The nodes of a spline with the tangents it runs by now, where one of them is off the stored one.
+    nodes: Option<Vec<SplineNode>>,
 }
 
-/// Writes the points of every curve of `relaid` into `sketch` where its re-laid curve puts them, and the radius of a
-/// whole circle. A curve whose re-laid curve is of another kind is left as it stands.
+impl Placed {
+    /// A curve that stands by its points alone.
+    fn by(points: Vec<Moved>) -> Placed {
+        Placed { points, radius: None, nodes: None }
+    }
+}
+
+/// Writes the points of every curve of `relaid` into `sketch` where its re-laid curve puts them, the radius of a whole
+/// circle and the tangents of a spline. A curve whose re-laid curve is of another kind is left as it stands.
 pub(super) fn write_back(sketch: &mut SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) {
     let mut radii: Vec<Radius> = Vec::new();
+    let mut bent: Vec<Bent> = Vec::new();
     let mut moves: Vec<Moved> = Vec::new();
     for (entity, curve) in relaid {
         let Some(placed) = sketch.entities.get(*entity).and_then(|e| placed(sketch, &e.kind, curve)) else {
@@ -101,6 +130,9 @@ pub(super) fn write_back(sketch: &mut SketchRec, relaid: &BTreeMap<Id<EntityRec>
         moves.extend(placed.points);
         if let Some(radius) = placed.radius {
             radii.push(Radius { entity: *entity, radius });
+        }
+        if let Some(nodes) = placed.nodes {
+            bent.push(Bent { entity: *entity, nodes });
         }
     }
     let mut points = StoreEdit::over(&mut sketch.points);
@@ -117,6 +149,21 @@ pub(super) fn write_back(sketch: &mut SketchRec, relaid: &BTreeMap<Id<EntityRec>
             *radius = one.radius;
         }
     }
+    for one in bent {
+        if let Some(e) = entities.get_mut(one.entity)
+            && let EntityKind::Spline { nodes, .. } = &mut e.kind
+        {
+            *nodes = one.nodes;
+        }
+    }
+}
+
+/// The nodes a spline is written with.
+struct Bent {
+    /// The spline.
+    entity: Id<EntityRec>,
+    /// Its nodes, on the points it has.
+    nodes: Vec<SplineNode>,
 }
 
 /// The radius a whole circle is written with.
@@ -145,6 +192,19 @@ struct Ends {
     end: Point2,
 }
 
+/// The nodes `stored` on their points with the tangents of `laid`; `None` when every stored tangent stands within
+/// [`qymcad_math::tol::SKETCH_WELD`] of the laid one, so a spline nothing bent is not written.
+fn retied(stored: &[SplineNode], laid: &[Option<NodeTangents>]) -> Option<Vec<SplineNode>> {
+    let weld = qymcad_math::tol::SKETCH_WELD.mm;
+    let stands = stored.iter().zip(laid).all(|(node, handle)| match (node.tangents(), handle) {
+        (Some(was), Some(is)) => (was.arrive - is.arrive).length() <= weld && (was.leave - is.leave).length() <= weld,
+        (None, None) => true,
+        (Some(_), None) | (None, Some(_)) => false,
+    });
+    (!stands)
+        .then(|| stored.iter().zip(laid).map(|(node, handle)| super::lay::spline_node(node.point, *handle)).collect())
+}
+
 /// Where the points of a stored curve go for it to stand as `curve`; `None` when `curve` is of another kind. A line
 /// keeps the way it runs: a re-laid edge that runs against it puts the stored start at its far end, as an arc keeps its
 /// turning ([`run_ends`]), so a dimension of a point from the line keeps the side it was laid on.
@@ -159,19 +219,17 @@ fn placed(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Option<Placed
             } else {
                 Ends { start: segment.from, end: segment.to }
             };
-            Some(Placed { points: vec![to(line.start, ends.start), to(line.end, ends.end)], radius: None })
+            Some(Placed::by(vec![to(line.start, ends.start), to(line.end, ends.end)]))
         }
         (EntityKind::Arc(arc), Curve::Round(round)) => {
             let Sweep::Part(sweep) = round.sweep else { return None };
             let ends = run_ends(curve, sweep, arc.turning);
-            Some(Placed {
-                points: vec![to(arc.centre, round.centre), to(arc.start, ends.start), to(arc.end, ends.end)],
-                radius: None,
-            })
+            Some(Placed::by(vec![to(arc.centre, round.centre), to(arc.start, ends.start), to(arc.end, ends.end)]))
         }
         (EntityKind::Circle { centre, .. }, Curve::Round(round)) => match round.sweep {
             Sweep::Whole => {
-                Some(Placed { points: vec![to(*centre, round.centre)], radius: Some(Length::mm(round.radius)) })
+                let radius = Some(Length::mm(round.radius));
+                Some(Placed { radius, ..Placed::by(vec![to(*centre, round.centre)]) })
             }
             Sweep::Part(_) => None,
         },
@@ -189,7 +247,7 @@ fn placed(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Option<Placed
                 }
                 (None, Sweep::Part(_)) | (Some(_), Sweep::Whole) => return None,
             }
-            Some(Placed { points, radius: None })
+            Some(Placed::by(points))
         }
         (EntityKind::Spline { nodes, ends }, Curve::Spline(spline)) => {
             let through = spline.hermite();
@@ -197,7 +255,7 @@ fn placed(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Option<Placed
                 return None;
             }
             let points = nodes.iter().zip(&through.nodes).map(|(node, at)| to(node.point, *at)).collect();
-            Some(Placed { points, radius: None })
+            Some(Placed { nodes: retied(nodes, &through.handles), ..Placed::by(points) })
         }
         (
             EntityKind::Line(_)

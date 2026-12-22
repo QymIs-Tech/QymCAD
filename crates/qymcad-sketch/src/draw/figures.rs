@@ -230,7 +230,7 @@ fn held_round(read: &ToolRead<'_>, record: AnyId) -> Option<HeldRound> {
 }
 
 /// THE SIGN BEFORE THE SIZE OF A POLYGON in its box: "R" for the radius of its circle, the diameter's sign for its
-/// diameter, pressed to switch - the released box led the size of a polygon by its sign as a round size (`dim_rows`),
+/// diameter, chosen from a list - the released box led the size of a polygon by its sign as a round size (`dim_rows`),
 /// the radius first.
 struct PolygonSign {
     /// The sign.

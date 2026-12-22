@@ -10,7 +10,11 @@ use crate::named::name_of_operation;
 /// WHAT IS SAID OF AN OPERATION CUT IN A PIECE the operation `by` of `section` let go of before it; `None` for one gone
 /// from the plan.
 pub(crate) fn said(section: &CamSection, by: OperationId) -> Option<Notice> {
-    let cut = name_of_operation(section, by)?;
-    let phrase = Phrase::new(key!("cam-piece-let-go")).with("cut", Arg::Phrase(Box::new(cut)));
+    let phrase = words(name_of_operation(section, by)?);
     Some(Notice { tone: Tone::Warning, phrase })
+}
+
+/// The words of a piece let go by the operation named `cut`.
+pub(crate) fn words(cut: Phrase) -> Phrase {
+    Phrase::new(key!("cam-piece-let-go")).with("cut", Arg::Phrase(Box::new(cut)))
 }

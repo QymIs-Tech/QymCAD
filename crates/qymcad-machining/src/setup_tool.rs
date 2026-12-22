@@ -5,6 +5,8 @@
 //! a click on a copy. Enter makes the setup as one step; Esc lets it go. The one job owned here: the tool, its spec,
 //! its command and its contract; what it makes is a request on the Machining's section, read by [`crate::setups`].
 
+use std::sync::Arc;
+
 use qymcad_cam::{Margins, PartCopyId, Setup, SetupId, SetupLaid};
 use qymcad_doc::{Axis3, Refusal, ValueInput};
 use qymcad_math::{Length, Point3};
@@ -285,7 +287,7 @@ impl SetupTool {
             Some(setup) => machine_of(&section, KitAt { setup, from }),
             None => kit_of_new(&section, from, read.settings).machine(from),
         };
-        let stand = stand_of(&Stood { under: Under::Setup(laid), machine: machine.as_ref() });
+        let stand = stand_of(&Stood { under: Under::Setup(laid), machine: machine.as_deref() });
         let says = machine.map(|machine| past(laid, &machine)).unwrap_or_default();
         Some(DraftedSetup { setup, laid, stand, says })
     }
@@ -358,7 +360,7 @@ impl SetupTool {
             None => kit_of_new(&section, from, read.settings).controller(from),
         };
         choices.extend(rest_choices(&section, changing).ok());
-        choices.extend(offset_choices(controller.as_ref(), self.was(state, read).offset).ok());
+        choices.extend(offset_choices(controller.as_deref(), self.was(state, read).offset).ok());
         choices
     }
 
@@ -394,8 +396,7 @@ const DRUM_LAID_TOP: Point3 = Point3 {
 const LAID_BESIDE: f64 = 10.0;
 
 /// THE BOX OF THE TOOL: the material, chosen seldom, stands in it by the parts; the work offset is a list on the bar
-/// after the zero. Its six offsets as a row of buttons in the box made the box 310 points wide, and in a window of 1280
-/// x 800 no place by the stock was left for it clear of the 27 balls of the points of the stock.
+/// after the zero.
 fn box_layout(material: &ModeKey) -> BoxLayout {
     BoxLayout {
         sections: vec![BoxSection::plain(vec![
@@ -431,7 +432,7 @@ fn axes_in_world(laid: SetupLaid, length: f64) -> Vec<Overlay> {
             let tip = laid.zero + laid.frame.rotation.apply_unit(axis.unit()).get() * length;
             Overlay::Lines {
                 space: Space::World,
-                points: vec![laid.zero, tip],
+                points: Arc::from([laid.zero, tip]),
                 role: OverlayRole::of_axis(axis),
                 stroke,
             }

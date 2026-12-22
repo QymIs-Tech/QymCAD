@@ -7,7 +7,7 @@ The widgets of the program, drawn with egui. Every widget is pure: it is drawn f
 caller owns, and it answers what the person did as a typed event; none writes the document, the settings or the tool
 host. That covers the one value field (a number or a formula, the completion of value names, Esc, Enter, Tab, the
 refusal said under it, the text judged by the caller through the document's own check); a number with limits and step
-buttons through the same field (`number_field`); one of named variants from a drop-down list (`choice`); a button with
+buttons through the same field (`number_field`); one of named variants from a drop-down list (`choice` of `Labelled` items, one that cannot be taken now dimmed by its `Offer`); a button with
 an icon and words on hover, an icon alone, and the image loaders its SVG icons need; a notice in words with the icon
 and colour of its tone, its mark alone (`tone_mark`), or its words laid out for a place that lays text itself; the one
 place a tone picks its colour and icon, the one conversion of a scheme colour into a toolkit colour, and the toolkit's
@@ -18,7 +18,8 @@ editor of the person's own); the page of the icon themes (the cascade of the the
 gallery, a theme whose id another took first with why and how to mend it) with the tools of a theme's author (a folder cleaned, packed into a package); the frame of the tool in hand:
 its bar of options, the bar of a workbench with nothing in hand, the box of fields at the geometry laid by one rule
 beside what it stands by and clear of the handles - a ball as the square of a point - or, where no side is clear,
-at the clear place nearest the point (`place_box`), the plate of its words in the lower left corner of the
+at the clear place nearest the point (`place_box`), and clear of the fields at the geometry, which step aside where the
+view has no room for both, the plate of its words in the lower left corner of the
 view (`plate_words`), its keys Enter and Esc, a field of words searched in a list; the one list of the names under a field that hold what is typed (`names_under`); and the declared
 panels and cards of the workbenches drawn row by row, with the glyph of a declared item; and the one edge between
 the toolkit and the view: a point and a rectangle of the screen both ways, the keys held as a selection reads them
@@ -57,7 +58,7 @@ of a list by dragging (`RowCarry`); and the one search over rows drawn as a tree
 - `draw_bar`, `BarLook`, `Tally` - the bar of the tool in hand, answering `ToolEvent`s, with the count it tells beside Apply and Cancel,
   and the line of a value the tool plays (`Derived::track`), where a press beside a mark takes the mark
 - `draw_rest_bar`, `RestChip` - the bar of a workbench with nothing in hand (`RestBar`), with the switches of the workbench it holds (construction of the sketch), answering the switch set
-- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles, holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
+- `draw_box`, `BoxLook`, `BoxPlacing`, `Spot`, `SlotSpot`, `HandleOnScreen`, `ToolFrameState`, `ToolFrameState::new`, `ToolFrameState::box_spot` - the box of the tool in hand at the geometry, laid beside what it stands by and clear of the handles and of the fields at the geometry (with no such room, clear of the handles, the fields stepping aside), holding the options of the tool, each on a line of its own, over its values where `BoxLook` carries them; the point a zoom holds still while it stands
 - `shape_spot` - what a box by a drawn shape stands by and keeps clear of: a handle of the tool (a ball by the square of a point), the caption of a dimension laid over the view
 - `draw_plate`, `PlateLook` - the plate of the tool's words in the lower left corner of the view; where it stands is kept in the `ToolFrameState`, and the boxes of `draw_box` keep off it
 - `tool_keys` - Enter and Esc of the tool in hand while no widget holds the keyboard (the focus of the frame, given by the caller)

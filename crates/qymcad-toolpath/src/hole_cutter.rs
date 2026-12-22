@@ -153,8 +153,9 @@ impl ThreadMill {
     /// # Errors
     ///
     /// [`InputRefusal::DiameterNotPositive`], [`InputRefusal::IncludedAngleOutOfRange`],
-    /// [`InputRefusal::PitchOutOfRange`], [`InputRefusal::NoRows`], [`InputRefusal::FluteLengthNotPositive`] and
-    /// [`InputRefusal::NoFlutes`] for the size that breaks its rule.
+    /// [`InputRefusal::PitchOutOfRange`], [`InputRefusal::NoRows`], [`InputRefusal::FluteLengthNotPositive`],
+    /// [`InputRefusal::NoFlutes`], [`InputRefusal::TipOffsetBelowZero`] for teeth under the end of the cutter and
+    /// [`InputRefusal::DeeperThanFlutes`] for teeth over all of its body - for the size that breaks its rule.
     pub fn new(size: ThreadMillSize) -> Result<ThreadMill, InputRefusal> {
         let diameter = ToolDiameter::new(size.diameter)?;
         if !within_straight(size.included) {
@@ -168,6 +169,10 @@ impl ThreadMill {
         }
         flute_checked(size.flute_length)?;
         flutes_checked(size.flutes)?;
+        if !(size.tip.mm.is_finite() && size.tip.mm >= 0.0) {
+            return Err(InputRefusal::TipOffsetBelowZero { offset: size.tip });
+        }
+        DepthAsked { depth: size.tip, flute_length: size.flute_length }.checked()?;
         Ok(ThreadMill { size })
     }
 

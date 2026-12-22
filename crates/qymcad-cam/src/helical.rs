@@ -281,7 +281,9 @@ pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, C
 }
 
 /// THE PATH OF A THREAD MILLING: its holes laid in the setup, the thread of each from its mouth down its length, to its
-/// floor or past its bottom where it comes out ([`ThreadMillJob::toolpath`]).
+/// floor or past its bottom where it comes out ([`ThreadMillJob::toolpath`]). The end of the cutter stands under its
+/// teeth by its tip: it goes no lower than the floor of a blind hole, so the thread there stops a tip short of it, and
+/// lower than the teeth of a thread that runs through or its length.
 ///
 /// # Errors
 ///
@@ -294,8 +296,9 @@ pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathO
     let threads: Vec<ThreadAt> = laid
         .iter()
         .map(|hole| {
-            let lowest = hole.bottom(record.heights.past);
-            let bottom = record.length.map_or(lowest, |length| (hole.at.mouth - length.mm).max(lowest));
+            let tip = values.tool.size().tip.mm;
+            let lowest = hole.bottom(Length::mm(record.heights.past.mm + tip));
+            let bottom = record.length.map_or(lowest, |length| (hole.at.mouth - length.mm - tip).max(lowest));
             ThreadAt {
                 centre: hole.at.centre,
                 major: record.thread.nominal,

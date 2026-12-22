@@ -264,5 +264,10 @@ fn fresh_fill(fresh: &Arc<[Triangle3]>, space: Space) -> Option<Overlay> {
 /// ([`qymcad_ops::PreviewBody::outline`]): one line a run of a border.
 fn outline(runs: &[qymcad_mesh::BorderRun], space: Space) -> impl Iterator<Item = Overlay> + '_ {
     let stroke = Stroke { width: PREVIEW_LINE, dash: Dash::Solid, depth: OverDepth::Hidden };
-    runs.iter().map(move |run| Overlay::Lines { space, points: run.points.clone(), role: OverlayRole::Preview, stroke })
+    runs.iter().map(move |run| Overlay::Lines {
+        space,
+        points: Arc::from(run.points.as_slice()),
+        role: OverlayRole::Preview,
+        stroke,
+    })
 }

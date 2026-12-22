@@ -23,7 +23,7 @@ use crate::kept::OwnSection;
 use crate::laid::{copy_of, copy_side, up_in_copy};
 use crate::rim::{RimOn, Under, flat_plane};
 use crate::section::told;
-use crate::taken::{CurvesAsk, OpenRuns};
+use crate::taken::{CurvesAsk, OpenRuns, RimlessWalls};
 
 /// Why picks on copies make no loops, beyond what the CAM's data says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,10 +166,12 @@ pub(crate) struct LaidLoops {
 /// What loops of a copy were laid from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LoopsOf {
-    /// A flat face lying level.
-    Face,
+    /// This flat face lying level.
+    Face(NameId),
     /// Edges, picked or found round a window by its wall.
     Edges,
+    /// The whole part as the spindle sees it, asked by this wall of it ([`outline_loops`]).
+    Outline(NameId),
 }
 
 /// What the loops of a copy are asked for.
@@ -185,8 +187,9 @@ pub(crate) struct LoopsAsk {
 /// THE LOOPS THE FACE OR THE EDGES PICKED ON ONE COPY ARE: one flat face - its outer loop, and with what is inside it
 /// asked the holes round which the part stands up - or its edges joined end to end into runs. Where closed loops are
 /// asked, edges that close round nothing and walls stand each for the whole loop of the level face they bound: one
-/// click on an edge or a wall of a window takes the window. The plane of edges is the level of the setup's table
-/// carried into the copy, through the first point of the first edge.
+/// click on an edge or a wall of a window takes the window. Walls none of which bounds a level face - the round side of
+/// a cylinder laid down - give the outline of the part where the operation takes it ([`outline_loops`]). The plane of
+/// edges is the level of the setup's table carried into the copy, through the first point of the first edge.
 ///
 /// # Errors
 ///
@@ -216,11 +219,17 @@ pub(crate) fn copy_loops(copy: &PickedCopy<'_>, ask: LoopsAsk) -> Result<LaidLoo
         return Err(told(&ChainSaid::OneFace));
     }
     // walls, with edges beside them or alone
+    let rims: Vec<Option<NameId>> = picked.faces.iter().map(|wall| on.rim_of_wall(*wall)).collect();
+    if let [wall, ..] = alone
+        && ask.curves.rimless == RimlessWalls::OutlineOfPart
+        && rims.iter().all(Option::is_none)
+    {
+        return outline_loops(&on, *wall);
+    }
     let mut edges = picked.edges.clone();
-    for wall in &picked.faces {
+    for rim in rims {
         // a wall that rises from no level face has no loop to cut
-        let rim = on.rim_of_wall(*wall).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?;
-        edges.push(rim);
+        edges.push(rim.ok_or_else(|| told(&CamRefusal::ChainNotLevel))?);
     }
     loops_whole(&on, &edges, edge_loops(body, EdgesPicked { names: &edges, placed }))
 }
@@ -378,7 +387,35 @@ fn face_loops(on: &RimOn<'_>, picked: FacePicked) -> Result<LaidLoops, Refusal> 
         RegionRuns::Outline => Vec::new(),
         RegionRuns::WithInside => on.islands_of(face, frame),
     };
-    Ok(LaidLoops { plane: frame, of: LoopsOf::Face, loops: vec![outline.outer], islands, walls_down: None })
+    Ok(LaidLoops { plane: frame, of: LoopsOf::Face(face), loops: vec![outline.outer], islands, walls_down: None })
+}
+
+/// THE OUTLINE OF THE PART AS THE SPINDLE SEES IT, asked by `wall`: the convex line round every corner of the copy as
+/// it is drawn, closed by straight sides, at the highest of them - the rectangle of a cylinder laid on its side. A
+/// hollow of the outline is closed over, so a cut round it goes nowhere into the part, and a round end of it stands
+/// inside the true one by as much as the copy strays ([`Drawn::strays`]). Its walls go down to the lowest corner where
+/// the outline alone is asked, so a contour cuts round the whole part; a pocket inside it goes down by the depth typed.
+///
+/// # Errors
+///
+/// A copy of no corners, or one seen as a line.
+fn outline_loops(on: &RimOn<'_>, wall: NameId) -> Result<LaidLoops, Refusal> {
+    let up = up_in_copy(on.placed, on.ask.from);
+    let corners: Vec<Point3> = on.body.built.mesh().placed_triangles().flat_map(|one| one.corners).collect();
+    let height = |corner: &Point3| corner.to_vec().dot(up.get());
+    let highest = corners.iter().max_by(|one, other| height(one).total_cmp(&height(other)));
+    let top = highest.copied().ok_or_else(|| told(&ChainSaid::CopyUndrawn))?;
+    let lowest = corners.iter().map(height).fold(f64::INFINITY, f64::min);
+    let frame = Frame3::from_normal(Plane { origin: top, normal: up }, Angle::ZERO);
+    let ring = qymcad_math::hull(corners.iter().map(|corner| frame.project(*corner)));
+    let sides = crate::flats::polygon(&ring).ok_or_else(|| told(&CamRefusal::ChainNotLevel))?.curves;
+    let laid = sides.into_iter().map(|curve| TaggedEdge { curve, tag: wall }).collect();
+    let down = match on.ask.curves.region {
+        RegionRuns::Outline => Some(Length::mm(height(&top) - lowest)),
+        RegionRuns::WithInside => None,
+    };
+    let loops = chains(laid, tol::WELD).contours;
+    Ok(LaidLoops { plane: frame, of: LoopsOf::Outline(wall), loops, islands: Vec::new(), walls_down: down })
 }
 
 /// A hole of a flat face: the face, its plane and the loop of the hole.

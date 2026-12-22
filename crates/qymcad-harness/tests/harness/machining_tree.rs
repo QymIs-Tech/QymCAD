@@ -1,9 +1,14 @@
 //! WHAT THE PLAN SHOWS OF ITS ROWS, from the click: a row selected stays so, its path stands bright over the others set
-//! aside, its time is the one the simulation gives it, and the plan at rest computes nothing.
+//! aside, its time is the one the simulation gives it, and the plan at rest computes nothing: no path, no key of one,
+//! and the points of the paths shown are the ones the paths hold, copied for no frame.
+
+use std::sync::Arc;
 
 use qymcad_harness::{Driver, Fixture, plan_row_words};
+use qymcad_math::Point3;
 use qymcad_math::work::{WorkKind, done_here};
 use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_raster::{Overlay, OverlayRole};
 use qymcad_scheme::Role;
 use qymcad_tool::code;
 
@@ -86,6 +91,62 @@ fn the_plan_at_rest_derives_nothing_over_ten_frames() {
     let derived = done_here().since(rest).of(WorkKind::Derived);
     driver.quit();
     assert_eq!(derived, 0);
+}
+
+/// The points of every run of a path the view shows now, in the order they are laid.
+fn path_points(driver: &Driver) -> Vec<Arc<[Point3]>> {
+    let of_a_path = |mark| {
+        let Overlay::Lines { points, role, .. } = mark else { return None };
+        let cut = matches!(
+            role,
+            OverlayRole::PathCut | OverlayRole::PathRapid | OverlayRole::PathLead | OverlayRole::PathPlunge
+        );
+        cut.then_some(points)
+    };
+    driver.harness().marks_laid_over().into_iter().filter_map(of_a_path).collect()
+}
+
+/// THE PATHS SHOWN ARE COPIED AND KEYED FOR NO FRAME: at rest, over ten frames, no key of a path is worked out, the
+/// points of every run of a path are the very ones of the frame before, and the points carried from their frame to the
+/// world are fewer than the paths have.
+#[test]
+fn the_plan_at_rest_copies_no_point_of_a_path_and_works_out_no_key() {
+    let mut driver = two_operations("machining-tree-rest-copies");
+    let shown = path_points(&driver);
+    let count: usize = shown.iter().map(|points| points.len()).sum();
+    let rest = done_here();
+    driver.frames_seen(10, |_| {});
+    let work = done_here().since(rest);
+    let again = path_points(&driver);
+    driver.quit();
+    assert!(count > 0, "GUARD: no path is shown");
+    assert_eq!(work.of(WorkKind::PathKeyed), 0, "keys of paths worked out at rest");
+    assert_eq!(shown.len(), again.len(), "GUARD: other runs are shown at rest");
+    let shared = shown.iter().zip(&again).filter(|(one, other)| Arc::ptr_eq(one, other)).count();
+    assert_eq!(shared, shown.len(), "the points of a path are copied for a frame");
+    let carried = work.of(WorkKind::PointCarried);
+    assert!(carried < u64::try_from(count).expect("a count"), "{carried} points carried in ten frames of {count}");
+}
+
+/// A STEP KEYS EACH PATH OF THE PLAN IT LEAVES ONCE AT MOST: the last operation undone and done again, one operation and
+/// then two stand - three keys at most, twice as many let through for a step the window answers in two revisions, and
+/// none for a plan read before.
+#[test]
+fn a_step_works_out_the_key_of_each_path_of_the_plan_no_more_than_twice() {
+    let start = done_here();
+    let mut driver = two_operations("machining-tree-keys");
+    let before = done_here();
+    driver.undo().expect("undone");
+    driver.settle().expect("the program comes to rest");
+    let one = path_points(&driver).len();
+    driver.redo().expect("done again");
+    driver.settle().expect("the program comes to rest");
+    let two = path_points(&driver).len();
+    let keyed = done_here().since(before).of(WorkKind::PathKeyed);
+    driver.quit();
+    assert!(one > 0 && two > one, "GUARD: {one} runs shown with the pocket undone, {two} with it done again");
+    assert!(before.since(start).of(WorkKind::PathKeyed) > 0, "GUARD: the keys worked out are not counted");
+    assert!(keyed <= 6, "{keyed} keys worked out for three paths");
 }
 
 /// THE TICKS OF THE PLAN SHOW AND HIDE WHAT THE VIEW DRAWS: the tick of the setup taken off alone hides every path of

@@ -6,7 +6,9 @@ use qymcad_math::{Length, tol};
 use qymcad_toolpath::{Heights, HeightsSpec, InputRefusal};
 
 use crate::path::plane_laid;
-use crate::{CamRefusal, CamSection, CurvesTaken, HeightAt, HeightFrom, OpHeights, PartCopyId, SetupId, SetupLaid};
+use crate::{
+    CamRefusal, CamSection, CurvesTaken, FeedHeight, HeightAt, HeightFrom, OpHeights, PartCopyId, SetupId, SetupLaid,
+};
 
 /// WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a
 /// level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
@@ -99,9 +101,23 @@ impl CamSection {
     }
 }
 
-/// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+/// The heights resolved, each its reference plus its offset, checked in their order by the toolpath.
 pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
-    Heights::new(specified(heights, refs))
+    fed_from(specified(heights, refs), feed_level(heights, refs))
+}
+
+/// The level a cut feeds down from; `None` where it feeds from its retract.
+pub(crate) fn feed_level(heights: OpHeights, refs: HeightRefs) -> Option<f64> {
+    match heights.feed {
+        FeedHeight::Retract => None,
+        FeedHeight::At(height) => Some(refs.level(height)),
+    }
+}
+
+/// The heights of `spec` fed from the level `feed`, or from their retract for none.
+pub(crate) fn fed_from(spec: HeightsSpec, feed: Option<f64>) -> Result<Heights, InputRefusal> {
+    let heights = Heights::new(spec)?;
+    feed.map_or(Ok(heights), |level| heights.feeding_from(level))
 }
 
 /// The four heights resolved; the top no higher than the material left over the bottom, so a cut after a facing starts

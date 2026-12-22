@@ -7,8 +7,9 @@
 //!
 //! An edge lies in the frame of its body's part; the plane of the sketch in the frame of the sketch's part. A body of
 //! another component is carried across by the placements the pass reads, as a sketch on a face of another component
-//! is. A circle or an arc whose axis stands along the normal of the plane lands as a circle or an arc; a line as a
-//! line; any other edge as the spline through the points the kernel laid it as.
+//! is. A circle or an arc whose axis stands along the normal of the plane lands as a circle or an arc, one seen at an
+//! angle as an ellipse or an arc of one; a line as a line; any other edge as the spline through the points the kernel
+//! laid it as ([`qymcad_ops::flat_edge`]).
 
 use std::collections::BTreeMap;
 

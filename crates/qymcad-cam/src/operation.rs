@@ -12,9 +12,10 @@ use qymcad_toolpath::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::entries::{OpEntry, OpLead};
+use crate::entries::{OpEntry, OpLead, OpLeads};
 use crate::records::ChainAge;
 use crate::stored::ContourStored;
+use crate::travel::FeedHeight;
 use crate::zero::PartPoint;
 use crate::{CamTool, CamToolId, CurvesTaken, CutRatesBy, OpCopies, OperationId, PartCopyId, PocketRecord, SetupId};
 
@@ -408,7 +409,7 @@ impl OperationKind {
                 let walls = |values: JobValues| values.tool.keeps_off(pocket.stock_to_leave);
                 let refused = pocket.job_values(tool).and_then(walls).err();
                 let refused = refused.or_else(|| pocket.stepover(tool).err()).or_else(|| pocket.finishing(tool).err());
-                refused.or_else(|| pocket.entry.entry().err())
+                refused.or_else(|| pocket.entry.entry().err()).or_else(|| pocket.leads.leads().err())
             }
             OperationKind::Flats(flats) => flats.refused(tool),
             OperationKind::Face(face) => {
@@ -574,7 +575,7 @@ impl ContourSide {
     }
 }
 
-/// The four heights of an operation, each a reference and an offset from it.
+/// The heights of an operation, each a reference and an offset from it.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OpHeights {
     /// Where the cutter travels between chains.
@@ -585,6 +586,9 @@ pub struct OpHeights {
     pub top: HeightAt,
     /// The deepest it goes.
     pub bottom: HeightAt,
+    /// Where it feeds down from; the retract unwritten.
+    #[serde(default, skip_serializing_if = "FeedHeight::is_retract")]
+    pub feed: FeedHeight,
 }
 
 impl OpHeights {
@@ -595,6 +599,7 @@ impl OpHeights {
         retract: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(5.0) },
         top: HeightAt { from: HeightFrom::StockTop, offset: Length::mm(0.0) },
         bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
+        feed: FeedHeight::Retract,
     };
 
     /// These heights with the bottom `by` lower.
@@ -691,7 +696,7 @@ impl ContourRecord {
     ///
     /// The refusal of [`OpLead::lead`].
     pub fn leads(&self) -> Result<Leads, InputRefusal> {
-        Ok(Leads { lead_in: self.lead_in.lead()?, lead_out: self.lead_out.lead()? })
+        OpLeads { lead_in: self.lead_in, lead_out: self.lead_out }.leads()
     }
 
     /// What the record leaves for a finishing pass, as the toolpath takes it; `None` for no such pass.

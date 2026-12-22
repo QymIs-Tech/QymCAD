@@ -287,6 +287,10 @@ impl Session {
     fn derived_tick(&mut self) {
         let seat = Arc::clone(&self.host.add_on_values);
         let mut derived = seat.lock().unwrap_or_else(PoisonError::into_inner);
+        for stale in derived.take_forgotten() {
+            // a value computed meanwhile has nothing to stop
+            let _stopped = self.jobs.stop(stale);
+        }
         if !derived.wants_any() {
             return;
         }

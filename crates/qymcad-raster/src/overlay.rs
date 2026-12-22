@@ -54,8 +54,8 @@ pub enum Overlay {
     Lines {
         /// The frame its points are given in.
         space: Space,
-        /// The points, in order along it.
-        points: Vec<Point3>,
+        /// The points, in order along it: shared, a copy of the line copies none of them.
+        points: Arc<[Point3]>,
         /// What it means.
         role: OverlayRole,
         /// How it is drawn.
@@ -151,7 +151,7 @@ impl PartialEq for Overlay {
             (
                 Overlay::Lines { space, points, role, stroke },
                 Overlay::Lines { space: s2, points: p2, role: r2, stroke: k2 },
-            ) => space == s2 && points == p2 && role == r2 && stroke == k2,
+            ) => space == s2 && (Arc::ptr_eq(points, p2) || points == p2) && role == r2 && stroke == k2,
             (
                 Overlay::ScreenLines { points, role, stroke },
                 Overlay::ScreenLines { points: p2, role: r2, stroke: k2 },
@@ -782,6 +782,6 @@ pub fn plane_sheet(corners: [Point3; 4], look: VeilLook) -> Vec<Overlay> {
             cover: look.cover,
             depth: OverDepth::OnTop,
         },
-        Overlay::Lines { space: Space::World, points: vec![a, b, c, d, a], role: look.outline, stroke },
+        Overlay::Lines { space: Space::World, points: Arc::from([a, b, c, d, a]), role: look.outline, stroke },
     ]
 }

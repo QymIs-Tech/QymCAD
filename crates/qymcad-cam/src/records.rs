@@ -8,7 +8,7 @@ use qymcad_doc::{SideName, SidePut};
 
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Fixture, FixtureChangeAsk, FixtureId, KitAsk, KitHome,
-    Made, ManualStep, NcProgram, OpCopies, OperationDraft, OperationId, OperationKind, OperationMoveAsk, PlanRow,
+    Made, ManualStep, MoveAsk, NcProgram, OpCopies, OperationDraft, OperationId, OperationKind, PlanRow,
     ProgramChangeAsk, ProgramId, ProgramsFolder, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk, SetupId,
     rows,
 };
@@ -119,7 +119,9 @@ pub enum RecordOp {
     /// Remove rows of the plan, operations or manual steps, as one step.
     RemoveRows(Vec<OperationId>),
     /// Carry a row of the plan, an operation or a manual step, to another place of the plan.
-    MoveOperation(OperationMoveAsk),
+    MoveOperation(MoveAsk<OperationId>),
+    /// Carry a setup before or after another.
+    MoveSetup(MoveAsk<SetupId>),
     /// Name a setup or an operation.
     Rename(RenameAsk),
     /// Work rows of the plan or leave them out.
@@ -194,6 +196,7 @@ pub(crate) fn refused(section: &CamSection, op: &RecordOp) -> Option<CamRefusal>
         RecordOp::AddManual(step) => section.stands_refused(step.setup),
         RecordOp::ChangeManual(ask) => step_change_refused(section, ask),
         RecordOp::MoveOperation(ask) => rows::move_refused(section, *ask),
+        RecordOp::MoveSetup(ask) => rows::setup_move_refused(section, *ask),
         RecordOp::Rename(ask) => rows::rename_refused(section, ask),
         RecordOp::UseRows(ask) => rows::use_refused(section, ask),
         RecordOp::DuplicateRow(id) => {
@@ -308,43 +311,16 @@ fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<Ca
         return Some(CamRefusal::SetupUnchanged { setup: ask.id });
     }
     let setup = &ask.setup;
-    if let crate::Stock::Rest(rest) = setup.stock
-        && rest_reaches(section, RestWalk { from: rest.after, to: ask.id })
-    {
-        return Some(CamRefusal::RestNotBefore { setup: rest.after });
-    }
-    section.setup_refused(setup).or_else(|| {
+    let order: Vec<SetupId> = section.setups().map(|entry| entry.id).collect();
+    // a rest the setup holds already is not weighed again: another value of it may change whatever its file held
+    let taken = (setup.stock != held.stock).then_some(rows::StockOf { setup: ask.id, stock: setup.stock });
+    let rested = taken.and_then(|of| rows::rest_refused(&order, of));
+    rested.or_else(|| section.setup_refused(setup)).or_else(|| {
         section.operations_of(ask.id).find_map(|entry| {
             let left = entry.op.parts().into_iter().find(|part| !setup.parts.contains(part));
             left.map(|part| CamRefusal::PartCut { part, operation: entry.id })
         })
     })
-}
-
-/// A walk along the rests of the setups of a section.
-#[derive(Clone, Copy)]
-struct RestWalk {
-    /// The setup it starts at.
-    from: SetupId,
-    /// The setup sought.
-    to: SetupId,
-}
-
-/// WHETHER THE RESTS LEAD FROM `walk.from` BACK TO `walk.to`: the setup itself, or one whose stock is left by it
-/// through the rests of the setups between - a change that makes `walk.to` the rest of `walk.from` would close a loop
-/// no stock is ever measured through. A walk longer than the setups of the section is a loop already held.
-fn rest_reaches(section: &CamSection, walk: RestWalk) -> bool {
-    let mut at = walk.from;
-    for _ in 0..=section.setups().count() {
-        if at == walk.to {
-            return true;
-        }
-        match section.setup(at).map(|held| held.stock) {
-            Some(crate::Stock::Rest(rest)) => at = rest.after,
-            Some(_) | None => return false,
-        }
-    }
-    true
 }
 
 /// Lay the operations `rows` at the copies `copies`; [`OpCopies::One`] cuts them once again.
@@ -477,6 +453,11 @@ pub(crate) fn applied(section: &mut CamSection, op: &RecordOp) -> Result<RecordS
         RecordOp::MoveOperation(ask) => {
             section.move_row(*ask);
             Ok(RecordStep::of(Made::Operation(ask.id)))
+        }
+        RecordOp::MoveSetup(ask) => {
+            let order = section.setups_carried(*ask).ok_or(CamRefusal::SetupUnchanged { setup: ask.id })?;
+            section.order_setups(order);
+            Ok(RecordStep::of(Made::Setup(ask.id)))
         }
         RecordOp::RemoveTool(id) => {
             section.take_tool(*id).ok_or(CamRefusal::NoSuchTool { tool: *id })?;

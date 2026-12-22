@@ -5,7 +5,8 @@
 //! middle of a straight stroke is cut at the depth its width gives; a sharp corner rises to the top at its point; a
 //! floor wider than the cone is cleared at the bottom with ridges no higher than 0.1 mm, a loop of its own only round a
 //! room its centre line cannot reach all of - the junction of a Y, the corners of a ring with sharp corners and round
-//! dots among the floors.
+//! dots among the floors; the cutter goes down once for every wall, the passes over a floor joined across it; a floor
+//! 120 mm across is cleared, not refused.
 
 use qymcad_curve2::Contour;
 use qymcad_curve2::arrange::Region;
@@ -21,10 +22,8 @@ mod kit;
 const PLACE: f64 = 0.015;
 /// How much a straight move between two places may cut past a wall, read the same way, mm.
 const BETWEEN: f64 = 0.03;
-/// How near the point of a square corner the cone rises, mm: a circle is taken as touching a wall within 0.005 mm, so
-/// the one at a corner of 90 deg is 0.017 mm wide, its centre 0.012 mm off the point and the cone 0.03 mm deep at 60
-/// deg.
-const CORNER: f64 = 0.02;
+/// How near the point of a sharp corner the cone rises, mm: it passes the point itself, at the top.
+const CORNER: f64 = 0.001;
 /// The highest ridge left on a floor wider than the cone, mm, with the reach of the samples it is read at.
 const RIDGE: f64 = 0.1 + 0.01;
 
@@ -134,6 +133,46 @@ fn cuts(path: &Toolpath) -> Vec<DrawnRun> {
     path.drawn(Length::mm(0.001)).into_iter().filter(|run| run.kind == RunKind::Cut).collect()
 }
 
+/// A loop of a walk being run, and the place of the loop before it the walk goes back to after it; `None` for the one
+/// gone down into.
+struct Running {
+    hook: Option<Point2>,
+    ring: Vec<Point3>,
+}
+
+/// THE LOOPS OF `path`, taken apart where the walk goes off across the floor from one to the next and comes back: every
+/// one as its places in the order run.
+fn loops_run(path: &Toolpath) -> Vec<Vec<Point3>> {
+    let mut done = Vec::new();
+    let mut open: Vec<Running> = Vec::new();
+    for run in path.drawn(Length::mm(0.001)) {
+        match run.kind {
+            RunKind::Cut => {
+                if let Some(top) = open.last_mut() {
+                    top.ring.extend(run.points);
+                }
+            }
+            RunKind::Lead => {
+                for Piece { from, to } in pieces(&run.points) {
+                    let hook = open.last().and_then(|top| top.hook);
+                    if hook.is_some_and(|hook| hook.distance(flat(to)) < 1e-6) {
+                        done.extend(open.pop().map(|top| top.ring));
+                    } else {
+                        open.push(Running { hook: Some(flat(from)), ring: vec![to] });
+                    }
+                }
+            }
+            RunKind::Plunge => {
+                done.extend(open.drain(..).map(|top| top.ring));
+                open.push(Running { hook: None, ring: run.points.last().copied().into_iter().collect() });
+            }
+            RunKind::Rapid => {}
+        }
+    }
+    done.extend(open.into_iter().map(|top| top.ring));
+    done
+}
+
 /// THE PLACES AND THE MOVES BETWEEN THEM, against the region: each place the centre of the widest circle the region
 /// holds there, no wider than the cone at the bottom, and as deep as the cone is that wide; each move between two
 /// places off every wall by the width of the cone over it.
@@ -218,7 +257,7 @@ fn a_sharp_corner_of_a_stroke_rises_to_the_top_at_its_point() {
     let path = carved_or_fail(&stroke(2.0), sharp, deepest(sharp), "a stroke 2 wide");
     let points: Vec<Point3> = cuts(&path).into_iter().flat_map(|run| run.points).collect();
     for corner in [Point2 { x: -15.0, y: -1.0 }, Point2 { x: 15.0, y: -1.0 }, Point2 { x: 15.0, y: 1.0 }] {
-        let risen = points.iter().any(|p| flat(*p).distance(corner) < CORNER && p.z > -CORNER * kit::rise(sharp));
+        let risen = points.iter().any(|p| flat(*p).distance(corner) < CORNER && p.z > -CORNER);
         assert!(risen, "the corner {corner:?} is not cut up to its point");
     }
 }
@@ -244,17 +283,21 @@ fn every_loop_at_the_bottom_of_a_floor_rings_a_room_wider_than_two_reaches_less_
     let room = 2.0 * reach - 0.75 * reach - LAID;
     for carved in regions() {
         let path = carved_or_fail(&carved.region, cone, depth, carved.name);
-        for run in cuts(&path) {
-            let mut ring: Vec<Point2> = run.points.iter().map(|p| flat(*p)).collect();
-            let at_bottom = run.points.iter().all(|p| (p.z + depth).abs() < 1e-6);
-            let closed = ring.first().is_some_and(|first| ring.last().is_some_and(|last| first.distance(*last) < 1e-6));
-            if !at_bottom || !closed {
+        for run in loops_run(&path) {
+            let mut ring: Vec<Point2> = run.iter().map(|p| flat(*p)).collect();
+            if run.iter().any(|p| (p.z + depth).abs() >= 1e-6) {
                 continue;
             }
             // the fan round a corner stands on one place, and the last point closes the loop on the first: sides of no
             // length
             ring.dedup_by(|a, b| a.distance(*b) < 1e-6);
-            ring.pop();
+            if ring.len() == 1 {
+                // a dot: the point of the cone stands at the middle of its piece, no loop
+                continue;
+            }
+            let closing = ring.pop();
+            let closed = closing.is_some_and(|last| ring.first().is_some_and(|first| first.distance(last) < 1e-6));
+            assert!(closed, "{}: a loop at the bottom ends at {closing:?}, not where it began", carved.name);
             if qymcad_math::ring_area(&ring) < 0.0 {
                 ring.reverse();
             }
@@ -270,6 +313,34 @@ fn every_loop_at_the_bottom_of_a_floor_rings_a_room_wider_than_two_reaches_less_
             );
         }
     }
+}
+
+#[test]
+fn the_cutter_goes_down_once_for_every_wall_and_passes_over_the_floor_between_its_passes() {
+    let cone = letter_cone();
+    let depth = 1.0;
+    let widest = reach(cone, -depth);
+    for carved in regions() {
+        let path = carved_or_fail(&carved.region, cone, depth, carved.name);
+        let runs = path.drawn(Length::mm(0.001));
+        let down = runs.iter().filter(|run| run.kind == RunKind::Plunge).count();
+        assert_eq!(down, 1 + carved.region.holes.len(), "{}: the cutter goes down {down} times", carved.name);
+        for p in runs.iter().filter(|run| run.kind == RunKind::Lead).flat_map(|run| &run.points) {
+            assert!((p.z + depth).abs() < 1e-9, "{}: across the floor at {p:?}, not on it", carved.name);
+            let wall = carved.region.distance_to(flat(*p)).expect("a region with walls");
+            assert!(wall > widest - PLACE, "{}: across a wall at {p:?}, {wall} off it", carved.name);
+        }
+    }
+}
+
+#[test]
+fn a_floor_120_mm_across_is_cleared_and_not_refused() {
+    let square = Region { outer: kit::square(120.0), holes: Vec::new() };
+    let path = carved_or_fail(&square, kit::cone(60.0), 1.0, "a square 120");
+    let middle = Point2 { x: 0.0, y: 0.0 };
+    // the rings of a sharp cone of 60 deg stand 0.043 mm apart
+    let near = path.legs().map(|leg| flat(leg.step.to()).distance(middle)).fold(f64::INFINITY, f64::min);
+    assert!(near < 0.1, "the middle of the floor is not reached: {near} off");
 }
 
 /// The widest room a walk out along a centre line and back reads as, mm: a circle is taken as touching a wall within
@@ -305,8 +376,10 @@ fn widest_held(inside: &Region<usize>) -> f64 {
 fn no_high_ridge(region: &Region<usize>, cone: ConeSize, name: &str) {
     let depth = 1.0;
     let path = carved_or_fail(region, cone, depth, name);
-    let floor: Vec<Piece> = cuts(&path)
+    let floor: Vec<Piece> = path
+        .drawn(Length::mm(0.001))
         .into_iter()
+        .filter(|run| matches!(run.kind, RunKind::Cut | RunKind::Lead))
         .flat_map(|run| pieces(&run.points))
         .filter(|piece| (piece.from.z + depth).abs() < 1e-6 && (piece.to.z + depth).abs() < 1e-6)
         .collect();

@@ -6,7 +6,7 @@
 //! Reported behaviour: on circles a radius was always put, even with no value typed, and it nailed the circle down.
 
 use qymcad_doc::{EntityKind, RoundSize};
-use qymcad_harness::{Driver, Fixture};
+use qymcad_harness::{Driver, Fixture, ListChoice};
 use qymcad_math::Point2;
 use qymcad_tool::{Aim, Code, FieldKey, code};
 
@@ -265,10 +265,10 @@ fn circle_radii(driver: &mut Driver) -> Vec<f64> {
         .unwrap_or_default()
 }
 
-/// A SIZE TYPED IN THE BOX OF A SHAPE IS TRIED BEFORE ENTER: the circle or the arc just drawn takes the radius the value
-/// typed gives it in the document shown, the undo list takes no step for it, and Esc gives the shape back the radius it
-/// was drawn with. The released box of a shape tried each good number on the sketch as it was typed and took it back
-/// on Esc.
+/// A SIZE TYPED IN THE BOX OF A SHAPE IS TRIED BEFORE ENTER: the circle or the arc just drawn takes the radius the
+/// value typed gives it in the document shown, the undo list takes no step for it, and Esc gives the shape back the
+/// radius it was drawn with. The released box of a shape tried each good number on the sketch as it was typed and took
+/// it back on Esc.
 #[test]
 fn a_size_typed_in_the_box_of_a_shape_is_tried_before_enter_and_taken_back_by_esc() {
     let mut faults = Vec::new();
@@ -309,28 +309,23 @@ fn a_size_typed_in_the_box_of_a_shape_is_tried_before_enter_and_taken_back_by_es
     assert!(faults.is_empty(), "a size tried while typed:\n{}", faults.join("\n"));
 }
 
-/// The sign a round size stands under, the one a press turns it to, and the field of that one.
+/// The sign a round size stands under, the other one of its list, and the field of that one.
 struct Flip {
     /// The sign drawn first.
     sign: &'static str,
-    /// The sign after a press.
+    /// The sign chosen from its list.
     other: &'static str,
-    /// The field shown after a press.
+    /// The field shown once it is chosen.
     other_field: Code,
 }
 
-/// Whether the box of the tool in hand shows a button of exactly `words`.
-fn button_shows(driver: &Driver, words: &str) -> bool {
-    driver.widget(words).is_some_and(|node| node.role == "Button")
-}
-
-/// THE SIGN OF A ROUND SIZE IS THE BUTTON THAT SWITCHES IT, in the place of its caption, as the released box of a circle
+/// THE SIGN OF A ROUND SIZE IS A LIST THAT SWITCHES IT, in the place of its caption, as the released box of a circle
 /// and an arc laid it (stand `the_box_of_each_shape_just_drawn`: "\u{d8}" before the 20 of a circle, "R" before the 10
-/// of an arc, no caption of words): a circle drawn shows "\u{d8}" and its diameter; pressed, the button reads "R", the
+/// of an arc, no caption of words): a circle drawn shows "\u{d8}" and its diameter; "R" chosen, the list shows it, the
 /// field its radius, and a number typed lays a radius; an arc shows "R" and its radius. Red before: the box captioned
-/// the size "Diameter \u{d8}" or "Radius" in words, with nothing to press.
+/// the size "Diameter \u{d8}" or "Radius" in words, with nothing to choose from.
 #[test]
-fn the_sign_of_a_round_size_is_a_button_that_switches_the_size_laid() {
+fn the_sign_of_a_round_size_is_a_list_that_switches_the_size_laid() {
     let mut faults = Vec::new();
     for round in &ROUNDS {
         let mut driver = start("round-sign");
@@ -347,8 +342,8 @@ fn the_sign_of_a_round_size_is_a_button_that_switches_the_size_laid() {
         };
         let Flip { sign, other, other_field } = flip;
         let name = round.tool.as_str();
-        if !button_shows(&driver, sign) {
-            faults.push(format!("{name}: no button {sign:?} before the size"));
+        if driver.list_showing(sign).is_none() {
+            faults.push(format!("{name}: no list showing {sign:?} before the size"));
             driver.quit();
             continue;
         }
@@ -357,10 +352,10 @@ fn the_sign_of_a_round_size_is_a_button_that_switches_the_size_laid() {
                 faults.push(format!("{name}: the size captioned {caption:?}"));
             }
         }
-        driver.press_words(sign).expect("the sign pressed");
+        driver.choose_in_list(ListChoice { showing: sign, choice: other }).expect("the other sign chosen");
         driver.settle().expect("settled");
-        if !button_shows(&driver, other) {
-            faults.push(format!("{name}: pressed {sign:?}, the button does not read {other:?}"));
+        if driver.list_showing(other).is_none() {
+            faults.push(format!("{name}: chosen from {sign:?}, the list does not show {other:?}"));
         }
         let shown = driver
             .harness()
@@ -371,7 +366,7 @@ fn the_sign_of_a_round_size_is_a_button_that_switches_the_size_laid() {
             wanted.extend(super::reopen::ARC_FIELDS.iter().skip(1).map(|field| (*field).to_owned()));
         }
         if shown != Some(wanted) {
-            faults.push(format!("{name}: pressed {sign:?}, the box shows {shown:?}"));
+            faults.push(format!("{name}: chosen from {sign:?}, the box shows {shown:?}"));
         }
         driver.type_field(&FieldKey::of(other_field.clone()), "15").expect("typed");
         driver.enter().expect("Enter");

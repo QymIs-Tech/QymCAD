@@ -99,6 +99,30 @@ fn only_the_selected_face_is_taken_where_asked_and_the_operation_reopens_as_it_w
     driver.quit();
 }
 
+#[test]
+fn the_leads_of_flat_areas_are_kept_as_chosen_and_shown_again() {
+    use crate::machining_entry::{Chosen, choose};
+    use qymcad_cam::{OpLead, OpLeads};
+    let mut driver = windowed("machining-flats-leads");
+    clear(&mut driver, floor(), RunEnds::InHand);
+    choose(&mut driver, Chosen { group: code!("lead-out"), choice: code!("arc") });
+    driver.type_field(&qymcad_tool::FieldKey::of(code!("lead-out-size")), "2").expect("the radius typed");
+    crate::machining::enter(&mut driver);
+    let made = crate::machining::the_one(flats(&driver));
+    let two = |radius: Length| (radius.mm - 2.0).abs() < tol::HELD.mm;
+    let kept =
+        matches!(made.leads, OpLeads { lead_in: OpLead::Direct, lead_out: OpLead::Arc { radius } } if two(radius));
+    assert!(kept, "{:?}", made.leads);
+    crate::machining::reopened(&mut driver, key!("cam-plan-flats-row"));
+    choose(&mut driver, Chosen { group: code!("lead-in"), choice: code!("arc") });
+    crate::machining::enter(&mut driver);
+    let again = crate::machining::the_one(flats(&driver));
+    assert!(matches!(again.leads.lead_in, OpLead::Arc { .. }), "{:?}", again.leads);
+    let leads = OpLeads { lead_in: again.leads.lead_in, ..made.leads };
+    assert_eq!(again, FlatsRecord { leads, ..made }, "a lead chosen changes the rest");
+    driver.quit();
+}
+
 /// A face that cannot be taken, and what is said of it.
 struct RefusedFace {
     at: Point3,

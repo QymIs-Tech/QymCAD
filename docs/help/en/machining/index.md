@@ -37,7 +37,8 @@ of a folder ticks or unticks every row in it. The tick changes only the
 view: the operations and the programs stay as they are, and the file does not keep it.
 
 - **The order.** Drag a row above or below another. To put it in another setup, let it go among the rows of that setup
-  or on the row of the setup itself.
+  or on the row of the setup itself. Setups are put in order the same way: drag the row of a setup above or below
+  another, and its operations go with it. A setup cannot stand before the one whose rest it takes.
 - **Several rows at once.** Click them holding Ctrl or Shift: they are moved, suppressed and deleted together.
 
 Right-click a row for its menu:

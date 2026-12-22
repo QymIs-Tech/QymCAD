@@ -12,7 +12,8 @@ helix of the pitch.
 2. Select a hole of the part on the table - its wall, or the circle of its rim - or a circle of a sketch lying on the
    part, and press **Bore** on the bar. A circle of a sketch is bored through the part under it. With nothing
    selected, press **Bore** and click the holes one by one. Holes of several parts selected together make a boring
-   for each part, as one step to undo; a thread milling does the same.
+   for each part, as one step to undo; a thread milling does the same. Press **Same diameter** on
+   the bar to take every hole of the part, or every circle of the sketch, of the diameter selected.
 
 The path is drawn at once: the cutter goes down a helix from the top of the material to the floor of the hole, or 1 mm
 past the bottom of a hole that comes out, goes round once there and leaves along the axis. Choose what to **Take out**
@@ -24,7 +25,12 @@ on the bar:
   hole is refused, as the core would stand on its floor.
 
 Type the **Cutter diameter** (an end mill of 6 mm at first) and **Down a turn** - how far the helix goes down in one
-turn (a tenth of the cutter, at most 1 mm, at first). Tick **Conventional** to go round against the climb.
+turn (a tenth of the cutter, at most 1 mm, at first). Tick **Conventional** to go round against the climb. Tick
+**Finishing pass** to leave a layer on the wall first (0.2 mm until you type another) and take it off with one more helix
+at the exact size.
+
+A ball end mill leaves ridges of at most 0.05 mm on the floor of a blind hole: its rings stand closer than those of a
+flat one.
 
 ## Milling a thread
 
@@ -36,6 +42,10 @@ The **Thread size** starts at the metric coarse thread the hole is drilled for (
 **Right** at first. Type the **Passes**: the teeth go into the wall in that many passes, the last at the full depth.
 The thread mill (one tooth of 60 deg, 0.7 of the hole at first) goes down the axis, moves onto the wall along an arc,
 goes round a turn for each pitch, leaves along an arc to the axis and goes up.
+
+If your thread mill has a plain tip under its lowest tooth, type its length on the card of the tool: **Tip under the
+teeth**. The tip then stays off the floor of a blind hole - the thread ends that much over it - and in a hole that comes
+out the cutter goes lower, so the thread runs to the bottom. Check that there is room for it under the part.
 
 The feeds, the speed, the **Setup** and the **Tool** on the bar, Enter, Esc and a double click on the row in the
 **Work plan** work as in **Drill holes**.
@@ -50,5 +60,7 @@ The feeds, the speed, the **Setup** and the **Tool** on the bar, Enter, Esc and 
 - **"The hole is drilled for no metric coarse thread".** Type the **Thread size**.
 - **"A thread of ... is no wider than the hole".** The hole is too wide for the thread: type a larger size, or drill a
   smaller hole.
+- **"The end of the thread mill stands ... under its teeth".** The hole is no deeper than the tip: choose a thread mill
+  with teeth nearer its end.
 - **"A thread mill of ... does not go round in a hole of ...".** Type a smaller **Cutter diameter**.
 - The other messages about the holes and the setup are those of **Drill holes**.

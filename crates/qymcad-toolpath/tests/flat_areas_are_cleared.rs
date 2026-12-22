@@ -10,8 +10,8 @@ use qymcad_curve2::Contour;
 use qymcad_curve2::arrange::Region;
 use qymcad_math::{Angle, Length, Point2, Point3, Span2, Vec2, tol};
 use qymcad_toolpath::{
-    Direction, Entry, EntrySlope, FlatArea, FlatsJob, Heights, HeightsSpec, HelixEntry, MoveKind, PocketRefusal,
-    SpindleTurn, Stepover,
+    Direction, Entry, EntrySlope, FlatArea, FlatsJob, Heights, HeightsSpec, HelixEntry, Lead, LeadSize, Leads,
+    MoveKind, PocketRefusal, SpindleTurn, Stepover,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -43,6 +43,8 @@ struct Case {
     /// What is left on the walls, mm.
     left: f64,
     direction: Direction,
+    /// The radius of the arcs its edges are come onto and left by, mm; none for straight across.
+    lead: Option<f64>,
 }
 
 /// The outline of `span`, counter-clockwise.
@@ -79,6 +81,7 @@ impl Case {
 
 /// The job of `areas` by `case`.
 fn job<'a>(case: &Case, areas: &'a [FlatArea<usize>]) -> FlatsJob<'a, usize> {
+    let lead = case.lead.map_or(Lead::Direct, |r| Lead::Arc(LeadSize::new(Length::mm(r)).expect("a lead")));
     let pocket = kit::pocket(&[], Stepover::new(Length::mm(0.4)).expect("a stepover"));
     FlatsJob {
         areas,
@@ -91,6 +94,7 @@ fn job<'a>(case: &Case, areas: &'a [FlatArea<usize>]) -> FlatsJob<'a, usize> {
         direction: case.direction,
         spindle: SpindleTurn::Clockwise,
         between: pocket.between,
+        leads: Leads { lead_in: lead, lead_out: lead },
     }
 }
 
@@ -103,11 +107,12 @@ fn case() -> impl Strategy<Value = Case> {
         (1.0..5.0f64).prop_map(Round::Hole),
     ];
     let way = prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)];
-    (1.0..40.0f64, 12.0..40.0f64, round, 0.0..2.0f64, 0.0..0.5f64, way).prop_map(
-        |(x, y, round, corner, left, direction)| {
+    let lead = prop_oneof![Just(None), (0.3..3.0f64).prop_map(Some)];
+    (1.0..40.0f64, 12.0..40.0f64, round, 0.0..2.0f64, 0.0..0.5f64, way, lead).prop_map(
+        |(x, y, round, corner, left, direction, lead)| {
             // a boss, a hole and a recess want room about them; a step is drawn down to a ledge
             let x = if matches!(round, Round::Wall) { x } else { x.max(12.0) };
-            Case { size: Vec2 { x, y }, round, corner, left, direction }
+            Case { size: Vec2 { x, y }, round, corner, left, direction, lead }
         },
     )
 }
@@ -182,7 +187,7 @@ proptest! {
 
 /// A plain case of `size` with `round` about it.
 fn plain(size: Vec2, round: Round) -> Case {
-    Case { size, round, corner: 0.0, left: 0.0, direction: Direction::Climb }
+    Case { size, round, corner: 0.0, left: 0.0, direction: Direction::Climb, lead: None }
 }
 
 #[test]

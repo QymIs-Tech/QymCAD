@@ -9,7 +9,7 @@ mod common;
 use common::{Brought, bring_of, brought, span};
 use proptest::prelude::*;
 use qymcad_cam::{CamOp, CamRefusal, Lay, LayAsk, PartExtent, ReimportAsk, apply, read_section, write_section};
-use qymcad_math::{Angle, Placement, Point3, Rotation3, Span3, Unit3, Vec3};
+use qymcad_math::{Angle, Box3, Placement, Point3, Rotation3, Span3, Unit3, Vec3, XyzTurns};
 
 /// A tip by hand and a turn in the CAD, one row of a table.
 #[derive(Clone, Copy)]
@@ -49,7 +49,8 @@ proptest! {
         let before = section.part(parts[0]).expect("the first").clone();
         let other = section.part(parts[1]).expect("the second").clone();
         let lay = Lay { by: Vec3 { x, y, z: 0.0 }, turn: Angle::degrees(turn), tip: Rotation3::IDENTITY };
-        let after = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
+        let laid = LayAsk { part: parts[0], drawn: Vec::new(), lay };
+        let after = apply(&section, &CamOp::Lay(laid)).expect("laid").section;
         let laid = after.part(parts[0]).expect("the first laid").clone();
 
         // the other part stays as it was
@@ -80,9 +81,11 @@ proptest! {
 
         // laid back - moved back, then turned back - it stands where it stood
         let back_move = Lay { by: Vec3 { x: -x, y: -y, z: 0.0 }, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
-        let moved_back = apply(&after, &CamOp::Lay(LayAsk { part: parts[0], lay: back_move })).expect("moved").section;
+        let laid = LayAsk { part: parts[0], drawn: Vec::new(), lay: back_move };
+        let moved_back = apply(&after, &CamOp::Lay(laid)).expect("moved").section;
         let back_turn = Lay { by: Vec3::ZERO, turn: Angle::degrees(-turn), tip: Rotation3::IDENTITY };
-        let back = apply(&moved_back, &CamOp::Lay(LayAsk { part: parts[0], lay: back_turn })).expect("back").section;
+        let laid = LayAsk { part: parts[0], drawn: Vec::new(), lay: back_turn };
+        let back = apply(&moved_back, &CamOp::Lay(laid)).expect("back").section;
         let again = back.part(parts[0]).expect("back").clone();
         prop_assert!(near(again.placed.point(local) - before.placed.point(local)), "not back: {:?}", again.placed);
         prop_assert!(near(measured(again.extent).min - was.min) && near(measured(again.extent).max - was.max));
@@ -94,7 +97,7 @@ fn a_part_turned_keeps_its_turn_saved_and_read_and_brought_in_again() {
     let unit = span(Point3 { x: 0.0, y: 0.0, z: 0.0 }, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
     let Brought { section, parts } = brought(&[unit]);
     let lay = Lay { by: Vec3 { x: 15.0, y: -5.0, z: 0.0 }, turn: Angle::degrees(90.0), tip: Rotation3::IDENTITY };
-    let laid = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
+    let laid = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay })).expect("laid").section;
     let held = laid.part(parts[0]).expect("laid").clone();
     let read = read_section(&write_section(&laid).expect("written")).expect("read");
     assert_eq!(read.part(parts[0]), Some(&held), "the laying is lost by the file");
@@ -129,7 +132,8 @@ fn a_part_turned_in_the_cad_is_brought_in_again_turned_and_one_not_turned_is_unc
             let Pair { tip, turn } = turn;
             let Brought { section, parts } = brought(&[unit]);
             let lay = Lay { by: Vec3::ZERO, turn: Angle::degrees(by_hand), tip };
-            let laid = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section;
+            let laid =
+                apply(&section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay })).expect("laid").section;
             let held = laid.part(parts[0]).expect("laid").clone();
             let placed = Placement { rotation: turn, shift: Vec3::ZERO };
             let body = qymcad_cam::Bring { placed, ..bring_of(held.source, unit) };
@@ -161,7 +165,9 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
             let was = measured(held.extent);
             let tip = Rotation3::about(axis, Angle::degrees(quarter));
             let lay = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip };
-            let tipped = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("tipped").section;
+            let tipped = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay }))
+                .expect("tipped")
+                .section;
             let part = tipped.part(parts[0]).expect("tipped").clone();
             let now = measured(part.extent);
             let size = |box3: Span3| box3.max - box3.min;
@@ -175,7 +181,9 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
             let middle = now.centre() - was.centre();
             assert!(middle.x.abs() < NEAR && middle.y.abs() < NEAR, "{axis:?} {quarter} deg: moved by {middle:?}");
             let back = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: tip.inverse() };
-            let again = apply(&tipped, &CamOp::Lay(LayAsk { part: parts[0], lay: back })).expect("back").section;
+            let again = apply(&tipped, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay: back }))
+                .expect("back")
+                .section;
             let stood = again.part(parts[0]).expect("back").clone();
             assert!(stood.placed.rotation.inverse().after(held.placed.rotation).is_identity(), "{axis:?} {quarter}");
             assert!(near(measured(stood.extent).min - was.min) && near(measured(stood.extent).max - was.max));
@@ -191,15 +199,16 @@ fn a_part_tipped_over_lies_on_another_side_as_low_as_it_lay_and_tipped_back_stan
 #[test]
 fn a_part_laid_to_the_tip_asked_lies_tipped_as_asked_from_any_tip_and_turn() {
     let unit = span(Point3 { x: 10.0, y: 20.0, z: 3.0 }, Vec3 { x: 40.0, y: 10.0, z: 5.0 });
-    let turns = |x: f64, y: f64| {
-        Rotation3::from_turns(qymcad_math::XyzTurns { x: Angle::degrees(x), y: Angle::degrees(y), z: Angle::ZERO })
-    };
+    let turns =
+        |x: f64, y: f64| Rotation3::from_turns(XyzTurns { x: Angle::degrees(x), y: Angle::degrees(y), z: Angle::ZERO });
     for before in [turns(0.0, 0.0), turns(90.0, 0.0), turns(0.0, -90.0), turns(30.0, 45.0)] {
         for turn in [0.0, 35.0, -90.0] {
             for asked in [turns(0.0, 0.0), turns(90.0, 0.0), turns(-90.0, 90.0), turns(15.0, -60.0)] {
                 let Brought { section, parts } = brought(&[unit]);
                 let lay = |section: &qymcad_cam::CamSection, lay| {
-                    apply(section, &CamOp::Lay(LayAsk { part: parts[0], lay })).expect("laid").section
+                    apply(section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay }))
+                        .expect("laid")
+                        .section
                 };
                 let first = Lay { by: Vec3::ZERO, turn: Angle::degrees(turn), tip: before };
                 let laid = lay(&section, first);
@@ -214,16 +223,63 @@ fn a_part_laid_to_the_tip_asked_lies_tipped_as_asked_from_any_tip_and_turn() {
     }
 }
 
+/// The corners of a wedge in its own frame: a right triangle 40 along X and 30 up, 20 deep along Y.
+fn wedge() -> Vec<Point3> {
+    let side = |y: f64| [Point3 { x: 0.0, y, z: 0.0 }, Point3 { x: 40.0, y, z: 0.0 }, Point3 { x: 0.0, y, z: 30.0 }];
+    side(0.0).into_iter().chain(side(20.0)).collect()
+}
+
+/// A COPY TIPPED OVER RESTS ON ITS OWN SHAPE AND IS MEASURED BY IT, whatever its tip and its turn: a wedge laid with
+/// its corners known - its box is the box of its corners as they lie, its bottom where it was, its middle moved by the
+/// move alone - and laid back it is the wedge it was, box for box. Laid on its slope it is 24 high, 50 along that
+/// slope. Reported behaviour: a part laid on a slanted face would hang over the table by what the prism of its outline
+/// has more than the part.
+#[test]
+fn a_wedge_tipped_over_rests_on_its_own_corners_and_laid_back_is_as_it_was() {
+    let angles = |x: f64, y: f64| XyzTurns { x: Angle::degrees(x), y: Angle::degrees(y), z: Angle::ZERO };
+    let slope = (30.0_f64 / 40.0).atan().to_degrees();
+    let unit = span(Point3::ORIGIN, Vec3 { x: 40.0, y: 20.0, z: 30.0 });
+    for turns in [angles(180.0, slope), angles(0.0, 37.0), angles(90.0, 0.0), angles(20.0, -65.0)] {
+        for turn in [0.0, 35.0] {
+            let Brought { section, parts } = brought(&[unit]);
+            let held = section.part(parts[0]).expect("brought").clone();
+            let was = measured(held.extent);
+            let laid = |section: &qymcad_cam::CamSection, lay| {
+                let ask = LayAsk { part: parts[0], drawn: wedge(), lay };
+                apply(section, &CamOp::Lay(ask)).expect("laid").section
+            };
+            let by = Vec3 { x: 15.0, y: -5.0, z: 0.0 };
+            let tipped = laid(&section, Lay { by, turn: Angle::degrees(turn), tip: Rotation3::from_turns(turns) });
+            let part = tipped.part(parts[0]).expect("tipped").clone();
+            let now = measured(part.extent);
+            let Box3::Spanned(own) = Box3::of_points(wedge().into_iter().map(|at| part.placed.point(at))) else {
+                panic!("the wedge has corners")
+            };
+            assert!(near(own.min - now.min) && near(own.max - now.max), "{turns:?} {turn}: {now:?}, it is {own:?}");
+            assert!((own.min.z - was.min.z).abs() < NEAR, "{turns:?} {turn}: it rests at {}", own.min.z);
+            let goes = part.middle() - held.middle() - by;
+            assert!(goes.x.abs() < NEAR && goes.y.abs() < NEAR, "{turns:?} {turn}: its middle is off by {goes:?}");
+            if turns == angles(180.0, slope) && turn.abs() < NEAR {
+                let size = now.max - now.min;
+                assert!(near(size - Vec3 { x: 50.0, y: 20.0, z: 24.0 }), "on its slope it is {size:?}");
+            }
+            let back = Lay { by: -by, turn: Angle::degrees(-turn), tip: part.tip_to(Rotation3::IDENTITY) };
+            let stood = measured(laid(&tipped, back).part(parts[0]).expect("back").extent);
+            assert!(near(stood.min - was.min) && near(stood.max - was.max), "{turns:?} {turn}: back it is {stood:?}");
+        }
+    }
+}
+
 #[test]
 fn a_move_of_no_number_or_of_no_part_is_refused() {
     let unit = span(Point3 { x: 0.0, y: 0.0, z: 0.0 }, Vec3 { x: 10.0, y: 10.0, z: 5.0 });
     let Brought { section, parts } = brought(&[unit]);
     let wrong = Lay { by: Vec3 { x: f64::NAN, y: 0.0, z: 0.0 }, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
-    let refused = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], lay: wrong })).err();
+    let refused = apply(&section, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay: wrong })).err();
     assert_eq!(refused, Some(CamRefusal::NotLaid));
     let gone = apply(&section, &CamOp::Remove(qymcad_cam::RemoveAsk { part: parts[0] })).expect("out").section;
     let still = Lay { by: Vec3::ZERO, turn: Angle::ZERO, tip: Rotation3::IDENTITY };
-    let refused = apply(&gone, &CamOp::Lay(LayAsk { part: parts[0], lay: still })).err();
+    let refused = apply(&gone, &CamOp::Lay(LayAsk { part: parts[0], drawn: Vec::new(), lay: still })).err();
     assert_eq!(refused, Some(CamRefusal::NoSuchPart { part: parts[0] }));
 }
 

@@ -68,8 +68,8 @@ fn a_rectangle_led_by_its_centre_goes_whole_with_it() {
     assert!(missing.is_empty(), "no corner at {missing:?}; the points stand at {now:?}");
 }
 
-/// AN ELLIPSE MADE LEVEL TURNS WHOLE ABOUT ITS CENTRE: an ellipse about (0, 40), its major end at (20, 50), picked by its
-/// rim and given Horizontal - the major end stands at (22.36, 40), the centre where it was.
+/// AN ELLIPSE MADE LEVEL TURNS WHOLE ABOUT ITS CENTRE: an ellipse about (0, 40), its major end at (20, 50), picked by
+/// its rim and given Horizontal - the major end stands at (22.36, 40), the centre where it was.
 #[test]
 fn an_ellipse_made_level_turns_whole_about_its_centre() {
     let mut driver = start("ellipse-made-level");
@@ -308,10 +308,9 @@ fn enter_in_the_box_of_a_polygon_keeps_its_sides_and_turn_as_typed() {
     assert_eq!(curves, 6, "the curves of the polygon");
 }
 
-/// ENTER IN THE BOX OF A SLOT LAYS A DIMENSION FOR EACH VALUE TYPED, AND NONE FOR ONE LEFT UNTOUCHED: a slot from (0, 40)
-/// to (30, 40), 5 across, only "12" typed for its width - Enter lays one dimension, the width of 12, and leaves the
-/// length free. Red before: the length laid too,
-/// `["Literal(30.0)", "Literal(12.0)"]`.
+/// ENTER IN THE BOX OF A SLOT LAYS A DIMENSION FOR EACH VALUE TYPED, AND NONE FOR ONE LEFT UNTOUCHED: a slot from (0,
+/// 40) to (30, 40), 5 across, only "12" typed for its width - Enter lays one dimension, the width of 12, and leaves the
+/// length free.
 #[test]
 fn enter_in_the_box_of_a_slot_lays_only_the_sizes_typed() {
     let mut driver = start("slot-sizes-typed");
@@ -426,7 +425,7 @@ fn after_the_axis_of_a_slot_its_round_ends_follow_the_pointer_wherever_it_goes()
                             .iter()
                             .filter_map(|item| {
                                 let qymcad_raster::Overlay::Lines { points, .. } = item else { return None };
-                                Some(points.clone())
+                                Some(points.to_vec())
                             })
                             .collect()
                     })

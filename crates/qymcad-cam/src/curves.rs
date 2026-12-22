@@ -55,6 +55,9 @@ pub enum CopyPick {
     Face(NameId),
     /// Edges, in the order of the curves they are.
     Edges(Vec<NameId>),
+    /// The outline of the whole part as the spindle sees it, asked by this wall of it: the round side of a cylinder
+    /// laid down has no loop of its own.
+    Outline(NameId),
 }
 
 /// Curves as a file keeps them: with the copy or with the sketch they came from. Written and read by this one shape.
@@ -262,6 +265,12 @@ impl CurvesTaken {
             CurvesFrom::Sketch(source) => CurvesFrom::Sketch(source.clone()),
         };
         CurvesTaken { from, ..self.clone() }
+    }
+
+    /// Whether they are the outline of the whole part ([`CopyPick::Outline`]).
+    #[must_use]
+    pub fn outlines_part(&self) -> bool {
+        matches!(&self.from, CurvesFrom::Copy(CopyTaken { picked: CopyPick::Outline(_), .. }))
     }
 
     /// The sketch they were taken from; `None` for curves of a copy.

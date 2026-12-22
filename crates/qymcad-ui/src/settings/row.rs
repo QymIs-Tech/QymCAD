@@ -1,10 +1,9 @@
 //! THE ROWS OF THE SETTINGS WINDOW: how each row is drawn by the kind of its value.
 
 use super::{
-    Card, Choice, ChoiceItem, ChoiceList, DisplayName, Drawn, Element, FieldId, Formula, HelpLanguageChoice, Id, Key,
-    Labelled, LanguageChoice, Notice, NumberKind, Phrase, Projection, RichText, RowKind, RowRange, SettingRow,
-    SettingValue, SettingsChange, SettingsStore, SettingsView, StepWords, Switched, Tone, Ui, Words, choice, key, ph,
-    tol,
+    Card, Choice, ChoiceItem, ChoiceList, Drawn, Element, FieldId, Formula, HelpLanguageChoice, Id, Key, Labelled,
+    LanguageChoice, Notice, NumberKind, Phrase, Projection, RichText, RowKind, RowRange, SettingRow, SettingValue,
+    SettingsChange, SettingsStore, SettingsView, StepWords, Switched, Tone, Ui, Words, choice, key, ph, tol,
 };
 
 /// How a row stands in the window.
@@ -403,11 +402,7 @@ fn choice_row(ui: &mut Ui, row: &ChoiceRow<'_>) -> Option<SettingValue> {
     let labelled: Vec<Labelled<&'static str>> = row
         .items
         .iter()
-        .map(|item| Labelled {
-            value: item.code,
-            label: DisplayName::Made(Phrase::new(item.label)),
-            hint: item.hint.map(Phrase::new),
-        })
+        .map(|item| Labelled::of_key(item.code, item.label).hinted(item.hint.map(Phrase::new)))
         .collect();
     let current = labelled.iter().map(|item| item.value).find(|known| *known == code.as_str()).unwrap_or_default();
     let list = ChoiceList { id: row.id, current: &current, items: &labelled, words: row.words };

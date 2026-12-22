@@ -80,6 +80,11 @@ impl DerivedSeat {
         self.seat.start_wanted(&mut |make| derive_job(Arc::clone(make)), start);
     }
 
+    /// The jobs whose values were let go since this was asked last: what the tick stops.
+    pub(crate) fn take_forgotten(&mut self) -> Vec<JobId> {
+        self.seat.take_forgotten()
+    }
+
     /// Whether a value waits to be started.
     pub(crate) fn wants_any(&self) -> bool {
         self.seat.wants_any()
@@ -97,23 +102,27 @@ impl DerivedSeat {
     }
 }
 
-/// The spec of a derivation: quiet, run to its end: what it computes knows no document, so an edit
-/// made meanwhile asks another key and waits for nothing of this one.
+/// The spec of a derivation: quiet, and stopped once its value is let go: what it computes knows no document, so an
+/// edit made meanwhile asks another key and waits for nothing of this one, and nobody reads what this one gives.
 pub(crate) fn derive_spec() -> JobSpec {
     JobSpec {
         kind: JobKind::Question,
         presence: Presence::Quiet,
         label: Phrase::new(key!("session-derive-running")),
-        stoppable: Stoppable::No,
+        stoppable: Stoppable::Yes,
     }
 }
 
-/// The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it.
+/// The job computing `make`, counted as [`qymcad_math::work::WorkKind::Derived`] on the thread that computes it; one
+/// let go before it started computes nothing.
 fn derive_job(make: Arc<dyn Derive>) -> Box<dyn Job<JobOut>> {
-    Box::new(move |_watch: &JobWatch<'_>| {
+    Box::new(move |watch: &JobWatch<'_>| {
+        if watch.stop.asked() {
+            return JobEnd::Stopped;
+        }
         let qymcad_math::work::Counted { answer, work } = qymcad_math::work::counted(|| {
             qymcad_math::work::did(qymcad_math::work::WorkKind::Derived, 1);
-            match make.derive() {
+            match make.derive(watch.stop) {
                 Ok(value) => DerivedAnswer::Ready(value),
                 Err(refused) => DerivedAnswer::Refused(refused),
             }

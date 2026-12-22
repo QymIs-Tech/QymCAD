@@ -23,7 +23,7 @@ use qymcad_tree::{
     AxisCard, AxisChange, AxisFrom, CardNumber, DatumAt, DatumChange, PlaneAt, PlaneCard, PlaneChange, PlaneFrom,
     PointCard, PointChoice, Through,
 };
-use qymcad_ui::FieldState;
+use qymcad_ui::{ChoiceList, FieldState, Labelled, Offer, choice};
 use qymcad_value::{Code, code};
 
 use super::props::{Laid, TITLE_SIZE, TypedThree, Typing, name_field, typed_three};
@@ -130,17 +130,24 @@ impl DatumCardState {
         let change = |to: PlaneChange| DatumChange::Plane { plane, to };
         let _kind = ui.horizontal(|ui| {
             ui.label(words.say_key(key!("pp-kind")));
-            let manual = matches!(card.from, PlaneFrom::Manual { .. });
-            let base = matches!(card.from, PlaneFrom::Base { .. });
-            if ui.selectable_label(manual, words.say_key(key!("pp-manual"))).clicked() && !manual {
-                changed(program, &change(PlaneChange::Outright), asks);
-            }
-            if ui.selectable_label(base, words.say_key(key!("pp-from-plane"))).clicked() && !base {
-                changed(program, &change(PlaneChange::Base(BasePlane::Xy)), asks);
-            }
-            let face = matches!(card.from, PlaneFrom::Face { .. });
-            if ui.selectable_label(face, words.say_key(key!("pp-from-face"))).clicked() {
-                asks.push(Ask::PlaneFace(PlaneFaceAsk::Wait(plane)));
+            let now = match card.from {
+                PlaneFrom::Manual { .. } => PlanePlaced::ByHand,
+                PlaneFrom::Base { .. } => PlanePlaced::FromPlane,
+                PlaneFrom::Face { .. } => PlanePlaced::FromFace,
+            };
+            let ways = [
+                Labelled::of_key(PlanePlaced::ByHand, key!("pp-manual")),
+                Labelled::of_key(PlanePlaced::FromPlane, key!("pp-from-plane")),
+                Labelled::of_key(PlanePlaced::FromFace, key!("pp-from-face")),
+            ];
+            let list = ChoiceList { id: plane_id(plane, "placed"), current: &now, items: &ways, words };
+            match choice(ui, &list) {
+                Some(PlanePlaced::ByHand) => changed(program, &change(PlaneChange::Outright), asks),
+                Some(PlanePlaced::FromPlane) => {
+                    changed(program, &change(PlaneChange::Base(BasePlane::Xy)), asks);
+                }
+                Some(PlanePlaced::FromFace) => asks.push(Ask::PlaneFace(PlaneFaceAsk::Wait(plane))),
+                None => {}
             }
         });
         match &card.from {
@@ -158,10 +165,10 @@ impl DatumCardState {
             PlaneFrom::Base { base, offset } => {
                 let _base = ui.horizontal(|ui| {
                     ui.label(words.say_key(key!("pp-from")));
-                    for from in BasePlane::ALL {
-                        if ui.selectable_label(*base == from, words.say_key(from.word())).clicked() && *base != from {
-                            changed(program, &change(PlaneChange::Base(from)), asks);
-                        }
+                    let bases = BasePlane::ALL.map(|from| Labelled::of_key(from, from.word()));
+                    let list = ChoiceList { id: plane_id(plane, "base"), current: base, items: &bases, words };
+                    if let Some(from) = choice(ui, &list) {
+                        changed(program, &change(PlaneChange::Base(from)), asks);
                     }
                 });
                 self.offset(ui, program, offset, asks);
@@ -260,17 +267,23 @@ impl DatumCardState {
         let two = matches!(card.from, AxisFrom::TwoPoints { .. });
         let _kind = ui.horizontal(|ui| {
             ui.label(words.say_key(key!("pp-kind")));
-            let manual = matches!(card.from, AxisFrom::Manual { .. });
-            // an axis whose body is gone has no place to be given by hand at
-            let placed = card.at.is_some();
-            let label = egui::Button::selectable(manual, words.say_key(key!("pp-manual")));
-            if ui.add_enabled(placed || manual, label).clicked() && !manual {
-                changed(program, &change(AxisChange::ByHand), asks);
-                self.wants_points = None;
-            }
-            if ui.selectable_label(two, words.say_key(key!("dax-two-points"))).clicked() && !two {
-                changed(program, &change(AxisChange::TwoPoints), asks);
-                self.wants_points = Some(axis);
+            let now = match card.from {
+                AxisFrom::Manual { .. } => AxisPlaced::ByHand,
+                AxisFrom::TwoPoints { .. } => AxisPlaced::TwoPoints,
+                AxisFrom::OnBody => AxisPlaced::OnBody,
+            };
+            let ways = axis_ways(now, card.at);
+            let id = egui::Id::new("datum-axis").with(axis).with("placed");
+            match choice(ui, &ChoiceList { id, current: &now, items: &ways, words }) {
+                Some(AxisPlaced::ByHand) => {
+                    changed(program, &change(AxisChange::ByHand), asks);
+                    self.wants_points = None;
+                }
+                Some(AxisPlaced::TwoPoints) => {
+                    changed(program, &change(AxisChange::TwoPoints), asks);
+                    self.wants_points = Some(axis);
+                }
+                Some(AxisPlaced::OnBody) | None => {}
             }
         });
         if two {
@@ -347,6 +360,37 @@ impl DatumCardState {
             });
         }
     }
+}
+
+/// How a work plane is placed, as the list of its card names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlanePlaced {
+    ByHand,
+    FromPlane,
+    FromFace,
+}
+
+/// How a datum axis is placed, as the list of its card names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AxisPlaced {
+    ByHand,
+    TwoPoints,
+    OnBody,
+}
+
+/// The ways the list of the card of an axis placed as `now` offers. An axis whose body is gone, standing nowhere
+/// (`at`), has no place to be given by hand at; an axis on a body is laid by its tool, so the list names that way only
+/// while it is the one in force.
+fn axis_ways(now: AxisPlaced, at: Option<DatumAt>) -> Vec<Labelled<AxisPlaced>> {
+    let by_hand = if at.is_some() { Offer::Open } else { Offer::Dimmed };
+    let mut ways = vec![
+        Labelled::of_key(AxisPlaced::ByHand, key!("pp-manual")).offered(by_hand),
+        Labelled::of_key(AxisPlaced::TwoPoints, key!("dax-two-points")),
+    ];
+    if now == AxisPlaced::OnBody {
+        ways.push(Labelled::of_key(AxisPlaced::OnBody, key!("pp-on-body")));
+    }
+    ways
 }
 
 /// What the card of one datum is drawn for: the program, the datum, and the name being typed on a card.
@@ -465,18 +509,10 @@ struct List<'a> {
 /// A list of the points an axis may run through, showing one; the point picked in it, if another was.
 fn point_list(ui: &mut egui::Ui, program: &Program, list: &List<'_>) -> Option<Id<PointRec>> {
     let words = &program.world.words;
-    let mut picked = None;
-    let _list = egui::ComboBox::from_id_salt(egui::Id::new(list.salt).with(list.ends.axis))
-        .selected_text(words.name(&list.shown.name))
-        .show_ui(ui, |ui| {
-            for point in list.ends.points {
-                let this = point.point == list.shown.point;
-                if ui.selectable_label(this, words.name(&point.name)).clicked() && !this {
-                    picked = Some(point.point);
-                }
-            }
-        });
-    picked
+    let points: Vec<Labelled<Id<PointRec>>> =
+        list.ends.points.iter().map(|point| Labelled::new(point.point, point.name.clone())).collect();
+    let id = egui::Id::new(list.salt).with(list.ends.axis);
+    choice(ui, &ChoiceList { id, current: &list.shown.point, items: &points, words })
 }
 
 /// Which datum stands where: a plane says its normal, an axis its direction.

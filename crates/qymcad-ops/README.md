@@ -72,8 +72,8 @@ derived geometry only through the `DerivedFacts` trait and asks the kernel and t
 - `ties_of` - the references that tie a component to a part outside it (a sketch read is none: the body is carried onto it), what a move of it by hand asks about ("Unlink?"); a component deleted freezes the readers of its geometry in other components first
 - `faces_read` - the faces of bodies an extrusion, a sweep or a loft takes or runs up to, which it may read on another part through an external reference: the one list of faces the rebuild reads; the check and the references read it with the tool body of a boolean beside it
 - `recorded_world` - where a record stands in the world by the places the document holds, not as the last solve placed it
-- `flat_edge` - an edge of a body laid into a plane: exact as a line or a circle about the normal, a spline within the
-  sag of the mesh otherwise; `line_named` - the line of an edge by its name; `edges_on`, `lines_on` - the one rule of which edges lie on a face (those the kernel lists
+- `flat_edge` - an edge of a body laid into a plane: exact as a line, a circle about the normal or the ellipse of a circle
+  seen at an angle, a spline within the sag of the mesh otherwise; `line_named` - the line of an edge by its name; `edges_on`, `lines_on` - the one rule of which edges lie on a face (those the kernel lists
   with the face on a side); `flat_edge_named`, `BodyDrawn` - an edge of a body drawn laid by its name; `face_outline` (exact edges, not the triangle border `qymcad_mesh` lays), `FaceDrawn`, `FaceLaidOn` - the outline of a flat face laid in a plane as the
   region of its edges (outer loop and holes, each curve tagged with its edge), read off the body as it is drawn, so a
   body of the rebuild and a copy drawn from its bytes are read alike

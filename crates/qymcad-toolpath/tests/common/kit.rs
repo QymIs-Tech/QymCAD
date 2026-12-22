@@ -173,7 +173,7 @@ pub(crate) fn every_lead() -> Vec<NamedLeads> {
 
 /// The leads of a cutter run on its chain: none.
 pub(crate) fn direct() -> Leads {
-    Leads { lead_in: Lead::Direct, lead_out: Lead::Direct }
+    Leads::DIRECT
 }
 
 /// Every one of `chains` cut on `side`.
@@ -222,6 +222,7 @@ pub(crate) fn pocket(regions: &[Region<usize>], stepover: Stepover) -> PocketJob
         direction: Direction::Climb,
         spindle: SpindleTurn::Clockwise,
         between: qymcad_toolpath::Between::Lift,
+        leads: direct(),
     }
 }
 
@@ -311,26 +312,50 @@ struct Made {
     z: f64,
 }
 
+/// How near an offset and the lines along an arc are laid.
+pub(crate) const LAID_WITHIN: Length = Length::mm(tol::OFFSET.mm + tol::SAG_MIN.mm);
+
 /// Whether a cutter of `radius` standing at `to` touches only what the cuts `made` took away as deep: its middle and
 /// twelve places of its rim each stand within the radius of one of them, to within what an offset is laid by.
 fn stands_clear(made: &[Made], to: Point3, radius: Length) -> bool {
+    stands_clear_within(made, to, &PlungeAsk { top: 0.0, radius, within: LAID_WITHIN })
+}
+
+/// What a straight way down is weighed by.
+pub(crate) struct PlungeAsk {
+    /// The top of the material.
+    pub(crate) top: f64,
+    /// The radius of the cutter.
+    pub(crate) radius: Length,
+    /// How far past the radius of a cut made its floor is still taken for cut.
+    pub(crate) within: Length,
+}
+
+/// [`stands_clear`] for the radius and the slack of `ask`.
+fn stands_clear_within(made: &[Made], to: Point3, ask: &PlungeAsk) -> bool {
+    let PlungeAsk { radius, within, .. } = ask;
     let radius = radius.mm;
     let at = to.flat();
     let rim = (0..12_u32).map(|k| {
         let turn = Angle::degrees(30.0 * f64::from(k));
         Point2 { x: at.x + radius * turn.cos(), y: at.y + radius * turn.sin() }
     });
-    std::iter::once(at).chain(rim).all(|p| {
-        made.iter().any(|one| {
-            one.z <= to.z + tol::SAME_POINT.mm
-                && one.along.nearest(p).point.distance(p) <= radius + tol::OFFSET.mm + tol::SAG_MIN.mm
-        })
-    })
+    // only a cut two radii off reaches any of these places
+    let reach = 2.0 * radius + within.mm;
+    let as_deep = made.iter().filter(|one| one.z <= to.z + tol::SAME_POINT.mm);
+    let near: Vec<&Made> = as_deep.filter(|one| one.along.nearest(at).point.distance(at) <= reach).collect();
+    let cut = |p: Point2| near.iter().any(|one| one.along.nearest(p).point.distance(p) <= radius + within.mm);
+    std::iter::once(at).chain(rim).all(cut)
 }
 
 /// The first place a cutter of `radius` goes straight down into material: a plunge ending under `top` where no cut
 /// before it passed as deep, its foot for a ramp. `None`: every way into the solid is a ramp.
 pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> Option<Point3> {
+    plunged_past(path, &PlungeAsk { top, radius, within: LAID_WITHIN })
+}
+
+/// [`plunged_into_solid`] with the slack of `ask`.
+pub(crate) fn plunged_past(path: &Toolpath, ask: &PlungeAsk) -> Option<Point3> {
     let mut made: Vec<Made> = Vec::new();
     for leg in path.legs() {
         let to = leg.step.to();
@@ -342,8 +367,8 @@ pub(crate) fn plunged_into_solid(path: &Toolpath, top: f64, radius: Length) -> O
                 let foot = Curve::Line(Segment2 { from: to.flat(), to: to.flat() });
                 made.push(Made { along: foot, z: to.z });
             }
-            MoveKind::Plunge if to.z < top - tol::SAME_POINT.mm => {
-                if !stands_clear(&made, to, radius) {
+            MoveKind::Plunge if to.z < ask.top - tol::SAME_POINT.mm => {
+                if !stands_clear_within(&made, to, ask) {
                     return Some(to);
                 }
             }

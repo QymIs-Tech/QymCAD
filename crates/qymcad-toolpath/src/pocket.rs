@@ -9,14 +9,15 @@ use qymcad_curve2::{Closure, Contour, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, tol};
 
 use crate::before::CutBefore;
-use crate::cut::{Along, Layer, LoopDown, Stand, Way, down_round, layers, rapid, run, way_round};
+use crate::cut::{Along, Layer, LoopDown, Stand, Way, down_over, down_round, layers, rapid, run, way_round};
 use crate::entry::{Between, Descent, Meet, RampOn, Turning, WayDown, go_down, plunge};
+use crate::lead::{Leading, LedLoop};
 use crate::piece::{Piece, begun_mid_longest, pieces_of, reversed, turn_of};
 use crate::relief::{Spur, Walls, relieved};
-use crate::rings::{PocketWalls, Reach, Room, Rooms, Round, Visit};
+use crate::rings::{NotTurned, PocketWalls, Reach, Room, Rooms, Round, Visit};
 use crate::{
     ArcTo, Direction, EndMill, Entry, FeedRef, FeedTable, FinishStock, Heights, HelixEntry, InnerCorners, InputRefusal,
-    Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
+    Leads, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
 /// The most rings a pocket is cleared by: a region a thousand times its stepover across, past any part of a router's
@@ -67,6 +68,9 @@ pub struct PocketJob<'a, T: Copy> {
     pub spindle: SpindleTurn,
     /// How the cutter goes from one level to the next.
     pub between: Between,
+    /// How the cutter comes onto the loops along the walls and leaves them: from the floor cut already, off the side
+    /// away from the wall.
+    pub leads: Leads,
 }
 
 impl<T: Copy> PocketJob<'_, T> {
@@ -79,21 +83,20 @@ impl<T: Copy> PocketJob<'_, T> {
     /// only to go down at another one, or where the floor it stands on does not lead on. With the stepover at most
     /// the radius, every place of the region the cutter can reach is cut. With a finishing pass the loops along the
     /// walls are run at the last level alone; one that meets solid material there - a neck the rings before it did not
-    /// get into - is run at every level.
+    /// get into - is run at every level. The loops along the walls are come onto and left by the leads asked, begun
+    /// where those stay off every wall; no lead brings the cutter nearer a wall than its loop does.
     ///
     /// # Errors
     ///
     /// [`PocketRefusal::NoRegions`] for no region; [`PocketRefusal::Input`] with [`InputRefusal::DeeperThanFlutes`],
     /// [`InputRefusal::StepoverPastRing`], [`InputRefusal::FinishPastRing`] or [`InputRefusal::StockPastTool`] for
-    /// values the pocket cannot take;
-    /// [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
-    /// [`PocketRefusal::HelixTooWide`] for a helix that does not fit beside an innermost loop, or an adaptive clearing's
-    /// nowhere in the region; [`PocketRefusal::NoRoomToEnter`] for an adaptive clearing with no room for the circle it
-    /// goes down round by a ramp or straight;
-    /// [`PocketRefusal::TooManyRings`] for a stepover far too small, [`PocketRefusal::TooManySteps`] for an adaptive
-    /// load far too small; [`PocketRefusal::Input`] for too many passes;
-    /// [`PocketRefusal::Offset`], [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the
-    /// strategy.
+    /// values the pocket cannot take; [`PocketRefusal::ToolTooBig`] where nothing of a region is left for the cutter;
+    /// [`PocketRefusal::HelixTooWide`] for a helix that does not fit beside an innermost loop, or an adaptive
+    /// clearing's nowhere in the region; [`PocketRefusal::NoRoomToEnter`] for an adaptive clearing with no room for the
+    /// circle it goes down round by a ramp or straight; [`PocketRefusal::TooManyRings`] for a stepover far too small,
+    /// [`PocketRefusal::TooManySteps`] for an adaptive load far too small; [`PocketRefusal::Input`] for too many
+    /// passes; [`PocketRefusal::LeadHitsWall`] for leads that fit nowhere along a wall; [`PocketRefusal::Offset`],
+    /// [`PocketRefusal::PieceNotLaid`] and [`PocketRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, PocketRefusal> {
         if self.regions.is_empty() {
             return Err(PocketRefusal::NoRegions);
@@ -137,15 +140,27 @@ impl<T: Copy> PocketJob<'_, T> {
     /// The loops of `rings` in their turn, those of `walls` along the walls of the pocket, relieved by `spurs`, each
     /// with the way down into it.
     fn ready(&self, rings: &Rooms<T>, walls: PocketWalls<'_>, spurs: &[Spur]) -> Result<Vec<Ready>, PocketRefusal> {
-        let visits = rings.turns(walls).ok_or(PocketRefusal::PieceNotLaid)?;
-        let ready = |Visit { pieces, reach, .. }| {
+        let visits = rings.turns(walls, self.leading()).map_err(|cause| match cause {
+            NotTurned::NotLaid => PocketRefusal::PieceNotLaid,
+            NotTurned::NoLead => PocketRefusal::LeadHitsWall,
+        })?;
+        let ready = |Visit { lap, reach, .. }| {
             let circle = match (&reach, self.entry) {
-                (Reach::Down, Entry::Helix(helix)) => Self::circle(rings, &pieces, helix)?,
+                (Reach::Down, Entry::Helix(helix)) => Self::circle(rings, lap.way_on(), helix)?,
                 (Reach::Down | Reach::Floor { .. } | Reach::Above { .. }, _) => Vec::new(),
             };
-            Ok(Ready { pieces: relieved(&pieces, spurs), reach, circle })
+            let lap = LedLoop { pieces: relieved(&lap.pieces, spurs), leads: lap.leads };
+            Ok(Ready { lap, reach, circle })
         };
         visits.into_iter().map(ready).collect()
+    }
+
+    /// How the loops along the walls are led on and off, the air of each on the side of its way away from its wall -
+    /// one for the outline and for the islands, as each is run its own way round; `None` for no leads.
+    pub(crate) fn leading(&self) -> Option<Leading> {
+        let outline = Stand::Beside(OffsetSide::Left);
+        let air = outline.air(way_round(self.direction, self.spindle, outline))?;
+        (!self.leads.is_direct()).then_some(Leading { leads: self.leads, air })
     }
 
     /// The ring `place` from the walls in: its walls from those of the ring before it, and from the walls of the
@@ -164,8 +179,9 @@ impl<T: Copy> PocketJob<'_, T> {
     /// The rooms of every ring of `region`, the outermost ring first: the region shrunk by `keep`, then by what the
     /// finishing pass takes, then by every stepover more. A piece of the region the ring round it clears whole has no
     /// loop of its own: one so narrow that no place of it stands further from that ring than the radius of the flat,
-    /// within `tol::SAME_POINT` - a loop too small to go down a ramp along. Before a finishing pass the first ring cut by the step down is left out only where it is shorter than the
-    /// cutter is wide too, within the same tolerance: the ring round it is then run by the steps itself.
+    /// within `tol::SAME_POINT` - a loop too small to go down a ramp along. Before a finishing pass the first ring cut
+    /// by the step down is left out only where it is shorter than the cutter is wide too, within the same tolerance:
+    /// the ring round it is then run by the steps itself.
     fn rings(&self, region: &Region<T>, keep: f64) -> Result<Rooms<T>, PocketRefusal> {
         let mut rooms = Rooms::new();
         let first = usize::from(self.finish.is_some());
@@ -190,17 +206,22 @@ impl<T: Copy> PocketJob<'_, T> {
                 if (place > first && narrow(apart)) || (place == first && place > 0 && narrow(apart) && short()) {
                     continue;
                 }
-                // an outline counter-clockwise has the material it bounds on its left; an island, turned the same way,
-                // on its right
-                let mut loops = vec![self.ring(&region.outer, Stand::Beside(OffsetSide::Left))?];
-                for hole in &region.holes {
-                    loops.push(self.ring(hole, Stand::Beside(OffsetSide::Right))?);
-                }
-                ring.push(Room { region, loops });
+                ring.push(self.room(region)?);
             }
             rooms.push_ring(ring, apart);
         }
         Err(PocketRefusal::TooManyRings { most: qymcad_value::count32(MOST_RINGS) })
+    }
+
+    /// The room of the centres `region` with its walls as loops, each run the way round the direction asks.
+    pub(crate) fn room(&self, region: Region<T>) -> Result<Room<T>, PocketRefusal> {
+        // an outline counter-clockwise has the material it bounds on its left; an island, turned the same way, on its
+        // right
+        let mut loops = vec![self.ring(&region.outer, Stand::Beside(OffsetSide::Left))?];
+        for hole in &region.holes {
+            loops.push(self.ring(hole, Stand::Beside(OffsetSide::Right))?);
+        }
+        Ok(Room { region, loops })
     }
 
     /// The cuts out of the inner corners of the loops along the walls of `region`, kept `keep` off them; none for
@@ -225,8 +246,8 @@ impl<T: Copy> PocketJob<'_, T> {
         Ok(spurs)
     }
 
-    /// The circle `helix` goes down by beside the start of the innermost loop `pieces`, on the side of it where the
-    /// walls leave room.
+    /// The circle `helix` goes down by beside the start of `pieces` - an innermost loop, or the lead onto it - on the
+    /// side of it where the walls leave room.
     fn circle(rings: &Rooms<T>, pieces: &[Piece], helix: HelixEntry) -> Result<Vec<Piece>, PocketRefusal> {
         let first = pieces.first().ok_or(PocketRefusal::PieceNotLaid)?;
         let (at, way) = (first.start(), first.way_at_start().ok_or(PocketRefusal::PieceNotLaid)?);
@@ -259,7 +280,7 @@ impl<T: Copy> PocketJob<'_, T> {
         let Passes { before, last, levels } = *passes;
         let clearance = self.heights.clearance();
         let first = levels.first().map(|_| if levels.len() == 1 { last } else { before });
-        let Some(start) = first.and_then(|loops| loops.iter().find_map(Ready::start)) else { return Ok(()) };
+        let Some(start) = first.and_then(|loops| loops.iter().find_map(Ready::begins)) else { return Ok(()) };
         writer.push(rapid(MoveKind::Rapid, Point3::at(start, clearance))?)?;
         let mut over = start;
         let mut stays = Stays::Up;
@@ -285,19 +306,19 @@ impl<T: Copy> PocketJob<'_, T> {
         let LevelOf { loops, layer, stays, next } = *of;
         let mut at = None;
         for ready in loops {
-            let Some(start) = ready.start() else { continue };
+            let Some(start) = ready.begins() else { continue };
             match (at, stays) {
                 (None, Stays::Down) => {
                     let Layer { above, z } = layer;
-                    let descent = Descent { course: &ready.pieces, above, z, slope: self.entry.slope() };
+                    let descent = Descent { course: &ready.lap.pieces, above, z, slope: self.entry.slope() };
                     down_round(writer, self.entry, LoopDown { descent, start })?;
                 }
                 (None, Stays::Up) | (Some(_), Stays::Up | Stays::Down) => {
                     self.enter(writer, &Entering { ready, start, at, layer })?;
                 }
             }
-            run(writer, Along { kind: MoveKind::Cut, pieces: &ready.pieces, z: layer.z })?;
-            at = Some(start);
+            ready.lap.run_at(writer, layer.z)?;
+            at = ready.lap.ends();
         }
         if let Some(first) = self.stays_on(loops, next) {
             back_over(writer, loops, layer.z)?;
@@ -310,7 +331,8 @@ impl<T: Copy> PocketJob<'_, T> {
     /// WHERE THE CUTTER STAYS DOWN after the loops `loops` of a level, for the level below to begin: the start of their
     /// first loop, where it is asked to stay down ([`Between::StayDown`]), every loop after the first was come onto
     /// over the floor - so the way back over it stays on the floor cut - and the first loop of the level below,
-    /// `next`, begins where it does, gone down into the material. `None` where the cutter goes up.
+    /// `next`, begins where it does, gone down into the material round itself: neither has a lead, as the cutter would
+    /// go down round the wall and not come onto it by the lead. `None` where the cutter goes up.
     fn stays_on(&self, loops: &[Ready], next: Option<&[Ready]>) -> Option<Point2> {
         if self.between != Between::StayDown {
             return None;
@@ -319,15 +341,15 @@ impl<T: Copy> PocketJob<'_, T> {
         let below = next?.first()?;
         let over_floor = loops.iter().skip(1).all(|ready| matches!(ready.reach, Reach::Floor { .. }));
         let downs = matches!(first.reach, Reach::Down) && matches!(below.reach, Reach::Down);
-        let start = first.start()?;
-        let same = below.start()?.distance(start) <= tol::SAME_POINT.mm;
-        (over_floor && downs && same).then_some(start)
+        let round = !first.lap.is_led() && !below.lap.is_led();
+        let start = first.begins()?;
+        let same = below.begins()?.distance(start) <= tol::SAME_POINT.mm;
+        (over_floor && downs && round && same).then_some(start)
     }
 
     /// The way onto a loop: down into the material, over the floor cut already, or from above at a place of that floor.
     fn enter(&self, writer: &mut ToolpathWriter, ask: &Entering<'_>) -> Result<(), MoveRefusal> {
         let Entering { ready, start, at, layer } = *ask;
-        let retract = self.heights.retract();
         let across = |writer: &mut ToolpathWriter, to: Point2| {
             let line = Motion::Line { to: Point3::at(to, layer.z), feed: FeedRef::Cut };
             writer.push(Move::new(MoveKind::LeadIn, line)?)
@@ -335,9 +357,12 @@ impl<T: Copy> PocketJob<'_, T> {
         match &ready.reach {
             Reach::Down => {
                 self.lift(writer, at)?;
-                writer.push(rapid(MoveKind::Rapid, Point3::at(start, retract))?)?;
+                down_over(writer, start, self.heights)?;
                 let Layer { above, z } = layer;
-                let ramp_on = RampOn::Loop(&ready.pieces);
+                let ramp_on = match ready.lap.leads.lead_in.as_slice() {
+                    [] => RampOn::Loop(&ready.lap.pieces),
+                    lead => RampOn::Stretch(lead),
+                };
                 go_down(writer, WayDown { at: start, above, z, entry: self.entry, circle: &ready.circle, ramp_on })
             }
             Reach::Floor { by } => {
@@ -346,7 +371,7 @@ impl<T: Copy> PocketJob<'_, T> {
             }
             Reach::Above { from } => {
                 self.lift(writer, at)?;
-                writer.push(rapid(MoveKind::Rapid, Point3::at(*from, retract))?)?;
+                down_over(writer, *from, self.heights)?;
                 plunge(writer, Point3::at(*from, layer.z))?;
                 across(writer, start)
             }
@@ -408,13 +433,14 @@ struct LevelLeft {
     stays: Stays,
 }
 
-/// THE WAY BACK OVER THE FLOOR OF A LEVEL from the start of its last loop to the start of its first, at its level `z`:
-/// the ways it came onto every loop after the first, run backwards from the last to the first - each over the floor
-/// cut already ([`Reach::Floor`]), so the way back takes nothing off.
+/// THE WAY BACK OVER THE FLOOR OF A LEVEL from the end of its last loop to the start of its first, at its level `z`:
+/// the leads of every loop after the first and the ways it came onto them, run backwards from the last to the first -
+/// each over the floor cut already ([`Reach::Floor`]), so the way back takes nothing off.
 fn back_over(writer: &mut ToolpathWriter, loops: &[Ready], z: f64) -> Result<(), MoveRefusal> {
     for place in (1..loops.len()).rev() {
-        let Some(Reach::Floor { by }) = loops.get(place).map(|ready| &ready.reach) else { continue };
-        let Some(from) = loops.get(place - 1).and_then(Ready::start) else { continue };
+        let Some(Ready { lap, reach: Reach::Floor { by }, .. }) = loops.get(place) else { continue };
+        let Some(from) = loops.get(place - 1).and_then(|ready| ready.lap.ends()) else { continue };
+        run(writer, Along { kind: MoveKind::LeadIn, pieces: &lap.back_out().unwrap_or_default(), z })?;
         // the way is run forward by the ends of its pieces alone (`fed`), and the start a piece keeps need not meet
         // the end before it (on the kit a ring 1.5 apart: 17 mm against 2 from the centre of an arc), so the way back
         // goes to the end of the piece before, not to the start of the piece: `piece::reversed` would leave the circle
@@ -452,22 +478,23 @@ struct RingAt {
 
 /// A loop ready to be cut: relieved at its corners, with the way down into it.
 struct Ready {
-    /// The loop.
-    pieces: Vec<Piece>,
+    /// The loop, with its leads.
+    lap: LedLoop,
     /// The way onto it.
     reach: Reach,
-    /// The circle of the helix down beside its start; none for another way onto it.
+    /// The circle of the helix down beside where it is come onto; none for another way onto it.
     circle: Vec<Piece>,
 }
 
 impl Ready {
-    /// Where the loop begins and ends.
-    fn start(&self) -> Option<Point2> {
-        self.pieces.first().map(|piece| piece.start())
+    /// Where the cutter comes to run it.
+    fn begins(&self) -> Option<Point2> {
+        self.lap.begins()
     }
 }
 
-/// A loop about to be run at a level: where it begins, and where the cutter stands at that level, if it does.
+/// A loop about to be run at a level: where the cutter comes to run it, and where the cutter stands at that level, if
+/// it does.
 #[derive(Clone, Copy)]
 struct Entering<'a> {
     ready: &'a Ready,
@@ -491,6 +518,8 @@ pub enum PocketRefusal {
         /// The radius of the helix.
         radius: Length,
     },
+    /// The leads of a loop along the walls fit nowhere along it: a lead cuts into a wall or an island everywhere.
+    LeadHitsWall,
     /// More rings than a pocket is cleared by: a stepover far too small.
     TooManyRings {
         /// The most.

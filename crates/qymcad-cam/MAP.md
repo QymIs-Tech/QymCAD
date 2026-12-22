@@ -9,7 +9,7 @@ The paths of the cuts of a cone by its flanks: a V-carving of the regions its cu
 - `pub(crate) struct CarveInput` - What the path of a V-carving is computed from: the record, its tool, the setup as it stands, the part its curves lie on.
 - `pub(crate) fn vcarve_path(input: CarveInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A V-CARVING: the regions its curves close, laid in the plane of the setup, carved by the cone of its tool from the plane of the curves down to its bottom at most ([`VCarveJob::toolpath`]).
 - `pub(crate) struct ChamferInput` - What the path of a chamfer is computed from: the record, its tool, the setup as it stands, the parts its edges lie on.
-- `pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CHAMFER: its edges laid as a contour's are, on the side asked ([`contour_laid`]), run in one pass by the 2D profile with the cone down at the depth and off the edges by what the chamfer asks of it ([`ChamferRecord::cut`]) - straight down at the start of each loop, its point clear of the wall, and straight up.
+- `pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A CHAMFER: its edges laid as a contour's are, on the side asked ([`contour_laid`]), run in one pass by the 2D profile with the cone down at the depth and off the edges by what the chamfer asks of it ([`ChamferRecord::cut`]), as a cutter as wide as the cone at the foot of the chamfer ([`qymcad_toolpath::ConeSize::at_foot`]) - straight down at the start of each loop, its point clear of the wall, and straight up.
 
 ## `qymcad_cam::chamfer`
 
@@ -105,6 +105,7 @@ THE CURVES AN OPERATION RUNS ALONG as they were taken, whatever they were picked
   - `pub fn regions(&self) -> Result<Vec<Region<u32>>, CamRefusal>` - THE REGIONS THE CURVES BOUND, by how deep each of their loops stands in the others ([`regions_by_depth`]): what a pocket clears and what a contour runs round.
   - `pub fn taken(&self) -> TakenFrom` - The copy they were taken from: their part, and the bringing in of it where they lie on its copy.
   - `pub fn as_of(&self, imports: u32) -> CurvesTaken` - THE SAME CURVES AS OF THE BRINGING IN `imports` of their part: where those of an earlier copy stand, told against the copy held now.
+  - `pub fn outlines_part(&self) -> bool` - Whether they are the outline of the whole part ([`CopyPick::Outline`]).
   - `pub fn sketch(&self) -> Option<&SketchSource>` - The sketch they were taken from; `None` for curves of a copy.
 - `pub(crate) struct RunsSorted` - The runs of a contour by how it takes them.
 - `pub(crate) fn contours_of(runs: &[CurveRun]) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs `runs` as contours tagged by their place.
@@ -162,6 +163,9 @@ The drilling of holes of a part as the document keeps it, and its path. The one 
 - `fn hole_at(ask: &HoleAsk<'_>) -> Result<HoleAt, CamRefusal>` - THE HOLE IN ITS SETUP: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero; the tip past the bottom of a hole that comes out where asked, the full diameter down to the end of a drill point, the point of a cone where it stands as wide as asked at the face it spots.
 - `pub(crate) struct HoleLaid` - A hole taken, laid in its setup: where its axis stands, the level of its mouth and of the bottom of its full diameter.
 - `pub(crate) fn hole_laid(hole: &HoleTaken, setup: SetupLaid, part: &ImportedPart) -> Result<HoleLaid, CamRefusal>` - THE HOLE IN ITS SETUP, whatever goes down it: carried from the copy into the world by where the copy stands, its axis checked down the Z of the setup, its place and levels measured from the zero.
+- `pub struct Diameters` - Two round things measured across, to tell whether they are of one diameter.
+- `impl Diameters`
+  - `pub fn same(self) -> bool` - WHETHER THE TWO ARE OF ONE DIAMETER, within the weld of holes held alike ([`tol::HELD`]).
 
 ## `qymcad_cam::engrave`
 
@@ -184,6 +188,10 @@ HOW AN OPERATION GETS INTO THE MATERIAL AND OUT OF IT, as the document keeps it:
 - `impl OpLead`
   - `pub fn lead(self) -> Result<Lead, InputRefusal>` - The lead as the toolpath takes it.
   - `pub(crate) fn is_direct(&self) -> bool` - Whether there is none, which a file does not say.
+- `pub struct OpLeads` - Both leads of the loops an operation runs along its walls, as a record keeps them.
+- `impl OpLeads`
+  - `pub fn leads(self) -> Result<Leads, InputRefusal>` - The leads as the toolpath takes them.
+  - `pub(crate) fn are_direct(&self) -> bool` - Whether there is none of them, which a file does not say.
 - `pub enum OpEntry` - How the cutter of an operation goes down into the material.
 - `impl Default for OpEntry`
   - `fn default() -> OpEntry` - What an operation is entered by until the person says: the slope an end mill takes in most materials.
@@ -229,8 +237,12 @@ THE PATH OF A FACING: the whole top of the stock of its setup taken off, down to
 - `pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to what it goes down to ([`FaceTo`]) in straight rows; its heights resolved as a contour's are, the chain the level of the face or the top of the part.
 - `fn face_refs(face: &FaceRecord, setup: SetupLaid, part: &ImportedPart) -> Result<HeightRefs, CamRefusal>` - What the heights of the facing `face` are measured from: the plane of its face picked, or the top of its part.
 - `pub enum Before` - Where in the plan of its setup an operation stands: what is cut before it.
+- `pub struct SetupFound` - A setup as one operation of it finds it.
 - `impl CamSection`
   - `pub fn measured_before(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS AN OPERATION STANDING `before` FINDS IT: measured ([`CamSection::measured`]), its top faced down to the floor of every worked facing of the setup above it in the plan, each measured from the top those before it left.
+  - `pub fn setups_found(&self) -> BTreeMap<OperationId, Result<SetupFound, CamRefusal>>` - THE SETUP AS EVERY OPERATION OF THE PLAN FINDS IT, in one walk of the plan: for each what [`CamSection::measured_before`] and [`CamSection::measured_to_cut`] answer standing before it, or their refusal.
+  - `fn found_of(&self, setup: SetupId, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal>` - The setup `setup` left as `laid`, with its zero where the program of a cut reads it.
+  - `fn faced_by(&self, laid: SetupLaid, op: &CamOperation) -> SetupLaid` - The setup left as `laid` once `op` is cut in it: its top faced down to the floor of a facing; as it stands for any other operation and for a facing whose face or part is gone.
   - `pub fn measured_to_cut(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS THE PROGRAM OF AN OPERATION STANDING `before` READS IT: the material left ([`CamSection::measured_before`]), its zero moved onto the faced floor where the setup has its tools touched off there ([`SetupLaid::zero_touched`]).
   - `pub fn touched_off(&self, setup: SetupId, before: Before) -> Result<ZeroHeight, CamRefusal>` - WHERE THE TOOL OF AN OPERATION STANDING `before` IN `setup` IS TOUCHED OFF ([`SetupLaid::touch`]).
   - `fn zero_height_of(&self, setup: SetupId) -> Result<ZeroHeight, CamRefusal>` - Where `setup` asks its tools touched off after a facing.
@@ -335,7 +347,9 @@ WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM and the four heights resolved
   - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
   - `pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
   - `pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal>` - THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the spindle sees it.
-- `pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+- `pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+- `pub(crate) fn feed_level(heights: OpHeights, refs: HeightRefs) -> Option<f64>` - The level a cut feeds down from; `None` where it feeds from its retract.
+- `pub(crate) fn fed_from(spec: HeightsSpec, feed: Option<f64>) -> Result<Heights, InputRefusal>` - The heights of `spec` fed from the level `feed`, or from their retract for none.
 - `pub(crate) fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved; the top no higher than the material left over the bottom, so a cut after a facing starts at its floor, not in the air (nothing left - the cut runs as asked); the clearance and the retract over the stock.
 
 ## `qymcad_cam::helical`
@@ -429,11 +443,16 @@ A PART BROUGHT INTO THE CAM: where it came from, its fingerprint, where its copy
 - `impl ImportedPart`
   - `pub(crate) fn reach(&self, turn: Angle) -> Option<Vec<Point3>>` - THE POINTS OF THE WORLD ITS REACH IS MEASURED BY for parts turned by `turn` on the table: the corners of its box while they are not turned; its outline at its bottom and its top for parts turned, so a round part stays as wide as it is.
   - `pub fn middle(&self) -> Point3` - THE POINT IT IS LAID BY, which stays on the copy however it is turned: the middle of the box the copy had unturned, carried with it.
-  - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
+  - `pub fn laid(&self, lay: Lay) -> ImportedPart` - THE PART LAID AGAIN BY `lay` with nothing known of its shape but its outline and its box ([`ImportedPart::laid_drawn`] of no point): tipped over, it is held by the prism of its outline.
+  - `pub fn laid_drawn(&self, lay: Lay, drawn: &[Point3]) -> ImportedPart` - THE PART LAID AGAIN BY `lay`: its copy tipped over about its middle, turned about the upright line through it, then moved; its box and its outline with it - the box of a turned part spans its outline turned, or the corners of its box turned for a part kept with none.
+  - `fn moved(&self, lay: Lay, moved: Placement, reach: Reach) -> ImportedPart` - The part carried by `moved`, reaching as `reach`, its turns and its shift those `lay` gives it more.
+  - `fn shifted(self, by: Vec3) -> ImportedPart` - The part with its copy, its box and its outline shifted by `by`, how far it is laid by left as it is.
+  - `fn reach_along(&self, along: Placement, pivot: Point3) -> Reach` - The outline and the box of the copy moved by `along`, a turn about the upright line through `pivot` and a shift.
   - `pub fn tip_to(&self, asked: Rotation3) -> Rotation3` - THE TIP OF A [`Lay`] THAT LEAVES THE COPY TIPPED AS `asked` ([`ImportedPart::tipped`]), whatever it is tipped now: the tip from now to `asked`, told about the axes of the table, the copy turned as it is.
-  - `fn tipped_by(&self, tip: Rotation3, pivot: Point3) -> Placement` - The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so its bottom stays where it was: it rests on the table.
+  - `fn tipped_by(&self, tip: Rotation3, pivot: Point3, points: &[Point3]) -> Placement` - The placement that tips the copy by `tip` about `pivot`, then lifts or lowers it so the lowest of `points`, which hold it where it lies, comes to where its bottom was: it rests on the table.
+  - `fn points_of(&self, drawn: &[Point3]) -> Vec<Point3>` - The points that hold the copy where it lies: `drawn`, told in its own frame, laid; the prism of its outline where none is given; none for a part never measured.
   - `fn prism(&self) -> Option<Vec<Point3>>` - The points of the prism of its outline from its bottom to its top, or the corners of its box with no outline: what holds its copy; `None` for a part never measured.
-  - `fn tipped_reach(&self, moved: Placement) -> Reach` - The outline and the box of the copy laid by `moved` after a tip: the prism that held it laid, seen from above and boxed.
+  - `fn points_reach(&self, points: &[Point3], moved: Placement) -> Reach` - The outline and the box of the copy laid by `moved`: the `points` that held it laid, seen from above and boxed.
   - `pub fn turned_in_cad(&self, now: Rotation3) -> bool` - WHETHER ITS PART STANDS TURNED OTHERWISE IN THE CAD NOW, at `now`, than its copy was laid from: a component turned in the assembly keeps its shape and its recipe, yet brought in again its copy lies as the part stands now.
   - `pub(crate) fn laid_whole(&self) -> bool` - Whether its outline, the shift it is laid by, its turn and its tip are of numbers: what a file read must hold.
 - `struct Reach` - How far a copy laid again reaches: its outline seen from above and its box.
@@ -550,7 +569,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub struct ImportAsk` - Bring parts in: every body of the list, as one step.
 - `pub struct ReimportAsk` - Bring a part in again: its copy replaced by the source as it stands.
 - `pub struct RemoveAsk` - Take a part out of the CAM.
-- `pub struct LayAsk` - Lay one part again where the person wants it: moved along the table and turned about its upright line.
+- `pub struct LayAsk` - Lay one part again where the person wants it: tipped over, moved along the table and turned about its upright line.
 - `pub enum CamOp` - An operation of the CAM section.
 - `pub struct Applied` - What an operation made: the section after it, the change of the add-on's section that writes it, and the record it made or changed.
 - `impl Applied`
@@ -559,7 +578,7 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `pub enum Made` - The records an operation made or changed.
 - `pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal>` - Why `op` may not run on `section`, or `None` when it may.
 - `fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be taken out: none such, a setup machines it or a clamp is its copy - the setup or the clamp would be left with a part no longer there, so it goes first.
-- `fn lay_refused(section: &CamSection, ask: LayAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be laid again: none such, or a move or a turn that is no number.
+- `fn lay_refused(section: &CamSection, ask: &LayAsk) -> Option<CamRefusal>` - Why the part of `ask` may not be laid again: none such, or a move, a turn or a point of its copy that is no number.
 - `fn import_refused(section: &CamSection, ask: &ImportAsk) -> Option<CamRefusal>` - Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one body named twice.
 - `fn reimport_refused(section: &CamSection, ask: &ReimportAsk) -> Option<CamRefusal>` - Why the part of `ask` may not come in again: no such part, a copy that holds no shape, a body another part holds, or a source that did not change (told once the copy is taken).
 - `pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal>` - The section after `op`, and the change of the add-on's section that writes it.
@@ -613,7 +632,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 - `pub enum ContourSide` - Where the cutter runs relative to the curves of a contour: outside or inside a closed chain; a chain of a sketch that does not close has neither, and these are its left and its right, looking along its run.
 - `impl ContourSide`
   - `pub fn of_hole(self) -> ContourSide` - The side the cutter runs on round a hole of what is cut on this one.
-- `pub struct OpHeights` - The four heights of an operation, each a reference and an offset from it.
+- `pub struct OpHeights` - The heights of an operation, each a reference and an offset from it.
 - `impl OpHeights`
   - `pub const DEFAULT: OpHeights` - The heights of a fresh contour: clearance 10 mm and retract 5 mm over the stock, from the top of the stock down to the chain picked.
   - `pub fn deeper(self, by: Length) -> OpHeights` - These heights with the bottom `by` lower.
@@ -725,6 +744,7 @@ THE PROGRAMS OF THE SECTION: a named set of operations of one setup written into
   - `pub fn new(number: u32) -> Option<ProgramNumber>` - `number` when a program can take it.
   - `pub fn get(self) -> u32` - The number.
   - `pub fn at(self, place: usize) -> Option<u32>` - The number of the file at `place` (from 0) of the program; `None` past the widest number.
+  - `pub fn after(plans: &[ProgramPlan]) -> ProgramNumber` - THE NUMBER A NEW PROGRAM IS OFFERED beside `plans`, the programs of the section as they are written: past the last number of every file of them, so two programs never start on one number by themselves.
 - `impl TryFrom<u32> for ProgramNumber`
   - `type Error`
   - `fn try_from(number: u32) -> Result<ProgramNumber, ProgramUnread>`
@@ -750,16 +770,18 @@ THE PROGRAMS OF THE SECTION: a named set of operations of one setup written into
 - `pub enum ProgramOf` - A program of the section as it is written: made, or standing for a whole setup with none made.
 - `pub struct ProgramPlan` - One program as it is written, with the operations of its files in the order of the plan.
 - `pub struct ProgramFile` - One file of a program.
+- `struct OpPlaced` - An operation of a setup and where it stands, as a program numbers its files.
 - `pub struct ProgramChangeAsk` - Change the program `id` to `program`.
 - `pub struct ProgramEntry` - A program of the section and its id.
 - `impl CamSection`
   - `pub fn program_plans(&self) -> Vec<ProgramPlan>` - THE PROGRAMS AS THEY ARE WRITTEN, setup by setup in the order of the setups: those made of a setup, or the one that stands for the whole setup when none is made of it.
-  - `fn implicit_plan(&self, setup: SetupId) -> ProgramPlan` - The whole setup written as a setup was before programs were records, so no file of a project changes name or number: `NN` its place among the operations of the setup (one left out counted), the O-number `1000 + n`, `n` its place in the whole plan (from 1).
-  - `fn plan_of(&self, of: ProgramOf, program: &NcProgram) -> ProgramPlan` - `program` as it is written.
-  - `pub fn next_program_number(&self) -> ProgramNumber` - THE NUMBER A NEW PROGRAM IS OFFERED: past the last number of every file written now, so two programs never start on one number by themselves.
+  - `fn operations_placed(&self) -> BTreeMap<SetupId, Vec<OpPlaced>>` - The operations of every setup with their places, in one walk of the plan.
+  - `pub fn next_program_number(&self) -> ProgramNumber` - THE NUMBER A NEW PROGRAM IS OFFERED ([`ProgramNumber::after`]) beside the programs of the section.
   - `pub(crate) fn program_refused(&self, program: &NcProgram) -> Option<CamRefusal>` - Why `program` may not stand in the section: its setup gone, a blank name, none chosen, a chosen row not an operation of its setup.
   - `pub(crate) fn program_change_refused(&self, ask: &ProgramChangeAsk) -> Option<CamRefusal>` - Why the program of `ask` may not be changed so: gone, as asked already, moved to another setup, or refused as it stands.
   - `pub fn programs_of(&self, setup: SetupId) -> impl Iterator<Item = ProgramEntry<'_>>` - The programs made of `setup`.
+- `fn implicit_plan(setup: SetupId, operations: &[OpPlaced]) -> ProgramPlan` - The whole setup `setup` of `operations` written as a setup was before programs were records, so no file of a project changes name or number: `NN` its place among the operations of the setup (one left out counted), the O-number `1000 + n`, `n` its place in the whole plan (from 1).
+- `fn plan_of(of: ProgramOf, program: &NcProgram, operations: &[OpPlaced]) -> ProgramPlan` - `program` as it is written, of the operations `operations` of its setup.
 
 ## `qymcad_cam::rates`
 
@@ -821,8 +843,6 @@ The operations on the records of the CAM section that copy no shape: choose the 
 - `fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamRefusal>` - Why the tool of `ask` may not change: none such, asked as it is (where it came from too), a tool that is none, the same tool as another of the table - two of one number and one cutter are one - a number another cutter holds, or an operation naming it that the tool asked would not cut: a kind it does not serve, a hole it is wider than.
 - `fn setup_made_refused(section: &CamSection, ask: &SetupAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not be made: its values, a machine of its own, a machine chosen with it of no bytes.
 - `fn setup_change_refused(section: &CamSection, ask: &SetupChangeAsk) -> Option<CamRefusal>` - Why the setup of `ask` may not change: none such, asked as it is, a machine of its own it does not keep, its values, or a part left out an operation of the setup cuts on - the operation would be left on a part its setup no longer holds.
-- `struct RestWalk` - A walk along the rests of the setups of a section.
-- `fn rest_reaches(section: &CamSection, walk: RestWalk) -> bool` - WHETHER THE RESTS LEAD FROM `walk.from` BACK TO `walk.to`: the setup itself, or one whose stock is left by it through the rests of the setups between - a change that makes `walk.to` the rest of `walk.from` would close a loop no stock is ever measured through.
 - `pub struct CopiesAsk` - Lay the operations `rows` at the copies `copies`; [`OpCopies::One`] cuts them once again.
 - `fn copies_refused(section: &CamSection, ask: &CopiesAsk) -> Option<CamRefusal>` - Why the operations of `ask` may not be laid at its copies: none named, one not an operation, the copies none, or every operation laid so already.
 - `fn operation_change_refused(section: &CamSection, ask: &OperationChangeAsk) -> Option<CamRefusal>` - Why the operation of `ask` may not change: none such, asked as it is, or its record.
@@ -861,14 +881,20 @@ Why a change of the CAM section, or its bytes, are refused, in named variants. T
 THE OPERATIONS ON THE RECORDS OF THE PLAN AS THEY STAND, whatever is in them: a setup or an operation renamed, rows
 
 - `pub enum RowPlace` - Where a row of the plan is carried to: before the one it is let go on, or after it.
-- `pub struct OperationMoveAsk` - Carry the row `id` of the plan - an operation or a manual step - before or after the row `onto`: the order the work is done in.
+- `pub(crate) struct Stood` - Where a record stands in its order and where the one it is let go on does.
+- `impl RowPlace`
+  - `pub(crate) fn beside(self, stood: Stood) -> usize` - THE PLACE A RECORD CARRIED TAKES once it is taken out of its order: before or after the one it is let go on, which stands one nearer the start when it stood after the one carried.
+- `pub struct MoveAsk` - CARRY A RECORD OF THE PLAN before or after another of its kind: a row - an operation or a manual step - in the order the work is done in, one let go on a row of another setup going into that setup; or a setup in the order the setups are worked in, its rows with it.
 - `pub enum Renamed` - A record of the section that takes a name of the person's: a manual step is named by its words.
 - `pub struct RenameAsk` - Name the record `of` the text `name`.
 - `pub struct RowsUseAsk` - Work the rows `rows` of the plan or leave them out, as one step.
 - `pub struct RowsCarryAsk` - Put the rows `rows` of the plan into the setup `setup` after its last, as one step.
 - `pub struct SetupCopyAsk` - Copy the setup `id` with every row of the plan in it.
 - `fn rows_gone(section: &CamSection, rows: &[OperationId]) -> Option<CamRefusal>` - The first row of `rows` the section does not hold, as a refusal; that none is named, when none is.
-- `pub(crate) fn move_refused(section: &CamSection, ask: OperationMoveAsk) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, carried where it stands in the plan, or let go on a row of a setup it may not be worked in.
+- `pub(crate) fn move_refused(section: &CamSection, ask: MoveAsk<OperationId>) -> Option<CamRefusal>` - Why the row of `ask` may not be carried: either gone, carried where it stands in the plan, or let go on a row of a setup it may not be worked in.
+- `pub(crate) fn setup_move_refused(section: &CamSection, ask: MoveAsk<SetupId>) -> Option<CamRefusal>` - Why the setup of `ask` may not be carried: either gone, carried where it stands, or a setup whose stock is what another leaves would come before that other ([`rest_refused`]).
+- `pub(crate) struct StockOf` - The stock of a setup.
+- `pub(crate) fn rest_refused(order: &[SetupId], of: StockOf) -> Option<CamRefusal>` - THE LAW OF A REST, for a setup carried and for one changed: the setup whose rest a stock is stands before the setup of that stock in the order `order` they are worked in - so no chain of rests loops.
 - `pub(crate) fn name_refused(name: Option<&Name>) -> Option<CamRefusal>` - THE LAW OF A NAME of a setup or an operation: why `name` is none - blank, or not kept as [`one_line`] leaves it.
 - `pub(crate) fn rename_refused(section: &CamSection, ask: &RenameAsk) -> Option<CamRefusal>` - Why the record of `ask` may not be named so: gone, a blank name, or the name it has.
 - `pub(crate) fn use_refused(section: &CamSection, ask: &RowsUseAsk) -> Option<CamRefusal>` - Why the rows of `ask` may not be worked or left out so: none named, one gone, every one so already.
@@ -903,7 +929,8 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn part_of(&self, of: SourceOf) -> Option<PartCopyId>` - The part copied from the source `of`, if one is.
   - `pub fn next(&self) -> PartCopyId` - The id the next part brought in takes: past every id the section ever gave.
   - `pub(crate) fn fresh(&mut self) -> Option<PartCopyId>` - A fresh id, the next one moved past it; `None` when every id was given.
-  - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups, by id.
+  - `pub fn setups(&self) -> impl Iterator<Item = SetupEntry<'_>>` - The setups in the order they are worked in: those carried to a place of their own first, then the others as they were made.
+  - `pub fn setups_before(&self, id: Option<SetupId>) -> impl Iterator<Item = SetupEntry<'_>>` - THE SETUPS WORKED BEFORE THE SETUP `id`, in their order: what may be left to it as its stock; every one for none, a setup not made yet.
   - `pub fn setup(&self, id: SetupId) -> Option<&Setup>` - One setup.
   - `pub fn side_of(&self, id: SetupId) -> SetupSide` - The side of its parts the setup `id` cuts from; the top for none.
   - `pub fn setups_of(&self, part: PartCopyId) -> impl Iterator<Item = SetupId> + '_` - The setups that machine `part`.
@@ -927,6 +954,7 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub fn steps_around(&self, id: OperationId) -> StepsAround` - THE MANUAL STEPS AROUND THE OPERATION `id` in the order of its setup: those since the operation before it, and - for the last operation of the setup - those after it.
   - `pub fn lies_on_old_copy(&self, op: &CamOperation) -> bool` - Whether `op` was taken from an earlier copy of a part than the one held now: its path is refused until it is taken again.
   - `pub fn whole(&self) -> bool` - Whether the section holds its invariants: every id given by its counter and given once, one part per source in the CAD, every part brought in at least once and of a whole measure, every setup as making it checks and kept with its parts in order, the copy of the machine of the project one its counter gave, every row of the plan as adding it checks, the chain of an operation of this copy or of one before (an operation stale since its part came in again).
+  - `fn order_whole(&self) -> bool` - Whether the order of the setups names setups held, each once.
   - `fn programs_whole(&self) -> bool` - Whether every program is whole: its id given by its counter, the program as the section takes it.
   - `pub fn programs(&self) -> impl Iterator<Item = ProgramEntry<'_>>` - The programs made, by id.
   - `pub fn program(&self, id: ProgramId) -> Option<&NcProgram>` - The program of `id`.
@@ -960,10 +988,12 @@ The CAM section as the program holds it: the parts brought in, each a copy of a 
   - `pub(crate) fn fresh_setup(&mut self) -> Option<SetupId>` - A fresh id of a setup, the next one moved past it; `None` when every id was given.
   - `pub(crate) fn put_setup(&mut self, id: SetupId, setup: Setup)` - Puts `setup` under `id`.
   - `pub(crate) fn take_setup(&mut self, id: SetupId) -> Option<Setup>` - Takes the setup of `id` out, and the rows of the plan that stand in it.
+  - `pub(crate) fn setups_carried(&self, ask: MoveAsk<SetupId>) -> Option<Vec<SetupId>>` - THE ORDER THE SETUPS STAND IN once the setup of `ask` is carried before or after the one it is let go on; `None` when either is gone or it would stand where it stands - the one rule of a carry, for its check and for the carry itself.
+  - `pub(crate) fn order_setups(&mut self, order: Vec<SetupId>)` - Puts the setups in the order `order`.
   - `pub(crate) fn fresh_operation(&mut self) -> Option<OperationId>` - A fresh id of a row of the plan, the next one moved past it; `None` when every id was given.
   - `pub(crate) fn put_row(&mut self, id: OperationId, row: PlanRow)` - Puts `row` under `id`: in its place and used as it was when the id is held, after the last and worked otherwise.
-  - `pub(crate) fn carried_to(&self, ask: crate::OperationMoveAsk) -> Option<usize>` - THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one rule of a carry, for its check and for the carry itself.
-  - `pub(crate) fn move_row(&mut self, ask: crate::OperationMoveAsk)` - The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on; nothing where it has none.
+  - `pub(crate) fn carried_to(&self, ask: MoveAsk<OperationId>) -> Option<usize>` - THE PLACE IN THE PLAN THE ROW OF `ask` IS CARRIED TO, once taken out of it: before or after the one it is let go on; `None` when either is gone or it would stand where it stands, in the setup it stands in - the one rule of a carry, for its check and for the carry itself.
+  - `pub(crate) fn move_row(&mut self, ask: MoveAsk<OperationId>)` - The row of `ask` carried to its place ([`CamSection::carried_to`]), into the setup of the row it is let go on; nothing where it has none.
   - `pub(crate) fn put_order(&mut self, setup: SetupId, rows: &[OperationId])` - THE ROWS OF THE SETUP `setup` PUT IN THE ORDER OF `rows`, into the places its rows hold in the plan: the rows of the other setups keep theirs.
   - `pub(crate) fn carry_last(&mut self, id: OperationId, setup: SetupId)` - The row of `id` put last in the plan, in the setup `setup`.
   - `pub(crate) fn use_rows(&mut self, ids: &[OperationId], used: RowUse)` - The rows of `ids` used as `used`.
@@ -1124,8 +1154,9 @@ THE WORK OF A SETUP RUN WITHOUT A MACHINE: its operations in the order of the pl
 - `impl StockAt`
   - `pub fn time(&self) -> f64` - Seconds from the start of the setup.
   - `pub fn left(&self) -> &BlockLeft` - What is left, in the axes of the setup.
-- `impl Running`
-  - `fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds)` - One operation cut, its events noted: one for moves in a row that go wrong alike.
+- `impl Running<'_>`
+  - `fn wanted(&self) -> Result<(), CamRefusal>` - Whether the run is still wanted.
+  - `fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds) -> Result<(), CamRefusal>` - One operation cut, its events noted: one for moves in a row that go wrong alike.
   - `fn struck(&self, run: &SimRun, stretch: &Stretch, grounds: &ClashGrounds) -> Option<SimEventKind>` - What goes wrong on `stretch` of `run` before it cuts: the tool against the clamps, then its pieces past the flutes against the stock as the operations before left it - the part in it with it.
 - `struct PartsHeld` - THE PARTS A RUN IS HELD AGAINST, drawn in from their walls.
 - `impl PartsHeld`
@@ -1378,8 +1409,11 @@ The order of the operations of a setup by their cutters. The one job owned here:
 
 ## `qymcad_cam::travel`
 
-THE TRAVEL HEIGHTS OF AN OPERATION, whatever its kind: where the cutter travels between chains or holes, and where
+THE HEIGHTS OF AN OPERATION A PERSON SETS BY HAND, whatever its kind: where the cutter travels between chains or
 
+- `pub enum FeedHeight` - Where the cutter of a cut feeds down from.
+- `impl FeedHeight`
+  - `pub(crate) fn is_retract(&self) -> bool` - Whether it is the retract, which a file does not say.
 - `pub struct TravelHeights` - The two heights of an operation a person sets by hand, each over its reference.
 - `impl OpHeights`
   - `fn travel(&self) -> TravelHeights` - Its clearance and retract, each over its reference.
@@ -1391,6 +1425,12 @@ THE TRAVEL HEIGHTS OF AN OPERATION, whatever its kind: where the cutter travels 
   - `fn travel(&self) -> TravelHeights` - Its clearance and its plane R.
   - `fn set_travel(&mut self, travel: TravelHeights)` - Its clearance and its plane R set to `travel`.
 - `impl OperationKind`
+  - `fn cut_heights(&self) -> Option<&OpHeights>` - The heights a cut along curves keeps whole; `None` for a chamfer, whose top and bottom its cone tells, and for an operation of holes.
+  - `fn cut_heights_mut(&mut self) -> Option<&mut OpHeights>` - [`OperationKind::cut_heights`], to be set.
+  - `pub fn top(&self) -> Option<HeightAt>` - THE TOP OF WHAT IT CUTS, where a person sets it; `None` for an operation of holes and for a cut of a cone, whose top is the plane of its curves: the depth of its point is told by the width from there.
+  - `pub fn top_mut(&mut self) -> Option<&mut HeightAt>` - [`OperationKind::top`], to be set.
+  - `pub fn feed_height(&self) -> Option<FeedHeight>` - WHERE IT FEEDS DOWN FROM; `None` for an operation of holes, which feeds from its plane R ([`TravelHeights::retract`]).
+  - `pub fn feed_height_mut(&mut self) -> Option<&mut FeedHeight>` - [`OperationKind::feed_height`], to be set.
   - `pub fn travel(&self) -> TravelHeights` - ITS TRAVEL HEIGHTS, each over its reference.
   - `pub fn set_travel(&mut self, travel: TravelHeights)` - ITS TRAVEL HEIGHTS SET TO `travel`, each over the reference it has.
 

@@ -2,11 +2,12 @@
 //! folder of programs. The one job owned here: the items of that tree; what a press of it asks is
 //! [`crate::programs_window`]'s.
 
-use qymcad_cam::CamSection;
+use qymcad_cam::{CamSection, ProgramPlan};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{ItemPlace, ItemState, ListItem, RowCode, WorkState};
 
-use crate::program_records::{operation_said, program_name, record_of};
+use crate::named::operation_names;
+use crate::program_records::{program_name, record_of};
 use crate::programs::{FileMade, FileStands, ProgramsMade};
 use crate::programs_window::{FileAt, Shown};
 use crate::window_rows::plain;
@@ -21,6 +22,8 @@ pub(crate) const FILE_ROW: &str = "programs-file-";
 pub(crate) struct TreeOf<'a> {
     /// The section the programs are of.
     pub(crate) section: &'a CamSection,
+    /// Its programs as they are written.
+    pub(crate) plans: &'a [ProgramPlan],
     /// The programs made.
     pub(crate) made: &'a ProgramsMade,
     /// How every file stands, in order; `None` while it is being looked at.
@@ -33,13 +36,14 @@ pub(crate) struct TreeOf<'a> {
 /// worst of its files.
 pub(crate) fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
     let mut items = Vec::new();
+    let names = operation_names(tree.section);
     // the places of the programs and of the files among every file, as their rows are numbered
     let mut index: usize = 0;
     let mut place: u64 = 0;
     while let Some(program) = tree.made.programs.get(index) {
         let at_program = u64::try_from(index);
         index += 1;
-        let Some(held) = record_of(tree.section, program.of) else { continue };
+        let Some(held) = record_of(tree.section, tree.plans, program.of) else { continue };
         let Some(id) = at_program.ok().and_then(|at| RowCode::numbered(PROGRAM_ROW, at)) else { continue };
         let mut row = plain(id, program_name(tree.section, &held));
         row.lit = crate::window_rows::lit_for(&Shown::Program(program.of), tree.shown.as_ref());
@@ -60,7 +64,7 @@ pub(crate) fn tree_items(tree: TreeOf<'_>) -> Vec<ListItem> {
             let text = match &file.made {
                 Ok(bytes) => Phrase::new(key!("choice-named"))
                     .with("name", Arg::Text(bytes.file.stem.with_extension(&bytes.file.extension))),
-                Err(_) => operation_said(tree.section, file.operation),
+                Err(_) => names.get(&file.operation).cloned().unwrap_or_else(|| Phrase::new(key!("cam-cell-none"))),
             };
             let mut item = plain(id, text);
             item.lit = crate::window_rows::lit_for(

@@ -553,6 +553,7 @@ fn a_body_taken_as_stock_starts_the_run_round_the_part_as_it_stands_in_the_cad()
         .map(|one| qymcad_mesh::Triangle3 { corners: one.corners.map(|corner| laid.in_setup(corner)) })
         .collect();
     let run = qymcad_cam::simulate(qymcad_cam::SimAsk {
+        stopped: &|| false,
         setup: laid,
         operations: &[],
         rates: common::rates(),

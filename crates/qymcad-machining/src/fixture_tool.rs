@@ -535,9 +535,9 @@ impl Tool for FixtureTool {
                 let hand = HandClamp { fixture, replaces: reopened::<FixtureId>(state.editing).map(|named| named.id) };
                 let flying =
                     MachineRates::default().flying(&section, KitAt::of_read(read, &self.section, fixture.setup));
-                let says =
-                    flying.iter().map(|flying| strikes_said(hand, StrikesRead { of, facts: read.facts, flying }));
-                let says = says.collect();
+                let strikes =
+                    |flying| strikes_said(hand, StrikesRead { of, own: &self.section, facts: read.facts, flying });
+                let says = flying.as_deref().map(strikes).into_iter().collect();
                 Derived { inputs, handles, choices, says, defaults: self.defaults(&drafted), ..Derived::default() }
             }
             Err(refusal) => Derived { choices, says: vec![Notice::of(&refusal)], ..Derived::default() },

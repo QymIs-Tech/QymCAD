@@ -7,9 +7,24 @@ use std::sync::Arc;
 use qymcad_phrase::{Key, key};
 use qymcad_tool::kit::{KitFault, builtin, head};
 use qymcad_tool::{
-    ActionCode, BarGroup, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Registrar, Runs, Shelf,
-    Tool, ToolContract, ToolHead, ToolRun, ToolSpec, WorkbenchId,
+    ActionCode, BarGroup, BenchAsk, Binding, CommandId, CommandPlace, CommandRow, IconId, LitBy, Needs, Origin,
+    Registrar, Runs, Shelf, TakeRequest, Tool, ToolContract, ToolHead, ToolId, ToolRequest, ToolRun, ToolSpec,
+    WorkbenchId,
 };
+
+/// THE ID OF THE TOOL `code` of the Machining.
+///
+/// # Errors
+///
+/// The code is no code: a fault of this crate's own data.
+pub(crate) fn tool_id(code: &str) -> Result<ToolId, KitFault> {
+    qymcad_tool::kit::tool_id(&qymcad_tool::kit::bench_id(crate::CODE)?, code)
+}
+
+/// WHAT A ROW OF THE PLAN ASKS FOR A TOOL BY: the tool `code` of the Machining taken afresh, with what is selected.
+pub(crate) fn taken(code: &str) -> Option<BenchAsk> {
+    Some(BenchAsk::Tool(ToolRequest::Take(TakeRequest::fresh(tool_id(code).ok()?, None, Origin::Button))))
+}
 
 /// THE GROUPS OF THE BAR of the Machining in the order of the work, each under its caption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

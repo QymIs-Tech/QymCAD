@@ -145,9 +145,9 @@ impl Sheet {
         (0..FREE_SAMPLES).map(|k| at + way_at(turned(k)) * reach).find(|place| self.stands(*place))
     }
 
-    /// Whether the cutter going straight along `way` meets no material: a way over the floor cut already.
-    pub(crate) fn clear_along(&self, way: Segment2) -> bool {
-        self.left.met(&self.straight(way)).lowered == 0
+    /// Whether the cutter going along `way` meets no material: a way over the floor cut already.
+    pub(crate) fn clear_along(&self, way: &[Piece]) -> bool {
+        way.iter().filter_map(|piece| self.swept(*piece)).all(|sweep| self.left.met(&sweep).lowered == 0)
     }
 
     /// The material the cutter takes going straight along `way`: whether it took any.
@@ -157,14 +157,19 @@ impl Sheet {
     }
 
     /// The material the cutter takes going along `pieces`, each read as the move a pass makes of it.
-    pub(crate) fn cut_along(&mut self, pieces: &[Piece]) {
+    pub(crate) fn cut_along<'a>(&mut self, pieces: impl IntoIterator<Item = &'a Piece>) {
         for piece in pieces {
-            let Ok(step) = fed(MoveKind::Cut, *piece, 0.0) else { continue };
-            let leg = Leg { start: Start::At(Point3::at(piece.start(), 0.0)), step: &step };
-            if let Some(course) = leg.course() {
-                self.left.cut(&Sweep3::new(course, self.cutter));
+            if let Some(sweep) = self.swept(*piece) {
+                self.left.cut(&sweep);
             }
         }
+    }
+
+    /// The cutter going along `piece` on the floor, read as the move a pass makes of it; `None` for one of no move.
+    fn swept(&self, piece: Piece) -> Option<Sweep3> {
+        let step = fed(MoveKind::Cut, piece, 0.0).ok()?;
+        let leg = Leg { start: Start::At(Point3::at(piece.start(), 0.0)), step: &step };
+        Some(Sweep3::new(leg.course()?, self.cutter))
     }
 
     /// The cutter going straight along `way` on the floor.

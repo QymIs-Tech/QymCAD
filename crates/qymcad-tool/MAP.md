@@ -1003,7 +1003,6 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
   - `pub fn names(&self, key: &FieldKey) -> bool` - Whether a row of the layout names field `key`.
   - `pub fn field(&self, key: &FieldKey) -> Option<&BoxField>` - The place of the field `key` in the layout: its section and its own entry.
   - `pub fn lead_of(&self, key: &FieldKey) -> Option<&ModeKey>` - The mode group standing in the place of the caption of the row of field `key`, when one leads it: the field stands under the word of its choice in force.
-  - `pub fn leads(&self, group: &ModeKey) -> bool` - Whether mode group `group` leads a row of the layout: its one button stands in the place of the row's caption.
   - `fn fields(&self) -> impl Iterator<Item = &BoxField>` - Every field the rows name.
 - `impl BoxSection`
   - `pub fn plain(rows: Vec<BoxRow>) -> BoxSection` - The rows at the top of a box: no title, never folded.
@@ -1013,7 +1012,7 @@ THE LAYOUT OF THE BOX OF A TOOL, as its spec declares it: sections - a title, op
   - `pub fn of(key: &FieldKey) -> BoxRow` - The row of field `key` under the field's own caption.
   - `pub fn captioned(caption: MessageKey) -> BoxRow` - A row under caption `caption` with nothing after it yet.
   - `pub fn tagged(mut self, tag: Tag, key: &FieldKey) -> BoxRow` - The same row with field `key` after what it holds, `tag` before it.
-  - `pub fn led(mut self, mode: &ModeKey) -> BoxRow` - The same row led by mode group `mode`: its choice in force stands in the place of the caption, pressed to take the next.
+  - `pub fn led(mut self, mode: &ModeKey) -> BoxRow` - The same row led by mode group `mode`: its drop-down list stands in the place of the caption, showing the choice in force.
   - `pub fn field(mut self, key: &FieldKey) -> BoxRow` - The same row with field `key` after what it holds, under the field's own caption.
   - `pub fn option(mut self, option: BoxOption) -> BoxRow` - The same row with option `option` after what it holds.
 - `pub fn section_open(spec: &ToolSpec, state: &ToolState, at: u32) -> bool` - Whether section `at` of the layout of `spec` stands open over `state`: a section opened by a switch while the switch is on; else as a person left it, or as its spec opens it.
@@ -1082,6 +1081,7 @@ What a tool reads besides the document that the program keeps outside it - the f
 - `impl ShelfRead`
   - `pub fn new<T: Any + Send + Sync>(read: T) -> ShelfRead` - `read` kept.
   - `pub fn of<T: Any>(&self) -> Option<&T>` - What was read, as `T`; `None` where it was read as another type.
+  - `pub fn shared<T: Any + Send + Sync>(&self) -> Option<Arc<T>>` - What was read, as `T`, shared with the shelf: for whoever keeps it past the frame.
 - `impl std::fmt::Debug for ShelfRead`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `pub enum ShelfFrom` - Where a resource of a shelf came from.

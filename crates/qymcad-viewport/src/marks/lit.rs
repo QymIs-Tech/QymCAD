@@ -20,7 +20,7 @@ impl Lit<'_> {
     pub(super) fn line(&self, points: Vec<Point3>) -> Overlay {
         Overlay::Lines {
             space: Space::World,
-            points,
+            points: points.into(),
             role: self.role,
             stroke: Stroke { width: LIT_LINE, dash: Dash::Solid, depth: OverDepth::OnTop },
         }

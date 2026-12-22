@@ -171,7 +171,8 @@ impl Run<'_> {
     }
 
     /// The value a preview is read for: the first typical value of a field the tool shows, or, for a drawing whose box
-    /// opens on the shape just laid, the first value its box takes on the shape ([`qymcad_tool::ToolContract::reopened`]).
+    /// opens on the shape just laid, the first value its box takes on the shape
+    /// ([`qymcad_tool::ToolContract::reopened`]).
     pub(super) fn typed_case(&self) -> Option<qymcad_tool::FieldCase> {
         let typical = self.contract.typical.iter();
         let laid = self.contract.reopened.iter().filter(|_| self.tries_typed_only());
@@ -224,7 +225,7 @@ fn datum_lines(inputs: &OverlayList) -> Vec<Vec<Point3>> {
         .iter()
         .filter_map(|overlay| match overlay {
             Overlay::Lines { space: Space::World, points, role: OverlayRole::PreviewHelper, stroke: _ } => {
-                Some(points.clone())
+                Some(points.to_vec())
             }
             Overlay::Lines { .. }
             | Overlay::ScreenLines { .. }

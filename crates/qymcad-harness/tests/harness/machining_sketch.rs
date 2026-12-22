@@ -23,12 +23,20 @@ fn on_top(at: Point2) -> Point3 {
 /// 25) with a circle of radius 4 about (11, 15) in it, and the text "OI" at (24, 8); the part brought in and set up by
 /// its top, the Machining worked in with nothing selected.
 fn drawn_block(driver: &mut Driver) {
+    drawn_block_of(driver, |driver| {
+        let corners = qymcad_harness::Corners { from: Point2 { x: 3.0, y: 5.0 }, to: Point2 { x: 19.0, y: 25.0 } };
+        qymcad_harness::rectangle(driver, corners).expect("the rectangle");
+        qymcad_harness::circle(driver, Point2 { x: 11.0, y: 15.0 }, 4.0).expect("the circle");
+        crate::sketch::lay_letters(driver, Point2 { x: 24.0, y: 8.0 });
+    });
+}
+
+/// THE BLOCK WITH WHAT `draw` DRAWS ON ITS TOP, ON ITS SETUP: the part brought in and set up by its top, the Machining
+/// worked in with nothing selected.
+fn drawn_block_of(driver: &mut Driver, draw: impl FnOnce(&mut Driver)) {
     Fixture::Block.build(driver).expect("the block");
     qymcad_harness::sketch_on(driver, Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("a sketch on its top");
-    let corners = qymcad_harness::Corners { from: Point2 { x: 3.0, y: 5.0 }, to: Point2 { x: 19.0, y: 25.0 } };
-    qymcad_harness::rectangle(driver, corners).expect("the rectangle");
-    qymcad_harness::circle(driver, Point2 { x: 11.0, y: 15.0 }, 4.0).expect("the circle");
-    crate::sketch::lay_letters(driver, Point2 { x: 24.0, y: 8.0 });
+    draw(driver);
     driver.finish_open().expect("the sketch finished");
     qymcad_harness::machining_on(driver).expect("the Machining on");
     let clear = Aim::Face(on_top(Point2 { x: 37.0, y: 27.0 }));
@@ -235,6 +243,51 @@ fn a_changed_sketch_marks_its_operation_and_taking_again_clears_the_mark() {
     assert_eq!((before, after), (vec![1], vec![2]), "the curves of the engraving before and after");
     assert_eq!(taken, steps + 1, "taking again is not one step");
     assert!(!still, "the mark stays after the curves were taken again");
+}
+
+/// The centres of the two holes drawn on the top of the block.
+const HOLES: [Point2; 2] = [Point2 { x: 10.0, y: 10.0 }, Point2 { x: 30.0, y: 20.0 }];
+
+/// HOLES OF A CHANGED SKETCH TAKEN AGAIN ARE A STEP NAMED BY THE HOLES: a whole sketch drilled by its row, a circle
+/// more drawn in it in the CAD, "Take the holes again" of the menu of the drilling pressed - the circle is drilled too,
+/// as one step, and the step undo takes back is called by the holes, not by a contour.
+#[test]
+fn holes_of_a_changed_sketch_are_taken_again_as_a_step_named_by_the_holes() {
+    let mut driver = crate::start("machining-holes-again");
+    drawn_block_of(&mut driver, |driver| {
+        for at in HOLES {
+            qymcad_harness::circle(driver, at, qymcad_harness::SPOT_RADIUS).expect("a circle");
+        }
+    });
+    part_row_opened(&mut driver);
+    let sketch = sketch_row(&driver);
+    driver.run_named(qymcad::harness::MACHINING, code!("drill")).expect("the command run");
+    driver.settle().expect("settled");
+    driver.press_words(&sketch).expect("the row of the sketch clicked");
+    driver.settle().expect("settled");
+    driver.enter().expect("Enter");
+    driver.settle().expect("settled");
+    driver.clear_selection().expect("the selection let go");
+    press_machining(&mut driver).expect("the CAD worked in");
+    driver.open_row(AnyId::Sketch(last_sketch(&driver))).expect("the sketch opened");
+    driver.settle().expect("settled");
+    qymcad_harness::circle(&mut driver, Point2 { x: 25.0, y: 8.0 }, qymcad_harness::SPOT_RADIUS).expect("a circle");
+    driver.finish_open().expect("the sketch finished");
+    driver.settle().expect("the rebuild lands");
+    press_machining(&mut driver).expect("the Machining worked in");
+    let holes = |driver: &Driver| cam_operations(driver, |kind| Some(kind.holes()?.holes.len()));
+    let before = holes(&driver);
+    let steps = driver.undo_steps().expect("the steps");
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-drill-row"), 1);
+    crate::of_the_row(&mut driver, &row, key!("cam-take-holes-again"));
+    driver.settle().expect("settled");
+    let after = holes(&driver);
+    let made = driver.undo_steps().expect("the steps") - steps;
+    let called = driver.harness().read(|read| read.names().undo.first().map(|name| name.phrase.clone())).flatten();
+    driver.quit();
+    assert_eq!((before, after), (vec![2], vec![3]), "the holes of the drilling before and after");
+    assert_eq!(made, 1, "taking again is not one step");
+    assert_eq!(called, Some(qymcad_phrase::Phrase::new(key!("cam-step-take-holes-again"))), "the name of the step");
 }
 
 /// THE SKETCHES STAND ON THE COPY, NOT ON THE PART: the second block of an assembly with a line on its top brought in,

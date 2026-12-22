@@ -1009,6 +1009,7 @@ Names of records. A name the person typed is kept as typed; a name the program m
 - `pub fn joint_kind_name(kind: JointKind) -> Phrase` - The name of a kind of joint, as a phrase ("Revolute"): what a made name of a joint and the step that adds one say.
 - `pub fn relation_kind_name(kind: RelationKind) -> Phrase` - The name of a kind of relation, as a phrase ("Gear"): what a made name of a relation, the step that adds one and the panel of mates say.
 - `pub fn mate_kind_name(kind: &MateKind) -> Phrase` - The name of a kind of mate, as a phrase ("Width"): what a made name of a mate and the panel of mates say.
+- `pub fn constraint_kind_key(kind: &ConstraintKind) -> Key` - The catalogue key of the word of a kind of constraint or dimension of a sketch ("Parallel"): what its row of the card of the sketch names it by and a message about it says.
 - `pub fn feature_kind_name(code: FeatureCode) -> Phrase` - The name of a kind of node, as a phrase ("Fillet"): what a made name of a node and the step that creates one say.
 - `fn feature_kind_key(code: FeatureCode) -> Key` - The catalogue key that names a kind of node.
 - `pub enum Name` - The name of a record.

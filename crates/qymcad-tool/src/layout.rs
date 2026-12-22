@@ -160,8 +160,8 @@ pub enum BoxCell {
     Field(BoxField),
     /// An option of the tool.
     Option(BoxOption),
-    /// A mode group of the tool standing in the place of the row's caption, as one button that names the choice in
-    /// force and takes the next one when pressed: the sign of a round size, "\u{d8}" for a diameter or "R" for a
+    /// A mode group of the tool standing in the place of the row's caption, as a drop-down list showing the
+    /// choice in force: the sign of a round size, "\u{d8}" for a diameter or "R" for a
     /// radius, which the released box of a circle and an arc wore before its number.
     Lead(ModeKey),
 }
@@ -266,15 +266,6 @@ impl BoxLayout {
         })
     }
 
-    /// Whether mode group `group` leads a row of the layout: its one button stands in the place of the row's caption.
-    #[must_use]
-    pub fn leads(&self, group: &ModeKey) -> bool {
-        self.sections.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells).any(|cell| match cell {
-            BoxCell::Lead(mode) => mode == group,
-            BoxCell::Field(_) | BoxCell::Option(_) => false,
-        })
-    }
-
     /// Every field the rows name.
     fn fields(&self) -> impl Iterator<Item = &BoxField> {
         self.sections.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells).filter_map(|cell| match cell {
@@ -324,8 +315,8 @@ impl BoxRow {
         self
     }
 
-    /// The same row led by mode group `mode`: its choice in force stands in the place of the caption, pressed to take
-    /// the next.
+    /// The same row led by mode group `mode`: its drop-down list stands in the place of the caption, showing the
+    /// choice in force.
     #[must_use]
     pub fn led(mut self, mode: &ModeKey) -> BoxRow {
         self.cells.insert(0, BoxCell::Lead(mode.clone()));

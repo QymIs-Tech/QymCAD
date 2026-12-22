@@ -24,6 +24,8 @@ pub struct SketchSpots {
 /// One place of a hole in the plane of a sketch.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SketchSpot {
+    /// The point or the circle of the sketch it is of; the circle where a point stands at one.
+    pub of: AnyId,
     /// Where it stands.
     pub at: Point2,
     /// The diameter of the circle it is the centre of; `None` for a lone point, which takes the cutter's.
@@ -60,7 +62,8 @@ pub fn sketch_spots(read: SketchRead<'_>, picks: &[AnyId]) -> Result<SketchSpots
 /// `spot` put in `spots`, once: a place met again keeps the diameter of a circle either of the two had.
 fn put_once(spots: &mut Vec<SketchSpot>, spot: SketchSpot) {
     match spots.iter_mut().find(|held| held.at.distance(spot.at) <= tol::SAME_POINT.mm) {
-        Some(held) => held.across = held.across.or(spot.across),
+        Some(held) if held.across.is_none() && spot.across.is_some() => *held = SketchSpot { at: held.at, ..spot },
+        Some(_) => {}
         None => spots.push(spot),
     }
 }
@@ -85,7 +88,11 @@ impl SpotRead<'_> {
                 self.circle(entity).map(|spot| vec![spot]).ok_or(RunsRefused::NotASpot)
             }
             AnyId::Sketch(_) => {
-                let points = self.sketch.lone_points().map(|point| SketchSpot { at: point.at, across: None });
+                let points = self.sketch.lone_points().map(|point| SketchSpot {
+                    of: AnyId::SketchPoint(point.id),
+                    at: point.at,
+                    across: None,
+                });
                 let drawn = self.sketch.entities.iter().filter(|entity| self.sketch.draws(entity.id));
                 let circles = drawn.filter(|entity| matches!(entity.kind, EntityKind::Circle { .. }));
                 Ok(points.chain(circles.filter_map(|entity| self.circle(entity))).collect())
@@ -117,14 +124,15 @@ impl SpotRead<'_> {
     /// The place of the point `point`.
     fn point(self, point: Id<SketchPointRec>) -> Result<SketchSpot, RunsRefused> {
         let record = self.sketch.points.get(point).ok_or(RunsRefused::NothingOfSketch)?;
-        Ok(SketchSpot { at: record.at, across: None })
+        Ok(SketchSpot { of: AnyId::SketchPoint(point), at: record.at, across: None })
     }
 
     /// The centre and the diameter of `entity` laid as a whole circle; `None` for any other curve.
     fn circle(self, entity: &EntityRec) -> Option<SketchSpot> {
         match self.sketch.curve_as_laid(entity, self.laid)? {
             Curve::Round(round) if round.sweep == Sweep::Whole => {
-                Some(SketchSpot { at: round.centre, across: Some(Length::mm(2.0 * round.radius)) })
+                let across = Some(Length::mm(2.0 * round.radius));
+                Some(SketchSpot { of: AnyId::Entity(entity.id), at: round.centre, across })
             }
             Curve::Round(_) | Curve::Line(_) | Curve::Spline(_) | Curve::Oval(_) => None,
         }

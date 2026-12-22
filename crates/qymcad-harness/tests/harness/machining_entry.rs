@@ -3,7 +3,7 @@
 //! record and stands in the box again when the operation is reopened; the place a contour begins at is clicked on its
 //! part and its path begins there.
 
-use qymcad_cam::{ContourRecord, OpEntry, OpLead, PocketRecord};
+use qymcad_cam::{ContourRecord, OpEntry, OpLead, OpLeads, PocketRecord};
 use qymcad_harness::{Driver, Fixture};
 use qymcad_math::Point3;
 use qymcad_phrase::key;
@@ -20,13 +20,15 @@ const LEAD_OUT: Code = code!("lead-out-size");
 const RUN_OUT: Code = code!("run-out");
 
 /// A choice of a group of the section.
-struct Chosen {
-    group: Code,
-    choice: Code,
+pub(crate) struct Chosen {
+    /// The group.
+    pub(crate) group: Code,
+    /// The choice of it.
+    pub(crate) choice: Code,
 }
 
 /// Chooses `chosen`.
-fn choose(driver: &mut Driver, chosen: Chosen) {
+pub(crate) fn choose(driver: &mut Driver, chosen: Chosen) {
     let Chosen { group, choice } = chosen;
     let mode = ModeIs { group: ModeKey::of(group), choice: ChoiceKey::of(choice) };
     driver.set_mode(&mode).unwrap_or_else(|fault| panic!("{mode:?}: {fault:?}"));
@@ -41,7 +43,7 @@ fn turn_on(driver: &mut Driver, key: Code) {
 }
 
 /// Types `text` in the field `field`.
-fn put(driver: &mut Driver, field: &Code, text: &str) {
+pub(crate) fn put(driver: &mut Driver, field: &Code, text: &str) {
     driver.type_field(&FieldKey::of(field.clone()), text).unwrap_or_else(|fault| panic!("{field:?}: {fault:?}"));
 }
 
@@ -104,6 +106,34 @@ fn a_contour_left_as_offered_goes_down_a_ramp_and_leaves_by_an_arc_of_half_its_c
     );
     assert_eq!(made.corners, InnerCorners::Rounded);
     assert_eq!(made.start, None);
+    driver.quit();
+}
+
+#[test]
+fn the_leads_of_the_walls_of_a_pocket_are_none_until_chosen_kept_and_shown_again() {
+    let mut driver = block_in_hand("machining-entry-pocket-leads", code!("pocket"));
+    put(&mut driver, &code!("depth"), "4");
+    enter(&mut driver);
+    let plain = the_one(pockets(&driver));
+    assert_eq!(plain.leads, OpLeads::default(), "a lead nobody asked");
+    reopened(&mut driver, key!("cam-plan-pocket-row"));
+    choose(&mut driver, Chosen { group: code!("lead-in"), choice: code!("arc") });
+    put(&mut driver, &LEAD_IN, "1.5");
+    choose(&mut driver, Chosen { group: code!("lead-out"), choice: code!("line") });
+    put(&mut driver, &LEAD_OUT, "2");
+    enter(&mut driver);
+    let led = the_one(pockets(&driver));
+    let kept = matches!(led.leads, OpLeads { lead_in: OpLead::Arc { radius }, lead_out: OpLead::Straight { length } }
+        if Near { to: 1.5 }.holds(radius.mm) && Near { to: 2.0 }.holds(length.mm));
+    assert!(kept, "{:?}", led.leads);
+    assert_eq!(led, PocketRecord { leads: led.leads, ..plain }, "the leads change the rest");
+
+    // one lead let go: the other stands in the box as it was
+    reopened(&mut driver, key!("cam-plan-pocket-row"));
+    choose(&mut driver, Chosen { group: code!("lead-out"), choice: code!("none") });
+    enter(&mut driver);
+    let leads = OpLeads { lead_out: OpLead::Direct, ..led.leads };
+    assert_eq!(the_one(pockets(&driver)), PocketRecord { leads, ..led });
     driver.quit();
 }
 
@@ -171,9 +201,9 @@ fn a_contour_begins_at_the_place_clicked_on_its_part_which_is_marked_and_comes_b
     turn_on(&mut driver, code!("start-placed"));
     let asked = driver.say(key!("cam-start-ask"));
     assert!(driver.command_bar_shows(&asked), "the tool does not say where to click");
-    // the left edge of the top, 5 from its far end: the opened box of the tool stands over the right one; its middle
+    // the right edge of the top, 5 from its near end: the opened box of the tool stands over the left one; its middle
     // is 15
-    let place = Point3 { x: 0.0, y: 25.0, z: height };
+    let place = Point3 { x: qymcad_tool::kit::BLOCK.width, y: 5.0, z: height };
     driver.click_aim(&Aim::Edge(place)).expect("the edge clicked");
     driver.settle().expect("the program comes to rest");
     assert!(driver.pixels_of(&marks).expect("a picture of the view") > before + 10, "the place clicked is not marked");

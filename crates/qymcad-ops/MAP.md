@@ -1209,7 +1209,10 @@ Where every range of a typed value is declared, and the routing of each [`ValueK
 
 An edge of a body as a curve of a plane: the one laying of the edges the kernel built - with the points it drew
 
-- `pub fn flat_edge(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: Placement) -> Option<Curve>` - AN EDGE OF A BODY LAID INTO THE PLANE `frame`, its points first carried by `carry`: a circle or an arc whose axis stands along the normal of the plane lands as a circle or an arc, a straight edge as a line, any other as the spline through the points the kernel laid it as, within the sag of the mesh.
+- `pub fn flat_edge(edge: &MeshEdge<NameId>, line: Option<&EdgeLine>, frame: Frame3, carry: Placement) -> Option<Curve>` - AN EDGE OF A BODY LAID INTO THE PLANE `frame`, its points first carried by `carry`: a circle or an arc whose axis stands along the normal of the plane lands as a circle or an arc, one seen at an angle as an ellipse or an arc of one, one seen edge on as the line it covers, a straight edge as a line, any other as the spline through the points the kernel laid it as, within the sag of the mesh.
+- `fn passing(run: ArcRun, middle: Angle) -> Winding` - The way an arc of the angles `run` turns to pass its `middle`.
+- `fn tilted(edge: &MeshEdge<NameId>, circle: EdgeCircle, frame: Frame3, carry: Placement) -> Option<Curve>` - A CIRCLE SEEN AT AN ANGLE, exact: the diameter of it that lies along the plane keeps its length and is the major axis, the one square to it is foreshortened and is the minor, and the angles round the circle are the eccentric angles of the ellipse.
+- `fn edge_on(oval: &EllipseArc2) -> Segment2` - The segment an ellipse with no width covers: from the least share of its major axis it reaches to the greatest, run the way its ends stand.
 - `const NODES_FIRST: usize` - How many nodes the spline of a curved edge is first laid through, doubled until it runs within the sag of the mesh: few enough that a gentle curve stays light, enough that the first try is a spline of a few spans.
 - `const NODES_MOST: usize` - The most nodes the spline of a curved edge is laid through: each node is a point of the sketch the solver holds.
 - `fn thinned(points: &[Point2], closure: Closure) -> Option<BSpline>` - THE SPLINE OF A CURVED EDGE THROUGH A FEW OF ITS POINTS: through `NODES_FIRST` points picked evenly along it, then twice as many, until every point of the edge stands within the sag of the mesh (`tol::SAG_MAX`) of the spline, or `NODES_MOST` are taken, or every point is.
@@ -2659,6 +2662,7 @@ An exact curve laid as a stored curve of a sketch: the pieces a trim, a break or
 - `fn relay_as(work: &mut Work<'_, '_>, relay: Relay<'_>) -> Result<(), Refusal>`
 - `fn end_point(work: &mut Work<'_, '_>, anchor: Option<Id<SketchPointRec>>, at: Point2) -> Result<Id<SketchPointRec>, Refusal>` - The point at `at`: the anchor when one is given (it stands there already), else a new point.
 - `fn kept_point(work: &mut Work<'_, '_>, kept: Option<Id<SketchPointRec>>, at: Point2) -> Result<Id<SketchPointRec>, Refusal>` - A point kept from the curve laid before, moved to `at`, or a new one.
+- `fn centre_of(kind: &EntityKind) -> Option<Id<SketchPointRec>>` - The centre a curve laid again keeps, where it had one: that of a circle or an arc, or of an ellipse, so a circle seen at an angle keeps the point it stands about and what is centred on it.
 - `fn kind_for(work: &mut Work<'_, '_>, curve: &Curve, anchors: Anchors, keep: Option<&EntityKind>) -> Result<EntityKind, Refusal>` - The stored shape of `curve`.
 - `pub(super) fn spline_node(point: Id<SketchPointRec>, handle: Option<NodeTangents>) -> SplineNode` - The node of a stored spline at `point`, held by the tangents of `handle`: one tangent where the curve arrives and leaves the same way, none where the node follows its neighbours.
 - `pub(super) fn spline_ends(curve: &Curve) -> SplineEnds` - How a stored spline laid as `curve` ends: closed on itself or open.
@@ -2839,7 +2843,8 @@ Body geometry projected into a sketch: a projection record per edge reference or
 - `fn asked_where_made(view: DocView<'_>, facts: &dyn DerivedFacts, op: &ProjectInto) -> Vec<Asked>` - The records the request `op` makes, each reading its edges on a body not built on its sketch ([`read_where_made`]).
 - `pub(super) fn project(edit: &mut Edit<'_>, op: &ProjectInto, facts: &dyn DerivedFacts) -> Result<Applied, Refusal>` - Makes the projections of body geometry into a sketch, their curves laid from the edges `facts` puts into it.
 - `struct Laid` - What the edges of one projection were laid as.
-- `struct HeldEnd` - An end of a curve of a projection, where its edge stands now: the point, and its place read from the curve as the rebuild laid it again, or from the stored point where nothing was laid again.
+- `pub(super) struct HeldEnd` - An end of a curve of a projection, where its edge stands now: the point, and its place read from the curve as the rebuild laid it again, or from the stored point where nothing was laid again.
+- `pub(super) fn hold_ends(work: &Work<'_, '_>, kind: &EntityKind, ends: &mut Vec<HeldEnd>)` - Adds the ends of a curve laid as `kind` to `ends`, each point once.
 - `fn lay_edges(work: &mut Work<'_, '_>, edges: &[ProjectedEdge], mut ends: Vec<HeldEnd>, usage: EntityUse) -> Result<Laid, Refusal>` - Lays the edges as curves of the sketch of `usage`, touching edges sharing their end points with each other and with `ends` (the ends of the curves the projection holds already, where their edges stand now); an edge of no length is no curve.
 - `fn has_length(edge: &ProjectedEdge) -> bool` - Whether an edge lays as a curve: one of no length lays as none.
 - `fn source_of(record: &ProjectionSource) -> ProjSource` - The source of a stored projection as the derived data is asked about it.
@@ -2847,14 +2852,39 @@ Body geometry projected into a sketch: a projection record per edge reference or
 - `fn fresh_of(projection: &ProjectionRec, edges: Vec<ProjectedEdge>) -> Vec<ProjectedEdge>` - The edges of `edges` a projection has no curve for: for one that follows its body, every edge no curve of it names (a face that gained edges since); for a fixed one, every edge while it holds no curve (it was made where nothing was derived), and none once it holds some (a fixed projection does not follow its body).
 - `fn to_lay(sketch: &SketchRec, facts: &dyn DerivedFacts) -> Vec<Fresh>` - Every projection of `sketch` with edges `facts` gives that no curve of it holds.
 - `pub(super) fn nothing_to_lay(view: DocView<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Option<Refusal>` - The refusal of a lay of the projections of a sketch where there is nothing to lay: every edge the derived data gives is held by a curve already, and every curve stands where its body lays it now, or nothing is built for them.
-- `pub(super) fn lay_projections(edit: &mut Edit<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Result<Applied, Refusal>` - Lays the edges of the projections of a sketch that no curve of theirs holds, from the edges `facts` puts into the sketch: each projection gains the curves and their points, the new curves sharing their ends with the curves it held.
+- `pub(super) fn lay_projections(edit: &mut Edit<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Result<Applied, Refusal>` - Lays the projections of a sketch as `facts` lay them now: a curve whose edge is of another kind is laid again under its id, the edges no curve holds are laid as new curves sharing their ends with the curves the projection held, and every other curve is written where its edge stands.
+- `fn points_under(sketch: &SketchRec, curves: &[ProjectedCurve]) -> Vec<Id<SketchPointRec>>` - Every point the curves of a projection stand on, each once, in the order of the curves.
 - `fn usage_of(sketch: &SketchRec, projection: &ProjectionRec) -> EntityUse` - What the curves of a projection are laid as: what its first curve is now (the person may have switched it), and for a projection that holds none, what it was made as - a construction projection made before its body was built lays its edges as construction when they come.
-- `fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>>` - The end of a curve laid before that stands at `at` now, which a curve laid after shares.
-- `struct Parted` - The ends of the curves a projection holds, where their edges stand now, and the points made where a shared end came apart.
-- `fn held_ends(work: &mut Work<'_, '_>, held: &ProjectionRec, now: &BTreeMap<Id<EntityRec>, Curve>) -> Result<Parted, Refusal>` - The ends of the curves of the projection `held` where their edges stand now (`now`, the curves the rebuild laid again; a curve not laid again stands on its stored points).
+- `pub(super) fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>>` - The end of a curve laid before that stands at `at` now, which a curve laid after shares.
+- `fn held_ends(work: &mut Work<'_, '_>, held: &ProjectionRec, now: &BTreeMap<Id<EntityRec>, Curve>) -> Result<Vec<HeldEnd>, Refusal>` - The ends of the curves of the projection `held` where their edges stand now (`now`, the curves the rebuild laid again; a curve not laid again stands on its stored points).
 - `pub(super) fn release(edit: &mut Edit<'_>, op: ProjectionAt) -> Result<Applied, Refusal>` - Releases a projection: the record goes, its points and curves stay as plain geometry.
 - `pub(super) fn remove(edit: &mut Edit<'_>, op: ProjectionAt) -> Result<Applied, Refusal>` - Removes a projection with its points and curves, by the one delete policy.
 - `pub(super) fn drives(projection: &ProjectionRec) -> bool` - Whether a projection keeps its points driven in the solve: one that follows its body does; a fixed one is plain geometry the solve moves.
+
+## `qymcad_ops::sketch::recast`
+
+A curve of a projection laid again as a curve of ANOTHER KIND: the edge it follows was a circle and is seen as an
+
+- `pub(super) struct Turned` - A stored curve and the curve of another kind its edge lays now.
+- `pub(super) struct Recast` - A curve laid again as another kind: its id and the shape it had.
+- `pub(super) fn recast(work: &mut Work<'_, '_>, turned: Turned<'_>, ends: &mut Vec<HeldEnd>) -> Result<Option<Recast>, Refusal>` - Lays `turned` again under its id as the kind its edge has now.
+- `fn anchored(work: &mut Work<'_, '_>, was: &EntityKind, held: &[HeldEnd], at: Ends2) -> Anchors` - The points a curve ending at `at` takes as its ends: those of `held` standing there, else its own ends of before no other curve holds elsewhere, the nearer one first, moved to their places.
+- `fn take_nearest(work: &mut Work<'_, '_>, own: &mut Vec<Id<SketchPointRec>>, at: Point2) -> Option<Id<SketchPointRec>>` - The point of `own` standing nearest to `at`, taken out of `own` and moved there; `None` when none is left.
+- `fn carry_nodes(work: &mut Work<'_, '_>, was: &EntityKind, curve: &Curve)` - Moves the inner nodes of the spline `was` onto the nodes of `curve` at the nearest share of the run, each new node taken once: laid again, a node standing where an old one stands keeps its point and the ties on it ([`super::lay::relay`]).
+- `pub(super) fn left_alone(sketch: &SketchRec, recasts: &[Recast]) -> Vec<AnyId>` - The points the curves of `recasts` stood on and no curve stands on now, the frame of the sheet left out.
+- `pub(super) fn carry_ties(work: &mut Work<'_, '_>, recast: &Recast) -> Vec<AnyId>` - Writes every tie that names the curve of `recast` by its old kind for the kind it is now, and answers the ties the new kind gives no meaning, to be removed.
+- `enum Tie` - What becomes of a tie when the curve it names is laid as another kind.
+- `struct Named` - The names a tie could know the old curve by, and the curve as it is laid now.
+- `impl<'k> Named<'k>`
+  - `fn of(sketch: &SketchRec, recast: &Recast, kind: &'k EntityKind) -> Named<'k>` - The names of the curve of `recast`, laid as `kind` now.
+  - `fn carried(&self, sketch: &SketchRec, tie: &ConstraintKind) -> Tie` - What `tie` becomes.
+  - `fn point_held(&self, tie: &ConstraintKind) -> Option<Id<SketchPointRec>>` - The point `tie` holds on the old curve.
+  - `fn touched_with(&self, sketch: &SketchRec, tie: &ConstraintKind) -> Option<CurveRef>` - The curve `tie` makes the old curve touch.
+  - `fn of_the_old_kind_alone(&self, tie: &ConstraintKind) -> bool` - Whether `tie` says something of the old curve only its kind has: a direction or a length of a line, a radius of a round curve, the length or the middle of an arc.
+  - `fn is_line(&self, line: LinePoints) -> bool` - Whether `line` names the line the curve was, either way round.
+  - `fn is_centre(&self, centre: Id<SketchPointRec>) -> bool` - Whether `centre` names the round curve it was.
+  - `fn is_arc(&self, arc: ArcPoints) -> bool` - Whether `arc` names the arc it was.
+  - `fn is_curve(&self, curve: &CurveRef) -> bool` - Whether `curve` names the curve it was.
 
 ## `qymcad_ops::sketch::rect`
 
@@ -2930,14 +2960,19 @@ The refusals of the sketch family, one function each: a catalogue key, its argum
 The curves of a sketch's projections as the rebuild laid them again from the body it built
 
 - `pub(super) fn relaid(sketch: &SketchRec, facts: &dyn DerivedFacts) -> BTreeMap<Id<EntityRec>, Curve>` - The curves of the projections of `sketch` that follow their body, by the stored curve each lays again, as `facts` give them.
-- `pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool` - WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: a point of it the re-laid curve puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored, or a whole circle whose radius it changes by more than that.
+- `pub(super) fn of_another_kind(sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Vec<Id<EntityRec>>` - The curves of `relaid` whose edge lays now as a curve of another kind than `sketch` stores: a line where an arc is stored, an ellipse where a circle is, a spline through another number of nodes.
+- `pub(super) fn relaid_moved(sketch: &SketchRec, facts: &dyn DerivedFacts) -> bool` - WHETHER A CURVE OF A PROJECTION OF `sketch` STANDS OFF WHERE ITS BODY LAYS IT NOW: it is of another kind now ([`of_another_kind`]), a point of it the re-laid curve puts more than [`qymcad_math::tol::SKETCH_WELD`] away from where it is stored, a tangent of a node of a spline or the radius of a whole circle it changes by more than that.
 - `pub(super) struct Moved` - A point of the sketch moved to where a re-laid curve puts it.
 - `pub(super) fn places(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Vec<Moved>` - Where the points of the stored curve `kind` go for it to stand as its re-laid `curve`: what the projection reads its ends from, where the body stands now.
 - `struct Placed` - What a stored curve is written as to stand where its re-laid curve stands.
-- `pub(super) fn write_back(sketch: &mut SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>)` - Writes the points of every curve of `relaid` into `sketch` where its re-laid curve puts them, and the radius of a whole circle.
+- `impl Placed`
+  - `fn by(points: Vec<Moved>) -> Placed` - A curve that stands by its points alone.
+- `pub(super) fn write_back(sketch: &mut SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>)` - Writes the points of every curve of `relaid` into `sketch` where its re-laid curve puts them, the radius of a whole circle and the tangents of a spline.
+- `struct Bent` - The nodes a spline is written with.
 - `struct Radius` - The radius a whole circle is written with.
 - `fn run_ends(curve: &Curve, sweep: Angle, stored: Turning) -> Ends` - The ends of a run, the way the stored curve runs: its start at the start of the re-laid curve when both turn the same way, else at its end (the same arc, walked from its other end).
 - `struct Ends` - Where the two ends of a stored arc or line go.
+- `fn retied(stored: &[SplineNode], laid: &[Option<NodeTangents>]) -> Option<Vec<SplineNode>>` - The nodes `stored` on their points with the tangents of `laid`; `None` when every stored tangent stands within [`qymcad_math::tol::SKETCH_WELD`] of the laid one, so a spline nothing bent is not written.
 - `fn placed(sketch: &SketchRec, kind: &EntityKind, curve: &Curve) -> Option<Placed>` - Where the points of a stored curve go for it to stand as `curve`; `None` when `curve` is of another kind.
 
 ## `qymcad_ops::sketch::runs`

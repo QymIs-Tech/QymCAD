@@ -8,12 +8,14 @@
 //! changes only its mark, so only the comparison runs again.
 
 use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use qymcad_cam::{CamSection, OperationId, ProgramOf, ProgramPlan, SetupId};
 use qymcad_doc::Refusal;
 use qymcad_home::{FileMark, OnDisk, WrittenLedger};
+use qymcad_kernel_port::Stop;
 use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, Keeps};
 use qymcad_phrase::{Arg, Notice, Phrase, ShownWords, key};
@@ -23,7 +25,7 @@ use crate::derived::{Seen, seen};
 use crate::kit::{KitAt, KitFrom, KitRead, kit_of, shelf_in};
 use crate::kit_text::KitKind;
 use crate::output::{FileFrom, Numbered, file_from};
-use crate::path_view::{PathFound, path_seen};
+use crate::path_view::{PathFound, Paths};
 use crate::row_state::LostRead;
 
 /// What tells the files of the programs apart from another value the Machining derives; one set is kept at a time.
@@ -87,33 +89,30 @@ pub(crate) enum FileStands {
     NoFolder,
 }
 
-/// The path of an operation the programs write, or why there is none: a refused path refuses its file, not the window.
-#[derive(Clone)]
-struct OperationPath {
-    operation: OperationId,
-    path: Result<Arc<PathFound>, Phrase>,
-}
+/// The paths of the operations the programs write, or why there is none of one: a refused path refuses its file, not
+/// the window.
+type PathsFound = BTreeMap<OperationId, Result<Arc<PathFound>, Phrase>>;
 
 /// THE PATHS OF EVERY OPERATION `plans` WRITE, as the view computed them; waiting while one is still computed.
-fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>> {
-    let mut found = Vec::new();
-    for file in plans.iter().flat_map(|plan| &plan.files) {
-        let Some(entry) = lost.section.operation_entry(file.operation) else { continue };
-        let path = match path_seen(entry, lost.section, lost.facts) {
+fn paths_found(lost: LostRead<'_>, paths: &Paths<'_>, plans: &[ProgramPlan]) -> Seen<PathsFound> {
+    let written: BTreeSet<OperationId> = plans.iter().flat_map(|plan| &plan.files).map(|file| file.operation).collect();
+    let mut found = PathsFound::new();
+    for entry in lost.section.operations().filter(|entry| written.contains(&entry.id)) {
+        let path = match paths.seen(entry, lost.facts) {
             Seen::Ready(path) => Ok(path),
             Seen::Waiting => return Seen::Waiting,
             Seen::Refused(why) => Err(lost.refused_said(entry, why)),
         };
-        found.push(OperationPath { operation: file.operation, path });
+        found.insert(entry.id, path);
     }
     Seen::Ready(found)
 }
 
 /// THE PROGRAMS OF `section` MADE, as a frame finds them: ready, being made, or refused whole.
 pub(crate) fn programs_seen(section: &CamSection, from: KitFrom<'_>, view: &BenchView<'_>) -> Seen<ProgramsMade> {
-    let plans = section.program_plans();
+    let plans = from.own.programs_of(section);
     let lost = LostRead { section, sides: from.sides, facts: view.facts };
-    let paths = match paths(lost, &plans) {
+    let paths = match paths_found(lost, &from.own.paths_of(section), &plans) {
         Seen::Ready(paths) => paths,
         Seen::Waiting => return Seen::Waiting,
         Seen::Refused(why) => return Seen::Refused(why),
@@ -134,7 +133,7 @@ pub(crate) fn programs_seen(section: &CamSection, from: KitFrom<'_>, view: &Benc
             .collect();
         Arc::new(Making {
             section: section.clone(),
-            plans: plans.clone(),
+            plans: Arc::clone(&plans),
             paths: paths.clone(),
             kits,
             words: view.words.owned(),
@@ -157,8 +156,8 @@ struct SetupKit {
 /// The programs made off the window's thread.
 struct Making {
     section: CamSection,
-    plans: Vec<ProgramPlan>,
-    paths: Vec<OperationPath>,
+    plans: Arc<[ProgramPlan]>,
+    paths: PathsFound,
     kits: Vec<SetupKit>,
     words: Arc<dyn ShownWords + Send + Sync>,
 }
@@ -171,8 +170,7 @@ impl Making {
         let gone = || Phrase::new(key!("cam-write-no-operation"));
         let kit = self.kits.iter().find(|kit| kit.setup == plan.setup).ok_or_else(gone)?;
         let kit = kit.kit.as_ref().map_err(said)?;
-        let path = self.paths.iter().find(|path| path.operation == file.operation).ok_or_else(gone)?;
-        let path = path.path.as_ref().map_err(Phrase::clone)?;
+        let path = self.paths.get(&file.operation).ok_or_else(gone)?.as_ref().map_err(Phrase::clone)?;
         let from = FileFrom { path: &path.path, kit, words: self.words.as_ref() };
         let at = Numbered { place: file.place, number };
         let made = file_from(&self.section, file.operation, at, from).map_err(|refusal| said(&refusal))?;
@@ -182,10 +180,10 @@ impl Making {
 }
 
 impl Derive for Making {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let mut made: Vec<ProgramMade> = Vec::with_capacity(self.plans.len());
         let mut taken = Taken::default();
-        for plan in &self.plans {
+        for plan in &*self.plans {
             let files = plan
                 .files
                 .iter()
@@ -274,7 +272,7 @@ struct DiskLooked {
 }
 
 impl Derive for DiskLooked {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let ledger = WrittenLedger::read(&self.folder);
         let stands: Arc<[FileStands]> = self
             .targets

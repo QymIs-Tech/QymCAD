@@ -11,8 +11,8 @@ use qymcad_value::{CountRange, Stride, steps_of};
 use crate::cut::layers;
 use crate::pocket::Clearing;
 use crate::{
-    Direction, EndMill, Entry, FeedTable, Heights, InnerCorners, PocketJob, PocketRefusal, SpindleTurn, StepDown,
-    Stepover, Toolpath, ToolpathWriter,
+    Direction, EndMill, Entry, FeedTable, Heights, InnerCorners, Leads, PocketJob, PocketRefusal, SpindleTurn,
+    StepDown, Stepover, Toolpath, ToolpathWriter,
 };
 
 /// A flat area of a part and what stands round it.
@@ -50,6 +50,9 @@ pub struct FlatsJob<'a, T: Copy> {
     pub spindle: SpindleTurn,
     /// How the cutter goes from one level of an area to the next ([`crate::PocketJob::between`]).
     pub between: crate::Between,
+    /// How the cutter comes onto the loops along the edges of an area and leaves them ([`crate::PocketJob::leads`]);
+    /// straight across where an area has no room for them.
+    pub leads: Leads,
 }
 
 /// How far past the open edges of an area the centre of the cutter goes, as a share of the radius of its flat: half of
@@ -139,7 +142,15 @@ impl<T: Copy> FlatsJob<'_, T> {
         let mut run = AreaRun { cleared: 0, narrow: None };
         for region in &rooms {
             // the rooms are where the centre stands: the first ring runs along their walls
-            match pocket.clear(writer, Clearing { region, keep: 0.0, levels: &levels }) {
+            let clearing = Clearing { region, keep: 0.0, levels: &levels };
+            // the loops are laid before the first move of a room is written, so a room refused has written none
+            let cleared = match pocket.clear(writer, clearing) {
+                Err(PocketRefusal::LeadHitsWall) => {
+                    PocketJob { leads: Leads::DIRECT, ..pocket }.clear(writer, clearing)
+                }
+                laid => laid,
+            };
+            match cleared {
                 Ok(()) => run.cleared += 1,
                 Err(narrow @ PocketRefusal::HelixTooWide { .. }) => run.narrow = Some(narrow),
                 Err(refused) => return Err(refused),
@@ -165,6 +176,7 @@ impl<T: Copy> FlatsJob<'_, T> {
             direction: self.direction,
             spindle: self.spindle,
             between: self.between,
+            leads: self.leads,
         }
     }
 

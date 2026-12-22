@@ -8,7 +8,7 @@ use qymcad_toolpath::{ChamferAsk, ChamferCut, Direction, InputRefusal};
 use serde::{Deserialize, Serialize};
 
 use crate::operation::CutAsk;
-use crate::{CamTool, ContourSide, CurvesTaken, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
+use crate::{CamTool, ContourSide, CurvesTaken, FeedHeight, HeightAt, HeightFrom, JobValues, OpHeights, OpRates};
 
 /// How wide a fresh chamfer is, mm: the edge of a part of wood, plastics or aluminium broken so it does not cut a
 /// hand and does not splinter.
@@ -32,8 +32,11 @@ pub struct ChamferRecord {
     pub tip_offset: Length,
     /// Where the cutter travels between chains.
     pub clearance: HeightAt,
-    /// Where it rises to between passes and plunges from.
+    /// Where it rises to between passes.
     pub retract: HeightAt,
+    /// Where it feeds down from; the retract unwritten.
+    #[serde(default, skip_serializing_if = "FeedHeight::is_retract")]
+    pub feed: FeedHeight,
     /// The feeds and the speed.
     pub rates: OpRates,
     /// Climb or conventional.
@@ -52,6 +55,7 @@ impl ChamferRecord {
             tip_offset: Length::mm(FIRST_TIP_OFFSET),
             clearance: OpHeights::DEFAULT.clearance,
             retract: OpHeights::DEFAULT.retract,
+            feed: FeedHeight::Retract,
             rates: OpRates::ENGRAVER,
             direction: Direction::Climb,
         }
@@ -66,8 +70,8 @@ impl ChamferRecord {
         tool.record.shape.cone()?.chamfer(ChamferAsk { width: self.width, tip_offset: self.tip_offset })
     }
 
-    /// THE CUT OF THE CHAMFER WITH `tool`, worked out once: where the cone runs, the four heights from the edges down to
-    /// where its point goes, and the values of its one pass of the whole depth.
+    /// THE CUT OF THE CHAMFER WITH `tool`, worked out once: where the cone runs, the four heights from the edges down
+    /// to where its point goes, and the values of its one pass of the whole depth.
     ///
     /// # Errors
     ///
@@ -79,6 +83,7 @@ impl ChamferRecord {
             retract: self.retract,
             top: HeightAt { from: HeightFrom::Chain, offset: Length::mm(0.0) },
             bottom: HeightAt { from: HeightFrom::Chain, offset: Length::mm(-cut.depth.mm) },
+            feed: self.feed,
         };
         let cutter = tool.record.shape.on_a_line()?;
         let values = JobValues::of(CutAsk { tool, cutter, step_down: cut.depth, rates: self.rates })?;

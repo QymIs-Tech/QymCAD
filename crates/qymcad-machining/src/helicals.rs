@@ -103,10 +103,11 @@ impl Said for ThreadSaid {
 
 /// THE BORING OR THE THREAD MILLING `request` ASKS of `sort`: the holes its picks name ([`holes_read`]), cut in the
 /// setup chosen, the cutter chosen or the fresh one of the diameter typed; a boring the pitch typed (a tenth of the
-/// cutter, no more than 1 mm, untyped) and what it takes out chosen; a thread the size typed (the metric coarse one the
-/// hole is drilled for untyped), its pitch (the coarse one of the size untyped), its hand chosen and its passes typed
-/// (one untyped; past [`qymcad_toolpath::ThreadMillJob::MOST_PASSES`] the path refuses them); conventional where
-/// switched; the rest the defaults of a fresh one.
+/// cutter, no more than 1 mm, untyped), what it takes out chosen and what its finishing pass takes where switched; a
+/// thread the size typed (the metric coarse one the hole is drilled for untyped), its pitch (the coarse one of the size
+/// untyped), its hand chosen and its passes typed (one untyped; past
+/// [`qymcad_toolpath::ThreadMillJob::MOST_PASSES`] the path refuses them); conventional where switched; the rest the
+/// defaults of a fresh one.
 ///
 /// # Errors
 ///
@@ -134,6 +135,7 @@ pub(crate) fn helical_asked(
             let mut record = BoreRecord::of(holes, &tool).ok_or_else(|| told(&HolesSaid::NotAHole))?;
             record.pitch = number(PITCH)?.map_or(record.pitch, Length::mm);
             record.clear = CLEAR.asked(request);
+            record.finish = crate::wall_fields::finish_asked(request)?;
             record.direction = direction;
             OperationKind::Bore(record)
         }

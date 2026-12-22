@@ -27,7 +27,8 @@ pub struct ThreadAt {
     pub blank: Length,
     /// The mouth of the hole: the thread runs up to it.
     pub top: f64,
-    /// The lowest the lowest tooth goes.
+    /// The lowest the end of the cutter goes: its lowest tooth stands over it by its tip
+    /// ([`crate::ThreadMillSize::tip`]).
     pub bottom: f64,
 }
 
@@ -70,6 +71,13 @@ pub enum ThreadRefusal {
         major: Length,
         /// The diameter of the hole.
         hole: Length,
+    },
+    /// The end of the cutter fills the hole before its lowest tooth comes to the mouth.
+    TipFillsHole {
+        /// How far under its teeth the end of the cutter stands.
+        tip: Length,
+        /// How deep the end goes.
+        depth: Length,
     },
     /// No pass, or more than a thread is milled in.
     PassesOutOfRange {
@@ -128,13 +136,15 @@ impl ThreadMillJob<'_> {
     /// pass deeper into the wall, the last at the major diameter, the length of the thread in steps of as many pitches
     /// as the cutter has rows - each down the axis, an arc onto the circle a quarter of a pitch along the axis, one
     /// turn of one pitch along it, which its rows cut all at once, an arc back to the axis a quarter of a pitch
-    /// further, never below the bottom of the thread - and up out of the hole.
+    /// further, its end never below the bottom asked - and up out of the hole. The levels are those of the end of the
+    /// cutter; the thread runs from its lowest tooth there up to the mouth.
     ///
     /// # Errors
     ///
     /// [`ThreadRefusal::NoThreads`], [`ThreadRefusal::CutterTooWide`], [`ThreadRefusal::NoDepth`],
-    /// [`ThreadRefusal::PassesOutOfRange`], [`ThreadRefusal::TooManyTurns`]; [`ThreadRefusal::Input`] for a pitch not
-    /// of the cutter or a thread deeper than it reaches; [`ThreadRefusal::Move`] for a fault of the strategy.
+    /// [`ThreadRefusal::TipFillsHole`], [`ThreadRefusal::PassesOutOfRange`], [`ThreadRefusal::TooManyTurns`];
+    /// [`ThreadRefusal::Input`] for a pitch not of the cutter or a thread deeper than it reaches;
+    /// [`ThreadRefusal::Move`] for a fault of the strategy.
     pub fn toolpath(&self) -> Result<Toolpath, ThreadRefusal> {
         if self.threads.is_empty() {
             return Err(ThreadRefusal::NoThreads);
@@ -164,8 +174,13 @@ impl ThreadMillJob<'_> {
         let turn = round_inside(self.direction, self.spindle);
         let way = along(self.hand, turn);
         let step = self.pitch.mm * f64::from(rows);
-        let count = steps_of(Stride { span: thread.top - thread.bottom, step }, TURNS)
-            .ok_or(ThreadRefusal::TooManyTurns { most: MOST_TURNS })?;
+        let tip = self.tool.size().tip;
+        let threaded = thread.top - thread.bottom - tip.mm;
+        if tip.mm > 0.0 && threaded <= tol::SAME_POINT.mm {
+            return Err(ThreadRefusal::TipFillsHole { tip, depth: Length::mm(thread.top - thread.bottom) });
+        }
+        let count =
+            steps_of(Stride { span: threaded, step }, TURNS).ok_or(ThreadRefusal::TooManyTurns { most: MOST_TURNS })?;
         rapid_to(writer, MoveKind::Rapid, Point3::at(thread.centre, levels.clearance))?;
         rapid_to(writer, MoveKind::Rapid, Point3::at(thread.centre, levels.retract))?;
         for pass in 1..=self.passes {
@@ -210,7 +225,7 @@ struct OneThread<'a> {
     rows: u32,
 }
 
-/// One step of a thread: the circle the centre goes round, the level of the lowest tooth at the lower end of the
+/// One step of a thread: the circle the centre goes round, the level of the end of the cutter at the lower end of the
 /// step, the pitch, the way round and the way along the axis.
 #[derive(Clone, Copy)]
 struct Turns {
@@ -222,7 +237,7 @@ struct Turns {
     way: Along,
 }
 
-/// THE MOVES OF ONE STEP, its lowest tooth never below `low`: from the axis an arc onto the circle, a quarter of a
+/// THE MOVES OF ONE STEP, the end of the cutter never below `low`: from the axis an arc onto the circle, a quarter of a
 /// pitch along the axis; one whole turn, half a pitch along it a half turn - the rows of the cutter cut as many pitches
 /// at once; an arc back to the axis, a quarter of a pitch further. Every step starts its turn at one place of the
 /// circle and its levels differ by whole pitches, so the turns of all steps lie on one helix.

@@ -97,8 +97,8 @@ impl RadiusTool {
                 key: round.clone(),
                 ask: builtin(key!("tb-dim-radius-hint")),
                 readout: builtin(key!("opt-selected-n")),
-                // a click on empty sheet comes to the tool too: by the circle of a polygon it opens the polygon, else it
-                // is refused in the words of the tool
+                // a click on empty sheet comes to the tool too: by the circle of a polygon it opens the polygon, else
+                // it is refused in the words of the tool
                 wants: sheet_wants(&[SketchKind::Curve], EmptySheet::Taken),
                 rows: Vec::new(),
                 takes: Takes::One,
@@ -316,7 +316,7 @@ pub(super) fn dim_radius() -> Result<super::Built, KitFault> {
         }],
         typical: vec![FieldCase { field: tool.value.clone(), typical: 30.0, outcome: circle.clone() }],
         words: Vec::new(),
-        // the sign pressed before the value: the size laid as a radius, the circle the same
+        // the sign chosen before the value: the size laid as a radius, the circle the same
         modes: vec![ModeCase {
             mode: tool.sign.showing(RoundSize::Radius),
             outcome: ModeOutcome::Builds(circle.clone()),

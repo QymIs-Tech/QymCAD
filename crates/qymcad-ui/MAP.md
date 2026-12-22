@@ -34,7 +34,13 @@ THE CARRY OF A ROW OF A LIST: one door for every list whose rows are moved by dr
 
 One of named variants, chosen from a drop-down list. The variants carry their names as the person reads them, so
 
+- `pub enum Offer` - Whether a variant can be chosen now.
 - `pub struct Labelled` - A variant of a choice with its name.
+- `impl<T> Labelled<T>`
+  - `pub fn new(value: T, label: DisplayName) -> Labelled<T>` - `value` named `label`, with no hint, to be chosen.
+  - `pub fn of_key(value: T, word: Key) -> Labelled<T>` - `value` named by the catalogue phrase `word`, with no hint, to be chosen.
+  - `pub fn hinted(self, hint: Option<Phrase>) -> Labelled<T>` - The same, saying `hint` when pointed at.
+  - `pub fn offered(self, offer: Offer) -> Labelled<T>` - The same, offered as `offer`.
 - `pub struct ChoiceList` - What a choice is drawn from.
 - `pub fn choice<T: Clone + PartialEq>(ui: &mut Ui, list: &ChoiceList<'_, T>) -> Option<T>` - Draws a choice; the variant the person picked, when it differs from the current one.
 - `pub fn choices_of<T: Choice>() -> Vec<Labelled<T>>` - Every variant of a choice of the settings, named by its catalogue key, in the order the settings list them.
@@ -222,6 +228,24 @@ THE SEARCH OVER ROWS DRAWN AS A TREE: the field over the rows, and which rows wh
 - `impl SearchField<'_>`
   - `pub fn draw(&self, ui: &mut egui::Ui, typed: &mut String)` - The field over the rows, `typed` edited in it, with its cross while something is typed.
 
+## `qymcad_ui::frame::at_geometry`
+
+THE BOXES OF THE FIELDS AT THE GEOMETRY: which fields of the tool in hand stand at a place of it - a slot, a handle -
+
+- `const AT_FIRST_SIZE: Vec2` - The size a field at the geometry is laid by before it was ever drawn: its caption and its text box.
+- `pub(super) struct AtGeometry` - The fields drawn at one place of the geometry (a slot, a handle), and where it stands.
+- `pub(super) struct Stands` - Where the fields of a tool stand this frame.
+- `pub(super) fn stands<'v>(view: &'v ToolView<'v>, placing: &BoxPlacing<'_>) -> Stands<'v>` - The fields shown of the tool sorted by where they stand: those of one place of the geometry together, the rest in the box of the tool; with none left for the box, it is the box of the place the tool's box stands by, or the first.
+- `fn stands_by(anchor: &FieldAnchor, place: &BoxPlace) -> bool` - Whether fields at `anchor` stand where the box of the tool stands by `place`.
+- `fn anchor_name(anchor: &FieldAnchor) -> &str` - The name a box at the geometry is told apart by.
+- `pub(super) struct Ground` - What the boxes of a frame are laid on.
+- `pub(super) struct FieldBox` - The box of the fields of one place, and where it stands.
+- `pub(super) fn laid<'v>(ground: &Ground<'_>, at_geometry: Vec<AtGeometry<'v>>, state: &ToolFrameState) -> Vec<FieldBox<'v>>` - THE BOXES OF THE PLACES `at_geometry`, each where a person put it, else beside its place, following it as the view moves, clear of those laid before it: the rings of a gizmo turn about one origin, and their boxes, laid by one rule from spots a few pixels apart, stood one over the other: one turn field shown, two under it.
+- `fn place_of(ground: &Ground<'_>, at: &AtGeometry<'_>, size: Vec2, state: &ToolFrameState) -> Rect` - The place on `ground` of the box of `size` of the fields `at`: where a person put it, else beside the place of its fields.
+- `pub(super) fn step_aside(ground: &Ground<'_>, boxes: &mut [FieldBox<'_>], main: Rect, state: &ToolFrameState)` - THE BOXES UNDER THE BOX OF THE TOOL STEP ASIDE: each of `boxes` that `main` came over is laid again, clear of `main` and of the others; one a person put there stays where it was put.
+- `pub(super) struct FieldsLook` - What the fields of a place are drawn from.
+- `pub(super) fn drawn(ctx: &Context, one: &FieldBox<'_>, from: &FieldsLook<'_, '_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - THE BOX `one` DRAWN where it is laid, a row for each of its fields; dragged by a person, it stands where it is put.
+
 ## `qymcad_ui::frame::bar`
 
 THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec declares them - the mode groups that
@@ -251,7 +275,6 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `fn head(ui: &mut Ui, view: &ToolView<'_>, look: &BarLook<'_>)` - The head of the bar: the tool's icon and its name.
 - `fn named_head(ui: &mut Ui, head: &Head<'_>, look: &BarLook<'_>)` - A head: its icon, then its name in strong words.
 - `pub(super) struct OptionLook` - What an option of a tool is drawn with, on the bar or in the box.
-- `pub(super) enum Among` - Where an option is drawn, which decides how a mode group lays its choices.
 - `pub(super) enum GroupCaption` - Whether a mode group drawn as an option says its caption.
 - `pub(super) fn draw_option(ui: &mut Ui, view: &ToolView<'_>, option: &BoxOption, look: &OptionLook<'_>) -> Vec<ToolEvent>` - AN OPTION OF THE TOOL, as the bar draws it and as the box draws the ones its layout places there: a mode group, a switch, a one-shot button; nothing for one the spec does not declare or does not show now.
 - `pub(super) fn option_shown(view: &ToolView<'_>, option: &BoxOption) -> bool` - Whether an option of the tool is drawn now: declared, and shown by its condition.
@@ -267,7 +290,7 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 - `fn search_put_away(ui: &Ui, list: egui::Id)` - The list `list` stands closed: what was typed into its search goes, and the list opens next as if never opened.
 - `struct SearchTyped` - What is typed into the search of a drop-down list, kept while the list is open ([`search_put_away`]).
 - `const SEARCH_WIDTH: f32` - The width of the field of the search of a drop-down list, in points: some thirty letters.
-- `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then its choices - on the bar a drop-down list showing the one in force, in a box a row of buttons, a list past six; a choice the tool cannot take now is dimmed, not hidden.
+- `fn modes(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &OptionLook<'_>) -> Vec<ToolEvent>` - A mode group: its caption, then a drop-down list showing the choice in force, on the bar and in a box alike, however few its choices; a choice the tool cannot take now is dimmed, not hidden.
 - `fn slot_readout(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotSpec, look: &BarLook<'_>) -> Vec<ToolEvent>` - A slot on the bar: what it holds as its readout, or what it asks for while it holds nothing; lit while the pick aims at it; marked in the tone of a refusal standing at it; and its reset, when it offers one and holds something.
 - `fn kept_on_one_row(ui: &mut Ui, pieces: &[&str])` - The row of the bar broken before `pieces` - words and the buttons after them - where they would not all fit in what is left of it, so a cross never stands a row under the words it lets go of.
 - `fn slot_items(ui: &mut Ui, view: &ToolView<'_>, slot: &SlotKey, look: &BarLook<'_>) -> Vec<ToolEvent>` - THE VALUES OF A SLOT ONE BY ONE, as the tool laid them for this take ([`qymcad_tool::SlotItem`]): each its words, the pick of what it holds lit while that pick goes on, and a cross that takes it out, as the released loft bar listed its sections ("1:Sketch 2", "contour 2/3", the cross).
@@ -278,18 +301,15 @@ THE BAR OF THE TOOL IN HAND: its head (icon and name), its options as the spec d
 THE BOX OF THE TOOL IN HAND AT THE GEOMETRY: its fields, each THE value field of the program ([`expr_field`]) with
 
 - `pub const FIELD_WIDTH: f32` - The width of the text box of a field of a tool, in points: a number of six digits or a short formula.
-- `const AT_FIRST_SIZE: egui::Vec2` - The size a field at the geometry is laid by before it was ever drawn: its caption and its text box.
 - `pub struct BoxLook` - What the box is drawn with.
-- `struct AtGeometry` - The fields drawn at one place of the geometry (a slot, a handle), and where it stands.
-- `struct Stands` - Where the fields of a tool stand this frame.
-- `fn stands<'v>(view: &'v ToolView<'v>, placing: &BoxPlacing<'_>) -> Stands<'v>` - The fields shown of the tool sorted by where they stand: those of one place of the geometry together, the rest in the box of the tool; with none left for the box, it is the box of the place the tool's box stands by, or the first.
 - `pub fn draw_box(ui: &mut Ui, view: &ToolView<'_>, placing: &BoxPlacing<'_>, look: &BoxLook<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - Draws the box of the tool in hand and the fields at its geometry over the view, and answers what the person did.
-- `fn moved_by_hand(response: &egui::Response) -> bool` - Whether a box was moved by a person: by the primary button, once the pointer moved.
-- `fn captions_only(ui: &mut Ui)` - The names of the fields of a box at the geometry are captions, not text to select, as released: a selectable caption keeps the press, and a box dragged by a caption, or a drag across the names to reach a field, selected the name instead of moving the box.
-- `fn stands_by(anchor: &FieldAnchor, place: &BoxPlace) -> bool` - Whether fields at `anchor` stand where the box of the tool stands by `place`.
-- `fn anchor_name(anchor: &FieldAnchor) -> &str` - The name a box at the geometry is told apart by.
+- `pub(super) fn moved_by_hand(response: &egui::Response) -> bool` - Whether a box was moved by a person: by the primary button, once the pointer moved.
+- `pub(super) fn captions_only(ui: &mut Ui)` - The names of the fields of a box at the geometry are captions, not text to select, as released: a selectable caption keeps the press, and a box dragged by a caption, or a drag across the names to reach a field, selected the name instead of moving the box.
 - `struct Main` - What the main box is laid and drawn from.
-- `fn main_box(ctx: &egui::Context, main: &Main<'_, '_>, in_box: &[&FieldSpec], state: &mut ToolFrameState) -> Vec<ToolEvent>` - The main box: laid by the rule, or where a person put it; its fields, then the ends of the tool.
+- `struct MainAt` - Where the main box stands this frame: by the rule, or where a person put it.
+- `struct MainLaid` - The main box and where it stands.
+- `fn main_at(ground: &Ground<'_>, main: &Main<'_, '_>, state: &ToolFrameState) -> MainAt` - WHERE THE MAIN BOX STANDS on `ground`: where a person put it, where it stood while the tool plays or a handle is dragged, else where the rule lays it.
+- `fn main_box(ctx: &egui::Context, laid: &MainLaid<'_, '_>, in_box: &[&FieldSpec], state: &mut ToolFrameState) -> Vec<ToolEvent>` - The main box: its fields, then the ends of the tool, drawn where it is laid.
 - `fn keeps_off_model(place: &BoxPlace) -> bool` - Whether the box keeps off the model: a box in the corner of the view stands there over the model where it must, as the released box laid in the corner close by (`Place::close_by`, `Off::Nothing`); every other box keeps the model clear.
 - `fn centred_ends(ui: &mut Ui, ends: &EndsLook<'_>, id: Id) -> Vec<ToolEvent>` - THE ENDS OF A BOX, under a line of their own and centred across it: Apply and Cancel standing left read as two more fields of the box.
 - `const ENDS_SPACE: f32` - The room over and under the line over the ends of a box, points.
@@ -415,12 +435,12 @@ THE ROWS OF A BOX, laid out as the tool's layout says ([`BoxLayout`]): the field
 - `fn one_line(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - ONE LINE OF THE BOX: the caption, the value - each field after its tag, each option of the row - the unit of its last field, and the driver and name of its one named value; each column started where the columns of the frame before end, so the lines stand lined up down the box ([`Columns`]).
 - `pub(super) fn up_to(ui: &mut Ui, x: f32)` - The cursor of a line carried on to `x`, where it stands short of it.
 - `fn piece(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) -> f32` - WHAT `draw` LAYS IN A LINE, its pieces `GAP` apart; answers how wide it came out.
-- `fn caption_cell(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, fields: &[Placed<'_>]) -> Vec<ToolEvent>` - The caption of a line: the lead of the row (the choice in force on a button), or its words.
+- `fn caption_cell(ui: &mut Ui, laying: &Laying<'_, '_>, line: &Line<'_>, fields: &[Placed<'_>]) -> Vec<ToolEvent>` - The caption of a line: the lead of the row (a drop-down list showing the choice in force), or its words.
 - `fn tinted(laying: &Laying<'_, '_>, fields: &[Placed<'_>], words: RichText) -> RichText` - The words of a caption, in the colour of the axis of its field where a handle of the gizmo drives it along or about one, as its arrow or ring is drawn ([`qymcad_tool::ToolSpec::axis_of_field`]).
 - `struct Cells` - A line of the box and the fields of it this box shows.
 - `fn value_cell(ui: &mut Ui, laying: &Laying<'_, '_>, cells: &Cells<'_>, state: &mut ToolFrameState) -> Vec<ToolEvent>` - The value of a line: each field after its tag, a reference in brackets in its place, each option of the row, and the unit right after the last field, before what follows it (a lock, a switch), as released (`layout.rs`): "Angle [0] ° [lock]", not the lock between the number and its unit.
 - `fn said_under_the_row(ui: &mut Ui, laying: &Laying<'_, '_>, fields: &[Placed<'_>], state: &ToolFrameState)` - A VALUE OR A NAME REFUSED says why on a line of its own under the row, from the value's column on and past the columns after it, as the released box did: in the column of the field the words wrapped a word a line.
-- `fn lead_button(ui: &mut Ui, view: &ToolView<'_>, group: &ModeGroup, look: &BoxLook<'_>) -> Vec<ToolEvent>` - THE LEAD OF A ROW: the word of the choice in force on a button in the place of the caption, its hint under the pointer; pressed, the next choice is taken (the last one gives way to the first), as the released box switched a round size between "\u{d8}" and "R" by its sign.
+- `fn lead_list(ui: &mut Ui, laying: &Laying<'_, '_>, group: &ModeKey) -> Vec<ToolEvent>` - THE LEAD OF A ROW: the drop-down list of its mode group in the place of the caption, no wider than the word it shows (the sign "\u{d8}" or "R" of a round size), so the column of captions stays as narrow as the captions.
 - `struct Placed` - A field of a row and its spec.
 - `fn tag_words(tag: &Tag, look: &BoxLook<'_>) -> String` - The words of a tag.
 - `fn is_reference(view: &ToolView<'_>, placed: &BoxField) -> bool` - Whether the value of `placed` stands as a reference now: its switch is on.

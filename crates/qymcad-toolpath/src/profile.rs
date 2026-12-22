@@ -12,16 +12,17 @@
 //! inside one counter-clockwise; conventional milling runs the other way, and a spindle turning counter-clockwise
 //! turns both round.
 //!
-//! The moves of one chain: a rapid to the start of the lead at the clearance height, down to the retract height,
-//! then for every level the way down ([`crate::entry::go_down`]) - straight, round a helix beside the start, along the
-//! lead or along the loop or the run itself - the lead in, the loop or run, the lead out and a rapid up to the retract
+//! The moves of one chain: a rapid to the start of the lead at the clearance height, down to the retract height, then
+//! for every level the way down ([`crate::entry::go_down`]) - straight, round a helix beside the start, along the lead
+//! or along the loop or the run itself - the lead in, the loop or run, the lead out and a rapid up to the retract
 //! height; asked to stay down ([`Between::StayDown`]), a closed loop goes on down round itself from level to level, led
-//! on at the first and off at the last only; after the chain up to the clearance height. With a finishing pass asked, the levels are cut farther from the
-//! wall, then the cutter goes down once more where they cleared the way, onto the wall at its full depth. A closed loop
-//! begins at the middle of its longest piece, the one nearest the start asked at its place nearest to it.
+//! on at the first and off at the last only; after the chain up to the clearance height. With a finishing pass asked,
+//! the levels are cut farther from the wall, then the cutter goes down once more where they cleared the way, onto the
+//! wall at its full depth. A closed loop begins at the middle of its longest piece, the one nearest the start asked at
+//! its place nearest to it.
 
+mod band;
 mod compensated;
-mod lead;
 
 use qymcad_curve2::{Closure, Contour, LineJoints, Offset, OffsetRefusal, OffsetSide, Winding};
 use qymcad_math::{Length, Point2, Point3, Unit2, tol};
@@ -30,6 +31,7 @@ use crate::before::CutBefore;
 use crate::compensation::{Compensation, Told};
 use crate::cut::{Comes, Layer, Leaves, Pass, PassTold, Stand, ToldLine, Way, layers, rapid, way_round};
 use crate::entry::{Between, Meet};
+use crate::lead::{LeadPieces, LeadsOn, helix_down};
 use crate::piece::{Piece, begun_at, begun_mid_longest, length_of, nearest, pieces_of, reversed};
 use crate::relief::{Walls, relieved};
 use crate::tabs::{CourseBeside, Cut, Held, TabCut, Tabs, TabsBeside, begun_off};
@@ -37,8 +39,8 @@ use crate::{
     EndMill, Entry, FeedTable, FinishStock, Heights, InnerCorners, InputRefusal, Lead, Leads, MoveKind, MoveRefusal,
     SpindleTurn, StepDown, Toolpath, ToolpathWriter,
 };
+use band::Band;
 use compensated::CentreLaid;
-use lead::{Band, helix_down, lead_in, lead_out};
 
 /// Where the cutter runs relative to a chain.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -270,12 +272,6 @@ struct Onward<'c> {
     comes: Comes<'c>,
 }
 
-/// The pieces of the lead in and of the lead out of one course.
-struct LeadPieces {
-    lead_in: Vec<Piece>,
-    lead_out: Vec<Piece>,
-}
-
 impl<T: Copy> ProfileJob<'_, T> {
     /// THE TOOLPATH OF THE PROFILE: every chain offset to its side, run level by level from the top to the bottom, then
     /// with a finishing pass asked once more at the full depth along its walls. Where the passes before did not clear
@@ -460,8 +456,7 @@ impl<T: Copy> ProfileJob<'_, T> {
             if stock.mm.abs() > tol::SAME_POINT.mm {
                 return Err(ProfileRefusal::StockOnCentreline { stock });
             }
-            let direct = matches!((self.leads.lead_in, self.leads.lead_out), (Lead::Direct, Lead::Direct));
-            if !direct {
+            if !self.leads.is_direct() {
                 return Err(ProfileRefusal::LeadOnCentreline);
             }
             if matches!(self.entry, Entry::Helix(_)) {
@@ -576,23 +571,14 @@ impl<T: Copy> ProfileJob<'_, T> {
     fn way_laid(&self, course: &Course) -> Option<Passway> {
         let first = *course.pieces.first()?;
         let last = *course.pieces.last()?;
-        let mut leads = LeadPieces { lead_in: Vec::new(), lead_out: Vec::new() };
+        let mut leads = LeadPieces::default();
         let mut circle = Vec::new();
         if let Some(air) = course.air {
             let enter = Meet { at: first.start(), way: first.way_at_start()?, air };
             let leave = Meet { at: last.end(), way: course.leaves?, air };
-            leads = LeadPieces {
-                lead_in: lead_in(self.leads.lead_in, enter)?,
-                lead_out: lead_out(self.leads.lead_out, leave)?,
-            };
-            if self.compensation.told() != Told::Nothing {
-                // compensation goes on and off along a straight move: an arc lead is run up to and out of
-                let radius = self.tool.radius();
-                leads = LeadPieces {
-                    lead_in: compensated::run_up(leads.lead_in, radius)?,
-                    lead_out: compensated::run_out(leads.lead_out, radius)?,
-                };
-            }
+            // compensation goes on and off along a straight move: an arc lead is run up to and out of
+            let run = (self.compensation.told() != Told::Nothing).then(|| self.tool.radius());
+            leads = LeadsOn { leads: self.leads, run, enter, leave }.laid()?;
             if let Entry::Helix(helix) = self.entry {
                 circle = helix_down(helix, &leads.lead_in, enter)?;
             }
@@ -627,7 +613,8 @@ impl<T: Copy> ProfileJob<'_, T> {
     }
 
     /// HOW THE CUTTER GOES FROM A LEVEL OF A COURSE TO THE NEXT: on down round it where it is asked to stay down and
-    /// can go on - a closed course, free of tabs at both levels, nothing told to the controller - else up and down again.
+    /// can go on - a closed course, free of tabs at both levels, nothing told to the controller - else up and down
+    /// again.
     fn onward<'c>(&self, ask: LevelPair<'c, '_>) -> Onward<'c> {
         let LevelPair { course, now, next, told } = ask;
         let stays = self.between == Between::StayDown && course.closure == Closure::Closed && told.is_none();
@@ -646,9 +633,7 @@ impl<T: Copy> ProfileJob<'_, T> {
         let Laid { course, held, passway, levels, lane, told } = laid;
         let down = lane.unwrap_or(passway.down);
         let clearance = self.heights.clearance();
-        let retract = self.heights.retract();
         writer.push(rapid(MoveKind::Rapid, Point3::at(down, clearance))?)?;
-        writer.push(rapid(MoveKind::Rapid, Point3::at(down, retract))?)?;
         let mut comes = Comes::FromAbove;
         let mut below = levels.iter().skip(1);
         for &layer in levels {
@@ -665,7 +650,7 @@ impl<T: Copy> ProfileJob<'_, T> {
                 layer,
                 closure: course.closure,
                 entry: self.entry,
-                retract,
+                heights: self.heights,
                 told,
                 comes,
                 leaves: onward.leaves,

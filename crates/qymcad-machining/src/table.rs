@@ -170,7 +170,7 @@ fn around(under: Under, frame: Placement) -> Halves {
 pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand> {
     let laid = section.measured(section.setup(at.setup)?).ok();
     let under = Under::of(laid, section, PartsSeen::EVERY);
-    Some(stand_of(&Stood { under, machine: machine_of(section, at).as_ref() }))
+    Some(stand_of(&Stood { under, machine: machine_of(section, at).as_deref() }))
 }
 
 /// What there is to say of a table and of a setup on it.

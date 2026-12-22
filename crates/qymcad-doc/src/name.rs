@@ -16,15 +16,16 @@ use serde::{Deserialize, Serialize};
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, key};
 
 use crate::{
-    AnyId, BodyRef, DocView, FeatureCode, Id, JointKind, MateKind, Node, PatternKind, RelationKind, Visibility,
+    AnyId, BodyRef, ConstraintKind, DocView, FeatureCode, Id, JointKind, MateKind, Node, PatternKind, RelationKind,
+    RoundSize, Touch, Visibility,
 };
 
 /// The name of a record as it is shown: the person's text as typed, or the made name. A made name of a node or a joint
 /// reads the record's kind as it stands ("Fillet 3", "Revolute 2"), never the kind it was made with; a made name of any
 /// other record is the words of its [`NameKind`] and its ordinal. A parameter is shown by its name, an embedded source
-/// by its file name, the root unnamed by the word Assembly, and a record that carries no name of its own (a sketch point, a constraint, a reference) by the
-/// words of its kind, which need nothing of the record. A named record not in the document names itself by an empty
-/// text, so the step name of a request about a record gone still reads.
+/// by its file name, the root unnamed by the word Assembly, and a record that carries no name of its own (a sketch
+/// point, a constraint, a reference) by the words of its kind, which need nothing of the record. A named record not in
+/// the document names itself by an empty text, so the step name of a request about a record gone still reads.
 #[must_use]
 pub fn display_name(view: &DocView<'_>, item: AnyId) -> DisplayName {
     let shown = match item {
@@ -190,6 +191,42 @@ pub fn mate_kind_name(kind: &MateKind) -> Phrase {
         MateKind::Width(_) => key!("constraint-kind-width"),
         MateKind::Tangent(_) => key!("constraint-kind-tangent"),
     })
+}
+
+/// The catalogue key of the word of a kind of constraint or dimension of a sketch ("Parallel"): what its row of the
+/// card of the sketch names it by and a message about it says.
+#[must_use]
+pub fn constraint_kind_key(kind: &ConstraintKind) -> Key {
+    match kind {
+        ConstraintKind::Fixed { .. } => key!("con-fixed"),
+        ConstraintKind::FixedRadius { .. } => key!("con-fixed-radius"),
+        ConstraintKind::Horizontal { .. } => key!("con-horizontal"),
+        ConstraintKind::Vertical { .. } => key!("con-vertical"),
+        ConstraintKind::Orientation { .. } => key!("con-rect-turn"),
+        ConstraintKind::Coincident { .. } => key!("con-coincident"),
+        ConstraintKind::Distance { .. } | ConstraintKind::CurveDistance { .. } => key!("con-name-distance"),
+        ConstraintKind::Parallel { .. } => key!("con-parallel"),
+        ConstraintKind::Perpendicular { .. } => key!("con-perpendicular"),
+        ConstraintKind::Equal { .. } => key!("con-equal-length"),
+        ConstraintKind::Angle { .. } | ConstraintKind::AngleLines { .. } => key!("con-name-angle"),
+        ConstraintKind::Collinear { .. } => key!("con-collinear"),
+        ConstraintKind::Midpoint { .. } | ConstraintKind::MidpointOnArc { .. } => key!("con-midpoint"),
+        ConstraintKind::Tangent { .. } | ConstraintKind::TangentCurves { .. } => key!("con-tangent"),
+        ConstraintKind::CircleTangent { touch: Touch::External, .. } => key!("con-circle-tangent-out"),
+        ConstraintKind::CircleTangent { touch: Touch::Internal, .. } => key!("con-circle-tangent-in"),
+        ConstraintKind::Symmetric { .. } => key!("con-symmetric"),
+        ConstraintKind::PointOnLine { .. } => key!("con-point-on-line"),
+        ConstraintKind::EqualRadius { .. } => key!("con-equal-radius"),
+        ConstraintKind::PointOnCircle { .. } => key!("con-point-on-circle"),
+        ConstraintKind::PointOnEllipse { .. } => key!("con-point-on-ellipse"),
+        ConstraintKind::PointOnCurve { .. } => key!("con-point-on-curve"),
+        ConstraintKind::Concentric { .. } => key!("con-concentric"),
+        ConstraintKind::Diameter { size: RoundSize::Diameter, .. } => key!("con-name-diameter"),
+        ConstraintKind::Diameter { size: RoundSize::Radius, .. } => key!("con-name-radius"),
+        ConstraintKind::DistancePL { .. } => key!("con-name-distance-pl"),
+        ConstraintKind::EdgeDistance { .. } => key!("con-name-edge-distance"),
+        ConstraintKind::ArcLength { .. } => key!("con-name-arc-length"),
+    }
 }
 
 /// The name of a kind of node, as a phrase ("Fillet"): what a made name of a node and the step that creates one say.
@@ -372,7 +409,8 @@ impl BodyMarks {
         };
     }
 
-    /// Forgets what is kept of the bodies of `node`: a node deleted takes the names and the ticks of its bodies with it.
+    /// Forgets what is kept of the bodies of `node`: a node deleted takes the names and the ticks of its bodies with
+    /// it.
     pub fn forget_node(&mut self, node: Id<Node>) {
         self.names.retain(|body, _| body.node != node);
         self.hidden.retain(|body| body.node != node);

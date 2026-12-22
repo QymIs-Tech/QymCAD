@@ -8,13 +8,14 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use qymcad_cam::{Applied, CamRefusal, CamSection, CutLoose, KitPart, read_section};
+use qymcad_cam::{Applied, CamRefusal, CamSection, CutLoose, KitPart, ProgramPlan, read_section};
 use qymcad_doc::{DocView, Refusal, Section, SectionChange};
 use qymcad_tool::SectionCode;
 use qymcad_tool::kit::KitFault;
 use qymcad_value::Code;
 
 use crate::kit::{KitParsed, KitPartRead};
+use crate::path_view::{PathKeys, Paths};
 use crate::section::told;
 
 /// How many readings are remembered: the document as it stands and as it stood a step before, so undo and redo, and a
@@ -46,6 +47,17 @@ struct ReadOnce {
     data: Result<Arc<CamSection>, CamRefusal>,
     /// The operations of them cut in a piece let go before them ([`CamSection::cut_loose`]); `None` till asked.
     loose: Option<Arc<[CutLoose]>>,
+    /// What the paths of their operations are held under ([`PathKeys::of`]); `None` till asked.
+    keys: Option<Arc<PathKeys>>,
+    /// The programs of them ([`CamSection::program_plans`]); `None` till asked.
+    programs: Option<Arc<[ProgramPlan]>>,
+}
+
+impl ReadOnce {
+    /// The reading `data` of `bytes`, nothing worked out of it yet.
+    fn new(bytes: Arc<[u8]>, data: Result<Arc<CamSection>, CamRefusal>) -> ReadOnce {
+        ReadOnce { bytes, data, loose: None, keys: None, programs: None }
+    }
 }
 
 /// THE SECTION THE MACHINING KEEPS IN A DOCUMENT: its code, and the data last read. A clone shares what was read.
@@ -107,17 +119,35 @@ impl OwnSection {
         doc.section(self.code()).map_or_else(Arc::default, |section| self.once(section, worked_out))
     }
 
+    /// THE PATHS OF THE OPERATIONS OF `section`, a section read by [`OwnSection::held_in`]: their keys worked out once
+    /// for a revision, whoever asks and however often - the plan, the marks, the programs, the run of a setup.
+    pub(crate) fn paths_of<'a>(&self, section: &'a CamSection) -> Paths<'a> {
+        let kept = self.known(section, |once| Arc::clone(once.keys.get_or_insert_with(|| work_keys(section))));
+        Paths::new(section, kept.unwrap_or_else(|| work_keys(section)))
+    }
+
+    /// THE PROGRAMS OF `section`, a section read by [`OwnSection::held_in`] ([`CamSection::program_plans`]), worked out
+    /// once for a revision: the window of programs asks for them in several places of every frame.
+    pub(crate) fn programs_of(&self, section: &CamSection) -> Arc<[ProgramPlan]> {
+        let kept = self.known(section, |once| Arc::clone(once.programs.get_or_insert_with(|| work_plans(section))));
+        kept.unwrap_or_else(|| work_plans(section))
+    }
+
+    /// `ask` answered off the reading whose data is this very `section`; `None` for one not remembered - the empty
+    /// data of a document that holds none, or a section let go since.
+    fn known<A>(&self, section: &CamSection, ask: impl FnOnce(&mut ReadOnce) -> A) -> Option<A> {
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = |once: &&mut ReadOnce| once.data.as_ref().is_ok_and(|data| std::ptr::eq(&raw const **data, section));
+        read.iter_mut().find(same).map(ask)
+    }
+
     /// `ask` answered off what was read of the bytes of `section` before, or of the bytes read now.
     fn once<A>(&self, section: &Section, ask: impl FnOnce(&mut ReadOnce) -> A) -> A {
         let bytes = section.main();
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
         let same = same_bytes(bytes);
         let found = taken(&mut read, |once| same(&once.bytes));
-        let mut once = found.unwrap_or_else(|| ReadOnce {
-            bytes: Arc::clone(bytes),
-            data: read_section(bytes).map(Arc::new),
-            loose: None,
-        });
+        let mut once = found.unwrap_or_else(|| ReadOnce::new(Arc::clone(bytes), read_section(bytes).map(Arc::new)));
         let answer = ask(&mut once);
         remember(&mut read, once, REMEMBERED);
         answer
@@ -125,14 +155,14 @@ impl OwnSection {
 
     /// THE PART `T` OF A COPY OF A KIT READ FROM `bytes`: what was read of them before, or the bytes read now; `None`
     /// for bytes that do not read.
-    pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<T> {
+    pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<Arc<T>> {
         let mut kits = self.kits.lock().unwrap_or_else(PoisonError::into_inner);
         let same = same_bytes(bytes);
         let found = taken(&mut kits, |once| once.part == T::PART && same(&once.bytes));
         let once = found.unwrap_or_else(|| KitOnce {
             part: T::PART,
             bytes: Arc::clone(bytes),
-            read: T::parsed(bytes).map(T::kept),
+            read: T::parsed(bytes).map(|read| T::kept(Arc::new(read))),
         });
         let read = once.read.as_ref().and_then(T::of_kept).cloned();
         remember(&mut kits, once, KITS_REMEMBERED);
@@ -144,10 +174,20 @@ impl OwnSection {
     pub(crate) fn changed(&self, applied: Applied) -> SectionChange {
         let Applied { section, change, made: _ } = applied;
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        let once = ReadOnce { bytes: Arc::clone(&change.main), data: Ok(Arc::new(section)), loose: None };
+        let once = ReadOnce::new(Arc::clone(&change.main), Ok(Arc::new(section)));
         remember(&mut read, once, REMEMBERED);
         change
     }
+}
+
+/// The keys of the paths of `section`, worked out.
+fn work_keys(section: &CamSection) -> Arc<PathKeys> {
+    Arc::new(PathKeys::of(section))
+}
+
+/// The programs of `section`, worked out.
+fn work_plans(section: &CamSection) -> Arc<[ProgramPlan]> {
+    Arc::from(section.program_plans())
 }
 
 /// Whether bytes held are `bytes`: the same address, or the same bytes.

@@ -201,20 +201,28 @@ const SHELF: f64 = OVER + 10.0;
 
 /// A rail 38 long and 5 high stands on the block 1 mm from the boss, its ends farther from it than the cutter is wide.
 fn with_a_rail(driver: &mut qymcad_harness::Driver) {
-    rail_from(driver, 21.0);
+    rail_between(driver, RailAcross { near: 21.0, far: 25.0 });
 }
 
-/// The same rail 6 mm from the boss, past what the passes of a cutter of 3 clear.
+/// The same rail 6 mm before the boss, past what the passes of a cutter of 3 clear: on the side of the boss lowest on
+/// the table, at the middle of which the cutter goes onto the contour and off it.
 fn with_a_rail_beyond_the_passes(driver: &mut qymcad_harness::Driver) {
-    rail_from(driver, 26.0);
+    rail_between(driver, RailAcross { near: 1.0, far: 4.0 });
 }
 
-/// A rail 38 long and 5 high on the block, 4 wide or to 1 mm from its edge, its near side at `near`.
-fn rail_from(driver: &mut qymcad_harness::Driver, near: f64) {
+/// Where a rail along the block stands across it, mm.
+#[derive(Clone, Copy)]
+struct RailAcross {
+    near: f64,
+    far: f64,
+}
+
+/// A rail 38 long and 5 high on the block, standing `across` it.
+fn rail_between(driver: &mut qymcad_harness::Driver, across: RailAcross) {
     let shelf = Aim::Face(Point3 { x: 5.0, y: 5.0, z: BLOCK.height });
     qymcad_harness::sketch_on(driver, shelf).expect("a sketch on the shelf");
     let corner = |x, y| Point2 { x, y };
-    let rail = qymcad_harness::Corners { from: corner(1.0, near), to: corner(39.0, (near + 4.0).min(29.0)) };
+    let rail = qymcad_harness::Corners { from: corner(1.0, across.near), to: corner(39.0, across.far) };
     qymcad_harness::rectangle(driver, rail).expect("the rail drawn");
     driver.finish_open().expect("the sketch finished");
     qymcad_harness::extrude(driver, 5.0).expect("the rail extruded");

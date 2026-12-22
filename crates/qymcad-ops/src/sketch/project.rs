@@ -14,22 +14,25 @@
 //! body and that no curve of it names, and every edge of a fixed projection still empty, is laid then, its ends shared
 //! with the curves the projection holds already where their edges stand now (the curves the rebuild laid again, not
 //! the stored points, which stay where the last edit left them). Two held curves whose shared end came apart (a face
-//! that gained an edge between them) share it no more: the later one gets its own point there. Once laid, the same
-//! request is refused (nothing is left to lay), so no edge is laid twice.
+//! that gained an edge between them) share it no more: the later one gets its own point there. A curve whose edge is of
+//! another kind now (a circle seen as an ellipse, a line bent into a spline) is laid again under its id as that kind,
+//! and the ties on it are carried onto it or removed ([`super::recast`]). Once laid, the same request is refused
+//! (nothing is left to lay), so no edge is laid twice.
 
 use std::collections::BTreeMap;
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{
-    AnyId, BodyRef, BodySlot, DocView, Edit, EntityRec, EntityUse, Id, IdMap, IdMove, ProjectedCurve, ProjectionFollow,
-    ProjectionRec, ProjectionSource, Record, Refusal, SketchPointRec, SketchRec, StoreEdit, TopoRef,
+    AnyId, BodyRef, BodySlot, DocView, Edit, EntityKind, EntityRec, EntityUse, Id, IdMap, IdMove, ProjectedCurve,
+    ProjectionFollow, ProjectionRec, ProjectionSource, Record, Refusal, SketchPointRec, SketchRec, StoreEdit, TopoRef,
 };
 use qymcad_math::{Point2, tol};
 
 use super::geometry::ends_of;
 use super::lay::{Anchors, lay};
+use super::recast::{Turned, carry_ties, left_alone, recast};
 use super::refusals;
-use super::relaid::{places, relaid};
+use super::relaid::{of_another_kind, places, relaid};
 use super::work::Work;
 use crate::feature::{PastReads, past_its_reads};
 use crate::remove::{deletion, remove_all};
@@ -67,9 +70,9 @@ fn asked(source: &ProjSource) -> Vec<Asked> {
 /// itself (an extrusion of it, a fillet of that extrusion). A sketch is out of the history, so the elements are read
 /// then where they were made - the latest node of the part that made a face of the elements `names` name
 /// ([`qymcad_doc::nodes_of_name`]), standing no later than the node clicked and not built on the sketch. Reported
-/// behaviour: an edge of a body a fillet rounded after the sketch's own extrusion could not be projected into the sketch
-/// ("the sketch cannot read what is built from itself"), and was taken once the bar was rolled back above the fillet.
-/// `clicked` when no such maker is known: what is truly built from the sketch is still refused.
+/// behaviour: an edge of a body a fillet rounded after the sketch's own extrusion could not be projected into the
+/// sketch ("the sketch cannot read what is built from itself"), and was taken once the bar was rolled back above the
+/// fillet. `clicked` when no such maker is known: what is truly built from the sketch is still refused.
 fn read_where_made(view: DocView<'_>, facts: &dyn DerivedFacts, sketch: Id<SketchRec>, picked: AskedOn<'_>) -> BodyRef {
     let AskedOn { clicked, names } = picked;
     let built = crate::built_on(view, &[AnyId::Sketch(sketch)]);
@@ -164,11 +167,23 @@ struct Laid {
 /// An end of a curve of a projection, where its edge stands now: the point, and its place read from the curve as the
 /// rebuild laid it again, or from the stored point where nothing was laid again.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct HeldEnd {
+pub(super) struct HeldEnd {
     /// The point.
-    point: Id<SketchPointRec>,
+    pub(super) point: Id<SketchPointRec>,
     /// Where it stands now.
-    at: Point2,
+    pub(super) at: Point2,
+}
+
+/// Adds the ends of a curve laid as `kind` to `ends`, each point once.
+pub(super) fn hold_ends(work: &Work<'_, '_>, kind: &EntityKind, ends: &mut Vec<HeldEnd>) {
+    let Some(made) = ends_of(kind) else { return };
+    for point in [made.start, made.end] {
+        if !ends.iter().any(|e| e.point == point)
+            && let Some(at) = work.at(point)
+        {
+            ends.push(HeldEnd { point, at });
+        }
+    }
 }
 
 /// Lays the edges as curves of the sketch of `usage`, touching edges sharing their end points with each other and with
@@ -188,15 +203,7 @@ fn lay_edges(
         };
         let entity = lay(work, &edge.curve, anchors, usage)?;
         if let Some(kind) = work.sketch.entities.get(entity).map(|e| e.kind.clone()) {
-            if let Some(made) = ends_of(&kind) {
-                for point in [made.start, made.end] {
-                    if !ends.iter().any(|e| e.point == point)
-                        && let Some(at) = work.at(point)
-                    {
-                        ends.push(HeldEnd { point, at });
-                    }
-                }
-            }
+            hold_ends(work, &kind, &mut ends);
             for point in kind.points() {
                 if !laid.points.contains(&point) {
                     laid.points.push(point);
@@ -254,18 +261,19 @@ fn to_lay(sketch: &SketchRec, facts: &dyn DerivedFacts) -> Vec<Fresh> {
 
 /// The refusal of a lay of the projections of a sketch where there is nothing to lay: every edge the derived data
 /// gives is held by a curve already, and every curve stands where its body lays it now, or nothing is built for them.
-/// `None` when there is something to lay - an edge new, or a curve its rebuilt body moved or resized, which the settle
-/// of the sketch the lay touches writes back ([`super::relaid::write_back`]) - or the sketch is not there (the check of
-/// the records refuses that).
+/// `None` when there is something to lay - an edge new, a curve its rebuilt body moved, resized or bent, which is
+/// written back ([`super::relaid::write_back`]), or one whose edge is of another kind now, which is laid again
+/// ([`super::recast`]) - or the sketch is not there (the check of the records refuses that).
 pub(super) fn nothing_to_lay(view: DocView<'_>, lay: LayProjections, facts: &dyn DerivedFacts) -> Option<Refusal> {
     let sketch = view.sketch(lay.sketch)?;
     let still = to_lay(sketch, facts).is_empty() && !super::relaid::relaid_moved(sketch, facts);
     still.then(|| refusals::nothing_to_lay(lay.sketch))
 }
 
-/// Lays the edges of the projections of a sketch that no curve of theirs holds, from the edges `facts` puts into the
-/// sketch: each projection gains the curves and their points, the new curves sharing their ends with the curves it
-/// held.
+/// Lays the projections of a sketch as `facts` lay them now: a curve whose edge is of another kind is laid again under
+/// its id, the edges no curve holds are laid as new curves sharing their ends with the curves the projection held, and
+/// every other curve is written where its edge stands. The ties on a curve laid as another kind are carried onto it;
+/// those it gives no meaning go, with the points nothing stands on any more.
 pub(super) fn lay_projections(
     edit: &mut Edit<'_>,
     lay: LayProjections,
@@ -273,29 +281,61 @@ pub(super) fn lay_projections(
 ) -> Result<Applied, Refusal> {
     let mut work = Work::open(edit, lay.sketch)?;
     let now = relaid(&work.sketch, facts);
-    for one in to_lay(&work.sketch, facts) {
-        let Some(held) = work.sketch.projections.get(one.projection).cloned() else {
+    let turned = of_another_kind(&work.sketch, &now);
+    let mut fresh = to_lay(&work.sketch, facts);
+    let projections: Vec<ProjectionRec> = work.sketch.projections.iter().cloned().collect();
+    let mut recasts = Vec::new();
+    for held in projections {
+        let new = fresh.iter().position(|one| one.projection == held.id);
+        let edges = new.map(|at| fresh.swap_remove(at).edges).unwrap_or_default();
+        let turning: Vec<Id<EntityRec>> =
+            held.curves.iter().map(|curve| curve.entity).filter(|entity| turned.contains(entity)).collect();
+        if edges.is_empty() && turning.is_empty() {
             continue;
-        };
-        let parted = held_ends(&mut work, &held, &now)?;
-        let usage = usage_of(&work.sketch, &held);
-        let mut laid = lay_edges(&mut work, &one.edges, parted.ends, usage)?;
-        laid.points.extend(parted.split);
-        let mut projections = StoreEdit::over(&mut work.sketch.projections);
-        if let Some(record) = projections.get_mut(one.projection) {
-            for point in laid.points {
-                if !record.points.contains(&point) {
-                    record.points.push(point);
-                }
+        }
+        let mut ends = held_ends(&mut work, &held, &now)?;
+        for entity in turning {
+            if let Some(curve) = now.get(&entity) {
+                recasts.extend(recast(&mut work, Turned { entity, curve }, &mut ends)?);
             }
-            record.curves.extend(laid.curves);
+        }
+        let usage = usage_of(&work.sketch, &held);
+        let laid = lay_edges(&mut work, &edges, ends, usage)?;
+        let mut curves = held.curves;
+        curves.extend(laid.curves);
+        let points = points_under(&work.sketch, &curves);
+        if let Some(record) = StoreEdit::over(&mut work.sketch.projections).get_mut(held.id) {
+            record.points = points;
+            record.curves = curves;
         }
     }
     // the curves its rebuilt body moved stand where the body lays them now; the settle of the sketch this touches
     // solves what is tied or dimensioned to them
     let moved = relaid(&work.sketch, facts);
     super::relaid::write_back(&mut work.sketch, &moved);
-    work.close()
+    let mut gone: Vec<AnyId> = Vec::new();
+    for one in &recasts {
+        gone.extend(carry_ties(&mut work, one));
+    }
+    gone.extend(left_alone(&work.sketch, &recasts));
+    let mut applied = work.close()?;
+    if !gone.is_empty() {
+        let doomed = deletion(edit.view().as_view(), &gone, Cascade::Alone);
+        remove_all(edit, &doomed)?;
+        applied.removed.extend(doomed);
+    }
+    Ok(applied)
+}
+
+/// Every point the curves of a projection stand on, each once, in the order of the curves.
+fn points_under(sketch: &SketchRec, curves: &[ProjectedCurve]) -> Vec<Id<SketchPointRec>> {
+    let mut under = Vec::new();
+    for point in curves.iter().filter_map(|c| sketch.entities.get(c.entity)).flat_map(|e| e.kind.points()) {
+        if !under.contains(&point) {
+            under.push(point);
+        }
+    }
+    under
 }
 
 /// What the curves of a projection are laid as: what its first curve is now (the person may have switched it), and
@@ -306,29 +346,22 @@ fn usage_of(sketch: &SketchRec, projection: &ProjectionRec) -> EntityUse {
 }
 
 /// The end of a curve laid before that stands at `at` now, which a curve laid after shares.
-fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>> {
+pub(super) fn shared(ends: &[HeldEnd], at: Point2) -> Option<Id<SketchPointRec>> {
     ends.iter().find(|e| e.at.distance(at) <= tol::SAME_POINT.mm).map(|e| e.point)
-}
-
-/// The ends of the curves a projection holds, where their edges stand now, and the points made where a shared end
-/// came apart.
-struct Parted {
-    /// Every end, each point once.
-    ends: Vec<HeldEnd>,
-    /// The points made for curves whose shared end no longer meets the other curve.
-    split: Vec<Id<SketchPointRec>>,
 }
 
 /// The ends of the curves of the projection `held` where their edges stand now (`now`, the curves the rebuild laid
 /// again; a curve not laid again stands on its stored points). Two curves that shared an end whose edges no longer
 /// meet there (a face that gained an edge between them) share it no more: the later curve gets a point of its own
-/// where its edge ends, so each curve follows its own edge and the edge laid between them takes both ends.
+/// where its edge ends, so each curve follows its own edge and the edge laid between them takes both ends. A curve
+/// whose edge is of another kind now holds no end: its points stand where the edge was, and it takes its ends when it
+/// is laid again ([`super::recast::recast`]).
 fn held_ends(
     work: &mut Work<'_, '_>,
     held: &ProjectionRec,
     now: &BTreeMap<Id<EntityRec>, Curve>,
-) -> Result<Parted, Refusal> {
-    let mut parted = Parted { ends: Vec::new(), split: Vec::new() };
+) -> Result<Vec<HeldEnd>, Refusal> {
+    let mut held_now: Vec<HeldEnd> = Vec::new();
     for curve in &held.curves {
         let Some(record) = work.sketch.entities.get(curve.entity).cloned() else {
             continue;
@@ -336,22 +369,25 @@ fn held_ends(
         let Some(ends) = ends_of(&record.kind) else {
             continue;
         };
-        let places = now.get(&curve.entity).map(|laid| places(&work.sketch, &record.kind, laid)).unwrap_or_default();
+        let laid = now.get(&curve.entity);
+        let places = laid.map(|laid| places(&work.sketch, &record.kind, laid)).unwrap_or_default();
+        if laid.is_some() && places.is_empty() {
+            continue;
+        }
         let place = |point: Id<SketchPointRec>| places.iter().find(|m| m.point == point).map(|m| m.to);
         let mut split = IdMap::default();
         for point in [ends.start, ends.end] {
             let Some(at) = place(point).or_else(|| work.at(point)) else {
                 continue;
             };
-            match parted.ends.iter().find(|e| e.point == point) {
+            match held_now.iter().find(|e| e.point == point) {
                 Some(end) if end.at.distance(at) > tol::SAME_POINT.mm => {
                     let own = work.point(at)?;
                     split.insert(IdMove { from: point, to: own });
-                    parted.split.push(own);
-                    parted.ends.push(HeldEnd { point: own, at });
+                    held_now.push(HeldEnd { point: own, at });
                 }
                 Some(_) => {}
-                None => parted.ends.push(HeldEnd { point, at }),
+                None => held_now.push(HeldEnd { point, at }),
             }
         }
         // The end given its own point through the one remap of references: a projected curve owns its centre (never
@@ -362,7 +398,7 @@ fn held_ends(
             work.reshape(curve.entity, reshaped.kind);
         }
     }
-    Ok(parted)
+    Ok(held_now)
 }
 
 /// Releases a projection: the record goes, its points and curves stay as plain geometry.

@@ -4,6 +4,8 @@
 //! what is done with it stands in the menu of its right button ([`crate::menu`]). The one job owned here: the rows of
 //! the plan read off the Machining's section, and the requests on the section a part and the button of a setup make.
 
+use std::collections::BTreeMap;
+
 use qymcad_cam::{
     CamOperation, CamSection, CamTool, Drift, Fingerprint, FixtureId, FixtureShape, ImportedPart, OperationEntry,
     OperationId, PartCopyId, PartEntry, PlanRow, RowUse, Seen, SetupEntry, SetupId, ShapeSource, drift,
@@ -27,8 +29,8 @@ use crate::kit::{KitAt, KitFrom, flying_of, machine_of};
 use crate::laid::copy_item;
 use crate::marks::offset_said;
 use crate::named::{
-    FixtureSort, Named, PLAN, RowSort, SetupSort, opened, operations_named, record_picked, record_request, record_row,
-    request_on, setup_name,
+    FixtureSort, Named, PLAN, RowNamed, RowSort, SetupSort, opened, record_picked, record_request, record_row,
+    request_on, rows_named, setup_name,
 };
 use crate::row_state::{RowsOf, RowsRead, SeenNamed, SetupTime, time_of, worst_of};
 use crate::section::{CamStep, shape_of};
@@ -94,7 +96,7 @@ fn watched_part(
     let Some(Recipe { source, key: recipe }) = recipe else {
         return Some(said(view, part, about, key!("cam-part-source-gone-notice"), None));
     };
-    if turned_in_cad(view, part, source) {
+    if turned_in_cad(view, part) {
         return Some(said(view, part, about, key!("cam-part-changed-notice"), Some(recipe)));
     }
     if recipe == part.print.recipe {
@@ -117,15 +119,13 @@ fn watched_part(
     }
 }
 
-/// WHETHER THE BODY OF `part` STANDS TURNED IN THE CAD since its copy was laid: it keeps its shape and its recipe, yet
-/// is brought in again to lie as it stands now. A sheet stands on the plane of its sketch, not where its component
-/// stands, so its turn is not read here: bringing it in again compares it ([`ImportedPart::turned_in_cad`]).
-fn turned_in_cad(view: &BenchView<'_>, part: &ImportedPart, source: ShapeSource) -> bool {
-    match source {
-        ShapeSource::Body(_) => qymcad_ops::seen_world(view.doc, view.facts, AnyId::Component(part.source.component))
-            .is_ok_and(|placed| part.turned_in_cad(placed.rotation)),
-        ShapeSource::Sheet(_) => false,
-    }
+/// WHETHER THE COMPONENT `part` WAS COPIED FROM STANDS TURNED IN THE CAD since its copy was laid
+/// ([`ImportedPart::turned_in_cad`]): it keeps its shape and its recipe, yet is brought in again to lie as it stands
+/// now. A sheet stands where the component of its sketch does, as a body does: its print is told in the frame of the
+/// component, so a component turned leaves it the same.
+fn turned_in_cad(view: &BenchView<'_>, part: &ImportedPart) -> bool {
+    qymcad_ops::seen_world(view.doc, view.facts, AnyId::Component(part.source.component))
+        .is_ok_and(|placed| part.turned_in_cad(placed.rotation))
 }
 
 /// What stands for a part and the recipe that left it.
@@ -141,7 +141,7 @@ fn recipe_of(view: &BenchView<'_>, source: ShapeSource) -> Option<Bits128> {
         ShapeSource::Body(body) => view.facts.body_recipe(body),
         ShapeSource::Sheet(sheet) => {
             let read = SketchRead { doc: view.doc, facts: view.facts, evaluation: view.evaluation };
-            crate::sheet::seen(read, sheet).ok().map(|seen| seen.print)
+            crate::sheet::print_now(read, sheet).ok()
         }
     }
 }
@@ -202,6 +202,8 @@ fn row_of(view: &BenchView<'_>, rows: &PlanRows<'_>, entry: PartEntry<'_>) -> Op
 struct PlanRows<'a> {
     own: &'a OwnSection,
     section: &'a CamSection,
+    /// The rows of the plan by their setup, each operation with its name.
+    rows: BTreeMap<SetupId, Vec<RowNamed<'a>>>,
     read: RowsRead<'a>,
     /// The parts, setups and operations the view leaves out: their rows unticked.
     hidden: Hidden<'a>,
@@ -277,17 +279,20 @@ pub(crate) fn rows(view: &BenchView<'_>, bench: &WorkbenchId, own: &OwnSection) 
         Err(refusal) => return vec![UiRow::Note(Notice::of(&refusal).phrase)],
     };
     let read = RowsRead::of(view, &RowsOf { bench, own }, &section);
-    let plan = PlanRows { own, section: &section, read, hidden: Hidden::of(view.eyes, own, &section) };
-    let sketches = crate::sketch_rows::sketches(view, &section);
+    let hidden = Hidden::of(view.eyes, own, &section);
+    let plan = PlanRows { own, section: &section, rows: rows_named(&section), read, hidden };
+    let mut drawn_on: BTreeMap<PartCopyId, Vec<ListItem>> = BTreeMap::new();
+    for drawn in crate::sketch_rows::sketches(view, &section) {
+        if let Some(part) = crate::sketch_rows::stands_on(&section, drawn) {
+            drawn_on.entry(part).or_default().extend(crate::sketch_rows::row(view, drawn));
+        }
+    }
     let mut items: Vec<ListItem> = crate::machine_tool::row(view, &section, own).into_iter().collect();
     // with no machine ever chosen, the machine is the first step, whatever stands in the plan
     let machine = if items.is_empty() { crate::lead::machine() } else { Vec::new() };
     let mut parts: Vec<ListItem> = Vec::new();
     for entry in section.parts() {
-        let of_part =
-            sketches.iter().filter(|drawn| crate::sketch_rows::stands_on(&section, **drawn) == Some(entry.id));
-        let under = of_part.filter_map(|drawn| crate::sketch_rows::row(view, *drawn));
-        let under: Vec<ListItem> = under.collect();
+        let under = drawn_on.remove(&entry.id).unwrap_or_default();
         let mut row = row_of(view, &plan, entry);
         if let Some(row) = row.as_mut() {
             row.extras.place = if under.is_empty() {
@@ -327,8 +332,8 @@ impl PlanRows<'_> {
     /// order of the plan.
     fn setup(&self, view: &BenchView<'_>, place: usize, entry: SetupEntry<'_>) -> Vec<ListItem> {
         let at = KitAt { setup: entry.id, from: KitFrom::of_view(view, self.own) };
-        // read once for the setup: the file of its machine is parsed for it
-        let machine = flying_of(machine_of(self.section, at).as_ref()).ok();
+        // told once for the setup, for every row of it
+        let machine = flying_of(machine_of(self.section, at).as_deref()).ok();
         let mut under: Vec<ListItem> = self
             .section
             .fixtures_of(entry.id)
@@ -336,12 +341,11 @@ impl PlanRows<'_> {
             .filter_map(|(number, fixture)| fixture_row(fixture.id, fixture.fixture.shape, number + 1))
             .collect();
         let mut seen: Vec<SeenNamed> = Vec::new();
-        let mut called = operations_named(self.section, entry.id).map(|named| named.name);
-        for row in self.section.rows().filter(|row| row.row.setup() == entry.id) {
+        for RowNamed { row, name } in self.rows.get(&entry.id).into_iter().flatten() {
             let named = Named { id: row.id, sort: RowSort::of(row.row) };
             match row.row {
                 PlanRow::Operation(op) => {
-                    let Some(name) = called.next() else { continue };
+                    let Some(name) = name.clone() else { continue };
                     let says = self.read.operation(OperationEntry { id: row.id, op }, row.used, machine.as_ref());
                     let says = SeenNamed { name, seen: says };
                     under.extend(self.operation(named, op, &says));
@@ -373,7 +377,7 @@ impl PlanRows<'_> {
     fn operation(&self, named: Named<OperationId>, op: &CamOperation, says: &SeenNamed) -> Option<ListItem> {
         let mut row = record_row(named, says.name.clone())?;
         row.extras.place = ItemPlace::at(2);
-        row.extras.tick = self.hidden.operation_tick(named);
+        row.extras.tick = self.hidden.operation_tick(named, op.setup);
         row.extras.state = Some(says.seen.state.clone());
         let tool = self.section.tool(op.tool).map_or_else(no_cell, tool_cell);
         row.extras.cells = vec![tool, time_cell(says.seen.seconds.map(SetupTime::Whole))];
@@ -435,11 +439,13 @@ fn time_cell(time: Option<SetupTime>) -> ItemCell {
     ItemCell { words, hint: Some(Phrase::new(key!("cam-cell-time-hint"))), order: None }
 }
 
-/// What a double click on the row of a setup, of an operation, of a clamp or of the machine asks: its tool.
+/// What a double click on a row asks: of a setup, of an operation, of a clamp or of the machine its tool; of a part
+/// "Lay part", which takes the copy the first of the two clicks selected and shows in its fields where it stands.
 pub(crate) fn record_opened(picked: &ListPicked) -> Option<BenchAsk> {
     let record =
         opened::<SetupId>(picked).or_else(|| opened::<OperationId>(picked)).or_else(|| opened::<FixtureId>(picked));
-    record.or_else(|| crate::machine_tool::row_opened(picked))
+    let part = || part_picked(picked).and_then(|_part| crate::command::taken(crate::lay_tool::TOOL));
+    record.or_else(|| crate::machine_tool::row_opened(picked)).or_else(part)
 }
 
 /// WHAT THE BUTTON OF THE ROW OF A SETUP ASKS: it made the active one, as one step; `None` for the active one and for

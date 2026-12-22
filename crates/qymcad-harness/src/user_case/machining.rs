@@ -3,6 +3,7 @@
 //! setup made of the copy, its rim chamfered and the chamfer undone, a contour cut inside its floor along its inner
 //! wall, its floor cleared as an adaptive pocket, its sketch selected in the CAD, engraved, V-carved and the carving
 //! undone, and the window given back to the CAD.
+//! On a project of their own the holes of two parts are drilled by one command (`drill_steps`).
 //! The one job owned here: the steps of the Machining.
 
 use qymcad_cam::OpCopies;
@@ -15,10 +16,13 @@ use qymcad_toolpath::{Coolant, SpindleTurn};
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
 mod chosen;
+mod drill_steps;
 mod lay_steps;
 mod setup_steps;
 
-use chosen::{cleared_adaptive, faced_staying_down, led_in_by_an_arc};
+pub(super) use drill_steps::holes_of_two_parts;
+
+use chosen::{cleared_adaptive, faced_from_its_feed_height, faced_staying_down, led_in_by_an_arc};
 
 /// The floor of the housing shelled 2 from its top: its bottom stands 2 thick.
 const FLOOR: f64 = 2.0;
@@ -271,6 +275,7 @@ fn face_and_undo(driver: &mut Driver, watch: &mut Watch) {
         &Cut { command: code!("face"), switch: Some(key!("cam-face-one-way")), tool: None, choice: Some(stay_down) },
     )
     .and_then(|()| faced_staying_down(driver))
+    .and_then(|()| faced_from_its_feed_height(driver))
     .and_then(|()| holds(driver, 3));
     watch.step(
         driver,
@@ -386,6 +391,7 @@ fn cut_the_floor(driver: &mut Driver, cut: &Cut<'_>) -> Result<(), DriverError> 
             driver.set_mode(choice)?;
         }
         driver.type_field(&FieldKey::of(code!("depth")), "10")?;
+        driver.type_field(&FieldKey::of(code!("feed-height")), "2")?;
         driver.type_field(&FieldKey::of(code!("feed")), CUT_FEED)?;
         driver.enter()?;
         driver.settle()?;

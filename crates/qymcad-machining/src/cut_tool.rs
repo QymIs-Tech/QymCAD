@@ -42,6 +42,7 @@ use crate::kept::OwnSection;
 use crate::laid::copy_whole;
 use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
+use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::{CamStep, told};
@@ -53,6 +54,9 @@ use crate::tool_parts::{
     opened, operation_drafted, section_draft, tick,
 };
 use crate::wall_fields;
+
+/// The heights a cut asks: its top from the top of the stock until chosen.
+const HEIGHTS: HeightsOf = HeightsOf::Cut { top: HeightFrom::StockTop };
 
 /// The code of the tool of a contour and of its command.
 pub(crate) const CONTOUR: &str = "contour";
@@ -360,7 +364,7 @@ impl CutTool {
         crate::clear_fields::put_on(&mut spec, sort)?;
         let bar = OpBar::put_on(&mut spec, &diameter, sort.job())?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &chain)?;
-        crate::op_heights::put_on(&mut spec, &chain)?;
+        crate::op_heights::put_on(&mut spec, &chain, HEIGHTS)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(CutTool {
@@ -387,7 +391,7 @@ impl CutTool {
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
         let ops = Ops { add: &self.add, change: &self.change };
         let chosen = entry_fields::chosen(state).chain(crate::clear_fields::chosen(state));
-        let choices = self.bar.asked(state).chain(chosen).collect();
+        let choices = self.bar.asked(state).chain(chosen).chain(crate::op_heights::chosen(state)).collect();
         let also = start_pick::picks(state);
         let switches = self
             .spec
@@ -525,7 +529,7 @@ impl Tool for CutTool {
 
     /// What was selected before the command is taken at once: the faces and edges of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), HEIGHTS))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -654,8 +658,6 @@ const TYPICAL: Length = Length::mm(5.0);
 /// A stepover the contract types: 2 mm, under the radius of the cutter of 6 mm and of one of 5 mm.
 const TYPICAL_STEPOVER: Length = Length::mm(2.0);
 
-impl CutTool {}
-
 impl crate::command::Offered for CutTool {
     /// The command that takes the tool: on the bar of the Machining.
     ///
@@ -707,6 +709,7 @@ impl crate::command::Offered for CutTool {
                 OpBar::cases(&made, self.sort.job())?,
                 entry_fields::cases(self.sort, &made)?,
                 crate::clear_fields::cases(self.sort, &made)?,
+                crate::op_heights::cases(HEIGHTS, &made)?,
             ]
             .concat(),
             switches: self

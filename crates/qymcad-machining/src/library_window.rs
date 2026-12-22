@@ -18,6 +18,7 @@ use crate::kit_text::{KitKind, KitTextSaid};
 use crate::kit_window::KitWindow;
 use crate::library_desk::{Changed, DeskCodes, RecordDesk, ShownRecord, record_item};
 use crate::named::{Named, ToolSort, put_of, request_on, used_by};
+use crate::programs_window::WindowOf;
 use crate::section::CamStep;
 use crate::shelved::{record_number, shelved_key};
 use crate::tools::{GROUP, tool_name};
@@ -138,7 +139,7 @@ impl LibraryWindow {
     }
 
     /// THE ROWS OF THE WINDOW: its tabs and the part chosen.
-    pub(crate) fn rows(&self, view: &BenchView<'_>, section: &CamSection) -> Vec<UiRow> {
+    pub(crate) fn rows(&self, view: &BenchView<'_>, of: WindowOf<'_>) -> Vec<UiRow> {
         let mut desk = self.desk();
         let desk = &mut *desk;
         let mut rows: Vec<UiRow> = self.tab_row(desk.part).into_iter().collect();
@@ -151,15 +152,13 @@ impl LibraryWindow {
                 desk.cutters.rows(view, |cutter| {
                     *shown = shelved_key(&cutter.from);
                     *shown_number = Some(record_number(&cutter.from));
-                    let in_place = self.in_place_of(cutter, section);
+                    let in_place = self.in_place_of(cutter, of.section);
                     in_place.into_iter().chain(self.holders_of(cutter, &holders)).collect()
                 })
             }
             Part::Holders => desk.holders.rows(view, |_| Vec::new()),
             Part::Materials => desk.materials.rows(view, |_| Vec::new()),
-            Part::Machines | Part::Controllers => {
-                self.kit(desk.part).map(|kit| kit.rows(view, section)).unwrap_or_default()
-            }
+            Part::Machines | Part::Controllers => self.kit(desk.part).map(|kit| kit.rows(view, of)).unwrap_or_default(),
         });
         rows
     }

@@ -929,6 +929,7 @@ pp-kind = Kind
 pp-manual = Manual
 pp-from-plane = From a plane
 pp-from-face = From a face
+pp-on-body = On the body
 pp-offset-mm = Offset, mm
 pp-from = From
 pp-origin-mm = Origin, mm
@@ -1232,7 +1233,7 @@ sk-circle = Circle
 sk-axis-picked = The axis is picked — click a second item (a point or a line)
 sk-slot = Slot
 sk-parallel = Parallel
-sk-toggle-rad-dia = Switch between radius and diameter
+sk-toggle-rad-dia = Give the size as a radius or as a diameter
 sk-sign-diameter = Ø
 sk-sign-radius = R
 sk-overdefined-hint = It over-defines the sketch (a redundant constraint). Remove it OR the one it depends on. Extra dimensions that agree with each other are not an error and are not marked.
@@ -1993,7 +1994,7 @@ cam-setup-ask = Select the parts to machine on the table
 # The command that moves and turns one part brought in, on the table.
 cam-lay-part = Lay part
 # Its hint.
-cam-lay-part-hint = Move and turn one part on the table: drag the arrows and the ring, or type where it stands and its turn
+cam-lay-part-hint = Move and turn one part on the table: drag the arrows and the rings, type where it stands and its turn, or click the face it is to lie on
 # The ask of its slot.
 cam-lay-part-ask = Select the part to move
 # A click on nothing.
@@ -2066,12 +2067,27 @@ cam-contour-hint = Cut round a face, edges of a part or a contour of a sketch, o
 cam-contour-ask = Select a flat face, edges that close, or a contour of a sketch
 cam-take-again = Take the contour again
 cam-step-take-again = Take the contour again
+cam-step-take-holes-again = Take the holes again
 cam-cut-missed = Missed: click a face, an edge or a contour of a sketch (Esc leaves)
 cam-cut-depth = Depth
 # The height over the top of the stock the cutter travels at between chains and holes.
 cam-clearance-height = Clearance height
 # The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
 cam-retract-height = Retract height
+# The same height of a drilling: the plane R of its cycle.
+cam-retract-plane = Plane R
+# The height over the top of the stock a cut comes down to at a rapid, below the retract, and feeds from.
+cam-feed-height = Feed height
+# What the top of a cut is measured from: a drop-down, the offset beside it.
+cam-top-from = Top from
+cam-top-stock = Stock top
+cam-top-chain = Contour
+cam-top-zero = Setup zero
+cam-top-offset = Top offset
+# Where the drill returns between holes: a drop-down.
+cam-drill-back = Between holes
+cam-drill-back-clearance = Clearance height (G98)
+cam-drill-back-retract = Plane R (G99)
 # A refusal: the travel heights typed out of their order.
 cam-retract-above-clearance = The retract height stands above the clearance height. Lower the retract or raise the clearance.
 cam-cutter-diameter = Cutter diameter
@@ -2148,7 +2164,7 @@ cam-drill-hint = Drill the selected holes of a part with one drill, by the short
 cam-drill-ask = Select a hole of a part on the table - its wall or its rim - or a point or a circle of a sketch on it
 cam-drill-missed = Missed: click a hole of a part on the table, or a point or a circle of a sketch on it (Esc leaves)
 cam-drill-same-diameter = Same diameter
-cam-drill-same-diameter-hint = Take every hole of the part of the diameter selected
+cam-drill-same-diameter-hint = Take every hole of the part, or every circle of the sketch, of the diameter selected
 cam-drill-cycle = Cycle
 cam-drill-cycle-by-tool = By tool and depth
 cam-drill-cycle-drill = Drill
@@ -3125,6 +3141,7 @@ cam-lib-field-depth = Deepest cut
 cam-lib-field-corner = Corner radius
 cam-lib-field-included = Tip angle
 cam-lib-field-tip = Flat at the tip
+cam-lib-field-under-teeth = Tip under the teeth
 cam-lib-field-point = Point angle
 cam-lib-field-hand = Hand
 cam-lib-hand-right = Right

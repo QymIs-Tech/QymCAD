@@ -83,7 +83,7 @@ struct RoundBox {
     diameter: FieldKey,
     /// The radius.
     radius: FieldKey,
-    /// The sign of the size shown: "\u{d8}" or "R", pressed to switch.
+    /// The sign of the size shown: "\u{d8}" or "R", the other chosen from its list.
     sign: ModeKey,
     /// The sign of the diameter.
     by_diameter: ChoiceKey,
@@ -250,7 +250,7 @@ impl RoundBox {
 
     /// The size shown set: on the dimension edited, or as a new one about the curve's centre.
     /// A dimension held in the other size is switched to the size shown first, as Enter in the released box of a
-    /// round dimension switched it (`dim_rows`, the sign pressed).
+    /// round dimension switched it (`dim_rows`).
     fn resize(&self, spec: &ToolSpec, state: &ToolState, read: &ToolRead<'_>, record: AnyId) -> Draft {
         steps_draft(self.resize_steps(spec, state, read, record), self.field(self.shown(state, read)))
     }

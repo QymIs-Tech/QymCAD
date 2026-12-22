@@ -87,13 +87,13 @@ pub use codec::{SECTION_VERSION, read_section, write_section};
 pub use copies::{OpCopies, laid_path};
 pub use curves::{CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, SketchPick, SketchSource, runs_print};
 pub use drill::{
-    CycleBack, DeepHole, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates, DrillRecord,
-    DrillValues, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, drill_cycles, holes_print,
+    CycleBack, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillCycles, DrillHeights, DrillInput, DrillRates,
+    DrillRecord, DrillValues, HoleEndKept, HoleMouthKept, HoleTaken, HolesFrom, HolesTaken, drill_cycles, holes_print,
 };
 pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
-pub use entries::{OpEntry, OpLead};
+pub use entries::{OpEntry, OpLead, OpLeads};
 pub use face::{FaceRecord, FaceTo};
-pub use face_path::{Before, PartLevels};
+pub use face_path::{Before, PartLevels, SetupFound};
 pub use fixture::{
     BlockSize, BoltSize, CopyLaid, Fixture, FixtureAt, FixtureBox, FixtureBoxOf, FixtureChangeAsk, FixtureEntry,
     FixtureId, FixtureRecord, FixtureRefusal, FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize,
@@ -128,7 +128,7 @@ pub use records::{
     CopiesAsk, ManualChangeAsk, OperationChangeAsk, RecordOp, RowDraft, SetupAsk, SetupChangeAsk, ToolChangeAsk,
 };
 pub use refusal::CamRefusal;
-pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
+pub use rows::{MoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, PartEntry, SetupFor};
 pub use setup::{
     FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong, ZeroHeight,
@@ -152,5 +152,5 @@ pub use template::{
 };
 pub use tool::{CamTool, LibraryRecord, TableTool, ToolOrigin};
 pub use tool_order::ToolOrderMade;
-pub use travel::TravelHeights;
+pub use travel::{FeedHeight, TravelHeights};
 pub use zero::{Along, BoxPoint, PartPoint, ZeroAt};

@@ -7,11 +7,11 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    Before, CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid,
-    SimAsk, SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
+    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid, SimAsk,
+    SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
 };
-use qymcad_doc::{LaidRef, NameId, Section};
-use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
+use qymcad_doc::{LaidRef, NameId};
+use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey, Stop};
 use qymcad_math::{Fnv128, Length, Placement, Rotation3};
 use qymcad_mesh::{Built, FaceTriangles, Floors, HeightField, Mesh, MeshRefusal, Triangle3};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
@@ -22,9 +22,9 @@ use qymcad_scene::{LaidBody, LaidLook};
 use qymcad_toolpath::{BlockLeft, CellAt, CutterShape, HeightTile, TILE, TileLayer, TileMaterial, TilePlace};
 
 use crate::derived::{Seen, seen};
-use crate::kit::Flying;
+use crate::kit::{Flying, KitFrom};
 use crate::marks::STOCK_LOOK;
-use crate::path_view::{PathAsked, operation_in, setup_in, setup_measured};
+use crate::path_view::{setup_in, setup_measured};
 use crate::setup_bodies::{BodiesOf, ClampsOf, FixturesHeld, PartDrawn, PartsRead, drawn_of, fixtures_held, parts_of};
 
 /// What tells the run of a setup apart from another value the Machining derives under its digest.
@@ -52,8 +52,8 @@ pub(crate) struct RunAsked<'a> {
     pub(crate) setup: SetupId,
     /// The section that holds it.
     pub(crate) held: &'a CamSection,
-    /// The section as the document keeps it, with the copies of the parts; `None` when it is gone.
-    pub(crate) sides: Option<&'a Section>,
+    /// The section as the document keeps it, with the copies of the parts, and the keys of its paths.
+    pub(crate) from: KitFrom<'a>,
     /// How fast its machine goes through the air, and the nose of its spindle.
     pub(crate) flying: &'a Flying,
 }
@@ -111,8 +111,8 @@ struct RestMade {
 }
 
 impl Derive for RestMade {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let end = self.run.left_at_end().map_err(|refusal| refusal.phrase())?;
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        let end = self.run.left_at_end(stop).map_err(|refusal| refusal.phrase())?;
         let left = end.left();
         let frame = self.run.setup.frame;
         let veils = left
@@ -141,11 +141,12 @@ struct Planned {
 impl Planned {
     /// The run, its operations drafted off `held`.
     fn made(self, held: &CamSection) -> RunMade {
+        let setups = held.setups_found();
         let operations = held
             .worked_in(self.setup)
             .filter_map(|entry| {
                 let parts = OperationParts::of(held, &entry.op.kind);
-                let left_top = held.measured_before(self.setup, Before::Op(entry.id)).ok()?.left_top;
+                let left_top = setups.get(&entry.id)?.ok()?.found.left_top;
                 Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts, left_top })
             })
             .collect();
@@ -174,15 +175,15 @@ fn run_planned(asked: RunAsked<'_>, facts: &dyn DerivedFacts) -> Result<Option<P
     let laid = setup_measured(setup, held)?;
     let mut hash = Fnv128::new();
     hash.bytes(RUN_TAG.as_bytes());
+    let paths = asked.from.own.paths_of(held);
     for entry in held.worked_in(setup) {
-        let tool = held.tool(entry.op.tool).ok_or(CamRefusal::NoSuchTool { tool: entry.op.tool })?;
         hash.bytes(&entry.id.raw().to_le_bytes());
-        operation_in(&mut hash, PathAsked { op: entry.op, tool }, held);
+        hash.bytes(&paths.key_of(entry.id)?.to_le_bytes());
     }
     setup_in(&mut hash, laid);
     flying.key_in(&mut hash);
     let on = held.setup(setup).map(|kept| kept.parts.clone()).unwrap_or_default();
-    let of = BodiesOf { held, sides: asked.sides };
+    let of = BodiesOf { held, sides: asked.from.sides };
     let Some(fixtures) = fixtures_held(of, facts, ClampsOf::Kept(setup)) else { return Ok(None) };
     fixtures.key_in(&mut hash);
     let parts = match drawn_of(of, facts, &on) {
@@ -210,7 +211,7 @@ fn start_of(
     hash: &mut Fnv128,
 ) -> Result<Option<StartMade>, CamRefusal> {
     let RunAsked { setup, held, .. } = asked;
-    let of = BodiesOf { held, sides: asked.sides };
+    let of = BodiesOf { held, sides: asked.from.sides };
     let start = match form {
         StockForm::Block | StockForm::Bar(_) => StartMade::OfSetup,
         // a body not drawn starts the run from its box: more stock than there is, never less
@@ -276,9 +277,9 @@ impl RunMade {
     ///
     /// # Errors
     ///
-    /// The stock lays no grid.
-    fn left_at_end(&self) -> Result<StockAt, CamRefusal> {
-        let run = self.simulated(None)?;
+    /// The stock lays no grid; the run was stopped.
+    fn left_at_end(&self, stop: &dyn Stop) -> Result<StockAt, CamRefusal> {
+        let run = self.simulated(None, stop)?;
         Ok(run.stock_at(run.total(), None))
     }
 
@@ -287,8 +288,8 @@ impl RunMade {
     ///
     /// # Errors
     ///
-    /// The stock lays no grid.
-    fn simulated(&self, parts: Option<&SimParts>) -> Result<Simulation, CamRefusal> {
+    /// The stock lays no grid; the run was stopped.
+    fn simulated(&self, parts: Option<&SimParts>, stop: &dyn Stop) -> Result<Simulation, CamRefusal> {
         let frame = self.setup.frame;
         let body: Vec<Triangle3>;
         let left: StockAt;
@@ -299,7 +300,7 @@ impl RunMade {
                 StockStart::Body(&body)
             }
             StartMade::Rest(before) => {
-                left = before.left_at_end()?;
+                left = before.left_at_end(stop)?;
                 StockStart::Rest(RestBefore { left: left.left(), frame: before.setup.frame })
             }
         };
@@ -311,17 +312,18 @@ impl RunMade {
             start,
             fixtures: &self.fixtures,
             nose: self.flying.nose.as_ref(),
+            stopped: &|| stop.asked(),
         };
         qymcad_cam::simulate(ask)
     }
 }
 
 impl Derive for RunMade {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let SetupLaid { frame, .. } = self.setup;
         let parts = self.parts.as_deref().map(|parts| parts_of(parts, frame));
         let seen = if parts.is_some() { PartsSeen::Held } else { PartsSeen::Unread };
-        let run = self.simulated(parts.as_ref()).map_err(|refusal| refusal.phrase())?;
+        let run = self.simulated(parts.as_ref(), stop).map_err(|refusal| refusal.phrase())?;
         let outline = self.parts.iter().flatten().flat_map(PartDrawn::outline).collect();
         let height = self.setup.block.max.z - self.setup.block.min.z;
         let item = |id: FixtureId| LaidRef::new(FIXTURE, id.raw());

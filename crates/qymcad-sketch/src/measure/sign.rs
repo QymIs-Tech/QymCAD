@@ -1,7 +1,7 @@
 //! The sign before a round value in the box of a dimension: "R" for a radius, the diameter's sign for a diameter,
-//! pressed to switch the value between them, as the released box of a dimension led a round value by its sign
-//! (`dim_rows`). The one job owned here: which size a round dimension's box shows, the number in its field written
-//! anew as the other size when the sign is pressed, and the switch of a dimension held in the other size.
+//! chosen from a list to switch the value between them, as the released box of a dimension led a round value by its
+//! sign (`dim_rows`). The one job owned here: which size a round dimension's box shows, the number in its field written
+//! anew as the other size when the sign is changed, and the switch of a dimension held in the other size.
 
 use qymcad_doc::{AnyId, ConstraintKind, DimensionValue, InputSlot, RoundSize, ValueInput};
 use qymcad_ops::{BatchStep, DimSwitch, OpRequest, SketchOp, StepDoes, SwitchDimension};
@@ -91,7 +91,7 @@ impl RoundSign {
         state.modes.insert(group, choice);
     }
 
-    /// The sign pressed: the number in `value` written anew as the size the sign shows now, half a diameter or twice a
+    /// The sign changed: the number in `value` written anew as the size the sign shows now, half a diameter or twice a
     /// radius; a formula stays as it was typed. `None` for any other choice.
     pub(super) fn chose(&self, state: &ToolState, mode: &ModeIs, value: &FieldKey) -> Option<ToolState> {
         if mode.group != self.sign {

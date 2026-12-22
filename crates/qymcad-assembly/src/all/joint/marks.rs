@@ -9,6 +9,7 @@ use qymcad_math::{Frame3, Point3, Vec3};
 use qymcad_ops::{JointEnd, slot_axis, slot_frees};
 use qymcad_raster::{Dash, OverDepth, Overlay, OverlayRole, Space, Stroke};
 use qymcad_tool::ToolRead;
+use std::sync::Arc;
 
 /// How far an axis and a range reach from the anchor, mm: the released handle's length.
 const REACH: f64 = 30.0;
@@ -77,7 +78,7 @@ fn range(frame: &Frame3, along: Vec3, motion: RelationMotion, bounds: &Range) ->
             let at = |t: f64| frame.origin + along * t;
             let mut marks = vec![Overlay::Lines {
                 space: Space::World,
-                points: vec![at(least), at(most)],
+                points: Arc::from([at(least), at(most)]),
                 role: OverlayRole::Measure,
                 stroke: Stroke { width: 2.0, dash: Dash::Dashed { length: 4.0 }, depth: OverDepth::OnTop },
             }];
@@ -111,7 +112,7 @@ fn perpendicular_zero(frame: &Frame3, along: Vec3) -> Vec3 {
 fn line(points: Vec<Point3>, role: OverlayRole, width: f64) -> Overlay {
     Overlay::Lines {
         space: Space::World,
-        points,
+        points: points.into(),
         role,
         stroke: Stroke { width, dash: Dash::Solid, depth: OverDepth::OnTop },
     }

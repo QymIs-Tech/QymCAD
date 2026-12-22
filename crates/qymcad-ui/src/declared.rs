@@ -356,11 +356,7 @@ fn one_row(ui: &mut Ui, row: &UiRow, look: &DeclaredLook<'_>, state: &mut Declar
             let items: Vec<Labelled<qymcad_tool::ChoiceKey>> = row
                 .choices
                 .iter()
-                .map(|c| Labelled {
-                    value: c.key.clone(),
-                    label: DisplayName::Made(Phrase::of_key(c.word.clone())),
-                    hint: None,
-                })
+                .map(|c| Labelled::new(c.key.clone(), DisplayName::Made(Phrase::of_key(c.word.clone()))))
                 .collect();
             let id = state.id.with(("choice", row.id.as_str()));
             ui.horizontal(|ui| {
@@ -703,8 +699,8 @@ pub struct TypedName<'a> {
 }
 
 impl TypedName<'_> {
-    /// THE NAME THE TYPED TEXT GIVES: the text without the spaces around it, none when that is empty or the name shown
-    /// - a name field of a card, a row of the tree and a declared name row ask a rename only then.
+    /// THE NAME THE TYPED TEXT GIVES: the text without the spaces around it, none when that is empty or the name
+    /// shown - a name field of a card, a row of the tree and a declared name row ask a rename only then.
     #[must_use]
     pub fn given(&self) -> Option<String> {
         let name = self.text.trim();

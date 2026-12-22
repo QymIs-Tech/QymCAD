@@ -3,10 +3,10 @@
 //! what a pick of one means, so the view shows what goes on the machine and not the bodies of the CAD.
 
 use qymcad_cam::{CamSection, PartCopyId, PartEntry, SetupId, SetupSide, copy_name};
-use qymcad_doc::{DocView, ItemRef, LaidRef, Section, SideFile};
+use qymcad_doc::{DocView, ElementOf, ItemRef, LaidRef, NameId, Section, SideFile, TopoKind};
 use qymcad_math::{Placement, Unit3};
 use qymcad_scene::LaidLook;
-use qymcad_select::Picked;
+use qymcad_select::{Picked, SubRef};
 use qymcad_tool::{
     BenchLaid, BenchView, HitAnswer, LaidShape, Pick, RowKind, SlotFill, SlotKey, SlotPut, SlotValue, ToolSpec,
     ToolState, usual,
@@ -24,6 +24,11 @@ use crate::table::{PartsSeen, Stood, Under, stand_of};
 /// THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef {
     LaidRef::new(own.code().as_str(), part.raw())
+}
+
+/// THE FACE OR THE EDGE `name` OF THE COPY LAID AS `copy` PICKED, as the slot of a tool holds it.
+pub(crate) fn part_of_copy(copy: LaidRef, kind: TopoKind, name: NameId) -> SlotValue {
+    SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(SubRef::on(ElementOf::Laid(copy), kind, name)) })
 }
 
 /// THE COPY OF `part` PICKED WHOLE, as the slot of a tool holds it: no face, no edge of it.
@@ -118,7 +123,7 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
         bodies,
         stand: Some(stand_of(&Stood {
             under: Under::of(laid, section, PartsSeen { ticked: &shown, in_turn: &in_turn }),
-            machine: machine.as_ref(),
+            machine: machine.as_deref(),
         })),
         records: Vec::new(),
         carried: Vec::new(),
@@ -174,8 +179,8 @@ pub(crate) fn whole_copies(state: &mut ToolState, slot: &SlotKey, read: CopiesRe
     }
 }
 
-/// THE ANSWER OF A TOOL THAT WORKS ON COPIES TO A CLICK: what the spec's slots want of `pick`, read as the copy it means
-/// ([`hit_meant`]).
+/// THE ANSWER OF A TOOL THAT WORKS ON COPIES TO A CLICK: what the spec's slots want of `pick`, read as the copy it
+/// means ([`hit_meant`]).
 pub(crate) fn copy_hit(spec: &ToolSpec, state: &ToolState, pick: &Pick, read: CopiesRead<'_>) -> HitAnswer {
     hit_meant(usual::fill_by_wants(spec, state, pick), read)
 }

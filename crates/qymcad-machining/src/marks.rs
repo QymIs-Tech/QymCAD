@@ -3,9 +3,10 @@
 //! one job owned here: lay them once a frame as a value the painters draw; the pick hits none of it, so a click passes
 //! through the stock to the part inside.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use qymcad_cam::{BarAxis, CamSection, Fixture, Setup, SetupLaid, Stock, StockForm};
+use qymcad_cam::{BarAxis, CamSection, Fixture, Setup, SetupId, SetupLaid, Stock, StockForm};
 use qymcad_doc::Axis3;
 use qymcad_math::{Angle, Placement, Point2, Point3, Rotation3, Unit3, Vec3};
 use qymcad_mesh::Mesh;
@@ -24,7 +25,7 @@ use crate::derived::Seen;
 use crate::eyes::Hidden;
 use crate::kept::OwnSection;
 use crate::kit::{Flying, KitAt, KitFrom, controller_of, flying_of, machine_of};
-use crate::path_view::{PathAt, aside, path_seen, setup_measured};
+use crate::path_view::aside;
 use crate::picked::{PathLook, PlanPicked};
 use crate::setup_bodies::{BodiesOf, PartDrawn, PartsRead, drawn_of};
 use crate::sim_view::{RestShown, RunAsked, rest_seen};
@@ -63,8 +64,8 @@ pub(crate) struct SetupMarks {
 }
 
 impl SetupMarks {
-    /// The marks of every setup the section `own` holds, laid over the space `over` shows, but those the person unticked
-    /// ([`Hidden`]); `None` with no space shown or no setup measured.
+    /// The marks of every setup the section `own` holds, laid over the space `over` shows, but those the person
+    /// unticked ([`Hidden`]); `None` with no space shown or no setup measured.
     pub(crate) fn lay(view: &BenchView<'_>, over: &ViewOver<'_>, own: &OwnSection) -> Option<SetupMarks> {
         let camera = over.space?;
         let section = own.held_in(view.doc).ok()?;
@@ -90,7 +91,7 @@ struct MarksRead<'a> {
 fn stock_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
     let MarksRead { view, own, section, hidden, camera } = *read;
     let mut marks = Vec::new();
-    let changed = view.reopened.and_then(crate::named::record_of::<qymcad_cam::SetupId>).map(|named| named.id);
+    let changed = view.reopened.and_then(crate::named::record_of::<SetupId>).map(|named| named.id);
     for entry in section.setups().filter(|entry| Some(entry.id) != changed && !hidden.setup_hidden(entry.id)) {
         let Ok(laid) = section.measured(entry.setup) else { continue };
         // a setup of the other side of the parts is cut with them turned: its stock and its zero would hang under
@@ -121,20 +122,21 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
     let mut struck = Vec::new();
     let of = BodiesOf { held: section, sides: KitFrom::of_view(view, own).sides };
     let shown = |entry: &qymcad_cam::OperationEntry<'_>| !hidden.path_hidden(entry);
+    let paths = own.paths_of(section);
     for entry in section.worked().filter(|entry| Some(entry.id) != changed && shown(entry)) {
-        if !setup_measured(entry.op.setup, section).is_ok_and(|laid| stands_up(camera, laid)) {
+        let Ok(path) = paths.at(entry) else { continue };
+        if !stands_up(camera, path.laid()) {
             continue;
         }
-        let Seen::Ready(found) = path_seen(entry, section, view.facts) else { continue };
+        let Seen::Ready(found) = path.seen(view.facts) else { continue };
         match picked.looks(entry) {
             PathLook::Bright => bright.extend(found.runs.iter().cloned()),
             PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
         }
         let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
         let Some(flying) = rates.flying(section, at) else { continue };
-        let Ok(at) = PathAt::of(entry, section) else { continue };
         if let Seen::Ready(clashes) =
-            clashes_seen(&at, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
+            clashes_seen(&path, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
         {
             struck.extend(clashes.runs.iter().cloned());
         }
@@ -145,29 +147,18 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
     marks
 }
 
-/// What the check of a path reads of the machine of a setup, read once a frame: its file is parsed for it.
-struct SetupRates {
-    setup: qymcad_cam::SetupId,
-    flying: Option<Flying>,
-}
-
-/// THE RATES OF THE MACHINES OF THE SETUPS read so far in one frame: the file of a machine is parsed for them, once
-/// for each setup.
+/// THE RATES OF THE MACHINES OF THE SETUPS told so far in one frame, once for each setup: every operation of a setup is
+/// checked with one value, shared.
 #[derive(Default)]
 pub(crate) struct MachineRates {
-    known: Vec<SetupRates>,
+    known: BTreeMap<SetupId, Option<Arc<Flying>>>,
 }
 
 impl MachineRates {
     /// What the check of a path reads of the machine of the setup `at` ([`Flying`]); `None` when it does not read.
-    pub(crate) fn flying(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<Flying> {
-        if let Some(known) = self.known.iter().find(|known| known.setup == at.setup) {
-            return known.flying.clone();
-        }
-        let setup = at.setup;
-        let flying = flying_of(machine_of(section, at).as_ref()).ok();
-        self.known.push(SetupRates { setup, flying: flying.clone() });
-        flying
+    pub(crate) fn flying(&mut self, section: &CamSection, at: KitAt<'_>) -> Option<Arc<Flying>> {
+        let told = || flying_of(machine_of(section, at).as_deref()).ok().map(Arc::new);
+        self.known.entry(at.setup).or_insert_with(told).clone()
     }
 }
 
@@ -178,9 +169,7 @@ fn stands_up(camera: &Camera, laid: SetupLaid) -> bool {
 }
 
 /// What the work offset of the setup `at` of `section` is called: by the word its controller writes it with, as the
-/// display of the machine shows it; by its number where the controller does not read or has no such offset. The file
-/// of the controller is read for it at every frame, once for each setup: 0.05 to 0.08 ms for one of the built-in
-/// ones.
+/// display of the machine shows it; by its number where the controller does not read or has no such offset.
 pub(crate) fn offset_said(section: &CamSection, at: KitAt<'_>) -> Phrase {
     let offset = section.setup(at.setup).map_or(WorkOffset::FIRST, |setup| setup.offset);
     let word = controller_of(section, at).ok().and_then(|controller| controller.offset_word(offset));
@@ -235,7 +224,7 @@ pub(crate) fn stock_shape(setup: &Setup, read: ShapeRead<'_>, rates: &mut Machin
             let Some(flying) = rates.flying(held, KitAt { setup: rest.after, from }) else {
                 return StockShape::Waiting;
             };
-            let asked = RunAsked { setup: rest.after, held, sides: from.sides, flying: &flying };
+            let asked = RunAsked { setup: rest.after, held, from, flying: &flying };
             match rest_seen(asked, facts) {
                 Ok(Seen::Ready(shown)) => StockShape::Rest(shown),
                 Ok(Seen::Waiting | Seen::Refused(_)) | Err(_) => StockShape::Waiting,

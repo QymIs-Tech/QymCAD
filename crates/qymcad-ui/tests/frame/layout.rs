@@ -77,10 +77,35 @@ fn a_section_opened_by_a_switch_is_switched_by_its_title_and_the_switch_leaves_t
     );
     assert!(on_screen(&mut bench, "Width"), "the field of the section switched on is not drawn");
     assert!(on_screen(&mut bench, "Join"), "the option of the section switched on is not drawn in the box");
+    assert!(!on_screen(&mut bench, "Intersect"), "the choices of a mode group stand in the box as a row of buttons");
     let joined = bench.choose("Intersect");
     assert!(
         joined.contains(&ToolEvent::Chose(ModeIs { group: combine(), choice: intersect() })),
         "an option in the box does not answer its event: {joined:?}"
+    );
+}
+
+/// A MODE GROUP LEADING A ROW IS A DROP-DOWN LIST in the place of the caption: a press of the choice it shows opens the
+/// list and chooses nothing, and a choice pressed in the list is taken, whichever it is.
+#[test]
+fn a_mode_group_leading_a_row_is_a_drop_down_list_of_its_choices() {
+    let mut bench = Bench::new();
+    let row =
+        BoxRow { caption: None, cells: vec![BoxCell::Field(BoxField { key: width(), tag: None, reference: None })] };
+    bench.held.spec.layout = BoxLayout {
+        sections: vec![BoxSection { title: None, opens: Opens::Open, rows: vec![row.led(&combine())] }],
+        foot: Vec::new(),
+    };
+    let _open = bench.frame(Vec::new());
+    assert!(!on_screen(&mut bench, "Intersect"), "the choices of the lead stand in the box");
+    let opened = bench.click_on("Join");
+    assert!(opened.is_empty(), "a press of the lead takes a choice by itself: {opened:?}");
+    let _settle = bench.frame(Vec::new());
+    let taken = bench.click_on("Intersect");
+    assert_eq!(
+        taken,
+        [ToolEvent::Chose(ModeIs { group: combine(), choice: intersect() })],
+        "the choice pressed in the list of the lead is not taken"
     );
 }
 

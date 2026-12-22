@@ -194,6 +194,7 @@ impl KindV4 {
                     entry: OpEntry::default(),
                     corners: InnerCorners::Rounded,
                     between: qymcad_toolpath::Between::Lift,
+                    leads: crate::OpLeads::default(),
                 };
                 Raised { kind: OperationKind::Pocket(record), tool }
             }

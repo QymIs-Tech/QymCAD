@@ -14,15 +14,16 @@ use crate::kit::{
     KitAt, KitFrom, KitPicked, KitSaid, asked_again, held_by, kept_bytes, kit_asked, limits_of, machine_asked_of,
     machine_of,
 };
-use crate::named::{OperationSort, every_named, named, named_in};
+use crate::named::{OperationSort, every_named, named};
+use crate::plan_asks::{record_carried, renamed, step_changed};
 use crate::setups::{MaterialPicked, SetupRead, asked, material_asked};
 use crate::sheet::{SheetSaid, SheetSeen};
 use crate::tools::{renumbered, replaced, updated};
 use qymcad_cam::{
-    Bring, CamOp, CamRefusal, CamSection, CopyHeld, FixtureChangeAsk, ImportAsk, KitAsk, KitHome, ManualChangeAsk,
-    OperationChangeAsk, OperationDraft, OperationId, OperationMoveAsk, PartCopyId, PartSource, PlanRow,
-    ProgramChangeAsk, RecordOp, ReimportAsk, RemoveAsk, RenameAsk, Renamed, RowUse, RowsCarryAsk, RowsUseAsk, Setup,
-    SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource, SheetSource, SourceOf,
+    Bring, CamOp, CamRefusal, CamSection, CopyHeld, FixtureChangeAsk, ImportAsk, KitAsk, KitHome, OperationChangeAsk,
+    OperationDraft, OperationId, PartCopyId, PartSource, ProgramChangeAsk, RecordOp, ReimportAsk, RemoveAsk, RowUse,
+    RowsCarryAsk, RowsUseAsk, Setup, SetupAsk, SetupChangeAsk, SetupCopyAsk, SetupId, ShapeSource, SheetSource,
+    SourceOf,
 };
 use qymcad_doc::{AnyId, BodyRef, Id, Refusal, RefusalPlace, Section, SectionChange, SketchRec, part_of_body};
 use qymcad_math::{Box3, Length};
@@ -65,10 +66,14 @@ pub(crate) enum CamStep {
     ChangeManual,
     /// Take the curves of the operation named again, as its part or its sketch stands now.
     TakeAgain,
+    /// Take the holes of the operation named again, as its part or its sketch stands now.
+    TakeHolesAgain,
     /// Remove the rows of the plan named, operations and manual steps.
     RemoveOperation,
     /// Carry the row of the plan named before or after another.
     MoveOperation,
+    /// Carry the setup named before or after another.
+    MoveSetup,
     /// Put the rows of the plan named into the setup named, after its last.
     CarryRows,
     /// Name the setup or the operation named.
@@ -114,7 +119,7 @@ pub(crate) enum CamStep {
 
 impl CamStep {
     /// Every step, in the order they are registered.
-    pub(crate) const ALL: [CamStep; 57] = [
+    pub(crate) const ALL: [CamStep; 59] = [
         CamStep::Import,
         CamStep::Reimport,
         CamStep::Remove,
@@ -150,8 +155,10 @@ impl CamStep {
         CamStep::AddManual,
         CamStep::ChangeManual,
         CamStep::TakeAgain,
+        CamStep::TakeHolesAgain,
         CamStep::RemoveOperation,
         CamStep::MoveOperation,
+        CamStep::MoveSetup,
         CamStep::CarryRows,
         CamStep::Rename,
         CamStep::LeaveOut,
@@ -212,8 +219,10 @@ impl CamStep {
             CamStep::AddManual => key!("cam-step-manual"),
             CamStep::ChangeManual => key!("cam-step-manual-change"),
             CamStep::TakeAgain => key!("cam-step-take-again"),
+            CamStep::TakeHolesAgain => key!("cam-step-take-holes-again"),
             CamStep::RemoveOperation => key!("cam-step-operation-remove"),
             CamStep::MoveOperation => key!("cam-step-operation-move"),
+            CamStep::MoveSetup => key!("cam-step-setup-move"),
             CamStep::CarryRows => key!("cam-step-rows-carry"),
             CamStep::Rename => key!("cam-step-rename"),
             CamStep::LeaveOut => key!("cam-step-leave-out"),
@@ -275,8 +284,10 @@ impl CamStep {
             CamStep::AddManual => "manual",
             CamStep::ChangeManual => "manual-change",
             CamStep::TakeAgain => "take-again",
+            CamStep::TakeHolesAgain => "take-holes-again",
             CamStep::RemoveOperation => "operation-remove",
             CamStep::MoveOperation => "operation-move",
+            CamStep::MoveSetup => "setup-move",
             CamStep::CarryRows => "rows-carry",
             CamStep::Rename => "rename",
             CamStep::LeaveOut => "leave-out",
@@ -546,7 +557,7 @@ impl CamSectionOp {
             Some(ask) => machine_asked_of(ask),
             None => machine_of(of.held, KitAt { setup: of.setup, from: self.kits(ctx) }),
         };
-        limits_of(machine.as_ref())
+        limits_of(machine.as_deref())
     }
 
     /// THE BRINGING IN `request` ASKS: the bodies and sheets it picks, laid beside the copies of the view; a copy it
@@ -574,7 +585,7 @@ impl CamSectionOp {
                 }))
             }
             CamStep::Remove => Ok(CamOp::Remove(RemoveAsk { part: picked_part(request, held, ctx)?.part })),
-            CamStep::LayPart => Ok(CamOp::Lay(crate::lay_tool::lay_asked(request, &self.section, held)?)),
+            CamStep::LayPart => Ok(CamOp::Lay(crate::lay_tool::lay_asked(request, read)?)),
             CamStep::ChooseKit => {
                 let now = held_by(held);
                 let picked = KitPicked::of(&request.choices, self.kits(ctx), Some(&now));
@@ -598,12 +609,12 @@ impl CamSectionOp {
             }
             CamStep::AddManual => Ok(CamOp::Record(RecordOp::AddManual(crate::manuals::asked(request, held, None)?))),
             CamStep::ChangeManual => Ok(CamOp::Record(RecordOp::ChangeManual(step_changed(request, held)?))),
-            CamStep::TakeAgain => Ok(CamOp::Record(RecordOp::ChangeOperation(Box::new(crate::taken::taken_again(
-                named(request)?,
-                read,
-            )?)))),
+            CamStep::TakeAgain | CamStep::TakeHolesAgain => Ok(CamOp::Record(RecordOp::ChangeOperation(Box::new(
+                crate::taken::taken_again(named(request)?, read)?,
+            )))),
             CamStep::RemoveOperation => Ok(CamOp::Record(RecordOp::RemoveRows(every_named(request)))),
-            CamStep::MoveOperation => Ok(CamOp::Record(RecordOp::MoveOperation(row_carried(request)?))),
+            CamStep::MoveOperation => Ok(CamOp::Record(RecordOp::MoveOperation(record_carried(request)?))),
+            CamStep::MoveSetup => Ok(CamOp::Record(RecordOp::MoveSetup(record_carried(request)?))),
             CamStep::CarryRows => {
                 let ask = RowsCarryAsk { rows: every_named(request), setup: named(request)? };
                 Ok(CamOp::Record(RecordOp::CarryRows(ask)))
@@ -669,34 +680,8 @@ fn operation_changed(
     Ok(OperationChangeAsk { id, op: OperationDraft { name, ..asked.operation() } })
 }
 
-/// The manual step `request` names made as it asks.
-fn step_changed(request: &SectionRequest, held: &CamSection) -> Result<ManualChangeAsk, Refusal> {
-    let id: OperationId = named(request)?;
-    let step = crate::manuals::asked(request, held, held.row(id).and_then(PlanRow::manual))?;
-    Ok(ManualChangeAsk { id, step })
-}
-
 /// The field of the thickness of the sheets a request brings in.
 pub(crate) const THICKNESS: &str = "thickness";
-
-/// The field of the name of a request that gives a record another.
-pub(crate) const NAME: &str = "name";
-
-/// The setup or the operation `request` names, named by its text.
-fn renamed(request: &SectionRequest) -> Result<RenameAsk, Refusal> {
-    let of = match named::<SetupId>(request) {
-        Ok(setup) => Renamed::Setup(setup),
-        Err(_) => Renamed::Operation(named(request)?),
-    };
-    let typed = request.words.iter().find(|set| set.field.as_str() == NAME);
-    Ok(RenameAsk { of, name: typed.map(|set| set.text.clone()).unwrap_or_default() })
-}
-
-/// The row of the plan `request` names carried before or after the one it was let go on.
-fn row_carried(request: &SectionRequest) -> Result<OperationMoveAsk, Refusal> {
-    let place = crate::named::place_asked(request)?;
-    Ok(OperationMoveAsk { id: named(request)?, onto: named_in(request, crate::named::ONTO)?, place })
-}
 
 impl SectionOp for CamSectionOp {
     fn head(&self) -> SectionOpHead {
@@ -730,8 +715,10 @@ impl SectionOp for CamSectionOp {
             | CamStep::AddManual
             | CamStep::ChangeManual
             | CamStep::TakeAgain
+            | CamStep::TakeHolesAgain
             | CamStep::RemoveOperation
             | CamStep::MoveOperation
+            | CamStep::MoveSetup
             | CamStep::CarryRows
             | CamStep::Rename
             | CamStep::LeaveOut

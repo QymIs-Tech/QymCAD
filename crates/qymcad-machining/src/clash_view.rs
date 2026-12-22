@@ -7,6 +7,7 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{ClashAsk, ClashGrounds, ClashKind, GroundsAsk, PathClash, SetupLaid, path_clashes, with_nose};
+use qymcad_kernel_port::Stop;
 use qymcad_math::{Fnv128, tol};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Arg, Phrase, Said, key};
@@ -97,7 +98,7 @@ struct ClashMade {
 }
 
 impl Derive for ClashMade {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let parts = self.parts.as_deref().map(|parts| parts_of(parts, self.laid.frame));
         let fixtures = self.fixtures.laid(self.laid);
         let ask =
@@ -127,7 +128,7 @@ fn clashes_laid(path: &qymcad_cam::PathOf, found: &[PathClash], rates: AxisFeeds
                 let skip = usize::from(!points.is_empty());
                 points.extend(laid.into_iter().skip(skip).map(|at| path.frame.point(at)));
             }
-            Overlay::Lines { space: Space::World, points, role: OverlayRole::PathClash, stroke }
+            Overlay::Lines { space: Space::World, points: points.into(), role: OverlayRole::PathClash, stroke }
         })
         .collect()
 }

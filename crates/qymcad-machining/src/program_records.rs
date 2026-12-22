@@ -2,25 +2,26 @@
 //! setup), its name, and its operations ticked. The one job owned here: a program told and its operations turned;
 //! the window ([`crate::programs_window`]) lays them out.
 
-use qymcad_cam::{CamSection, NcProgram, OperationId, ProgramNumber, ProgramOf, ProgramOps, SetupId};
+use qymcad_cam::{CamSection, NcProgram, OperationId, ProgramNumber, ProgramOf, ProgramOps, ProgramPlan, SetupId};
 use qymcad_doc::Name;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{ItemTick, ListItem, RowCode};
 
-use crate::named::{name_of_setup, operations_named};
+use crate::named::{name_of_operation, name_of_setup, operations_named};
 use crate::window_rows::plain;
 
 /// The beginning of the code of the row of an operation ticked for a program.
 pub(crate) const OPERATION_ROW: &str = "programs-operation-";
 
-/// The program `of` as a record: the one made, or the whole setup numbered from the number its first file has.
-pub(crate) fn record_of(section: &CamSection, of: ProgramOf) -> Option<NcProgram> {
+/// The program `of` as a record: the one made, or the whole setup numbered from the number its first file has in
+/// `plans`, the programs of the section ([`crate::kept::OwnSection::programs_of`]).
+pub(crate) fn record_of(section: &CamSection, plans: &[ProgramPlan], of: ProgramOf) -> Option<NcProgram> {
     match of {
         ProgramOf::Made(id) => section.program(id).cloned(),
         ProgramOf::Implicit(setup) => {
-            let plan = section.program_plans().into_iter().find(|plan| plan.of == of)?;
+            let plan = plans.iter().find(|plan| plan.of == of)?;
             let first = plan.files.first().and_then(|file| file.number);
-            let number = first.and_then(ProgramNumber::new).unwrap_or_else(|| section.next_program_number());
+            let number = first.and_then(ProgramNumber::new).unwrap_or_else(|| ProgramNumber::after(plans));
             Some(NcProgram { name: None, setup, ops: ProgramOps::Whole, number })
         }
     }
@@ -39,9 +40,7 @@ pub(crate) fn program_name(section: &CamSection, held: &NcProgram) -> Phrase {
 
 /// The name of the operation `id` as its row of the plan shows it.
 pub(crate) fn operation_said(section: &CamSection, id: OperationId) -> Phrase {
-    let setup = section.operation(id).map(|op| op.setup);
-    let named = setup.and_then(|setup| operations_named(section, setup).find(|named| named.entry.id == id));
-    named.map_or_else(|| Phrase::new(key!("cam-cell-none")), |named| named.name)
+    name_of_operation(section, id).unwrap_or_else(|| Phrase::new(key!("cam-cell-none")))
 }
 
 /// The operations of the setup of `program`, ticked when it writes them.

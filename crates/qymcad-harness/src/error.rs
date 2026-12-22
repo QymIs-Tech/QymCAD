@@ -143,6 +143,11 @@ pub enum DriverError {
         /// The point it is laid by now; `None` where there is no copy.
         now: Option<qymcad_math::Point3>,
     },
+    /// The holes of two parts were not made as an operation of each.
+    HolesOfParts {
+        /// The parts of the operations of the plan, by their ids, in its order.
+        parts: Vec<u64>,
+    },
     /// The program has no chooser waiting for an answer.
     NothingAsked,
     /// The program did not come to rest within the frames a step may take.
@@ -329,6 +334,9 @@ impl fmt::Display for DriverError {
             DriverError::NoSuchNode { kind } => write!(f, "no row of the tree shows a node {kind:?}"),
             DriverError::NodeNotMade { kind } => write!(f, "the step left no new node {kind:?} last in the history"),
             DriverError::PartNotLaid { now } => write!(f, "the copy laid stands at {now:?}"),
+            DriverError::HolesOfParts { parts } => {
+                write!(f, "the holes of two parts are operations of the parts {parts:?}, not one of each")
+            }
             DriverError::NothingAsked => write!(f, "the program has no chooser waiting"),
             DriverError::SetupNotChanged { side, zero } => {
                 write!(f, "the setup changed holds the side margin {side:?} and the zero {zero:?}")

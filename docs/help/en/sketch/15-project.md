@@ -36,6 +36,12 @@ there - when the body changes, what is tied to the projection follows it. Dimens
 same way. A fillet or a chamfer put on the body higher up the history comes into the projection as its arc or its line,
 and what was tied to the sides stays on them.
 
+An edge may become a curve of another kind: the plane of the sketch is tilted and a circle is seen as an ellipse, a
+straight edge is bent and becomes a spline. The curve in the sketch is laid again as the new kind, and what is tied to
+it goes over to it: a point stays on the curve, a tangency stays a tangency, a common centre stays common. What does
+not fit the new curve (a parallel to an arc, the radius of an ellipse) is removed, and the status line names what was
+removed: put a new one on the curve if it is needed, or undo the change.
+
 A line, a rectangle or a circle drawn on a thin grey edge of a body under the sketch stands there and takes nothing in:
 an edge comes into the sketch by the projection alone. No other tool takes an edge in, the dimension included: to
 measure from an edge, project it first.

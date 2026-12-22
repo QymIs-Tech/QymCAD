@@ -358,6 +358,7 @@ fn hole_kinds() -> Vec<Kind> {
         form: ThreadMillForm::SinglePoint,
         flute_length: Length::mm(18.0),
         flutes: 3,
+        tip: Length::mm(1.0),
     };
     vec![
         Kind {

@@ -5,7 +5,7 @@ use qymcad_curve2::{OffsetSide, Segment2};
 use qymcad_math::{Length, Point2, Point3, Span2, Vec2, tol};
 use qymcad_value::{CountRange, Stride, steps_of};
 
-use crate::cut::{Along, Layer, Stand, Way, layers, rapid, run, way_round};
+use crate::cut::{Along, Layer, Stand, Way, down_over, layers, rapid, run, way_round};
 use crate::entry::plunge;
 use crate::piece::Piece;
 use crate::{
@@ -216,7 +216,7 @@ impl FaceJob {
 
     /// Over `to` at the retract plane and down to it, clear of the stock.
     fn down(&self, writer: &mut ToolpathWriter, to: Point3) -> Result<(), MoveRefusal> {
-        writer.push(rapid(MoveKind::Rapid, Point3::at(to.flat(), self.heights.retract()))?)?;
+        down_over(writer, to.flat(), self.heights)?;
         plunge(writer, to)
     }
 

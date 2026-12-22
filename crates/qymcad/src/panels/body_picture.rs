@@ -11,6 +11,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_doc::{BodyRef, DocState, LaidRef};
+use qymcad_kernel_port::Stop;
 use qymcad_math::Placement;
 use qymcad_ops::{ContextPath, Derive, DeriveAsk, DerivedAnswer, DerivedFacts as _, Keeps};
 use qymcad_phrase::{Phrase, Said as _};
@@ -223,7 +224,7 @@ struct Draw {
 }
 
 impl Derive for Draw {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let nothing = Derived::empty();
         let curves = DocCurves::new(&nothing);
         let context = ContextPath::root();

@@ -13,12 +13,11 @@ use qymcad_doc::{
     AnyId, AttachPoint, BodyRef, ComponentRec, ConnectorAnchor, ConnectorRec, DocState, DocView, EdgeName, Id,
     JointRec, NameId, NameTable, Node, PlaceHint, Refusal, RelationSlot, SecondaryAxis, SideChoice, SketchRec, TopoRef,
 };
-use qymcad_kernel_port::KindCounts;
-use qymcad_kernel_port::{BodyKind, KernelRefusal, Overlap, SurfaceKind};
+use qymcad_kernel_port::{BodyKind, KernelRefusal, KindCounts, Overlap, Stop, SurfaceKind};
 use qymcad_math::{AxisLine, AxisSpan, Box3, Frame3, Length, Placement, Point2, Point3, Relative, Unit3};
-use qymcad_mesh::MeshEdge;
-use qymcad_mesh::cylinders::CylinderSide;
+use qymcad_mesh::{MeshEdge, cylinders::CylinderSide};
 use qymcad_meshfit::RecogniseSettings;
+use qymcad_phrase::Phrase;
 
 use crate::{ProjSource, PullMechanism};
 
@@ -406,12 +405,13 @@ pub struct KindsAsk {
 /// WHAT AN ADD-ON COMPUTES OFF THE WINDOW'S THREAD ([`DerivedFacts::derived`]): pure, from what it holds; the value
 /// comes back as `Any`, read back by the add-on that asked under its own key.
 pub trait Derive: Send + Sync {
-    /// The value, or why it is not computed, in words.
+    /// The value, or why it is not computed, in words. `stop` is asked between the steps of a long one: once it is
+    /// asked, whatever the work gives is dropped, a refusal as well.
     ///
     /// # Errors
     ///
     /// The add-on's refusal of what it was asked.
-    fn derive(&self) -> Result<std::sync::Arc<dyn std::any::Any + Send + Sync>, qymcad_phrase::Phrase>;
+    fn derive(&self, stop: &dyn Stop) -> Result<std::sync::Arc<dyn std::any::Any + Send + Sync>, Phrase>;
 }
 
 /// A value an add-on asks derived: its key - the add-on's digest of everything the value is computed from, so equal
@@ -457,7 +457,7 @@ pub enum DerivedAnswer {
     /// Asked; computed by a job of the next tick, or running now.
     Waiting,
     /// The add-on refused to compute it, in these words.
-    Refused(qymcad_phrase::Phrase),
+    Refused(Phrase),
     /// Its job ended without an answer, or nothing derives here.
     Unfinished,
 }

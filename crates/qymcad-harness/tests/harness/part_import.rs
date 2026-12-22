@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use qymcad_harness::Driver;
+use qymcad_harness::{Driver, KeyChoice};
 use qymcad_phrase::key;
 
 use crate::start;
@@ -200,11 +200,12 @@ fn the_window_of_the_scale_starts_in_the_unit_remembered_and_the_view_follows_it
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder of the file");
     std::fs::write(&path, cube_stl(10.0)).expect("the file is written");
     let mut seen = Vec::new();
-    for unit in [None, Some(key!("import-unit-m"))] {
+    let metre = KeyChoice { showing: key!("import-unit-cm"), choice: key!("import-unit-m") };
+    for unit in [None, Some(metre)] {
         driver.import(&path).expect("the file comes in");
         driver.settle().expect("settled");
         if let Some(unit) = unit {
-            driver.press(unit).expect("the unit is pressed");
+            driver.choose_key(unit).expect("the unit is chosen");
             driver.settle().expect("settled");
         }
         seen.push(shown_sides(&driver));
@@ -292,9 +293,12 @@ fn the_scale_of_a_file_is_asked_before_it_lands() {
         let pressed = match answer {
             ScaleAnswer::Enter => driver.enter(),
             ScaleAnswer::Centimetres => {
-                driver.press(key!("import-unit-cm")).and_then(|()| driver.press(key!("import-scale-import")))
+                let cm = KeyChoice { showing: key!("import-unit-mm"), choice: key!("import-unit-cm") };
+                driver.choose_key(cm).and_then(|()| driver.press(key!("import-scale-import")))
             }
-            ScaleAnswer::Tenth => driver.press_words("0.1").and_then(|()| driver.press(key!("import-scale-import"))),
+            ScaleAnswer::Tenth => driver
+                .choose_in_list(qymcad_harness::ListChoice { showing: "1", choice: "0.1" })
+                .and_then(|()| driver.press(key!("import-scale-import"))),
             ScaleAnswer::Escape => driver.escape(),
         };
         driver.settle().expect("the program settles");

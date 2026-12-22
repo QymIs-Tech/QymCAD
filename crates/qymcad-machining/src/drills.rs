@@ -5,15 +5,14 @@
 //! is drilled in - the one reading the operation of the section and the preview of the tool make.
 
 use qymcad_cam::{
-    CamOperation, CamTool, DeepHole, DrillBottom, DrillCycleKind, DrillRecord, HoleEndKept, HoleMouthKept, HoleTaken,
-    HolesFrom, HolesTaken, OperationKind, PartCopyId, SetupId,
+    CamOperation, CamTool, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillRecord, HoleEndKept, HoleMouthKept,
+    HoleTaken, HolesFrom, HolesTaken, OperationKind, PartCopyId, SetupId,
 };
-use qymcad_doc::{AnyId, ElementOf, ItemRef, NameId, Refusal, TopoKind};
-use qymcad_math::{Length, Unit3, tol};
+use qymcad_doc::{AnyId, NameId, Refusal, TopoKind};
+use qymcad_math::{Length, Unit3};
 use qymcad_ops::{BodyDrawn, HoleEnd, HoleMouth, HoleStep, HolesAsk, HolesFound, RoundHole, holes_along, line_named};
 use qymcad_phrase::{Key, Phrase, Said, Tone, key};
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
-use qymcad_select::{Picked, SubRef};
 use qymcad_tool::kit::builtin;
 use qymcad_tool::{
     Need, Reset, RowKind, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, SlotValue, Takes, TakesBefore,
@@ -23,7 +22,7 @@ use crate::card_fields::{Choosable, Offered};
 use crate::chain::{ChainRead, PickedCopy, picked_copy};
 use crate::cuts::{CutSaid, OperationAsked};
 use crate::kept::OwnSection;
-use crate::laid::copy_item;
+use crate::laid::{copy_item, part_of_copy};
 use crate::named::{operation_named, picks_in};
 use crate::op_choice::OpChoice;
 use crate::section::{told, typed};
@@ -239,11 +238,11 @@ pub(crate) fn by_copy(request: &SectionRequest, own: &OwnSection) -> Vec<Section
 }
 
 /// The holes picks name on a copy, with every hole of the copy found and the setup they are drilled in.
-struct CopyRead {
+pub(crate) struct CopyRead {
     /// The holes picked.
-    taken: HolesTaken,
+    pub(crate) taken: HolesTaken,
     /// Every hole of the copy.
-    found: HolesFound,
+    pub(crate) found: HolesFound,
     /// The setup they are cut in.
     setup: SetupId,
 }
@@ -255,7 +254,7 @@ struct CopyRead {
 /// # Errors
 ///
 /// A pick of no copy or of two, the copy not drawn, no setup of it, a pick of no such hole.
-fn copy_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyRead, Refusal> {
+pub(crate) fn copy_read(request: &SectionRequest, read: ChainRead<'_>) -> Result<CopyRead, Refusal> {
     let copy = picked_copy(&picks_in(request, HOLES), read)?;
     let CopyHoles { found, down, setup } = copy_holes(&copy, request, read)?;
     let PickedCopy { picked, imported, drawn } = copy;
@@ -333,35 +332,9 @@ pub(crate) fn holes_on(
     Ok(HolesTaken { part: was.part, holes, from: HolesFrom::Copy { imports: copy.imported.imports } })
 }
 
-/// EVERY HOLE OF THE DIAMETER OF THE HOLES `request` NAMES on each copy they lie on ([`by_copy`]), each by the first
-/// face of its wall: what "Same diameter" puts in the slot.
-///
-/// # Errors
-///
-/// The refusal of [`copy_read`] on any copy.
-pub(crate) fn same_diameter(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
-    let mut every = Vec::new();
-    for one in by_copy(request, read.own) {
-        every.extend(same_diameter_on(&one, read)?);
-    }
-    Ok(every)
-}
-
-/// Every hole of the copy of the diameter of the holes `request` names on that one copy.
-fn same_diameter_on(request: &SectionRequest, read: ChainRead<'_>) -> Result<Vec<SlotValue>, Refusal> {
-    let CopyRead { taken, found, .. } = copy_read(request, read)?;
-    let across = taken.holes.first().map(|hole| hole.diameter).ok_or_else(|| told(&HolesSaid::NotAHole))?;
-    let copy = copy_item(read.own, taken.part);
-    let walls = across_of(&found, across).filter_map(|hole| hole.faces.first()).map(|face| {
-        let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
-        SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
-    });
-    Ok(walls.collect())
-}
-
-/// The holes of `found` of the diameter `across`, within the weld of holes held alike ([`tol::HELD`]).
-fn across_of(found: &HolesFound, across: Length) -> impl Iterator<Item = &RoundHole> {
-    found.holes.iter().filter(move |hole| (hole.diameter.mm - across.mm).abs() <= tol::HELD.mm)
+/// The holes of `found` of the diameter `across` ([`Diameters::same`]).
+pub(crate) fn across_of(found: &HolesFound, across: Length) -> impl Iterator<Item = &RoundHole> {
+    found.holes.iter().filter(move |hole| Diameters { one: hole.diameter, other: across }.same())
 }
 
 /// EVERY HOLE OF THE DIAMETER `across` OF THE COPY OF THE PART `part`, drilled from the top of the setup `setup`: what
@@ -421,11 +394,12 @@ pub(crate) fn walls_of(own: &OwnSection, holes: &HolesTaken) -> Vec<SlotValue> {
         return crate::taken::sketch_picks(source);
     }
     let copy = copy_item(own, holes.part);
-    let walls = holes.holes.iter().flat_map(|hole| hole.faces.iter()).map(|face| {
-        let sub = SubRef::on(ElementOf::Laid(copy), TopoKind::Face, *face);
-        SlotValue::Item(Picked { item: ItemRef::Laid(copy), sub: Some(sub) })
-    });
-    walls.collect()
+    holes
+        .holes
+        .iter()
+        .flat_map(|hole| hole.faces.iter())
+        .map(|face| part_of_copy(copy, TopoKind::Face, *face))
+        .collect()
 }
 
 /// The hole `hole` found as a drilling keeps it.
@@ -621,14 +595,14 @@ struct Countersunk {
     holes: Vec<HoleTaken>,
 }
 
-/// The countersunk holes of `sunk` grouped by their countersinks: one width at the top and one angle each, within
-/// [`tol::HELD`] and a degree.
+/// The countersunk holes of `sunk` grouped by their countersinks: alike in the width at the top
+/// ([`Diameters::same`]) and within a degree in the angle.
 fn countersinks(sunk: Vec<HoleTaken>) -> Vec<Countersunk> {
     let mut groups: Vec<Countersunk> = Vec::new();
     for hole in sunk {
         let HoleMouthKept::Countersink { across, angle, .. } = hole.mouth else { continue };
         let alike = |group: &&mut Countersunk| {
-            (group.across.mm - across.mm).abs() <= tol::HELD.mm
+            Diameters { one: group.across, other: across }.same()
                 && (group.angle.to_degrees() - angle.to_degrees()).abs() <= ONE_DEGREE
         };
         match groups.iter_mut().find(alike) {

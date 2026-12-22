@@ -23,6 +23,8 @@ goes past it, so no lip is left; it keeps clear of the walls and bosses that sta
   to half of the flat part of the tip.
 - **Conventional** on the bar changes the way the cutter meets the material.
 - **Entry and exit** holds how the cutter goes down into the material: along a slope, down a helix or straight.
+- The **Lead-in** and the **Lead-out** in the same section say how the cutter comes onto the outermost ring of an area
+  and leaves it: **None**, **Straight** or **Arc**. On an area with no room for them it goes straight across.
 - **Between levels** in the same section: **Lift** rises to the retract height after every level of an area; **Stay
   down** goes back over the floor it has cleared and down to the next level without rising.
 

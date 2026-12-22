@@ -65,6 +65,7 @@ fn the_rest_read_from_a_side_keeps_the_material_behind_a_notch_cut_through_at_it
         let setup = Setup { side: SetupSide::OnFace(face), ..Setup::of(vec![part]) };
         let second = held.section.measured(&setup).expect("the second setup");
         let run = simulate(SimAsk {
+            stopped: &|| false,
             setup: second,
             operations: &[],
             rates: rates(),
@@ -135,6 +136,7 @@ fn read_down(down: Unit3) -> Read {
     let setup = Setup { side: SetupSide::OnFace(face), ..Setup::of(vec![part]) };
     let second = held.section.measured(&setup).expect("the second setup");
     let run = simulate(SimAsk {
+        stopped: &|| false,
         setup: second,
         operations: &[],
         rates: rates(),

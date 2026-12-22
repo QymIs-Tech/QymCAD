@@ -456,7 +456,7 @@ fn ghost_in(ghost: &wit_uit::Ghost, sketch: Option<Id<SketchRec>>) -> OverlayLis
     for line in &ghost.lines {
         list = list.with(Overlay::Lines {
             space: Space::World,
-            points: vec![point3_in(line.start), point3_in(line.end)],
+            points: Arc::from([point3_in(line.start), point3_in(line.end)]),
             role: OverlayRole::PreviewHelper,
             stroke,
         });
@@ -474,7 +474,7 @@ fn ghost_in(ghost: &wit_uit::Ghost, sketch: Option<Id<SketchRec>>) -> OverlayLis
         for line in &ghost.sheet_lines {
             list = list.with(Overlay::Lines {
                 space: Space::Item(item),
-                points: vec![on_sheet(line.start), on_sheet(line.end)],
+                points: Arc::from([on_sheet(line.start), on_sheet(line.end)]),
                 role: OverlayRole::PreviewHelper,
                 stroke,
             });

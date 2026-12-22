@@ -5,13 +5,16 @@
 //! program written.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    Before, CamOperation, CamRefusal, CamSection, OpCopies, OperationDraft, OperationEntry, OperationInput,
-    OperationKind, OperationParts, PartCopyId, PathOf, SetupId, SetupLaid,
+    Before, CamOperation, CamRefusal, CamSection, OpCopies, OperationDraft, OperationEntry, OperationId,
+    OperationInput, OperationKind, OperationParts, PartCopyId, PathOf, SetupId, SetupLaid,
 };
 use qymcad_doc::Refusal;
+use qymcad_kernel_port::Stop;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Fnv128, tol};
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::{Phrase, Said, key};
@@ -95,8 +98,96 @@ pub(crate) struct PathFound {
     pub(crate) runs: Vec<Overlay>,
 }
 
-/// THE OPERATION `op` OF A SECTION READY TO BE ASKED FOR ITS PATH: its tool found, its setup measured, and the key its
-/// path and what is worked out of it are held under.
+/// What the path of one operation is held under, and the setup it is computed in.
+#[derive(Clone, Copy, Debug)]
+struct PathKeyed {
+    setup: SetupLaid,
+    key: u128,
+}
+
+/// THE KEYS OF THE PATHS OF EVERY OPERATION OF A SECTION, worked out in one walk of it: every number of an operation,
+/// of its tool and of its parts goes into its key, and the plan, the marks, the programs and the run of a setup ask
+/// for it in every frame. Kept with the reading of the section ([`crate::kept::OwnSection::paths_of`]), so they are
+/// worked out once for a revision.
+#[derive(Debug)]
+pub(crate) struct PathKeys {
+    of: BTreeMap<OperationId, Result<PathKeyed, CamRefusal>>,
+}
+
+impl PathKeys {
+    /// The keys of the operations of `held`, each with its setup as the facings above it in the plan leave it.
+    pub(crate) fn of(held: &CamSection) -> PathKeys {
+        let setups = held.setups_found();
+        let keyed = |entry: OperationEntry<'_>| {
+            let op = entry.op;
+            let tool = held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
+            let gone = CamRefusal::NoSuchOperation { operation: entry.id };
+            let setup = setups.get(&entry.id).copied().ok_or(gone)??.to_cut;
+            did(WorkKind::PathKeyed, 1);
+            let mut hash = Fnv128::new();
+            hash.bytes(PATH_TAG.as_bytes());
+            operation_in(&mut hash, PathAsked { op, tool }, held);
+            setup_in(&mut hash, setup);
+            Ok(PathKeyed { setup, key: hash.value() })
+        };
+        let mut of = BTreeMap::new();
+        for entry in held.operations() {
+            of.insert(entry.id, keyed(entry));
+        }
+        PathKeys { of }
+    }
+}
+
+/// THE PATHS OF THE OPERATIONS OF A SECTION, ready to be asked for: the section and the keys worked out of it once.
+#[derive(Clone, Debug)]
+pub(crate) struct Paths<'a> {
+    held: &'a CamSection,
+    keys: Arc<PathKeys>,
+}
+
+impl<'a> Paths<'a> {
+    /// The paths of `held`, their keys `keys` worked out of it.
+    pub(crate) fn new(held: &'a CamSection, keys: Arc<PathKeys>) -> Paths<'a> {
+        Paths { held, keys }
+    }
+
+    /// The operation `entry`, its setup as the facings above it in the plan leave it.
+    ///
+    /// # Errors
+    ///
+    /// The table does not hold its tool; its setup is gone or does not measure.
+    pub(crate) fn at(&self, entry: OperationEntry<'a>) -> Result<PathAt<'a>, CamRefusal> {
+        let PathKeyed { setup, key } = self.keyed(entry.id)?;
+        let op = entry.op;
+        let tool = self.held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
+        Ok(PathAt { asked: PathAsked { op, tool }, held: self.held, setup, key })
+    }
+
+    /// The path at rest of the operation `entry` ([`PathAt::seen`]), or why there is none to ask for.
+    pub(crate) fn seen(&self, entry: OperationEntry<'a>, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
+        match self.at(entry) {
+            Ok(at) => at.seen(facts),
+            Err(refusal) => Seen::Refused(refusal.phrase()),
+        }
+    }
+
+    /// What the path of `operation` is held under: equal keys, equal paths.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Paths::at`]; no operation of this id.
+    pub(crate) fn key_of(&self, operation: OperationId) -> Result<u128, CamRefusal> {
+        Ok(self.keyed(operation)?.key)
+    }
+
+    /// What was worked out of `operation`.
+    fn keyed(&self, operation: OperationId) -> Result<PathKeyed, CamRefusal> {
+        self.keys.of.get(&operation).copied().unwrap_or(Err(CamRefusal::NoSuchOperation { operation }))
+    }
+}
+
+/// THE OPERATION `op` OF A SECTION READY TO BE ASKED FOR ITS PATH ([`Paths::at`]): its tool found, its setup measured,
+/// and the key its path and what is worked out of it are held under.
 pub(crate) struct PathAt<'a> {
     asked: PathAsked<'a>,
     held: &'a CamSection,
@@ -105,23 +196,6 @@ pub(crate) struct PathAt<'a> {
 }
 
 impl<'a> PathAt<'a> {
-    /// The operation `entry` of `held`, its setup as the facings above it in the plan leave it.
-    ///
-    /// # Errors
-    ///
-    /// The table does not hold its tool; its setup is gone or does not measure.
-    pub(crate) fn of(entry: OperationEntry<'a>, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal> {
-        let op = entry.op;
-        let tool = held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
-        let setup = held.measured_to_cut(op.setup, Before::Op(entry.id))?;
-        let asked = PathAsked { op, tool };
-        let mut hash = Fnv128::new();
-        hash.bytes(PATH_TAG.as_bytes());
-        operation_in(&mut hash, asked, held);
-        setup_in(&mut hash, setup);
-        Ok(PathAt { asked, held, setup, key: hash.value() })
-    }
-
     /// What the path is held under: equal keys, equal paths.
     pub(crate) fn key(&self) -> u128 {
         self.key
@@ -152,18 +226,6 @@ impl<'a> PathAt<'a> {
     }
 }
 
-/// The path at rest of the operation `entry` of `held` ([`PathAt::seen`]), or why there is none to ask for.
-pub(crate) fn path_seen(
-    entry: OperationEntry<'_>,
-    held: &CamSection,
-    facts: &dyn DerivedFacts,
-) -> Seen<Arc<PathFound>> {
-    match PathAt::of(entry, held) {
-        Ok(at) => at.seen(facts),
-        Err(refusal) => Seen::Refused(refusal.phrase()),
-    }
-}
-
 /// An operation held and the tool of the table it names: what its path is keyed by.
 #[derive(Clone, Copy)]
 pub(crate) struct PathAsked<'a> {
@@ -174,7 +236,7 @@ pub(crate) struct PathAsked<'a> {
 }
 
 /// What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
-pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
+fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
     let parts = asked.op.parts();
     let op = asked.op;
     let inputs = PathInputs { kind: &op.kind, copies: &op.copies, tool: asked.tool, parts: &parts, turn: op.turn };
@@ -193,8 +255,8 @@ struct PathInputs<'a> {
 
 /// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of
 /// the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool
-/// changed in the table changes the key, a name given to the operation does not. Read every frame, so nothing is
-/// cloned for it.
+/// changed in the table changes the key, a name given to the operation does not. A draft of a tool in hand asks it
+/// every frame, so nothing is cloned for it.
 fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
     hash.bytes(&qymcad_doc::record_digest(inputs.kind).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(inputs.copies).to_le_bytes());
@@ -291,7 +353,7 @@ struct PathLaid {
 }
 
 impl Derive for PathLaid {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         let op = &self.op;
         let input =
             OperationInput { kind: &op.kind, tool: &op.tool, setup: self.setup, parts: &self.parts, turn: op.turn };

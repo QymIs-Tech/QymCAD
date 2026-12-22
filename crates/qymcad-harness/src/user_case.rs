@@ -14,7 +14,8 @@
 //! 4. the extrusion of the housing reopened in the middle of the history and made 35 tall, everything after it
 //!    following;
 //! 5. the document saved and opened again; the Machining switched on and the housing brought into it;
-//! 6. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
+//! 6. two drilled blocks brought into the Machining and set up together, the holes of both drilled by one command;
+//! 7. every tool of the registry a step of its own: its contract's fixture built, the tool taken, each of its
 //!    ordinary clicks made, applied ([`user_tour`], run in parts of the registry so each part fits the time a check
 //!    is given, each part on a program of its own).
 //!
@@ -99,6 +100,7 @@ pub fn user_case(driver: &mut Driver) -> Result<CaseReport, DriverError> {
     watch.step(driver, "opened again", opened);
     machining::bring_the_housing_in(driver, &mut watch, housing.ok());
     let _picture = driver.save_picture("user-case");
+    machining::holes_of_two_parts(driver, &mut watch);
     let steps = watch.steps();
     Ok(CaseReport { steps, faults: watch.into_faults() })
 }

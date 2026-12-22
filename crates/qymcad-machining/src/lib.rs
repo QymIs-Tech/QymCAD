@@ -72,6 +72,7 @@ mod pattern_tool;
 mod patterns;
 mod picked;
 mod plan;
+mod plan_asks;
 mod preset_card;
 mod program_asks;
 mod program_records;
@@ -81,6 +82,7 @@ mod programs_tree;
 mod programs_window;
 mod rim;
 mod row_state;
+mod same_diameter;
 mod section;
 mod setup_bodies;
 mod setup_face;
@@ -188,12 +190,13 @@ impl MachiningBench {
             Ok(section) => section,
             Err(refusal) => return Some(vec![qymcad_tool::UiRow::Say(Notice::of(&refusal))]),
         };
+        let of = programs_window::WindowOf { section: &section, own: &self.section };
         Some(if *panel == self.programs.panel {
-            self.programs.rows(view, programs_window::WindowOf { section: &section, own: &self.section })
+            self.programs.rows(view, of)
         } else if *panel == self.import.panel {
             self.import.rows(view, &section)
         } else {
-            self.libraries.rows(view, &section)
+            self.libraries.rows(view, of)
         })
     }
 

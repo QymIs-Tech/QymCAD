@@ -1,62 +1,12 @@
-//! The leads of a profile pass: the pieces that bring the cutter from the air onto the wall and take it off again,
-//! laid on the side of the path away from the material, and the check that they stay off the part.
-//!
-//! A straight lead runs square to the path; an arc lead is a quarter circle tangent to the path where it meets it,
-//! so the cutter joins the wall moving along it. A lead is checked against every chain of the operation: no place of
-//! it may stand nearer a chain than the distance the cutter keeps from it.
+//! The check that the leads and the helix of a profile stay off the part: no place of them may stand nearer a chain of
+//! the operation than the distance the cutter keeps from it.
 
-use qymcad_curve2::{Arc2, Curve, Ends2, MeetReach, Offset, OffsetRefusal, OffsetSide, Segment2, Sweep};
+use qymcad_curve2::{Arc2, Curve, MeetReach, Offset, OffsetRefusal, OffsetSide, Sweep};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Length, Point2, tol};
 
 use super::{Keep, ProfileRefusal, SidedChain};
-use crate::entry::{Meet, Turning};
 use crate::piece::Piece;
-use crate::{HelixEntry, Lead};
-
-/// The pieces of the lead into the path at `meet`, ending there; none for [`Lead::Direct`];
-/// `None` where the arc of the lead is not laid.
-pub(super) fn lead_in(lead: Lead, meet: Meet) -> Option<Vec<Piece>> {
-    match lead {
-        Lead::Direct => Some(Vec::new()),
-        Lead::Straight(size) => {
-            let from = meet.at + meet.to_air() * size.length().mm;
-            Some(vec![Piece::Line(Segment2 { from, to: meet.at })])
-        }
-        Lead::Arc(size) => {
-            let r = size.length().mm;
-            let centre = meet.at + meet.to_air() * r;
-            let from = centre - meet.way.get() * r;
-            Arc2::from_ends(centre, Ends2 { start: from, end: meet.at }, meet.turn()).map(|arc| vec![Piece::Arc(arc)])
-        }
-    }
-}
-
-/// The pieces of the lead out of the path at `meet`, starting there; none for [`Lead::Direct`];
-/// `None` where the arc of the lead is not laid.
-pub(super) fn lead_out(lead: Lead, meet: Meet) -> Option<Vec<Piece>> {
-    match lead {
-        Lead::Direct => Some(Vec::new()),
-        Lead::Straight(size) => {
-            let to = meet.at + meet.to_air() * size.length().mm;
-            Some(vec![Piece::Line(Segment2 { from: meet.at, to })])
-        }
-        Lead::Arc(size) => {
-            let r = size.length().mm;
-            let centre = meet.at + meet.to_air() * r;
-            let to = centre + meet.way.get() * r;
-            Arc2::from_ends(centre, Ends2 { start: meet.at, end: to }, meet.turn()).map(|arc| vec![Piece::Arc(arc)])
-        }
-    }
-}
-
-/// The circle of the helix `helix` down to the start of the lead `lead` into the path at `meet`, or to the path
-/// itself with none: its centre towards the air of the path, so it stands no nearer the wall than its start; `None`
-/// where it is not laid.
-pub(super) fn helix_down(helix: HelixEntry, lead: &[Piece], meet: Meet) -> Option<Vec<Piece>> {
-    let at = lead.first().map_or(meet.at, |piece| piece.start());
-    Turning::beside(Meet { at, ..meet }, helix).pieces()
-}
 
 /// The edge of the band within `keep` of the chains: every edge of every chain offset by `keep` to both sides, and
 /// a circle of radius `keep` about every end of every edge. The edge of the band lies on these curves, and every

@@ -289,7 +289,7 @@ fn over(taken: &TakenOn, from: SetupSide) -> Result<Vec<CurveRun>, Refusal> {
 
 /// The run of straight sides through `ring`, a corner on the line between its neighbours left out: a wall is cut into
 /// triangles, and a slice of it has a corner at every one; `None` for fewer than three corners.
-fn polygon(ring: &[Point2]) -> Option<CurveRun> {
+pub(crate) fn polygon(ring: &[Point2]) -> Option<CurveRun> {
     let mut corners: Vec<Point2> = Vec::with_capacity(ring.len());
     for (place, at) in ring.iter().enumerate() {
         let before = corners.last().or(ring.last())?;

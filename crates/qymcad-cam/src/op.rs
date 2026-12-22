@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use qymcad_doc::{Name, SectionChange, SideFile, SideName, SidePut};
-use qymcad_math::{Angle, Bits128, Placement, Point2, Rotation3, Span3, Vec3, tol};
+use qymcad_math::{Angle, Bits128, Placement, Point2, Point3, Rotation3, Span3, Vec3, tol};
 use qymcad_toolpath::MachineLimits;
 
 use crate::rates::RatesStood;
@@ -152,13 +152,16 @@ pub struct RemoveAsk {
     pub part: PartCopyId,
 }
 
-/// Lay one part again where the person wants it: moved along the table and turned about its upright line.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// Lay one part again where the person wants it: tipped over, moved along the table and turned about its upright line.
+#[derive(Clone, Debug, PartialEq)]
 pub struct LayAsk {
     /// The part.
     pub part: PartCopyId,
     /// How far it moves and turns.
     pub lay: Lay,
+    /// The points of its copy as it is drawn, in the copy's own frame: a copy tipped over rests on the lowest of them
+    /// and is measured by them ([`ImportedPart::laid_drawn`]). Empty: it is held by the prism of its outline.
+    pub drawn: Vec<Point3>,
 }
 
 /// An operation of the CAM section.
@@ -260,7 +263,7 @@ pub fn check(section: &CamSection, op: &CamOp) -> Option<CamRefusal> {
         CamOp::Import(ask) => import_refused(section, ask),
         CamOp::Reimport(ask) => reimport_refused(section, ask),
         CamOp::Remove(ask) => remove_refused(section, *ask),
-        CamOp::Lay(ask) => lay_refused(section, *ask),
+        CamOp::Lay(ask) => lay_refused(section, ask),
         CamOp::Record(op) => crate::records::refused(section, op),
     }
 }
@@ -277,12 +280,15 @@ fn remove_refused(section: &CamSection, ask: RemoveAsk) -> Option<CamRefusal> {
     })
 }
 
-/// Why the part of `ask` may not be laid again: none such, or a move or a turn that is no number.
-fn lay_refused(section: &CamSection, ask: LayAsk) -> Option<CamRefusal> {
+/// Why the part of `ask` may not be laid again: none such, or a move, a turn or a point of its copy that is no number.
+fn lay_refused(section: &CamSection, ask: &LayAsk) -> Option<CamRefusal> {
     if section.part(ask.part).is_none() {
         return Some(CamRefusal::NoSuchPart { part: ask.part });
     }
-    (!(ask.lay.by.is_finite() && ask.lay.turn.to_radians().is_finite())).then_some(CamRefusal::NotLaid)
+    let numbers = ask.lay.by.is_finite()
+        && ask.lay.turn.to_radians().is_finite()
+        && ask.drawn.iter().all(|point| point.is_finite());
+    (!numbers).then_some(CamRefusal::NotLaid)
 }
 
 /// Why the bodies of `ask` may not come in: none given, a copy that holds no shape, a body brought in already, one
@@ -345,7 +351,7 @@ pub fn apply(section: &CamSection, op: &CamOp) -> Result<Applied, CamRefusal> {
         }
         CamOp::Lay(ask) => {
             let held = step.after.take(ask.part).ok_or(CamRefusal::NoSuchPart { part: ask.part })?;
-            step.after.insert(ask.part, held.laid(ask.lay));
+            step.after.insert(ask.part, held.laid_drawn(ask.lay, &ask.drawn));
             step.made = Made::Parts(vec![ask.part]);
         }
         CamOp::Record(op) => {

@@ -15,6 +15,10 @@ One edge or one wall is enough: the whole outline it stands on is taken - the ou
 the depth goes at once to the shelf under it, or to the bottom of the part. A click in the empty middle of a window that
 goes through takes its rim as well. To cut a window out, tick **Inside** too.
 
+On a part with no level face - a cylinder laid on its side - click its round side or its end: the contour runs round the
+outline of the whole part seen from above, and the depth goes at once to the bottom of the part. The contour passes a
+hollow of the outline in a straight line, and the material in it stays.
+
 One contour can run round several parts of a setup: select the top of each part, holding Shift for every one after
 the first. The parts are cut in the order you clicked them, all at one height, and must stand in one setup. A part that
 stands in the window of another is cut before it: nothing holds a window once it is cut out.
@@ -56,6 +60,15 @@ The cutter, its feeds and its speed stand in the box under **Tool**, the step un
 its section away or open it. Under **Heights** stand the **Clearance height**, where the cutter travels between the
 chains, and the **Retract height**, where it comes down to at a rapid before it feeds, both over the top of the stock;
 every operation has them. A retract above the clearance is refused in words.
+
+The **Feed height** stands there too: the cutter comes down to it at a rapid and feeds from it. It is the retract height
+at first; type less to spend no feed on air. It counts over the top of the stock and stands between the retract and the
+top of the cut.
+
+**Top from** says where the first pass starts: **Stock top**, **Contour** or **Setup zero**, with an offset beside it, up
+or, with a minus, down. Choose another top when the material above is gone already: a contour from the top of the stock
+would cut air first. The **Depth** does not follow this choice: it counts from the top of the stock. Every new contour
+starts from the top of the stock again.
 
 The **Setup** on the bar is the one the contour goes into: the active one at first; a contour opened again stays in its
 own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
@@ -175,8 +188,9 @@ a message says what to change.
   that one **Tabs**.
 - **"The chains lie at two heights of the setup".** The tops selected stand at different heights: make a contour for
   each height.
-- **"The contour does not lie level in the setup".** The face or the edges stand up on the table: a contour is cut at
-  one level. Select a face parallel to the table.
+- **"The contour does not lie level in the setup".** The edges selected stand up on the table: a contour is cut at one
+  level. Select edges or a face parallel to the table, or the round side of the part - the contour then runs round the
+  outline of the whole part.
 - **"A lead of contour ... cuts into the part".** Type a shorter lead, or choose an entry point with free room beside
   it.
 - **"The helix of radius ... cuts into the part".** Type a smaller radius, choose **On a ramp**, or choose another entry

@@ -1,7 +1,10 @@
 //! HOW THE RADIUS OF THE CUTTER IS TOLD TO THE CONTROLLER along the walls of a contour, chosen at its tool: in the
-//! computer, in the control, by the wear, by the wear turned round. The one job owned here: the table of those choices.
+//! computer, in the control, by the wear, by the wear turned round. The one job owned here: the table of those choices
+//! and what the contract of a contour makes of each.
 
 use qymcad_phrase::key;
+use qymcad_tool::kit::{KitFault, builtin};
+use qymcad_tool::{ModeCase, ModeOutcome, Outcome, RefusalKind};
 use qymcad_toolpath::Compensation;
 
 use crate::card_fields::{Choosable, Offered};
@@ -28,3 +31,19 @@ pub(crate) const COMPENSATION: OpChoice<Compensation> = OpChoice {
     ],
     usual: Compensation::InComputer,
 };
+
+/// WHAT THE CONTRACT OF A CONTOUR MAKES OF EACH: in the computer, what `made` says; told to the controller, a fresh
+/// contour is refused, for it goes in with no lead and the compensation goes on along one.
+///
+/// # Errors
+///
+/// A code is no code.
+pub(crate) fn cases(made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
+    let in_computer = COMPENSATION.key_of(Compensation::InComputer)?;
+    let mut cases = COMPENSATION.cases(made)?;
+    for case in cases.iter_mut().filter(|case| case.mode.choice != in_computer) {
+        let no_lead = RefusalKind::Said(builtin(key!("toolpath-profile-compensation-needs-lead")));
+        case.outcome = ModeOutcome::Refuses(no_lead);
+    }
+    Ok(cases)
+}

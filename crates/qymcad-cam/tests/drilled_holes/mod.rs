@@ -54,6 +54,11 @@ fn every_drilling_of_the_part(turn: Angle, depth: Length) -> Result<(), TestCase
                         "{what}: bottom {} not {bottom}",
                         spec.bottom
                     );
+                    let returns = match back {
+                        CycleBack::Clearance => qymcad_toolpath::CycleReturn::Start,
+                        CycleBack::Retract => qymcad_toolpath::CycleReturn::Retract,
+                    };
+                    prop_assert_eq!(spec.back, returns, "{}", what);
                     // 2 mm over the stock, which stands 5 mm over the holes with its top at the zero
                     prop_assert!((spec.retract - 2.0).abs() <= tol::HELD.mm, "{what}: retract {}", spec.retract);
                 }

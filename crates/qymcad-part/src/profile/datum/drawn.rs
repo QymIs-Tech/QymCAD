@@ -2,8 +2,9 @@
 //! half side 30 about its origin along its own axes, an axis as the piece the view draws a datum axis as
 //! ([`qymcad_scene::AXIS_HALF`], 45 either way of its origin), a point as a cross 5 either way along the axes of the
 //! part - the sizes the released command drew them at (`draw_datum_preview`). The square and the cross are the
-//! preview's own: the view draws a plane at a share of the model and a point as a dot. The one job owned here: where the drawing stands, by the rules the handles and the rebuild
-//! place a datum by, so what is drawn is where Enter puts the datum.
+//! preview's own: the view draws a plane at a share of the model and a point as a dot. The one job owned here: where
+//! the drawing stands, by the rules the handles and the rebuild place a datum by, so what is drawn is where Enter puts
+//! the datum.
 
 use qymcad_doc::Axis3;
 use qymcad_math::{AxisLine, Point2, Point3, Vec3};
@@ -62,7 +63,7 @@ pub(super) fn drawn(tool: &Hooked, state: &ToolState, read: &ToolRead<'_>) -> Ov
 fn line(points: Vec<Point3>, width: f64) -> Overlay {
     Overlay::Lines {
         space: Space::World,
-        points,
+        points: points.into(),
         role: OverlayRole::PreviewHelper,
         stroke: Stroke { width, dash: Dash::Solid, depth: OverDepth::OnTop },
     }

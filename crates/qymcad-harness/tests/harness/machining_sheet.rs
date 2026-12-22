@@ -7,6 +7,7 @@
 use qymcad_cam::{CamSection, OperationKind, PartExtent, ShapeSource};
 use qymcad_doc::{AnyId, Id, SketchRec};
 use qymcad_harness::{Driver, RunEnds, RunOn};
+use qymcad_math::work::{WorkKind, done_here};
 use qymcad_math::{Point2, Point3, Span3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_settings::Switched;
@@ -444,6 +445,81 @@ fn a_pocket_over_two_sheets_of_two_thicknesses_is_refused_in_words_and_one_over_
     let reached = lowest(&driver);
     driver.quit();
     assert!((reached - thick_top + 4.0).abs() < 1e-6, "the pocket goes down to {reached}, not 4 under {thick_top}");
+}
+
+/// A SHEET BROUGHT IN IS NOT MEASURED AGAIN BY A STEP THAT LEAVES ITS SKETCH ALONE: a body built of the sketch passes
+/// every rebuild with no sheet measured, its print alone read.
+#[test]
+fn a_step_that_leaves_the_sketch_alone_measures_no_sheet() {
+    let mut driver = drawn("machining-sheet-measured");
+    let at_first = done_here();
+    brought(&mut driver);
+    let measured = done_here().since(at_first).of(WorkKind::SheetMeasured);
+    press_machining(&mut driver);
+    let before = done_here();
+    qymcad_harness::extrude(&mut driver, 10.0).expect("a body built of the sketch");
+    driver.settle().expect("the rebuild lands");
+    let again = done_here().since(before).of(WorkKind::SheetMeasured);
+    driver.quit();
+    assert!(measured > 0, "GUARD: the sheet brought in is not counted");
+    assert_eq!(again, 0, "the sheet is measured by a step that leaves its sketch alone");
+}
+
+/// A SHEET WHOSE PART WAS TURNED IN THE CAD IS MARKED AND BROUGHT IN AGAIN TURNED, from the click: a part of an
+/// assembly holding a sketch alone, 60 x 40, its sheet brought in; the part turned 90 about Z by the button of its
+/// card - the row of the sheet says it changed, "Bring in again" lays it 40 x 60, and the mark is gone. A turn leaves
+/// the sketch as it was in its part, so nothing but the place of the part tells it.
+#[test]
+fn a_sheet_whose_part_was_turned_in_the_cad_is_marked_and_brought_in_again_turned() {
+    let mut driver = crate::start("machining-sheet-turned");
+    driver.new_document(qymcad_harness::NewDoc::Assembly).expect("a new assembly");
+    driver.run_named("assembly", code!("new-part")).expect("a new part");
+    qymcad_harness::sketch_on(&mut driver, qymcad_harness::plane_xy()).expect("a sketch");
+    let corners = qymcad_harness::Corners { from: Point2::ORIGIN, to: Point2 { x: 60.0, y: 40.0 } };
+    qymcad_harness::rectangle(&mut driver, corners).expect("the rectangle");
+    driver.finish_open().expect("the sketch finished");
+    driver.finish_open().expect("the part left");
+    let part = driver.last_component().expect("the part");
+    machining_on(&mut driver);
+    driver.clear_selection().expect("nothing selected");
+    press_machining(&mut driver);
+    brought(&mut driver);
+    let row = sheet_row(&driver, 3.0);
+    let sketch = AnyId::Sketch(last_sketch(&driver));
+    let name = driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), sketch)).expect("it runs");
+    let changed = Phrase::new(key!("cam-part-changed-notice")).with("name", Arg::from(name));
+    let says = driver.harness().say(&changed);
+    let asked = MarkAsked { row: &row, says: &says };
+    let before = held(&cam_section(&driver)).extent.expect("the sheet measured");
+    let marked_before = row_marked(&mut driver, &asked);
+    press_machining(&mut driver);
+    driver.select_row(part).expect("the row of the part");
+    let turn = driver.say(key!("comp-rotation"));
+    let about_z = format!("{}{}", egui_phosphor::regular::ARROW_CLOCKWISE, driver.say(qymcad_doc::Axis3::Z.word()));
+    driver.fill_field(&qymcad_harness::Entry { caption: &turn, text: "90" }).expect("the angle typed");
+    driver.enter().expect("Enter");
+    driver.press_words(&about_z).expect("turned about Z");
+    driver.settle().expect("the rebuild lands");
+    press_machining(&mut driver);
+    let marked = row_marked(&mut driver, &asked);
+    driver.clear_selection().expect("nothing selected");
+    bring_in(&mut driver);
+    let name = sketch_row(&driver);
+    driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
+    driver.press(key!("cam-import-again")).expect("brought in again");
+    driver.settle().expect("settled");
+    driver.escape().expect("the window closed");
+    let after = held(&cam_section(&driver)).extent.expect("the sheet measured");
+    let marked_after = row_marked(&mut driver, &asked);
+    driver.quit();
+    let sized = |span: Span3, x: f64, y: f64| {
+        let size = span.max - span.min;
+        (size.x - x).abs() < 1e-6 && (size.y - y).abs() < 1e-6
+    };
+    assert!(sized(before, 60.0, 40.0) && !marked_before, "GUARD: the sheet lay 60 x 40, not marked: {before:?}");
+    assert!(marked, "the sheet of a part turned in the CAD is not marked");
+    assert!(sized(after, 40.0, 60.0), "brought in again the sheet lies {after:?}, not turned");
+    assert!(!marked_after, "brought in again it is marked still");
 }
 
 #[test]

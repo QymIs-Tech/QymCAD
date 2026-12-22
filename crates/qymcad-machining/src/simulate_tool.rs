@@ -361,10 +361,10 @@ impl SimulateTool {
         let at = KitAt::of_read(read, &self.section, setup);
         // a setup whose controller is gone still plays: only what writes its program is lost
         let machine = machine_of(&section, at);
-        let flying = flying_of(machine.as_ref())?;
+        let flying = flying_of(machine.as_deref())?;
         let stand = stand_in(&section, at);
         let facts: &dyn DerivedFacts = read.facts;
-        let run = run_seen(RunAsked { setup, held: &section, sides: at.from.sides, flying: &flying }, facts)
+        let run = run_seen(RunAsked { setup, held: &section, from: at.from, flying: &flying }, facts)
             .map_err(|refusal| told(&refusal))?;
         Ok(Showing { section, stand, rapids: flying.rapids.told, run })
     }

@@ -64,6 +64,10 @@ mod units;
 #[path = "frame/fields.rs"]
 mod fields;
 
+/// The box of the tool and the field at its arrow in a view too small for both.
+#[path = "frame/aside.rs"]
+mod aside;
+
 #[path = "frame/frame_cases.rs"]
 mod frame_cases;
 
@@ -95,6 +99,7 @@ dir-x = X
 dir-y = Y
 sk-ref-short = ref.
 sk-driven-hint = A reference only shows the value
+cmd-keep-surface-hint = Unticked, the whole blend rolls along the edges it runs off if it builds so
 ";
 
 /// The size of the window of the checks, in points.

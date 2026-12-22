@@ -119,14 +119,18 @@ pub enum BoreRefusal {
 
 /// The most rings a hole is bored in: a cutter of 0.2 mm in a hole of 200 mm takes a thousand; more is a typing slip.
 const MOST_RINGS: u32 = 1000;
+/// The highest ridge a cutter with no flat leaves on the floor of a hole between two of its rings, mm: under what is
+/// felt by a finger; a ball of 6 mm then stands 1.1 mm from ring to ring.
+const RIDGE: f64 = 0.05;
 /// The rings a hole past the first is bored in.
 const RINGS: CountRange = CountRange { min: 1, max: MOST_RINGS };
 
 impl BoreJob<'_> {
     /// THE MOVES OF THE BORING: the holes in the order of the shortest way from `from`; in each the rings the centre of
-    /// the cutter goes round - the wall alone, or rings from the middle out at most the flat of the cutter apart, the
-    /// first no wider than it so no core stands - each down a helix of `pitch` a turn from the top to the bottom, a
-    /// full circle there, out to the axis along the floor and up; a finishing ring at the size last where asked.
+    /// the cutter goes round - the wall alone, or rings from the middle out at most the flat of the cutter apart (of a
+    /// ball, as far as leaves ridges of [`RIDGE`]), the first no wider than it so no core stands - each down a helix of
+    /// `pitch` a turn from the top to the bottom, a full circle there, out to the axis along the floor and up; a
+    /// finishing ring at the size last where asked.
     ///
     /// # Errors
     ///
@@ -179,23 +183,23 @@ impl BoreJob<'_> {
                 hole: Length::mm(2.0 * hole.radius.mm),
             });
         }
-        let flat = self.tool.flat_radius().mm.max(LEAST_HELIX.mm);
+        let RingsApart { first, step } = self.apart();
         let mut rings = match self.clear {
             BoreClear::Wall => {
-                if hole.end == RoundEnd::Blind && last - radius > tol::SAME_POINT.mm {
+                if hole.end == RoundEnd::Blind && last - self.clears() > tol::SAME_POINT.mm {
                     return Err(BoreRefusal::CoreStands { hole: Length::mm(2.0 * hole.radius.mm) });
                 }
                 vec![last]
             }
             BoreClear::Whole => {
-                let first = last.min(flat);
+                let first = last.min(first);
                 if last - first <= tol::SAME_POINT.mm {
                     vec![last]
                 } else {
-                    let stride = Stride { span: last - first, step: flat };
+                    let stride = Stride { span: last - first, step };
                     let count = steps_of(stride, RINGS).ok_or(BoreRefusal::TooManyRings { most: MOST_RINGS })?;
-                    let step = (last - first) / f64::from(count);
-                    (0..=count).map(|ring| first + step * f64::from(ring)).collect()
+                    let apart = (last - first) / f64::from(count);
+                    (0..=count).map(|ring| first + apart * f64::from(ring)).collect()
                 }
             }
         };
@@ -209,6 +213,34 @@ impl BoreJob<'_> {
         }
         Ok(rings)
     }
+
+    /// How far from its middle the cutter cuts a floor to within [`RIDGE`]: its flat, and past it as far as the round
+    /// of its corner rises by that; the whole radius of a flat end.
+    fn clears(&self) -> f64 {
+        let corner = self.tool.corner().mm;
+        let ridge = RIDGE.min(corner);
+        self.tool.flat_radius().mm + (ridge * (2.0 * corner - ridge)).sqrt()
+    }
+
+    /// How far out the first ring stands and how far apart the others are: the flat of the cutter. One of no flat to
+    /// speak of - a ball - has the first ring as far from the axis as it clears ([`BoreJob::clears`]), the next ones
+    /// twice that apart, each cutting its half between two.
+    fn apart(&self) -> RingsApart {
+        let flat = self.tool.flat_radius().mm;
+        if flat >= LEAST_HELIX.mm {
+            return RingsApart { first: flat, step: flat };
+        }
+        let half = self.clears().max(LEAST_HELIX.mm);
+        RingsApart { first: half, step: 2.0 * half }
+    }
+}
+
+/// How the rings of a hole stand, mm.
+struct RingsApart {
+    /// The most radius of the first.
+    first: f64,
+    /// The most from one to the next.
+    step: f64,
 }
 
 /// One ring of a hole: the circle its centre goes round, the pitch, the way round and the levels.

@@ -13,23 +13,24 @@
 //! shown fields in the order of the spec; Enter in a field applies; the first Esc gives the keyboard up and leaves the
 //! tool in hand.
 
-use egui::{Area, EventFilter, Frame, Id, Key, Modifiers, Order, Rect, TextEdit, Ui};
+use egui::{Area, EventFilter, Frame, Id, Key, Modifiers, Order, Pos2, Rect, TextEdit, Ui};
 use qymcad_doc::{DocView, ValueInput};
 use qymcad_notice::Notice;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::Palette;
 use qymcad_tool::usual::field_value_spec;
 use qymcad_tool::{
-    BoxPlace, Ends, FieldAnchor, FieldKey, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField,
-    ItemTyped, Keyboard, NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
+    BoxPlace, Ends, FieldKey, FieldNamed, FieldSpec, FieldTyped, FieldValue, InputRef, ItemField, ItemTyped, Keyboard,
+    NameEntry, SlotKey, TabWay, ToolEvent, ToolView,
 };
 use qymcad_value::{Quantity, Scope};
 use qymcad_words::Words;
 
 use crate::field::Refused;
 
+use super::at_geometry::{self, FieldsLook, Ground, Stands, stands};
 use super::bar::BarLook;
-use super::place::{ByKind, Laying, Side, Spot, StandBy, Stood, place_box, shape_spot, spot_of};
+use super::place::{Laying, Side, StandBy, Stood, place_box, shape_spot, spot_of};
 use super::rows::{BoxRows, Whole, fields};
 use super::words::{WordsLook, offers_said, words_field};
 use super::{BoxPlacing, EndsLook, FIRST_SIZE, PressTips, ToolFrameState, draw_ends};
@@ -37,8 +38,6 @@ use crate::field::{Completion, FieldContext, FieldEvent, FieldState, Focus, Judg
 
 /// The width of the text box of a field of a tool, in points: a number of six digits or a short formula.
 pub const FIELD_WIDTH: f32 = 74.0;
-/// The size a field at the geometry is laid by before it was ever drawn: its caption and its text box.
-const AT_FIRST_SIZE: egui::Vec2 = egui::vec2(150.0, 48.0);
 
 /// What the box is drawn with.
 #[derive(Clone, Copy)]
@@ -61,65 +60,17 @@ pub struct BoxLook<'a> {
     pub bar: Option<BarLook<'a>>,
 }
 
-/// The fields drawn at one place of the geometry (a slot, a handle), and where it stands.
-struct AtGeometry<'v> {
-    anchor: &'v FieldAnchor,
-    spot: Spot,
-    fields: Vec<&'v FieldSpec>,
-}
-
-/// Where the fields of a tool stand this frame.
-struct Stands<'v> {
-    /// Those of the box of the tool.
-    in_box: Vec<&'v FieldSpec>,
-    /// Those at places of the geometry, a box for each place.
-    at_geometry: Vec<AtGeometry<'v>>,
-    /// What the box of the tool stands by when its fields are those of a place of the geometry.
-    stand: Option<StandBy>,
-}
-
-/// The fields shown of the tool sorted by where they stand: those of one place of the geometry together, the rest in
-/// the box of the tool; with none left for the box, it is the box of the place the tool's box stands by, or the first.
-fn stands<'v>(view: &'v ToolView<'v>, placing: &BoxPlacing<'_>) -> Stands<'v> {
-    let mut in_box: Vec<&FieldSpec> = Vec::new();
-    let mut at_geometry: Vec<AtGeometry<'_>> = Vec::new();
-    for field in view.shown_fields().into_iter().filter(|field| !qymcad_tool::waits_for_its_slot(field, view.state)) {
-        let spot = match &field.anchor {
-            FieldAnchor::InBox => None,
-            FieldAnchor::AtSlot(slot) => placing.slots.iter().find(|s| s.slot == *slot).map(|s| s.spot),
-            FieldAnchor::AtHandle(handle) => {
-                placing.handles.iter().find(|h| h.handle == *handle).and_then(|h| shape_spot(&h.shape))
-            }
-        };
-        match spot {
-            Some(spot) => match at_geometry.iter_mut().find(|at| *at.anchor == field.anchor) {
-                Some(at) => at.fields.push(field),
-                None => at_geometry.push(AtGeometry { anchor: &field.anchor, spot, fields: vec![field] }),
-            },
-            // A field whose geometry is not on the screen stands in the box: a value is never out of reach.
-            None => in_box.push(field),
-        }
-    }
-    let mut stand = None;
-    if in_box.is_empty() && !at_geometry.is_empty() {
-        let main = at_geometry.iter().position(|at| stands_by(at.anchor, &view.spec.box_place)).unwrap_or(0);
-        let at = at_geometry.remove(main);
-        let by = match at.anchor {
-            FieldAnchor::AtHandle(_) => ByKind::Handle,
-            FieldAnchor::AtSlot(_) | FieldAnchor::InBox => ByKind::Slot,
-        };
-        stand = Some(StandBy { spot: at.spot, by, hold: at.spot.at });
-        in_box = at.fields;
-    }
-    Stands { in_box, at_geometry, stand }
-}
-
 /// Draws the box of the tool in hand and the fields at its geometry over the view, and answers what the person did.
 ///
 /// The fields standing at one place of the geometry stand in one box there, a row each: the diameter, the depth and
 /// the shifts of a hole at its face; laid each in a box of its own, the boxes of one place stood over each other. The
 /// box of the tool - the one that ends with Apply and Cancel - holds the fields of no place; where every field has a
 /// place, it is the box of the place the tool's box stands by, or the first.
+///
+/// NO BOX STANDS OVER ANOTHER: the box of the tool, the larger, is laid clear of the handles and of the fields at the
+/// geometry; in a view with no such room it is laid clear of the handles alone, and the fields it came over step aside
+/// ([`at_geometry::step_aside`]). Reported behaviour: the box of a contour, 370 points tall, stood over the field of
+/// its depth, or the field over the diameter and the feed of the box.
 pub fn draw_box(
     ui: &mut Ui,
     view: &ToolView<'_>,
@@ -133,56 +84,36 @@ pub fn draw_box(
     let plate = state.plate.filter(|_| view.held_as == qymcad_tool::HeldAs::InHand);
     let avoid: Vec<Rect> = placing.avoid.iter().copied().chain(plate).collect();
     let placing = &BoxPlacing { avoid: &avoid, ..*placing };
-    let mut kept: Vec<Rect> = placing.kept.to_vec();
-    kept.extend(placing.handles.iter().filter_map(|h| shape_spot(&h.shape)).map(|spot| spot.subject));
+    let mut handles: Vec<Rect> = placing.kept.to_vec();
+    handles.extend(placing.handles.iter().filter_map(|h| shape_spot(&h.shape)).map(|spot| spot.subject));
     let Stands { in_box, at_geometry, stand } = stands(view, placing);
     let mut events = offers_said(view, look.words);
-    for at in &at_geometry {
-        let id = state.id.with(("at", anchor_name(at.anchor)));
-        let size = ctx.memory(|memory| memory.area_rect(id)).map_or(AT_FIRST_SIZE, |rect| rect.size());
-        let name = anchor_name(at.anchor).to_owned();
-        // where a person put it, else beside its place, following it as the view moves
-        let corner = state.moved.get(&name).copied().unwrap_or_else(|| {
-            place_box(&Laying {
-                spot: at.spot,
-                size,
-                view: placing.view,
-                kept: &kept,
-                avoid: placing.avoid,
-                model: None,
-                clicked: state.clicked(),
-                was: None,
-            })
-            .at
-        });
-        // the next box is laid clear of this one: the rings of a gizmo turn about one origin, and their boxes, laid
-        // by one rule from spots a few pixels apart, stood one over the other: one turn field shown, two under it
-        kept.push(Rect::from_min_size(corner, size));
-        let shown =
-            Area::new(id).current_pos(corner).movable(true).fade_in(false).order(Order::Middle).show(&ctx, |ui| {
-                captions_only(ui);
-                Frame::popup(ui.style())
-                    .show(ui, |ui| {
-                        fields(
-                            ui,
-                            view,
-                            &BoxRows { shown: &at.fields, layout: &view.spec.layout, whole: Whole::Place },
-                            look,
-                            state,
-                        )
-                    })
-                    .inner
-            });
-        if moved_by_hand(&shown.response) {
-            let _was = state.moved.insert(name, shown.response.rect.min);
-        }
-        events.extend(shown.inner);
-    }
+    let ground = Ground { ctx: &ctx, placing, kept: &handles };
+    let mut boxes = at_geometry::laid(&ground, at_geometry, state);
     // a box with no value of its own still stands where the bar is laid in it: the options and the ends are there
-    if in_box.is_empty() && look.bar.is_none() {
+    let main = if in_box.is_empty() && look.bar.is_none() {
         state.stood = None;
+        None
     } else {
-        events.extend(main_box(&ctx, &Main { view, placing, look, kept: &kept, stand }, &in_box, state));
+        // a box of the bar alone, no value of its own yet, stands in the corner of the view as the bar stood over it:
+        // by the geometry it stood over the place the next click of the tool lands on
+        let stands_at = if in_box.is_empty() { &BoxPlace::ViewCorner } else { &view.spec.box_place };
+        let stand = stand.unwrap_or_else(|| spot_of(stands_at, placing));
+        let main = Main { view, look, id: state.id.with("box"), place: stands_at, stand };
+        let clear_of_all: Vec<Rect> = handles.iter().copied().chain(boxes.iter().map(|one| one.rect)).collect();
+        let mut at = main_at(&Ground { kept: &clear_of_all, ..ground }, &main, state);
+        // the rule with no clear place answers the one covering the least, over a thin arrow sooner than over a field
+        if clear_of_all.iter().chain(placing.avoid).any(|kept| kept.intersects(at.rect)) {
+            at = main_at(&ground, &main, state);
+            at_geometry::step_aside(&ground, &mut boxes, at.rect, state);
+        }
+        Some(MainLaid { main, at })
+    };
+    for one in &boxes {
+        events.extend(at_geometry::drawn(&ctx, one, &FieldsLook { view, look }, state));
+    }
+    if let Some(laid) = &main {
+        events.extend(main_box(&ctx, laid, &in_box, state));
     }
     events
 }
@@ -190,61 +121,51 @@ pub fn draw_box(
 /// Whether a box was moved by a person: by the primary button, once the pointer moved. The toolkit holds a box as
 /// dragged from the press of a button in it, and a press of Apply taken for a move froze the box where it stood; a drag
 /// of the view by another button that begins over the box moves the view, not the box.
-fn moved_by_hand(response: &egui::Response) -> bool {
+pub(super) fn moved_by_hand(response: &egui::Response) -> bool {
     response.dragged_by(egui::PointerButton::Primary) && response.drag_delta() != egui::Vec2::ZERO
 }
 
 /// The names of the fields of a box at the geometry are captions, not text to select, as released: a selectable
 /// caption keeps the press, and a box dragged by a caption, or a drag across the names to reach a field, selected the
 /// name instead of moving the box.
-fn captions_only(ui: &mut Ui) {
+pub(super) fn captions_only(ui: &mut Ui) {
     ui.style_mut().interaction.selectable_labels = false;
-}
-
-/// Whether fields at `anchor` stand where the box of the tool stands by `place`.
-fn stands_by(anchor: &FieldAnchor, place: &BoxPlace) -> bool {
-    match (anchor, place) {
-        (FieldAnchor::AtSlot(slot), BoxPlace::BySlot(by)) => slot == by,
-        (FieldAnchor::AtHandle(handle), BoxPlace::ByHandle(by)) => handle == by,
-        _ => false,
-    }
-}
-
-/// The name a box at the geometry is told apart by.
-fn anchor_name(anchor: &FieldAnchor) -> &str {
-    match anchor {
-        FieldAnchor::InBox => "box",
-        FieldAnchor::AtSlot(slot) => slot.as_str(),
-        FieldAnchor::AtHandle(handle) => handle.as_str(),
-    }
 }
 
 /// What the main box is laid and drawn from.
 struct Main<'a, 'v> {
     view: &'a ToolView<'v>,
-    placing: &'a BoxPlacing<'a>,
     look: &'a BoxLook<'a>,
-    kept: &'a [Rect],
-    /// What the box stands by when its fields are those of a place of the geometry, not the tool's own place.
-    stand: Option<StandBy>,
+    /// Its area.
+    id: Id,
+    /// What it stands by: the place of its spec, or the corner of the view for a box of the bar alone.
+    place: &'a BoxPlace,
+    /// Where that is this frame.
+    stand: StandBy,
 }
 
-/// The main box: laid by the rule, or where a person put it; its fields, then the ends of the tool.
-fn main_box(
-    ctx: &egui::Context,
-    main: &Main<'_, '_>,
-    in_box: &[&FieldSpec],
-    state: &mut ToolFrameState,
-) -> Vec<ToolEvent> {
-    let id = state.id.with("box");
-    // a box of the bar alone, no value of its own yet, stands in the corner of the view as the bar stood over it: by
-    // the geometry it stood over the place the next click of the tool lands on
-    let place = if in_box.is_empty() { &BoxPlace::ViewCorner } else { &main.view.spec.box_place };
-    let stand = main.stand.unwrap_or_else(|| spot_of(place, main.placing));
-    let frame = ctx.cumulative_frame_nr();
+/// Where the main box stands this frame: by the rule, or where a person put it.
+#[derive(Clone, Copy)]
+struct MainAt {
+    /// Its place, of the size it was last drawn at.
+    rect: Rect,
+    side: Side,
+    moved: Option<Pos2>,
+}
+
+/// The main box and where it stands.
+struct MainLaid<'a, 'v> {
+    main: Main<'a, 'v>,
+    at: MainAt,
+}
+
+/// WHERE THE MAIN BOX STANDS on `ground`: where a person put it, where it stood while the tool plays or a handle is
+/// dragged, else where the rule lays it.
+fn main_at(ground: &Ground<'_>, main: &Main<'_, '_>, state: &ToolFrameState) -> MainAt {
+    let frame = ground.ctx.cumulative_frame_nr();
     // A box not drawn the frame before is a box opened anew: where it was put goes with the tool put down.
     let stood = state.stood.filter(|stood| stood.frame + 1 >= frame);
-    let mut side = stood.map_or(Side::Right, |stood| stood.side);
+    let side = stood.map_or(Side::Right, |stood| stood.side);
     // while the tool plays every frame (a freedom of a joint run over its range) the box stands where it
     // stood when the play began and keeps its side, as the released box of a joint held its place while it ran
     // (`place.held()`): following the anchor it slid over the view under the pointer
@@ -253,26 +174,35 @@ fn main_box(
     // the thing dragged moves every frame, and a box laid beside it each frame would hop from side to side and to the
     // corner. Reported behaviour: the box of the gizmo of a body in a part flew about while its arrow was dragged.
     let dragged = main.view.dragged.is_some();
-    let corner = if let Some(moved) = stood.and_then(|stood| stood.moved) {
-        moved
-    } else if let Some(still) = stood.filter(|_| playing || dragged) {
-        still.at
-    } else {
-        let was = stood.filter(|stood| stood.by == stand.by).map(|stood| stood.side);
-        let box_size = ctx.memory(|memory| memory.area_rect(id)).map_or(FIRST_SIZE, |rect| rect.size());
-        let laid = place_box(&Laying {
-            spot: stand.spot,
-            size: box_size,
-            view: main.placing.view,
-            kept: main.kept,
-            avoid: main.placing.avoid,
-            model: main.placing.model.filter(|_| keeps_off_model(place)),
-            clicked: state.clicked(),
-            was,
-        });
-        side = laid.side;
-        laid.at
-    };
+    let drawn = ground.ctx.memory(|memory| memory.area_rect(main.id)).map_or(FIRST_SIZE, |rect| rect.size());
+    let moved = stood.and_then(|stood| stood.moved);
+    let still = stood.filter(|_| playing || dragged).map(|stood| stood.at);
+    if let Some(corner) = moved.or(still) {
+        return MainAt { rect: Rect::from_min_size(corner, drawn), side, moved };
+    }
+    let laid = place_box(&Laying {
+        spot: main.stand.spot,
+        size: drawn,
+        view: ground.placing.view,
+        kept: ground.kept,
+        avoid: ground.placing.avoid,
+        model: ground.placing.model.filter(|_| keeps_off_model(main.place)),
+        clicked: state.clicked(),
+        was: stood.filter(|stood| stood.by == main.stand.by).map(|stood| stood.side),
+    });
+    MainAt { rect: Rect::from_min_size(laid.at, drawn), side: laid.side, moved: None }
+}
+
+/// The main box: its fields, then the ends of the tool, drawn where it is laid.
+fn main_box(
+    ctx: &egui::Context,
+    laid: &MainLaid<'_, '_>,
+    in_box: &[&FieldSpec],
+    state: &mut ToolFrameState,
+) -> Vec<ToolEvent> {
+    let MainLaid { main, at } = laid;
+    let id = main.id;
+    let corner = at.rect.min;
     let gate = main.view.gate();
     // A box of values always ends with Apply and Cancel, whatever the tool's bar ends with: a size typed into the box
     // of a rectangle is applied or dropped there, with the mouse as with Enter and Esc. Reported behaviour: the box of
@@ -319,12 +249,9 @@ fn main_box(
                     .inner
             },
         );
-    let moved = if moved_by_hand(&shown.response) {
-        Some(shown.response.rect.min)
-    } else {
-        stood.and_then(|stood| stood.moved)
-    };
-    state.stood = Some(Stood { frame, by: stand.by, side, moved, hold: stand.hold, at: corner });
+    let moved = if moved_by_hand(&shown.response) { Some(shown.response.rect.min) } else { at.moved };
+    let frame = ctx.cumulative_frame_nr();
+    state.stood = Some(Stood { frame, by: main.stand.by, side: at.side, moved, hold: main.stand.hold, at: corner });
     shown.inner
 }
 

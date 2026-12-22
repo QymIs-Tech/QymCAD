@@ -1,7 +1,6 @@
-//! The compensation of a profile: the checks of a job told to the controller, the straight run-up an arc lead gets,
-//! and the line of the part a wall course is told by when the radius is left to the controller. The one job owned
-//! here: the line a controller is told in place of the centre, laid so the controller's centre is the centre the
-//! program lays itself.
+//! The compensation of a profile: the checks of a job told to the controller, and the line of the part a wall course is
+//! told by when the radius is left to the controller. The one job owned here: the line a controller is told in place of
+//! the centre, laid so the controller's centre is the centre the program lays itself.
 //!
 //! Only the courses along the walls are told: the courses of the step down before a finishing pass stay the centre,
 //! as a finishing pass alone is compensated. Compensation goes on along the first piece of the lead in and off along
@@ -67,28 +66,6 @@ pub(super) fn checked<T: Copy>(job: &ProfileJob<'_, T>) -> Result<(), ProfileRef
     Ok(())
 }
 
-/// The lead in `lead` with a straight run-up of `radius` in front of an arc, square to the arc's way at its start; a
-/// straight lead as it is.
-pub(super) fn run_up(lead: Vec<Piece>, radius: Length) -> Option<Vec<Piece>> {
-    let Some(Piece::Arc(_)) = lead.first() else { return Some(lead) };
-    let start = lead.first()?.start();
-    let from = start - lead.first()?.way_at_start()?.get() * radius.mm;
-    let mut out = vec![Piece::Line(Segment2 { from, to: start })];
-    out.extend(lead);
-    Some(out)
-}
-
-/// The lead out `lead` with a straight run-out of `radius` after an arc, along the arc's way at its end; a straight
-/// lead
-/// as it is.
-pub(super) fn run_out(mut lead: Vec<Piece>, radius: Length) -> Option<Vec<Piece>> {
-    let Some(Piece::Arc(_)) = lead.last() else { return Some(lead) };
-    let end = lead.last()?.end();
-    let to = end + lead.last()?.way_at_end()?.get() * radius.mm;
-    lead.push(Piece::Line(Segment2 { from: end, to }));
-    Some(lead)
-}
-
 /// The side the controller is told for `course` under the compensation of `job`; `None` for a course run on the
 /// chain or a job told nothing.
 pub(super) fn side_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Option<CompSide> {
@@ -104,8 +81,8 @@ pub(super) fn side_of<T: Copy>(job: &ProfileJob<'_, T>, course: &Course) -> Opti
 /// # Errors
 ///
 /// [`ProfileRefusal::CompensationGouges`] where the line has no loop the radius off the start of the course, or the
-/// controller would lose a piece of it offsetting it by the radius or run its centre elsewhere than the course; [`ProfileRefusal::PieceNotLaid`] for a piece not
-/// laid, a fault.
+/// controller would lose a piece of it offsetting it by the radius or run its centre elsewhere than the course;
+/// [`ProfileRefusal::PieceNotLaid`] for a piece not laid, a fault.
 pub(super) fn told_of<T: Copy>(job: &ProfileJob<'_, T>, laid: CentreLaid<'_>) -> Result<ToldPieces, ProfileRefusal> {
     let course = laid.course;
     let chain = course.chain;

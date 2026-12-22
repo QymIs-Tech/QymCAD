@@ -5,9 +5,11 @@
 //! says what the worst of its operations does.
 
 use std::any::Any;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use qymcad_cam::{CamSection, CutLoose, OperationEntry, OperationId, RowUse, SetupId};
+use qymcad_cam::{CamSection, OperationEntry, OperationId, RowUse, SetupId};
+use qymcad_kernel_port::Stop;
 use qymcad_math::Fnv128;
 use qymcad_ops::{Derive, DeriveAsk, DerivedFacts, Keeps};
 use qymcad_phrase::{Arg, Key, Notice, Phrase, Said, key};
@@ -18,8 +20,8 @@ use crate::clash_view::{ClashRead, clashes_said, clashes_seen};
 use crate::derived::{Seen, seen};
 use crate::kept::OwnSection;
 use crate::kit::Flying;
-use crate::named::{OperationSort, RowSort, SectionRecord, worked_named};
-use crate::path_view::{PathAt, PathFound};
+use crate::named::{OperationSort, RowSort, SectionRecord, operation_names, worked_named};
+use crate::path_view::{PathAt, PathFound, Paths};
 use crate::setup_bodies::BodiesOf;
 
 /// `notice` of an operation as its setup says it: named by the operation.
@@ -46,12 +48,15 @@ impl SaidOf {
 #[derive(Clone)]
 pub(crate) struct RowsRead<'a> {
     section: &'a CamSection,
+    /// The paths of its operations.
+    paths: Paths<'a>,
     facts: &'a dyn DerivedFacts,
-    standing: Vec<&'a Watched>,
+    /// The marks the last rebuild left standing, by the row each is about.
+    standing: BTreeMap<&'a RowCode, &'a Watched>,
     /// The section as the document keeps it, with the copies of the parts.
     sides: Option<&'a qymcad_doc::Section>,
-    /// The operations cut in a piece let go before them.
-    loose: Arc<[CutLoose]>,
+    /// What the rows of the operations cut in a piece let go before them say of it.
+    loose: BTreeMap<OperationId, Phrase>,
 }
 
 /// Whose rows are read: the workbench and the section it keeps.
@@ -76,25 +81,29 @@ impl<'a> RowsRead<'a> {
     /// The rows of `section`, the one `own` reads of the document, as `view` stands.
     pub(crate) fn of(view: &BenchView<'a>, own: &RowsOf<'_>, section: &'a CamSection) -> RowsRead<'a> {
         let RowsOf { bench, own } = *own;
-        let standing = view.standing.iter().filter(|owned| owned.bench == *bench).map(|owned| &owned.item).collect();
+        let mut standing = BTreeMap::new();
+        for owned in view.standing.iter().filter(|owned| owned.bench == *bench) {
+            standing.entry(&owned.item.about).or_insert(&owned.item);
+        }
         let sides = view.doc.section(own.code());
-        RowsRead { section, facts: view.facts, standing, sides, loose: own.cut_loose_in(view.doc) }
+        let paths = own.paths_of(section);
+        RowsRead { section, paths, facts: view.facts, standing, sides, loose: loose_words(section, own, view) }
     }
 
     /// The words the last rebuild left standing on the row `about`.
     pub(crate) fn standing(&self, about: &RowCode) -> Option<Notice> {
-        self.standing.iter().find(|watched| watched.about == *about).and_then(|watched| watched.notice.clone())
+        self.standing.get(about).and_then(|watched| watched.notice.clone())
     }
 
     /// WHAT THE ROW OF `entry` SAYS, its work used as `used` and timed by the rapids of its machine `machine`: left
     /// out, its path refused, being computed, cut over curves or a part changed in the CAD since, cut in a piece
     /// nothing holds, its tool striking a clamp or a part, or ready.
-    pub(crate) fn operation(&self, entry: OperationEntry<'_>, used: RowUse, machine: Option<&Flying>) -> RowSeen {
+    pub(crate) fn operation(&self, entry: OperationEntry<'a>, used: RowUse, machine: Option<&Flying>) -> RowSeen {
         let says = |state, said| RowSeen { state: ItemState { state, said }, seconds: None };
         if used == RowUse::Suppressed {
             return says(WorkState::Suppressed, Phrase::new(key!("cam-state-suppressed")));
         }
-        let at = match PathAt::of(entry, self.section) {
+        let at = match self.paths.at(entry) {
             Ok(at) => at,
             Err(refusal) => return says(WorkState::Refused, refusal.phrase()),
         };
@@ -107,18 +116,14 @@ impl<'a> RowsRead<'a> {
                         Seen::Ready(seconds) => Some(seconds),
                         Seen::Waiting | Seen::Refused(_) => None,
                     });
-                let let_go = || {
-                    let loose = self.loose.iter().find(|loose| loose.operation == entry.id)?;
-                    crate::let_go::said(self.section, loose.by)
-                };
                 let clashed = || match self.clashes_of(&at, &found, machine?) {
                     Seen::Ready(said) => said,
                     Seen::Waiting | Seen::Refused(_) => None,
                 };
                 let state = if let Some(old) = self.old_copy(entry) {
                     ItemState { state: WorkState::Outdated, said: old.phrase }
-                } else if let Some(said) = let_go() {
-                    ItemState { state: WorkState::Warned, said: said.phrase }
+                } else if let Some(said) = self.loose.get(&entry.id) {
+                    ItemState { state: WorkState::Warned, said: said.clone() }
                 } else if let Some(said) = clashed() {
                     ItemState { state: WorkState::Warned, said }
                 } else {
@@ -131,8 +136,8 @@ impl<'a> RowsRead<'a> {
 
     /// WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none;
     /// waiting while its path, a part or the body of a clamp is being computed, so nothing is taken as clean unchecked.
-    pub(crate) fn clashed(&self, entry: OperationEntry<'_>, flying: &Flying) -> Seen<Option<Phrase>> {
-        let Ok(at) = PathAt::of(entry, self.section) else { return Seen::Ready(None) };
+    pub(crate) fn clashed(&self, entry: OperationEntry<'a>, flying: &Flying) -> Seen<Option<Phrase>> {
+        let Ok(at) = self.paths.at(entry) else { return Seen::Ready(None) };
         match at.seen(self.facts) {
             Seen::Ready(found) => self.clashes_of(&at, &found, flying),
             Seen::Waiting => Seen::Waiting,
@@ -188,6 +193,23 @@ impl<'a> RowsRead<'a> {
         let row = OperationId::row(RowSort::Operation(OperationSort::of(&entry.op.kind)));
         self.standing(&RowCode::numbered(row, entry.id.raw())?)
     }
+}
+
+/// What the rows of the operations of `section` cut in a piece let go before them say of it. The names of those that
+/// let it go are read in one walk of the plan.
+fn loose_words(section: &CamSection, own: &OwnSection, view: &BenchView<'_>) -> BTreeMap<OperationId, Phrase> {
+    let mut said = BTreeMap::new();
+    let loose = own.cut_loose_in(view.doc);
+    if loose.is_empty() {
+        return said;
+    }
+    let names = operation_names(section);
+    for one in loose.iter() {
+        if let Some(cut) = names.get(&one.by) {
+            said.entry(one.operation).or_insert_with(|| crate::let_go::words(cut.clone()));
+        }
+    }
+    said
 }
 
 /// What the row of an operation says, with the name it goes by.
@@ -273,7 +295,7 @@ struct TimeTold {
 }
 
 impl Derive for TimeTold {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         Ok(Arc::new(self.found.path.clocked(self.rates).total()))
     }
 }

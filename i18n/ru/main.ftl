@@ -929,6 +929,7 @@ pp-kind = Тип
 pp-manual = Ручная
 pp-from-plane = От плоскости
 pp-from-face = От грани
+pp-on-body = По телу
 pp-offset-mm = Отступ, мм
 pp-from = От
 pp-origin-mm = Начало (origin), мм
@@ -1232,7 +1233,7 @@ sk-circle = Окружность
 sk-axis-picked = Ось выбрана — укажите второй элемент (точку/линию)
 sk-slot = Паз
 sk-parallel = Параллельно
-sk-toggle-rad-dia = Переключить радиус/диаметр
+sk-toggle-rad-dia = Задать размер радиусом или диаметром
 sk-sign-diameter = Ø
 sk-sign-radius = R
 sk-overdefined-hint = Переопределяет эскиз (избыточная связь). Удалите её или взаимозависимую, чтобы убрать переопределение. Согласованные лишние размеры — не ошибка, не помечаются.
@@ -1997,7 +1998,7 @@ cam-setup-ask = Выберите детали на столе
 # The command that moves and turns one part brought in, on the table.
 cam-lay-part = Расположить деталь
 # Its hint.
-cam-lay-part-hint = Сдвинуть и повернуть одну деталь на столе: потяните стрелки и кольцо или введите, где она стоит и её поворот
+cam-lay-part-hint = Сдвинуть и повернуть одну деталь на столе: потяните стрелки и кольца, введите, где она стоит и её поворот, или щёлкните грань, на которую её положить
 # The ask of its slot.
 cam-lay-part-ask = Выберите деталь, которую нужно сдвинуть
 # A click on nothing.
@@ -2070,12 +2071,27 @@ cam-contour-hint = Фрезеровать по грани, по рёбрам д�
 cam-contour-ask = Выберите плоскую грань, замкнутые рёбра или контур эскиза
 cam-take-again = Взять контур заново
 cam-step-take-again = Взять контур заново
+cam-step-take-holes-again = Взять отверстия заново
 cam-cut-missed = Мимо: щёлкните грань, ребро или контур эскиза (Esc — выйти)
 cam-cut-depth = Глубина
 # The height over the top of the stock the cutter travels at between chains and holes.
 cam-clearance-height = Безопасная высота
 # The height over the top of the stock the cutter comes down to at a rapid and feeds from; the plane R of a drilling.
 cam-retract-height = Высота отвода
+# The same height of a drilling: the plane R of its cycle.
+cam-retract-plane = Плоскость R
+# The height over the top of the stock a cut comes down to at a rapid, below the retract, and feeds from.
+cam-feed-height = Высота подачи
+# What the top of a cut is measured from: a drop-down, the offset beside it.
+cam-top-from = Верх обработки
+cam-top-stock = От заготовки
+cam-top-chain = От контура
+cam-top-zero = От нуля
+cam-top-offset = Смещение верха
+# Where the drill returns between holes: a drop-down.
+cam-drill-back = Между отверстиями
+cam-drill-back-clearance = На безопасную высоту (G98)
+cam-drill-back-retract = На плоскость R (G99)
 # A refusal: the travel heights typed out of their order.
 cam-retract-above-clearance = Высота отвода выше безопасной. Опустите отвод или поднимите безопасную высоту.
 cam-cutter-diameter = Диаметр фрезы
@@ -2152,7 +2168,7 @@ cam-drill-hint = Сверлить выбранные отверстия дета
 cam-drill-ask = Выберите отверстие детали на столе — его стенку или кромку — или точку или окружность эскиза на ней
 cam-drill-missed = Мимо: щёлкните отверстие детали на столе или точку или окружность эскиза на ней (Esc — выйти)
 cam-drill-same-diameter = Того же диаметра
-cam-drill-same-diameter-hint = Взять все отверстия детали того же диаметра
+cam-drill-same-diameter-hint = Взять все отверстия детали или все окружности эскиза того же диаметра
 cam-drill-cycle = Цикл
 cam-drill-cycle-by-tool = По инструменту и глубине
 cam-drill-cycle-drill = Сверление
@@ -3126,6 +3142,7 @@ cam-lib-field-depth = Наибольшая глубина резания
 cam-lib-field-corner = Радиус угла
 cam-lib-field-included = Угол при вершине
 cam-lib-field-tip = Площадка на кончике
+cam-lib-field-under-teeth = Кончик под зубьями
 cam-lib-field-point = Угол при вершине
 cam-lib-field-hand = Направление резьбы
 cam-lib-hand-right = Правая

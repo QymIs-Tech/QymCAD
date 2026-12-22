@@ -15,10 +15,10 @@ use qymcad_ops::DerivedFacts;
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Aim, Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey, FieldOrigin,
-    FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest, Shown, SlotKey,
-    SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolContract, ToolRead, ToolSpec, ToolState, Wanted,
-    WorkbenchId, usual,
+    Aim, BoxRow, Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey,
+    FieldOrigin, FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest,
+    Shown, SlotKey, SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolContract, ToolRead, ToolSpec, ToolState,
+    Wanted, WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -101,6 +101,11 @@ pub(crate) fn put_field(spec: &mut ToolSpec, picked: &SlotKey, field: BoxField) 
         shown: Shown::When(Condition::All(shown)),
     });
     Ok(())
+}
+
+/// The row of the field `code` in the box of the tool of `spec`; `None` for a tool that has no such field.
+pub(crate) fn field_row(spec: &ToolSpec, code: &str) -> Option<BoxRow> {
+    spec.fields.iter().find(|field| field.key.as_str() == code).map(|field| BoxRow::of(&field.key))
 }
 
 /// The words of a switch of the bar.

@@ -3,10 +3,10 @@
 //! the mouth down - by the shortest way between them. A hole is picked by its wall, by the circle of its rim or by a
 //! circle of a sketch; what was selected before the command is taken at once, and with nothing selected the tool waits
 //! for a click on a hole. The cutter's diameter, the pitch, the size of a thread and its passes stand in the box at the
-//! holes; what a boring takes out and the hand of a thread are chosen on the bar, conventional milling switched. The
-//! path is drawn before Enter as the path is computed ([`crate::path_view`]); a path refused is said and Enter makes
-//! nothing. The one job owned here: the two tools, their specs and commands; what they make is a request on the
-//! Machining's section, read by [`crate::helicals`].
+//! holes; what a boring takes out and the hand of a thread are chosen on the bar, conventional milling and the
+//! finishing pass of a boring switched. The path is drawn before Enter as the path is computed ([`crate::path_view`]);
+//! a path refused is said and Enter makes nothing. The one job owned here: the two tools, their specs and commands;
+//! what they make is a request on the Machining's section, read by [`crate::helicals`].
 
 use qymcad_cam::{OpRates, OperationId, OperationKind};
 use qymcad_doc::{Refusal, ValueInput};
@@ -33,6 +33,7 @@ use crate::named::{RowSort, kind_of, record_of};
 use crate::op_bar::OpBar;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
+use crate::same_diameter::{Pressed, SameDiameter};
 use crate::section::CamStep;
 use crate::tool_parts::{
     CONTRACT_BUDGET, DraftAsk, Drafted, MOST_LENGTH, Opened, Ops, PreviewOf, Rest, bounded_spec, checked_each,
@@ -87,6 +88,9 @@ pub(crate) struct HelicalTool {
     size: FieldKey,
     passes: FieldKey,
     conventional: SwitchKey,
+    /// Of a boring alone.
+    finishing: Option<SwitchKey>,
+    same: SameDiameter,
     add: OpCode,
     change: OpCode,
     section: OwnSection,
@@ -194,9 +198,14 @@ impl HelicalTool {
             layout: BoxLayout::default(),
         };
         let conventional = crate::wall_fields::put_direction(&mut spec)?;
+        let finishing = match sort {
+            HelicalSort::Bore => Some(crate::wall_fields::put_finishing(&mut spec, &holes)?),
+            HelicalSort::Thread => None,
+        };
         let bar = OpBar::put_on(&mut spec, &diameter, words.job)?;
         Rates::from(OpRates::DEFAULT).put_on(&mut spec, &holes)?;
-        crate::op_heights::put_on(&mut spec, &holes)?;
+        crate::op_heights::put_on(&mut spec, &holes, crate::op_heights::HeightsOf::Helix)?;
+        let same = SameDiameter::put_on(&mut spec, &holes)?;
         lay_in_sections(&mut spec);
         let section = section.clone();
         Ok(HelicalTool {
@@ -209,6 +218,8 @@ impl HelicalTool {
             size,
             passes,
             conventional,
+            finishing,
+            same,
             add,
             change,
             section,
@@ -225,7 +236,8 @@ impl HelicalTool {
             HelicalSort::Thread => HAND.chosen(state),
         };
         let choices = mode.into_iter().chain(self.bar.asked(state)).collect();
-        let switches = vec![SwitchIs { key: self.conventional.clone(), is: state.lit(&self.conventional) }];
+        let switches = std::iter::once(&self.conventional).chain(&self.finishing);
+        let switches = switches.map(|key| SwitchIs { key: key.clone(), is: state.lit(key) }).collect();
         section_draft(
             state,
             read,
@@ -265,8 +277,9 @@ impl Tool for HelicalTool {
         usual::fill_by_wants(&self.spec, state, pick)
     }
 
-    fn pressed(&self, _state: &ToolState, _press: &PressKey, _read: &ToolRead<'_>) -> PressAnswer {
-        PressAnswer::Pass
+    /// "Same diameter" ([`SameDiameter`]).
+    fn pressed(&self, state: &ToolState, press: &PressKey, read: &ToolRead<'_>) -> PressAnswer {
+        self.same.answer(Pressed { press, state, own: &self.section }, read, || self.drafted_request(state, read))
     }
 
     fn pointer(&self, _state: &ToolState, _at: &Pick, _read: &ToolRead<'_>) -> Follow {
@@ -298,7 +311,7 @@ impl Tool for HelicalTool {
 
     /// REOPENED ON A BORING OR A THREAD MILLING, its row of the plan double-clicked: the walls of its holes in the
     /// slot, its cutter, pitch, size and passes in their fields, what it takes out or its hand chosen, the way round
-    /// switched; Enter changes it as one step.
+    /// and the finishing pass switched; Enter changes it as one step.
     fn reopen(&self, target: &ReopenTarget, read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
         let ReopenTarget::AddOn(item) = *target else { return Err(target.gone()) };
         let section = self.section.held_in(read.doc)?;
@@ -315,6 +328,7 @@ impl Tool for HelicalTool {
                 state.slots.insert(self.holes.clone(), SlotFill::of(walls_of(&self.section, &record.holes)));
                 state.fields.insert(self.pitch.clone(), kept(record.pitch.mm));
                 state.switches.insert(self.conventional.clone(), lit(record.direction));
+                let state = crate::wall_fields::with_finish(state, record.finish);
                 Rates::from(record.rates).reopened(CLEAR.put(state, record.clear))
             }
             OperationKind::Thread(record) if self.sort == HelicalSort::Thread => {
@@ -362,8 +376,6 @@ const TYPICAL_SIZE: f64 = 22.0;
 /// See [`TYPICAL_DIAMETER`].
 const TYPICAL_PASSES: f64 = 2.0;
 
-impl HelicalTool {}
-
 impl crate::command::Offered for HelicalTool {
     /// The command that takes the tool: on the bar of the Machining, among the holes.
     ///
@@ -395,6 +407,7 @@ impl crate::command::Offered for HelicalTool {
                 Rates::from(OpRates::DEFAULT)
                     .typical(key)
                     .or_else(|| crate::op_heights::typical(key))
+                    .or_else(|| crate::wall_fields::finish_typical(key))
                     .unwrap_or(TYPICAL_DIAMETER.mm)
             }
         };
@@ -420,11 +433,16 @@ impl crate::command::Offered for HelicalTool {
             reopened: Vec::new(),
             words: Vec::new(),
             modes: modes.into_iter().chain(OpBar::cases(&made, words_of(self.sort).job)?).collect(),
-            switches: vec![SwitchCase {
-                switch: SwitchIs { key: self.conventional.clone(), is: Lit::On },
-                mode: None,
-                outcome: ModeOutcome::Builds(made.clone()),
-            }],
+            switches: self
+                .spec
+                .switches
+                .iter()
+                .map(|spec| SwitchCase {
+                    switch: SwitchIs { key: spec.key.clone(), is: Lit::On },
+                    mode: None,
+                    outcome: ModeOutcome::Builds(made.clone()),
+                })
+                .collect(),
             result: made.clone(),
             node: None,
             undo: Some(builtin(CamStep::Add(self.sort.operation()).name())),

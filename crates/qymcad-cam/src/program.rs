@@ -5,12 +5,13 @@
 //! for a setup with none, the one that stands for the whole setup, numbered as a setup was written before programs
 //! were records.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
 use qymcad_doc::Name;
 use serde::{Deserialize, Serialize};
 
-use crate::{CamRefusal, CamSection, OperationId, SetupId};
+use crate::{CamRefusal, CamSection, OperationId, RowUse, SetupId};
 
 /// The kind of the id of a program.
 #[derive(Debug)]
@@ -50,6 +51,16 @@ impl ProgramNumber {
     pub fn at(self, place: usize) -> Option<u32> {
         let place = u32::try_from(place).ok()?;
         self.0.checked_add(place).filter(|number| *number <= ProgramNumber::LAST)
+    }
+
+    /// THE NUMBER A NEW PROGRAM IS OFFERED beside `plans`, the programs of the section as they are written: past the
+    /// last number of every file of them, so two programs never start on one number by themselves.
+    #[must_use]
+    pub fn after(plans: &[ProgramPlan]) -> ProgramNumber {
+        let last = plans.iter().flat_map(|plan| plan.files.iter().filter_map(|file| file.number)).max();
+        last.and_then(|last| ProgramNumber::new(last + 1))
+            .or_else(|| ProgramNumber::new(FIRST_IMPLICIT + 1))
+            .unwrap_or(ProgramNumber(ProgramNumber::LAST))
     }
 }
 
@@ -243,6 +254,16 @@ pub struct ProgramFile {
     pub number: Option<u32>,
 }
 
+/// An operation of a setup and where it stands, as a program numbers its files.
+struct OpPlaced {
+    id: OperationId,
+    used: RowUse,
+    /// Its place among the operations of its setup, from 0, one left out counted.
+    place: usize,
+    /// Its place among the operations of the whole plan, from 0.
+    in_plan: usize,
+}
+
 /// Change the program `id` to `program`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramChangeAsk {
@@ -267,59 +288,38 @@ impl CamSection {
     /// under which number, for the window, the writing and the setup sheet alike.
     #[must_use]
     pub fn program_plans(&self) -> Vec<ProgramPlan> {
+        let placed = self.operations_placed();
         let mut plans = Vec::new();
         for setup in self.setups() {
-            let made: Vec<ProgramEntry<'_>> = self.programs().filter(|entry| entry.program.setup == setup.id).collect();
-            if made.is_empty() {
-                plans.push(self.implicit_plan(setup.id));
+            let operations = placed.get(&setup.id).map_or(&[][..], Vec::as_slice);
+            let before = plans.len();
+            for entry in self.programs_of(setup.id) {
+                plans.push(plan_of(ProgramOf::Made(entry.id), entry.program, operations));
             }
-            plans.extend(made.into_iter().map(|entry| self.plan_of(ProgramOf::Made(entry.id), entry.program)));
+            if plans.len() == before {
+                plans.push(implicit_plan(setup.id, operations));
+            }
         }
         plans
     }
 
-    /// The whole setup written as a setup was before programs were records, so no file of a project changes name or
-    /// number: `NN` its place among the operations of the setup (one left out counted), the O-number `1000 + n`, `n`
-    /// its place in the whole plan (from 1).
-    fn implicit_plan(&self, setup: SetupId) -> ProgramPlan {
-        let in_plan: Vec<OperationId> = self.operations().map(|entry| entry.id).collect();
-        let in_setup: Vec<OperationId> = self.operations_of(setup).map(|entry| entry.id).collect();
-        let place_in = |ids: &[OperationId], id: OperationId| ids.iter().position(|held| *held == id);
-        let files = self
-            .worked_in(setup)
-            .filter_map(|entry| {
-                let place = place_in(&in_setup, entry.id)?;
-                let plan = place_in(&in_plan, entry.id)?;
-                let number = u32::try_from(plan + 1).ok().and_then(|n| FIRST_IMPLICIT.checked_add(n));
-                Some(ProgramFile { operation: entry.id, place, number })
-            })
-            .collect();
-        ProgramPlan { of: ProgramOf::Implicit(setup), setup, files }
+    /// The operations of every setup with their places, in one walk of the plan.
+    fn operations_placed(&self) -> BTreeMap<SetupId, Vec<OpPlaced>> {
+        let mut placed: BTreeMap<SetupId, Vec<OpPlaced>> = BTreeMap::new();
+        let mut in_plan = 0;
+        for row in self.rows() {
+            let Some(entry) = row.operation() else { continue };
+            let of_setup = placed.entry(entry.op.setup).or_default();
+            of_setup.push(OpPlaced { id: entry.id, used: row.used, place: of_setup.len(), in_plan });
+            in_plan += 1;
+        }
+        placed
     }
 
-    /// `program` as it is written.
-    fn plan_of(&self, of: ProgramOf, program: &NcProgram) -> ProgramPlan {
-        let chosen = |id: OperationId| match &program.ops {
-            ProgramOps::Whole => true,
-            ProgramOps::Chosen(ids) => ids.contains(&id),
-        };
-        let files = self
-            .worked_in(program.setup)
-            .filter(|entry| chosen(entry.id))
-            .enumerate()
-            .map(|(place, entry)| ProgramFile { operation: entry.id, place, number: program.number.at(place) })
-            .collect();
-        ProgramPlan { of, setup: program.setup, files }
-    }
-
-    /// THE NUMBER A NEW PROGRAM IS OFFERED: past the last number of every file written now, so two programs never
-    /// start on one number by themselves.
+    /// THE NUMBER A NEW PROGRAM IS OFFERED ([`ProgramNumber::after`]) beside the programs of the section.
     #[must_use]
     pub fn next_program_number(&self) -> ProgramNumber {
-        let last = self.program_plans().iter().flat_map(|plan| plan.files.iter().filter_map(|file| file.number)).max();
-        last.and_then(|last| ProgramNumber::new(last + 1))
-            .or_else(|| ProgramNumber::new(FIRST_IMPLICIT + 1))
-            .unwrap_or(ProgramNumber(ProgramNumber::LAST))
+        ProgramNumber::after(&self.program_plans())
     }
 
     /// Why `program` may not stand in the section: its setup gone, a blank name, none chosen, a chosen row not an
@@ -357,4 +357,32 @@ impl CamSection {
     pub fn programs_of(&self, setup: SetupId) -> impl Iterator<Item = ProgramEntry<'_>> {
         self.programs().filter(move |entry| entry.program.setup == setup)
     }
+}
+
+/// The whole setup `setup` of `operations` written as a setup was before programs were records, so no file of a project
+/// changes name or number: `NN` its place among the operations of the setup (one left out counted), the O-number
+/// `1000 + n`, `n` its place in the whole plan (from 1).
+fn implicit_plan(setup: SetupId, operations: &[OpPlaced]) -> ProgramPlan {
+    let worked = operations.iter().filter(|op| op.used == RowUse::Worked);
+    let files = worked.map(|op| {
+        let number = u32::try_from(op.in_plan + 1).ok().and_then(|n| FIRST_IMPLICIT.checked_add(n));
+        ProgramFile { operation: op.id, place: op.place, number }
+    });
+    ProgramPlan { of: ProgramOf::Implicit(setup), setup, files: files.collect() }
+}
+
+/// `program` as it is written, of the operations `operations` of its setup.
+fn plan_of(of: ProgramOf, program: &NcProgram, operations: &[OpPlaced]) -> ProgramPlan {
+    let chosen: Option<BTreeSet<OperationId>> = match &program.ops {
+        ProgramOps::Whole => None,
+        ProgramOps::Chosen(ids) => Some(ids.iter().copied().collect()),
+    };
+    let written =
+        |op: &&OpPlaced| op.used == RowUse::Worked && chosen.as_ref().is_none_or(|chosen| chosen.contains(&op.id));
+    let files = operations.iter().filter(written).enumerate().map(|(place, op)| ProgramFile {
+        operation: op.id,
+        place,
+        number: program.number.at(place),
+    });
+    ProgramPlan { of, setup: program.setup, files: files.collect() }
 }

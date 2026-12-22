@@ -412,8 +412,7 @@ fn body_asked(read: StockRead<'_>) -> Result<Stock, Refusal> {
 
 /// The rest of the setup chosen; of the one just before the setup in hand where that is chosen.
 fn rest_asked(read: StockRead<'_>) -> Result<Stock, Refusal> {
-    let before = |id: &SetupId| read.changing.is_none_or(|changing| *id < changing);
-    let setups: Vec<SetupId> = read.chain.section.setups().map(|entry| entry.id).filter(before).collect();
+    let setups: Vec<SetupId> = read.chain.section.setups_before(read.changing).map(|entry| entry.id).collect();
     let after = match read.chosen(REST_OF) {
         Some(JUST_BEFORE) | None => match read.was.stock {
             Stock::Rest(rest) if read.chosen(REST_OF).is_none() => Some(rest.after),
@@ -428,7 +427,8 @@ fn rest_asked(read: StockRead<'_>) -> Result<Stock, Refusal> {
     after.map(|after| Stock::Rest(RestStock { after })).ok_or_else(|| told(&StockSaid::NoSetupBefore))
 }
 
-/// THE LIVE CHOICES OF THE REST: the one just before first, then every setup made before the one in hand by its name.
+/// THE LIVE CHOICES OF THE REST: the one just before first, then every setup worked before the one in hand by its
+/// name.
 pub(crate) fn rest_choices(
     section: &qymcad_cam::CamSection,
     changing: Option<SetupId>,
@@ -437,14 +437,12 @@ pub(crate) fn rest_choices(
         key: ChoiceKey::new(JUST_BEFORE)?,
         name: qymcad_phrase::DisplayName::Made(Phrase::new(key!("cam-stock-rest-just-before"))),
     };
-    let setups = section.setups().enumerate().filter(|(_, entry)| changing.is_none_or(|id| entry.id < id)).filter_map(
-        |(place, entry)| {
-            Some(qymcad_tool::LiveChoice {
-                key: crate::op_setup::setup_key(entry.id)?,
-                name: qymcad_phrase::DisplayName::Made(crate::named::setup_name(place, entry.setup)),
-            })
-        },
-    );
+    let setups = section.setups_before(changing).enumerate().filter_map(|(place, entry)| {
+        Some(qymcad_tool::LiveChoice {
+            key: crate::op_setup::setup_key(entry.id)?,
+            name: qymcad_phrase::DisplayName::Made(crate::named::setup_name(place, entry.setup)),
+        })
+    });
     Ok(qymcad_tool::LiveChoices::keeping(ModeKey::new(REST_OF)?, std::iter::once(first).chain(setups).collect(), None))
 }
 

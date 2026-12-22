@@ -1,12 +1,14 @@
 //! THE VALUES DERIVED AND HOW LONG THEY ARE KEPT: one kept for the document is computed once and answers ever after;
 //! one kept until another of its name - or of its name and subject - is asked is let go then, also while its job still
-//! runs, and computed again when it is asked again.
+//! runs, and computed again when it is asked again; the job of one let go is told to stop, and one not started yet
+//! computes nothing.
 
 use std::any::Any;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use qymcad_kernel_port::Stop;
 use qymcad_ops::{Derive, DeriveAsk, DerivedAnswer, DerivedFacts, Keeps, LastOf};
 use qymcad_phrase::Phrase;
 
@@ -19,7 +21,7 @@ struct Told {
 }
 
 impl Derive for Counted {
-    fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+    fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
         self.told.times.fetch_add(1, Ordering::SeqCst);
         Ok(Arc::new(self.key))
     }
@@ -99,14 +101,65 @@ fn a_value_let_go_while_its_job_runs_is_dropped_as_it_lands_and_answers_when_ask
         let _started = bench.session.tick(Instant::now());
         // asked back and forth, the one asked last is the one kept
         let _last = asked(&bench, back, keeps, &told);
+        let _stopped = bench.session.tick(Instant::now());
         drop(hold);
         bench.settle();
         assert!(
             matches!(asked(&bench, back, keeps, &told), DerivedAnswer::Ready(_)),
             "{back} asked last does not stand"
         );
-        assert_eq!(told.times.load(Ordering::SeqCst), 2, "{back}: a running job is started again");
+        assert_eq!(told.times.load(Ordering::SeqCst), 1, "{back}: a value let go before its job started is computed");
     }
+}
+
+/// How long a derivation waits to be told to stop, and a check for it to start.
+const TOLD_WITHIN: Duration = Duration::from_secs(60);
+
+/// What a derivation that runs until it is told to stop leaves behind.
+#[derive(Default)]
+struct Watched {
+    started: AtomicBool,
+    stopped: AtomicBool,
+}
+
+/// A derivation that runs until it is told to stop, [`TOLD_WITHIN`] at most.
+struct Long {
+    seen: Arc<Watched>,
+}
+
+impl Derive for Long {
+    fn derive(&self, stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
+        self.seen.started.store(true, Ordering::SeqCst);
+        let until = Instant::now() + TOLD_WITHIN;
+        while !stop.asked() && Instant::now() < until {
+            std::thread::yield_now();
+        }
+        self.seen.stopped.store(stop.asked(), Ordering::SeqCst);
+        Ok(Arc::new(0_u128))
+    }
+}
+
+/// THE JOB OF A VALUE LET GO WHILE IT RUNS IS TOLD TO STOP, and what it gives is dropped: a value of the name asked
+/// next lands, and the one let go is asked anew.
+#[test]
+fn the_running_job_of_a_value_let_go_is_told_to_stop_and_what_it_gives_answers_nobody() {
+    let mut bench = Bench::with_jobs("derived-stopped", Jobs::OnWorkers);
+    let keeps = Keeps::Last("run");
+    let seen = Arc::new(Watched::default());
+    let make = || -> Arc<dyn Derive> { Arc::new(Long { seen: Arc::clone(&seen) }) };
+    let _waiting = bench.session.read().facts().derived(&DeriveAsk { key: 1, make: &make, keeps });
+    let _started = bench.session.tick(Instant::now());
+    let until = Instant::now() + TOLD_WITHIN;
+    while !seen.started.load(Ordering::SeqCst) {
+        assert!(Instant::now() < until, "GUARD: the derivation does not start");
+        std::thread::yield_now();
+    }
+    let told = Arc::new(Told::default());
+    let _next = landed(&mut bench, 2, keeps, &told);
+    assert!(seen.stopped.load(Ordering::SeqCst), "the job of the value let go is not told to stop");
+    // asked again it is computed by a job of its own: what the stopped one gave does not stand for it
+    let _again = landed(&mut bench, 1, keeps, &told);
+    assert_eq!(told.times.load(Ordering::SeqCst), 2, "a value is not computed as it is asked");
 }
 
 /// A VALUE KEPT FOR THE DOCUMENT IS NEVER LET GO BY A NAME IT WAS ALSO ASKED UNDER, the order of the two asks either

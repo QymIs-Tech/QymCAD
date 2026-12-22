@@ -61,7 +61,7 @@ pub struct SimParts {
 }
 
 /// What a simulation is run from.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct SimAsk<'a> {
     /// The setup as it stands: its stock and its axes.
     pub setup: SetupLaid,
@@ -77,6 +77,8 @@ pub struct SimAsk<'a> {
     pub fixtures: &'a FixturesLaid,
     /// The nose of the spindle of its machine over the holder, where the maker tells it.
     pub nose: Option<&'a SpindleNose>,
+    /// Whether whoever asked wants it no more: asked before each operation and each of its moves.
+    pub stopped: &'a dyn Fn() -> bool,
 }
 
 /// An operation run: when it starts and its path against the clock.
@@ -198,7 +200,9 @@ pub struct Simulation {
 
 /// A run being made: the stock as it is cut on, the parts as the cuts meant to go into them leave them, and the cells
 /// tried since the stock was last kept.
-struct Running {
+struct Running<'a> {
+    /// Whether the run is wanted no more ([`SimAsk::stopped`]).
+    stopped: &'a dyn Fn() -> bool,
     /// The box of the stock: no piece over its top meets it.
     block: Span3,
     now: StockAt,
@@ -213,7 +217,7 @@ struct Running {
 ///
 /// # Errors
 ///
-/// [`CamRefusal::Block`] for a stock that lays no grid.
+/// [`CamRefusal::Block`] for a stock that lays no grid; [`CamRefusal::Stopped`] for a run wanted no more.
 pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let whole = whole_stock(ask.setup, ask.start)?;
     let parts = ask.parts.map(|parts| {
@@ -231,12 +235,20 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
         fixtures: ask.fixtures,
         widest: Length::mm(widest),
     })?;
-    let mut running =
-        Running { block: ask.setup.block, now: whole.clone(), parts, tried: 0, kept: Vec::new(), events: Vec::new() };
+    let mut running = Running {
+        stopped: ask.stopped,
+        block: ask.setup.block,
+        now: whole.clone(),
+        parts,
+        tried: 0,
+        kept: Vec::new(),
+        events: Vec::new(),
+    };
     let mut runs: Vec<SimRun> = Vec::new();
     let mut left_out = Vec::new();
     let mut total = 0.0;
     for (one, reach) in ask.operations.iter().zip(reaches) {
+        running.wanted()?;
         let OperationDraft { kind, tool, copies, turn, .. } = &one.asked;
         let setup = ask.setup.faced_to(one.left_top);
         let input = OperationInput { kind, tool, setup, parts: &one.parts, turn: *turn };
@@ -249,7 +261,7 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
         };
         let clocked = path.clocked(ask.rates).starting(total);
         let run = SimRun { operation: one.id, cutter: tool.record.shape, reach, start: total, clocked };
-        running.run(&run, GoesIn::of(&one.asked), &grounds);
+        running.run(&run, GoesIn::of(&one.asked), &grounds)?;
         total += run.clocked.total();
         runs.push(run);
     }
@@ -261,7 +273,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
 #[derive(Clone, Copy, Debug)]
 enum GoesIn {
     /// By what it is for: an engraving, a slot, and a cut along a sketch, go into a part where the drawing asks it - a
-    /// pocket drawn on a solid block is meant to go into it.
+    /// pocket drawn on a solid block is meant to go into it - and a cut taken by the outline of the part goes into it
+    /// by the depth typed: a flat on a cylinder laid on its side.
     Meant,
     /// A drill leaves the cone of its own point, this long, whatever the end of the hole is drawn like; a counterbore a
     /// flat floor.
@@ -273,7 +286,7 @@ enum GoesIn {
 impl GoesIn {
     /// Of the operation `asked`.
     fn of(asked: &OperationDraft) -> GoesIn {
-        let drawn = |curves: &CurvesTaken| curves.sketch().is_some();
+        let drawn = |curves: &CurvesTaken| curves.sketch().is_some() || curves.outlines_part();
         match &asked.kind {
             OperationKind::Engrave(_)
             | OperationKind::VCarve(_)
@@ -369,13 +382,27 @@ impl StockAt {
     }
 }
 
-impl Running {
+impl Running<'_> {
+    /// Whether the run is still wanted.
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::Stopped`] once it is not.
+    fn wanted(&self) -> Result<(), CamRefusal> {
+        if (self.stopped)() { Err(CamRefusal::Stopped) } else { Ok(()) }
+    }
+
     /// One operation cut, its events noted: one for moves in a row that go wrong alike.
-    fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds) {
+    ///
+    /// # Errors
+    ///
+    /// [`CamRefusal::Stopped`] for a run wanted no more.
+    fn run(&mut self, run: &SimRun, into: GoesIn, grounds: &ClashGrounds) -> Result<(), CamRefusal> {
         let mut last: Option<SimEventKind> = None;
         let before = self.parts.clone();
         let stock = self.now.left.clone();
         for stretch in run.clocked.stretches() {
+            self.wanted()?;
             let struck = self.struck(run, stretch, grounds);
             let swept = run.swept(stretch);
             let done = self.now.left.cut(&swept);
@@ -407,10 +434,11 @@ impl Running {
         if let (GoesIn::Meant | GoesIn::ByPoint(_), Some(parts), Some(before)) = (into, &mut self.parts, &before) {
             parts.after(before, &stock);
         }
+        Ok(())
     }
 }
 
-impl Running {
+impl Running<'_> {
     /// What goes wrong on `stretch` of `run` before it cuts: the tool against the clamps, then its pieces past the
     /// flutes against the stock as the operations before left it - the part in it with it.
     fn struck(&self, run: &SimRun, stretch: &Stretch, grounds: &ClashGrounds) -> Option<SimEventKind> {

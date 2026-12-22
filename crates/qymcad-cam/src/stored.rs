@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::codec::StoredFault;
 use crate::{
     ContourRecord, ContourSide, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, OpEntry, OpHeights, OpLead,
-    OpRates, OpTabs, PartCopyId, PartPoint, PocketRecord, WindowsIn,
+    OpLeads, OpRates, OpTabs, PartCopyId, PartPoint, PocketRecord, WindowsIn,
 };
 
 /// One edge of a chain: the copy's name of it and its curve in the plane of the chain, in running order.
@@ -238,6 +238,8 @@ pub(crate) struct PocketStored {
     corners: InnerCorners,
     #[serde(default, skip_serializing_if = "crate::entries::lifted")]
     between: Between,
+    #[serde(default, skip_serializing_if = "OpLeads::are_direct")]
+    leads: OpLeads,
 }
 
 impl TryFrom<PocketStored> for PocketRecord {
@@ -261,6 +263,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             entry,
             corners,
             between,
+            leads,
         } = stored;
         let first = match (curves, outline) {
             (Some(curves), None) if islands.is_empty() => curves,
@@ -282,6 +285,7 @@ impl TryFrom<PocketStored> for PocketRecord {
             entry,
             corners,
             between,
+            leads,
         })
     }
 }
@@ -302,6 +306,7 @@ impl From<PocketRecord> for PocketStored {
             entry,
             corners,
             between,
+            leads,
         } = record;
         let mut curves = curves.into_iter();
         PocketStored {
@@ -321,6 +326,7 @@ impl From<PocketRecord> for PocketStored {
             entry,
             corners,
             between,
+            leads,
         }
     }
 }

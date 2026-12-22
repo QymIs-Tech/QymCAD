@@ -260,6 +260,15 @@ pub(crate) fn along_between(pieces: &[Piece], from: Place, to: Point2) -> Option
     Some(out)
 }
 
+/// The closed loop of `pieces` begun where it begins, then in the middle of each of its pieces, the longest first.
+pub(crate) fn begun_in_turn(pieces: &[Piece]) -> impl Iterator<Item = Vec<Piece>> + '_ {
+    let mut order: Vec<usize> = (0..pieces.len()).collect();
+    let long = |index: &usize| pieces.get(*index).map_or(0.0, |piece| piece.length());
+    order.sort_by(|one, other| long(other).total_cmp(&long(one)));
+    let middles = order.into_iter().filter_map(|index| Some(begun_in(pieces, index, pieces.get(index)?.halves()?)));
+    std::iter::once(pieces.to_vec()).chain(middles)
+}
+
 /// How long the course `pieces` is.
 pub(crate) fn length_of(pieces: &[Piece]) -> f64 {
     pieces.iter().map(|piece| piece.length()).sum()

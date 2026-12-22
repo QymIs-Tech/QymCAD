@@ -11,13 +11,15 @@ use qymcad_curve2::OffsetSide;
 use qymcad_curve2::arrange::Region;
 use qymcad_math::{Box2, Length, Point2, Point3};
 
-use crate::cut::{Along, Layer, Stand, Way, rapid, run, way_round};
+use crate::cut::{Along, Layer, Stand, Way, down_over, rapid, run, way_round};
 use crate::entry::{RampOn, WayDown, go_down, plunge};
 use crate::flats::{CoverAsk, covered_from};
+use crate::lead::LedLoop;
 use crate::piece::Piece;
 use crate::pocket::{Clearing, PocketRefusal};
+use crate::rings::Room;
 use crate::{Between, Entry, FeedRef, Motion, Move, MoveKind, MoveRefusal, PocketJob, ToolpathWriter};
-use planner::{Planner, Walking};
+use planner::{Finishing, Planner, Walking};
 use walk::Sheet;
 
 /// The most steps a region is walked by: a square of 300 mm cleared by a cutter of 6 mm at a load of 0.6 mm takes
@@ -43,28 +45,29 @@ enum Stretch {
     Above(Point2),
     /// Fed through the material, place after place.
     Cut(Vec<Point2>),
-    /// Fed round a loop along the walls.
-    Ring(Vec<Piece>),
+    /// Fed round a loop along the walls, by its leads.
+    Ring(LedLoop),
 }
 
 impl Stretch {
     /// Where the cutter stands when the stretch begins, where it says.
     fn start(&self) -> Option<Point2> {
         match self {
-            Stretch::Down(pieces) | Stretch::Ring(pieces) => pieces.first().map(|piece| piece.start()),
+            Stretch::Down(pieces) => pieces.first().map(|piece| piece.start()),
+            Stretch::Ring(lap) => lap.begins(),
             Stretch::Over(to) | Stretch::Above(to) => Some(*to),
             Stretch::Cut(way) => way.first().copied(),
         }
     }
 }
 
-/// The plan of a region: the stretches of every level, those the last level runs after them, and the start of the
-/// first circle down, which the cutter goes back to over the floor of a level to go on down to the next; `None` where
-/// the straight way there meets material or leaves the centres ([`Planner::over_the_floor`]).
+/// The plan of a region: the stretches of every level, those the last level runs after them, and the way back over the
+/// floor of a level to the start of the first circle down, to go on down there to the next; `None` where the floor does
+/// not lead there ([`Planner::back_to`]).
 struct Plan {
     every: Vec<Stretch>,
     last: Vec<Stretch>,
-    back: Option<Point2>,
+    back: Option<Vec<Piece>>,
 }
 
 /// A level being laid, and where the cutter stands at it, if it does.
@@ -105,15 +108,16 @@ impl<T: Copy> PocketJob<'_, T> {
             material: self.material(),
             circle: self.circle_down(),
         };
+        let rooms = self.rooms_of(&centres)?;
         let mut planner = Planner::new(sheet, &centres, walking);
         let mut every = planner.walk(self.entry)?;
-        planner.rings(&self.walls(&centres)?, &mut every);
+        planner.rings(&rooms, self.leading(), &mut every)?;
         let back = if let Some(Stretch::Down(round)) = every.first() {
             round.first().map(|piece| piece.start())
         } else {
             None
         }
-        .filter(|start| planner.over_the_floor(*start));
+        .and_then(|start| planner.back_to(start, &rooms));
         let last = self.last_rings(&mut planner, region, &centres, keep)?;
         Ok(Plan { every, last, back })
     }
@@ -140,7 +144,8 @@ impl<T: Copy> PocketJob<'_, T> {
         let stock = self.reached(region, &walls);
         let taken = self.reached(region, centres);
         planner.lay_more(|p| stock(p) && !taken(p));
-        planner.finishing(&self.walls(&walls)?, finish.length().mm, &mut last);
+        let onto = Finishing { leading: self.leading(), stock: finish.length().mm };
+        planner.finishing(&self.rooms_of(&walls)?, onto, &mut last)?;
         Ok(last)
     }
 
@@ -176,16 +181,9 @@ impl<T: Copy> PocketJob<'_, T> {
         }
     }
 
-    /// The loops along the walls of `rooms`, each run the way round the direction asks.
-    fn walls(&self, rooms: &[Region<T>]) -> Result<Vec<Vec<Piece>>, PocketRefusal> {
-        let mut loops = Vec::new();
-        for room in rooms {
-            loops.push(self.ring(&room.outer, Stand::Beside(OffsetSide::Left))?);
-            for hole in &room.holes {
-                loops.push(self.ring(hole, Stand::Beside(OffsetSide::Right))?);
-            }
-        }
-        Ok(loops)
+    /// The rooms `regions` with the loops along their walls, each run the way round the direction asks.
+    fn rooms_of(&self, regions: &[Region<T>]) -> Result<Vec<Room<T>>, PocketRefusal> {
+        regions.iter().map(|region| self.room(region.clone())).collect()
     }
 
     /// The moves of `plan` at every level of `levels`, up to the clearance at the end. Asked to stay down
@@ -194,7 +192,7 @@ impl<T: Copy> PocketJob<'_, T> {
     fn lay(&self, writer: &mut ToolpathWriter, plan: &Plan, levels: &[Layer]) -> Result<(), MoveRefusal> {
         let Some(first) = plan.every.first().and_then(Stretch::start) else { return Ok(()) };
         writer.push(rapid(MoveKind::Rapid, Point3::at(first, self.heights.clearance()))?)?;
-        let back = plan.back.filter(|_| self.between == Between::StayDown);
+        let back = plan.back.as_ref().filter(|_| self.between == Between::StayDown);
         let mut over = first;
         let mut stayed = None;
         for (at, layer) in levels.iter().enumerate() {
@@ -209,14 +207,13 @@ impl<T: Copy> PocketJob<'_, T> {
             if !more {
                 standing = self.stretches(writer, &plan.last, LaidAt { layer: *layer, standing })?;
             }
-            stayed = back.filter(|_| more);
-            match stayed {
-                Some(to) => {
-                    let line = Motion::Line { to: Point3::at(to, layer.z), feed: FeedRef::Cut };
-                    writer.push(Move::new(MoveKind::LeadIn, line)?)?;
-                }
-                None => self.lift(writer, standing)?,
-            }
+            stayed = if let Some(pieces) = back.filter(|_| more) {
+                run(writer, Along { kind: MoveKind::LeadIn, pieces, z: layer.z })?;
+                Some(first)
+            } else {
+                self.lift(writer, standing)?;
+                None
+            };
             over = stayed.or(standing).unwrap_or(over);
         }
         writer.push(rapid(MoveKind::Retract, Point3::at(over, self.heights.clearance()))?)
@@ -245,9 +242,9 @@ impl<T: Copy> PocketJob<'_, T> {
                     }
                     standing = way.last().copied().or(standing);
                 }
-                Stretch::Ring(pieces) => {
-                    run(writer, Along { kind: MoveKind::Cut, pieces, z: layer.z })?;
-                    standing = pieces.last().map(|piece| piece.end()).or(standing);
+                Stretch::Ring(lap) => {
+                    lap.run_at(writer, layer.z)?;
+                    standing = lap.ends().or(standing);
                 }
             }
         }
@@ -258,7 +255,7 @@ impl<T: Copy> PocketJob<'_, T> {
     fn down(&self, writer: &mut ToolpathWriter, round: &[Piece], at: LaidAt) -> Result<Option<Point2>, MoveRefusal> {
         let Some(start) = round.first().map(|piece| piece.start()) else { return Ok(None) };
         self.lift(writer, at.standing)?;
-        writer.push(rapid(MoveKind::Rapid, Point3::at(start, self.heights.retract()))?)?;
+        down_over(writer, start, self.heights)?;
         self.round_down(writer, round, at.layer)
     }
 
@@ -281,7 +278,7 @@ impl<T: Copy> PocketJob<'_, T> {
     /// Up, across to `to` at the retract plane and straight down there to the level.
     fn over_the_top(&self, writer: &mut ToolpathWriter, to: Point2, at: LaidAt) -> Result<Point2, MoveRefusal> {
         self.lift(writer, at.standing)?;
-        writer.push(rapid(MoveKind::Rapid, Point3::at(to, self.heights.retract()))?)?;
+        down_over(writer, to, self.heights)?;
         plunge(writer, Point3::at(to, at.layer.z))?;
         Ok(to)
     }

@@ -78,8 +78,8 @@ fn a_circle_with_its_centre_a_lone_point_and_the_sketch_whole_give_each_place_on
     let both = spots_of(&driver, &[records[0], centre_of]).map(|read| read.spots);
     let picked = spots_of(&driver, &records).map(|read| read.spots);
     driver.quit();
-    let circle = SketchSpot { at: centre, across: Some(Length::mm(6.0)) };
-    let lone = SketchSpot { at: Point2 { x: 30.0, y: 20.0 }, across: None };
+    let circle = SketchSpot { of: records[0], at: centre, across: Some(Length::mm(6.0)) };
+    let lone = SketchSpot { of: records[1], at: Point2 { x: 30.0, y: 20.0 }, across: None };
     assert_eq!(both, Ok(vec![circle]), "the circle and its centre");
     assert_eq!(whole, Ok(vec![lone, circle]), "the sketch whole: its lone point, then its circle");
     assert_eq!(picked, Ok(vec![circle, lone]), "the circle and the point picked");

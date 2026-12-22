@@ -1,15 +1,16 @@
 //! THE CUTS ROUND A HOLE ON A HELIX hold their hole over the whole range of their inputs: a boring ([`BoreJob`]) never
-//! leaves its hole nor goes below its bottom, and reaches both; a thread milling ([`ThreadMillJob`]) never goes past
-//! the major diameter nor below the bottom of its thread, reaches both, rises or falls a pitch a turn the way its hand
-//! and its direction ask, and a mill of several rows turns once a step of as many pitches. Either cut with the spindle
-//! turning counter-clockwise goes as with it clockwise and the other direction: the hand of a thread is kept.
+//! leaves its hole nor goes below its bottom, and reaches both, whatever the corner of its cutter, a ball too, whose
+//! rings leave the floor flat to within a twentieth of a millimetre; a thread milling ([`ThreadMillJob`]) never goes
+//! past the major diameter nor below the bottom of its thread, reaches both, rises or falls a pitch a turn the way its
+//! hand and its direction ask, and a mill of several rows turns once a step of as many pitches. Either cut with the
+//! spindle turning counter-clockwise goes as with it clockwise and the other direction: the hand of a thread is kept.
 
 use proptest::prelude::*;
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length, Point2, Point3};
 use qymcad_toolpath::{
-    BoreClear, BoreJob, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt, RoundEnd,
-    SpindleTurn, Start, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
+    BoreClear, BoreJob, BoreRefusal, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt,
+    RoundEnd, SpindleTurn, Start, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -88,6 +89,7 @@ proptest! {
         direction in directions(),
         spindle in turns(),
         finish in any::<bool>(),
+        corner in prop_oneof![Just(None), Just(Some(1.0)), Just(Some(3.0))],
     ) {
         let tool = EndMill::new(FlatEndMillSize {
             diameter: Length::mm(6.0),
@@ -95,6 +97,8 @@ proptest! {
             flute_length: Length::mm(30.0),
         })
         .expect("an end mill");
+        // a flat end, a rounded corner, a ball
+        let tool = corner.map_or(tool, |corner: f64| tool.with_corner(Length::mm(corner)).expect("a corner"));
         let radius = Length::mm(diameter / 2.0);
         let hole = RoundAt { centre: AXIS, radius, top: 0.0, bottom: -depth, end: RoundEnd::Through };
         let holes = [hole];
@@ -122,10 +126,51 @@ proptest! {
     }
 
     #[test]
+    fn a_ball_bores_the_floor_of_a_blind_hole_flat_to_a_twentieth_of_a_millimetre(
+        diameter in 8.0..40.0f64,
+        ball in 1.0..6.0f64,
+    ) {
+        let radius = ball / 2.0;
+        let size = FlatEndMillSize { diameter: Length::mm(ball), flutes: 2, flute_length: Length::mm(30.0) };
+        let tool = EndMill::new(size).expect("an end mill").with_corner(Length::mm(radius)).expect("a ball");
+        let hole = RoundAt {
+            centre: AXIS,
+            radius: Length::mm(diameter / 2.0),
+            top: 0.0,
+            bottom: -5.0,
+            end: RoundEnd::Blind,
+        };
+        let holes = [hole];
+        let job = BoreJob {
+            holes: &holes,
+            tool,
+            pitch: Length::mm(ball / 10.0),
+            clear: BoreClear::Whole,
+            direction: Direction::Climb,
+            spindle: SpindleTurn::Clockwise,
+            finish: None,
+            levels: levels(),
+        };
+        let core = BoreJob { clear: BoreClear::Wall, ..job }.toolpath();
+        prop_assert!(matches!(core, Err(BoreRefusal::CoreStands { .. })), "a core left on the floor: {core:?}");
+        let path = job.toolpath().expect("a boring with a ball");
+        let mut rings: Vec<f64> =
+            samples(&path, &[MoveKind::Cut]).iter().map(|point| point.flat().distance(AXIS)).collect();
+        rings.sort_by(f64::total_cmp);
+        rings.dedup_by(|one, other| (*one - *other).abs() < NEAR);
+        // the floor stands highest at the axis and halfway between two rings
+        let halves = rings.windows(2).map(|pair| (pair[1] - pair[0]) / 2.0);
+        let farthest = halves.chain(rings.first().copied()).fold(0.0, f64::max);
+        let ridge = radius - (radius * radius - farthest * farthest).max(0.0).sqrt();
+        prop_assert!(ridge < 0.05 + NEAR, "a ridge of {ridge} is left on the floor by the rings {rings:?}");
+    }
+
+    #[test]
     fn a_thread_milling_stays_in_its_major_above_its_bottom_and_goes_a_pitch_a_turn_as_its_hand_asks(
         major in 6.0..24.0f64,
         length in 2.0..15.0f64,
         passes in 1u32..=4,
+        tip in 0.0..1.5f64,
         hand in hands(),
         direction in directions(),
         spindle in turns(),
@@ -138,6 +183,7 @@ proptest! {
             form: ThreadMillForm::SinglePoint,
             flute_length: Length::mm(30.0),
             flutes: 3,
+            tip: Length::mm(tip),
         })
         .expect("a thread mill");
         let thread =
@@ -160,8 +206,8 @@ proptest! {
         let Reach { out, low } = reach(&path);
         let full = major / 2.0 - 0.3 * blank;
         prop_assert!((out - full).abs() < NEAR, "the centre goes {out} out, the major asks {full}");
-        prop_assert!(low >= -length - NEAR, "the lowest tooth goes to {low} under the bottom {}", -length);
-        prop_assert!(low <= -length + pitch + NEAR, "the lowest tooth stops at {low}, short of the bottom");
+        prop_assert!(low >= -length - NEAR, "the end of the cutter goes to {low} under the bottom {}", -length);
+        prop_assert!(low <= -length + pitch + NEAR, "the end of the cutter stops at {low}, short of the bottom");
         // a right-hand thread climbed by a clockwise spindle goes up, conventional down; a left-hand one, or a spindle
         // turning the other way, the other way round
         let climbs_counter = (direction == Direction::Climb) == (spindle == SpindleTurn::Clockwise);
@@ -173,13 +219,18 @@ proptest! {
     }
 
     #[test]
-    fn a_mill_of_rows_turns_once_a_step_of_as_many_pitches(length in 2.0..15.0f64, rows in 1u32..=5) {
+    fn a_mill_of_rows_turns_once_a_step_of_as_many_pitches(
+        length in 2.0..15.0f64,
+        rows in 1u32..=5,
+        tip in 0.0..1.5f64,
+    ) {
         let tool = ThreadMill::new(ThreadMillSize {
             diameter: Length::mm(6.0),
             included: Angle::degrees(60.0),
             form: ThreadMillForm::MultiForm { pitch: Length::mm(1.0), rows },
             flute_length: Length::mm(30.0),
             flutes: 3,
+            tip: Length::mm(tip),
         })
         .expect("a thread mill");
         let major = Length::mm(10.0);
@@ -196,7 +247,8 @@ proptest! {
         };
         let path = job.toolpath().expect("a thread milling");
         let halves = f64::from(u32::try_from(cut_rises(&path).len()).expect("a count"));
-        let steps = (length / f64::from(rows) - NEAR).ceil();
+        // the thread runs from the lowest tooth, the tip over the end of the cutter, up to the mouth
+        let steps = ((length - tip) / f64::from(rows) - NEAR).ceil();
         prop_assert!((halves - 2.0 * steps).abs() < NEAR, "{} half turns for {} steps", halves, steps);
     }
 }
