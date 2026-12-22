@@ -6,6 +6,7 @@
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, CommandId, WorkbenchId};
 
+pub(crate) use crate::machining_laid::{OnTable, Spread, copy_and_table, laid, spread};
 use qymcad_harness::{Against, Driver, Fixture};
 
 /// The Machining switched on on the page of the add-ons, the settings closed again.
@@ -135,19 +136,6 @@ pub(crate) fn shown_like(driver: &Driver, said: &str) -> Option<String> {
     let before: String = said.chars().take_while(|c| !c.is_ascii_digit()).collect();
     let nodes = &driver.harness().seen().nodes;
     nodes.iter().filter_map(qymcad_harness::words_of).find(|seen| seen.contains(before.trim())).map(str::to_owned)
-}
-
-/// The copies laid over the table and the table, the lowest of what a view lays.
-pub(crate) struct Spread<'a> {
-    pub(crate) table: &'a LaidSeen,
-    pub(crate) copies: Vec<&'a LaidSeen>,
-}
-
-/// What `seen` lays, the table told from the copies: the lowest of all, its top under the parts.
-pub(crate) fn spread(seen: &Laid) -> Spread<'_> {
-    let table = seen.laid.iter().min_by(|a, b| a.whole.max.z.total_cmp(&b.whole.max.z)).expect("the table is laid");
-    let copies = seen.laid.iter().filter(|one| !std::ptr::eq(*one, table)).collect();
-    Spread { table, copies }
 }
 
 /// The only one of `found`.
@@ -396,47 +384,6 @@ fn the_bodies_of_the_cad_stand_aside_while_the_machining_is_worked_in() {
     press_machining(&mut driver);
     assert!(bodies_drawn(&mut driver) > 0, "back in the CAD the bodies stand");
     driver.quit();
-}
-
-/// What the view lays now: the bodies of the CAD drawn, and the bodies a workbench lays (the copy, the table), each
-/// with its box in the world and its mesh.
-pub(crate) struct Laid {
-    cad: usize,
-    pub(crate) laid: Vec<LaidSeen>,
-}
-
-/// One body a workbench lays, as the view draws it.
-pub(crate) struct LaidSeen {
-    pub(crate) whole: qymcad_math::Span3,
-    built: std::sync::Arc<qymcad_mesh::Built<qymcad_doc::NameId>>,
-}
-
-/// What the view lays now.
-pub(crate) fn laid(driver: &mut Driver) -> Laid {
-    let view = driver.view().expect("the view");
-    let items = view.scene.items();
-    let laid = items
-        .iter()
-        .filter(|item| matches!(item.item(), qymcad_doc::ItemRef::Laid(_)))
-        .map(|item| LaidSeen {
-            whole: item.full_bounds().expect("a laid body has a box"),
-            built: std::sync::Arc::clone(item.built()),
-        })
-        .collect();
-    Laid { cad: items.iter().filter(|item| item.body().is_some()).count(), laid }
-}
-
-/// The copy and the table of a view that lays one part.
-pub(crate) struct OnTable<'a> {
-    pub(crate) copy: &'a LaidSeen,
-    pub(crate) table: &'a LaidSeen,
-}
-
-/// The copy and the table of a view that lays one part: the copy the higher of the two.
-pub(crate) fn copy_and_table(seen: &Laid) -> OnTable<'_> {
-    let Spread { table, copies } = spread(seen);
-    let [copy] = copies.as_slice() else { panic!("one copy and its table are laid: {} laid", seen.laid.len()) };
-    OnTable { copy, table }
 }
 
 /// A box seen in the view and the box it should be.

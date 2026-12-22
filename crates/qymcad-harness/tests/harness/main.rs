@@ -48,6 +48,7 @@ mod machining_heights;
 mod machining_import;
 mod machining_into_part;
 mod machining_kits;
+mod machining_laid;
 mod machining_lay;
 mod machining_library;
 mod machining_library_desk;
