@@ -41,7 +41,9 @@ proptest! {
                 prop_assert!(text.contains('.'), "{}", text);
             }
             if spec.leading == LeadingZero::Drop {
-                prop_assert!(!text.trim_start_matches(['+', '-']).starts_with("0."), "{}", text);
+                // a zero with no decimal left keeps its digit: a point alone is no number
+                let digits = text.trim_start_matches(['+', '-']);
+                prop_assert!(!digits.starts_with("0.") || digits == "0.", "{}", text);
             }
             match spec.sign {
                 Sign::MinusOnly => prop_assert!(!text.starts_with('+'), "{}", text),
