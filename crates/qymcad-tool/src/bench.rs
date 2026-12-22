@@ -113,9 +113,9 @@ pub trait Workbench: Send + Sync {
         Vec::new()
     }
 
-    /// WHAT IT ASKS ONCE WHAT IT WAITED FOR STANDS, asked at every frame while the person works in it: a file the
-    /// person asked for while the pictures it holds were still being drawn, written as they stand. It answers nothing
-    /// until then, and nothing again after. Nothing by default.
+    /// WHAT IT ASKS ONCE WHAT IT WAITED FOR STANDS, asked at every frame of every workbench switched on, whichever the
+    /// person works in: a file the person asked for while the pictures it holds were still being drawn, written as
+    /// they stand. It answers nothing until then, and nothing again after. Nothing by default.
     fn ready(&self, _view: &BenchView<'_>) -> Vec<BenchAsk> {
         Vec::new()
     }

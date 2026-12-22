@@ -379,16 +379,14 @@ impl Program {
         }
     }
 
-    /// WHAT THE ADD-ON WORKED IN ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked
-    /// while its pictures were drawn, written as they stand.
+    /// WHAT EVERY ADD-ON ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked while
+    /// its pictures were drawn, written as they stand - whichever workbench is worked in meanwhile. Reported behaviour:
+    /// a setup sheet asked and left for the CAD waited until the Machining was chosen again.
     fn bench_ready(&mut self) {
-        let Some(chosen) = self.world.add_on.clone() else { return };
-        let bench = self.world.registry.benches().find(|bench| bench.id() == chosen);
-        let asks = bench.map(|bench| {
-            let held = super::tool::held_records(&self.hand.tools);
-            self.world.with_bench(&held, |view| bench.ready(view))
-        });
-        let asks = asks.unwrap_or_default();
+        let held = super::tool::held_records(&self.hand.tools);
+        let world = &self.world;
+        let asks: Vec<qymcad_tool::BenchAsk> =
+            world.with_bench(&held, |view| world.registry.benches().flat_map(|bench| bench.ready(view)).collect());
         if !asks.is_empty() {
             self.bench_asks(asks);
         }

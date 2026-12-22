@@ -81,8 +81,8 @@ fn the_setup_sheet_is_written_beside_the_programs_names_the_operations_in_order_
     driver.quit();
 }
 
-/// A SETUP OF NO OPERATION HAS NO SHEET: the folder of programs chosen by the entry of the sheet itself, the entry of the setup says why
-/// in words and no page is written.
+/// A SETUP OF NO OPERATION HAS NO SHEET: the folder of programs chosen by the entry of the sheet itself, the entry of
+/// the setup says why in words and no page is written.
 #[test]
 fn the_sheet_of_a_setup_of_no_operation_is_refused_in_words_and_nothing_is_written() {
     let mut driver = crate::start("machining-setup-sheet-empty");
@@ -116,4 +116,38 @@ fn bar_stands(driver: &Driver) -> bool {
         .nodes
         .iter()
         .any(|node| qymcad_harness::words_of(node).is_some_and(|words| words.starts_with(&before)))
+}
+
+/// A SHEET ASKED AND LEFT FOR THE CAD IS WRITTEN ALL THE SAME: the folder of programs chosen, the entry pressed and the
+/// CAD chosen on the path bar at once, before its pictures are drawn; once the program comes to rest the page stands
+/// beside the programs. Reported behaviour: the sheet waited until the Machining was chosen again.
+#[test]
+fn a_sheet_asked_and_left_for_the_cad_is_written_as_soon_as_its_pictures_are_drawn() {
+    let mut driver = crate::start("machining-setup-sheet-left");
+    let folder = two_contours_saved(&mut driver).join(NC);
+    sheet_pressed(&mut driver);
+    driver.answer_file(&folder).expect("the folder chosen");
+    let setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    let row = driver.widgets(&setup).into_iter().find_map(|node| node.bounds).expect("the row of the setup");
+    // the entry and the path bar pressed one after the other, the program not waited for between them: the CAD is
+    // chosen while the pictures of the sheet are still being drawn. The entry is the one the menu opened, not a
+    // button of the same words elsewhere
+    let words = driver.say(key!("cam-menu-write-sheet"));
+    let before: Vec<_> = driver.widgets(&words).into_iter().map(|node| node.bounds).collect();
+    driver.click_with(row.center(), qymcad_harness::Button::Secondary).expect("the menu of the row");
+    let opened = driver.widgets(&words).into_iter().map(|node| node.bounds).filter(|bounds| !before.contains(bounds));
+    let entry = opened.flatten().last().expect("the entry of the sheet in the menu");
+    driver.click_now(entry.center(), qymcad_harness::Button::Primary);
+    // the Machining pressed again on the path bar gives the window back to the CAD
+    let machining = driver.place_of(&driver.say(key!("wb-machining"))).expect("the Machining on the path bar");
+    driver.click_now(machining, qymcad_harness::Button::Primary);
+    assert!(pages_in(&folder).is_empty(), "GUARD: the CAD is chosen before the pictures of the sheet are drawn");
+    driver.settle().expect("the program comes to rest");
+    assert_ne!(
+        driver.harness().bench().map(|bench| bench.as_str().to_owned()),
+        Some(qymcad::harness::MACHINING.to_owned())
+    );
+    let pages = pages_in(&folder);
+    driver.quit();
+    assert_eq!(pages.len(), 1, "the sheet asked and left for the CAD is not written: {pages:?}");
 }

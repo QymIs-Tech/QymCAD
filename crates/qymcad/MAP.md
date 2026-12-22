@@ -1630,7 +1630,7 @@ THE PROGRAM'S PART OF A FRAME, as the shell runs it in its fixed phases ([`Frame
   - `fn end_if_asked(&mut self, ctx: &egui::Context)` - THE END ASKED: by the system's signal (no question, the autosave kept), or by the window (the person is asked about unsaved work first).
   - `pub(crate) fn after_unsaved(&mut self, answer: UnsavedAnswer)` - After the answer about unsaved work: a close that waited for it is asked again, or given up when cancelled.
   - `fn serve_plugins(&mut self)` - THE PLUGINS: their letters answered, what they said put on the board, their late answers carried out.
-  - `fn bench_ready(&mut self)` - WHAT THE ADD-ON WORKED IN ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked while its pictures were drawn, written as they stand.
+  - `fn bench_ready(&mut self)` - WHAT EVERY ADD-ON ASKS ONCE WHAT IT WAITED FOR STANDS ([`qymcad_tool::Workbench::ready`]): a file asked while its pictures were drawn, written as they stand - whichever workbench is worked in meanwhile.
   - `fn show_space_for_a_drawing(&mut self)` - A DRAWING BROUGHT IN WAITING FOR ITS PLANE WHILE A SKETCH IS OPEN is placed in 3D: the 3D view the sketch put aside comes in front of its sheet, where the base planes, the datums and the faces are clicked; the sheet in front holds no plane, and a click there would land nothing.
   - `fn open_session_dialogs(&mut self)` - THE DIALOGS THE SESSION RAISED - the question about unsaved work, the offer of an autosave - opened in the shell.
   - `pub(crate) fn end(self)` - END THE PROGRAM after its window closed: the session waits for its jobs, the plugins and the threads stop, and the run ends with how it ended.
