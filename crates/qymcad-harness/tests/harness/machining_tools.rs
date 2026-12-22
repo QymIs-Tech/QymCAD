@@ -24,7 +24,7 @@ pub(crate) fn tool_named(driver: &Driver, words: &str) -> ModeIs {
 
 /// "Cut contour" run on the top of the copy of the block, the tool `choice` chosen on its bar - by its key, or by the
 /// words of its name - Enter.
-fn contour_with(driver: &mut Driver, choice: &str) {
+pub(crate) fn contour_with(driver: &mut Driver, choice: &str) {
     let top = Aim::Face(qymcad_tool::kit::BLOCK.top());
     qymcad_harness::run_on(driver, RunOn { aim: &top, command: code!("contour"), ends: RunEnds::InHand })
         .expect("Cut contour on the top");

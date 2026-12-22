@@ -515,7 +515,7 @@ fn a_copy_the_disk_refused_and_written_later_by_write_does_not_turn_the_card_fro
 }
 
 /// `text` put in the folder of the libraries of cutters of the program `driver` runs as "my-cutters.ron".
-fn my_cutters_put(driver: &Driver, text: &str) {
+pub(crate) fn my_cutters_put(driver: &Driver, text: &str) {
     let file = crate::ResourceFile { kind: ResourceKind::ToolLibrary, name: "my-cutters.ron", text };
     crate::put_resource(driver.home(), &file);
 }

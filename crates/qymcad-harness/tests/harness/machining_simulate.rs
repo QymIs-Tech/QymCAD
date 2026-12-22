@@ -3,13 +3,19 @@
 
 use qymcad_doc::ItemRef;
 use qymcad_harness::{Driver, Fixture, laid_volume};
+use qymcad_home::Resource as _;
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
 
+/// The box of the first body the view lays under the tag `tag`: the table, the cutter.
+fn laid_box(driver: &mut Driver, tag: &str) -> Option<qymcad_math::Span3> {
+    let item = ItemRef::Laid(qymcad_doc::LaidRef::new(tag, 0));
+    driver.view().expect("the view").scene.item(item).and_then(qymcad_scene::SceneItem::full_bounds)
+}
+
 /// The box of the table shown: around the stock it stands under, the cutter beside the stock not counted.
 fn table(driver: &mut Driver) -> Option<qymcad_math::Span3> {
-    let item = ItemRef::Laid(qymcad_doc::LaidRef::new("machining-table", 0));
-    driver.view().expect("the view").scene.item(item).and_then(qymcad_scene::SceneItem::full_bounds)
+    laid_box(driver, "machining-table")
 }
 
 /// What is left of the stock shown, mm^3.
@@ -364,4 +370,77 @@ fn a_simulation_of_nothing_says_what_to_do_first() {
     let computing = driver.say(key!("cam-sim-computing"));
     assert!(driver.widget(&computing).is_none(), "it computes a setup of no operation");
     driver.quit();
+}
+
+/// The diameter of the nut of an ER11 collet the cutter of [`HELD_CUTTER`] stands in, mm.
+const NUT: f64 = 19.0;
+
+/// A library of the person's with one cutter of 6 mm standing 30 out of the nut of an ER11 collet, [`NUT`] across.
+const HELD_CUTTER: &str = r#"ToolLibrary(
+    format: 1,
+    id: "my-cutters",
+    name: Typed("My cutters"),
+    tools: [
+        (key: "held-6", tool: (
+            name: Typed("Held six"),
+            shape: FlatEnd((diameter: (mm: 6.0), flutes: 2, flute_length: (mm: 22.0))),
+            made_of: Carbide,
+            body: (stickout: Some((mm: 30.0))),
+            holder: Some((
+                name: Catalogue("cam-holder-er11-nut"),
+                steps: [(height: (mm: 11.5), bottom: (mm: 19.0), top: (mm: 19.0))],
+            )),
+        )),
+    ],
+)
+"#;
+
+/// The nose of the spindle of the built-in machine `id`, as its file tells it.
+fn nose_of(id: &str) -> qymcad_post::NosePut {
+    let machine = qymcad_post::built_in_machines()
+        .into_iter()
+        .find_map(|built| qymcad_post::Machine::read(built.bytes).ok().filter(|read| read.id().as_str() == id))
+        .expect("a built-in machine");
+    match qymcad_post::NoseShown::of(machine.spindle_nose()) {
+        qymcad_post::NoseShown::Cylinder(nose) => nose,
+        other @ (qymcad_post::NoseShown::Unknown | qymcad_post::NoseShown::Steps { .. }) => {
+            panic!("GUARD: {id} tells a nose of one cylinder, not {other:?}")
+        }
+    }
+}
+
+/// THE SPINDLE OF THE MACHINE STANDS OVER THE HOLDER IN THE SIMULATION, from the click: a contour round the top of the
+/// block on its setup cut by a cutter standing in the nut of an ER11 collet, simulated for a router of any size and
+/// for "Desktop router 3018 (typical)" - with the 3018 the tool is drawn as wide as its spindle and taller by it, as
+/// its file tells; with no nose told, as wide as the nut. Reported behaviour: the simulation drew the nut of the
+/// collet with nothing over it.
+#[test]
+fn the_spindle_of_the_machine_stands_over_the_holder_in_the_simulation() {
+    let drawn = |machine: Option<&str>| {
+        let mut driver = crate::start("machining-sim-spindle");
+        crate::machining_library::my_cutters_put(&driver, HELD_CUTTER);
+        Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+        if let Some(id) = machine {
+            qymcad_harness::choose_machine(&mut driver, &crate::machining::machine(id)).expect("a machine chosen");
+        }
+        crate::machining_tools::contour_with(&mut driver, "Held six");
+        driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
+        driver.settle().expect("the program comes to rest");
+        let box_of = laid_box(&mut driver, "machining-cutter").expect("the cutter is drawn");
+        driver.quit();
+        qymcad_math::Box3::Spanned(box_of).size()
+    };
+    let nose = nose_of("typical-3018");
+    let bare = drawn(None);
+    let spindled = drawn(Some("typical-3018"));
+    let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    assert!(near(bare.x, NUT), "GUARD: with no nose the tool is drawn as wide as its nut: {bare:?}");
+    assert!(
+        near(spindled.x, nose.diameter_mm) && near(spindled.y, nose.diameter_mm),
+        "with the 3018 the tool is drawn {spindled:?}, not as wide as its spindle {nose:?}"
+    );
+    assert!(
+        near(spindled.z - bare.z, nose.height_mm),
+        "with the 3018 the tool is drawn {spindled:?}, {bare:?} with no nose: not taller by its spindle {nose:?}"
+    );
 }
