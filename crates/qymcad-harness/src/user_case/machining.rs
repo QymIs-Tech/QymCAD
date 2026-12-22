@@ -104,6 +104,8 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     watch.step(driver, "the pocket named over its row of the plan, one step", named);
     let unnamed = driver.undo().and_then(|()| driver.settle()).and_then(|()| holds(driver, 4));
     watch.step(driver, "the name undone", unnamed.map(|_| StepKind::Undo));
+    let ticked = setup_steps::hide_and_show_the_setup(driver);
+    watch.step(driver, "the tick of the setup taken off and put on again: its paths go and come back", ticked);
     number_and_template(driver, watch);
     let none_from_top = no_holes_from_the_top(driver).and_then(|()| holds(driver, 4));
     watch.step(

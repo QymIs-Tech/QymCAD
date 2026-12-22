@@ -107,7 +107,7 @@ struct Looked<'a> {
 
 /// The pixels of the colour of a handle on a face along `on` on the screen.
 fn arrow_pixels(driver: &mut Driver, on: &ArrowOn) -> usize {
-    let colour = crate::sketch::role_colour(driver, qymcad_scheme::Role::HandleFace);
+    let colour = driver.role_colour(qymcad_scheme::Role::HandleFace).expect("the colours of the scheme");
     let from = driver.on_screen(on.from).expect("the arrow on the screen");
     let to = driver.on_screen(on.to).expect("the arrow on the screen");
     pixels_along(driver, ScreenLine { from, to }, colour)

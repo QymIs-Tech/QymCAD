@@ -415,7 +415,7 @@ fn a_table_with_its_setup_unticked_stands_under_the_middle_of_the_parts_shown() 
     let setup = RunOn { aim: &tops[0], command: code!("setup"), ends: RunEnds::Applied };
     qymcad_harness::run_on(&mut driver, setup).expect("the first block set up");
     let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    crate::machining::tick_pressed(&mut driver, &row);
+    driver.press_row_tick(&row).expect("the tick pressed");
     let seen = laid(&mut driver);
     driver.quit();
     let crate::machining::Spread { table, copies } = crate::machining::spread(&seen);

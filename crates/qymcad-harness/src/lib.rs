@@ -46,7 +46,7 @@ pub use driver::{
     Button, ClipKey, CommandButton, DoorTaken, DragPath, Driver, Entry, KeyGiven, LanguageSwitch, MoreList, MoreRow,
     Sight, Wanted, words_of,
 };
-pub use error::{DriverError, StillRuns};
+pub use error::{DriverError, PathPixels, StillRuns};
 pub use fixture::machining::{
     LONE_SPOT, ProgramsInto, RowCarried, RunEnds, RunOn, SPOT_CIRCLE, SPOT_RADIUS, TALLER, active_setup_place,
     bring_in_at, carry_plan_row, choose_machine, choose_setup, files_in, first_copy_box, laid_volume, machining_on,
@@ -59,7 +59,7 @@ pub use fixture::{
 };
 pub use machine::{CheckHome, Greeting, KernelWorkers, Machine, SCREEN, SettingsWritten, Tier};
 pub use measure::{Against, DerivedSeen, Measured, Mismatch, derived_differ, derived_now, measure_like, outcome_holds};
-pub use person::{End, ListChoice, NewDoc, Reached, RowButton, RowEntry, ToolUse, Typed};
+pub use person::{CHECK_BOX, End, ListChoice, NewDoc, Reached, RowButton, RowEntry, ToolUse, Typed};
 pub use picture::{CHECK_PICTURE, blank};
 pub use qymcad::harness::{AnswerFrom, MachineGraphics, StartSplash, ThisCopy, WindowDensity, WorkersHeld};
 pub use user_case::{CaseReport, TourPart, TourReport, user_case, user_tour};

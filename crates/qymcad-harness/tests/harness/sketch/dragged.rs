@@ -389,7 +389,7 @@ fn the_handles_of_a_spline_picked_show_and_a_handle_dragged_turns_the_tangent_of
     let unpicked = super::resting_at(&mut driver, away);
     driver.click_aim(&Aim::Sheet(node.at)).expect("the node picked");
     let picked = super::resting_at(&mut driver, away);
-    let green = super::role_colour(&driver, qymcad_scheme::Role::DimHelper);
+    let green = driver.role_colour(qymcad_scheme::Role::DimHelper).expect("the colours of the scheme");
     let dot = super::painted_near(
         &super::Shots { before: &unpicked, after: &picked },
         handle,

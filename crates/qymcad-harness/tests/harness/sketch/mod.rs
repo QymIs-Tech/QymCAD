@@ -395,16 +395,6 @@ pub(crate) fn changed_near(shots: &Shots<'_>, at: egui::Pos2, reach: f64) -> usi
     changed
 }
 
-/// The colour of `role` in the scheme the program shows.
-pub(crate) fn role_colour(driver: &Driver, role: qymcad_scheme::Role) -> egui::Color32 {
-    let scheme = driver.harness().settings().map(|settings| settings.appearance.scheme.as_str().to_owned());
-    let palette = scheme
-        .and_then(|id| qymcad_scheme::BuiltinScheme::of_id(&id))
-        .map_or_else(qymcad_scheme::dark, qymcad_scheme::BuiltinScheme::palette);
-    let rgb = palette.colour(role);
-    egui::Color32::from_rgb(rgb.r, rgb.g, rgb.b)
-}
-
 /// A square band about a place of the window, pixels from it across or down, whichever is more: `0 ..= r` a square,
 /// `4 ..= 6` the outline of the square of a point's snap mark (half size 5) and not the dot of a hover.
 #[derive(Clone, Copy, Debug)]

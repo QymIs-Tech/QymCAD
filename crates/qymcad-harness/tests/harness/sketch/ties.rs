@@ -276,8 +276,8 @@ fn an_edge_of_the_body_under_the_sketch_is_taken_by_the_projection() {
 /// The yellow of the mark of a snap to a point and the purple of the mark of an axis, as the scheme shown paints them.
 fn snap_colours(driver: &Driver) -> SnapColours {
     SnapColours {
-        point: super::role_colour(driver, qymcad_scheme::Role::SnapMarker),
-        axis: super::role_colour(driver, qymcad_scheme::Role::SnapAxis),
+        point: driver.role_colour(qymcad_scheme::Role::SnapMarker).expect("the colours of the scheme"),
+        axis: driver.role_colour(qymcad_scheme::Role::SnapAxis).expect("the colours of the scheme"),
     }
 }
 

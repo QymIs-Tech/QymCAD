@@ -21,15 +21,12 @@ pub(super) fn parts_chosen_to_bring_in(driver: &mut Driver) -> Result<(), String
     let mut rows = Vec::new();
     for part in parts {
         let name = driver.row_words(qymcad_doc::AnyId::Component(part)).map_err(said)?;
-        rows.push(driver.place_of(&name).map_err(said)?);
+        rows.push(driver.widget(&name).and_then(|node| node.bounds).ok_or("the row of a part")?);
     }
     let [first, second, third] = rows.as_slice() else { return Err("the fixture has three parts".to_owned()) };
-    driver.double_click(*second).map_err(said)?;
-    let ticks = driver.harness().seen().nodes.iter().filter(|node| node.role == "CheckBox").filter_map(|n| n.bounds);
-    let beside = |at: &egui::Rect| at.y_range().contains(first.y) && at.right() < first.x;
-    let tick = ticks.filter(beside).max_by(|a, b| a.left().total_cmp(&b.left())).ok_or("the first has no tick")?;
-    driver.click(tick.center()).map_err(said)?;
-    driver.click(*third).map_err(said)?;
+    driver.double_click(second.center()).map_err(said)?;
+    driver.press_tick_on(*first).map_err(said)?;
+    driver.click(third.center()).map_err(said)?;
     driver.settle().map_err(said)
 }
 

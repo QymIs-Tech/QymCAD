@@ -373,27 +373,7 @@ pub(crate) fn tree_shows(driver: &Driver, words: &str) -> bool {
         .any(|node| node.bounds.is_some_and(|rect| rect.left() < TREE_RIGHT))
 }
 
-/// The role the accessibility tree gives a tick.
-pub(crate) const CHECK_BOX: &str = "CheckBox";
-
-/// THE TICK OF A ROW: of the tick boxes on the line of `line` and left of it, the nearest.
-pub(crate) fn tick_left_of(driver: &Driver, line: egui::Rect) -> Option<qymcad::harness::SeenNode> {
-    let on_line = |rect: egui::Rect| {
-        rect.right() <= line.left() && (rect.center().y - line.center().y).abs() < line.height() / 2.0
-    };
-    driver
-        .harness()
-        .seen()
-        .nodes
-        .iter()
-        .filter(|node| node.role == CHECK_BOX && node.bounds.is_some_and(on_line))
-        .min_by(|a, b| {
-            let gap =
-                |node: &qymcad::harness::SeenNode| node.bounds.map_or(f32::MAX, |rect| line.left() - rect.right());
-            gap(a).total_cmp(&gap(b))
-        })
-        .cloned()
-}
+pub(crate) use qymcad_harness::CHECK_BOX;
 
 /// THE ROW OF THE TREE of the record `id` ([`Driver::tree_row_of`]); the check stops when the tree does not show it.
 /// The share of the pixels two pictures of one view or window may differ in and be one picture: the released

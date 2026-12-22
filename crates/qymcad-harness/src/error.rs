@@ -9,6 +9,17 @@ use qymcad_doc::FeatureCode;
 use qymcad_raster::PictureRefused;
 use qymcad_tool::{Aim, Code, CommandId, FieldKey, FixtureRef, PressKey, ToolId};
 
+/// The pixels of the view drawn in the colour of a cut as a tick of the plan is taken off and put on again.
+#[derive(Clone, Copy, Debug)]
+pub struct PathPixels {
+    /// Before the tick was taken off.
+    pub shown: usize,
+    /// With the tick off.
+    pub hidden: usize,
+    /// With the tick on again.
+    pub back: usize,
+}
+
 /// WHY THE DRIVER COULD NOT DO WHAT A CHECK ASKED.
 #[derive(Clone, Debug)]
 pub enum DriverError {
@@ -203,6 +214,16 @@ pub enum DriverError {
         /// The turn of each, in the order of the plan.
         found: Vec<qymcad_toolpath::SpindleTurn>,
     },
+    /// No tick stands on the line of a row, left of it.
+    NoTick {
+        /// The line of the row.
+        line: egui::Rect,
+    },
+    /// The paths of a setup did not go with its tick taken off the plan, or did not come back with it put on again.
+    NotHidden {
+        /// The pixels of the view drawn in the colour of a cut before, with the tick off and with it on again.
+        cut: PathPixels,
+    },
     /// The operations are not cut at the copies the pattern asked.
     NotCopied {
         /// Where each is cut, in the order of the plan.
@@ -325,6 +346,12 @@ impl fmt::Display for DriverError {
             }
             DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
             DriverError::NotTurned { found } => write!(f, "the spindle turns for the operations {found:?}"),
+            DriverError::NoTick { line } => write!(f, "no tick stands left of the row at {line:?}"),
+            DriverError::NotHidden { cut } => write!(
+                f,
+                "the paths of the setup drawn in {} pixels, {} with its tick off, {} with it on again",
+                cut.shown, cut.hidden, cut.back
+            ),
             DriverError::NotCopied { found } => write!(f, "the operations are cut at {found:?}"),
             DriverError::NotCleared { found } => write!(f, "the pockets clear by {found:?}"),
             DriverError::ProgramsWritten { files, operations } => {

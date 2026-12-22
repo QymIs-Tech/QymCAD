@@ -250,7 +250,7 @@ fn the_panel_of_a_sketch_wears_the_released_glyphs_colours_and_hints_and_names_i
     let mut faults = Vec::new();
     let free = driver.say(key!("dof-underdefined"));
     let line = painted_colour(&driver, &free);
-    let wanted = super::role_colour(&driver, qymcad_scheme::Role::Underdefined);
+    let wanted = driver.role_colour(qymcad_scheme::Role::Underdefined).expect("the colours of the scheme");
     if line != Some(PaintedRun { colour: wanted, marked: false }) {
         faults.push(format!("the line of the freedom painted {line:?}, wanted {wanted:?} with no mark"));
     }

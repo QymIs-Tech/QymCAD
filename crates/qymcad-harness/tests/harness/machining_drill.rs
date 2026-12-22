@@ -9,12 +9,14 @@ use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cam_section, pixels_of};
+use crate::machining::cam_section;
 
 /// The pixels of the picture of the view near the colours a drilling is drawn in: its moves through the air and its
 /// strokes down.
 fn drill_pixels(driver: &mut Driver) -> usize {
-    pixels_of(driver, &[qymcad_scheme::Role::ToolpathPlunge, qymcad_scheme::Role::ToolpathRapid])
+    driver
+        .pixels_of(&[qymcad_scheme::Role::ToolpathPlunge, qymcad_scheme::Role::ToolpathRapid])
+        .expect("a picture of the view")
 }
 
 /// The rim of the hole of the block clicked, and "Drill holes" run, left in hand.
@@ -299,34 +301,41 @@ fn find_holes_cuts_a_counterbore_before_the_hole_under_it() {
     assert!((made[1].drill - 6.0).abs() < 1e-6, "the hole is not drilled after: {tools:?}");
 }
 
-/// THE HOLES OF TWO PARTS ARE DRILLED BY ONE TAKE OF "Drill holes", from the click: two blocks of an assembly, each
-/// with a hole, set up together; the rims of both holes selected, "Drill holes" run, Enter - a drilling to each part, each
-/// of the hole of its own part, as one step undone at once. Reported behaviour: the holes of two parts could not be
-/// drilled ("The faces and edges are of two parts").
+/// The holes every operation of holes of the plan goes down or round: a drilling, a boring, a thread milling.
+fn holes_taken(driver: &Driver) -> Vec<qymcad_cam::HolesTaken> {
+    cam_section(driver).operations().filter_map(|entry| entry.op.kind.holes().cloned()).collect()
+}
+
+/// THE HOLES OF TWO PARTS ARE MADE BY ONE TAKE OF EACH COMMAND OF HOLES, from the click: two blocks of an assembly,
+/// each with a hole, set up together; the rims of both holes selected, "Drill holes", "Bore" or "Mill a thread" run,
+/// Enter - an operation to each part, each of the hole of its own part, as one step undone at once. Reported
+/// behaviour: the holes of two parts could not be drilled ("The faces and edges are of two parts").
 #[test]
-fn the_holes_of_two_parts_selected_before_drill_holes_are_drilled_each_in_its_part_as_one_step() {
-    let mut driver = crate::start("machining-drill-two-parts");
-    Fixture::TwoHoledBlocksOnSetup.build(&mut driver).expect("two holed blocks on one setup");
-    let height = qymcad_tool::kit::BLOCK.height;
-    // a point of the rim of each hole 20 across at (20, 15) of its block, the second block 60 along X
-    let rims = [Aim::Edge(Point3 { x: 20.0, y: 5.0, z: height }), Aim::Edge(Point3 { x: 80.0, y: 5.0, z: height })];
-    driver.select(&rims).expect("the rims of both holes selected");
-    driver.settle().expect("the program comes to rest");
-    let steps = driver.undo_steps().expect("the steps");
-    driver.run_named(qymcad::harness::MACHINING, code!("drill")).expect("Drill holes");
-    driver.settle().expect("the program comes to rest");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let made = drillings(&driver);
-    let after = driver.undo_steps().expect("the steps");
-    driver.undo().expect("undo");
-    driver.settle().expect("the program comes to rest");
-    let undone = drillings(&driver).len();
-    driver.quit();
-    assert_eq!(made.len(), 2, "a drilling to each part is not made");
-    let parts: Vec<qymcad_cam::PartCopyId> = made.iter().map(|one| one.holes.holes.part).collect();
-    assert_ne!(parts[0], parts[1], "the two drillings drill one part");
-    assert!(made.iter().all(|one| one.holes.holes.holes.len() == 1), "each drilling does not drill its one hole");
-    assert_eq!(after, steps + 1, "the drillings are not one step");
-    assert_eq!(undone, 0, "one undo does not take both drillings back");
+fn the_holes_of_two_parts_selected_before_a_command_of_holes_are_made_each_in_its_part_as_one_step() {
+    for command in [code!("drill"), code!("bore"), code!("thread-mill")] {
+        let mut driver = crate::start("machining-holes-two-parts");
+        Fixture::TwoHoledBlocksOnSetup.build(&mut driver).expect("two holed blocks on one setup");
+        let height = qymcad_tool::kit::BLOCK.height;
+        // a point of the rim of each hole 20 across at (20, 15) of its block, the second block 60 along X
+        let rims = [Aim::Edge(Point3 { x: 20.0, y: 5.0, z: height }), Aim::Edge(Point3 { x: 80.0, y: 5.0, z: height })];
+        driver.select(&rims).expect("the rims of both holes selected");
+        driver.settle().expect("the program comes to rest");
+        let steps = driver.undo_steps().expect("the steps");
+        driver.run_named(qymcad::harness::MACHINING, command.clone()).expect("the command of holes");
+        driver.settle().expect("the program comes to rest");
+        driver.enter().expect("Enter");
+        driver.settle().expect("the program comes to rest");
+        let made = holes_taken(&driver);
+        let after = driver.undo_steps().expect("the steps");
+        driver.undo().expect("undo");
+        driver.settle().expect("the program comes to rest");
+        let undone = holes_taken(&driver).len();
+        let said = driver.harness().words_since(0);
+        driver.quit();
+        assert_eq!(made.len(), 2, "{command:?}: an operation to each part is not made: {said:?}");
+        assert_ne!(made[0].part, made[1].part, "{command:?}: the two operations make the holes of one part");
+        assert!(made.iter().all(|one| one.holes.len() == 1), "{command:?}: each does not make its one hole");
+        assert_eq!(after, steps + 1, "{command:?}: the operations are not one step");
+        assert_eq!(undone, 0, "{command:?}: one undo does not take both back");
+    }
 }

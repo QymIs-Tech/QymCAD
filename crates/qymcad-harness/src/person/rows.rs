@@ -1,10 +1,14 @@
 //! The buttons and the menus of the rows of the lists of the panels, pressed as a person presses them: found by the
-//! words the row shows and the glyph of the button on its line, or the words of the entry.
+//! words the row shows and the glyph of the button on its line, or the words of the entry; the tick before a row.
 
-use egui::Pos2;
+use egui::{Pos2, Rect};
+use qymcad::harness::SeenNode;
 
 use crate::driver::Driver;
 use crate::error::DriverError;
+
+/// The role the accessibility tree gives a tick.
+pub const CHECK_BOX: &str = "CheckBox";
 
 /// A button of a row of a list: the words the row shows and the glyph of the button.
 #[derive(Clone, Copy, Debug)]
@@ -25,6 +29,47 @@ pub struct RowEntry<'a> {
 }
 
 impl Driver {
+    /// THE TICK OF A ROW: of the tick boxes on the line of `line` and left of it, the nearest.
+    #[must_use]
+    pub fn tick_left_of(&self, line: Rect) -> Option<SeenNode> {
+        let on_line =
+            |rect: Rect| rect.right() <= line.left() && (rect.center().y - line.center().y).abs() < line.height() / 2.0;
+        let gap = |node: &SeenNode| node.bounds.map_or(f32::MAX, |rect| line.left() - rect.right());
+        self.harness()
+            .seen()
+            .nodes
+            .iter()
+            .filter(|node| node.role == CHECK_BOX && node.bounds.is_some_and(on_line))
+            .min_by(|a, b| gap(a).total_cmp(&gap(b)))
+            .cloned()
+    }
+
+    /// The lowest of the widgets showing `words`: the row of a list, where a title or a card above may show them too.
+    #[must_use]
+    pub fn lowest_widget(&self, words: &str) -> Option<Rect> {
+        let shown = self.widgets(words).into_iter().filter_map(|node| node.bounds);
+        shown.max_by(|a, b| a.top().total_cmp(&b.top()))
+    }
+
+    /// THE TICK OF THE ROW ON THE LINE OF `line` PRESSED ([`Driver::tick_left_of`]), the click waiting for rest.
+    ///
+    /// # Errors
+    /// [`DriverError::NoTick`] when the line has no tick.
+    pub fn press_tick_on(&mut self, line: Rect) -> Result<(), DriverError> {
+        let tick = self.tick_left_of(line).and_then(|node| node.bounds).ok_or(DriverError::NoTick { line })?;
+        self.click(tick.center())
+    }
+
+    /// THE TICK BEFORE THE WORDS OF A ROW PRESSED: on the line of the lowest widget showing `words`
+    /// ([`Driver::lowest_widget`]).
+    ///
+    /// # Errors
+    /// [`DriverError::NoSuchWords`] when no widget shows the words; [`DriverError::NoTick`] when its line has no tick.
+    pub fn press_row_tick(&mut self, words: &str) -> Result<(), DriverError> {
+        let line = self.lowest_widget(words).ok_or_else(|| DriverError::NoSuchWords { words: words.to_owned() })?;
+        self.press_tick_on(line)
+    }
+
     /// THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap
     /// of a row of a list of a panel, the one standing on that row's line and not on a neighbour's.
     #[must_use]

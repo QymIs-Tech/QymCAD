@@ -1,6 +1,7 @@
 //! THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row of the plan, its side margin typed
 //! and its zero put on a ball; reopened again and set down on a side of the housing, its X along an edge of that side,
-//! and that undone. The one job owned here: the steps that change the setup of the Machining.
+//! and that undone; its tick in the plan taken off and put on again. The one job owned here: the steps that change the
+//! setup of the Machining or how it is shown.
 
 use qymcad_math::Point3;
 use qymcad_phrase::key;
@@ -9,7 +10,7 @@ use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 use super::holds;
 use crate::check::{StepKind, Watch};
 use crate::driver::Driver;
-use crate::error::DriverError;
+use crate::error::{DriverError, PathPixels};
 use crate::fixture::machining::{machining_section, plan_row_words};
 use crate::user_case::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
@@ -75,5 +76,27 @@ fn set_down_by_an_edge(driver: &mut Driver, side: &Aim) -> Result<StepKind, Driv
         holds(driver, 2)
     } else {
         Err(DriverError::SetupNotSetDown { x })
+    }
+}
+
+/// How many pixels of the colour of a cut a view of a setup with its tick off may still hold: measured, the paths of
+/// the housing stand in 12135 pixels and none is left with the tick off; the edges of the stock and of the part drawn
+/// smooth may come near that colour in a few.
+const HIDDEN_AT_MOST: usize = 10;
+
+/// THE TICK OF THE SETUP TAKEN OFF IN THE PLAN AND PUT ON AGAIN: its paths go from the view with it and come back as
+/// they were; the document is not changed.
+pub(super) fn hide_and_show_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
+    let words = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
+    let cut = [qymcad_scheme::Role::ToolpathCut];
+    let shown = driver.pixels_of(&cut)?;
+    driver.press_row_tick(&words)?;
+    let hidden = driver.pixels_of(&cut)?;
+    driver.press_row_tick(&words)?;
+    let back = driver.pixels_of(&cut)?;
+    if hidden <= HIDDEN_AT_MOST && back == shown && shown > HIDDEN_AT_MOST {
+        Ok(StepKind::Look)
+    } else {
+        Err(DriverError::NotHidden { cut: PathPixels { shown, hidden, back } })
     }
 }

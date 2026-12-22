@@ -28,13 +28,6 @@ fn click_through(driver: &mut Driver, at: Point3) {
     driver.settle().expect("the program comes to rest");
 }
 
-/// The tick of the row of `id` pressed.
-fn press_tick(driver: &mut Driver, id: AnyId) {
-    let tick = crate::tick_left_of(driver, crate::row_rect(driver, id)).and_then(|node| node.bounds);
-    driver.click(tick.expect("the row has a tick").center()).expect("the tick pressed");
-    driver.settle().expect("the program comes to rest");
-}
-
 #[test]
 fn a_part_hidden_by_its_tick_is_not_taken_and_is_taken_again_once_shown() {
     let mut driver = crate::start("hidden-part-not-picked");
@@ -42,10 +35,10 @@ fn a_part_hidden_by_its_tick_is_not_taken_and_is_taken_again_once_shown() {
     let second = *parts(&driver).get(1).expect("the second block");
     click_through(&mut driver, SECOND_TOP);
     assert!(!taken(&driver).is_empty(), "GUARD: a click on the top of the second block takes it");
-    press_tick(&mut driver, AnyId::Component(second));
+    crate::tree::press_row_tick(&mut driver, AnyId::Component(second));
     click_through(&mut driver, SECOND_TOP);
     let hidden = taken(&driver);
-    press_tick(&mut driver, AnyId::Component(second));
+    crate::tree::press_row_tick(&mut driver, AnyId::Component(second));
     click_through(&mut driver, SECOND_TOP);
     let shown = taken(&driver);
     driver.quit();
@@ -363,7 +356,7 @@ fn a_neighbour_unticked_in_context_is_hidden_around_that_part_alone() {
     if before == 0 {
         faults.push("GUARD: the first block is not drawn around the second in context".to_owned());
     }
-    press_tick(&mut driver, AnyId::Component(first));
+    crate::tree::press_row_tick(&mut driver, AnyId::Component(first));
     let unticked = drawn_of(&mut driver, first);
     if unticked != 0 || crate::undo_steps(&driver) != steps + 1 {
         faults.push(format!("unticked: {unticked} drawn, {} steps", crate::undo_steps(&driver) - steps));

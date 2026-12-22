@@ -12,7 +12,7 @@ use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Phrase, key};
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cam_operations, pixels_of};
+use crate::machining::cam_operations;
 
 /// "Engrave" taken - the sketches of the parts brought in shown while it is in hand - and the line of the sketch
 /// clicked, the tool left in hand.
@@ -46,7 +46,7 @@ fn engraved(driver: &Driver) -> Vec<f64> {
 pub(crate) fn path_pixels(driver: &mut Driver) -> usize {
     let roles =
         [qymcad_scheme::Role::ToolpathCut, qymcad_scheme::Role::ToolpathRapid, qymcad_scheme::Role::ToolpathPlunge];
-    pixels_of(driver, &roles)
+    driver.pixels_of(&roles).expect("a picture of the view")
 }
 
 #[test]

@@ -85,7 +85,7 @@ fn a_part_of_setups_not_active_is_taken_up_by_the_tick_of_its_row_and_cut_in_its
         let before = active_setup_place(&driver);
         let parts = crate::machining::part_rows(&driver);
         let part = parts.first().expect("GUARD: the first part has a row");
-        crate::machining::tick_pressed(&mut driver, part);
+        driver.press_row_tick(part).expect("the tick pressed");
         let taken = active_setup_place(&driver);
         applied(&mut driver, &first, code!("contour"));
         let rows = setups_of_rows(&driver, |_| true);

@@ -45,19 +45,7 @@ fn held(driver: &Driver) -> Held {
 
 /// The pixels of the picture of the view near the colour of a cut of a toolpath.
 pub(crate) fn cut_pixels(driver: &mut Driver) -> usize {
-    pixels_of(driver, &[qymcad_scheme::Role::ToolpathCut])
-}
-
-/// The pixels of the picture of the view near the colour of any of `roles`: the moves of a path drawn in them.
-pub(crate) fn pixels_of(driver: &mut Driver, roles: &[qymcad_scheme::Role]) -> usize {
-    let colours: Vec<_> = roles.iter().map(|role| crate::sketch::role_colour(driver, *role)).collect();
-    let picture = driver.picture(qymcad_harness::CHECK_PICTURE).expect("a picture of the view");
-    let near = |a: u8, b: u8| a.abs_diff(b) <= 24;
-    picture
-        .pixels()
-        .iter()
-        .filter(|p| colours.iter().any(|c| near(p.r, c.r()) && near(p.g, c.g()) && near(p.b, c.b())))
-        .count()
+    driver.pixels_of(&[qymcad_scheme::Role::ToolpathCut]).expect("a picture of the view")
 }
 
 /// THE SETUPS THE ROWS OF THE PLAN THAT `counts` TAKES STAND IN, by their places among the setups.
@@ -726,20 +714,6 @@ pub(crate) fn machine(id: &str) -> qymcad_tool::ModeIs {
         group: qymcad_tool::ModeKey::of(qymcad_tool::code!("machine")),
         choice: qymcad_tool::ChoiceKey::of(code),
     }
-}
-
-/// The bounds of the lowest widget showing `words`: the row of the plan, under the path bar that may name a part too.
-pub(crate) fn lowest(driver: &Driver, words: &str) -> egui::Rect {
-    let shown = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
-    shown.max_by(|a, b| a.top().total_cmp(&b.top())).expect("the row is shown")
-}
-
-/// The tick before the words of the row of the plan showing `words` pressed, the program come to rest.
-pub(crate) fn tick_pressed(driver: &mut Driver, words: &str) {
-    let line = lowest(driver, words);
-    let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds).expect("the row has a tick");
-    driver.click(tick.center()).expect("the tick pressed");
-    driver.settle().expect("the program comes to rest");
 }
 
 /// The words of the rows of the parts of the plan, in the order of their ids: the order they were brought in.

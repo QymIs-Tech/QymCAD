@@ -7,7 +7,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_scheme::Role;
 use qymcad_tool::code;
 
-use crate::machining::{cut_pixels, pixels_of};
+use crate::machining::cut_pixels;
 
 /// The block on its setup with a contour and a pocket on its top, nothing in hand and nothing selected.
 fn two_operations(name: &str) -> Driver {
@@ -33,14 +33,14 @@ fn lit(driver: &Driver, words: &str) -> bool {
 fn the_path_of_the_operation_selected_is_bright_and_the_others_stand_aside() {
     let mut driver = two_operations("machining-tree-bright");
     let both = cut_pixels(&mut driver);
-    let none_aside = pixels_of(&mut driver, &[Role::ToolpathAside]);
+    let none_aside = driver.pixels_of(&[Role::ToolpathAside]).expect("a picture of the view");
     let contour = plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     driver.press_words(&contour).expect("the row clicked");
     driver.settle().expect("the program comes to rest");
     driver.frames_seen(5, |_| {});
     let held = lit(&driver, &contour);
     let one = cut_pixels(&mut driver);
-    let aside = pixels_of(&mut driver, &[Role::ToolpathAside]);
+    let aside = driver.pixels_of(&[Role::ToolpathAside]).expect("a picture of the view");
     driver.clear_selection().expect("nothing selected");
     driver.settle().expect("the program comes to rest");
     let again = cut_pixels(&mut driver);
@@ -111,19 +111,19 @@ fn the_ticks_of_the_plan_hide_a_path_alone_or_a_setup_with_its_stock_and_zero() 
     let contour = plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     // the operations of a plan are numbered through it: the pocket is the second
     let pocket = plan_row_words(&driver, key!("cam-plan-pocket-row"), 2);
-    crate::machining::tick_pressed(&mut driver, &setup);
+    driver.press_row_tick(&setup).expect("the tick pressed");
     let under_setup = cut_pixels(&mut driver);
-    crate::machining::tick_pressed(&mut driver, &setup);
+    driver.press_row_tick(&setup).expect("the tick pressed");
     let setup_back = cut_pixels(&mut driver);
-    crate::machining::tick_pressed(&mut driver, &pocket);
+    driver.press_row_tick(&pocket).expect("the tick pressed");
     let one = cut_pixels(&mut driver);
-    crate::machining::tick_pressed(&mut driver, &contour);
+    driver.press_row_tick(&contour).expect("the tick pressed");
     let none = cut_pixels(&mut driver);
     let no_paths = crate::view_picture(&mut driver);
-    crate::machining::tick_pressed(&mut driver, &setup);
+    driver.press_row_tick(&setup).expect("the tick pressed");
     let no_setup = crate::view_picture(&mut driver);
     for words in [&setup, &contour, &pocket] {
-        crate::machining::tick_pressed(&mut driver, words);
+        driver.press_row_tick(words).expect("the tick pressed");
     }
     let again = cut_pixels(&mut driver);
     let back = crate::view_picture(&mut driver);
@@ -195,22 +195,23 @@ fn the_plan_has_a_folder_of_parts_over_one_of_setups_and_every_tick_hides_what_i
     let parts_folder = folder(&driver, key!("cam-plan-parts-folder"));
     let setups_folder = folder(&driver, key!("cam-plan-setups-folder"));
     let order = [&parts_folder, first_part, second_part, &setups_folder, &second_setup, &first_setup];
-    let tops_of: Vec<f32> = order.iter().map(|words| crate::machining::lowest(&driver, words).top()).collect();
+    let tops_of: Vec<f32> =
+        order.iter().map(|words| driver.lowest_widget(words).expect("the row is shown").top()).collect();
     let first = crate::view_picture(&mut driver);
-    crate::machining::tick_pressed(&mut driver, first_part);
+    driver.press_row_tick(first_part).expect("the tick pressed");
     let no_first = crate::view_picture(&mut driver);
-    crate::machining::tick_pressed(&mut driver, first_part);
-    crate::machining::tick_pressed(&mut driver, &second_setup);
+    driver.press_row_tick(first_part).expect("the tick pressed");
+    driver.press_row_tick(&second_setup).expect("the tick pressed");
     let no_second = crate::view_picture(&mut driver);
-    crate::machining::tick_pressed(&mut driver, &second_setup);
+    driver.press_row_tick(&second_setup).expect("the tick pressed");
     // a tick of a row of a setup not active makes that setup active: the folder is turned and turned back over the
     // view as these ticks left it
     let before_folder = crate::view_picture(&mut driver);
     let camera = driver.view().expect("the view").camera;
-    crate::machining::tick_pressed(&mut driver, &parts_folder);
+    driver.press_row_tick(&parts_folder).expect("the tick pressed");
     let no_parts = crate::view_picture(&mut driver);
     let camera_hidden = driver.view().expect("the view").camera;
-    crate::machining::tick_pressed(&mut driver, &parts_folder);
+    driver.press_row_tick(&parts_folder).expect("the tick pressed");
     let back = crate::view_picture(&mut driver);
     let camera_back = driver.view().expect("the view").camera;
     driver.quit();

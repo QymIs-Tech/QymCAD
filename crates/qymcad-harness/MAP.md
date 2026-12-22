@@ -698,6 +698,7 @@ THE SCREEN AS THE ACCESSIBILITY TREE READS IT: every widget of the last frame wi
 
 Why the driver could not do what a check asked: every gesture whose target is missing fails with a named cause,
 
+- `pub struct PathPixels` - The pixels of the view drawn in the colour of a cut as a tick of the plan is taken off and put on again.
 - `pub enum DriverError` - WHY THE DRIVER COULD NOT DO WHAT A CHECK ASKED.
 - `pub enum StillRuns` - What kept the program from coming to rest.
 - `impl fmt::Display for DriverError`
@@ -1029,9 +1030,14 @@ A MODE OF THE TOOL IN HAND CHOSEN as a person chooses it, where the group stands
 
 The buttons and the menus of the rows of the lists of the panels, pressed as a person presses them: found by the
 
+- `pub const CHECK_BOX: &str` - The role the accessibility tree gives a tick.
 - `pub struct RowButton` - A button of a row of a list: the words the row shows and the glyph of the button.
 - `pub struct RowEntry` - An entry of the menu of a row of a list: the words the row shows and the key of the words of the entry.
 - `impl Driver`
+  - `pub fn tick_left_of(&self, line: Rect) -> Option<SeenNode>` - THE TICK OF A ROW: of the tick boxes on the line of `line` and left of it, the nearest.
+  - `pub fn lowest_widget(&self, words: &str) -> Option<Rect>` - The lowest of the widgets showing `words`: the row of a list, where a title or a card above may show them too.
+  - `pub fn press_tick_on(&mut self, line: Rect) -> Result<(), DriverError>` - THE TICK OF THE ROW ON THE LINE OF `line` PRESSED ([`Driver::tick_left_of`]), the click waiting for rest.
+  - `pub fn press_row_tick(&mut self, words: &str) -> Result<(), DriverError>` - THE TICK BEFORE THE WORDS OF A ROW PRESSED: on the line of the lowest widget showing `words` ([`Driver::lowest_widget`]).
   - `pub fn button_on_row(&self, row: Pos2, glyph: &str) -> Option<Pos2>` - THE BUTTON SHOWING `glyph` ON THE LINE OF A ROW whose words stand at `row`, right of them: the cross, the swap of a row of a list of a panel, the one standing on that row's line and not on a neighbour's.
   - `pub fn row_menu(&mut self, row: RowEntry<'_>) -> Result<(), DriverError>` - THE ENTRY OF THE MENU OF A ROW PRESSED: the menu opened by the right button on the row - of the widgets showing its words (the path bar, a card may show them too), the one whose menu has the entry - the program let come to rest after.
   - `pub fn press_row_button(&mut self, button: RowButton<'_>) -> Result<(), DriverError>` - THE BUTTON OF THE ROW SHOWING ITS WORDS PRESSED, the program let come to rest: of the widgets showing them (a title, the path bar, a card may show them too), the one with that button on its line.
@@ -1106,7 +1112,10 @@ THE PICTURE OF THE VIEW A CHECK LOOKS AT: drawn by the raster from the scene the
 
 - `pub const CHECK_PICTURE: PixelSize` - The size of the pictures a check draws, pixels: big enough to tell a hole from a fillet by eye, small enough that a picture after every step of a chain costs little.
 - `const PICTURES: &str` - The folder of the home of a check the pictures are written in.
+- `const NEAR_COLOUR: u8` - How far a channel of a pixel may stand from that of the colour of a role and still be drawn in it: the edges of a line drawn smooth mix it with what lies behind.
 - `impl Driver`
+  - `pub fn role_colour(&self, role: qymcad_scheme::Role) -> Result<egui::Color32, DriverError>` - THE COLOUR OF `role` in the scheme the program draws with ([`qymcad::harness::Harness::palette`]).
+  - `pub fn pixels_of(&mut self, roles: &[qymcad_scheme::Role]) -> Result<usize, DriverError>` - THE PIXELS OF THE PICTURE OF THE VIEW NEAR THE COLOUR OF ANY OF `roles` ([`CHECK_PICTURE`]): the moves of a path, the marks of a place drawn in them.
   - `pub fn save_picture(&mut self, name: &str) -> Result<PathBuf, DriverError>` - DRAW THE VIEW AND WRITE IT AS PNG under the home of the check as `<name>.png`; the path written is answered.
   - `pub fn write_picture(&mut self, folder: &Path, name: &str) -> Result<PathBuf, DriverError>` - DRAW THE VIEW AND WRITE IT AS PNG into `folder` as `<name>.png`, the folder made where it is missing; the path written is answered.
 - `pub fn blank(picture: &Picture) -> bool` - WHETHER A PICTURE IS ONE COLOUR all over: a view that drew nothing of a scene that shows something.
@@ -1174,6 +1183,8 @@ THE SETUP OF THE HOUSING CHANGED IN THE CHAIN OF REAL USE: reopened by its row o
 - `fn change_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE SETUP REOPENED FROM ITS ROW OF THE PLAN AND CHANGED: its row double-clicked, its side margin typed 5, Enter - the one setup has the side margin 5.
 - `pub(super) fn change_and_set_down(driver: &mut Driver, watch: &mut Watch, side: &Aim)` - THE SETUP OF THE HOUSING CHANGED: reopened by its row, side margin 5 and the zero on the middle of its top; reopened again, set down on the side `side` with its X along the top edge of it, and that undone.
 - `fn set_down_by_an_edge(driver: &mut Driver, side: &Aim) -> Result<StepKind, DriverError>` - THE SETUP SET DOWN BY A FACE, ITS X ALONG AN EDGE: reopened by its row, "On a face", the side `side` of the housing clicked, X "Along an edge" and the top edge of that side clicked, Enter - the setup stands on that side, its X along the edge (the world's Y).
+- `const HIDDEN_AT_MOST: usize` - How many pixels of the colour of a cut a view of a setup with its tick off may still hold: measured, the paths of the housing stand in 12135 pixels and none is left with the tick off; the edges of the stock and of the part drawn smooth may come near that colour in a few.
+- `pub(super) fn hide_and_show_the_setup(driver: &mut Driver) -> Result<StepKind, DriverError>` - THE TICK OF THE SETUP TAKEN OFF IN THE PLAN AND PUT ON AGAIN: its paths go from the view with it and come back as they were; the document is not changed.
 
 ## `qymcad_harness::user_case::machining`
 

@@ -528,16 +528,14 @@ pub(crate) fn sketches_shown(driver: &mut Driver) -> Vec<Id<SketchRec>> {
     driver.view().expect("the view").scene.sketches().iter().map(|shown| shown.sketch).collect()
 }
 
-/// The tick box on the line of the row of `id` in the tree, left of its name ([`crate::tick_left_of`]).
+/// The tick box on the line of the row of `id` in the tree, left of its name ([`Driver::tick_left_of`]).
 fn row_tick(driver: &Driver, id: AnyId) -> Option<qymcad::harness::SeenNode> {
-    crate::tick_left_of(driver, row_rect(driver, id))
+    driver.tick_left_of(row_rect(driver, id))
 }
 
 /// The tick of the row of `id` pressed.
 pub(crate) fn press_row_tick(driver: &mut Driver, id: AnyId) {
-    let tick = row_tick(driver, id).and_then(|node| node.bounds).expect("the row has a tick");
-    driver.click(tick.center()).expect("the tick pressed");
-    driver.settle().expect("the program comes to rest");
+    driver.press_tick_on(row_rect(driver, id)).expect("the tick pressed");
 }
 
 /// The sketch of the part, the one the document holds.

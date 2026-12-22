@@ -185,9 +185,7 @@ fn the_tick_of_the_row_of_a_sketch_hides_it_and_shows_it_again() {
     };
     let press = |driver: &mut Driver| {
         let line = driver.widget(&row).and_then(|node| node.bounds).expect("the row of the sketch");
-        let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds).expect("its tick");
-        driver.click(tick.center()).expect("the tick pressed");
-        driver.settle().expect("settled");
+        driver.press_tick_on(line).expect("its tick pressed");
     };
     let before = taken(&mut driver);
     press(&mut driver);

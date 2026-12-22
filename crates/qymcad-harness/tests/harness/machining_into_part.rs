@@ -11,7 +11,7 @@ use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, FieldKey, code};
 
-use crate::machining::{cut_pixels, pixels_of};
+use crate::machining::cut_pixels;
 
 /// What a cut is asked of and how deep, and the face of the part it goes past.
 struct Case {
@@ -401,10 +401,10 @@ fn a_simulation_shows_the_edges_of_the_part_through_the_whole_stock() {
     let run = RunOn { aim: &top, command: code!("contour"), ends: RunEnds::Applied };
     qymcad_harness::run_on(&mut driver, run).expect("a contour cut");
     driver.clear_selection().expect("the selection let go");
-    let before = pixels_of(&mut driver, &[qymcad_scheme::Role::MachinePart]);
+    let before = driver.pixels_of(&[qymcad_scheme::Role::MachinePart]).expect("a picture of the view");
     driver.run_named(qymcad::harness::MACHINING, code!("simulate")).expect("the command pressed");
     driver.settle().expect("the program comes to rest");
-    let seen = pixels_of(&mut driver, &[qymcad_scheme::Role::MachinePart]);
+    let seen = driver.pixels_of(&[qymcad_scheme::Role::MachinePart]).expect("a picture of the view");
     driver.quit();
     assert!(seen > before + 200, "the part is not seen in the whole stock: {seen} pixels, {before} before");
 }

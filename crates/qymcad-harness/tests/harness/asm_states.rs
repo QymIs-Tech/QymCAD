@@ -74,7 +74,7 @@ fn the_state_of_a_joint_in_the_list_is_said_in_its_colour() {
                 .with("state", Arg::Phrase(Box::new(Phrase::new(case.state)))),
         );
         let painted = crate::sketch::card::painted_colour(&driver, &words).map(|run| run.colour);
-        let wanted = crate::sketch::role_colour(&driver, case.role);
+        let wanted = driver.role_colour(case.role).expect("the colours of the scheme");
         if painted != Some(wanted) {
             faults.push(format!(
                 "{} {:?}: {words:?} painted {painted:?}, wanted {wanted:?}",

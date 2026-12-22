@@ -26,7 +26,7 @@ struct ArrowSought {
 
 /// The pixels of the colour of the arrow along its piece looked at, as the window draws it.
 fn drawn(driver: &mut Driver, arrow: &ArrowSought) -> usize {
-    let colour = crate::sketch::role_colour(driver, arrow.role);
+    let colour = driver.role_colour(arrow.role).expect("the colours of the scheme");
     let foot = driver.on_screen(arrow.foot).expect("the foot in view");
     let ahead = driver.on_screen(arrow.foot + arrow.way).expect("the arrow in view");
     let along = (ahead - foot).normalized();

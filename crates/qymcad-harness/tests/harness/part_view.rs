@@ -33,10 +33,10 @@ fn standing_of(driver: &mut Driver, part: Id<ComponentRec>) -> Vec<Standing> {
     view.scene.items().iter().filter(|item| item.owner() == part).map(qymcad_scene::SceneItem::standing).collect()
 }
 
-/// The centre of the tick on the row of the tree showing `row` ([`crate::tick_left_of`]).
+/// The centre of the tick on the row of the tree showing `row` ([`Driver::tick_left_of`]).
 fn tick_of(driver: &Driver, row: &str) -> egui::Pos2 {
     let line = driver.tree_row_showing(row).unwrap_or_else(|error| panic!("the row {row:?} is in the tree: {error:?}"));
-    let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds);
+    let tick = driver.tick_left_of(line).and_then(|node| node.bounds);
     tick.map_or_else(|| panic!("the row {row:?} has a tick"), |rect| rect.center())
 }
 

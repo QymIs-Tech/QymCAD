@@ -10,7 +10,7 @@ use qymcad_phrase::key;
 use qymcad_tool::{Aim, ChoiceKey, Code, FieldKey, Lit, ModeIs, ModeKey, SwitchIs, SwitchKey, code};
 use qymcad_toolpath::{Between, EntrySlope, InnerCorners};
 
-use crate::machining::{block_in_hand, contours, enter, facings, pixels_of, pockets, reopened, slots, the_one};
+use crate::machining::{block_in_hand, contours, enter, facings, pockets, reopened, slots, the_one};
 
 /// The fields and the groups of the section.
 const SLOPE: Code = code!("entry-slope");
@@ -167,7 +167,7 @@ fn a_contour_begins_at_the_place_clicked_on_its_part_which_is_marked_and_comes_b
     let height = qymcad_tool::kit::BLOCK.height;
     let mut driver = block_in_hand("machining-entry-place", code!("contour"));
     let marks = [qymcad_scheme::Role::SnapPoint];
-    let before = pixels_of(&mut driver, &marks);
+    let before = driver.pixels_of(&marks).expect("a picture of the view");
     turn_on(&mut driver, code!("start-placed"));
     let asked = driver.say(key!("cam-start-ask"));
     assert!(driver.command_bar_shows(&asked), "the tool does not say where to click");
@@ -176,7 +176,7 @@ fn a_contour_begins_at_the_place_clicked_on_its_part_which_is_marked_and_comes_b
     let place = Point3 { x: 0.0, y: 25.0, z: height };
     driver.click_aim(&Aim::Edge(place)).expect("the edge clicked");
     driver.settle().expect("the program comes to rest");
-    assert!(pixels_of(&mut driver, &marks) > before + 10, "the place clicked is not marked");
+    assert!(driver.pixels_of(&marks).expect("a picture of the view") > before + 10, "the place clicked is not marked");
     enter(&mut driver);
     let made = the_one(contours(&driver));
     assert_eq!(made.curves.len(), 1, "the click on the edge changed what is cut");

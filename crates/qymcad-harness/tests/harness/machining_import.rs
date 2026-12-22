@@ -62,7 +62,7 @@ pub(crate) fn says(driver: &Driver, key: qymcad_phrase::Key) -> bool {
 pub(crate) fn tick(driver: &Driver, name: &str) -> Option<qymcad::harness::SeenNode> {
     let row = place(driver, name).expect("the row stands in the window");
     let window = window(driver);
-    crate::tick_left_of(driver, row).filter(|node| node.bounds.is_some_and(|rect| window.contains(rect.center())))
+    driver.tick_left_of(row).filter(|node| node.bounds.is_some_and(|rect| window.contains(rect.center())))
 }
 
 /// The tick on the row of `name` pressed.
@@ -345,7 +345,7 @@ fn an_open_sheet_is_said_and_only_the_solid_beside_it_comes_in() {
     let sheets: Vec<_> = driver.widgets(&sheet).into_iter().filter_map(|node| node.bounds).collect();
     assert_eq!(sheets.len(), 2, "each sheet is said to be one");
     for row in sheets {
-        let ticked = crate::tick_left_of(&driver, row).and_then(|node| node.bounds);
+        let ticked = driver.tick_left_of(row).and_then(|node| node.bounds);
         assert!(ticked.is_none_or(|rect| !window(&driver).contains(rect.center())), "a sheet may be ticked");
     }
     press_tick(&mut driver, &name);

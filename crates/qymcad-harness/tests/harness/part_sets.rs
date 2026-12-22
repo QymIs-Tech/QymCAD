@@ -407,7 +407,7 @@ const LIT_AT_LEAST: usize = 30;
 
 /// The pixels of `role`'s colour along the middle half of the top edge at `y` of the block, as the last frame drew it.
 fn lit_along(driver: &mut Driver, y: f64, role: qymcad_scheme::Role) -> usize {
-    let colour = crate::sketch::role_colour(driver, role);
+    let colour = driver.role_colour(role).expect("the colours of the scheme");
     let from = driver.on_screen(Point3 { x: 10.0, y, z: 10.0 }).expect("the edge on the screen");
     let to = driver.on_screen(Point3 { x: 30.0, y, z: 10.0 }).expect("the edge on the screen");
     crate::part_refused::pixels_along(driver, crate::part_refused::ScreenLine { from, to }, colour)

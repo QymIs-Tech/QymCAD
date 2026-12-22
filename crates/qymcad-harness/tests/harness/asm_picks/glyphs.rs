@@ -17,7 +17,7 @@ fn glyphs_lit(driver: &mut Driver) -> usize {
             _ => None,
         })
         .collect();
-    let active = crate::sketch::role_colour(driver, qymcad_scheme::Role::Active);
+    let active = driver.role_colour(qymcad_scheme::Role::Active).expect("the colours of the scheme");
     let picture = driver.harness().window_picture().expect("a picture of the window").picture;
     let size = picture.size();
     let mut lit = 0;

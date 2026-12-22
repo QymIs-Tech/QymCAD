@@ -113,7 +113,7 @@ fn a_blend_refused_lights_the_edge_it_names_in_the_colour_of_a_refusal() {
     for form in forms {
         let mut driver = start(&format!("refused-edge-lit-{}", form.tool.as_str()));
         Fixture::Block.build(&mut driver).expect("the block");
-        let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+        let refusal = driver.role_colour(qymcad_scheme::Role::ErrorMild).expect("the colours of the scheme");
         let tool = driver.tool("part", form.tool.clone()).expect("the tool");
         driver.take(&tool).expect("taken");
         driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
@@ -170,7 +170,7 @@ fn front_at(driver: &mut Driver, size: &str) -> Rgba8 {
 fn a_rounding_refused_for_a_face_too_narrow_lights_that_face_in_the_colour_of_a_refusal() {
     let mut driver = start("refused-face-lit");
     Fixture::Block.build(&mut driver).expect("the block");
-    let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+    let refusal = driver.role_colour(qymcad_scheme::Role::ErrorMild).expect("the colours of the scheme");
     let tool = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&tool).expect("taken");
     driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
@@ -212,7 +212,7 @@ fn the_tangent_chain_a_fillet_takes_is_lit_before_enter_and_not_unticked() {
     use qymcad_tool::{Lit, SwitchIs, SwitchKey};
     let mut driver = start("fillet-chain-lit");
     crate::part_reach::posts(&mut driver);
-    let taken = crate::sketch::role_colour(&driver, qymcad_scheme::Role::Taken);
+    let taken = driver.role_colour(qymcad_scheme::Role::Taken).expect("the colours of the scheme");
     let fillet = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&fillet).expect("taken");
     driver.click_aim(&Aim::Edge(Point3 { x: 20.0, y: 0.0, z: 10.0 })).expect("the top front line clicked");
@@ -247,7 +247,7 @@ const GHOST_TO: Point3 = Point3 { x: 35.0, y: 57.845, z: 8.937 };
 fn a_rounding_refused_shows_the_ghost_of_the_radius_asked_along_its_edge() {
     let mut driver = start("refused-ghost");
     Fixture::Block.build(&mut driver).expect("the block");
-    let refusal = crate::sketch::role_colour(&driver, qymcad_scheme::Role::ErrorMild);
+    let refusal = driver.role_colour(qymcad_scheme::Role::ErrorMild).expect("the colours of the scheme");
     let tool = driver.tool("part", code!("fillet")).expect("the fillet");
     driver.take(&tool).expect("taken");
     driver.click_aim(&Aim::Edge(TOP_FRONT)).expect("the top front edge clicked");
