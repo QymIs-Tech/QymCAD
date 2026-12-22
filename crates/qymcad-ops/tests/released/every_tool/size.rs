@@ -57,7 +57,12 @@ impl Size {
             | WorkKind::FaceMeshed
             | WorkKind::TriangleSought
             | WorkKind::TextTraced
+            | WorkKind::EdgeBanded
             | WorkKind::PathComputed
+            | WorkKind::PointCarried
+            | WorkKind::PathKeyed
+            | WorkKind::PlanRowWalked
+            | WorkKind::SheetMeasured
             | WorkKind::EdgeSought => 0,
         }
     }

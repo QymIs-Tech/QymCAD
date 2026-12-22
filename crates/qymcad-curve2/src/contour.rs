@@ -17,7 +17,7 @@ use std::sync::{Arc, OnceLock};
 use qymcad_math::{Angle, Box2, Length, Point2, tol};
 use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
 
-use crate::polygon::{Loops, holds_all};
+use crate::polygon::{Bands, Loops};
 use crate::{Arc2, Curve, Ends2, Map2, Segment2, Span, Sweep};
 
 /// An edge of a contour: an exact curve and the tag the caller gave it.
@@ -118,6 +118,9 @@ pub struct Contour<T: Copy> {
 #[derive(Default)]
 struct LaidOnce {
     points: OnceLock<Vec<Point2>>,
+    /// The edges between those points sorted by height, once a containment is asked: a region a grid of cells is
+    /// asked of answers hundreds of thousands of points.
+    bands: OnceLock<Bands>,
 }
 
 impl PartialEq for LaidOnce {
@@ -258,14 +261,20 @@ impl<T: Copy> Contour<T> {
     /// an edge may be judged either way.
     #[must_use]
     pub fn contains(&self, p: Point2) -> bool {
-        self.closure == Closure::Closed && holds_all(Loops { outer: self.laid(), inner: &[p] })
+        self.holds_points(&[p])
     }
 
     /// WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by. A loop that crosses
     /// this one is not held, however much of it lies inside: the stroke of a letter laid over another is no hole of it.
     #[must_use]
     pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool {
-        self.closure == Closure::Closed && holds_all(Loops { outer: self.laid(), inner: inner.laid() })
+        self.holds_points(inner.laid())
+    }
+
+    /// Whether every one of `inner` lies inside this closed contour, by the edges it is laid by.
+    fn holds_points(&self, inner: &[Point2]) -> bool {
+        let outer = self.laid();
+        self.closure == Closure::Closed && self.laid.bands.get_or_init(|| Bands::of(outer)).hold(Loops { outer, inner })
     }
 
     /// THE PLACE OF THE SMALLEST OF `outers` THAT HOLDS THE WHOLE OF this contour ([`Contour::holds_whole`]), by the

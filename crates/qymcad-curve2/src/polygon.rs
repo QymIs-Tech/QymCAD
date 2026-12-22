@@ -18,7 +18,7 @@ const TOUCH_SHARE: f64 = 1e-6;
 const TOUCH_LEAST: f64 = 1e-9;
 
 /// The edges of a polygon sorted into bands across it by the height they span, widened by the touch distance.
-struct Bands {
+pub(crate) struct Bands {
     /// The height the first band starts at.
     low: f64,
     /// The height of a band.
@@ -31,8 +31,9 @@ struct Bands {
 
 impl Bands {
     /// The bands of `poly`, `sqrt(n)` of them for `n` points.
-    fn of(poly: &[Point2]) -> Bands {
+    pub(crate) fn of(poly: &[Point2]) -> Bands {
         let n = poly.len();
+        qymcad_math::work::did(qymcad_math::work::WorkKind::EdgeBanded, n);
         let span = match Box2::of_points(poly.iter().copied()) {
             Box2::Spanned(span) => span,
             Box2::Empty => Span2 { min: Point2 { x: f64::MAX, y: f64::MAX }, max: Point2 { x: f64::MIN, y: f64::MIN } },
@@ -50,6 +51,14 @@ impl Bands {
             }
         }
         Bands { low: lo.y, step, touch, edges }
+    }
+
+    /// [`holds_all`] by these bands, those of `loops.outer`.
+    pub(crate) fn hold(&self, loops: Loops<'_>) -> bool {
+        let Loops { outer, inner } = loops;
+        !inner.is_empty()
+            && outer.len() >= 3
+            && inner.iter().all(|p| qymcad_math::odd_crossings(outer, *p, &mut self.near(p.y).iter().copied()))
     }
 
     /// The edges of the band height `y` falls in; none for a height outside the polygon.
@@ -98,12 +107,7 @@ pub struct Loops<'a> {
 /// number of times. False for an empty `inner` or an `outer` of fewer than three points.
 #[must_use]
 pub fn holds_all(loops: Loops<'_>) -> bool {
-    let Loops { outer, inner } = loops;
-    if inner.is_empty() || outer.len() < 3 {
-        return false;
-    }
-    let bands = Bands::of(outer);
-    inner.iter().all(|p| qymcad_math::odd_crossings(outer, *p, &mut bands.near(p.y).iter().copied()))
+    !loops.inner.is_empty() && Bands::of(loops.outer).hold(loops)
 }
 
 /// Whether a point of `inner` reaches the boundary of `outer`, within a millionth of the diagonal of the box of

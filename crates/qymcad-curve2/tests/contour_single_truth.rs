@@ -137,3 +137,27 @@ fn a_place_at_a_length_of_a_contour_stands_that_far_along_its_edges() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// THE EDGES OF A CONTOUR ARE SORTED FOR ITS CONTAINMENTS ONCE, however many points it and its clones are asked about,
+/// and the answers are those of the exact circle a sag away from it.
+#[test]
+fn a_contour_asked_about_many_points_sorts_its_edges_once() {
+    let radius = 10.0;
+    let asked = |count: u32| {
+        let contour = two_halves();
+        let places = (0..count).map(|k| {
+            let turn = Angle::radians(f64::from(k) * 2.4);
+            let off = radius * 1.5 * (f64::from(k) / f64::from(count)).sqrt();
+            Point2 { x: off * turn.cos(), y: off * turn.sin() }
+        });
+        let places: Vec<Point2> = places.collect();
+        let counted = qymcad_math::work::counted(|| {
+            places.iter().filter(|p| contour.contains(**p) != (p.distance(Point2::ORIGIN) < radius)).count()
+        });
+        assert!(counted.answer <= 1 + places.len() / 50, "{} of {count} points misjudged", counted.answer);
+        counted.work.of(qymcad_math::work::WorkKind::EdgeBanded)
+    };
+    let few = asked(10);
+    assert!(few > 0, "GUARD: nothing sorted");
+    assert_eq!(asked(1000), few, "a thousand points sort the edges again");
+}

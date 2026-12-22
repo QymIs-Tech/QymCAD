@@ -517,6 +517,7 @@ A chain of exact plane curves with a tag per edge: the one form a profile, a reg
   - `pub fn signed_area(&self) -> f64` - The signed area, in mm^2: positive for a counter-clockwise contour.
   - `pub fn contains(&self, p: Point2) -> bool` - True when `p` lies inside a closed contour, by the count of crossings of a ray along +X with the laid edges ([`crate::polygon::holds_all`]).
   - `pub fn holds_whole<U: Copy>(&self, inner: &Contour<U>) -> bool` - WHETHER THE WHOLE OF `inner` LIES INSIDE this closed contour: every point it is laid by.
+  - `fn holds_points(&self, inner: &[Point2]) -> bool` - Whether every one of `inner` lies inside this closed contour, by the edges it is laid by.
   - `pub fn smallest_holder<U: Copy>(&self, outers: &[Contour<U>]) -> Option<usize>` - THE PLACE OF THE SMALLEST OF `outers` THAT HOLDS THE WHOLE OF this contour ([`Contour::holds_whole`]), by the size of its area; `None` when none holds it.
   - `pub fn points(&self, sag: Length) -> Vec<Point2>` - The points of the contour laid with sag at most `sag`, in running order: each edge's laid points with the joint once.
   - `pub fn as_lines(&self, sag: Length) -> Result<Contour<T>, ContourRefusal>` - THE CONTOUR LAID AS STRAIGHT LINES: each edge replaced by the chords of its points laid with sag at most `sag`, never finer than [`qymcad_math::tol::SAG_MIN`] ([`Curve::polyline`]), every chord keeping the tag of its edge - what a strategy reads many times over runs on lines, its distances exact and cheap, the curves within `sag`.
@@ -825,9 +826,10 @@ Which loop of points holds which: whether every point of one polygon lies inside
 
 - `const TOUCH_SHARE: f64` - How far a point may stand from the outer boundary and still touch it, as a share of the diagonal of the outer polygon's box: a tolerance relative to the size, as an absolute one reports false touches on a part hundreds of millimetres across and misses real ones on a small part.
 - `const TOUCH_LEAST: f64` - The least touch distance, mm: a polygon of no size touches only what stands on it.
-- `struct Bands` - The edges of a polygon sorted into bands across it by the height they span, widened by the touch distance.
+- `pub(crate) struct Bands` - The edges of a polygon sorted into bands across it by the height they span, widened by the touch distance.
 - `impl Bands`
-  - `fn of(poly: &[Point2]) -> Bands` - The bands of `poly`, `sqrt(n)` of them for `n` points.
+  - `pub(crate) fn of(poly: &[Point2]) -> Bands` - The bands of `poly`, `sqrt(n)` of them for `n` points.
+  - `pub(crate) fn hold(&self, loops: Loops<'_>) -> bool` - [`holds_all`] by these bands, those of `loops.outer`.
   - `fn near(&self, y: f64) -> &[usize]` - The edges of the band height `y` falls in; none for a height outside the polygon.
 - `struct BandAsk` - A height asked of the bands: the height, where the first band starts, the height of a band and how many there are.
 - `fn band_of(ask: BandAsk) -> usize` - The band a height falls in, the first below the polygon and the last above it.

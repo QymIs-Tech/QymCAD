@@ -88,6 +88,17 @@ pub enum WorkKind {
     KitRead,
     /// The toolpath of an operation computed, at every copy of it.
     PathComputed,
+    /// A point of an overlay carried from the frame it is given in to the world to be laid on the screen: one given in
+    /// the world is read where it stands.
+    PointCarried,
+    /// The key of the path of an operation worked out: everything the path is computed from put into its digest.
+    PathKeyed,
+    /// A row of the work plan walked.
+    PlanRowWalked,
+    /// A sheet cut by a sketch measured: its boxes and its outline, beside its print.
+    SheetMeasured,
+    /// An edge of a loop of points sorted into the bands a point is tried against it by.
+    EdgeBanded,
 }
 
 impl WorkKind {
@@ -130,6 +141,11 @@ impl WorkKind {
         WorkKind::LibraryRead,
         WorkKind::KitRead,
         WorkKind::PathComputed,
+        WorkKind::PointCarried,
+        WorkKind::PathKeyed,
+        WorkKind::PlanRowWalked,
+        WorkKind::SheetMeasured,
+        WorkKind::EdgeBanded,
     ];
 
     fn place(self) -> usize {
@@ -171,12 +187,17 @@ impl WorkKind {
             WorkKind::LibraryRead => 34,
             WorkKind::KitRead => 35,
             WorkKind::PathComputed => 36,
+            WorkKind::PointCarried => 37,
+            WorkKind::PathKeyed => 38,
+            WorkKind::PlanRowWalked => 39,
+            WorkKind::SheetMeasured => 40,
+            WorkKind::EdgeBanded => 41,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 37;
+const KINDS: usize = 42;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
