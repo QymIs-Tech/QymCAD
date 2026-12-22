@@ -54,7 +54,8 @@ fn the_path_of_the_operation_selected_is_bright_and_the_others_stand_aside() {
     assert_eq!(again, both, "the paths do not come back bright");
 }
 
-/// THE TIME OF THE ROWS IS THE TIME THE SIMULATION PLAYS: that of the setup is its whole run.
+/// THE TIME OF THE ROWS IS THE TIME THE SIMULATION PLAYS: that of the setup is its whole run, said in its column or,
+/// where the column gave its room to the names, under the pointer at the row.
 #[test]
 fn the_time_of_a_setup_is_the_time_its_simulation_plays() {
     let mut driver = two_operations("machining-tree-time");
@@ -65,9 +66,15 @@ fn the_time_of_a_setup_is_the_time_its_simulation_plays() {
     let total = crate::number_in_hand(&driver, code!("time"));
     let total = std::time::Duration::from_secs_f64(total.expect("the time of the run"));
     let words = driver.harness().say(&Phrase::new(key!("cam-cell-time")).with("time", Arg::Clock(total)));
-    let shown = driver.widget(&words).is_some();
+    // in its column, or under the pointer at the row where the column gave its room to the names of a narrow panel -
+    // the panel of this window: its list 244 points, the names 166, the cells 29 and 21, the marks 24, the buttons 32
+    let in_column = driver.widget(&words).is_some();
+    let setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    let row = driver.place_of(&setup).expect("the row of the setup");
+    driver.rest_over(row);
+    let under_pointer = driver.widget(&words).is_some();
     driver.quit();
-    assert!(shown, "no row of the plan says {words}");
+    assert!(in_column || under_pointer, "the row of the setup does not say {words}");
 }
 
 /// THE PLAN AT REST COMPUTES NOTHING: over ten frames no path and no time is derived again.

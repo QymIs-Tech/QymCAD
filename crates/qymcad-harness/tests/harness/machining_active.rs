@@ -11,7 +11,7 @@ use qymcad_tool::{Aim, Code, code};
 use crate::machining::{cam_section, setups_of_rows};
 
 /// The button of the row of the setup standing `place`-th from 1 pressed, which makes it the active one.
-fn activate(driver: &mut Driver, place: u32) {
+pub(crate) fn activate(driver: &mut Driver, place: u32) {
     let row = plan_row_words(driver, key!("cam-plan-setup-row"), place);
     let button = RowButton { words: &row, glyph: egui_phosphor::regular::CIRCLE };
     driver.press_row_button(button).expect("the button of the setup pressed");

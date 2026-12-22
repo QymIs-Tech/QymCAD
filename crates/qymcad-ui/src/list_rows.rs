@@ -480,9 +480,15 @@ impl RowsDrawn<'_> {
             ui.selectable_label(lit, rich)
         };
         let label = carry_item(label, Carried { list: self.list, item: &item.id, text: &text }, state);
-        // the cells of the columns that gave their room to the words are said under the pointer
-        let gone =
-            item.extras.cells.iter().take(self.columns.gone).map(|cell| cell.hint.as_ref().unwrap_or(&cell.words));
+        // the cells of the columns that gave their room to the words are said under the pointer: each its words, then
+        // what it means - a time of a setup is its clock, then how it was counted. Reported behaviour: in a narrow
+        // panel the time of a setup was said by how it is counted alone, its clock nowhere.
+        let gone = item
+            .extras
+            .cells
+            .iter()
+            .take(self.columns.gone)
+            .flat_map(|cell| std::iter::once(&cell.words).chain(cell.hint.as_ref()));
         let said = item.extras.hint.iter().chain(gone);
         said.fold(label, |label, hint| label.on_hover_text(words.say(hint)))
     }

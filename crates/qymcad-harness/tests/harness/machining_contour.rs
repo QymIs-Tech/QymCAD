@@ -154,20 +154,21 @@ fn the_program_of_a_contour_is_written_into_the_folder_of_programs_named_by_its_
     driver.quit();
 }
 
-/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path, the
-/// time its row says and the clashes of the path with the clamps are derived by a job once each, and the path stands in the view; ten frames more draw it and
-/// compute nothing.
+/// THE PATH OF AN OPERATION AT REST IS COMPUTED ONCE, NOT EVERY FRAME: the contour of the top made, its path (in hand,
+/// kept for the operation), the time its row says and the clashes of the path with the clamps are derived by a job once
+/// each, and the path stands in the view; ten frames more draw it and compute nothing.
 #[test]
 fn the_path_of_a_contour_at_rest_is_computed_once_and_not_every_frame() {
     let mut driver = crate::start("machining-contour-once");
     Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
     let before = cut_pixels(&mut driver);
-    contour_on_the_top(&mut driver);
+    // the path of the tool in hand is the path of the operation it makes: counted from the take
     let made = qymcad_math::work::done_here();
+    contour_on_the_top(&mut driver);
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let derived = |since| qymcad_math::work::done_here().since(since).of(qymcad_math::work::WorkKind::Derived);
-    assert_eq!(derived(made), 3, "the path at rest, its time and its clashes are not derived once each after Enter");
+    assert_eq!(derived(made), 3, "the path, its time and its clashes are not derived once each from the take to rest");
     let rest = qymcad_math::work::done_here();
     driver.frames_seen(10, |_| {});
     assert_eq!(derived(rest), 0, "the path at rest is derived again over ten frames");

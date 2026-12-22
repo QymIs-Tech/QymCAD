@@ -78,7 +78,9 @@ fn an_operation_reopened_stays_in_its_setup_until_another_is_chosen_on_the_bar()
         driver.undo().expect("undo");
         driver.settle().expect("the program comes to rest");
     }
-    // a fresh one: the active one, then the one chosen; the next take opens on the active one again
+    // a fresh one: the active one, then the one chosen; the next take opens on the active one again - the second
+    // made active, as the rows of the first reopened made the first
+    crate::machining_active::activate(&mut driver, 2);
     applied(&mut driver, &top(), code!("contour"));
     run_on(&mut driver, RunOn { aim: &top(), command: code!("contour"), ends: RunEnds::InHand }).expect("the command");
     qymcad_harness::choose_setup(&mut driver, 1).expect("the first setup chosen");
@@ -136,6 +138,8 @@ fn a_setup_without_the_part_is_refused_in_words_and_nothing_is_made() {
     for top in &tops {
         applied(&mut driver, top, code!("setup"));
     }
+    // the first setup active: the part of a setup not active is hidden and cannot be clicked
+    crate::machining_active::activate(&mut driver, 1);
     run_on(&mut driver, RunOn { aim: &tops[0], command: code!("contour"), ends: RunEnds::InHand }).expect("in hand");
     qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
     driver.settle().expect("the program comes to rest");
