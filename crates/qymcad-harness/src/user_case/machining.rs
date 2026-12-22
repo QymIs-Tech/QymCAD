@@ -10,7 +10,7 @@ use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, Said as _, key};
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
-use qymcad_toolpath::Coolant;
+use qymcad_toolpath::{Coolant, SpindleTurn};
 
 use super::{HOUSING_DEPTH, HOUSING_TALLER, HOUSING_WIDTH};
 
@@ -95,7 +95,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let kept = put_the_pocket_in_its_setup(driver);
     watch.step(
         driver,
-        "the pocket reopened, put in the setup of the housing and cooled by a flood, both chosen at its tool",
+        "the pocket reopened, put in the housing's setup, cooled by a flood, its spindle turned counter-clockwise",
         kept,
     );
     let carried = carry_the_pocket_first(driver);
@@ -291,20 +291,27 @@ fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
 }
 
 /// THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group
-/// "Setup" and the flood in the group "Coolant", Enter - the pocket stands in it, no record more, cooled by itself,
-/// still adaptive.
+/// "Setup", the flood in the group "Coolant" and counter-clockwise in "Spindle turn", Enter - the pocket stands in it,
+/// no record more, cooled and turned so by itself, still adaptive.
 fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
     driver.double_click_words(&words)?;
     driver.settle()?;
     choose_setup(driver, 1)?;
     driver.set_mode(&ModeIs { group: ModeKey::of(code!("coolant")), choice: ChoiceKey::of(code!("flood")) })?;
+    let counter = ModeIs { group: ModeKey::of(code!("spindle-turn")), choice: ChoiceKey::of(code!("counter")) };
+    driver.set_mode(&counter)?;
     driver.enter()?;
     driver.settle()?;
     let found: Vec<Coolant> = machining_section(driver)
         .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.coolant).collect());
     if found != [Coolant::Off, Coolant::Flood] {
         return Err(DriverError::NotCooled { found });
+    }
+    let turns: Vec<SpindleTurn> = machining_section(driver)
+        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.turn).collect());
+    if turns != [SpindleTurn::Clockwise, SpindleTurn::CounterClockwise] {
+        return Err(DriverError::NotTurned { found: turns });
     }
     cleared_adaptive(driver).and_then(|()| holds(driver, 4))
 }

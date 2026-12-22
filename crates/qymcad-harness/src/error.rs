@@ -198,6 +198,11 @@ pub enum DriverError {
         /// The coolant of each, in the order of the plan.
         found: Vec<qymcad_toolpath::Coolant>,
     },
+    /// The spindle does not turn for the operations as it was chosen on the bar of one of them.
+    NotTurned {
+        /// The turn of each, in the order of the plan.
+        found: Vec<qymcad_toolpath::SpindleTurn>,
+    },
     /// The operations are not cut at the copies the pattern asked.
     NotCopied {
         /// Where each is cut, in the order of the plan.
@@ -319,6 +324,7 @@ impl fmt::Display for DriverError {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
             }
             DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
+            DriverError::NotTurned { found } => write!(f, "the spindle turns for the operations {found:?}"),
             DriverError::NotCopied { found } => write!(f, "the operations are cut at {found:?}"),
             DriverError::NotCleared { found } => write!(f, "the pockets clear by {found:?}"),
             DriverError::ProgramsWritten { files, operations } => {
