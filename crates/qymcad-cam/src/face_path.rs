@@ -10,7 +10,7 @@ use crate::height_refs::{HeightRefs, heights_of};
 use crate::path::{PathOf, PathWork, plane_laid};
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, FaceRecord, FaceTo, ImportedPart, OperationId, OperationKind,
-    PartCopyId, PartExtent, SetupId, SetupLaid, ZeroHeight,
+    PartCopyId, PartExtent, SetupId, SetupLaid, ZeroIn,
 };
 
 /// What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the
@@ -80,8 +80,9 @@ pub enum Before {
 pub struct SetupFound {
     /// The material left by the facings above it ([`CamSection::measured_before`]).
     pub found: SetupLaid,
-    /// The same with its zero where its program reads it ([`CamSection::measured_to_cut`]).
-    pub to_cut: SetupLaid,
+    /// The same with its zero where its program reads it ([`CamSection::measured_to_cut`]); refused apart from the
+    /// material, so a face its tool can no longer be touched off on stops its own path and not the run of its setup.
+    pub to_cut: Result<SetupLaid, CamRefusal>,
 }
 
 impl CamSection {
@@ -116,22 +117,22 @@ impl CamSection {
         for entry in self.worked() {
             let setup = entry.op.setup;
             let laid = left.entry(setup).or_insert_with(|| start(setup));
-            found.insert(entry.id, self.found_of(setup, *laid));
+            found.insert(entry.id, self.found_of(entry.op, *laid));
             *laid = laid.map(|laid| self.faced_by(laid, entry.op));
         }
         // an operation left out finds every facing of its setup, as one added at the end
         for entry in self.operations() {
             let setup = entry.op.setup;
             let laid = *left.entry(setup).or_insert_with(|| start(setup));
-            found.entry(entry.id).or_insert_with(|| self.found_of(setup, laid));
+            found.entry(entry.id).or_insert_with(|| self.found_of(entry.op, laid));
         }
         found
     }
 
-    /// The setup `setup` left as `laid`, with its zero where the program of a cut reads it.
-    fn found_of(&self, setup: SetupId, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal> {
+    /// The setup of `op` left as `laid`, with its zero where the program of `op` reads it.
+    fn found_of(&self, op: &CamOperation, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal> {
         let found = laid?;
-        Ok(SetupFound { found, to_cut: found.zero_touched(self.zero_height_of(setup)?) })
+        Ok(SetupFound { found, to_cut: self.zeroed(op.setup, found, op.zero) })
     }
 
     /// The setup left as `laid` once `op` is cut in it: its top faced down to the floor of a facing; as it stands for
@@ -143,29 +144,15 @@ impl CamSection {
         laid.faced_to(refs.level(face.heights.bottom))
     }
 
-    /// THE SETUP `setup` AS THE PROGRAM OF AN OPERATION STANDING `before` READS IT: the material left
-    /// ([`CamSection::measured_before`]), its zero moved onto the faced floor where the setup has its tools touched off
-    /// there ([`SetupLaid::zero_touched`]). What the path of an operation is computed in, for the view and the program.
+    /// THE SETUP AS THE PROGRAM OF THE OPERATION `at` READS IT: the material left ([`CamSection::measured_before`]), its
+    /// zero where the operation has its tool touched off ([`crate::OpZero`]). What the path of an operation is
+    /// computed in, for the view and the program.
     ///
     /// # Errors
     ///
-    /// Those of [`CamSection::measured_before`].
-    pub fn measured_to_cut(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal> {
-        Ok(self.measured_before(setup, before)?.zero_touched(self.zero_height_of(setup)?))
-    }
-
-    /// WHERE THE TOOL OF AN OPERATION STANDING `before` IN `setup` IS TOUCHED OFF ([`SetupLaid::touch`]).
-    ///
-    /// # Errors
-    ///
-    /// Those of [`CamSection::measured_before`].
-    pub fn touched_off(&self, setup: SetupId, before: Before) -> Result<ZeroHeight, CamRefusal> {
-        Ok(self.measured_before(setup, before)?.touch(self.zero_height_of(setup)?))
-    }
-
-    /// Where `setup` asks its tools touched off after a facing.
-    fn zero_height_of(&self, setup: SetupId) -> Result<ZeroHeight, CamRefusal> {
-        Ok(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?.zero_height)
+    /// Those of [`CamSection::measured_before`] and of a face its tool is touched off on.
+    pub fn measured_to_cut(&self, at: ZeroIn) -> Result<SetupLaid, CamRefusal> {
+        self.zeroed(at.setup, self.measured_before(at.setup, at.before)?, at.zero)
     }
 }
 

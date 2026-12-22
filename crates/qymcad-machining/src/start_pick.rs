@@ -6,13 +6,13 @@
 use qymcad_cam::{CamSection, CurvesTaken, OperationKind, PartPoint};
 use qymcad_doc::ItemRef;
 use qymcad_math::Point3;
-use qymcad_phrase::{Phrase, key};
+use qymcad_phrase::key;
 use qymcad_pick::{PickScope, SketchKind, WantKind, Wants};
 use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
-    Condition, HitAnswer, Lit, Need, OptionOf, OptionWords, Pick, PointerPlace, Reset, SectionRequest, Shown, SlotFill,
-    SlotKey, SlotPut, SlotSpec, SlotValue, SpacePoint, SwitchKey, Takes, TakesBefore, ToolSpec, ToolState,
+    Condition, HitAnswer, Lit, Need, OptionWords, Pick, PointerPlace, Reset, SectionRequest, Shown, SlotFill, SlotKey,
+    SlotPut, SlotSpec, SlotValue, SpacePoint, SwitchKey, Takes, TakesBefore, ToolSpec, ToolState,
 };
 
 use crate::chain::ChainRead;
@@ -62,11 +62,7 @@ pub(crate) fn put_on(spec: &mut ToolSpec, curves: &SlotKey) -> Result<(), KitFau
 /// What the slot of the place asks for while it is asked and holds none.
 pub(crate) fn words(spec: &ToolSpec, state: &ToolState) -> Option<OptionWords> {
     let slot = spec.slots.iter().find(|slot| slot.key.as_str() == START)?;
-    (slot.shown.holds(state) && state.values(&slot.key).is_empty()).then(|| OptionWords {
-        of: OptionOf::Slot(slot.key.clone()),
-        word: Phrase::new(key!("cam-start-ask")),
-        hint: None,
-    })
+    crate::tool_parts::slot_asks(slot, state)
 }
 
 /// THE PLACE THE CLICK `pick` NAMES while the tool of `spec` in `state` asks for one; `None` while it does not.
@@ -99,7 +95,7 @@ pub(crate) fn space_hit(spec: &ToolSpec, state: &ToolState, hit: PointHit<'_>) -
 pub(crate) fn picks(state: &ToolState) -> Vec<SlotPut> {
     let on = SwitchKey::new(PLACED).is_ok_and(|key| state.lit(&key) == Lit::On);
     let Some(slot) = SlotKey::new(START).ok().filter(|_| on) else { return Vec::new() };
-    state.values(&slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect()
+    crate::tool_parts::slot_puts(state, &slot)
 }
 
 /// THE PLACE `request` ASKS A CONTOUR OF `curves` TO BEGIN AT, in the frame of the copy it was picked on; picked on

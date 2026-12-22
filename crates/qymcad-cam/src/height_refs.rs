@@ -21,7 +21,8 @@ pub struct HeightRefs {
     /// The top of the material left: the floor of the facings before the cut ([`CamSection::measured_before`]). A
     /// cut starts at it, never in the air over it.
     pub(crate) left_top: f64,
-    /// The zero as the setup sets it: the origin, or over it where the tools are touched off on the faced floor.
+    /// The zero as the setup sets it: the origin, or over or under it where the tool is touched off on the faced floor
+    /// or on a face ([`crate::OpZero`]).
     pub(crate) zero: f64,
 }
 

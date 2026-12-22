@@ -80,9 +80,9 @@ pub(crate) fn path_in_world(
     section: &qymcad_cam::CamSection,
     entry: qymcad_cam::OperationEntry<'_>,
 ) -> Vec<qymcad_toolpath::DrawnRun> {
-    use qymcad_cam::{Before, OperationInput, OperationParts, operation_path};
+    use qymcad_cam::{OperationInput, OperationParts, operation_path};
     let kind = &entry.op.kind;
-    let setup = section.measured_to_cut(entry.op.setup, Before::Op(entry.id)).expect("the setup measured");
+    let setup = section.measured_to_cut(entry.op.zero_in(entry.id)).expect("the setup measured");
     let tool = section.tool(entry.op.tool).expect("its tool");
     let parts = OperationParts::of(section, kind);
     let path =
@@ -138,9 +138,19 @@ pub(crate) fn enter(driver: &mut Driver) {
     driver.settle().expect("the program comes to rest");
 }
 
+/// Whether the window shows words holding `said`.
+pub(crate) fn says(driver: &Driver, said: &str) -> bool {
+    driver.harness().seen().nodes.iter().filter_map(qymcad_harness::words_of).any(|words| words.contains(said))
+}
+
 /// The first row named by `row` reopened by a double click.
 pub(crate) fn reopened(driver: &mut Driver, row: qymcad_phrase::Key) {
-    let words = qymcad_harness::plan_row_words(driver, row, 1);
+    reopened_at(driver, row, 1);
+}
+
+/// The row named by `row`, standing `place`-th in the plan, reopened by a double click.
+pub(crate) fn reopened_at(driver: &mut Driver, row: qymcad_phrase::Key, place: u32) {
+    let words = qymcad_harness::plan_row_words(driver, row, place);
     driver.double_click_words(&words).expect("the row double-clicked");
     driver.settle().expect("the program comes to rest");
 }

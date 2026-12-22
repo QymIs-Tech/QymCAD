@@ -4,7 +4,7 @@
 
 use qymcad_tool::{About, CaseNumber, ModeOutcome, SequenceOutcome};
 
-use super::{Done, Run};
+use super::{Done, Later, Run, Setting};
 use crate::check::Snapshot;
 use crate::contract::PointFault;
 use crate::error::DriverError;
@@ -20,13 +20,17 @@ impl Run<'_> {
             None => self.fresh()?,
         };
         self.take()?;
-        if let Some(mode) = &case.mode {
-            self.mode(mode)?;
-        }
+        // a choice of the popup a pick brings up is made after the first click, as a person comes to it
+        let choice = case.mode.clone().map_or(Setting::None, Setting::Mode);
+        let later = self.set_reachable(&choice)?;
+        let before_it = usize::from(!matches!(later, Later::Nothing));
+        let (first, rest) = case.clicks.split_at(case.clicks.len().min(before_it));
+        self.click_all(first)?;
+        self.set_later(&later)?;
         if let Some(switch) = &case.switch {
             self.switch(switch)?;
         }
-        self.click_all(&case.clicks)?;
+        self.click_all(rest)?;
         let faults = self.judge_sequence(&case.outcome, &before)?;
         Ok(Done::of(faults))
     }

@@ -87,7 +87,7 @@ proptest! {
                 prop_assert_eq!(given.number, one.number, "the number typed is not kept");
             }
             let record = ContourRecord::of(vec![chain(parts[0], 4)], &given);
-            let draft = OperationDraft { copies: qymcad_cam::OpCopies::One,
+            let draft = OperationDraft { zero: qymcad_cam::OpZero::AsSetup, copies: qymcad_cam::OpCopies::One,
                 setup: setups[0],
                 name: None, coolant: Coolant::Off, turn: qymcad_toolpath::SpindleTurn::Clockwise,
                 tool: given,
@@ -145,6 +145,7 @@ fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_unde
         let record = ContourRecord::of(vec![chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
         let draft = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup: setups[0],
             name: None,
@@ -175,6 +176,7 @@ fn past_the_highest_number_a_fresh_tool_takes_the_lowest_free() {
         let record = ContourRecord::of(vec![chain(parts[0], 4)], &tool);
         let kind = OperationKind::Contour(record);
         let draft = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup: setups[0],
             name: None,

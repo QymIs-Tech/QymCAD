@@ -41,7 +41,7 @@ use crate::foot;
 use crate::kept::OwnSection;
 use crate::laid::copy_whole;
 use crate::named::{RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
@@ -392,7 +392,7 @@ impl CutTool {
         let ops = Ops { add: &self.add, change: &self.change };
         let chosen = entry_fields::chosen(state).chain(crate::clear_fields::chosen(state));
         let choices = self.bar.asked(state).chain(chosen).chain(crate::op_heights::chosen(state)).collect();
-        let also = start_pick::picks(state);
+        let also = start_pick::picks(state).into_iter().chain(self.bar.picks(state)).collect();
         let switches = self
             .spec
             .switches
@@ -529,7 +529,7 @@ impl Tool for CutTool {
 
     /// What was selected before the command is taken at once: the faces and edges of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), HEIGHTS))
+        Ok(crate::op_heights::afresh(OpBar::afresh(usual::start_from_selection(&self.spec, start)), HEIGHTS))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -634,7 +634,7 @@ impl Tool for CutTool {
         let start = start_pick::start_of(&op.kind).and_then(|start| start_pick::in_world(start, &section));
         let state = start_pick::reopened(state, start);
         let state = crate::op_heights::reopened(Rates::from(rates).reopened(state), &op.kind);
-        let mut state = self.bar.reopened(state, op);
+        let mut state = self.bar.reopened(state, op, &self.section);
         if let Some(depth) = self.depth_again(op, &state, read)? {
             state.fields.insert(self.depth.clone(), kept(depth.mm));
         }
@@ -702,7 +702,14 @@ impl crate::command::Offered for CutTool {
                 })
                 .collect(),
             items: Vec::new(),
-            sequences: Vec::new(),
+            sequences: OpBar::sequences(
+                &made,
+                TwoClicks {
+                    fixture: None,
+                    first: Aim::Face(qymcad_tool::kit::BLOCK.top()),
+                    touched: Aim::Face(qymcad_tool::kit::BLOCK.top()),
+                },
+            )?,
             reopened: Vec::new(),
             words: Vec::new(),
             modes: [

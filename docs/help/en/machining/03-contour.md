@@ -70,6 +70,18 @@ or, with a minus, down. Choose another top when the material above is gone alrea
 would cut air first. The **Depth** does not follow this choice: it counts from the top of the stock. Every new contour
 starts from the top of the stock again.
 
+**Z zero** there is where you touch the tool off to set the Z zero of this operation. Every operation has it:
+
+- **As in the setup** - as chosen for the setup; every new operation starts with it.
+- **As set** - at the zero of the setup, after a facing too.
+- **On the faced top** - on the surface a facing left; while there is no facing above in the plan, as set.
+- **On a picked face** - on a face of the part, the floor of a pocket cut before for one: click it in the view. The face
+  has to be flat and look at the spindle.
+
+The place of the cut does not change, only what the program counts Z from. The program and the setup sheet say before
+the operation what to touch, and before the next one to set the zero back as in the setup. **Top from: Setup zero** still
+counts from the zero of the setup.
+
 The **Setup** on the bar is the one the contour goes into: the active one at first; a contour opened again stays in its
 own. Choose the **Tool** on the bar: **By the diameter typed** makes a fresh one of the diameter in the box; a tool of
 the table of the document (**T1**, **T2**) cuts with it as it is; a cutter of a library is copied into the table under
@@ -195,6 +207,13 @@ a message says what to change.
   it.
 - **"The helix of radius ... cuts into the part".** Type a smaller radius, choose **On a ramp**, or choose another entry
   point.
+- **"The face for the Z zero is still under material".** No operation above goes down to the face of the **Z zero**. Drag
+  the operation in the **Work plan** below the one that uncovers the face, or choose another zero. If the face is bare
+  already, leave the operation as it is.
+- **"The face for the Z zero is cut away by a facing".** A facing higher in the plan went below that face: choose another
+  zero.
+- **"A tool cannot be touched off on this face".** The face is slanted, upright or looks down: click a flat one that
+  looks up.
 - **A click on the edge of the part sets no entry point.** The box of the tool covers that place: drag it aside.
 - **The path is not drawn and a message at the tool says why.** The cutter is too big for the contour, or a lead
   out of a pass runs into the part: type a smaller cutter. Enter adds nothing while the path is refused.

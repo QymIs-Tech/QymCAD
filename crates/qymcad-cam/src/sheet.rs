@@ -110,7 +110,7 @@ pub struct SheetOperation {
     /// What is done by hand before it.
     pub before: Vec<StepWords>,
     /// Where its tool is touched off for its Z zero ([`CamSection::touched_off`]).
-    pub touch: crate::ZeroHeight,
+    pub touch: crate::TouchOff,
     /// How deep the cutter goes under the top of the stock as it came: what it must stand out of its holder by.
     pub reach: Length,
 }
@@ -245,8 +245,8 @@ impl CamSection {
                 lengths: lengths_of(&clocked),
                 times: times_of(&clocked),
                 before: self.steps_around(entry.id).before,
-                touch: self.touched_off(ask.setup, crate::Before::Op(entry.id))?,
-                reach: reach_of(&clocked, self.measured_to_cut(ask.setup, crate::Before::Op(entry.id))?),
+                touch: self.touched_off(entry.op.zero_in(entry.id))?,
+                reach: reach_of(&clocked, self.measured_to_cut(entry.op.zero_in(entry.id))?),
             });
         }
         if operations.is_empty() {

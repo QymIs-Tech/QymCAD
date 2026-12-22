@@ -7,7 +7,7 @@
 
 use qymcad_cam::{
     Applied, CamOp, CamRefusal, CopyPick, CurvesFrom, CurvesTaken, HolesFrom, HolesTaken, Lay, LayAsk, OperationEntry,
-    OperationId, PartCopyId, PartEntry, RecordOp, ShapeSource,
+    OperationId, PartCopyId, PartEntry, RecordOp, ShapeSource, TouchFace,
 };
 use qymcad_curve2::Curve;
 use qymcad_doc::{NameId, Picked, PlaceHint, Refusal};
@@ -30,6 +30,13 @@ pub(crate) struct CarryLost {
     pub(crate) lost: u32,
     /// The things it was picked on.
     pub(crate) all: u32,
+}
+
+impl CarryLost {
+    /// What is gone of both.
+    pub(crate) fn and(self, other: CarryLost) -> CarryLost {
+        CarryLost { lost: self.lost.saturating_add(other.lost), all: self.all.saturating_add(other.all) }
+    }
 }
 
 impl Said for CarryLost {
@@ -76,6 +83,33 @@ pub(crate) fn copy_pick_carried(curves: &CurvesTaken, shape: ShapeNames<'_>) -> 
         CopyPick::Outline(wall) => one(Picked { name: *wall, seen: None }).map(CopyPick::Outline),
         CopyPick::Edges(edges) => carried(&edges_seen(edges, curves), shape).map(CopyPick::Edges),
     })
+}
+
+/// THE FACE `touched` A TOOL IS TOUCHED OFF ON, carried onto `shape`: by its name and where it stood.
+///
+/// # Errors
+///
+/// [`CarryLost`] when it is found nowhere.
+fn touch_carried(touched: TouchFace, shape: ShapeNames<'_>) -> Result<NameId, CarryLost> {
+    let seen = PlaceHint { at: touched.plane.origin, way: Some(touched.plane.normal) };
+    let now = carried(&[Picked { name: touched.face, seen: Some(seen) }], shape)?;
+    now.first().copied().ok_or(CarryLost { lost: 1, all: 1 })
+}
+
+/// THE FACE `touched` A TOOL IS TOUCHED OFF ON, AS THE COPY OF ITS PART STANDS NOW: as it is on the copy held, carried
+/// onto it from an earlier one.
+///
+/// # Errors
+///
+/// The part gone, its copy not drawn; [`CarryLost`] for a face found nowhere on it.
+pub(crate) fn face_now(read: ChainRead<'_>, touched: TouchFace) -> Result<NameId, Refusal> {
+    let gone = || told(&CamRefusal::NoSuchPart { part: touched.part });
+    let part = read.section.part(touched.part).ok_or_else(gone)?;
+    if !touched.taken().of_other_copy(part) {
+        return Ok(touched.face);
+    }
+    let drawn = copy_drawn(PartEntry { id: touched.part, part }, read).map_err(|said| told(&said))?;
+    touch_carried(touched, names_of(&drawn, read.facts)).map_err(|lost| told(&lost))
 }
 
 /// THE WALLS OF THE HOLES `holes` WERE TAKEN BY, carried onto `shape`, each seen at the middle of its hole's axis: a
@@ -212,16 +246,17 @@ fn rested(applied: Applied, fresh: FreshCopy<'_>) -> Result<Applied, CamRefusal>
     applied.then(&CamOp::Lay(LayAsk { part: fresh.part, lay, drawn }))
 }
 
-/// WHAT OF THE OPERATION `entry` IS GONE from the copy `drawn` its part holds now, its names read in `facts`; `None`
-/// for one whose picks are all found there (taken again from its menu).
-pub(crate) fn lost_of(entry: OperationEntry<'_>, drawn: &Drawn, facts: &dyn DerivedFacts) -> Option<CarryLost> {
-    let shape = names_of(drawn, facts);
-    let curves =
-        entry.op.kind.curves().into_iter().filter_map(|curves| copy_pick_carried(curves, shape).and_then(Result::err));
-    let holes = entry.op.kind.holes().filter(|holes| matches!(holes.from, HolesFrom::Copy { .. }));
+/// WHAT OF THE OPERATION `entry` PICKED ON THE PART OF `copy` IS GONE from the copy it holds now, its names read in
+/// `facts`; `None` for one whose picks on that part are all found there (taken again from its menu). A pick on another
+/// part is not weighed: its names are of another copy.
+pub(crate) fn lost_of(entry: OperationEntry<'_>, copy: FreshCopy<'_>, facts: &dyn DerivedFacts) -> Option<CarryLost> {
+    let shape = names_of(copy.drawn, facts);
+    let curves = entry.op.kind.curves().into_iter().filter(|curves| curves.part == copy.part);
+    let curves = curves.filter_map(|curves| copy_pick_carried(curves, shape).and_then(Result::err));
+    let holes = entry.op.kind.holes().filter(|holes| holes.part == copy.part);
+    let holes = holes.filter(|holes| matches!(holes.from, HolesFrom::Copy { .. }));
     let walls = holes.and_then(|holes| walls_carried(holes, shape).err());
-    curves.chain(walls).reduce(|one, other| CarryLost {
-        lost: one.lost.saturating_add(other.lost),
-        all: one.all.saturating_add(other.all),
-    })
+    let face = entry.op.zero.face().filter(|face| face.part == copy.part);
+    let touched = face.and_then(|face| touch_carried(face, shape).err());
+    curves.chain(walls).chain(touched).reduce(CarryLost::and)
 }

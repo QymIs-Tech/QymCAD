@@ -112,10 +112,10 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
     let mill = CamTool::fresh_end_mill().with_diameter(Length::mm(f64::from(draw.step) + 2.0));
     let drill = CamTool::fresh_drill(Length::mm(f64::from(draw.step) + 1.0));
     let unfit = draw.step.is_multiple_of(4);
-    let setup = pick_setup(section, draw.setup);
     let draft = |tool, kind| OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
-        setup,
+        setup: pick_setup(section, draw.setup),
         name: None,
         coolant: coolant_drawn(draw.step),
         turn: turn_drawn(draw.step),

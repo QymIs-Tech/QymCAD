@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use qymcad_cam::{Applied, CamRefusal, CamSection, CutLoose, KitPart, ProgramPlan, read_section};
+use qymcad_cam::{Applied, CamRefusal, CamSection, CutLoose, Doubted, KitPart, ProgramPlan, read_section};
 use qymcad_doc::{DocView, Refusal, Section, SectionChange};
 use qymcad_tool::SectionCode;
 use qymcad_tool::kit::KitFault;
@@ -47,6 +47,9 @@ struct ReadOnce {
     data: Result<Arc<CamSection>, CamRefusal>,
     /// The operations of them cut in a piece let go before them ([`CamSection::cut_loose`]); `None` till asked.
     loose: Option<Arc<[CutLoose]>>,
+    /// The operations of them touched off on a face that may not be there ([`CamSection::touches_doubted`]); `None` till
+    /// asked.
+    doubted: Option<Arc<[Doubted]>>,
     /// What the paths of their operations are held under ([`PathKeys::of`]); `None` till asked.
     keys: Option<Arc<PathKeys>>,
     /// The programs of them ([`CamSection::program_plans`]); `None` till asked.
@@ -56,7 +59,7 @@ struct ReadOnce {
 impl ReadOnce {
     /// The reading `data` of `bytes`, nothing worked out of it yet.
     fn new(bytes: Arc<[u8]>, data: Result<Arc<CamSection>, CamRefusal>) -> ReadOnce {
-        ReadOnce { bytes, data, loose: None, keys: None, programs: None }
+        ReadOnce { bytes, data, loose: None, doubted: None, keys: None, programs: None }
     }
 }
 
@@ -115,6 +118,17 @@ impl OwnSection {
             let data = once.data.as_ref();
             let work = || data.map_or_else(|_| Arc::default(), |section| Arc::from(section.cut_loose()));
             Arc::clone(once.loose.get_or_insert_with(work))
+        };
+        doc.section(self.code()).map_or_else(Arc::default, |section| self.once(section, worked_out))
+    }
+
+    /// THE OPERATIONS OF THE DOCUMENT TOUCHED OFF ON A FACE THAT MAY NOT BE THERE, worked out once for the bytes of its
+    /// section, as [`OwnSection::cut_loose_in`].
+    pub(crate) fn doubted_in(&self, doc: DocView<'_>) -> Arc<[Doubted]> {
+        let worked_out = |once: &mut ReadOnce| {
+            let data = once.data.as_ref();
+            let work = || data.map_or_else(|_| Arc::default(), |section| Arc::from(section.touches_doubted()));
+            Arc::clone(once.doubted.get_or_insert_with(work))
         };
         doc.section(self.code()).map_or_else(Arc::default, |section| self.once(section, worked_out))
     }

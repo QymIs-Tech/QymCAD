@@ -47,6 +47,7 @@ impl Bench {
     fn operation(&self, row: u64, tool: CamTool, kind: OperationKind) -> SimOperation {
         let parts = OperationParts::of(&self.section, &kind);
         let asked = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup: SetupId::of_raw(0),
             name: None,

@@ -15,8 +15,8 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, ChoiceKey, CommandRow, Condition, Derived, Draft, DraftRefusal,
     Ends, FieldAnchor, FieldDefault, FieldKey, FieldSet, FieldSpec, FieldValue, Flow, Follow, FrameHooks, HitAnswer,
     IconId, InputRef, Made, ModeIs, ModeKey, Naming, Need, OpCode, Pick, PressAnswer, PressKey, PreviewKind, Product,
-    ProductKind, Remember, ReopenTarget, Reset, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, Takes, TakesBefore,
-    Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, usual,
+    ProductKind, Remember, ReopenTarget, Reset, SectionRequest, Shown, SlotKey, SlotSpec, Takes, TakesBefore, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, usual,
 };
 use qymcad_tool::{FieldCase, ModeCase, ModeOutcome};
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
@@ -246,8 +246,7 @@ impl PatternTool {
 
     /// The request the tool holds now: the operations picked, the kind chosen, the numbers typed.
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let picks: Vec<SlotPut> =
-            state.values(&self.rows).iter().map(|value| SlotPut { slot: self.rows.clone(), value: *value }).collect();
+        let picks = crate::tool_parts::slot_puts(state, &self.rows);
         if picks.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.rows.clone()));
         }

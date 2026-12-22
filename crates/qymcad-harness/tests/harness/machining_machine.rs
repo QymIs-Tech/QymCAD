@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn, words_of};
+use qymcad_harness::{CheckHome, Driver, Fixture, Machine, RunEnds, RunOn};
 use qymcad_home::Resource as _;
 use qymcad_math::{Angle, Length, Point3, Span3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
@@ -13,7 +13,7 @@ use qymcad_post::{Machine as Profile, Table, Travels};
 use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
-use crate::machining::{cam_section, copy_and_table, copy_item, laid, machine};
+use crate::machining::{cam_section, copy_and_table, copy_item, laid, machine, says};
 
 /// The code of the tool in hand.
 fn in_hand(driver: &Driver) -> Option<String> {
@@ -31,11 +31,6 @@ fn table_alone(driver: &mut Driver) -> Span3 {
     let seen = laid(driver);
     assert_eq!(seen.laid.len(), 1, "the table stands alone");
     seen.laid[0].whole
-}
-
-/// Whether the window shows words holding `said`.
-fn says(driver: &Driver, said: &str) -> bool {
-    driver.harness().seen().nodes.iter().filter_map(words_of).any(|words| words.contains(said))
 }
 
 /// The words of the machine named `name` in the plan.

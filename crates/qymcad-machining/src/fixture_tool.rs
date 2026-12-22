@@ -19,8 +19,8 @@ use qymcad_tool::{
     FieldSpec, FieldValue, Flow, Follow, GizmoFrame, GizmoMoves, HandleKey, HandleKind, HandlePlace, HandleRate,
     HandleSpec, HitAnswer, IconId, Made, ModeCase, ModeIs, ModeKey, ModeOutcome, MoveGizmo, Naming, OpCode, Outcome,
     Pick, PointerPlace, PressAnswer, PressKey, PreviewKind, Product, ProductKind, ProductSet, RefusalKind, Remember,
-    ReopenTarget, Reopens, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy, SlotKey, SlotPut, SlotSpec, TakenBy,
-    Tool, ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
+    ReopenTarget, Reopens, SectionOutcome, SectionRequest, Shown, Skip, SkipWhy, SlotKey, SlotSpec, TakenBy, Tool,
+    ToolContract, ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_value::{NumberKind, Quantity, ValueSpec, ZeroRule};
 
@@ -298,8 +298,7 @@ impl FixtureTool {
                 Some(FieldSet { field: field.clone(), input: ValueInput::Literal(number) })
             })
             .collect();
-        let mut picks: Vec<SlotPut> =
-            state.values(&self.body).iter().map(|value| SlotPut { slot: self.body.clone(), value: *value }).collect();
+        let mut picks = crate::tool_parts::slot_puts(state, &self.body);
         let named = reopened::<FixtureId>(state.editing).and_then(put_of);
         let op = if named.is_some() { self.change.clone() } else { self.add.clone() };
         picks.extend(named);

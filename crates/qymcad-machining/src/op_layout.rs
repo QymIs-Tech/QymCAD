@@ -77,7 +77,7 @@ pub(crate) fn lay_in_sections(spec: &mut ToolSpec) {
             OpPart::Tool => fields(part).collect(),
             OpPart::Heights => {
                 let depth = in_box().filter(|field| field.key.as_str() == DEPTH).map(|field| BoxRow::of(&field.key));
-                depth.chain(crate::op_heights::rows(spec)).collect()
+                depth.chain(crate::op_heights::rows(spec)).chain(crate::op_zero::row(spec)).collect()
             }
             OpPart::Spindle => COOLANT.row(spec).into_iter().chain(SPINDLE_TURN.row(spec)).collect(),
             OpPart::Passes => crate::clear_fields::row(spec).into_iter().chain(fields(part)).collect(),

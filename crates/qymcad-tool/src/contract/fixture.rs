@@ -75,9 +75,10 @@ pub struct ItemCase {
 pub struct SequenceCase {
     /// The document the clicks are made on, where it is not the contract's own.
     pub fixture: Option<FixtureRef>,
-    /// The choice of the bar set after the take, before the clicks: a button or slot a mode offers is reached so.
+    /// The choice set after the take, before the clicks: a button or slot a mode offers is reached so. One the tool
+    /// shows only once something is picked is set after the first click.
     pub mode: Option<ModeIs>,
-    /// The switch set after the mode, before the clicks: a rule a switch changes is reached so.
+    /// The switch set after the mode, before the clicks left: a rule a switch changes is reached so.
     pub switch: Option<SwitchIs>,
     /// The clicks, in order.
     pub clicks: Vec<Aim>,

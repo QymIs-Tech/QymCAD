@@ -243,6 +243,7 @@ impl SectionV4 {
                 kind,
                 coolant: Coolant::Off,
                 turn: qymcad_toolpath::SpindleTurn::Clockwise,
+                zero: crate::OpZero::AsSetup,
                 copies: crate::OpCopies::One,
             };
             section.put_row(held.id, crate::PlanRow::Operation(Box::new(op)));

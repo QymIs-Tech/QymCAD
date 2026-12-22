@@ -24,6 +24,7 @@ fn every_way_of_clearing_a_pocket_is_cut_as_asked_kept_and_read_back() {
         assert!(!moves.moves().is_empty(), "{clearing:?}: no moves");
         paths.push(moves);
         let draft = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup: held.setups[0],
             name: None,

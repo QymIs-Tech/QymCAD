@@ -167,7 +167,8 @@ impl CompareTool {
 /// ([`crate::carry::lost_of`], the reading the step of Enter does).
 fn operations_said(section: &CamSection, pair: &Pair, read: &ToolRead<'_>) -> ChangeSaid<'static> {
     let on_part = section.operations().filter(|entry| entry.op.parts().contains(&pair.part));
-    let lost: Vec<bool> = on_part.map(|entry| crate::carry::lost_of(entry, &pair.now, read.facts).is_some()).collect();
+    let copy = crate::chain::FreshCopy { part: pair.part, drawn: &pair.now };
+    let lost: Vec<bool> = on_part.map(|entry| crate::carry::lost_of(entry, copy, read.facts).is_some()).collect();
     let lost_count = lost.iter().filter(|lost| **lost).count();
     ChangeSaid::Operations { carried: lost.len().saturating_sub(lost_count), lost: lost_count }
 }

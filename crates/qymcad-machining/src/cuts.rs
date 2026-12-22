@@ -6,8 +6,8 @@
 
 use qymcad_cam::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FaceRecord, FaceTo, FlatsRecord,
-    HeightAt, HeightFrom, OpEntry, OperationDraft, OperationKind, PartCopyId, PartEntry, PathOf, PocketRecord, SetupId,
-    SetupSide, SlotRecord,
+    HeightAt, HeightFrom, OpEntry, OpZero, OperationDraft, OperationKind, PartCopyId, PartEntry, PathOf, PocketRecord,
+    SetupId, SetupSide, SlotRecord,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::Length;
@@ -69,6 +69,8 @@ pub(crate) struct OperationAsked {
     pub(crate) coolant: Coolant,
     /// The way the spindle turns as it cuts ([`crate::op_spindle::SPINDLE_TURN`]).
     pub(crate) turn: qymcad_toolpath::SpindleTurn,
+    /// Where its tool is touched off for its Z zero ([`crate::op_zero::asked`]).
+    pub(crate) zero: OpZero,
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
     pub(crate) part_at: Option<Length>,
@@ -92,6 +94,7 @@ impl OperationAsked {
             coolant: self.coolant,
             turn: self.turn,
             copies: qymcad_cam::OpCopies::One,
+            zero: self.zero,
         }
     }
 }
@@ -135,7 +138,8 @@ pub(crate) fn operation_asked(
         OperationSort::Bore => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Bore),
         OperationSort::Thread => crate::helicals::helical_asked(request, read, crate::helicals::HelicalSort::Thread),
     }?;
-    crate::op_heights::raised(crate::op_rates::rated(asked, request, read)?, request)
+    let zero = crate::op_zero::asked(request, read, asked.setup)?;
+    crate::op_heights::raised(crate::op_rates::rated(OperationAsked { zero, ..asked }, request, read)?, request)
 }
 
 /// THE OPERATIONS AN ADD OF `sort` MAKES, as one step: the one `request` asks ([`operation_asked`]); for holes
@@ -199,7 +203,18 @@ fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyI
     let part_at = tops.map(|levels| Length::mm(levels.top - chain)).max_by(|one, other| one.mm.total_cmp(&other.mm));
     let bottom = Some(offered);
     let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
-    Ok(OperationAsked { setup, tool, kind, coolant, turn, part_at, beside: Vec::new(), bottom, said: Vec::new() })
+    Ok(OperationAsked {
+        setup,
+        tool,
+        kind,
+        coolant,
+        turn,
+        zero: OpZero::AsSetup,
+        part_at,
+        beside: Vec::new(),
+        bottom,
+        said: Vec::new(),
+    })
 }
 
 /// THE TOOL `request` CUTS WITH: the one chosen, else a fresh end mill of the diameter typed - the field of the
@@ -276,7 +291,18 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
     let coolant = crate::op_coolant::COOLANT.asked(request);
     let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
-    Ok(OperationAsked { setup, tool, kind, coolant, turn, part_at, beside, bottom: Some(offered), said })
+    Ok(OperationAsked {
+        setup,
+        tool,
+        kind,
+        coolant,
+        turn,
+        zero: OpZero::AsSetup,
+        part_at,
+        beside,
+        bottom: Some(offered),
+        said,
+    })
 }
 
 /// WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no

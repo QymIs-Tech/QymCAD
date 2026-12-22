@@ -31,6 +31,7 @@ fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
     let mill = CamTool::fresh_end_mill();
     let mut drafts = of_every_kind(held.parts[0], held.setups[0]);
     let draft = |kind| OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup: held.setups[0],
         name: None,
@@ -91,6 +92,7 @@ fn template_of(steps: &[TemplateStep]) -> OpTemplate {
 /// A step of a template: `kind` blanked, cut with `tool`, its geometry picked.
 fn step_of(kind: &OperationKind, tool: CamTool) -> TemplateStep {
     TemplateStep::Operation(Box::new(TemplateOperation {
+        zero: qymcad_cam::OpZero::AsSetup,
         name: None,
         tool,
         kind: kind.blanked(),
@@ -340,6 +342,7 @@ fn the_law_of_a_template_refuses_by_table_and_its_library_refuses_the_same_in_wo
     let OperationKind::Contour(record) = &contour else { panic!("a contour") };
     let sunk = OperationKind::Contour(ContourRecord { step_down: Length::mm(-1.0), ..record.clone() });
     let with_geometry = TemplateStep::Operation(Box::new(TemplateOperation {
+        zero: qymcad_cam::OpZero::AsSetup,
         name: None,
         tool: mill.clone(),
         kind: contour.clone(),

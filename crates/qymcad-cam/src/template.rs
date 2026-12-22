@@ -71,6 +71,9 @@ pub struct TemplateOperation {
     /// The way the spindle turns as it cuts.
     #[serde(default, skip_serializing_if = "crate::operation::is_clockwise")]
     pub turn: qymcad_toolpath::SpindleTurn,
+    /// Where its tool is touched off for its Z zero, on no face of a part.
+    #[serde(default, skip_serializing_if = "crate::OpZero::is_as_setup")]
+    pub zero: crate::OpZero,
     /// How it finds its geometry.
     pub takes: GeometryRule,
 }
@@ -166,6 +169,7 @@ impl OpTemplate {
                         kind: op.kind.blanked(),
                         coolant: op.coolant,
                         turn: op.turn,
+                        zero: op.zero.blanked(),
                         takes: rule_of(&op.kind),
                     })));
                 }
@@ -191,7 +195,7 @@ impl OpTemplate {
         self.steps.iter().enumerate().find_map(|(at, step)| {
             let TemplateStep::Operation(op) = step else { return None };
             let step = at + 1;
-            if !op.kind.is_blank() {
+            if !op.kind.is_blank() || op.zero.face().is_some() {
                 return Some(TemplateProblem::HoldsGeometry { step });
             }
             let refusal = cutter_refused(&op.tool, &op.kind)
@@ -218,6 +222,7 @@ impl OpTemplate {
                         coolant: op.coolant,
                         turn: op.turn,
                         copies: crate::OpCopies::One,
+                        zero: op.zero,
                     })),
                     None => missed.push(at + 1),
                 },

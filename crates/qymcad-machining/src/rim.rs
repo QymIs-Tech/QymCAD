@@ -99,12 +99,17 @@ pub(crate) fn level_frame(drawn: FaceDrawn<'_>, placed: Placement) -> Option<Fra
     Some(Frame3::from_normal(plane, Angle::ZERO))
 }
 
+/// THE PLANE OF THE FACE `drawn` WHERE IT IS FLAT AND LOOKS UP, `up` the way to the spindle.
+pub(crate) fn plane_up(drawn: FaceDrawn<'_>, up: Unit3) -> Option<Plane> {
+    let plane = flat_plane(BodyDrawn { built: drawn.built, lines: drawn.lines }, drawn.face)?;
+    (plane.normal.get().dot(up.get()) >= 1.0 - tol::SAME_WAY).then_some(plane)
+}
+
 /// THE LEVEL FACES OF `body` LOOKING UP, `up` the way to the spindle: flat and square to it - the floor of a recess, a
 /// step, the top - in the order the body holds them.
 pub(crate) fn levels_up(body: BodyDrawn<'_>, up: Unit3) -> Vec<NameId> {
-    let looks_up = |face: &NameId| {
-        flat_plane(body, *face).is_some_and(|plane| plane.normal.get().dot(up.get()) >= 1.0 - tol::SAME_WAY)
-    };
+    let looks_up =
+        |face: &NameId| plane_up(FaceDrawn { built: body.built, lines: body.lines, face: *face }, up).is_some();
     body.built.faces().iter().map(|face| face.name).filter(looks_up).collect()
 }
 

@@ -114,6 +114,7 @@ fn a_record_of_no_area_or_of_loops_that_cannot_be_is_refused() {
         let (setup, tool) = (held.setups[0], CamTool::fresh_end_mill());
         let kind = OperationKind::Flats(record);
         let draft = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,

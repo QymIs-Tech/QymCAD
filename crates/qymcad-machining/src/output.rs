@@ -3,9 +3,7 @@
 //! stopped - then written by the post as the text of one file, named and numbered by its place in its program
 //! ([`qymcad_cam::CamSection::program_plans`]). The one job owned here: the bytes of the file of one operation.
 
-use qymcad_cam::{
-    Before, CamSection, OperationDraft, OperationId, PathOf, PathWork, StepWords, StepsAround, ZeroHeight,
-};
+use qymcad_cam::{Before, CamSection, OperationDraft, OperationId, PathOf, PathWork, StepWords, StepsAround, TouchOff};
 use qymcad_doc::Refusal;
 use qymcad_math::{Box3, tol};
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, ShownWords, Tone, key};
@@ -141,14 +139,14 @@ struct Around<'a> {
     /// The steps done by hand around the operation.
     steps: &'a StepsAround,
     /// Where the tool is touched off for its Z zero.
-    touch: ZeroHeight,
+    touch: TouchOff,
     /// How the machine changes a tool; `None` for a setup of no machine.
     change: Option<qymcad_post::ToolChange>,
 }
 
 impl Around<'_> {
     /// What the operator reads before the change of the tool `number`: the steps done by hand before the operation, a
-    /// tool changed by hand to be touched off for its Z, on the faced floor where the setup asks it.
+    /// tool changed by hand to be touched off for its Z, and what to touch where the Z zero is moved or set back.
     fn notes(self, number: u32) -> Vec<DisplayName> {
         let mut notes: Vec<DisplayName> =
             self.steps.before.iter().map(|words| by_hand(key!("cam-before-this"), words)).collect();
@@ -159,16 +157,13 @@ impl Around<'_> {
             }
             Some(qymcad_post::ToolChange::Changer { .. }) | None => {}
         }
-        match self.touch {
-            ZeroHeight::OnFaced => notes.push(DisplayName::Made(Phrase::new(key!("cam-touch-on-faced")))),
-            ZeroHeight::AsSet => {}
-        }
+        notes.extend(crate::op_zero::told_before(self.touch).map(DisplayName::Made));
         notes
     }
 }
 
 /// THE PROGRAM OF `op` along its path: what is done by hand before it and what the operator is told before the tool
-/// change - a tool changed by hand touched off for its Z, on the faced floor where the setup asks it -, its tool
+/// change - a tool changed by hand touched off for its Z, what to touch for the Z zero -, its tool
 /// changed in, the spindle on at its speed, the coolant it asks, the moves, the coolant and the spindle off, what is
 /// done by hand after the last operation of a setup. The words stand before the change: the pause of a change by hand
 /// is where the operator reads them.
@@ -248,7 +243,7 @@ pub(crate) fn file_from(
         return Err(told(&OutputSaid::NumberTwice { number: op.tool.number }));
     }
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let touch = section.touched_off(op.setup, Before::Op(operation)).map_err(|refusal| told(&refusal))?;
+    let touch = section.touched_off(op.zero_in(Before::Op(operation))).map_err(|refusal| told(&refusal))?;
     let steps = section.steps_around(operation);
     let change = from.kit.machine.as_deref().map(qymcad_post::Machine::tool_change);
     let program = program_of(&op, from.path, Around { steps: &steps, touch, change })?;

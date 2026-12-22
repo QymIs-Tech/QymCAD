@@ -30,7 +30,7 @@ use crate::drills::{HOLES, holes_slot, walls_of};
 use crate::helicals::{CLEAR, HAND, HelicalSort, PASSES, PITCH, THREAD_SIZE};
 use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::same_diameter::{Pressed, SameDiameter};
@@ -245,7 +245,7 @@ impl HelicalTool {
                 spec: &self.spec,
                 bench: &self.bench,
                 slot: &self.holes,
-                also: Vec::new(),
+                also: self.bar.picks(state),
                 ops,
                 choices,
                 switches,
@@ -270,7 +270,7 @@ impl Tool for HelicalTool {
 
     /// What was selected before the command is taken at once: the holes of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        Ok(OpBar::afresh(usual::start_from_selection(&self.spec, start)))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -351,7 +351,7 @@ impl Tool for HelicalTool {
             | OperationKind::VCarve(_)
             | OperationKind::Chamfer(_) => return Err(target.gone()),
         };
-        Ok(self.bar.reopened(crate::op_heights::reopened(state, &op.kind), op))
+        Ok(self.bar.reopened(crate::op_heights::reopened(state, &op.kind), op, &self.section))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -429,7 +429,14 @@ impl crate::command::Offered for HelicalTool {
                 .map(|spec| FieldCase { field: spec.key.clone(), typical: typical(&spec.key), outcome: made.clone() })
                 .collect(),
             items: Vec::new(),
-            sequences: Vec::new(),
+            sequences: OpBar::sequences(
+                &made,
+                TwoClicks {
+                    fixture: None,
+                    first: Aim::Edge(crate::drill_tool::HOLE_RIM),
+                    touched: Aim::Face(crate::drill_tool::BESIDE_THE_HOLE),
+                },
+            )?,
             reopened: Vec::new(),
             words: Vec::new(),
             modes: modes.into_iter().chain(OpBar::cases(&made, words_of(self.sort).job)?).collect(),

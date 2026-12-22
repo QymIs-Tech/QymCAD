@@ -6,7 +6,7 @@
 //! On a project of their own the holes of two parts are drilled by one command (`drill_steps`).
 //! The one job owned here: the steps of the Machining.
 
-use qymcad_cam::OpCopies;
+use qymcad_cam::{OpCopies, OpZero};
 use qymcad_doc::AnyId;
 use qymcad_math::Point3;
 use qymcad_phrase::{Arg, Phrase, Said as _, key};
@@ -99,7 +99,7 @@ pub(super) fn bring_the_housing_in(driver: &mut Driver, watch: &mut Watch, housi
     let kept = put_the_pocket_in_its_setup(driver);
     watch.step(
         driver,
-        "the pocket reopened, put in the housing's setup, cooled by a flood, its spindle turned counter-clockwise",
+        "the pocket reopened, put in the housing's setup, cooled by a flood, its spindle turned counter-clockwise, its Z zero as set",
         kept,
     );
     let carried = carry_the_pocket_first(driver);
@@ -299,7 +299,7 @@ fn one_tool(driver: &Driver, kind: StepKind) -> Result<StepKind, DriverError> {
 
 /// THE SETUP OF THE POCKET CHOSEN ON ITS BAR: its row double-clicked, the setup of the housing chosen in the group
 /// "Setup", the flood in the group "Coolant" and counter-clockwise in "Spindle turn", Enter - the pocket stands in it,
-/// no record more, cooled and turned so by itself, still adaptive.
+/// no record more, cooled, turned and touched off so by itself, still adaptive.
 fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverError> {
     let words = plan_row_words(driver, key!("cam-plan-pocket-row"), 2);
     driver.double_click_words(&words)?;
@@ -308,6 +308,7 @@ fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverEr
     driver.set_mode(&ModeIs { group: ModeKey::of(code!("coolant")), choice: ChoiceKey::of(code!("flood")) })?;
     let counter = ModeIs { group: ModeKey::of(code!("spindle-turn")), choice: ChoiceKey::of(code!("counter")) };
     driver.set_mode(&counter)?;
+    driver.set_mode(&ModeIs { group: ModeKey::of(code!("op-zero")), choice: ChoiceKey::of(code!("as-set")) })?;
     driver.enter()?;
     driver.settle()?;
     let found: Vec<Coolant> = machining_section(driver)
@@ -319,6 +320,11 @@ fn put_the_pocket_in_its_setup(driver: &mut Driver) -> Result<StepKind, DriverEr
         .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.turn).collect());
     if turns != [SpindleTurn::Clockwise, SpindleTurn::CounterClockwise] {
         return Err(DriverError::NotTurned { found: turns });
+    }
+    let zeros: Vec<OpZero> = machining_section(driver)
+        .map_or_else(Vec::new, |section| section.operations().map(|entry| entry.op.zero).collect());
+    if zeros != [OpZero::AsSetup, OpZero::AsSet] {
+        return Err(DriverError::NotTouchedOff { found: zeros });
     }
     cleared_adaptive(driver).and_then(|()| holds(driver, 4))
 }

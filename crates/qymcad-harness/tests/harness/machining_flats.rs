@@ -9,7 +9,7 @@ use qymcad_math::{Length, Point2, Point3, tol};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::{Aim, Lit, SwitchIs, SwitchKey, code, kit::BLOCK};
 
-use crate::machining::{cam_operations, cam_section, cut_pixels};
+use crate::machining::{cam_operations, cam_section, cut_pixels, says};
 use crate::machining_margins::{GROWN, changed_and_brought_again, made_higher};
 use crate::machining_windows::{RECESS, the_top, windowed};
 
@@ -24,13 +24,8 @@ fn clear(driver: &mut Driver, on: Point3, ends: RunEnds) {
     qymcad_harness::run_on(driver, ask).expect("Clear flat areas run");
 }
 
-/// Whether `words` stand on screen.
-fn told(driver: &Driver, words: &str) -> bool {
-    driver.harness().seen().nodes.iter().filter_map(qymcad_harness::words_of).any(|seen| seen.contains(words))
-}
-
 /// A place of the floor of the recess clear of its deeper corner.
-fn floor() -> Point3 {
+pub(crate) fn floor() -> Point3 {
     Point3 { x: 27.0, y: 19.0, z: BLOCK.height - RECESS }
 }
 
@@ -48,7 +43,7 @@ fn one_click_takes_every_level_area_at_its_height_and_the_path_keeps_off_the_wal
     let drawn = cut_pixels(&mut driver);
     assert!(drawn > before + 50, "the path is not drawn before Enter: {drawn} pixels, {before} before");
     let narrow = driver.harness().say(&Phrase::new(key!("cam-flats-unreached")).with("count", Arg::count(1_u32)));
-    assert!(told(&driver, &narrow), "the corner too narrow for the cutter is not told");
+    assert!(says(&driver, &narrow), "the corner too narrow for the cutter is not told");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     let made = crate::machining::the_one(flats(&driver));
@@ -154,7 +149,7 @@ fn a_level_face_under_the_part_is_not_taken_and_selected_is_refused_as_an_uprigh
         driver.set_switch(&picked).expect("switched on");
         driver.settle().expect("the program comes to rest");
         let words = driver.say(said);
-        assert!(told(&driver, &words), "the face at {at:?} is not refused with \"{words}\"");
+        assert!(says(&driver, &words), "the face at {at:?} is not refused with \"{words}\"");
         driver.put_down().expect("nothing in hand");
     }
     driver.quit();
@@ -179,8 +174,8 @@ fn a_part_hanging_beside_an_area_is_told_before_enter() {
     qymcad_harness::part_set_up(&mut driver, &the_top()).expect("the part set up");
     clear(&mut driver, Point3 { x: 8.0, y: 4.0, z: BLOCK.height }, RunEnds::InHand);
     let covered = driver.harness().say(&Phrase::new(key!("cam-flats-left-covered")).with("count", Arg::count(1_u32)));
-    assert!(told(&driver, &covered), "the floor under the roof is left out with no word");
-    assert!(told(&driver, &driver.say(key!("cam-flats-hangs"))), "the roof in the way of the cutter is not told");
+    assert!(says(&driver, &covered), "the floor under the roof is left out with no word");
+    assert!(says(&driver, &driver.say(key!("cam-flats-hangs"))), "the roof in the way of the cutter is not told");
     driver.enter().expect("Enter");
     driver.settle().expect("the program comes to rest");
     assert_eq!(levels(&crate::machining::the_one(flats(&driver))), [BLOCK.height, 6.0], "the areas of the part");

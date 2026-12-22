@@ -60,6 +60,9 @@ count Z from the faced top, each says before its change **Touch this tool off on
 there**, and the setup sheet says it at each of those operations. **As set** keeps the zero of the setup for every
 operation.
 
+This list is the common one of the setup. One operation can have a Z zero of its own: open it and choose **Z zero**
+among its heights, see [Contour](03-contour.md).
+
 ## The work offset
 
 Choose the offset that holds the zero on the machine in **Offset** on the bar: **G54** for the first setup, **G55**,

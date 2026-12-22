@@ -232,15 +232,15 @@ impl PlanMenu {
         items
     }
 
-    /// The entry that takes the curves of an operation, or the holes of a sketch, again, while the sketch they are of
-    /// changed or their part was brought in again since.
+    /// The entry that takes the curves of an operation, the holes of a sketch or the face its tool is touched off on
+    /// again, while the sketch they are of changed or their part was brought in again since.
     fn taken_again(&self, over: &MenuOver<'_>, row: Named<OperationId>) -> Option<MenuItem> {
         let op = over.section.operation(row.id)?;
         let old = OperationEntry { id: row.id, op };
         // holes are taken again whether of a sketch or of a copy: the walls of the copy carried onto the one held
         let of_holes = op.kind.holes().is_some();
         let word = if of_holes { key!("cam-take-holes-again") } else { key!("cam-take-again") };
-        let takes = !op.kind.curves().is_empty() || of_holes;
+        let takes = !op.kind.curves().is_empty() || of_holes || op.zero.face().is_some();
         if !takes || (!over.section.lies_on_old_copy(op) && over.read.sketch_moved(old).is_none()) {
             return None;
         }

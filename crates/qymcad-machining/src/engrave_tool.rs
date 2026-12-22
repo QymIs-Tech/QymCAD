@@ -29,7 +29,7 @@ use crate::cuts::{DEPTH, DIAMETER, OperationAsked, STEP};
 use crate::engraves::LineSort;
 use crate::kept::OwnSection;
 use crate::named::{RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_between::BETWEEN;
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
@@ -212,7 +212,7 @@ impl EngraveTool {
             spec: &self.spec,
             bench: &self.bench,
             slot: &self.curves,
-            also: Vec::new(),
+            also: self.bar.picks(state),
             ops,
             choices: self.bar.asked(state).chain(chosen).collect(),
             switches: Vec::new(),
@@ -234,7 +234,10 @@ impl Tool for EngraveTool {
 
     /// What was selected before the command is taken at once: the curves, texts and regions of a sketch of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), heights_of(self.sort)))
+        Ok(crate::op_heights::afresh(
+            OpBar::afresh(usual::start_from_selection(&self.spec, start)),
+            heights_of(self.sort),
+        ))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -292,7 +295,7 @@ impl Tool for EngraveTool {
             LineSort::Engrave => BETWEEN.put(state, record.between),
             LineSort::VCarve => state,
         };
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(state, op, &self.section))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -315,6 +318,11 @@ pub(crate) const SKETCH_LINE: qymcad_math::Point3 =
     qymcad_math::Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
 /// Where the contract clicks the long side of the stroke of the sketch on the top of the block on its setup.
 const SKETCH_STROKE: qymcad_math::Point3 = qymcad_math::Point3 { x: 15.0, y: 3.0, z: qymcad_tool::kit::BLOCK.height };
+
+/// Where the contract clicks the top of the block away from its sketch: on its left, as the box of the tool lies over
+/// the block on the right of the pick.
+const BESIDE_THE_SKETCH: qymcad_math::Point3 =
+    qymcad_math::Point3 { x: 3.0, y: 12.0, z: qymcad_tool::kit::BLOCK.height };
 
 /// The fixtures of the contract of a sort: with its sketch selected, drawn alone, and where its curve is clicked.
 struct Fixtures {
@@ -382,7 +390,14 @@ impl crate::command::Offered for EngraveTool {
                 })
                 .collect(),
             items: Vec::new(),
-            sequences: Vec::new(),
+            sequences: OpBar::sequences(
+                &made,
+                TwoClicks {
+                    fixture: Some(fixtures.drawn),
+                    first: Aim::Edge(fixtures.pick),
+                    touched: Aim::Face(BESIDE_THE_SKETCH),
+                },
+            )?,
             reopened: Vec::new(),
             words: Vec::new(),
             modes: match self.sort {

@@ -8,9 +8,9 @@ use qymcad_doc::{SideName, SidePut};
 
 use crate::{
     CamOperation, CamRefusal, CamSection, CamTool, CamToolId, Fixture, FixtureChangeAsk, FixtureId, KitAsk, KitHome,
-    Made, ManualStep, MoveAsk, NcProgram, OpCopies, OperationDraft, OperationId, OperationKind, PlanRow,
+    Made, ManualStep, MoveAsk, NcProgram, OpCopies, OpZero, OperationDraft, OperationId, OperationKind, PlanRow,
     ProgramChangeAsk, ProgramId, ProgramsFolder, RenameAsk, RowsCarryAsk, RowsUseAsk, Setup, SetupCopyAsk, SetupId,
-    rows,
+    TakenFrom, TouchFault, rows,
 };
 
 /// A ROW OF THE PLAN TO BE ADDED: an operation, its tool found in the table or put in, or a manual step.
@@ -286,7 +286,7 @@ fn tool_change_refused(section: &CamSection, ask: &ToolChangeAsk) -> Option<CamR
         return Some(CamRefusal::NumberHeld { number: ask.tool.number });
     }
     section.operations().filter(|entry| entry.op.tool == ask.id).find_map(|entry| {
-        let checked = Checked { setup: entry.op.setup, kind: &entry.op.kind, tool: &ask.tool };
+        let checked = Checked { setup: entry.op.setup, kind: &entry.op.kind, tool: &ask.tool, zero: entry.op.zero };
         section.record_refused(&checked, ChainAge::Kept)
     })
 }
@@ -547,12 +547,20 @@ pub(crate) struct Checked<'a> {
     kind: &'a OperationKind,
     /// The tool.
     tool: &'a CamTool,
+    /// Where the tool is touched off.
+    zero: OpZero,
+}
+
+/// A copy a record was taken from, and what is said where it is of another one.
+struct TakenAs {
+    taken: TakenFrom,
+    stale: CamRefusal,
 }
 
 impl OperationDraft {
     /// The draft as its record is checked.
     pub(crate) fn checked(&self) -> Checked<'_> {
-        Checked { setup: self.setup, kind: &self.kind, tool: &self.tool }
+        Checked { setup: self.setup, kind: &self.kind, tool: &self.tool, zero: self.zero }
     }
 }
 
@@ -570,7 +578,7 @@ impl CamSection {
         let PlanRow::Operation(op) = row else { return self.stands_refused(setup) };
         let Some(tool) = self.tool(op.tool) else { return Some(CamRefusal::NoSuchTool { tool: op.tool }) };
         rows::name_refused(op.name.as_ref())
-            .or_else(|| self.record_refused(&Checked { setup, kind: &op.kind, tool }, ChainAge::Kept))
+            .or_else(|| self.record_refused(&Checked { setup, kind: &op.kind, tool, zero: op.zero }, ChainAge::Kept))
     }
 
     /// THE CHECK OF A RECORD of an operation: its setup held, the part it was taken on one the setup machines, taken
@@ -578,7 +586,12 @@ impl CamSection {
     pub(crate) fn record_refused(&self, op: &Checked<'_>, age: ChainAge) -> Option<CamRefusal> {
         let Some(setup) = self.setup(op.setup) else { return Some(CamRefusal::NoSuchSetup { setup: op.setup }) };
         // every copy it was taken from: of a part the setup machines, of an age `age` allows
-        for taken in op.kind.taken() {
+        let of_kind = op.kind.taken().into_iter().map(|taken| TakenAs { taken, stale: op.kind.stale() });
+        let of_zero = op
+            .zero
+            .face()
+            .map(|face| TakenAs { taken: face.taken(), stale: CamRefusal::TouchFace { fault: TouchFault::OtherCopy } });
+        for TakenAs { taken, stale } in of_kind.chain(of_zero) {
             let Some(part) = self.part(taken.part) else { return Some(CamRefusal::NoSuchPart { part: taken.part }) };
             if !setup.parts.contains(&taken.part) {
                 return Some(CamRefusal::PartNotInSetup { part: taken.part, setup: op.setup });
@@ -588,7 +601,7 @@ impl CamSection {
                 ChainAge::Kept => imports >= 1 && imports <= part.imports,
             });
             if !of_copy {
-                return Some(op.kind.stale());
+                return Some(stale);
             }
         }
         cutter_refused(op.tool, op.kind)

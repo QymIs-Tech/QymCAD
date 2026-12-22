@@ -30,7 +30,7 @@ use crate::drills::{
 };
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_heights::HeightsOf;
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
@@ -213,7 +213,7 @@ impl DrillTool {
                 spec: &self.spec,
                 bench: &self.bench,
                 slot: &self.holes,
-                also: Vec::new(),
+                also: self.bar.picks(state),
                 ops,
                 choices,
                 switches,
@@ -238,7 +238,7 @@ impl Tool for DrillTool {
 
     /// What was selected before the command is taken at once: the holes of it.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(crate::op_heights::afresh(usual::start_from_selection(&self.spec, start), HeightsOf::Cycle))
+        Ok(crate::op_heights::afresh(OpBar::afresh(usual::start_from_selection(&self.spec, start)), HeightsOf::Cycle))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -313,7 +313,7 @@ impl Tool for DrillTool {
         };
         let state = BOTTOM.put(CYCLE.put(state, CycleChoice::of(record.cycle)), bottom);
         let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(state, op, &self.section))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -343,6 +343,10 @@ const TYPICAL_DEPTH: f64 = 5.0;
 /// nearest the front, 20 across about (20, 15).
 pub(crate) const HOLE_RIM: qymcad_math::Point3 =
     qymcad_math::Point3 { x: 20.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
+
+/// Where the contract clicks the top of the block on its setup beside the hole, near the corner at the front.
+pub(crate) const BESIDE_THE_HOLE: qymcad_math::Point3 =
+    qymcad_math::Point3 { x: 5.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height };
 
 /// Where the contract clicks the circle of the sketch on the top of the block: its rim farthest from the front, the
 /// circle 6 across about (10, 10).
@@ -439,7 +443,10 @@ impl crate::command::Offered for DrillTool {
                 .map(|spec| FieldCase { field: spec.key.clone(), typical: typical(&spec.key), outcome: made.clone() })
                 .collect(),
             items: Vec::new(),
-            sequences: Vec::new(),
+            sequences: OpBar::sequences(
+                &made,
+                TwoClicks { fixture: None, first: Aim::Edge(HOLE_RIM), touched: Aim::Face(BESIDE_THE_HOLE) },
+            )?,
             reopened: Vec::new(),
             words: Vec::new(),
             modes: DrillTool::mode_cases(&made)?,

@@ -20,14 +20,14 @@ use qymcad_tool::{FieldKey, code};
 use crate::machining_programs::{NC, two_contours_saved};
 
 /// The entry "Write the setup sheet" of the menu of the row of the first setup pressed.
-fn sheet_pressed(driver: &mut Driver) {
+pub(crate) fn sheet_pressed(driver: &mut Driver) {
     let setup = plan_row_words(driver, key!("cam-plan-setup-row"), 1);
     crate::of_the_row(driver, &setup, key!("cam-menu-write-sheet"));
     driver.settle().expect("the program comes to rest");
 }
 
 /// The pages written into `folder`.
-fn pages_in(folder: &Path) -> Vec<String> {
+pub(crate) fn pages_in(folder: &Path) -> Vec<String> {
     qymcad_harness::files_in(folder)
         .into_iter()
         .filter(|name| Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("html")))

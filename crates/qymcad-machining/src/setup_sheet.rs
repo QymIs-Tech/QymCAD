@@ -471,13 +471,8 @@ fn page_of(saying: &Saying<'_>, title: String, pictures: Vec<PagePicture>) -> Pa
                 .with("words", Arg::Text(words.as_str().to_owned()));
             blocks.push(PageBlock::Note(saying.say(&phrase)));
         }
-        match op.touch {
-            qymcad_cam::ZeroHeight::OnFaced => {
-                let phrase = Phrase::new(key!("cam-sheet-touch-on-faced")).with("number", Arg::count(number));
-                blocks.push(PageBlock::Note(saying.say(&phrase)));
-            }
-            qymcad_cam::ZeroHeight::AsSet => {}
-        }
+        let touched = crate::op_zero::told_on_sheet(op.touch, number);
+        blocks.extend(touched.map(|said| PageBlock::Note(saying.say(&said))));
     }
     blocks.push(PageBlock::Heading(saying.word(key!("cam-sheet-tools"))));
     blocks.push(PageBlock::Table(tools_table(saying)));

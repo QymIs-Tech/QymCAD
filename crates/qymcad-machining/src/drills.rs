@@ -5,8 +5,8 @@
 //! is drilled in - the one reading the operation of the section and the preview of the tool make.
 
 use qymcad_cam::{
-    CamOperation, CamTool, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillRecord, HoleEndKept, HoleMouthKept,
-    HoleTaken, HolesFrom, HolesTaken, OperationKind, PartCopyId, SetupId,
+    CamTool, DeepHole, Diameters, DrillBottom, DrillCycleKind, DrillRecord, HoleEndKept, HoleMouthKept, HoleTaken,
+    HolesFrom, HolesTaken, OperationKind, PartCopyId, SetupId,
 };
 use qymcad_doc::{AnyId, NameId, Refusal, TopoKind};
 use qymcad_math::{Length, Unit3};
@@ -211,7 +211,7 @@ pub(crate) fn holes_read(request: &SectionRequest, read: ChainRead<'_>) -> Resul
     if records.len() != picks.len() {
         return Err(told(&CurvesSaid::Mixed));
     }
-    let kept: Vec<PartCopyId> = operation_named(request, read.section).map(CamOperation::parts).unwrap_or_default();
+    let kept: Vec<PartCopyId> = operation_named(request, read.section).map(|op| op.kind.parts()).unwrap_or_default();
     let setup = crate::op_setup::asked(request, read.section)?.of_plan(read.section, None);
     let ask = SpotsAsk { picks: &records, setup, kept: &kept };
     spot_holes(ask, |part| crate::op_setup::of_parts(request, read.section, &[part.id]), read)
@@ -476,6 +476,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         kind: OperationKind::Drill(record),
         coolant: crate::op_coolant::COOLANT.asked(request),
         turn: crate::op_spindle::SPINDLE_TURN.asked(request),
+        zero: qymcad_cam::OpZero::AsSetup,
         part_at: None,
         beside: Vec::new(),
         bottom: None,
@@ -568,6 +569,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
                 kind: OperationKind::Drill(record),
                 coolant,
                 turn,
+                zero: qymcad_cam::OpZero::AsSetup,
                 part_at: None,
                 beside: Vec::new(),
                 bottom: None,

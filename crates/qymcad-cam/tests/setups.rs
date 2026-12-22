@@ -84,6 +84,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
     let mill = CamTool::fresh_end_mill();
     let add_with = |tool: &CamTool, kind| {
         CamOp::Record(RecordOp::AddOperation(Box::new(OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
@@ -234,6 +235,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let contour = |c: CurvesTaken| OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,
@@ -296,13 +298,8 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
             op: CamOp::Record(RecordOp::ChangeOperation(Box::new(OperationChangeAsk {
                 id: operation,
                 op: OperationDraft {
-                    copies: qymcad_cam::OpCopies::One,
-                    setup,
-                    name: None,
-                    coolant: Coolant::Off,
-                    turn: qymcad_toolpath::SpindleTurn::Clockwise,
-                    tool: mill.clone(),
                     kind: OperationKind::Pocket(PocketRecord::of(vec![chain(one, 4)], &mill)),
+                    ..contour(chain(one, 4))
                 },
             }))),
             refused: CamRefusal::KindChanged { operation },
@@ -474,6 +471,7 @@ fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
 /// The draft of an operation of `kind` in `setup` cutting with `tool`, nothing else asked of it.
 fn draft_in(setup: SetupId, tool: CamTool, kind: OperationKind) -> OperationDraft {
     OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,
@@ -576,6 +574,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
     let drill = CamTool::fresh_drill(Length::mm(3.0));
     let drafts = vec![
         OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
@@ -585,6 +584,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
         OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup,
             name: None,
@@ -706,6 +706,7 @@ fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_
     let Made::Setup(setup) = made.made else { panic!("a setup made") };
     let mill = CamTool::fresh_end_mill();
     let draft = |kind| OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,

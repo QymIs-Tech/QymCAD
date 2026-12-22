@@ -219,6 +219,11 @@ pub enum DriverError {
         /// The turn of each, in the order of the plan.
         found: Vec<qymcad_toolpath::SpindleTurn>,
     },
+    /// The tools of the operations are not touched off as it was chosen in the box of one of them.
+    NotTouchedOff {
+        /// Where the tool of each is touched off, in the order of the plan.
+        found: Vec<qymcad_cam::OpZero>,
+    },
     /// No tick stands on the line of a row, left of it.
     NoTick {
         /// The line of the row.
@@ -353,6 +358,7 @@ impl fmt::Display for DriverError {
                 write!(f, "the order of the operations {before:?} carried as {carried:?}")
             }
             DriverError::NotCooled { found } => write!(f, "the operations are cooled by {found:?}"),
+            DriverError::NotTouchedOff { found } => write!(f, "the tools are touched off at {found:?}"),
             DriverError::NotTurned { found } => write!(f, "the spindle turns for the operations {found:?}"),
             DriverError::NoTick { line } => write!(f, "no tick stands left of the row at {line:?}"),
             DriverError::NotHidden { cut } => write!(

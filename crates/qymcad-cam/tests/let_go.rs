@@ -41,6 +41,7 @@ fn square(part: PartCopyId, low: f64) -> CurvesTaken {
 /// An operation of the kind `kind` of the one setup of `held`.
 fn draft(held: &SetUp, tool: &CamTool, kind: OperationKind) -> OperationDraft {
     OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup: held.setups[0],
         name: None,

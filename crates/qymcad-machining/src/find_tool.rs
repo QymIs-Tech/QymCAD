@@ -17,7 +17,7 @@ use qymcad_tool::{
     After, AfterApply, Aim, Back, BoxLayout, BoxPlace, CommandRow, ContextCase, ContextKind, Derived, Draft,
     DraftRefusal, Ends, Flow, Follow, FrameHooks, HitAnswer, InputRef, Made, ModeOutcome, Need, OpCode, Outcome, Pick,
     PressAnswer, PressKey, PreviewKind, Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset,
-    SectionOutcome, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract,
+    SectionOutcome, SectionRequest, Shown, SlotKey, SlotSpec, TakenBy, Takes, TakesBefore, Tool, ToolContract,
     ToolRead, ToolSpec, ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, usual,
 };
 
@@ -102,8 +102,7 @@ impl FindTool {
 
     /// The request the tool holds now: the copy picked; what Enter asks and the preview reads.
     fn drafted_request(&self, state: &ToolState) -> Draft {
-        let picks: Vec<SlotPut> =
-            state.values(&self.copy).iter().map(|value| SlotPut { slot: self.copy.clone(), value: *value }).collect();
+        let picks = crate::tool_parts::slot_puts(state, &self.copy);
         if picks.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.copy.clone()));
         }

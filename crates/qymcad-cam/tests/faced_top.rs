@@ -15,8 +15,8 @@ use proptest::prelude::*;
 use qymcad_cam::{
     Before, CamOp, CamSection, CamTool, ContourRecord, CurvesTaken, FaceRecord, FaceTo, HeightAt, HeightFrom, Margins,
     MarginsAsked, OpCopies, OpHeights, OperationDraft, OperationId, OperationInput, OperationKind, OperationParts,
-    PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, ZeroHeight, apply,
-    laid_path,
+    PartCopyId, PocketRecord, RecordOp, RowUse, RowsUseAsk, Setup, SetupAsk, SetupId, Stock, TouchOff, ZeroHeight,
+    ZeroIn, apply, laid_path,
 };
 use qymcad_math::work::{Counted, WorkKind, counted};
 use qymcad_math::{Length, Point3, Vec3, tol};
@@ -55,6 +55,7 @@ impl Bench {
     /// `kind` added at the end of the plan, cut with a fresh end mill.
     fn add(&mut self, kind: OperationKind) -> OperationId {
         let draft = OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: OpCopies::One,
             setup: self.setup,
             name: None,
@@ -84,7 +85,7 @@ impl Bench {
     /// The highest the operation `id` cuts at, as its program is computed where it stands in the plan.
     fn highest(&self, id: OperationId) -> Highest {
         let op = self.section.operation(id).expect("the row");
-        let laid = self.section.measured_to_cut(self.setup, Before::Op(id)).expect("measured");
+        let laid = self.section.measured_to_cut(self.zero_in(id)).expect("measured");
         let tool = self.section.tool(op.tool).expect("its tool");
         let parts = OperationParts::of(&self.section, &op.kind);
         let input = OperationInput { kind: &op.kind, tool, setup: laid, parts: &parts, turn: op.turn };
@@ -110,7 +111,18 @@ struct Highest {
 impl Bench {
     /// Where the tool of the operation `id` is touched off.
     fn touch(&self, id: OperationId) -> ZeroHeight {
-        self.section.touched_off(self.setup, Before::Op(id)).expect("measured")
+        match self.section.touched_off(self.zero_in(id)).expect("measured") {
+            TouchOff::AsSet => ZeroHeight::AsSet,
+            TouchOff::OnFaced => ZeroHeight::OnFaced,
+            other @ (TouchOff::SetBack { .. } | TouchOff::OnFace { .. }) => {
+                panic!("a setup alone moves a zero no other way: {other:?}")
+            }
+        }
+    }
+
+    /// The operation `id` where it stands, as it asks its zero.
+    fn zero_in(&self, id: OperationId) -> ZeroIn {
+        self.section.operation(id).expect("the row").zero_in(id)
     }
 }
 
@@ -243,7 +255,7 @@ proptest! {
             let setup = setup.as_ref().expect("measured");
             let before = Before::Op(*id);
             prop_assert_eq!(setup.found, bench.section.measured_before(bench.setup, before).expect("measured"));
-            prop_assert_eq!(setup.to_cut, bench.section.measured_to_cut(bench.setup, before).expect("measured"));
+            prop_assert_eq!(setup.to_cut, bench.section.measured_to_cut(bench.zero_in(*id)));
         }
         // the worked rows and all of them: two walks, whatever the plan
         let walked = work.of(WorkKind::PlanRowWalked);

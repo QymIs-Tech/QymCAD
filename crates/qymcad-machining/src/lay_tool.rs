@@ -22,8 +22,8 @@ use qymcad_tool::{
     FieldDefault, FieldEntry, FieldOrigin, FieldSet, FieldValue, Flow, Follow, FrameHooks, GizmoFrame, GizmoMoves,
     HitAnswer, IconId, Made, MoveGizmo, Naming, Need, OpCode, Outcome, Pick, PressAnswer, PressKey, PreviewKind,
     Product, ProductKind, RefusalKind, Remember, ReopenTarget, Reset, SectionOutcome, SectionRequest, Shown, SlotFill,
-    SlotKey, SlotPut, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec,
-    ToolStart, ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
+    SlotKey, SlotSpec, SlotValue, TakenBy, Takes, TakesBefore, Tool, ToolContract, ToolRead, ToolSpec, ToolStart,
+    ToolState, Wanted, WorkbenchId, WrongAim, gizmo_typical, usual,
 };
 use qymcad_tool::{ContextCase, ContextKind, ModeOutcome, ProductSet};
 
@@ -108,8 +108,7 @@ impl LayTool {
     /// THE REQUEST THE TOOL HOLDS NOW: the copy picked and the numbers its fields hold - where it is to stand; `None`
     /// while nothing is picked. A field that holds no number is left out, the copy staying where it stands along it.
     fn request_of(&self, state: &ToolState, read: &ToolRead<'_>) -> Option<SectionRequest> {
-        let picks: Vec<SlotPut> =
-            state.values(&self.part).iter().map(|value| SlotPut { slot: self.part.clone(), value: *value }).collect();
+        let picks = crate::tool_parts::slot_puts(state, &self.part);
         if picks.is_empty() {
             return None;
         }

@@ -59,6 +59,7 @@ mod machining_manual;
 mod machining_margins;
 mod machining_menu;
 mod machining_op_setup;
+mod machining_op_zero;
 mod machining_outline;
 mod machining_pattern;
 mod machining_pick;

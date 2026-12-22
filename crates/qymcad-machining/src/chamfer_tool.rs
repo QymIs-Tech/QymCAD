@@ -26,7 +26,7 @@ use crate::command::{BarCommand, CamGroup, CommandHead, bar_row};
 use crate::cuts::{DIAMETER, INSIDE, OperationAsked};
 use crate::kept::OwnSection;
 use crate::named::{OperationSort, RowSort, kind_of, record_of};
-use crate::op_bar::OpBar;
+use crate::op_bar::{OpBar, TwoClicks};
 use crate::op_layout::lay_in_sections;
 use crate::op_rates::Rates;
 use crate::section::CamStep;
@@ -156,7 +156,7 @@ impl ChamferTool {
             spec: &self.spec,
             bench: &self.bench,
             slot: &self.chain,
-            also: Vec::new(),
+            also: self.bar.picks(state),
             ops,
             choices: self.bar.asked(state).collect(),
             switches: [&self.inside, &self.conventional]
@@ -181,7 +181,7 @@ impl Tool for ChamferTool {
 
     /// What was selected before the command is taken at once: a face or edges of a copy.
     fn start(&self, start: &ToolStart, _read: &ToolRead<'_>) -> Result<ToolState, Refusal> {
-        Ok(usual::start_from_selection(&self.spec, start))
+        Ok(OpBar::afresh(usual::start_from_selection(&self.spec, start)))
     }
 
     fn hit(&self, state: &ToolState, pick: &Pick, _read: &ToolRead<'_>) -> HitAnswer {
@@ -237,7 +237,7 @@ impl Tool for ChamferTool {
         state.switches.insert(self.inside.clone(), inside);
         state.switches.insert(self.conventional.clone(), crate::wall_fields::direction_lit(record.direction));
         let state = crate::op_heights::reopened(Rates::from(record.rates).reopened(state), &op.kind);
-        Ok(self.bar.reopened(state, op))
+        Ok(self.bar.reopened(state, op, &self.section))
     }
 
     fn hooks(&self) -> Option<&dyn FrameHooks> {
@@ -299,7 +299,14 @@ impl crate::command::Offered for ChamferTool {
                 })
                 .collect(),
             items: Vec::new(),
-            sequences: Vec::new(),
+            sequences: OpBar::sequences(
+                &made,
+                TwoClicks {
+                    fixture: None,
+                    first: Aim::Face(qymcad_tool::kit::BLOCK.top()),
+                    touched: Aim::Face(qymcad_tool::kit::BLOCK.top()),
+                },
+            )?,
             reopened: Vec::new(),
             words: Vec::new(),
             modes: OpBar::cases(&made, CutterUse::Flank)?,

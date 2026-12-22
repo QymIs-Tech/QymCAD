@@ -204,9 +204,7 @@ impl SetupTool {
     /// the document's names worked out here, as the section reads no names), the zero chosen. What Enter asks, and
     /// what the preview reads the setup from, by the one reading of the section ([`crate::setups::asked`]).
     fn drafted_request(&self, state: &ToolState, read: &ToolRead<'_>) -> Draft {
-        let put = |slot: &SlotKey| -> Vec<SlotPut> {
-            state.values(slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect()
-        };
+        let put = |slot: &SlotKey| crate::tool_parts::slot_puts(state, slot);
         let parts = put(&self.parts);
         if parts.is_empty() {
             return Draft::Waiting(Wanted::Slot(self.parts.clone()));

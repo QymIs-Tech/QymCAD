@@ -12,13 +12,14 @@ use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, tol};
 use qymcad_notice::Notice;
 use qymcad_ops::DerivedFacts;
+use qymcad_phrase::Phrase;
 use qymcad_raster::OverlayList;
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     Aim, BoxRow, Budget, Condition, Derived, Draft, DraftRefusal, FieldAnchor, FieldDefault, FieldEntry, FieldKey,
-    FieldOrigin, FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, Product, SectionRequest,
-    Shown, SlotKey, SlotPut, SwitchIs, SwitchKey, SwitchLook, SwitchSpec, ToolContract, ToolRead, ToolSpec, ToolState,
-    Wanted, WorkbenchId, usual,
+    FieldOrigin, FieldSet, FieldSpec, FieldValue, InputRef, Lit, ModeIs, Naming, OpCode, OptionOf, OptionWords,
+    Product, SectionRequest, Shown, SlotKey, SlotPut, SlotSpec, SwitchIs, SwitchKey, SwitchLook, SwitchSpec,
+    ToolContract, ToolRead, ToolSpec, ToolState, Wanted, WorkbenchId, usual,
 };
 use qymcad_value::{NumberKind, Quantity, Range, ValueSpec, ZeroRule};
 
@@ -178,6 +179,20 @@ pub(crate) struct Ops<'a> {
     pub(crate) change: &'a OpCode,
 }
 
+/// What the slot `slot` of `state` holds, as a request carries it.
+pub(crate) fn slot_puts(state: &ToolState, slot: &SlotKey) -> Vec<SlotPut> {
+    state.values(slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect()
+}
+
+/// What `slot` asks for while it is shown and holds nothing, for the plate of its tool.
+pub(crate) fn slot_asks(slot: &SlotSpec, state: &ToolState) -> Option<OptionWords> {
+    (slot.shown.holds(state) && state.values(&slot.key).is_empty()).then(|| OptionWords {
+        of: OptionOf::Slot(slot.key.clone()),
+        word: Phrase::of_key(slot.ask.clone()),
+        hint: None,
+    })
+}
+
 /// THE REQUEST A TOOL OF THE SECTION HOLDS NOW: the picks of its slot, the numbers its fields read (a formula of the
 /// document's names worked out here, as the section reads no names; a field not worked out yet, and one the tool
 /// itself offers that nobody typed, left out: the reading takes what it offers now), its choices and switches;
@@ -185,8 +200,7 @@ pub(crate) struct Ops<'a> {
 /// is picked.
 pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAsk<'_>) -> Draft {
     let DraftAsk { spec, bench, slot, also, ops, choices, switches } = ask;
-    let mut picks: Vec<SlotPut> =
-        state.values(slot).iter().map(|value| SlotPut { slot: slot.clone(), value: *value }).collect();
+    let mut picks = slot_puts(state, slot);
     if picks.is_empty() {
         return Draft::Waiting(Wanted::Slot(slot.clone()));
     }
@@ -468,10 +482,7 @@ impl FirstChoice {
     /// The choice as the live list shows it, first.
     pub(crate) fn live(self) -> Option<qymcad_tool::LiveChoice> {
         let key = qymcad_tool::ChoiceKey::new(self.code).ok()?;
-        Some(qymcad_tool::LiveChoice {
-            key,
-            name: qymcad_phrase::DisplayName::Made(qymcad_phrase::Phrase::new(self.word)),
-        })
+        Some(qymcad_tool::LiveChoice { key, name: qymcad_phrase::DisplayName::Made(Phrase::new(self.word)) })
     }
 }
 

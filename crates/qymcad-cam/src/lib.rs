@@ -55,6 +55,7 @@ mod kit;
 mod let_go;
 mod manual;
 mod op;
+mod op_zero;
 mod operation;
 mod path;
 mod pocket;
@@ -109,6 +110,7 @@ pub use kit::{KitAsk, KitBytes, KitHeld, KitHome, KitPart, ResourceText, kit_nam
 pub use let_go::{AskedAt, CutLoose};
 pub use manual::{ManualStep, PlanRow, RowEntry, RowUse, StepWords, StepsAround};
 pub use op::{Applied, Bring, CamOp, CopyHeld, ImportAsk, LayAsk, Made, ReimportAsk, RemoveAsk, apply, check};
+pub use op_zero::{Doubted, OpZero, TouchDoubt, TouchFace, TouchFault, TouchOff, ZeroIn};
 pub use operation::{
     CamOperation, ContourRecord, ContourSide, CutView, HeightAt, HeightFrom, JobValues, OpHeights, OpRates, OpTabs,
     OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues,

@@ -80,6 +80,7 @@ fn contour_on(part: PartCopyId, setup: SetupId, mill: f64, stock: Stock) -> Oper
     };
     let record = ContourRecord { stock_to_leave: left, ..ContourRecord::of(vec![chain(part, 4)], &tool) };
     OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,

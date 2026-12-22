@@ -241,11 +241,9 @@ THE PATH OF A FACING: the whole top of the stock of its setup taken off, down to
 - `impl CamSection`
   - `pub fn measured_before(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS AN OPERATION STANDING `before` FINDS IT: measured ([`CamSection::measured`]), its top faced down to the floor of every worked facing of the setup above it in the plan, each measured from the top those before it left.
   - `pub fn setups_found(&self) -> BTreeMap<OperationId, Result<SetupFound, CamRefusal>>` - THE SETUP AS EVERY OPERATION OF THE PLAN FINDS IT, in one walk of the plan: for each what [`CamSection::measured_before`] and [`CamSection::measured_to_cut`] answer standing before it, or their refusal.
-  - `fn found_of(&self, setup: SetupId, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal>` - The setup `setup` left as `laid`, with its zero where the program of a cut reads it.
+  - `fn found_of(&self, op: &CamOperation, laid: Result<SetupLaid, CamRefusal>) -> Result<SetupFound, CamRefusal>` - The setup of `op` left as `laid`, with its zero where the program of `op` reads it.
   - `fn faced_by(&self, laid: SetupLaid, op: &CamOperation) -> SetupLaid` - The setup left as `laid` once `op` is cut in it: its top faced down to the floor of a facing; as it stands for any other operation and for a facing whose face or part is gone.
-  - `pub fn measured_to_cut(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS THE PROGRAM OF AN OPERATION STANDING `before` READS IT: the material left ([`CamSection::measured_before`]), its zero moved onto the faced floor where the setup has its tools touched off there ([`SetupLaid::zero_touched`]).
-  - `pub fn touched_off(&self, setup: SetupId, before: Before) -> Result<ZeroHeight, CamRefusal>` - WHERE THE TOOL OF AN OPERATION STANDING `before` IN `setup` IS TOUCHED OFF ([`SetupLaid::touch`]).
-  - `fn zero_height_of(&self, setup: SetupId) -> Result<ZeroHeight, CamRefusal>` - Where `setup` asks its tools touched off after a facing.
+  - `pub fn measured_to_cut(&self, at: ZeroIn) -> Result<SetupLaid, CamRefusal>` - THE SETUP AS THE PROGRAM OF THE OPERATION `at` READS IT: the material left ([`CamSection::measured_before`]), its zero where the operation has its tool touched off ([`crate::OpZero`]).
 - `pub(crate) fn top_refs_laid(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<HeightRefs, CamRefusal>` - THE HEIGHTS A FACING DOWN TO THE TOP OF `part`, the copy of `of`, IN `setup` IS RESOLVED BY: the top of the stock, the chain the top of the part's box.
 - `pub struct PartLevels` - How high the box of a part stands in a setup, over its zero: the side the spindle meets first and the side on the table.
 - `pub(crate) fn levels_of(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<PartLevels, CamRefusal>` - THE LEVELS OF `part`, the copy of `of`, AS `setup` SEES IT: the highest and the lowest corner of its box.
@@ -586,6 +584,41 @@ The operations of the CAM section: bring parts in, bring one in again, take one 
 - `fn import(step: &mut Step, ask: &ImportAsk) -> Result<(), CamRefusal>` - Every body of `ask` brought in as a part of its own, laid on the table beside the parts before it ([`Bring::landing`]), its copy its first side file.
 - `fn reimport(step: &mut Step, ask: &ReimportAsk) -> Result<(), CamRefusal>` - The part of `ask` brought in again: its old copy dropped, the new one put under the next count of its imports; of a sheet as thick otherwise, the cuts that went through it go through it still ([`CamSection::cut_through`]).
 
+## `qymcad_cam::op_zero`
+
+WHERE THE TOOL OF ONE OPERATION IS TOUCHED OFF FOR ITS Z ZERO: as its setup says, at the zero as set, on the faced
+
+- `pub enum OpZero` - WHERE THE TOOL OF AN OPERATION IS TOUCHED OFF for its Z zero.
+- `pub struct TouchFace` - THE FACE A TOOL IS TOUCHED OFF ON, as it was picked: a face by its name, so it is found again on a part brought in anew, never a bare point that would stay at an old height.
+- `impl TouchFace`
+  - `pub fn taken(self) -> TakenFrom` - The copy it was picked on.
+- `impl OpZero`
+  - `pub(crate) fn is_as_setup(&self) -> bool` - Whether it is as the setup says: what an operation keeps unwritten, so a file of none reads as before.
+  - `pub fn face(self) -> Option<TouchFace>` - The face it is touched off on, if one was picked.
+  - `pub fn blanked(self) -> OpZero` - It with no geometry of a part: a face picked is the setup's word again, as a template holds it.
+- `enum Touched` - WHERE A TOOL IS TOUCHED OFF, resolved in its setup: the levels over the zero as set.
+- `pub enum TouchOff` - WHAT THE OPERATOR DOES FOR THE Z ZERO OF AN OPERATION before its tool cuts.
+- `pub enum TouchFault` - Why the face a tool is touched off on cannot be taken: the operation is not cut until it is picked again.
+- `impl TouchFault`
+  - `pub(crate) fn key(self) -> Key` - Its words.
+- `pub enum TouchDoubt` - Why the face a tool is to be touched off on may not be there to touch.
+- `pub struct ZeroIn` - An operation asked about where in the plan it stands.
+- `impl CamOperation`
+  - `pub fn zero_in(&self, id: OperationId) -> ZeroIn` - The operation kept under `id` as it asks its zero.
+- `impl OperationDraft`
+  - `pub fn zero_in(&self, before: Before) -> ZeroIn` - The draft, to be cut `before`, as it asks its zero.
+- `impl CamSection`
+  - `fn touched(&self, setup: SetupId, laid: SetupLaid, zero: OpZero) -> Result<Touched, CamRefusal>` - Where `zero` has the tool of an operation touched off in its setup left as `laid`.
+  - `fn face_level(&self, face: TouchFace, laid: SetupLaid) -> Result<f64, CamRefusal>` - How high `face` stands over the zero of the setup `laid`.
+  - `pub(crate) fn zeroed(&self, setup: SetupId, laid: SetupLaid, zero: OpZero) -> Result<SetupLaid, CamRefusal>` - THE SETUP LEFT AS `laid` WITH ITS AXES WHERE THE TOOL OF `zero` IS TOUCHED OFF: moved along Z onto the level touched, its stock measured from there.
+  - `pub fn touched_off(&self, at: ZeroIn) -> Result<TouchOff, CamRefusal>` - WHAT THE OPERATOR DOES FOR THE Z ZERO OF THE OPERATION `at` before it is cut ([`TouchOff`]).
+  - `fn zero_moved_before(&self, at: ZeroIn) -> Result<bool, CamRefusal>` - Whether an operation worked in the setup before `at` was touched off elsewhere than at the zero as set: any of them, not the last alone - a program may be written of some of the operations of the setup, the one that set the zero back left out of it.
+  - `pub fn touch_doubted(&self, at: ZeroIn) -> Option<TouchDoubt>` - WHY THE FACE THE TOOL OF `at` IS TOUCHED OFF ON MAY NOT BE THERE TO TOUCH; `None` where it may, for an operation touched off on no face, and for a stock that is no solid block - a casting or a rest of another setup may have it bare from the start.
+  - `pub fn touches_doubted(&self) -> Vec<Doubted>` - THE OPERATIONS WHOSE FACE TO TOUCH OFF ON MAY NOT BE THERE ([`CamSection::touch_doubted`]), in the order of the plan.
+  - `fn floors_at(&self, kind: &OperationKind, at: FloorAt) -> bool` - Whether `kind` leaves a floor of the part of `at` at its level: a cut whose bottom stands there, a hole that ends or opens there - the floor of a counterbore.
+- `struct FloorAt` - A floor looked for among the cuts of a setup.
+- `pub struct Doubted` - An operation whose tool is touched off on a face that may not be there to touch.
+
 ## `qymcad_cam::operation`
 
 The operations of a setup: what it cuts, each a record of its kind with the values it was asked with. The one job
@@ -598,8 +631,9 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
   - `pub fn operation(self, tool: CamToolId) -> CamOperation` - The operation the draft is, cutting with the tool of the table `tool`.
 - `impl CamOperation`
   - `pub fn asked_with(&self, tool: CamTool) -> OperationDraft` - The operation as it would be asked, cutting with the whole tool `tool` its id names.
-  - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
-  - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies it cuts, each once, in the order taken.
+  - `pub fn taken(&self) -> Vec<TakenFrom>` - The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part, and the one its tool is touched off on.
+  - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts of the copies it was taken from, each once, in the order taken.
+- `fn parts_of(taken: Vec<TakenFrom>) -> Vec<PartCopyId>` - The parts of `taken`, each once, in the order taken.
 - `impl OperationKind`
   - `pub fn parts(&self) -> Vec<PartCopyId>` - The parts whose copies the operation cuts, each once, in the order taken: of an operation held and of one drafted by a tool alike.
   - `pub fn taken(&self) -> Vec<TakenFrom>` - THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the bringing in of that part - one for all but a contour, a pocket and flat areas, taken of one part or several.
@@ -856,6 +890,7 @@ The operations on the records of the CAM section that copy no shape: choose the 
 - `fn setup_made(section: &mut CamSection, ask: &SetupAsk) -> Result<RecordStep, CamRefusal>` - The setup of `ask` made, the one worked in from now on; the machine chosen with it the project's where none was.
 - `fn put_draft(section: &mut CamSection, id: OperationId, op: &OperationDraft) -> Result<(), CamRefusal>` - The draft `op` put under `id`, its tool found in the table or put in.
 - `pub(crate) struct Checked` - What the check of a record of an operation reads: its setup, what it does, the tool it cuts with.
+- `struct TakenAs` - A copy a record was taken from, and what is said where it is of another one.
 - `impl OperationDraft`
   - `pub(crate) fn checked(&self) -> Checked<'_>` - The draft as its record is checked.
 - `impl CamSection`
@@ -869,6 +904,7 @@ The operations on the records of the CAM section that copy no shape: choose the 
 Why a change of the CAM section, or its bytes, are refused, in named variants. The one job owned here: every
 
 - `pub enum CamRefusal` - Why a change of the CAM section, or its bytes, are refused.
+- `fn with_most(key: Key, most: Arg) -> Phrase` - The words of `key`, `most`, the most allowed, said in them.
 - `impl Said for CamRefusal`
   - `fn phrase(&self) -> Phrase`
   - `fn tone(&self) -> Tone`
@@ -1057,8 +1093,8 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `pub fn in_setup(self, world: Point3) -> Point3` - THE POINT `world` IN THE AXES OF THE SETUP.
   - `pub fn stock_top(self) -> f64` - The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup.
   - `pub fn faced_to(self, floor: f64) -> SetupLaid` - The setup with its top faced down to `floor`: a floor over the material left leaves it as it is.
-  - `pub fn touch(self, asked: ZeroHeight) -> ZeroHeight` - WHERE A TOOL OF A CUT IN THIS SETUP AS IT STANDS IS TOUCHED OFF, the setup asking `asked`: on the faced floor only where a facing left one under the top of the stock.
-  - `pub fn zero_touched(self, asked: ZeroHeight) -> SetupLaid` - THE SETUP WITH ITS AXES WHERE A TOOL IS TOUCHED OFF ([`SetupLaid::touch`]): moved along its Z down onto the faced floor, its stock measured from there; the world it stands in and the zero as set are the same.
+  - `pub(crate) fn faced(self) -> Option<f64>` - THE FLOOR A FACING LEFT UNDER THE TOP OF THE STOCK, over the zero; `None` where nothing is faced.
+  - `pub(crate) fn zero_at_level(self, level: f64) -> SetupLaid` - THE SETUP WITH ITS AXES MOVED ALONG ITS Z TO `level`, where a tool is touched off, its stock measured from there; the world it stands in and the zero as set are the same.
   - `pub fn table(self) -> Placement` - THE TABLE UNDER THE STOCK IN THE WORLD: its axes the setup's, its origin the middle of its top.
   - `pub fn on_table(self) -> Span3` - The box of the stock as it lies on the table: from the middle of its top.
 - `pub struct SetupEntry` - One setup of the section with its id.

@@ -40,6 +40,9 @@ pub struct CamOperation {
     /// Where it is cut again; written only for copies, so a file of none reads as before.
     #[serde(default, skip_serializing_if = "OpCopies::is_one")]
     pub copies: OpCopies,
+    /// Where its tool is touched off for its Z zero; written only where it is not as its setup says.
+    #[serde(default, skip_serializing_if = "crate::OpZero::is_as_setup")]
+    pub zero: crate::OpZero,
 }
 
 /// Whether `coolant` is off.
@@ -73,6 +76,8 @@ pub struct OperationDraft {
     pub turn: SpindleTurn,
     /// Where it is cut again.
     pub copies: OpCopies,
+    /// Where its tool is touched off for its Z zero.
+    pub zero: crate::OpZero,
 }
 
 impl OperationDraft {
@@ -87,6 +92,7 @@ impl OperationDraft {
             coolant: self.coolant,
             turn: self.turn,
             copies: self.copies,
+            zero: self.zero,
         }
     }
 }
@@ -103,20 +109,33 @@ impl CamOperation {
             coolant: self.coolant,
             turn: self.turn,
             copies: self.copies,
+            zero: self.zero,
         }
     }
 
-    /// The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part.
+    /// The copies it was taken from, whatever its kind: each part it cuts and the bringing in of that part, and the one
+    /// its tool is touched off on.
     #[must_use]
     pub fn taken(&self) -> Vec<TakenFrom> {
-        self.kind.taken()
+        self.kind.taken().into_iter().chain(self.zero.face().map(crate::TouchFace::taken)).collect()
     }
 
-    /// The parts whose copies it cuts, each once, in the order taken.
+    /// The parts of the copies it was taken from, each once, in the order taken.
     #[must_use]
     pub fn parts(&self) -> Vec<PartCopyId> {
-        self.kind.parts()
+        parts_of(self.taken())
     }
+}
+
+/// The parts of `taken`, each once, in the order taken.
+fn parts_of(taken: Vec<TakenFrom>) -> Vec<PartCopyId> {
+    let mut parts: Vec<PartCopyId> = Vec::new();
+    for taken in taken {
+        if !parts.contains(&taken.part) {
+            parts.push(taken.part);
+        }
+    }
+    parts
 }
 
 impl OperationKind {
@@ -124,13 +143,7 @@ impl OperationKind {
     /// drafted by a tool alike.
     #[must_use]
     pub fn parts(&self) -> Vec<PartCopyId> {
-        let mut parts: Vec<PartCopyId> = Vec::new();
-        for taken in self.taken() {
-            if !parts.contains(&taken.part) {
-                parts.push(taken.part);
-            }
-        }
-        parts
+        parts_of(self.taken())
     }
 
     /// THE COPIES THE OPERATION WAS TAKEN FROM, whatever its kind, in the order taken: the part of each and the

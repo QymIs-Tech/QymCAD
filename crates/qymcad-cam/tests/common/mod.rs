@@ -205,6 +205,7 @@ impl SetUp {
         let mill = CamTool::fresh_end_mill();
         let record = ContourRecord::of(vec![chain(self.parts[at], 4)], &mill);
         OperationDraft {
+            zero: qymcad_cam::OpZero::AsSetup,
             copies: qymcad_cam::OpCopies::One,
             setup: self.setups[at],
             name: None,
@@ -289,6 +290,7 @@ pub(crate) fn rates() -> AxisFeeds {
 pub(crate) fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDraft> {
     let mill = CamTool::fresh_end_mill();
     let draft = |tool: CamTool, kind| OperationDraft {
+        zero: qymcad_cam::OpZero::AsSetup,
         copies: qymcad_cam::OpCopies::One,
         setup,
         name: None,

@@ -55,7 +55,8 @@ pub(crate) struct RowsRead<'a> {
     standing: BTreeMap<&'a RowCode, &'a Watched>,
     /// The section as the document keeps it, with the copies of the parts.
     sides: Option<&'a qymcad_doc::Section>,
-    /// What the rows of the operations cut in a piece let go before them say of it.
+    /// What the rows of the operations cut in a piece let go before them say of it, and of those whose tool is touched
+    /// off on a face that may not be there to touch.
     loose: BTreeMap<OperationId, Phrase>,
 }
 
@@ -195,10 +196,13 @@ impl<'a> RowsRead<'a> {
     }
 }
 
-/// What the rows of the operations of `section` cut in a piece let go before them say of it. The names of those that
-/// let it go are read in one walk of the plan.
+/// What the rows of the operations of `section` cut in a piece let go before them say of it, and of those whose tool is
+/// touched off on a face still covered or cut away. A row says one thing: a piece nothing holds goes before the face,
+/// which the tool of the operation says too. The names of those that let it go are read in one walk of the plan.
 fn loose_words(section: &CamSection, own: &OwnSection, view: &BenchView<'_>) -> BTreeMap<OperationId, Phrase> {
-    let mut said = BTreeMap::new();
+    let doubted = own.doubted_in(view.doc);
+    let mut said: BTreeMap<OperationId, Phrase> =
+        doubted.iter().map(|one| (one.operation, crate::op_zero::doubt_words(one.doubt))).collect();
     let loose = own.cut_loose_in(view.doc);
     if loose.is_empty() {
         return said;
@@ -206,7 +210,7 @@ fn loose_words(section: &CamSection, own: &OwnSection, view: &BenchView<'_>) -> 
     let names = operation_names(section);
     for one in loose.iter() {
         if let Some(cut) = names.get(&one.by) {
-            said.entry(one.operation).or_insert_with(|| crate::let_go::words(cut.clone()));
+            said.insert(one.operation, crate::let_go::words(cut.clone()));
         }
     }
     said
@@ -320,17 +324,20 @@ impl LostRead<'_> {
             return None;
         }
         let sides = self.sides?;
-        let drawn = entry.op.parts().into_iter().find_map(|id| {
+        let lost = entry.op.parts().into_iter().filter_map(|id| {
             let part = self.section.part(id)?;
             let side = crate::laid::copy_side(sides, qymcad_cam::PartEntry { id, part })?;
             match self.facts.drawn_shape(side) {
-                qymcad_ops::ShapeDrawn::Drawn(drawn) => Some(drawn),
+                qymcad_ops::ShapeDrawn::Drawn(drawn) => {
+                    let copy = crate::chain::FreshCopy { part: id, drawn: &drawn };
+                    crate::carry::lost_of(entry, copy, self.facts)
+                }
                 qymcad_ops::ShapeDrawn::Waiting
                 | qymcad_ops::ShapeDrawn::Refused(_)
                 | qymcad_ops::ShapeDrawn::Unfinished => None,
             }
-        })?;
-        let lost = crate::carry::lost_of(entry, &drawn, self.facts)?;
+        });
+        let lost = lost.reduce(crate::carry::CarryLost::and)?;
         Some(Notice { tone: lost.tone(), phrase: lost.phrase() })
     }
 

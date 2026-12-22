@@ -98,10 +98,10 @@ pub(crate) struct PathFound {
     pub(crate) runs: Vec<Overlay>,
 }
 
-/// What the path of one operation is held under, and the setup it is computed in.
+/// What the path of one operation is held under, and the setup it is computed in, or why it has no zero to be cut from.
 #[derive(Clone, Copy, Debug)]
 struct PathKeyed {
-    setup: SetupLaid,
+    setup: Result<SetupLaid, CamRefusal>,
     key: u128,
 }
 
@@ -122,13 +122,14 @@ impl PathKeys {
             let op = entry.op;
             let tool = held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
             let gone = CamRefusal::NoSuchOperation { operation: entry.id };
-            let setup = setups.get(&entry.id).copied().ok_or(gone)??.to_cut;
+            let found = setups.get(&entry.id).copied().ok_or(gone)??;
             did(WorkKind::PathKeyed, 1);
             let mut hash = Fnv128::new();
             hash.bytes(PATH_TAG.as_bytes());
             operation_in(&mut hash, PathAsked { op, tool }, held);
-            setup_in(&mut hash, setup);
-            Ok(PathKeyed { setup, key: hash.value() })
+            // with no zero to be cut from there is no path, but what the operation takes off is known all the same
+            setup_in(&mut hash, found.to_cut.unwrap_or(found.found));
+            Ok(PathKeyed { setup: found.to_cut, key: hash.value() })
         };
         let mut of = BTreeMap::new();
         for entry in held.operations() {
@@ -160,7 +161,7 @@ impl<'a> Paths<'a> {
         let PathKeyed { setup, key } = self.keyed(entry.id)?;
         let op = entry.op;
         let tool = self.held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
-        Ok(PathAt { asked: PathAsked { op, tool }, held: self.held, setup, key })
+        Ok(PathAt { asked: PathAsked { op, tool }, held: self.held, setup: setup?, key })
     }
 
     /// The path at rest of the operation `entry` ([`PathAt::seen`]), or why there is none to ask for.
@@ -237,7 +238,7 @@ pub(crate) struct PathAsked<'a> {
 
 /// What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
-    let parts = asked.op.parts();
+    let parts = asked.op.kind.parts();
     let op = asked.op;
     let inputs = PathInputs { kind: &op.kind, copies: &op.copies, tool: asked.tool, parts: &parts, turn: op.turn };
     inputs_in(hash, inputs, held);
@@ -280,7 +281,7 @@ pub(crate) fn draft_seen(
     place: u32,
     before: Before,
 ) -> Seen<Arc<PathFound>> {
-    let setup = match held.measured_to_cut(op.setup, before) {
+    let setup = match held.measured_to_cut(op.zero_in(before)) {
         Ok(setup) => setup,
         Err(refusal) => return Seen::Refused(refusal.phrase()),
     };

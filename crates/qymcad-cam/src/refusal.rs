@@ -2,11 +2,11 @@
 //! refusal of the section reaches the person in words ([`Said`], exhaustive).
 
 use qymcad_math::Length;
-use qymcad_phrase::{Arg, Phrase, Said, Tone, key};
+use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 
 use qymcad_toolpath::InputRefusal;
 
-use crate::{FixtureId, FixtureRefusal, OperationId, PartCopyId, ProgramId, SetupId};
+use crate::{FixtureId, FixtureRefusal, OperationId, PartCopyId, ProgramId, SetupId, TouchFault};
 
 /// Why a change of the CAM section, or its bytes, are refused.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -297,6 +297,11 @@ pub enum CamRefusal {
     ChainNotClosed,
     /// The plane of the chain is not square to the axis of the setup: a 2D contour cuts at a level.
     ChainNotLevel,
+    /// The face a tool is touched off on cannot be taken.
+    TouchFace {
+        /// Why.
+        fault: TouchFault,
+    },
     /// The strategy did not lay the path.
     Path {
         /// Why, in the toolpath's words.
@@ -349,6 +354,11 @@ pub enum CamRefusal {
         /// The version this build reads.
         reads: u32,
     },
+}
+
+/// The words of `key`, `most`, the most allowed, said in them.
+fn with_most(key: Key, most: Arg) -> Phrase {
+    Phrase::new(key).with("most", most)
 }
 
 impl Said for CamRefusal {
@@ -418,11 +428,9 @@ impl Said for CamRefusal {
                 Phrase::new(key!("cam-tool-number-held")).with("number", Arg::count(*number))
             }
             CamRefusal::NothingToAdd => Phrase::new(key!("cam-nothing-to-add")),
-            CamRefusal::CopiesBad { most } => Phrase::new(key!("cam-copies-bad")).with("most", Arg::count(*most)),
+            CamRefusal::CopiesBad { most } => with_most(key!("cam-copies-bad"), Arg::count(*most)),
             CamRefusal::StepBlank => Phrase::new(key!("cam-manual-blank")),
-            CamRefusal::StepTooLong { most } => {
-                Phrase::new(key!("cam-manual-too-long")).with("most", Arg::count(*most))
-            }
+            CamRefusal::StepTooLong { most } => with_most(key!("cam-manual-too-long"), Arg::count(*most)),
             CamRefusal::CurvesBroken => Phrase::new(key!("cam-curves-broken")),
             CamRefusal::HolesOfTwoDiameters => Phrase::new(key!("cam-holes-two-diameters")),
             CamRefusal::DrillWiderThanHole { drill, hole } => Phrase::new(key!("cam-drill-wider-than-hole"))
@@ -438,6 +446,7 @@ impl Said for CamRefusal {
             CamRefusal::ChainNotOfCopy => Phrase::new(key!("cam-chain-not-of-copy")),
             CamRefusal::ChainNotClosed => Phrase::new(key!("cam-chain-not-closed")),
             CamRefusal::ChainNotLevel => Phrase::new(key!("cam-chain-not-level")),
+            CamRefusal::TouchFace { fault } => Phrase::new(fault.key()),
             CamRefusal::Path { path } => path.phrase(),
             CamRefusal::Pocket { pocket } => pocket.phrase(),
             CamRefusal::ChamferPastOutline { off } => {
@@ -527,6 +536,7 @@ impl Said for CamRefusal {
             | CamRefusal::ChainNotOfCopy
             | CamRefusal::ChainNotClosed
             | CamRefusal::ChainNotLevel
+            | CamRefusal::TouchFace { .. }
             | CamRefusal::Value { .. }
             | CamRefusal::ChamferPastOutline { .. } => Tone::Refusal,
             CamRefusal::Fixture { fixture } => fixture.tone(),

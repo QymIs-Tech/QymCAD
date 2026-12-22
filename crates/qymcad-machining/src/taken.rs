@@ -6,10 +6,10 @@
 use qymcad_cam::{
     CamOperation, CamRefusal, CamSection, CopyPick, CopyTaken, CurveRun, CurvesFrom, CurvesTaken, FlatsRecord,
     HolesFrom, HolesTaken, OperationChangeAsk, OperationId, OperationKind, PartCopyId, PartEntry, SetupId, SketchPick,
-    SketchSource, SourceOf, WindowsIn,
+    SketchSource, SourceOf, TakenFrom, WindowsIn,
 };
 use qymcad_curve2::Closure;
-use qymcad_doc::{AnyId, DocView, Id, ItemRef, Refusal, SketchRec, TopoKind, item_owner};
+use qymcad_doc::{AnyId, DocView, Id, ItemRef, NameId, Refusal, SketchRec, TopoKind, item_owner};
 use qymcad_math::{Frame3, Length, Placement, Point2};
 use qymcad_ops::{DerivedFacts, RegionRuns, RunsAsk, RunsRefused, SketchRead, sketch_picked, sketch_runs};
 use qymcad_phrase::{Key, Notice, Phrase, Said, Tone, key};
@@ -238,7 +238,7 @@ pub(crate) fn curves_asked(
     ask: CurvesAsk,
 ) -> Result<Vec<TakenOn>, Refusal> {
     // an operation changed stays on the part it lies on, though another was brought in from the same component since
-    let kept = operation_named(request, read.section).map(CamOperation::parts).unwrap_or_default();
+    let kept = operation_named(request, read.section).map(|op| op.kind.parts()).unwrap_or_default();
     let picks = picks_in(request, CURVES);
     let parts: Vec<PartCopyId> = copies_picked(&on_copies(&picks), read.own)?.iter().map(|copy| copy.part).collect();
     // the copies picked say the setup the operation goes into, and so the side it cuts from; a sketch is laid on the
@@ -264,6 +264,13 @@ pub(crate) fn taken_again(id: OperationId, read: ChainRead<'_>) -> Result<Operat
     let gone = || told(&CamRefusal::NoSuchOperation { operation: id });
     let was = read.section.operation(id).ok_or_else(gone)?;
     let mut op = read.section.draft(was).ok_or_else(gone)?;
+    op.zero = crate::op_zero::again(was.zero, was.setup, read)?;
+    // an operation stale by the face it is touched off on alone keeps its geometry as it is: read again, a sketch
+    // changed since would change the cut unasked
+    let old = |taken: TakenFrom| read.section.part(taken.part).is_some_and(|part| taken.of_other_copy(part));
+    if op.zero != was.zero && !was.kind.taken().into_iter().any(old) {
+        return Ok(OperationChangeAsk { id, op });
+    }
     if let OperationKind::Flats(record) = &was.kind {
         op.kind = OperationKind::Flats(flats_again(record, was, read)?);
         return Ok(OperationChangeAsk { id, op });
@@ -611,6 +618,11 @@ pub(crate) fn picks_of(own: &OwnSection, curves: &CurvesTaken) -> Vec<SlotValue>
         CurvesFrom::Copy(copy) => copy_picks(own, curves.part, &copy.picked),
         CurvesFrom::Sketch(source) => sketch_picks(source),
     }
+}
+
+/// The pick of the face `face` of the copy of `part`, as the slot of a tool holds it.
+pub(crate) fn face_pick(own: &OwnSection, part: PartCopyId, face: NameId) -> SlotValue {
+    part_of_copy(copy_item(own, part), TopoKind::Face, face)
 }
 
 /// The pick `picked` of the copy of `part`, as the slot of a tool holds it.

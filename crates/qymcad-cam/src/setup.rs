@@ -443,8 +443,8 @@ impl Setup {
 pub struct SetupLaid {
     /// The box of the stock in the axes of the setup, from its zero.
     pub block: Span3,
-    /// The work zero as the setup sets it, in the world: the origin of `frame`, or over it where the tools are touched
-    /// off on the faced floor ([`SetupLaid::zero_touched`]). A height from the zero is measured from it.
+    /// The work zero as the setup sets it, in the world: the origin of `frame`, or over or under it where the tools are
+    /// touched off on another level ([`crate::OpZero`]). A height from the zero is measured from it.
     pub zero: Point3,
     /// The axes of the setup in the world: a point of the setup stands at `frame.point(p)` - the zero moved to, the
     /// axes turned as the setup turns them ([`Setup::turn`]).
@@ -478,30 +478,18 @@ impl SetupLaid {
         SetupLaid { left_top: self.left_top.min(floor), ..self }
     }
 
-    /// WHERE A TOOL OF A CUT IN THIS SETUP AS IT STANDS IS TOUCHED OFF, the setup asking `asked`: on the faced floor
-    /// only where a facing left one under the top of the stock.
-    #[must_use]
-    pub fn touch(self, asked: ZeroHeight) -> ZeroHeight {
-        match asked {
-            ZeroHeight::OnFaced if self.left_top < self.stock_top() - tol::SAME_POINT.mm => ZeroHeight::OnFaced,
-            ZeroHeight::OnFaced | ZeroHeight::AsSet => ZeroHeight::AsSet,
-        }
+    /// THE FLOOR A FACING LEFT UNDER THE TOP OF THE STOCK, over the zero; `None` where nothing is faced.
+    pub(crate) fn faced(self) -> Option<f64> {
+        (self.left_top < self.stock_top() - tol::SAME_POINT.mm).then_some(self.left_top)
     }
 
-    /// THE SETUP WITH ITS AXES WHERE A TOOL IS TOUCHED OFF ([`SetupLaid::touch`]): moved along its Z down onto the
-    /// faced floor, its stock measured from there; the world it stands in and the zero as set are the same.
-    #[must_use]
-    pub fn zero_touched(self, asked: ZeroHeight) -> SetupLaid {
-        match self.touch(asked) {
-            ZeroHeight::AsSet => self,
-            ZeroHeight::OnFaced => {
-                let down = self.left_top;
-                let touched = self.frame.point(Point3 { x: 0.0, y: 0.0, z: down });
-                let frame = Placement { rotation: self.frame.rotation, shift: touched.to_vec() };
-                let block = self.block.shifted(Vec3 { x: 0.0, y: 0.0, z: -down });
-                SetupLaid { block, frame, left_top: 0.0, ..self }
-            }
-        }
+    /// THE SETUP WITH ITS AXES MOVED ALONG ITS Z TO `level`, where a tool is touched off, its stock measured from
+    /// there; the world it stands in and the zero as set are the same.
+    pub(crate) fn zero_at_level(self, level: f64) -> SetupLaid {
+        let touched = self.frame.point(Point3 { x: 0.0, y: 0.0, z: level });
+        let frame = Placement { rotation: self.frame.rotation, shift: touched.to_vec() };
+        let block = self.block.shifted(Vec3 { x: 0.0, y: 0.0, z: -level });
+        SetupLaid { block, frame, left_top: self.left_top - level, ..self }
     }
 
     /// THE TABLE UNDER THE STOCK IN THE WORLD: its axes the setup's, its origin the middle of its top.

@@ -232,6 +232,7 @@ fn an_operation_with_any_one_of_its_fields_changed_is_changed_and_asked_as_it_st
         FieldChanged { field: "tool", op: OperationDraft { tool, ..was.clone() } },
         FieldChanged { field: "kind", op: OperationDraft { kind, ..was.clone() } },
         FieldChanged { field: "flood", op: OperationDraft { coolant: Coolant::Flood, ..was.clone() } },
+        FieldChanged { field: "zero", op: OperationDraft { zero: qymcad_cam::OpZero::OnFaced, ..was.clone() } },
         FieldChanged { field: "mist", op: OperationDraft { coolant: Coolant::Mist, ..was.clone() } },
     ];
     for FieldChanged { field, op } in cases {
