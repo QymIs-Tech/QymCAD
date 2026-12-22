@@ -86,3 +86,66 @@ fn the_fields_of_lay_part_show_where_the_part_stands_and_set_it_there() {
     // the block is 40 x 30: laid back square, its box is as wide as the block again
     assert!(near(span.max.x - span.min.x, 40.0), "0 typed did not lay it square: {span:?}");
 }
+
+/// A tip of "Lay part" and the size of the block 40 x 30 x 10 tipped by it.
+struct Tip {
+    field: &'static str,
+    size: qymcad_math::Vec3,
+}
+
+/// THE COPY TIPPED OVER BY "Lay part" GOES WITH THE FIELD BEFORE ENTER AND RESTS ON THE TABLE, from the click: the
+/// copy of the block clicked, 90 typed into the turn about X or Y - before Enter the view draws it tipped, its bottom
+/// where it lay; Enter lays it so in the document. Taken again and 0 typed, the view draws it back square; Esc leaves
+/// it tipped as laid. Reported behaviour: a cylinder could not be laid on its side to be held in a vice.
+#[test]
+fn a_copy_tipped_over_by_lay_part_is_drawn_tipped_before_enter_rests_on_the_table_and_esc_keeps_it_as_laid() {
+    let tips = [
+        Tip { field: "turn-x", size: qymcad_math::Vec3 { x: BLOCK.width, y: BLOCK.height, z: BLOCK.depth } },
+        Tip { field: "turn-y", size: qymcad_math::Vec3 { x: BLOCK.height, y: BLOCK.depth, z: BLOCK.width } },
+    ];
+    let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    let size = |span: qymcad_math::Span3| qymcad_math::Box3::Spanned(span).size();
+    let same = |a: qymcad_math::Vec3, b: qymcad_math::Vec3| near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z);
+    for tip in tips {
+        let mut driver = crate::start("machining-lay-tipped");
+        Fixture::BlockInMachining.build(&mut driver).expect("the block brought in");
+        driver.clear_selection().expect("nothing selected");
+        let lay = |driver: &mut Driver, turn: &str| {
+            driver.run_named(qymcad::harness::MACHINING, code!("lay-part")).expect("the tool taken");
+            driver.settle().expect("settled");
+            driver.click_aim(&Aim::Face(BLOCK.on_top(Point2 { x: 10.0, y: 8.0 }))).expect("the copy clicked");
+            driver.settle().expect("settled");
+            driver.type_field(&FieldKey::new(tip.field).expect("a field code"), turn).expect("the tip typed");
+            driver.settle().expect("settled");
+        };
+        let before = crate::machining::the_copy(&mut driver);
+        lay(&mut driver, "90");
+        // before Enter the copy is read as the view draws it, after it as the document measures it
+        let preview = crate::machining::the_copy(&mut driver);
+        driver.enter().expect("Enter");
+        driver.settle().expect("settled");
+        let laid = copy_box(&driver);
+        driver.clear_selection().expect("nothing selected");
+        let drawn_laid = crate::machining::the_copy(&mut driver);
+        lay(&mut driver, "0");
+        let square_again = crate::machining::the_copy(&mut driver);
+        // Esc first leaves the field, then puts the tool down
+        driver.put_down().expect("the tool put down by Esc");
+        let given_up = crate::machining::the_copy(&mut driver);
+        driver.quit();
+        let wanted = tip.size;
+        assert!(
+            same(size(preview), wanted),
+            "{}: before Enter the copy is drawn {preview:?}, not tipped to {wanted:?}",
+            tip.field
+        );
+        assert!(near(preview.min.z, before.min.z), "{}: the tipped copy does not rest where it lay", tip.field);
+        assert!(same(size(laid), wanted), "{}: Enter laid it {laid:?}", tip.field);
+        assert!(same(size(square_again), size(before)), "{}: 0 typed draws it {square_again:?}", tip.field);
+        assert!(
+            same(size(given_up), size(drawn_laid)) && near(given_up.min.x, drawn_laid.min.x),
+            "{}: Esc left the copy at {given_up:?}, it lay at {drawn_laid:?}",
+            tip.field
+        );
+    }
+}

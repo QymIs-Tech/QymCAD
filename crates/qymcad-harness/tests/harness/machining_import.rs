@@ -394,12 +394,6 @@ fn a_part_hidden_in_the_cad_has_its_picture_as_one_shown() {
     driver.quit();
 }
 
-/// The box of the one copy the view lays over its table.
-fn the_copy(driver: &mut Driver) -> qymcad_math::Span3 {
-    let seen = crate::machining::laid(driver);
-    crate::machining::copy_and_table(&seen).copy.whole
-}
-
 /// A PART BROUGHT IN OVER A PART UNTICKED LIES WHERE IT STANDS IN THE CAD, from the click: a block brought in and a
 /// drum standing round it in the CAD; the drum brought in beside the block and that undone, the block unticked in the
 /// plan, the drum double-clicked in the window - its copy stands where it stands in the CAD, round the block left
@@ -418,7 +412,7 @@ fn a_part_brought_in_over_a_part_unticked_lies_where_it_stands_in_the_cad() {
     assert!(stands(&driver), "GUARD: the window opens");
     let drum = shown_name(&driver, parts(&driver)[1]);
     driver.double_click(place(&driver, &drum).expect("the row of the drum").center()).expect("the drum brought in");
-    let copy = the_copy(&mut driver);
+    let copy = crate::machining::the_copy(&mut driver);
     driver.quit();
     let kit = qymcad_tool::kit::DRUM;
     let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
@@ -448,7 +442,7 @@ fn a_part_turned_in_the_cad_is_marked_in_the_window_and_brought_in_again_turned(
     let name = shown_name(&driver, part);
     driver.double_click(place(&driver, &name).expect("the row").center()).expect("the block brought in");
     driver.escape().expect("the window closed");
-    let before = the_copy(&mut driver);
+    let before = crate::machining::the_copy(&mut driver);
     press_machining(&mut driver);
     driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block clicked");
     driver.settle().expect("the program comes to rest");
@@ -462,7 +456,7 @@ fn a_part_turned_in_the_cad_is_marked_in_the_window_and_brought_in_again_turned(
     driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
     driver.press(key!("cam-import-again")).expect("brought in again");
     driver.escape().expect("the window closed");
-    let after = the_copy(&mut driver);
+    let after = crate::machining::the_copy(&mut driver);
     driver.quit();
     let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
     let size = |span: qymcad_math::Span3| qymcad_math::Box3::Spanned(span).size();

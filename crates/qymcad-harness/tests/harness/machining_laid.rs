@@ -31,6 +31,12 @@ pub(crate) fn laid(driver: &mut Driver) -> Laid {
     Laid { cad: items.iter().filter(|item| item.body().is_some()).count(), laid }
 }
 
+/// The box of the one copy the view lays over its table, as it is drawn now: a preview of a tool in hand included.
+pub(crate) fn the_copy(driver: &mut Driver) -> qymcad_math::Span3 {
+    let seen = laid(driver);
+    copy_and_table(&seen).copy.whole
+}
+
 /// The copy and the table of a view that lays one part.
 pub(crate) struct OnTable<'a> {
     pub(crate) copy: &'a LaidSeen,

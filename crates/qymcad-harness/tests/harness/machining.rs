@@ -6,7 +6,7 @@
 use qymcad_phrase::key;
 use qymcad_tool::{Aim, CommandId, WorkbenchId};
 
-pub(crate) use crate::machining_laid::{OnTable, Spread, copy_and_table, laid, spread};
+pub(crate) use crate::machining_laid::{OnTable, Spread, copy_and_table, laid, spread, the_copy};
 use qymcad_harness::{Against, Driver, Fixture};
 
 /// The Machining switched on on the page of the add-ons, the settings closed again.

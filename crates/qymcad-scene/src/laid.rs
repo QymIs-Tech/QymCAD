@@ -238,8 +238,10 @@ pub(crate) fn laid_item(rules: &Rules<'_>, laid: &LaidBody, cache: &mut SceneCac
         built: Arc::clone(&laid.built),
         kinds: laid.kinds.clone(),
         colours: Arc::new(FaceColours::default()),
-        kept: placed_span(block.kept, laid.world),
-        whole: placed_span(block.whole, laid.world),
+        // the box where it is drawn: a copy carried before Enter is framed, picked and measured where it goes, as a
+        // body a gizmo drags
+        kept: placed_span(block.kept, world),
+        whole: placed_span(block.whole, world),
         block,
     })
 }
