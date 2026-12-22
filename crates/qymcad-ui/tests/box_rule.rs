@@ -1,7 +1,8 @@
 //! THE ONE RULE OF A BOX AT THE GEOMETRY, by a table over what a box stands by: the shape it sizes on a sheet laid
 //! flat, a shape at the edge of the view, a point alone, the arrow of a handle, handles and gizmos kept in sight, the
 //! balls of the points of a stock, handles scattered round the view with a gap by the point, a mate at the right edge,
-//! the model where there is room beside it. Every row: the whole box inside the view, clear of all the row names.
+//! the model where there is room beside it, the place clicked where there is none. Every row: the whole box inside the
+//! view, clear of all the row names.
 //!
 //! A test target of its own: it reads the rule through the crate's doors alone.
 
@@ -37,11 +38,24 @@ struct PlaceRow {
     clear_of: Vec<Rect>,
     side: Option<Side>,
     near: Option<f32>,
+    clicked: Option<Pos2>,
+    view: Rect,
 }
 
 /// A row with nothing kept in sight, no model, no side asked and no nearness asked.
 fn plain(why: &'static str, spot: Spot, size: Vec2, clear_of: Vec<Rect>) -> PlaceRow {
-    PlaceRow { why, spot, size, kept: Vec::new(), model: None, clear_of, side: None, near: None }
+    PlaceRow {
+        why,
+        spot,
+        size,
+        kept: Vec::new(),
+        model: None,
+        clear_of,
+        side: None,
+        near: None,
+        clicked: None,
+        view: view(),
+    }
 }
 
 /// The rectangle of a sheet's shape from its four corners, as the released `sheet_spot` read it.
@@ -163,6 +177,7 @@ fn rows() -> Vec<PlaceRow> {
                 scattered,
             )
         },
+        between_panels(),
         PlaceRow {
             model: Some(model),
             ..plain(
@@ -175,6 +190,25 @@ fn rows() -> Vec<PlaceRow> {
     ]
 }
 
+/// The view between the panels of a workbench, 653 px, the part fitted in it 444 px across, the outline of its top
+/// picked by a click on its left edge: no side of the part holds a box of every section, 265 x 510.
+fn between_panels() -> PlaceRow {
+    let view = Rect::from_min_max(pos2(337.0, 0.0), pos2(990.0, 700.0));
+    let outline = Rect::from_min_max(pos2(441.0, 128.0), pos2(885.0, 572.0));
+    let clicked = pos2(441.0, 350.0);
+    PlaceRow {
+        clicked: Some(clicked),
+        view,
+        model: Some(outline),
+        ..plain(
+            "a box with no room beside the outline it was opened on never covers the place clicked",
+            Spot { at: outline.right_center(), subject: outline },
+            vec2(265.0, 510.0),
+            vec![Rect::from_center_size(clicked, Vec2::splat(1.0))],
+        )
+    }
+}
+
 #[test]
 fn every_box_stands_beside_what_it_sizes_clear_of_what_is_kept_in_sight_and_inside_the_view() {
     let mut failures = Vec::new();
@@ -182,14 +216,15 @@ fn every_box_stands_beside_what_it_sizes_clear_of_what_is_kept_in_sight_and_insi
         let laid = place_box(&Laying {
             spot: row.spot,
             size: row.size,
-            view: view(),
+            view: row.view,
             kept: &row.kept,
             avoid: &[],
             model: row.model,
+            clicked: row.clicked,
             was: None,
         });
         let the_box = Rect::from_min_size(laid.at, row.size);
-        if !view().contains_rect(the_box) {
+        if !row.view.contains_rect(the_box) {
             failures.push(format!("{}: the box {the_box:?} stands out of the view", row.why));
         }
         if the_box.contains(row.spot.at) {

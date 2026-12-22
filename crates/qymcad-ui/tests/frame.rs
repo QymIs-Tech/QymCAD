@@ -746,6 +746,7 @@ fn the_box_stands_beside_what_it_sizes_by_the_one_rule() {
             kept: &[],
             avoid: &[],
             model: None,
+            clicked: None,
             was: row.was,
         });
         let the_box = Rect::from_min_size(laid.at, size);

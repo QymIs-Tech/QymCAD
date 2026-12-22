@@ -1,6 +1,7 @@
 //! The edge between the toolkit and the program: the toolkit lays out and draws in `f32` points, the view computes in
-//! `f64`. A point or a rectangle crosses here, narrowed once ([`qymcad_math::single`]); the modifiers a selection
-//! reads, and a key with its modifiers as a chord of the settings and back, are taken here from the toolkit's.
+//! `f64`. A point or a rectangle crosses here, narrowed once ([`qymcad_math::single`]); whether the view is seen at a
+//! point of the toolkit; the modifiers a selection reads, and a key with its modifiers as a chord of the settings and
+//! back, are taken here from the toolkit's.
 
 use egui::{Pos2, Rect};
 use qymcad_select::{Command, Modifiers, Shift};
@@ -29,6 +30,13 @@ pub fn rect_of(rect: ScreenRect) -> Rect {
 #[must_use]
 pub fn screen_rect_of(rect: Rect) -> ScreenRect {
     ScreenRect { min: screen_of(rect.min), max: screen_of(rect.max) }
+}
+
+/// Whether the view, laid in `view`, is itself seen at `at`: inside it, and no layer over the back there (a box,
+/// a popup, a window) - the view is a panel at the back.
+#[must_use]
+pub fn view_seen_at(ctx: &egui::Context, view: Rect, at: Pos2) -> bool {
+    view.contains(at) && ctx.layer_id_at(at).is_none_or(|layer| layer.order == egui::Order::Background)
 }
 
 /// The modifiers a selection reads, from the toolkit's: Shift, and Ctrl or the command key of a Mac, which add to a

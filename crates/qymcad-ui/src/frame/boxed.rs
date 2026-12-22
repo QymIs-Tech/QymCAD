@@ -150,6 +150,7 @@ pub fn draw_box(
                 kept: &kept,
                 avoid: placing.avoid,
                 model: None,
+                clicked: state.clicked(),
                 was: None,
             })
             .at
@@ -266,6 +267,7 @@ fn main_box(
             kept: main.kept,
             avoid: main.placing.avoid,
             model: main.placing.model.filter(|_| keeps_off_model(place)),
+            clicked: state.clicked(),
             was,
         });
         side = laid.side;

@@ -59,7 +59,9 @@ pub use declared::{
     ItemSelected, MenuPlace, PictureAsk, PictureSide, StoredField, TypedName, declared_card, declared_panel,
     stored_field, stored_name, stored_number,
 };
-pub use edge::{Pressed, pos_of, press_of, pressed_chord, rect_of, screen_of, screen_rect_of, selection_modifiers};
+pub use edge::{
+    Pressed, pos_of, press_of, pressed_chord, rect_of, screen_of, screen_rect_of, selection_modifiers, view_seen_at,
+};
 pub use field::{
     Completion, Drivers, FieldContext, FieldEvent, FieldState, Focus, Judged, LIST_MAX_ROWS, ListRow, ListState,
     Refused, SaidAt, expr_field,

@@ -34,6 +34,7 @@ impl ShownTool<'_, '_> {
         at: FrameSpotsOf<'_>,
         state: &mut qymcad_ui::ToolFrameState,
     ) -> Vec<Ask> {
+        state.hear_click(ui.ctx(), at.area);
         if let (Some(tool), Some(laid)) = (self.held, self.handles) {
             let spots = FrameSpots {
                 area: at.area,

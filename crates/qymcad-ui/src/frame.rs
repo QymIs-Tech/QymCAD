@@ -26,7 +26,7 @@ mod words;
 use crate::glyph_words;
 use std::collections::BTreeMap;
 
-use egui::{Button, Id, Pos2, Rect, RichText, Stroke, Ui};
+use egui::{Button, Id, Pos2, Rect, RichText, Stroke, Ui, Vec2};
 use egui_phosphor::regular as ph;
 use qymcad_notice::Notice;
 use qymcad_phrase::{Phrase, Tone, key};
@@ -103,6 +103,8 @@ pub struct ToolFrameState {
     moved: BTreeMap<String, Pos2>,
     /// Where the plate of the tool stood on the frame before, when it said anything: the boxes keep off it.
     plate: Option<Rect>,
+    /// Where the person clicked last in the view since the tool was taken: the boxes keep it in sight.
+    clicked: Option<Pos2>,
 }
 
 impl ToolFrameState {
@@ -110,7 +112,15 @@ impl ToolFrameState {
     /// under it.
     #[must_use]
     pub fn new(id: Id) -> ToolFrameState {
-        ToolFrameState { id, tool: None, fields: BTreeMap::new(), stood: None, moved: BTreeMap::new(), plate: None }
+        ToolFrameState {
+            id,
+            tool: None,
+            fields: BTreeMap::new(),
+            stood: None,
+            moved: BTreeMap::new(),
+            plate: None,
+            clicked: None,
+        }
     }
 
     /// The state of a field of the box, as the field widget keeps it.
@@ -134,21 +144,46 @@ impl ToolFrameState {
     }
 
     /// Forgets the tool once nothing is in hand: the same tool taken again starts its fields and its box anew, as a
-    /// tool taken for the first time does; where a person moved a box stays. Reported behaviour: a dimension whose take
-    /// was put down by Esc in its value field kept that field's state, and at its next take the Cancel of the bar left
-    /// it in hand.
+    /// tool taken for the first time does; where a person moved a box and the place clicked last stay. Reported
+    /// behaviour: a dimension whose take was put down by Esc in its value field kept that field's state, and at its
+    /// next take the Cancel of the bar left it in hand.
     pub fn let_go(&mut self) {
         if self.tool.is_some() {
             let moved = std::mem::take(&mut self.moved);
-            *self = ToolFrameState { moved, ..ToolFrameState::new(self.id) };
+            *self = ToolFrameState { moved, clicked: self.clicked, ..ToolFrameState::new(self.id) };
         }
     }
 
     /// Follows the tool in hand: a tool other than the one the state was kept for starts the state anew.
     fn follow(&mut self, spec: &ToolSpec) {
         if self.tool.as_ref() != Some(&spec.id) {
-            *self = ToolFrameState { tool: Some(spec.id.clone()), ..ToolFrameState::new(self.id) };
+            *self =
+                ToolFrameState { tool: Some(spec.id.clone()), clicked: self.clicked, ..ToolFrameState::new(self.id) };
         }
+    }
+
+    /// HEARS A CLICK IN THE VIEW laid in `view`, a click on a box or a window over it aside: the place the person
+    /// clicked last, kept through a tool taken and put down and forgotten once the view moves, is what a box keeps in
+    /// sight - the field it brings does not cover the place just clicked, the pick that took the tool's selection
+    /// included. Called every frame, a tool in hand or not.
+    ///
+    /// Reported behaviour: the box of a contour lay over the place clicked, in a view narrowed by the panels.
+    pub fn hear_click(&mut self, ctx: &egui::Context, view: Rect) {
+        // a click, not the end of a drag: a frame of selection or a handle pulled leaves no place picked
+        let clicked = ctx.input(|input| input.pointer.primary_clicked().then(|| input.pointer.interact_pos()));
+        if let Some(at) = clicked.flatten().filter(|at| crate::view_seen_at(ctx, view, *at)) {
+            self.clicked = Some(at);
+        }
+        // the view turned, slid or zoomed: the place on the screen no longer stands where the person clicked
+        let moved = ctx.input(|input| input.pointer.is_decidedly_dragging() || input.smooth_scroll_delta != Vec2::ZERO);
+        if moved {
+            self.clicked = None;
+        }
+    }
+
+    /// The place the person clicked last in the view, as [`ToolFrameState::hear_click`] heard it.
+    fn clicked(&self) -> Option<Pos2> {
+        self.clicked
     }
 
     /// The id of the widget of field `field`.

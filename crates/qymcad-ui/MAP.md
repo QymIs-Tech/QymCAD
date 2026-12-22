@@ -97,6 +97,7 @@ The edge between the toolkit and the program: the toolkit lays out and draws in 
 - `pub fn screen_of(point: Pos2) -> ScreenPoint` - A point of the toolkit as a point of the view.
 - `pub fn rect_of(rect: ScreenRect) -> Rect` - A rectangle of the view as the toolkit's.
 - `pub fn screen_rect_of(rect: Rect) -> ScreenRect` - A rectangle of the toolkit as the view's.
+- `pub fn view_seen_at(ctx: &egui::Context, view: Rect, at: Pos2) -> bool` - Whether the view, laid in `view`, is itself seen at `at`: inside it, and no layer over the back there (a box, a popup, a window) - the view is a panel at the back.
 - `pub fn selection_modifiers(held: egui::Modifiers) -> Modifiers` - The modifiers a selection reads, from the toolkit's: Shift, and Ctrl or the command key of a Mac, which add to a selection alike in the view and in the tree.
 - `pub struct Pressed` - A key the toolkit reports pressed, with the modifiers held.
 - `pub fn pressed_chord(pressed: Pressed) -> Option<Chord>` - THE CHORD of a key the toolkit reports with its modifiers, Alt aside; none for a key no binding can name.
@@ -364,6 +365,7 @@ WHERE THE BOX OF A TOOL STANDS: one rule for every box at the geometry. A tool s
 - `struct ScanAsk` - What the search for a clear place walks: the view a box stays inside, its size, the point it stands by.
 - `fn nearest_clear(ask: ScanAsk, clear: impl Fn(Pos2) -> bool) -> Option<Laid>` - THE CLEAR PLACE NEAREST THE POINT: the corners of the view a box of `ask.size` may take, every [`SCAN_STEP`] points across and down, the one whose box comes nearest `ask.by` among those `clear` passes; its side the one of the point it stands on.
 - `fn side_of(the_box: Rect, by: Pos2) -> Side` - The side of the point `by` a box `the_box` stands on.
+- `pub(crate) fn point_spot(at: Pos2) -> Rect` - The spot of a point at `at` a box keeps clear: the point it stands by, or the place clicked last.
 - `pub(crate) fn corner_of(view: Rect) -> Spot` - The spot of the corner of a view: a box with nothing to stand by stands there.
 - `pub(crate) struct StandBy` - What a box stands by in a frame, and the kind of thing that is.
 - `impl StandBy`
@@ -473,8 +475,10 @@ THE FRAME OF THE TOOL IN HAND, drawn from the host's read side ([`ToolView`]): t
   - `pub fn field(&self, field: &FieldKey) -> Option<&FieldState>` - The state of a field of the box, as the field widget keeps it.
   - `pub fn moved_to(&self) -> Option<Pos2>` - Where a person moved the box, when they did since the tool was taken.
   - `pub fn box_spot(&self, frame: u64) -> Option<Pos2>` - THE POINT A ZOOM HOLDS STILL while the box of the tool in hand was drawn in the frame `frame` or the one before: what the box stands by, or for an arrow its foot, a box moved by hand aside.
-  - `pub fn let_go(&mut self)` - Forgets the tool once nothing is in hand: the same tool taken again starts its fields and its box anew, as a tool taken for the first time does; where a person moved a box stays.
+  - `pub fn let_go(&mut self)` - Forgets the tool once nothing is in hand: the same tool taken again starts its fields and its box anew, as a tool taken for the first time does; where a person moved a box and the place clicked last stay.
   - `fn follow(&mut self, spec: &ToolSpec)` - Follows the tool in hand: a tool other than the one the state was kept for starts the state anew.
+  - `pub fn hear_click(&mut self, ctx: &egui::Context, view: Rect)` - HEARS A CLICK IN THE VIEW laid in `view`, a click on a box or a window over it aside: the place the person clicked last, kept through a tool taken and put down and forgotten once the view moves, is what a box keeps in sight - the field it brings does not cover the place just clicked, the pick that took the tool's selection included.
+  - `fn clicked(&self) -> Option<Pos2>` - The place the person clicked last in the view, as [`ToolFrameState::hear_click`] heard it.
   - `fn field_id(&self, field: &FieldKey) -> Id` - The id of the widget of field `field`.
 - `pub(crate) fn checking_notice() -> Notice` - The words of a value being checked: said while the check of a trial runs, before Enter is pressed.
 - `pub(crate) fn gate_words(gate: &Gate) -> Option<Notice>` - What the gate says while it stands: the words of what is missing, of the refusal, of the check running.

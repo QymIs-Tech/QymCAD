@@ -27,6 +27,7 @@ of a list by dragging (`RowCarry`); and the one search over rows drawn as a tree
 
 ## Doors
 - `pos_of`, `screen_of`, `rect_of`, `screen_rect_of` - the one edge between the toolkit's `f32` points and the view's `f64`: a point or a rectangle crosses here, narrowed once
+- `view_seen_at` - whether the view itself is seen at a point: inside its rectangle and under no box, popup or window; a carried row lands there, a tool's box keeps clear of the place clicked there
 - `RowCarry`, `RowCarry::take`, `RowCarry::follow`, `Drops`, `LaidRow`, `Aim`, `Landed`, `LetGo`, `CarryNews`, `zone_at` - the one carry of a row of a list by dragging: taken past the toolkit's threshold, its aim drawn, the list scrolled at its edges, the drop answered once - on a row, or beside the list where it was let go -, Esc giving it up; the tree, the buttons of a bar and the lists of the workbenches
 - `SearchField`, `SearchField::draw`, `FieldWidth`, `kept_rows`, `FoundRow` (its name, and other words it is found by), `FoundRow::found`, `FoundName`, `Kept` - the one search over rows: its field with its cross, cleared by Esc, and the rows what is typed keeps - those found and those they stand under; the tree of the document, a list of a workbench, the keys, the parts library, the settings, the parameters, the help, the fonts and the icons of a theme (the search of the commands alone has a field of its own: its arrows and Enter walk the commands found)
 - `DeclaredState::searches_cleared` - the searches of a declared panel taken away, when its window opens again or over another document

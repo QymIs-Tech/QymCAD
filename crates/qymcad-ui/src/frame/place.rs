@@ -131,6 +131,8 @@ pub struct Laying<'a> {
     pub avoid: &'a [Rect],
     /// Where the model stands, when the box stands off it.
     pub model: Option<Rect>,
+    /// The place the person clicked last in the view: the pointer rests there, and the box never covers it.
+    pub clicked: Option<Pos2>,
     /// The side it stood on the frame before.
     pub was: Option<Side>,
 }
@@ -165,12 +167,13 @@ pub(crate) enum ByKind {
 /// the view and covers none of them nor the model. Where none is, the same sides beside the model as well; then a side
 /// pulled into the view over the model alone; then the place nearest the point clear of all but the model. Where none
 /// is clear at all, the side covering the least, what it sizes and the handles counted far above the model, pulled into
-/// the view.
+/// the view, among those leaving the place clicked and the point seen; then the place nearest the point leaving them
+/// seen. The place clicked and the point are never covered while any place in the view leaves them seen.
 #[must_use]
 pub fn place_box(l: &Laying<'_>) -> Laid {
     let view = Rect::from_min_max(l.view.min + INSET_TOP_LEFT, l.view.max - INSET_BOTTOM_RIGHT);
     let by = l.spot.at;
-    let point = Rect::from_center_size(by, vec2(POINT_SIZE, POINT_SIZE));
+    let point = point_spot(by);
     let mut near: Vec<Rect> = l.kept.iter().copied().filter(Rect::is_positive).collect();
     if l.spot.subject.is_positive() {
         near.push(l.spot.subject);
@@ -205,6 +208,9 @@ pub fn place_box(l: &Laying<'_>) -> Laid {
             .sum::<f32>()
     };
     let model_rects: Vec<Rect> = model.into_iter().collect();
+    // the place clicked and the point stood by are never covered, whatever else is: the pointer rests there
+    let never: Vec<Rect> = l.clicked.map(point_spot).into_iter().chain([point]).collect();
+    let uncovered = |at: Pos2| overlap(&never, at) <= 0.0;
     let cost = |at: Pos2| NEAR_WEIGHT * (overlap(&near, at) + overlap(l.avoid, at)) + overlap(&model_rects, at);
     let sides: Vec<Side> = l.was.into_iter().chain([Side::Right, Side::Left, Side::Below, Side::Above]).collect();
     let mut tried: Vec<Laid> = sides.iter().map(|s| around(near_all, *s)).collect();
@@ -216,14 +222,23 @@ pub fn place_box(l: &Laying<'_>) -> Laid {
     // what is kept in sight scattered about the point (the balls of the points of a stock, the boxes of its margins)
     // leaves room between its parts that no side of their whole reaches: the clear place nearest the point, the model
     // aside, comes before a box over any of them
-    let kept_clear = |at: Pos2| overlap(&near, at) + overlap(l.avoid, at) <= 0.0;
-    let clear = tried.iter().copied().find(|laid| fits(laid) && cost(laid.at) <= 0.0);
+    let kept_clear = |at: Pos2| uncovered(at) && overlap(&near, at) + overlap(l.avoid, at) <= 0.0;
+    let clear = tried.iter().copied().find(|laid| fits(laid) && uncovered(laid.at) && cost(laid.at) <= 0.0);
     // a side pulled into the view over the model alone stands by the point as before the model was weighed
     let over_model = || tried.iter().map(|laid| pulled_in(ask, *laid)).find(|laid| kept_clear(laid.at));
-    clear.or_else(over_model).or_else(|| nearest_clear(ask, kept_clear)).unwrap_or_else(|| {
-        let least = tried.into_iter().map(|laid| pulled_in(ask, laid)).min_by(|a, b| cost(a.at).total_cmp(&cost(b.at)));
-        least.unwrap_or_else(|| pulled_in(ask, around(near_all, Side::Right)))
-    })
+    let pulled: Vec<Laid> = tried.iter().map(|laid| pulled_in(ask, *laid)).collect();
+    let least = |of: &mut dyn Iterator<Item = Laid>| of.min_by(|a, b| cost(a.at).total_cmp(&cost(b.at)));
+    // no place clear of all: the side covering the least that leaves the place clicked seen, else the place nearest
+    // the point that does - a box over the outline it was opened on, the click beside it
+    let least_seen = || least(&mut pulled.iter().copied().filter(|laid| uncovered(laid.at)));
+    clear
+        .or_else(over_model)
+        .or_else(|| nearest_clear(ask, kept_clear))
+        .or_else(least_seen)
+        .or_else(|| nearest_clear(ask, uncovered))
+        .unwrap_or_else(|| {
+            least(&mut pulled.iter().copied()).unwrap_or_else(|| pulled_in(ask, around(near_all, Side::Right)))
+        })
 }
 
 /// `laid` pulled into the view of `ask`, its side kept.
@@ -254,8 +269,10 @@ fn nearest_clear(ask: ScanAsk, clear: impl Fn(Pos2) -> bool) -> Option<Laid> {
     if room.x < 0.0 || room.y < 0.0 {
         return None;
     }
-    let steps =
-        |length: f32| (0..).map(move |step: u16| f32::from(step) * SCAN_STEP).take_while(move |at| *at <= length);
+    // every step, and the far end itself where the room is no whole number of steps: a box flush with the edge
+    let steps = |length: f32| {
+        (0..).map(move |step: u16| f32::from(step) * SCAN_STEP).take_while(move |at| *at < length).chain([length])
+    };
     let mut best: Option<Laid> = None;
     let mut nearest = f32::INFINITY;
     for down in steps(room.y) {
@@ -282,6 +299,11 @@ fn side_of(the_box: Rect, by: Pos2) -> Side {
     } else {
         Side::Above
     }
+}
+
+/// The spot of a point at `at` a box keeps clear: the point it stands by, or the place clicked last.
+pub(crate) fn point_spot(at: Pos2) -> Rect {
+    Rect::from_center_size(at, vec2(POINT_SIZE, POINT_SIZE))
 }
 
 /// The spot of the corner of a view: a box with nothing to stand by stands there.
@@ -371,9 +393,7 @@ pub fn shape_spot(shape: &HitShape) -> Option<Spot> {
             beside(Rect::from_center_size(pos_of(label.centre), Vec2::splat(qymcad_math::single(label.size.length()))))
         }
         // a ball - alone, or at the tip of an arrow only clicked - is kept clear of as a point a box stands by
-        HitShape::Dot(at) => {
-            Some(Spot { at: pos_of(*at), subject: Rect::from_center_size(pos_of(*at), Vec2::splat(POINT_SIZE)) })
-        }
+        HitShape::Dot(at) => Some(Spot { at: pos_of(*at), subject: point_spot(pos_of(*at)) }),
     }
 }
 
