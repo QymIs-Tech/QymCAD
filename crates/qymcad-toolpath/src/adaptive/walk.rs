@@ -7,10 +7,11 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use qymcad_curve2::arrange::Region;
 use qymcad_curve2::{OffsetSide, Segment2};
-use qymcad_math::{Angle, Length, Point2, Point3, Span2, Span3, Vec2};
+use qymcad_math::{Angle, Length, Point2, Point3, Span2, Span3, Vec2, tol};
 
 use crate::course::Course;
 use crate::cut::fed;
+use crate::flats::{CoverAsk, covered_from};
 use crate::left::{BlockAsk, BlockLeft, BlockRefusal};
 use crate::piece::Piece;
 use crate::sweep::{Bottom, CutterSwept, Sweep3};
@@ -242,22 +243,50 @@ impl Sheet {
     }
 
     /// The step from `at` turned by `turn`; one that ends past the walls of the centres ends at the place of the walls
-    /// nearest that end, so a walk along a wall gets into its corner, and none where that place is less than a
-    /// quarter of a step on.
+    /// nearest that end, so a walk along a wall gets into its corner; one whose middle leaves them at the place nearest
+    /// its middle; and none where that place is less than a quarter of a step on.
     fn probe<T: Copy>(&self, ask: WalkAsk<'_, T>, at: Heading, turn: f64) -> Probe {
         let angle = at.angle + turn;
         let end = at.at + way_at(angle) * ask.step;
         let past = Probe { turn, next: Heading { at: end, angle }, engaged: f64::INFINITY };
-        if ask.centres.iter().any(|region| region.contains(end)) {
-            return Probe { engaged: self.engaged(past.next), ..past };
-        }
-        let Some(on) = on_walls(ask.centres, end) else { return past };
-        if on.distance(at.at) < ask.step / 4.0 {
+        let landed = if ask.centres.iter().any(|region| region.contains(end)) {
+            Landing::AsAsked
+        } else {
+            let Some(on) = on_walls(ask.centres, end) else { return past };
+            Landing::Moved(on)
+        };
+        // a chord whose middle leaves the centres passes a wall that bulges in (the ring round an island): it ends at
+        // the wall nearest its middle. Its sag is step^2 / 8R - a step of 0.75 mm between two places on the ring of an
+        // island 5.26 mm round dipped 0.0134 mm into it, past what a cut keeps off a wall (0.013 mm); half of it dips a
+        // quarter of that. The middle is read as the way over the floor reads its places, on the walls within
+        // tol::OFFSET, so a step along a straight wall keeps its length
+        let reached = match landed {
+            Landing::AsAsked => end,
+            Landing::Moved(on) => on,
+        };
+        let middle = at.at + (reached - at.at) * 0.5;
+        let landing = if covered_from(ask.centres, CoverAsk { p: middle, reach: tol::OFFSET.mm }) {
+            landed
+        } else {
+            on_walls(ask.centres, middle).map_or(landed, Landing::Moved)
+        };
+        let to = match landing {
+            Landing::AsAsked => return Probe { engaged: self.engaged(past.next), ..past },
+            Landing::Moved(to) => to,
+        };
+        if to.distance(at.at) < ask.step / 4.0 {
             return past;
         }
-        let next = Heading { at: on, angle: (on - at.at).heading().to_radians() };
+        let next = Heading { at: to, angle: (to - at.at).heading().to_radians() };
         Probe { turn, next, engaged: self.engaged(next) }
     }
+}
+
+/// Where a step of the walk lands: where it was asked, or moved onto the walls of the centres.
+#[derive(Clone, Copy)]
+enum Landing {
+    AsAsked,
+    Moved(Point2),
 }
 
 /// The place of the walls of `centres` nearest `p`; `None` where they have no edge.
