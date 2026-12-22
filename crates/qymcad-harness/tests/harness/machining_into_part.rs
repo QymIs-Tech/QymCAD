@@ -5,7 +5,7 @@
 //! round the part and one down a hole drilled through say nothing. A part turned over is held from the side it is cut
 //! from. A simulation shows the edges of the part through the stock.
 
-use qymcad_harness::{Fixture, RunEnds, RunOn, words_of};
+use qymcad_harness::{Fixture, RunEnds, RunOn};
 use qymcad_math::{Point2, Point3};
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_tool::kit::BLOCK;
@@ -83,9 +83,7 @@ fn wrong_words(driver: &mut qymcad_harness::Driver, typed: Typed) -> Option<Stri
         })
     };
     // either is told by the words before its first number
-    let before: String = said(OVER).chars().take_while(|c| !c.is_ascii_digit()).collect();
-    let seen = driver.harness().seen();
-    let shown = seen.nodes.iter().filter_map(words_of).find(|words| words.contains(before.trim()));
+    let shown = crate::machining::shown_like(driver, &said(OVER));
     // the mark of a warning stands before the words
     let right = match (&shown, past) {
         (Some(shown), Some(Past::Face(past))) => shown.ends_with(&said(past)),
@@ -146,17 +144,31 @@ fn boss_top() -> Aim {
 
 /// The block with a boss changed by `change`, brought in and set up.
 fn on_the_boss(name: &str, change: fn(&mut qymcad_harness::Driver)) -> qymcad_harness::Driver {
+    set_up(name, &PartSetUp { fixture: Fixture::BlockWithBossAndBore, change, top: boss_top() })
+}
+
+/// A part built by a fixture, changed, brought in by a click on its top and set up there.
+struct PartSetUp {
+    fixture: Fixture,
+    change: fn(&mut qymcad_harness::Driver),
+    top: Aim,
+}
+
+/// The part `part` brought in and set up, in a check of its own named `name`.
+fn set_up(name: &str, part: &PartSetUp) -> qymcad_harness::Driver {
     let mut driver = crate::start(name);
-    Fixture::BlockWithBossAndBore.build(&mut driver).expect("the block with a boss");
-    change(&mut driver);
+    part.fixture.build(&mut driver).expect("the part built");
+    (part.change)(&mut driver);
     driver.put_down().expect("nothing in hand");
     qymcad_harness::machining_on(&mut driver).expect("the Machining turned on");
-    let top = boss_top();
-    qymcad_harness::bring_in_at(&mut driver, &top).expect("the part brought in");
-    let setup = RunOn { aim: &top, command: code!("setup"), ends: RunEnds::Applied };
+    qymcad_harness::bring_in_at(&mut driver, &part.top).expect("the part brought in");
+    let setup = RunOn { aim: &part.top, command: code!("setup"), ends: RunEnds::Applied };
     qymcad_harness::run_on(&mut driver, setup).expect("the part set up");
     driver
 }
+
+/// A part left as its fixture built it.
+fn as_built(_driver: &mut qymcad_harness::Driver) {}
 
 /// The words of a contour round the top of the boss of 20 x 10 that stands 10 over the top of the
 /// block, for every depth of `cuts`, the part first changed by `change`.
@@ -454,4 +466,29 @@ fn a_facing_down_to_a_low_part_says_how_deep_it_goes_into_a_higher_one_beside_it
     let faults = wrongly_said(&mut driver, vec![facing]);
     driver.quit();
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// A FACING TAKEN ON A ROUND SIDE GOES DOWN TO THE TOP OF ITS PART: a cylinder standing on its setup, its round side
+/// clicked and Face taken; the depth offered is the margin of the stock over the top (1 mm, a fresh setup's), nothing
+/// is said of a cut into the part, and Enter makes a facing to the top of the part. Reported behaviour: the field kept
+/// an earlier 2 mm and the facing went 1.8 mm into the cylinder.
+#[test]
+fn a_facing_taken_on_a_round_side_goes_down_to_the_top_of_its_part_and_no_deeper() {
+    let top = Aim::Face(Point3 { x: 20.0, y: 15.0, z: 10.0 });
+    let part = PartSetUp { fixture: Fixture::CylinderBody, change: as_built, top };
+    let mut driver = set_up("machining-face-round-side", &part);
+    let side = Aim::Face(Point3 { x: 30.0, y: 15.0, z: 5.0 });
+    let face = RunOn { aim: &side, command: code!("face"), ends: RunEnds::InHand };
+    qymcad_harness::run_on(&mut driver, face).expect("Face taken on the round side");
+    driver.settle().expect("the program comes to rest");
+    let depth = crate::number_in_hand(&driver, code!("depth"));
+    let margin = qymcad_cam::Margins::DEFAULT.top().mm;
+    let into = Phrase::new(key!("cam-cut-into-bare-part")).with("into", Arg::length(margin));
+    let said = crate::machining::shown_like(&driver, &driver.harness().say(&into));
+    crate::machining::enter(&mut driver);
+    let record = crate::machining::the_one(crate::machining::facings(&driver));
+    driver.quit();
+    assert!(depth.is_some_and(|depth| (depth - margin).abs() < 1e-6), "the depth offered is {depth:?}, not {margin}");
+    assert!(said.is_none(), "a cut into the part is said of a facing to its top: {said:?}");
+    assert!(matches!(record.to, qymcad_cam::FaceTo::TopOf(_)), "the facing goes to {:?}", record.to);
 }

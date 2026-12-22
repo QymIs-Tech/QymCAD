@@ -129,6 +129,27 @@ pub(crate) fn slots(driver: &Driver) -> Vec<qymcad_cam::SlotRecord> {
     cam_operations(driver, |kind| if let Slot(one) = kind { Some(one.clone()) } else { None })
 }
 
+/// THE WORDS ON SCREEN SAID LIKE `said`: a warning or a note told by its words before its first number, whatever its
+/// numbers are.
+pub(crate) fn shown_like(driver: &Driver, said: &str) -> Option<String> {
+    let before: String = said.chars().take_while(|c| !c.is_ascii_digit()).collect();
+    let nodes = &driver.harness().seen().nodes;
+    nodes.iter().filter_map(qymcad_harness::words_of).find(|seen| seen.contains(before.trim())).map(str::to_owned)
+}
+
+/// The copies laid over the table and the table, the lowest of what a view lays.
+pub(crate) struct Spread<'a> {
+    pub(crate) table: &'a LaidSeen,
+    pub(crate) copies: Vec<&'a LaidSeen>,
+}
+
+/// What `seen` lays, the table told from the copies: the lowest of all, its top under the parts.
+pub(crate) fn spread(seen: &Laid) -> Spread<'_> {
+    let table = seen.laid.iter().min_by(|a, b| a.whole.max.z.total_cmp(&b.whole.max.z)).expect("the table is laid");
+    let copies = seen.laid.iter().filter(|one| !std::ptr::eq(*one, table)).collect();
+    Spread { table, copies }
+}
+
 /// The only one of `found`.
 pub(crate) fn the_one<T: std::fmt::Debug>(mut found: Vec<T>) -> T {
     assert_eq!(found.len(), 1, "{found:?}");
@@ -413,14 +434,9 @@ pub(crate) struct OnTable<'a> {
 
 /// The copy and the table of a view that lays one part: the copy the higher of the two.
 pub(crate) fn copy_and_table(seen: &Laid) -> OnTable<'_> {
-    assert_eq!(seen.laid.len(), 2, "one copy and its table are laid");
-    let first = &seen.laid[0];
-    let second = &seen.laid[1];
-    if first.whole.max.z > second.whole.max.z {
-        OnTable { copy: first, table: second }
-    } else {
-        OnTable { copy: second, table: first }
-    }
+    let Spread { table, copies } = spread(seen);
+    let [copy] = copies.as_slice() else { panic!("one copy and its table are laid: {} laid", seen.laid.len()) };
+    OnTable { copy, table }
 }
 
 /// A box seen in the view and the box it should be.

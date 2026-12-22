@@ -53,10 +53,7 @@ fn words(driver: &Driver, foot: Foot) -> String {
 /// Whether what is on screen of a foot is what `wanted` says: nothing for none.
 fn foot_is(driver: &Driver, wanted: Option<Foot>) -> bool {
     // told by the words before the first number of them
-    let any = words(driver, Foot { high: 1.0, below: 1.0 });
-    let before: String = any.chars().take_while(|c| !c.is_ascii_digit()).collect();
-    let nodes = &driver.harness().seen().nodes;
-    let shown = nodes.iter().filter_map(qymcad_harness::words_of).find(|seen| seen.contains(before.trim()));
+    let shown = crate::machining::shown_like(driver, &words(driver, Foot { high: 1.0, below: 1.0 }));
     match (shown, wanted) {
         (Some(shown), Some(foot)) => shown.ends_with(&words(driver, foot)),
         (None, None) => true,

@@ -403,3 +403,31 @@ fn frames_with_a_machine_chosen_its_bar_in_hand_and_the_tab_of_the_machines_open
     assert_eq!(bar, 0, "frames of the bar of Choose machine read the machine and the controller again");
     assert_eq!(window, 0, "frames of the tab of the machines read a machine again");
 }
+
+/// A TABLE WITH ITS ONE SETUP UNTICKED STANDS UNDER THE MIDDLE OF THE PARTS SHOWN: two blocks brought in, the first set
+/// up, the tick of the row of its setup taken off; the table stands under the middle of the copies the view lays, not
+/// under the stock of the setup hidden. Reported behaviour: a part brought in with the one setup unticked stood at the
+/// edge of the table.
+#[test]
+fn a_table_with_its_setup_unticked_stands_under_the_middle_of_the_parts_shown() {
+    let mut driver = crate::start("machining-table-unticked");
+    let tops = crate::machining::two_blocks_brought_in(&mut driver);
+    let setup = RunOn { aim: &tops[0], command: code!("setup"), ends: RunEnds::Applied };
+    qymcad_harness::run_on(&mut driver, setup).expect("the first block set up");
+    let row = qymcad_harness::plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
+    crate::machining::tick_pressed(&mut driver, &row);
+    let seen = laid(&mut driver);
+    driver.quit();
+    let crate::machining::Spread { table, copies } = crate::machining::spread(&seen);
+    let parts: Vec<Span3> = copies.iter().map(|one| one.whole).collect();
+    assert!(!parts.is_empty(), "GUARD: no copy is laid over the table");
+    let all = parts.iter().skip(1).fold(parts[0], |all, one| all.union(*one));
+    let near = |a: f64, b: f64| (a - b).abs() <= tol::WELD.mm;
+    let under = table.whole.centre();
+    let middle = all.centre();
+    assert!(
+        near(under.x, middle.x) && near(under.y, middle.y),
+        "the table does not stand under the middle of the parts shown: {:?} under {all:?}",
+        table.whole
+    );
+}
