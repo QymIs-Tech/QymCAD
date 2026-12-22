@@ -8,6 +8,25 @@ use crate::course::Course;
 use crate::spelt::CycleMove;
 use crate::{AxisFeeds, DrillCycle, Feed, FeedTable, Motion, Toolpath};
 
+/// HOW LONG A CHANGE OF THE CUTTER TAKES on a machine, seconds, finite and above zero: from the last cut of one tool to
+/// the first of the next, as the maker of the machine or the person states it. Made only by [`ChangeSeconds::new`].
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+pub struct ChangeSeconds(f64);
+
+impl ChangeSeconds {
+    /// `seconds` of a change; `None` unless finite and above zero.
+    #[must_use]
+    pub fn new(seconds: f64) -> Option<ChangeSeconds> {
+        (seconds.is_finite() && seconds > 0.0).then_some(ChangeSeconds(seconds))
+    }
+
+    /// The seconds.
+    #[must_use]
+    pub fn get(self) -> f64 {
+        self.0
+    }
+}
+
 /// What a stretch of time is spent on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Spent {

@@ -205,12 +205,13 @@ impl<'a> Run<'a> {
         if controller.program.tape == Tape::Percent {
             self.writer.plain("%")?;
         }
-        if let ProgramNumber::Word { letter, digits, max, name } = &controller.program.number {
-            let number = self.job.info.number;
+        let number = self.job.info.number;
+        if let (ProgramNumber::Word { max, name, .. }, Some(code)) =
+            (&controller.program.number, controller.number_word(number))
+        {
             if number > *max {
                 return Err(PostRefusal::ProgramNumberOutOfFormat { number, max: *max });
             }
-            let code = format!("{letter}{number:0width$}", width = usize::from(*digits));
             let said = self.job.names.name(&self.job.info.name);
             let comment = match name {
                 NameOnNumber::Comment => Some(said.as_str()),

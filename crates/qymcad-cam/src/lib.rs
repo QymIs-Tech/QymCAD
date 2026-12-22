@@ -134,8 +134,8 @@ pub use setup::{
     FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong, ZeroHeight,
 };
 pub use sheet::{
-    CutHeights, SetupSheet, SheetAsk, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes, SheetTool,
-    SheetZero, StandsOut,
+    CutHeights, SetupSheet, SheetAsk, SheetChanges, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes,
+    SheetTool, SheetZero, StandsOut,
 };
 pub use simulate::{
     CutterAt, RestBefore, SimAsk, SimEvent, SimEventKind, SimLeftOut, SimOperation, SimParts, SimRun, SimStep,

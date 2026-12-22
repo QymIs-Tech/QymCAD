@@ -185,6 +185,16 @@ The handles of the tool in hand, laid out once on the screen and both drawn and 
   - `fn marks(&self) -> Vec<Overlay>` - The rings first and the arrows over them, as on a body's gizmo: an arrow's ball stands inside the rings.
 - `fn ball(at: ScreenPoint, paint: Paint) -> Overlay` - The ball of a handle at `at` on the screen, painted by `paint`: the tip of an arrow, or a ball alone.
 
+## `qymcad_viewport::letters`
+
+THE LETTERS OF A PICTURE DRAWN OFF THE WINDOW: the captions of the marks over a view said in the person's words and
+
+- `pub struct BakedLetters` - The letters of a picture drawn off the window's thread, in the words it is made with.
+- `impl BakedLetters`
+  - `pub fn new(words: Arc<dyn ShownWords + Send + Sync>) -> BakedLetters` - Letters saying their captions in `words`.
+- `impl Lettering for BakedLetters`
+  - `fn letter(&self, ask: &LetterAsk<'_>) -> Option<Letters>` - The caption at the height the window letters it with; `None` for one that says nothing.
+
 ## `qymcad_viewport::marks::lit`
 
 The marks lit over the scene: what the pointer is over and what is picked, drawn in the colours of their lighting.
@@ -331,8 +341,8 @@ The movements of the view a frame's pointer makes. The one job owned here: a nav
 
 The window's painting over the picture of the view. The one job owned here: the marks of the overlays the
 
-- `const WORDS_SIZE: f32` - The height of a person's own words over the sheet (a note), in points: the released sheet wrote a note at 14 px.
-- `const NUMBER_SIZE: f32` - The size the number of a point of a sketch is lettered at, in logical points: 10, as the released sheet numbered them.
+- `pub(crate) const WORDS_SIZE: f32` - The height of a person's own words over the sheet (a note), in points: the released sheet wrote a note at 14 px.
+- `pub(crate) const NUMBER_SIZE: f32` - The size the number of a point of a sketch is lettered at, in logical points: 10, as the released sheet numbered them.
 - `const LEVEL_TURN: f64` - A turn of a caption below this, radians, is level: a ten-thousandth of a radian moves the end of a 100 pt caption by a hundredth of a point.
 - `const BOX_WASH: u8` - How much of a selection box's colour fills it: a faint wash, 20 of 255, so what it is drawn over still reads.
 - `const BOX_LINE: f32` - The width of the line of a selection box, in points.

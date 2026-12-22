@@ -21,10 +21,10 @@ use qymcad_view::{Camera, ScreenVec};
 use qymcad_words::Words;
 
 /// The height of a person's own words over the sheet (a note), in points: the released sheet wrote a note at 14 px.
-const WORDS_SIZE: f32 = 14.0;
+pub(crate) const WORDS_SIZE: f32 = 14.0;
 /// The size the number of a point of a sketch is lettered at, in logical points: 10, as the released sheet numbered
 /// them.
-const NUMBER_SIZE: f32 = 10.0;
+pub(crate) const NUMBER_SIZE: f32 = 10.0;
 /// A turn of a caption below this, radians, is level: a ten-thousandth of a radian moves the end of a 100 pt caption
 /// by a hundredth of a point.
 const LEVEL_TURN: f64 = 1e-4;

@@ -1,12 +1,12 @@
 //! COMPARE WITH THE CAD AND BRING THE PART IN AGAIN, from the click: the block on its setup, a contour round its top,
 //! the block made taller in the CAD - the row of the contour is marked by the change; "Compare with the CAD" taken on
-//! the copy selected says the faces moved, the volumes and that the contour is carried; Enter brings the part in
-//! again as one step and the contour lies on the top of the new copy, its mark gone; undo puts the old copy and the
-//! contour on it back, redo carries it again alike. A part not changed is said unchanged and Enter changes nothing.
+//! the copy selected says the faces moved, the volumes, the sides and that the contour is carried; Enter brings the
+//! part in again as one step and the contour lies on the top of the new copy, its mark gone; undo puts the old copy and
+//! the contour on it back, redo carries it again alike. A part not changed is said unchanged and Enter changes nothing.
 
 use qymcad_harness::{Driver, RunEnds, RunOn, plan_row_words};
 use qymcad_math::tol;
-use qymcad_phrase::{Arg, Measure, Phrase, Precision, key};
+use qymcad_phrase::{Arg, LengthArg, Measure, Phrase, Precision, UnitWritten, key};
 use qymcad_tool::{Aim, code};
 
 use crate::machining::{cam_section, contours, enter, said_of_the_part, the_one};
@@ -61,11 +61,23 @@ fn volume(mm3: f64) -> Arg {
     Arg::Number(Measure { value: mm3, precision: Precision::Whole })
 }
 
+/// The words of the sides of the block as tall as `height`.
+fn sides(height: f64) -> Arg {
+    let block = qymcad_tool::kit::BLOCK;
+    let side = |mm: f64, unit| Arg::Length(LengthArg { mm, unit });
+    let said = Phrase::new(key!("cam-size-sides"))
+        .with("x", side(block.width, UnitWritten::Left))
+        .with("y", side(block.depth, UnitWritten::Left))
+        .with("z", side(height, UnitWritten::After));
+    Arg::Phrase(Box::new(said))
+}
+
 /// THE BLOCK MADE TALLER IN THE CAD, COMPARED AND BROUGHT IN AGAIN, ITS CONTOUR CARRIED: before, the contour lies on
 /// the first copy at the old top and its row is marked by the part changed; the bar of "Compare" says no face new or
-/// gone, some moved (at most the six of the block), the volume before and after, and one operation carried, none to
-/// pick again; Enter is one step - the part holds its second copy, the contour is taken from it at the new top and its
-/// row is marked no more; undo gives back the old copy, the contour on it and its mark; redo carries it again alike.
+/// gone, some moved (at most the six of the block), the volume and the sides before and after, and one operation
+/// carried, none to pick again; Enter is one step - the part holds its second copy, the contour is taken from it at
+/// the new top and its row is marked no more; undo gives back the old copy, the contour on it and its mark; redo
+/// carries it again alike.
 #[test]
 fn a_part_made_taller_in_the_cad_is_compared_and_brought_in_again_with_its_contour_carried() {
     let mut driver = crate::contour_on_the_block("machining-compare-taller");
@@ -97,6 +109,10 @@ fn a_part_made_taller_in_the_cad_is_compared_and_brought_in_again_with_its_conto
         .with("was", volume(base * height))
         .with("now", volume(base * (height + qymcad_harness::TALLER)));
     assert!(shows(&driver, &volumes), "the bar does not say the volume before and after");
+    let sizes = Phrase::new(key!("cam-compare-size"))
+        .with("was", sides(height))
+        .with("now", sides(height + qymcad_harness::TALLER));
+    assert!(shows(&driver, &sizes), "the bar does not say the sides before and after");
     let carried =
         Phrase::new(key!("cam-compare-operations")).with("carried", Arg::count(1_u32)).with("lost", Arg::count(0_u32));
     assert!(shows(&driver, &carried), "the bar does not say the contour is carried");

@@ -14,7 +14,7 @@ use qymcad_doc::{BodyRef, Refusal, RefusalPlace, ValueInput};
 use qymcad_math::{Box3, Length, Span3};
 use qymcad_notice::Notice;
 use qymcad_ops::SketchRead;
-use qymcad_phrase::{Arg, LengthArg, Phrase, Tone, UnitWritten, key};
+use qymcad_phrase::{Arg, Phrase, Tone, key};
 use qymcad_tool::kit::{KitFault, builtin};
 use qymcad_tool::{
     BenchAsk, BenchView, ButtonDoes, ButtonRow, Column, ColumnHeight, ColumnsRow, CommandRow, DialogKey, FieldKey,
@@ -526,12 +526,7 @@ impl<'a> Project<'a> {
     /// The sides of the box of `one`.
     fn size(&self, one: ImportShape, desk: &Desk) -> Option<Phrase> {
         let span = self.span(one, desk)?;
-        let long = |mm: f64, unit| Arg::Length(LengthArg { mm, unit });
-        let sides = Phrase::new(key!("cam-import-size"))
-            .with("x", long(span.max.x - span.min.x, UnitWritten::Left))
-            .with("y", long(span.max.y - span.min.y, UnitWritten::Left))
-            .with("z", long(span.max.z - span.min.z, UnitWritten::After));
-        Some(sides)
+        Some(crate::sides::sides_said(Box3::Spanned(span).size()))
     }
 }
 

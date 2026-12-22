@@ -26,7 +26,8 @@ your own copy and edit it, and see at once what the program becomes.
 1. On the tab **Machines** choose the machine most like yours and press **Make my own copy**.
 2. Type its numbers into the fields of the card: **How far the axes travel**, the **Table**, the slowest and the fastest
    speed of the **Spindle**, the **Spindle nose over the holder** (the diameter and the height of the body of the
-   spindle over the nut of the collet), the rapids and the fastest feeds, the **Frame** and the **Tool change**, and
+   spindle over the nut of the collet), the rapids and the fastest feeds, the **Frame** and the **Tool change** with the
+   **Time of one change** - the setup sheet counts the changes of the cutter by it - and
    **Where the numbers come from**. A field left empty is a number not known. The numbers of one group are known
    together: a number typed into a group not known goes into each of its fields, then type the others; a field of it
    emptied makes the whole group not known.

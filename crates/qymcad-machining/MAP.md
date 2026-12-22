@@ -212,7 +212,10 @@ The copy of a part held against the body it is copied from as the CAD holds it n
 
 - `pub(crate) enum FaceChange` - How a face stands in the body now against the copy.
 - `pub(crate) struct FaceChanged` - One face changed.
-- `pub(crate) struct ShapeChange` - THE COPY AGAINST THE BODY: every face changed, and the volume of each.
+- `pub(crate) struct ShapeMeasure` - What a shape measures.
+- `impl ShapeMeasure`
+  - `fn of(built: &Built<NameId>) -> ShapeMeasure` - The measure of `built`.
+- `pub(crate) struct ShapeChange` - THE COPY AGAINST THE BODY: every face changed, and the measure of each.
 - `pub(crate) struct Compared` - The two shapes compared, each in the frame of the body: the copy held, and the body it would be copied from now.
 - `pub(crate) fn shape_change(shapes: Compared<'_>) -> ShapeChange` - THE CHANGE FROM `shapes.was` TO `shapes.now`: a face of one name in both that stands where it stood - its centre within [`tol::SAME_POINT`], facing the way it faced within [`tol::SAME_WAY`] - is the same; one of a name in one alone is added or removed; one of a name in both standing elsewhere is moved (a pocket made deeper: its floor and its walls moved).
 - `impl ShapeChange`
@@ -226,7 +229,7 @@ The copy of a part held against the body it is copied from as the CAD holds it n
 
 ## `qymcad_machining::compare_tool`
 
-The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand the
+The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand
 
 - `pub(crate) const TOOL: &str` - The code of the tool and of its command.
 - `pub(crate) const HEAD: CommandHead` - The head of its command.
@@ -1426,6 +1429,7 @@ THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spi
 - `const MOST_RPM: f64` - The fastest spindle a field takes, turns a minute.
 - `const MOST_NOSE: f64` - The widest or tallest nose of a spindle a field takes, mm: the head of a large mill.
 - `const MOST_RATE: f64` - The fastest rate of an axis a field takes, mm a minute.
+- `const MOST_CHANGE: f64` - The longest change of the cutter a field takes, seconds: an hour, a change by hand with every tool measured anew.
 - `const MOST_POCKETS: u32` - The most pockets of a changer a field takes.
 - `const TRAVEL_X: &str` - The code of a field of the card.
 - `const TRAVEL_Y: &str` - The code of a field of the card.
@@ -1444,12 +1448,14 @@ THE CARD OF A MACHINE: the travels of its axes, its table, the speeds of its spi
 - `const FRAME: &str` - The code of a field of the card.
 - `const CHANGE: &str` - The code of a field of the card.
 - `const POCKETS: &str` - The code of a field of the card.
+- `const CHANGE_TIME: &str` - The code of a field of the card.
 - `const SOURCE: &str` - The code of a field of the card.
 - `const FRAMES: [Offered<MachineFrame>; 2]` - The frames of a machine.
 - `enum Change` - How a tool is changed.
 - `const CHANGES: [Offered<Change>; 2]` - The ways a tool is changed.
 - `fn group_number(value: Option<f64>, spec: ValueSpec) -> Holds` - A number of a group known together: its field left empty makes the group not known.
 - `pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart>` - THE PARTS OF THE CARD OF `machine`, top to bottom.
+- `fn change_parts(machine: &Machine) -> Vec<CardPart>` - THE NUMBERS OF THE TOOL CHANGE of `machine`: the pockets of a changer, and how long a change takes - what the time of a setup sheet counts each change by, not known while its field is empty.
 - `fn nose_parts(machine: &Machine) -> Vec<CardPart>` - THE PARTS OF THE NOSE OF THE SPINDLE of `machine`: the body over the holder a simulation draws the tool up into - one cylinder in two fields known together, steps told in the text alone said so.
 - `struct Group` - A group of numbers known together as a card changes it.
 - `fn in_group<T: Copy>(group: Group<T>, given: &Given, member: fn(&mut T, f64)) -> Option<MachinePut>` - THE FIELD OF THE FILE `group` PUTS with `given` in the member `member` sets: not known for a field left empty; of a group not known, every member the number typed.
@@ -1565,7 +1571,7 @@ The setups in the 3D view: the stock of every setup laid as a veil over the part
 - `pub(crate) fn fixture_veil(fixture: Fixture, laid: SetupLaid) -> Vec<Overlay>` - A CLAMP of the setup `laid` as a veil over the parts and the stock, while it is placed: its own mesh where its shape has one, nothing for a copy of a part - the copy is drawn as the body it is.
 - `fn bar_veil(laid: SetupLaid, axis: BarAxis, look: VeilLook) -> Option<Vec<Overlay>>` - The round bar of `laid` along `axis` as a veil: turned about its axis in [`BAR_SIDES`] flats, its two rims over it; `None` where no mesh holds it.
 - `struct BarAlong` - How a bar of a setup lies: its radius, its length and the turn from Z to its axis.
-- `fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
+- `pub(crate) fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay>` - THE ZERO OF A SETUP: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and what the offset that holds it is called, `offset`, beside the point.
 - `impl HitLayout for SetupMarks`
   - `fn id(&self) -> LayoutId`
   - `fn elements(&self) -> &[LayoutElement]` - Nothing of a setup is hit: a click passes through the stock to the part inside.
@@ -1969,6 +1975,7 @@ The program of an operation written for the controller of its setup: the path of
 - `fn program_of(op: &OperationDraft, path: &PathOf, around: Around<'_>) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: what is done by hand before it and what the operator is told before the tool change - a tool changed by hand touched off for its Z, on the faced floor where the setup asks it -, its tool changed in, the spindle on at its speed, the coolant it asks, the moves, the coolant and the spindle off, what is done by hand after the last operation of a setup.
 - `fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal>` - `program` along `path` held against the machine of `kit`, when the setup names one.
 - `pub(crate) struct FileFrom` - What the file of an operation is made from: its path, the machine and the controller it is written for, the words its names are said in.
+- `pub(crate) fn file_stem(place: usize, shown: &str) -> qymcad_home::FileStem` - THE NAME OF THE FILE of the operation shown as `shown`, standing `place`-th in its program from 0, without its extension: `NN_<its name>`.
 - `pub(crate) fn file_from(section: &CamSection, operation: OperationId, at: Numbered, from: FileFrom<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place `at` in its program, numbered by `at`, with the controller's extension; held against the machine first, when there is one.
 
 ## `qymcad_machining::path_view`
@@ -2526,16 +2533,20 @@ THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data (
 - `pub(crate) struct SheetWait` - A sheet kept waiting: of which setup, how far it stands, and the pictures of it drawn so far.
 - `pub(crate) struct SheetOf` - The sheet asked: of which setup, and the pictures of it drawn so far, which the sheet adds to.
 - `pub(crate) fn sheet_file(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, of: SheetOf<'_>) -> Result<BenchFile, SheetNot>` - THE FILE OF THE SHEET `of` ASKS, named by the setup, or how far it stands, or why not.
+- `struct Written` - A setup and the controller its programs are written for.
+- `fn programs_said(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, of: Written<'_>) -> Vec<String>` - WHAT THE OPERATOR CALLS THE PROGRAMS OF A SETUP BY, in the order they are written: their numbers as the files carry them ([`Controller::number_word`]), the names of their files for a controller that writes no number.
 - `struct FoundPath` - The path of an operation, as the plan derived it.
 - `fn parts_of(paths: usize) -> u32` - The count of the parts of a sheet of `paths` paths: they and its pictures.
 - `fn paths_of(lost: LostRead<'_>, paths: &Paths<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetNot>` - THE PATHS OF THE OPERATIONS WORKED OF `setup`, as the plan derived them.
 - `struct Drawn` - What the pictures of a sheet are drawn of.
-- `fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<PagePicture>, SheetNot>` - THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its stock veiled and its paths drawn as the view draws them.
-- `fn sight_key(view: &BenchView<'_>, setup: SetupId, sight: Sight) -> u128` - The key a picture of the sheet of `setup` from `sight` is asked under: what the view shows and whence.
-- `struct Scene` - What every picture of a sheet shows: the setup laid alone, its frame, the stock veiled and the paths drawn.
+- `fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<PagePicture>, SheetNot>` - THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its stock veiled, its zero marked and its paths drawn as the view draws them.
+- `struct Captioned` - The setup a picture shows and the words of its offset, written by its zero: they are of the controller, which a setup of no machine reads off the shelf.
+- `fn sight_key(view: &BenchView<'_>, of: &Captioned, sight: Sight) -> u128` - The key a picture of the sheet of `of` from `sight` is asked under: what the view shows, whence, the language its captions are read in and the words of its offset.
+- `struct Scene` - What every picture of a sheet shows: the setup laid alone, its frame, where its zero stands and what the offset that holds it is called, the stock veiled and the paths drawn.
 - `struct Sighted` - A picture asked: whence, and under which key.
 - `fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot>` - THE SCENE OF THE PICTURES of the sheet `drawn` names; `None` while its stock is still being made - a picture made then would keep the box of the stock.
 - `fn one_sight(view: &BenchView<'_>, scene: &Scene, sighted: Sighted) -> Result<Option<PagePicture>, SheetNot>` - THE PICTURE OF `scene` from `sighted`, with the words under it; `None` while it is drawn.
+- `struct Head` - What a sheet is written for: what its head names beside the counts and the times.
 - `struct Saying` - What the words of a sheet are said from.
 - `impl Saying<'_>`
   - `fn say(&self, phrase: &Phrase) -> String` - `phrase` said.
@@ -2543,9 +2554,12 @@ THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data (
   - `fn length(&self, mm: f64) -> String` - A length said with its unit.
   - `fn time(&self, seconds: f64) -> String` - A time said as the plan says it.
   - `fn whole(&self, key: Key, value: f64) -> String` - A whole number said under `key`, as `{ $value }`.
-- `fn page_of(saying: &Saying<'_>, title: String, pictures: Vec<PagePicture>) -> Page` - THE PAGE OF A SHEET: the head, the stock, the zero and the pictures, the operations with what is done by hand before them, the tools, what is done by hand after the last operation, and a line for the operator's mark.
+- `fn page_of(saying: &Saying<'_>, title: String, pictures: Vec<PagePicture>) -> Page` - THE PAGE OF A SHEET: what it is written for, the counts and the times, the stock, the zero and the pictures, the operations with what is done by hand before them, the tools, what is done by hand after the last operation, and a line for the operator's mark.
 - `fn fact(saying: &Saying<'_>, name: Key, value: String) -> PageFact` - A fact of a page: the words of `name` and `value`.
-- `fn head_facts(saying: &Saying<'_>) -> Vec<PageFact>` - The facts of the head: the number of operations and of tools, the times.
+- `fn of_no_machine(saying: &Saying<'_>) -> bool` - Whether the setup of the sheet is written for no machine, not for one whose copy does not read.
+- `fn changes_said(saying: &Saying<'_>) -> String` - The changes of the cutter of the sheet in words: none; how many and how long all of them take; or how many, and why the whole time holds none of them - no machine is chosen, or the one chosen does not say how long a change takes.
+- `fn written_for(saying: &Saying<'_>) -> Vec<PageFact>` - The facts of what the sheet is written for: the project, the machine, its controller, the work offset, the programs and the day.
+- `fn work_facts(saying: &Saying<'_>) -> Vec<PageFact>` - The facts of the work: the number of operations and of tools, the times.
 - `fn stock_facts(saying: &Saying<'_>) -> Vec<PageFact>` - The facts of the stock and the zero.
 - `fn operations_table(saying: &Saying<'_>) -> PageTable` - The table of the operations in the order they are cut.
 - `fn operation_row(saying: &Saying<'_>, number: u32, op: &SheetOperation) -> Vec<PageCell>` - The row of `op`, cut `number`-th.
@@ -2786,6 +2800,12 @@ THE RECORDS OF THE LIBRARIES OF THE SHELF: every cutter and every material a per
 - `pub(crate) fn shelved<R: Shelvable>(shelves: &dyn ShelfDoor) -> Vec<Shelved<R>>` - EVERY RECORD OF A KIND OF THE SHELF, library by library in the order of each.
 - `pub(crate) fn libraries<R: Shelvable>(shelves: &dyn ShelfDoor) -> impl Iterator<Item = &Library<R>>` - EVERY LIBRARY OF A KIND OF THE SHELF, as the shelf read it when it was loaded: nothing is read again.
 - `pub(crate) fn chosen_of<R>(all: Vec<Shelved<R>>, key: &ChoiceKey) -> Option<Shelved<R>>` - The record of `all` chosen by `key`.
+
+## `qymcad_machining::sides`
+
+THE SIDES OF A BOX IN WORDS, "40 x 30 x 15 mm": the one job owned here, for the window that brings a part in, the
+
+- `pub(crate) fn sides_said(sides: Vec3) -> Phrase` - THE SIDES `sides`, mm along X, Y and Z, IN WORDS: the unit is written once, after the last.
 
 ## `qymcad_machining::sim_view`
 

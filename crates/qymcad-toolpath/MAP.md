@@ -137,6 +137,10 @@ The boring of round holes with an end mill: a helix down from the top of the mat
 
 A path against the clock: how long every move of it takes, and where the cutter stands at a time. The one job owned
 
+- `pub struct ChangeSeconds` - HOW LONG A CHANGE OF THE CUTTER TAKES on a machine, seconds, finite and above zero: from the last cut of one tool to the first of the next, as the maker of the machine or the person states it.
+- `impl ChangeSeconds`
+  - `pub fn new(seconds: f64) -> Option<ChangeSeconds>` - `seconds` of a change; `None` unless finite and above zero.
+  - `pub fn get(self) -> f64` - The seconds.
 - `pub enum Spent` - What a stretch of time is spent on.
 - `pub struct Stretch` - One stretch of the work: a move, or a pause where the cutter stands.
 - `pub struct Clocked` - A PATH AGAINST THE CLOCK: its stretches in order, each from where and when the one before ended.

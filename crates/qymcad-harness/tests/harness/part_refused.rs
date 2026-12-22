@@ -68,14 +68,10 @@ fn pixels_near(size: qymcad_raster::PixelSize, line: ScreenLine) -> Vec<PixelAt>
 /// `colour`.
 pub(crate) fn pixels_along(driver: &Driver, line: ScreenLine, colour: egui::Color32) -> usize {
     let picture = driver.harness().window_picture().expect("a picture of the window").picture;
-    let near = |a: u8, b: u8| a.abs_diff(b) <= NEAR;
+    let shade = qymcad_harness::Shade { colour, within: NEAR };
     pixels_near(picture.size(), line)
         .into_iter()
-        .filter(|at| {
-            picture
-                .at(*at)
-                .is_some_and(|Rgba8 { r, g, b, .. }| near(r, colour.r()) && near(g, colour.g()) && near(b, colour.b()))
-        })
+        .filter(|at| picture.at(*at).is_some_and(|pixel| qymcad_harness::drawn_in(pixel, shade)))
         .count()
 }
 

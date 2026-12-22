@@ -79,10 +79,11 @@ contour again** or **Take the holes again** in the menu of each.
 
 ## Seeing what changed before bringing it in again
 
-Select the part and press **Compare with the CAD** on the bar, or choose it in the menu of the row of the part. Faces
-the part lost are tinted red on its copy; faces it gained are filled green and faces that moved amber, where they stand
-now. The bar says how many faces are new, gone and moved, the volume before and after, and how many operations will be
-carried over and how many must be picked again. Press Enter to bring the part in again, Esc to leave all as it was.
+Select the part and press **Compare with the CAD** on the bar, or choose it in the menu of the row of the part.
+Faces the part lost are tinted red on its copy; faces it gained are filled green and faces that moved amber, where
+they stand now. The bar says how many faces are new, gone and moved, the volume and the size along X, Y and Z before
+and after, and how many operations will be carried over and how many must be picked again. Press Enter to bring the
+part in again, Esc to leave all as it was.
 
 ## Laying a part where you want it
 

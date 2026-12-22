@@ -55,6 +55,7 @@ which piece of it goes into a body on a move and how deep (`ToolReach`, `wrong_i
 - `AxisFeeds` - how fast the axes of a machine go: its rapids, its fastest feed
 - `Toolpath::clocked`, `DrillCycle::clocked`, `Clocked`, `Clocked::total`, `Clocked::starting`, `Clocked::at`, `Moment`, `Stretch`, `Spent` - a path
   against the clock: how long it takes and where the cutter stands at a time
+- `ChangeSeconds`, `ChangeSeconds::new`, `ChangeSeconds::get` - how long a change of the cutter takes on a machine
 - `ProgramWriter::new`, `ProgramWriter::note`, `ProgramWriter::tool_change`, `ProgramWriter::spindle`, `ProgramWriter::coolant`, `ProgramWriter::dwell`, `ProgramWriter::toolpath`, `ProgramWriter::drill`, `ProgramWriter::finish`, `Program`, `Program::steps`, `Step`, `CompWord` (`Step::Compensation`: compensation on a side by the register of the tool in the spindle, or off, along the next straight feed) - the steps of one file, written with the state of the machine held
 - `ToolChange`, `Spindle`, `SpindleTurn`, `Coolant`, `Dwell`, `Dwell::new`, `Dwell::time`, `DrillCycle::new`, `DrillCycle::spec`, `DrillCycle::strokes`, `DrillCycle::spelt_out`, `DrillCycle::toolpath`, `CycleMove`, `CycleMove::to`, `DrillSpec`, `Peck`, `Peck::step`, `CycleReturn` - the steps of a program besides the moves
 - `Feed::new`, `Feed::mm_per_min`, `SpindleSpeed::new`, `SpindleSpeed::rpm` - the rates a program names, above zero

@@ -12,7 +12,7 @@ profiles, dictionaries, controllers, machines, libraries of cutters and of mater
 operations): each file that does not read
 becomes a `Rejected` with its words, an id met twice is marked with a `Conflict`. The crate also owns the safe file
 name, the atomic write (with or without the previous file kept as a backup), the watcher of resource folders, the name
-of one run of the program (`RunId`), a moment as whole seconds and its `HH:MM` and ISO 8601 forms (`UnixSecs`), and the
+of one run of the program (`RunId`), a moment as whole seconds and its `HH:MM`, day and ISO 8601 forms (`UnixSecs`), and the
 one door to the operating system: open a file or a page, show a folder, choose a file, put up a message box. It tells
 a file on the disk from the bytes the program would write into it by content and against what it wrote there last, kept in a hidden ledger of the folder (`OnDisk`, `WrittenLedger`), and reads the cheap mark a
 frame tells a change by - length and time changed, no byte read (`FileMark`). It owns the one reading of a RON
@@ -50,7 +50,7 @@ every other letter as it stands.
 - `Platform::current`, `command_for`, `start_on_system` - the system the build runs on, and the command that opens a
   target on it
 - `RunId::of_this_process`, `APP_ID` - the name of one run, and the reverse-DNS name of the program
-- `UnixSecs::now`, `UnixSecs::local_hh_mm`, `UnixSecs::iso8601` - a moment, and its forms for the status line and files
+- `UnixSecs::now`, `UnixSecs::local_hh_mm`, `UnixSecs::local_date`, `UnixSecs::iso8601` - a moment, and its forms for the status line, a printed page and files
 - `ron_file`, `ron_text`, `ron_format`, `RonFault`, `RonPlaced`, `RonWrong`, `RonWrong::said` - the bytes or the text of
   a resource read as RON of its shape, its `format` read before the rest; why not, placed
 - `with_values`, `with_field_added`, `with_rows`, `Put`, `RowPut`, `RowIs`, `quoted`, `ron_line`, `ron_comments`,

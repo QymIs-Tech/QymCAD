@@ -22,6 +22,7 @@ A controller description read and checked: the one reader of a controller file, 
   - `pub fn parse(bytes: &[u8]) -> Result<Controller, ControllerProblem>` - The controller described by the RON text in `bytes`.
   - `pub fn copied(text: &str, to: CopyAs<'_>) -> Result<String, ControllerProblem>` - THE FILE `text` OF A CONTROLLER WRITTEN AGAIN as the copy `to`: its id and its name changed, every other letter of it - the comments too - as it stands.
   - `pub fn compensates(&self) -> CompensationRead` - Whether the controller offsets the path by the radius of the tool (`G41`/`G42`).
+  - `pub fn number_word(&self, number: u32) -> Option<String>` - THE WORD OF THE PROGRAM NUMBER `number` as the head of a file of this controller carries it (`O1001`, `O01001`); `None` for a controller that writes no number: its file is known by its name alone.
   - `pub fn id(&self) -> &ResourceId` - The stable id a machine names the controller by.
   - `pub fn name(&self) -> &str` - The name shown in lists.
   - `pub fn extension(&self) -> &str` - The extension of a written file, without the dot.
@@ -169,11 +170,13 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
 - `pub(crate) enum NoseFile` - The nose of the spindle as the file writes it: told where the maker of the machine gives its sizes, or, of a typical machine, as the machines of its kind carry.
 - `pub(crate) struct NoseStepFile` - A step of the nose as the file writes it, from the face of the spindle up.
 - `pub(crate) enum ToolChangeFile` - The tool change as the file writes it.
+- `pub(crate) enum ChangeTimeFile` - The time of a tool change as the file writes it: `Known(seconds: 8.0)`; not known where the file does not say.
 - `pub(crate) enum TravelsFile` - The travels as the file writes them.
 - `pub(crate) enum TableFile` - The table as the file writes it.
 - `pub(crate) enum SpindleFile` - The spindle as the file writes it.
 - `pub(crate) enum RatesFile` - Rates as the file writes them.
 - `fn nose_of(file: NoseFile) -> Result<Option<SpindleNose>, MachineProblem>` - The nose of the spindle a file tells, checked by the law of the steps of a holder; `None` where it is not told.
+- `fn change_time_of(file: ChangeTimeFile) -> Result<Option<ChangeSeconds>, MachineProblem>` - The time of a tool change of the file, above zero; `None` where it is not told.
 - `fn positive(mm: f64, problem: MachineProblem) -> Result<Length, MachineProblem>` - `mm` as a length above zero.
 - `fn travels_of(file: TravelsFile) -> Result<Travels, MachineProblem>` - The travels of the file, each above zero.
 - `fn table_of(file: TableFile) -> Result<Table, MachineProblem>` - The table of the file, each size above zero.
@@ -193,6 +196,7 @@ THE PROFILE OF A MACHINE TOOL: the controller it is driven by, how far its axes 
   - `pub fn rapid(&self) -> AxisRates` - Its rapids.
   - `pub fn feed_most(&self) -> AxisRates` - Its fastest feeds.
   - `pub fn tool_change(&self) -> ToolChange` - How a tool is changed on it.
+  - `pub fn change_time(&self) -> Option<ChangeSeconds>` - How long a change of the cutter takes on it; `None` where the profile does not say.
   - `pub fn spindle_nose(&self) -> Option<&SpindleNose>` - The nose of its spindle over the holder, where the maker tells it.
 - `impl Resource for Machine`
   - `const KIND: ResourceKind`

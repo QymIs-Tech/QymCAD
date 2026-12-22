@@ -1,8 +1,8 @@
-//! The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand the
-//! copy the machining holds shows the faces the body lost in the colour of what is removed, and the faces the body
+//! The tool "Compare with the CAD": a part brought in, changed in the CAD since, taken in hand. While it is in hand
+//! the copy the machining holds shows the faces the body lost in the colour of what is removed, and the faces the body
 //! gained and moved are filled where they stand now; the bar says how many faces were gained, lost and moved, the
-//! volume before and after, and how many operations are carried onto the new copy and how many must be picked again.
-//! Enter brings the part in again with its operations carried - the very request of the menu of its row
+//! volume and the sides before and after, and how many operations are carried onto the new copy and how many must be
+//! picked again. Enter brings the part in again with its operations carried - the very request of the menu of its row
 //! ([`crate::plan::part_request`]); Esc leaves all as it was. A part selected before the command is taken at once;
 //! with none the tool waits for a click on a copy. The one job owned here: the tool, its spec and its command; the
 //! comparison is [`crate::compare::shape_change`].
@@ -156,6 +156,7 @@ impl CompareTool {
         }
         derived.says.push(Notice::of(&ChangeSaid::Faces(&pair.change)));
         derived.says.push(Notice::of(&ChangeSaid::Volume(&pair.change)));
+        derived.says.push(Notice::of(&ChangeSaid::Size(&pair.change)));
         derived.says.push(Notice::of(&operations_said(&section, &pair, read)));
         derived.inputs = overlays(&pair, &self.section);
         derived

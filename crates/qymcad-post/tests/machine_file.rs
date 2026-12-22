@@ -17,7 +17,7 @@ use qymcad_post::{
     AxisRates, Machine, MachineProblem, NoseShown, SpindleRange, Table, ToolChange, Travels, built_in_controllers,
     built_in_machines,
 };
-use qymcad_toolpath::{HolderStep, InputRefusal, SpindleNose};
+use qymcad_toolpath::{ChangeSeconds, HolderStep, InputRefusal, SpindleNose};
 
 /// The text of the built-in profile of a router, the one every row of the tables changes.
 fn router() -> String {
@@ -104,6 +104,11 @@ fn every_machine_problem_is_reached_by_its_file_and_says_its_own_words() {
         row("spindle: Unknown", "spindle: Range(min_rpm: 12000.0, max_rpm: 8000.0)", MachineProblem::SpindleRangeBad),
         row("rapid: Unknown", "rapid: Known(xy_mm_min: 2000.0, z_mm_min: 0.0)", MachineProblem::RateNotPositive),
         row("tool_change: ByHand", "tool_change: Changer(pockets: 0)", MachineProblem::NoPockets),
+        row(
+            "tool_change: ByHand,",
+            "tool_change: ByHand, tool_change_time: Known(seconds: 0.0),",
+            MachineProblem::ChangeTimeNotPositive,
+        ),
         row(
             "tool_change: ByHand,",
             "tool_change: ByHand, spindle_nose: Steps(steps: []),",
@@ -301,6 +306,28 @@ proptest! {
         let known = Known { travel, plate, spindle: [slowest, slowest + faster], rates, pockets };
         prop_assert_eq!(known.problem(), None);
         read_or_refused(&known)?;
+    }
+}
+
+proptest! {
+    /// THE TIME OF A TOOL CHANGE OF ANY NUMBER: one above zero reads back as written, any other is refused as such; a
+    /// profile that does not say it, every built-in one included, holds none.
+    #[test]
+    fn a_tool_change_time_reads_back_as_written_and_one_not_above_zero_is_refused(seconds in any_number()) {
+        let told = format!("tool_change: ByHand, tool_change_time: Known(seconds: {}),", ron_number(seconds));
+        let read = Machine::parse(router().replacen("tool_change: ByHand,", &told, 1).as_bytes());
+        if above_zero(seconds) {
+            let machine = read.map_err(|problem| TestCaseError::fail(format!("{problem:?}")))?;
+            let back = machine.change_time().map(ChangeSeconds::get);
+            prop_assert!(
+                back.is_some_and(|back| ReadBack { read: back, written: seconds }.same()),
+                "{:?} read back of {}", back, seconds
+            );
+        } else {
+            prop_assert_eq!(read.err(), Some(MachineProblem::ChangeTimeNotPositive));
+        }
+        let untold = Machine::parse(router().as_bytes()).map(|machine| machine.change_time());
+        prop_assert_eq!(untold, Ok(None), "a profile that does not say it");
     }
 }
 

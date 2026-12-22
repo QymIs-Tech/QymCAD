@@ -94,6 +94,7 @@ mod setup_zero;
 mod setups;
 mod sheet;
 mod shelved;
+mod sides;
 mod sim_view;
 mod simulate_tool;
 mod sketch_holes;

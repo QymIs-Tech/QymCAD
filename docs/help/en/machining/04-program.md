@@ -78,14 +78,19 @@ programs without opening the project.
 
 The sheet holds:
 
+- what it is written for: the project, the machine and its controller, the work offset (**G54**), the programs - by
+  their numbers, or by the names of their files where the controller writes no number - and the day it was written;
 - the stock: its kind, its size, its material, and the side of the part cut;
-- the work zero: where it stands on the stock and the work offset that holds it (**G54**);
-- two pictures of the setup on its table, from the front corner and from above, its stock and its paths drawn;
+- the work zero: where it stands on the stock;
+- two pictures of the setup on its table, from the front corner and from above, its stock, its zero with the
+  axes X, Y and Z and the offset that holds it, and its paths drawn;
 - the operations in the order they are cut, each with its cutter, spindle speed, feed, plunge feed, lowest Z, coolant
   and time; the manual steps under the operation they come before;
 - the tools in the order they are first used, each with how deep it reaches below the top of the stock, its
   stick-out, the operations that use it and how long it cuts;
-- the estimated time: cutting and rapids. Tool changes and manual steps are not counted.
+- the estimated time: cutting, rapids and the tool changes. A change is counted by the **Time of one change** on the
+  card of the machine; while it is empty, the sheet says how many changes there are and that their time is not counted.
+  Manual steps are not counted.
 
 ## When the part changed in the CAD
 

@@ -36,6 +36,7 @@ scene shows into what the pick and the snap of its sheet read, the edges of the 
 - `face_at` - the point of the face the view shows under a point of the screen, none off the faces
 - `point_under` - the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at
 - `FrameCanvas`, `PictureCanvas`, `PictureCanvas::new`, `PictureCanvas::renderer_mut`, `OverlaysDrawn`, `Painted` - the frame drawn through the `Renderer` contract and shown as a texture; who draws the overlays of a frame
+- `BakedLetters`, `BakedLetters::new` - the letters of the captions of a picture drawn off the window (a setup sheet), in the person's words, at the heights the window letters them with
 - `scene_overlays`, `MarksAsk`, `MarksView`, `BasePlanes`, `PointsJudged`, `Argue` - datums, base planes and shown sketches as overlays, the points of the sketch open alone (`MarksAsk::open`; a closed sketch shows its curves and texts) coloured by how defined they are and drawn at rest as the settings of the sketch ask (a lit curve dots its points)
 - `painted_whole`, `held_painted` - the whole bodies and components among picks (and among those the tool in hand holds lit), asked hot of the scene's look instead of filled as overlays
 - `shown_selected` - the sketches and datums selected whole, asked shown while they are, one hidden by its tick among them

@@ -2,8 +2,9 @@
 //! stands on the sheet once in the order it is cut and those left out do not; every tool cut with stands once in the
 //! order of its first use with every operation that cuts with it; the time of each operation is the clock of its path,
 //! and the times of the operations and of the tools sum to the totals; the reach of a tool is that of its deepest
-//! operation. A sheet without the path of an operation worked, or of a setup of none worked, or of a setup gone is
-//! refused; a tool is said short exactly when its deepest cut reaches past its stick-out.
+//! operation; the changes of the cutter are counted, each as long as the machine says. A sheet without the path of an
+//! operation worked, or of a setup of none worked, or of a setup gone is refused; a tool is said short exactly when its
+//! deepest cut reaches past its stick-out.
 
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
@@ -15,7 +16,7 @@ use qymcad_cam::{
     SheetAsk, SheetPath, StandsOut, apply,
 };
 use qymcad_math::{Length, tol};
-use qymcad_toolpath::{AxisFeeds, Feed};
+use qymcad_toolpath::{AxisFeeds, ChangeSeconds, Feed};
 
 /// How far two sums of one set of times, added in another order, may stand apart, as a share of the larger: a sum of a
 /// few hundred stretches rounds at 1e-13 of itself.
@@ -102,11 +103,25 @@ fn paths_of(held: &SetUp) -> Vec<Given> {
         .collect()
 }
 
-/// The sheet of `setup` of `held` with the paths `given`.
+/// The sheet of `setup` of `held` with the paths `given`, on a machine that does not say how long a change takes.
 fn sheet_of(held: &SetUp, setup: SetupId, given: &[Given]) -> Result<SetupSheet, CamRefusal> {
+    sheet_changing(held, given, Changing { setup, each: None })
+}
+
+/// A setup and how long a change of the cutter takes on its machine.
+#[derive(Clone, Copy)]
+struct Changing {
+    /// The setup.
+    setup: SetupId,
+    /// How long one change takes; `None`: the machine does not say.
+    each: Option<ChangeSeconds>,
+}
+
+/// The sheet of `on.setup` of `held` with the paths `given`, on a machine that changes a cutter in `on.each`.
+fn sheet_changing(held: &SetUp, given: &[Given], on: Changing) -> Result<SetupSheet, CamRefusal> {
     let paths: Vec<SheetPath<'_>> =
         given.iter().map(|one| SheetPath { operation: one.operation, path: &one.path }).collect();
-    held.section.sheet(SheetAsk { setup, paths: &paths, rates: rates() })
+    held.section.sheet(SheetAsk { setup: on.setup, paths: &paths, rates: rates(), change: on.each })
 }
 
 /// The top of the stock of the first setup of `held`, from its zero.
@@ -148,7 +163,10 @@ proptest! {
             let path = &given.iter().find(|one| one.operation == op.id).expect("its path").path;
             let clock = path.clocked(rates()).total();
             let time = op.times.total();
-            prop_assert!(same_time(Times { one: time, other: clock }), "the time of an operation: {} against its clock {}", time, clock);
+            prop_assert!(
+                same_time(Times { one: time, other: clock }),
+                "the time of an operation: {} against its clock {}", time, clock
+            );
         }
         // every tool once, in the order of its first use, holding every operation that cuts with it
         let mut first_use: Vec<u32> = Vec::new();
@@ -179,6 +197,37 @@ proptest! {
         prop_assert!(same_time(Times { one: sheet.totals.feed, other: feed }), "the time at a feed");
         let by_tools: f64 = sheet.tools.iter().map(|tool| tool.times.total()).sum();
         prop_assert!(same_time(Times { one: by_tools, other: sum }), "the times of the tools");
+    }
+
+    /// EVERY CHANGE OF THE CUTTER IS COUNTED AS LONG AS THE MACHINE SAYS ONE TAKES, AND NONE WHERE IT DOES NOT SAY:
+    /// over seeded plans, a change stands between two neighbours cut with two tools; the time of the setup is that of
+    /// its paths and its changes, that of the paths alone with the time of a change not told.
+    #[test]
+    fn a_sheet_counts_every_change_of_the_cutter_at_the_time_of_the_machine_and_none_where_it_is_not_told(
+        drawn in plans_drawn(),
+        seconds in 0.5_f64..600.0,
+    ) {
+        let Planned { held, .. } = plan_of(&drawn, &CamTool::fresh_end_mill());
+        let given = paths_of(&held);
+        let each = ChangeSeconds::new(seconds);
+        prop_assert!(each.is_some(), "seconds above zero are a time");
+        let setup = held.setups[0];
+        let Ok(told) = sheet_changing(&held, &given, Changing { setup, each }) else {
+            prop_assert!(given.is_empty(), "a sheet of operations worked refused");
+            return Ok(());
+        };
+        let numbers: Vec<u32> = told.operations.iter().map(|op| op.tool.number.get()).collect();
+        let changes = numbers.windows(2).filter(|pair| pair.first() != pair.last()).count();
+        prop_assert_eq!(usize::try_from(told.changes.count), Ok(changes), "the changes between neighbours");
+        let whole = told.totals.total() + f64::from(told.changes.count) * seconds;
+        prop_assert!(same_time(Times { one: told.cycle(), other: whole }), "{} against {}", told.cycle(), whole);
+        let untold = match sheet_of(&held, setup, &given) {
+            Ok(sheet) => sheet,
+            Err(refusal) => return Err(TestCaseError::fail(format!("{refusal:?}"))),
+        };
+        prop_assert_eq!(untold.changes.count, told.changes.count, "the changes are counted all the same");
+        prop_assert_eq!(untold.changes.seconds(), None, "a time not told is said as none");
+        prop_assert!(same_time(Times { one: untold.cycle(), other: untold.totals.total() }), "the paths alone");
     }
 }
 

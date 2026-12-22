@@ -14,7 +14,7 @@ use qymcad_post::{
     Machine, MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, SpindleRange, ToolChange, TravelsPut,
 };
 use qymcad_tool::{NameEmpty, NumberEmpty};
-use qymcad_toolpath::MachineFrame;
+use qymcad_toolpath::{ChangeSeconds, MachineFrame};
 use qymcad_value::{CountRange, Quantity, ValueSpec, count_of};
 
 use crate::card_fields::{CardPart, Choosable, Given, Holds, Numeric, Offered, Worded, field};
@@ -34,6 +34,9 @@ const MOST_NOSE: f64 = 1_000.0;
 
 /// The fastest rate of an axis a field takes, mm a minute.
 const MOST_RATE: f64 = 200_000.0;
+
+/// The longest change of the cutter a field takes, seconds: an hour, a change by hand with every tool measured anew.
+const MOST_CHANGE: f64 = 3_600.0;
 
 /// The most pockets of a changer a field takes.
 const MOST_POCKETS: u32 = 999;
@@ -73,6 +76,8 @@ const FRAME: &str = "frame";
 const CHANGE: &str = "change";
 /// The code of a field of the card.
 const POCKETS: &str = "pockets";
+/// The code of a field of the card.
+const CHANGE_TIME: &str = "change-time";
 /// The code of a field of the card.
 const SOURCE: &str = "source";
 
@@ -154,12 +159,23 @@ pub(crate) fn machine_parts(machine: &Machine) -> Vec<CardPart> {
         ToolChange::Changer { .. } => Change::Changer,
     };
     parts.push(field(CHANGE, key!("cam-machine-field-change"), Offered::field(&CHANGES, change)));
+    parts.extend(change_parts(machine));
+    let source = Worded { text: machine.source().to_owned(), empty: NameEmpty::Given };
+    parts.push(field(SOURCE, key!("cam-machine-field-source"), Holds::Text(source)));
+    parts
+}
+
+/// THE NUMBERS OF THE TOOL CHANGE of `machine`: the pockets of a changer, and how long a change takes - what the time
+/// of a setup sheet counts each change by, not known while its field is empty.
+fn change_parts(machine: &Machine) -> Vec<CardPart> {
+    let mut parts = Vec::new();
     if let ToolChange::Changer { pockets } = machine.tool_change() {
         let count = Numeric::known(f64::from(pockets.get()), count_spec(MOST_POCKETS));
         parts.push(field(POCKETS, key!("cam-machine-field-pockets"), Holds::Number(count)));
     }
-    let source = Worded { text: machine.source().to_owned(), empty: NameEmpty::Given };
-    parts.push(field(SOURCE, key!("cam-machine-field-source"), Holds::Text(source)));
+    let seconds = machine.change_time().map(ChangeSeconds::get);
+    let spec = bounded_spec(Quantity::Time, MOST_CHANGE);
+    parts.push(field(CHANGE_TIME, key!("cam-machine-field-change-time"), group_number(seconds, spec)));
     parts
 }
 
@@ -279,6 +295,10 @@ pub(crate) fn machine_put(machine: &Machine, field: &str, given: &Given) -> Opti
             let pockets = count_of(given.number()?, CountRange { min: 1, max: MOST_POCKETS })?;
             let pockets = NonZeroU16::new(u16::try_from(pockets).ok()?)?;
             Some(MachinePut::ToolChange(ToolChange::Changer { pockets }))
+        }
+        CHANGE_TIME => {
+            let now = machine.change_time().map(ChangeSeconds::get);
+            in_group(Group { now, whole: |seconds| seconds, put: MachinePut::ChangeTime }, given, |at, to| *at = to)
         }
         SOURCE => Some(MachinePut::Source(given.text()?.to_owned())),
         _ => None,

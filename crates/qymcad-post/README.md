@@ -29,6 +29,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   file, checked whole at the boundary, and what a list shows of it
 - `Controller::offset_word`, `Controller::offsets`, `OffsetWord` - the word of a work offset (`G54`, `G505`), for a program and for the view alike; every work offset of the controller with its word, what a setup chooses from
 - `Controller::compensates`, `CompensationRead` - whether the controller offsets the path by the radius of the tool (`G41`/`G42`): what a contour may leave to it
+- `Controller::number_word` - the word of a program number as the head of a file carries it (`O1001`, `O01001`), for a program and for the setup sheet alike; none where the controller writes no number
 - `Controller::copied`, `Machine::copied`, `CopyAs` - the text of a file under another id and name, everything else in
   it left as it stands, the comments with it
 - `Machine::rewritten`, `MachinePut`, `TravelsPut`, `TravelsPut::of`, `PlatePut`, `PlatePut::of`, `RpmPut`, `RpmPut::of`,
@@ -37,7 +38,7 @@ alone, and a comment on a line of its own longer than the line takes is broken b
   letter and the comments as they stand, the text read again by the one reader; a field an older file leaves out added
 - `built_in_controllers` - the built-in controllers as the resource engine takes them
 - `Machine::parse`, `Machine::id`, `Machine::shown`, `Machine::controller`, `Machine::travels`, `Machine::table`,
-  `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Machine::spindle_nose`, `Travels`, `TravelBox`, `Table`,
+  `Machine::spindle`, `Machine::limits` (what cutting rates are held by on it), `Machine::source`, `Machine::rapid`, `Machine::feed_most`, `Machine::tool_change`, `Machine::change_time`, `Machine::spindle_nose`, `Travels`, `TravelBox`, `Table`,
   `PlateSize`, `SpindleRange`, `SpindleRange::ends`, `RpmRange`, `AxisRates`, `ToolChange`, `MachineProblem`, `built_in_machines` -
   the one reader of the profile of a machine, checked whole, what it holds and the name it is shown by
 - `Machine::refused`, `MachineCheck`, `MachineRefusal`, `Axis`, `Axis::letter` - THE check of a program against its

@@ -1,5 +1,5 @@
-//! A moment as a person reads it: the hours and minutes on the clock of a zone (ahead of UTC, behind it and across
-//! midnight both ways), and the date and time written in UTC as the calendar has it.
+//! A moment as a person reads it: the hours and minutes and the day on the clock of a zone (ahead of UTC, behind it and
+//! across midnight both ways), and the date and time written in UTC as the calendar has it.
 
 use qymcad_home::UnixSecs;
 
@@ -20,6 +20,20 @@ fn the_clock_is_read_in_the_zone_asked() {
     assert_eq!(at_23_30.hh_mm_in(&east(3)), "02:30");
     assert_eq!(at_11_27.hh_mm_in(&east(-12)), "23:27");
     assert_eq!(at_11_27.local_hh_mm(), at_11_27.hh_mm_in(&chrono::Local), "the zone of this machine");
+}
+
+/// The day follows the zone it is asked in: over midnight eastwards and westwards, a leap day, the end of a year.
+#[test]
+fn the_day_is_read_in_the_zone_asked() {
+    let at_23_30 = UnixSecs(1_791_329_400); // 2026-10-06T23:30:00Z
+    assert_eq!(at_23_30.date_in(&chrono::Utc), "2026-10-06");
+    assert_eq!(at_23_30.date_in(&east(3)), "2026-10-07");
+    assert_eq!(at_23_30.date_in(&east(-12)), "2026-10-06");
+    let at_new_year = UnixSecs(1_735_689_599); // 2024-12-31T23:59:59Z
+    assert_eq!(at_new_year.date_in(&east(1)), "2025-01-01");
+    assert_eq!(UnixSecs(1_709_208_000).date_in(&chrono::Utc), "2024-02-29");
+    assert_eq!(UnixSecs(0).date_in(&east(-1)), "1969-12-31");
+    assert_eq!(at_23_30.local_date(), at_23_30.date_in(&chrono::Local), "the zone of this machine");
 }
 
 /// The epoch, the last second of its day and the next day, two leap days, the last second of a year.

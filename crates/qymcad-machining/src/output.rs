@@ -219,6 +219,12 @@ pub(crate) struct FileFrom<'a> {
     pub(crate) words: &'a dyn ShownWords,
 }
 
+/// THE NAME OF THE FILE of the operation shown as `shown`, standing `place`-th in its program from 0, without its
+/// extension: `NN_<its name>`.
+pub(crate) fn file_stem(place: usize, shown: &str) -> qymcad_home::FileStem {
+    qymcad_home::safe_file_stem(&format!("{:02}_{shown}", place + 1))
+}
+
 /// THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as
 /// a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place `at` in its program, numbered by `at`, with
 /// the controller's extension; held against the machine first, when there is one. The one making of a file of an
@@ -252,7 +258,7 @@ pub(crate) fn file_from(
     fits_machine(from.kit, &program, from.path)?;
     let code = emit(Job { program: &program, info: &info, names: from.words }, &from.kit.controller)
         .map_err(|refusal| told(&refusal))?;
-    let stem = qymcad_home::safe_file_stem(&format!("{:02}_{}", at.place + 1, from.words.name(&name)));
+    let stem = file_stem(at.place, &from.words.name(&name));
     Ok(BenchFile {
         stem,
         extension: code.extension().to_owned(),

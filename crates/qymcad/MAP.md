@@ -548,7 +548,7 @@ THE PICTURES OF THE BODIES OF THE CAD beside the rows that name them: each drawn
 - `impl LaidPictures for LaidPictured<'_>`
   - `fn picture(&self, ask: &LaidPictureAsk) -> LaidPictureSeen`
 - `enum Edges` - Whether the edges of the faces of a picture are drawn.
-- `struct Draw` - The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them.
+- `struct Draw` - The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them and the letters of their captions.
 - `impl Derive for Draw`
   - `fn derive(&self, _stop: &dyn Stop) -> Result<Arc<dyn Any + Send + Sync>, Phrase>`
 

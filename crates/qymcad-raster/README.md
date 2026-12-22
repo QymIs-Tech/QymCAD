@@ -42,7 +42,7 @@ Pictures of the view:
   report's screenshot, the help pictures, the checks
 - `thumbnail` - the home view of a scene, orthographic, framed on the whole scene, without floor, edges or overlays:
   the thumbnail kept in a part file
-- `framed_picture`, `FramedPicture`, `Framing` - a scene framed whole, orthographic, from a standard view in a frame of its own, on the thumbnail's background without the floor, its marks over it and its edges drawn or not: the same renderer and camera as the view, so a picture looks like what a person saw; `thumbnail` is its home view
+- `framed_picture`, `FramedPicture`, `Framing`, `Framing::camera` (the camera marks of the screen are laid by before the picture is framed) - a scene framed whole, orthographic, from a standard view in a frame of its own, on the thumbnail's background without the floor, its marks over it, their captions lettered by the `Lettering` given, and its edges drawn or not: the same renderer and camera as the view, so a picture looks like what a person saw; `thumbnail` is its home view
 - `whole_scene`, `fit_whole` - the box of everything a scene shows, and the camera change that frames it with the
   margin of the 3D view: the first framing of a model, the command that shows everything, the thumbnail
 

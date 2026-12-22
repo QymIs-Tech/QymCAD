@@ -1118,6 +1118,8 @@ THE PICTURE OF THE VIEW A CHECK LOOKS AT: drawn by the raster from the scene the
 - `pub const CHECK_PICTURE: PixelSize` - The size of the pictures a check draws, pixels: big enough to tell a hole from a fillet by eye, small enough that a picture after every step of a chain costs little.
 - `const PICTURES: &str` - The folder of the home of a check the pictures are written in.
 - `const NEAR_COLOUR: u8` - How far a channel of a pixel may stand from that of the colour of a role and still be drawn in it: the edges of a line drawn smooth mix it with what lies behind.
+- `pub struct Shade` - A colour looked for in a picture, and how far each channel of a pixel may stand from it.
+- `pub fn drawn_in(pixel: Rgba8, shade: Shade) -> bool` - WHETHER `pixel` IS DRAWN IN THE COLOUR OF `shade`.
 - `impl Driver`
   - `pub fn role_colour(&self, role: qymcad_scheme::Role) -> Result<egui::Color32, DriverError>` - THE COLOUR OF `role` in the scheme the program draws with ([`qymcad::harness::Harness::palette`]).
   - `pub fn pixels_of(&mut self, roles: &[qymcad_scheme::Role]) -> Result<usize, DriverError>` - THE PIXELS OF THE PICTURE OF THE VIEW NEAR THE COLOUR OF ANY OF `roles` ([`CHECK_PICTURE`]): the moves of a path, the marks of a place drawn in them.

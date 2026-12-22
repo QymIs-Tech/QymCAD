@@ -66,7 +66,7 @@ mod tool;
 mod vcarve;
 
 pub use bore::{BoreClear, BoreJob, BoreRefusal, HoleLevels, RoundAt, RoundEnd};
-pub use clock::{Clocked, Moment, Spent, Stretch};
+pub use clock::{ChangeSeconds, Clocked, Moment, Spent, Stretch};
 pub use compensation::{CompSide, CompSpan, Compensation, Told, ToldStep};
 pub use course::{Course, Helix};
 pub use cutter::{

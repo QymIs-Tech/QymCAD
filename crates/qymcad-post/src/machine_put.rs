@@ -9,8 +9,8 @@ use qymcad_home::{Put, RonWrong, quoted, ron_line, with_field_added, with_values
 use serde::Serialize;
 
 use crate::machine::{
-    AxisRates, Machine, MachineProblem, NoseFile, NoseStepFile, RatesFile, SpindleFile, SpindleRange, Table, TableFile,
-    ToolChange, ToolChangeFile, Travels, TravelsFile,
+    AxisRates, ChangeTimeFile, Machine, MachineProblem, NoseFile, NoseStepFile, RatesFile, SpindleFile, SpindleRange,
+    Table, TableFile, ToolChange, ToolChangeFile, Travels, TravelsFile,
 };
 
 /// The travels of the three axes, mm, each above zero.
@@ -159,6 +159,8 @@ pub enum MachinePut {
     Frame(MachineFrame),
     /// How a tool is changed.
     ToolChange(ToolChange),
+    /// How long a change of the cutter takes, seconds.
+    ChangeTime(Option<f64>),
     /// Where its numbers come from.
     Source(String),
     /// The nose of the spindle, one cylinder.
@@ -176,6 +178,7 @@ impl MachinePut {
             MachinePut::FeedMost(_) => "feed_most",
             MachinePut::Frame(_) => "frame",
             MachinePut::ToolChange(_) => "tool_change",
+            MachinePut::ChangeTime(_) => "tool_change_time",
             MachinePut::Source(_) => "source",
             MachinePut::Nose(_) => "spindle_nose",
         }
@@ -209,6 +212,9 @@ impl MachinePut {
                 ToolChange::ByHand => ToolChangeFile::ByHand,
                 ToolChange::Changer { pockets } => ToolChangeFile::Changer { pockets: pockets.get() },
             }),
+            MachinePut::ChangeTime(seconds) => {
+                one_line(&seconds.map_or(ChangeTimeFile::Unknown, |seconds| ChangeTimeFile::Known { seconds }))
+            }
             MachinePut::Source(source) => quoted(source),
             MachinePut::Nose(nose) => one_line(&nose.map_or(NoseFile::Unknown, |nose| NoseFile::Steps {
                 steps: vec![NoseStepFile {

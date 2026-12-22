@@ -6,7 +6,7 @@
 //! operation is the clock of its path ([`crate::PathOf::clocked`]), the same the plan and the simulation read.
 
 use qymcad_math::{Length, Span3};
-use qymcad_toolpath::{AxisFeeds, Clocked, Coolant, Course, FeedTable, Spent, ToolRecord, WorkOffset};
+use qymcad_toolpath::{AxisFeeds, ChangeSeconds, Clocked, Coolant, Course, FeedTable, Spent, ToolRecord, WorkOffset};
 
 use crate::{
     BlockSize, CamRefusal, CamSection, OperationId, PathOf, PathWork, SetupId, SetupLaid, SetupSide, StepWords, Stock,
@@ -32,6 +32,34 @@ pub struct SetupSheet {
     pub after: Vec<StepWords>,
     /// The sums.
     pub totals: SheetTimes,
+    /// The changes of the cutter.
+    pub changes: SheetChanges,
+}
+
+impl SetupSheet {
+    /// THE TIME OF THE SETUP AT THE MACHINE, seconds: its paths ([`SheetTimes::total`]) and its changes of the cutter
+    /// where the machine tells how long one takes. The steps done by hand are never counted.
+    #[must_use]
+    pub fn cycle(&self) -> f64 {
+        self.changes.seconds().map_or(self.totals.total(), |changing| self.totals.total() + changing)
+    }
+}
+
+/// The changes of the cutter a setup makes, and how long one takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetChanges {
+    /// How many ([`CamSection::tool_changes`]): the first tool, put in while the machine is set up, is none.
+    pub count: u32,
+    /// How long one takes; `None` while the machine does not say.
+    pub each: Option<ChangeSeconds>,
+}
+
+impl SheetChanges {
+    /// Seconds all of them take; `None` while the time of one is not told.
+    #[must_use]
+    pub fn seconds(self) -> Option<f64> {
+        self.each.map(|each| f64::from(self.count) * each.get())
+    }
 }
 
 /// The stock of a sheet.
@@ -181,6 +209,8 @@ pub struct SheetAsk<'a> {
     pub paths: &'a [SheetPath<'a>],
     /// How fast the machine goes through the air: what the time is counted by.
     pub rates: AxisFeeds,
+    /// How long a change of the cutter takes on the machine; `None` while it does not say.
+    pub change: Option<ChangeSeconds>,
 }
 
 impl CamSection {
@@ -239,6 +269,7 @@ impl CamSection {
             tools,
             after,
             totals,
+            changes: SheetChanges { count: self.tool_changes(ask.setup), each: ask.change },
         })
     }
 

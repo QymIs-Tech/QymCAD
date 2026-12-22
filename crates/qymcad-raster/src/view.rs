@@ -7,14 +7,14 @@ use qymcad_scene::{BoundsOf, Scene, scene_bounds};
 use qymcad_scheme::Palette;
 use qymcad_settings::{FaceShading, GhostAlpha};
 use qymcad_view::{
-    Camera, CameraChange, Projection, SPACE_MARGIN, Scale, ScreenPoint, ScreenRect, StandardView, View, ViewState,
-    orbit_of, scene_extent,
+    Camera, CameraChange, Projection, SPACE_MARGIN, Scale, SceneExtent, ScreenPoint, ScreenRect, StandardView, View,
+    ViewState, orbit_of, scene_extent,
 };
 
 use crate::picture::MAX_PIXELS;
 use crate::{
-    Canvas, CpuRenderer, DrawResult, EdgeLook, FaceLook, Factor, FloorLook, FrameInput, Grid, NoLetters, OverlayList,
-    Picture, PictureRefused, PixelSize, Renderer,
+    Canvas, CpuRenderer, DrawResult, EdgeLook, FaceLook, Factor, FloorLook, FrameInput, Grid, Lettering, NoLetters,
+    OverlayList, Picture, PictureRefused, PixelSize, Renderer,
 };
 
 /// A picture is drawn this many times larger on each side and brought down: the edges of faces and of lines come out
@@ -64,8 +64,31 @@ pub struct Framing {
     pub view: StandardView,
 }
 
-/// A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it, how it is framed, whether its edges are drawn
-/// and its size.
+impl Framing {
+    /// THE CAMERA A PICTURE OF `size` IS LOOKED THROUGH before it is brought to the scene: orthographic, turned as the
+    /// framing says, a pixel to a millimetre about the origin. [`framed_picture`] moves and scales it, and neither
+    /// changes which way a direction of the world runs on the picture: marks laid by this camera with their shifts on
+    /// the screen ([`crate::Anchor::World`]) stand right in the picture.
+    #[must_use]
+    pub fn camera(self, size: PixelSize) -> Camera {
+        Camera {
+            frame: self.frame,
+            orbit: orbit_of(self.view),
+            target: Point3::ORIGIN,
+            scale: Scale::px_per_mm(1.0),
+            framed_at: Scale::px_per_mm(1.0),
+            projection: Projection::Ortho,
+            viewport: ScreenRect {
+                min: ScreenPoint { x: 0.0, y: 0.0 },
+                max: ScreenPoint { x: f64::from(size.width), y: f64::from(size.height) },
+            },
+            scene: SceneExtent::Unmeasured,
+        }
+    }
+}
+
+/// A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it and the letters of their captions, how it is
+/// framed, whether its edges are drawn and its size.
 #[derive(Clone, Copy)]
 pub struct FramedPicture<'a> {
     /// The scene.
@@ -74,6 +97,8 @@ pub struct FramedPicture<'a> {
     pub palette: &'a Palette,
     /// The marks laid over it, in the world.
     pub overlays: &'a OverlayList,
+    /// What letters the captions of the marks ([`NoLetters`]: a picture without words).
+    pub letters: &'a dyn Lettering,
     /// How it is framed.
     pub framing: Framing,
     /// Whether the edges of its faces are drawn.
@@ -91,19 +116,10 @@ pub fn framed_picture(renderer: &mut CpuRenderer, asked: &FramedPicture<'_>) -> 
     let size = asked.size;
     size.checked()?;
     let whole = whole_scene(asked.scene).ok_or(PictureRefused::NothingShown)?;
-    let viewport = ScreenRect {
-        min: ScreenPoint { x: 0.0, y: 0.0 },
-        max: ScreenPoint { x: f64::from(size.width), y: f64::from(size.height) },
-    };
     let start = Camera {
-        frame: asked.framing.frame,
-        orbit: orbit_of(asked.framing.view),
         target: whole.centre().unwrap_or(Point3::ORIGIN),
-        scale: Scale::px_per_mm(1.0),
-        framed_at: Scale::px_per_mm(1.0),
-        projection: Projection::Ortho,
-        viewport,
         scene: scene_extent(whole),
+        ..asked.framing.camera(size)
     };
     let mut state = ViewState::new(View::Space(start));
     if let Some(fit) = fit_whole(asked.scene) {
@@ -119,7 +135,7 @@ pub fn framed_picture(renderer: &mut CpuRenderer, asked: &FramedPicture<'_>) -> 
         faces: FaceLook { shading: FaceShading::Smooth, ghost: GhostAlpha::default() },
         edges: asked.edges,
         pixels: size,
-        letters: &NoLetters,
+        letters: asked.letters,
     };
     picture_of_view(renderer, &input, size)
 }
@@ -139,6 +155,14 @@ pub fn thumbnail(
     let framing = Framing { frame: qymcad_math::Placement::IDENTITY, view: StandardView::Home };
     framed_picture(
         renderer,
-        &FramedPicture { scene, palette, overlays: &overlays, framing, edges: EdgeLook::Off, size },
+        &FramedPicture {
+            scene,
+            palette,
+            overlays: &overlays,
+            letters: &NoLetters,
+            framing,
+            edges: EdgeLook::Off,
+            size,
+        },
     )
 }

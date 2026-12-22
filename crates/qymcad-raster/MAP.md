@@ -438,6 +438,8 @@ THE PICTURE OF A VIEW AND THE THUMBNAIL OF A PART: the two doors that make a pic
 - `pub fn whole_scene(scene: &Scene) -> Option<Box3>` - THE WHOLE SCENE as the 3D view frames it: the box of everything `scene` shows; none for an empty scene.
 - `pub fn fit_whole(scene: &Scene) -> Option<CameraChange>` - THE CAMERA CHANGE that frames the whole scene with the margin of the 3D view: the first framing of a model, the command that shows everything, the thumbnail; none for an empty scene.
 - `pub struct Framing` - HOW A PICTURE OF A SCENE IS FRAMED: the frame the view is seated in - its Z up on the picture - and the standard view looked from in it.
-- `pub struct FramedPicture` - A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it, how it is framed, whether its edges are drawn and its size.
+- `impl Framing`
+  - `pub fn camera(self, size: PixelSize) -> Camera` - THE CAMERA A PICTURE OF `size` IS LOOKED THROUGH before it is brought to the scene: orthographic, turned as the framing says, a pixel to a millimetre about the origin.
+- `pub struct FramedPicture` - A PICTURE OF A SCENE FRAMED WHOLE: what it shows, the marks over it and the letters of their captions, how it is framed, whether its edges are drawn and its size.
 - `pub fn framed_picture(renderer: &mut CpuRenderer, asked: &FramedPicture<'_>) -> Result<Picture, PictureRefused>` - THE PICTURE OF A SCENE FRAMED WHOLE, orthographic, from `asked.framing`, on the thumbnail's background, without the floor: the same renderer and the same camera as the view, so a picture looks like what a person saw.
 - `pub fn thumbnail(renderer: &mut CpuRenderer, scene: &Scene, palette: &Palette, size: PixelSize) -> Result<Picture, PictureRefused>` - THE THUMBNAIL of what `scene` shows: the home view of the program framed on the whole scene ([`framed_picture`]), without the edges or any overlay.

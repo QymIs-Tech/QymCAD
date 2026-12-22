@@ -1078,6 +1078,11 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
 THE SETUP SHEET OF A SETUP AS DATA: what the operator needs at the machine to work without opening the program -
 
 - `pub struct SetupSheet` - THE SHEET OF ONE SETUP: everything on it, in the order the operator reads it.
+- `impl SetupSheet`
+  - `pub fn cycle(&self) -> f64` - THE TIME OF THE SETUP AT THE MACHINE, seconds: its paths ([`SheetTimes::total`]) and its changes of the cutter where the machine tells how long one takes.
+- `pub struct SheetChanges` - The changes of the cutter a setup makes, and how long one takes.
+- `impl SheetChanges`
+  - `pub fn seconds(self) -> Option<f64>` - Seconds all of them take; `None` while the time of one is not told.
 - `pub struct SheetStock` - The stock of a sheet.
 - `pub struct SheetZero` - Where the zero of a sheet stands and where its stock lies.
 - `pub struct SheetOperation` - One operation of a sheet.

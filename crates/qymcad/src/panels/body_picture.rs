@@ -14,7 +14,7 @@ use qymcad_doc::{BodyRef, DocState, LaidRef};
 use qymcad_kernel_port::Stop;
 use qymcad_math::Placement;
 use qymcad_ops::{ContextPath, Derive, DeriveAsk, DerivedAnswer, DerivedFacts as _, Keeps};
-use qymcad_phrase::{Phrase, Said as _};
+use qymcad_phrase::{Phrase, Said as _, ShownWords as _};
 use qymcad_raster::{CpuRenderer, EdgeLook, FramedPicture, Framing, OverlayList, Picture, PictureRefused, PixelSize};
 use qymcad_rebuild::{BodyKey, Derived};
 use qymcad_scene::{
@@ -26,6 +26,7 @@ use qymcad_threads::ThreadBudget;
 use qymcad_tool::{LaidPictureAsk, LaidPictureSeen, LaidPictures};
 use qymcad_ui::{BodyPictures, PictureAsk, PictureSide};
 use qymcad_view::StandardView;
+use qymcad_viewport::BakedLetters;
 
 use crate::program::World;
 
@@ -77,6 +78,7 @@ impl BodyPictures for Pictures<'_> {
                 }],
                 plate: None,
                 overlays: OverlayList::new(),
+                letters: BakedLetters::new(self.world.words.owned()),
                 framing: Framing { frame: Placement::IDENTITY, view: StandardView::Home },
                 edges: Edges::Off,
                 palette: self.world.looks.palette.clone(),
@@ -181,6 +183,7 @@ impl LaidPictures for LaidPictured<'_> {
                 shapes: turned.bodies.clone(),
                 plate: ask.laid.stand.map(|stand| stand.plate),
                 overlays: ask.overlays.clone(),
+                letters: BakedLetters::new(self.world.words.owned()),
                 framing: ask.framing,
                 edges: Edges::On,
                 palette: self.world.looks.palette.clone(),
@@ -210,12 +213,14 @@ enum Edges {
     On,
 }
 
-/// The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them.
+/// The drawing of one picture, off the window's thread: the bodies, on their plate, the marks over them and the letters
+/// of their captions.
 struct Draw {
     state: DocState,
     shapes: Vec<LaidBody>,
     plate: Option<LaidPlate>,
     overlays: OverlayList,
+    letters: BakedLetters,
     framing: Framing,
     edges: Edges,
     palette: Palette,
@@ -255,6 +260,7 @@ impl Derive for Draw {
             scene: &scene,
             palette: &self.palette,
             overlays: &self.overlays,
+            letters: &self.letters,
             framing: self.framing,
             edges,
             size: self.size,

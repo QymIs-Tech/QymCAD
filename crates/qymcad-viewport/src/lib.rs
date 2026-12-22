@@ -16,6 +16,7 @@
 //! - [`FrameCanvas`], [`PictureCanvas`]: the frame drawn through the renderer contract ([`qymcad_raster::Renderer`],
 //!   the processor's raster or the graphics card) and shown as a texture of the toolkit; what of the overlays the
 //!   picture holds and what the window paints over it is said by [`OverlaysDrawn`].
+//! - [`BakedLetters`]: the captions of a picture drawn off the window, in the person's words.
 //! - [`scene_overlays`], [`hit_overlays`], [`picked_overlays`], [`tool_overlays`], [`ToolHandles`]: THE PRODUCER of
 //!   the overlays of the view: the datums, the base planes and the sketches shown, what the pointer is over, what is
 //!   selected, the inputs, the ghost, the preview and the handles of the tool in hand. A colour is a meaning
@@ -34,6 +35,7 @@ mod event;
 mod frame;
 mod ghost;
 mod handles;
+mod letters;
 mod marks;
 mod navigate;
 mod other;
@@ -50,6 +52,7 @@ pub use cube::cube_in;
 pub use event::{BoxDone, ClickAt, ClickCount, DragAt, DragPhase, MenuAt, ScreenMove, ViewportEvent};
 pub use frame::{ViewportHand, ViewportMemory, viewport_frame};
 pub use handles::{TOOL_HANDLES, ToolHandles};
+pub use letters::BakedLetters;
 pub use marks::{
     Argue, BasePlanes, HitLight, MarksAsk, MarksView, PointsJudged, edges_lit, faces_lit, hit_overlays, middle_marks,
     painted_whole, picked_overlays, scene_overlays, shown_selected, snap_overlays,

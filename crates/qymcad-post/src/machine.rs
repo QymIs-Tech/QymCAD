@@ -14,8 +14,8 @@ use qymcad_home::{
 use qymcad_math::Length;
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, Tone, key};
 use qymcad_toolpath::{
-    AxisFeeds, Feed, HolderStep, InputRefusal, MachineFrame, MachineLimits, RecordName, SpindleLimits, SpindleNose,
-    SpindleSpeed,
+    AxisFeeds, ChangeSeconds, Feed, HolderStep, InputRefusal, MachineFrame, MachineLimits, RecordName, SpindleLimits,
+    SpindleNose, SpindleSpeed,
 };
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,7 @@ pub struct Machine {
     feed_most: AxisRates,
     frame: MachineFrame,
     tool_change: ToolChange,
+    change_time: Option<ChangeSeconds>,
     spindle_nose: Option<SpindleNose>,
     source: String,
 }
@@ -243,6 +244,8 @@ pub enum MachineProblem {
     RateNotPositive,
     /// A changer of no pockets.
     NoPockets,
+    /// The time of a tool change is not above zero.
+    ChangeTimeNotPositive,
     /// The nose of the spindle has no step, more than sixteen, or a size not above zero.
     NoseBad {
         /// What of its steps does not hold, in the words of the law of a holder.
@@ -282,6 +285,7 @@ impl Said for MachineProblem {
             MachineProblem::SpindleRangeBad => Phrase::new(key!("machine-problem-spindle-range-bad")),
             MachineProblem::RateNotPositive => Phrase::new(key!("machine-problem-rate-not-positive")),
             MachineProblem::NoPockets => Phrase::new(key!("machine-problem-no-pockets")),
+            MachineProblem::ChangeTimeNotPositive => Phrase::new(key!("machine-problem-change-time")),
             MachineProblem::NoseBad { why } => {
                 Phrase::new(key!("machine-problem-nose-bad")).with("why", Arg::Phrase(Box::new(why.phrase())))
             }
@@ -302,6 +306,7 @@ impl Said for MachineProblem {
             | MachineProblem::SpindleRangeBad
             | MachineProblem::RateNotPositive
             | MachineProblem::NoPockets
+            | MachineProblem::ChangeTimeNotPositive
             | MachineProblem::NoseBad { .. } => Tone::Refusal,
         }
     }
@@ -324,6 +329,8 @@ struct MachineFile {
     #[serde(default)]
     frame: MachineFrame,
     tool_change: ToolChangeFile,
+    #[serde(default)]
+    tool_change_time: ChangeTimeFile,
     #[serde(default)]
     spindle_nose: NoseFile,
     #[serde(default)]
@@ -356,6 +363,16 @@ pub(crate) struct NoseStepFile {
 pub(crate) enum ToolChangeFile {
     ByHand,
     Changer { pockets: u16 },
+}
+
+/// The time of a tool change as the file writes it: `Known(seconds: 8.0)`; not known where the file does not say.
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+pub(crate) enum ChangeTimeFile {
+    #[default]
+    Unknown,
+    Known {
+        seconds: f64,
+    },
 }
 
 /// The travels as the file writes them.
@@ -408,6 +425,16 @@ fn nose_of(file: NoseFile) -> Result<Option<SpindleNose>, MachineProblem> {
                 })
                 .collect();
             SpindleNose::of(steps).map(Some).map_err(|why| MachineProblem::NoseBad { why })
+        }
+    }
+}
+
+/// The time of a tool change of the file, above zero; `None` where it is not told.
+fn change_time_of(file: ChangeTimeFile) -> Result<Option<ChangeSeconds>, MachineProblem> {
+    match file {
+        ChangeTimeFile::Unknown => Ok(None),
+        ChangeTimeFile::Known { seconds } => {
+            ChangeSeconds::new(seconds).map(Some).ok_or(MachineProblem::ChangeTimeNotPositive)
         }
     }
 }
@@ -501,6 +528,7 @@ impl Machine {
             rapid: rates_of(file.rapid)?,
             feed_most: rates_of(file.feed_most)?,
             frame: file.frame,
+            change_time: change_time_of(file.tool_change_time)?,
             spindle_nose: nose_of(file.spindle_nose)?,
             source: file.source,
             tool_change: match file.tool_change {
@@ -606,6 +634,12 @@ impl Machine {
     #[must_use]
     pub fn tool_change(&self) -> ToolChange {
         self.tool_change
+    }
+
+    /// How long a change of the cutter takes on it; `None` where the profile does not say.
+    #[must_use]
+    pub fn change_time(&self) -> Option<ChangeSeconds> {
+        self.change_time
     }
 
     /// The nose of its spindle over the holder, where the maker tells it.

@@ -212,6 +212,18 @@ impl Controller {
         }
     }
 
+    /// THE WORD OF THE PROGRAM NUMBER `number` as the head of a file of this controller carries it (`O1001`, `O01001`);
+    /// `None` for a controller that writes no number: its file is known by its name alone.
+    #[must_use]
+    pub fn number_word(&self, number: u32) -> Option<String> {
+        match &self.program.number {
+            ProgramNumber::NotWritten => None,
+            ProgramNumber::Word { letter, digits, .. } => {
+                Some(format!("{letter}{number:0width$}", width = usize::from(*digits)))
+            }
+        }
+    }
+
     /// The stable id a machine names the controller by.
     #[must_use]
     pub fn id(&self) -> &ResourceId {
@@ -262,8 +274,8 @@ impl Controller {
         self.marked(&self.readable(text))
     }
 
-    /// THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room, else
-    /// broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
+    /// THE LINES OF THE COMMENT `text`, each of at most `room` characters with its marks: one line within the room,
+    /// else broken between words, a word longer than a line broken anywhere; none where the controller writes no comments.
     pub(crate) fn comment_lines(&self, text: &str, room: usize) -> Vec<String> {
         let marks = self.marked("").map_or(0, |marks| marks.chars().count());
         let pieces = pieces(&self.readable(text), room.saturating_sub(marks).max(1));

@@ -312,6 +312,9 @@ A moment as the program stores it: whole seconds since the Unix epoch, written i
   - `pub fn now() -> UnixSecs` - The moment of the call, by the system clock.
   - `pub fn local_hh_mm(self) -> String` - The hours and minutes of the moment on the clock of this machine's zone, `HH:MM`: what the status line says an autosave was written at.
   - `pub fn hh_mm_in<Z: chrono::TimeZone>(self, zone: &Z) -> String where Z::Offset: std::fmt::Display` - The hours and minutes of the moment in `zone`, `HH:MM`.
+  - `pub fn local_date(self) -> String` - The day of the moment in this machine's zone, `YYYY-MM-DD`: what a page printed for a person is dated by.
+  - `pub fn date_in<Z: chrono::TimeZone>(self, zone: &Z) -> String where Z::Offset: std::fmt::Display` - The day of the moment in `zone`, `YYYY-MM-DD`.
+  - `fn written_in<Z: chrono::TimeZone>(self, zone: &Z, form: &str) -> String where Z::Offset: std::fmt::Display` - The moment on the clock of `zone` written by `form` ([`chrono::format::strftime`]).
   - `pub fn iso8601(self) -> String` - The time as `YYYY-MM-DDTHH:MM:SSZ`, in the proleptic Gregorian calendar.
 
 ## `qymcad_home::watch`

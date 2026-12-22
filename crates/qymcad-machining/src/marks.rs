@@ -13,8 +13,8 @@ use qymcad_mesh::Mesh;
 use qymcad_phrase::{Arg, Phrase, key};
 use qymcad_pick::{HitLayout, LayoutElement, LayoutId};
 use qymcad_raster::{
-    Anchor, Cover, Dash, DrawLayout, GlyphPiece, GlyphShape, Lettered, OverDepth, Overlay, OverlayRole, Stroke,
-    VeilLook, box_veil, free_words, mesh_veil,
+    Anchor, Cover, DrawLayout, GlyphPiece, GlyphShape, Lettered, Overlay, OverlayRole, VeilLook, box_veil, free_words,
+    mesh_veil,
 };
 use qymcad_tool::{BenchView, LaidBy, ViewOver};
 use qymcad_toolpath::WorkOffset;
@@ -301,32 +301,33 @@ struct BarAlong {
     turn: Rotation3,
 }
 
-/// The zero of a setup: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it,
-/// and what the offset that holds it is called, `offset`, beside the point.
-fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay> {
+/// THE ZERO OF A SETUP: an arrow along each axis of the setup from its point, a dot at the tip, its letter past it, and
+/// what the offset that holds it is called, `offset`, beside the point. Every mark is anchored at the zero in the world
+/// with its shift on the screen, and the shift hangs on the turn of `camera` alone: laid by the camera of the view and
+/// by that of a picture of a setup sheet ([`qymcad_raster::Framing::camera`]), brought to its scene afterwards, alike.
+pub(crate) fn zero_marks(camera: &Camera, laid: SetupLaid, offset: Phrase) -> Vec<Overlay> {
     let mut marks = Vec::new();
-    let stroke = Stroke { width: AXIS_WIDTH, dash: Dash::Solid, depth: OverDepth::OnTop };
-    let dot = Arc::new(GlyphShape { pieces: vec![GlyphPiece::Disc { centre: ScreenVec::ZERO, radius: TIP_RADIUS }] });
+    let from_zero = |shift: ScreenVec| Anchor::World { at: laid.zero, shift };
     for axis in Axis3::ALL {
         let role = OverlayRole::of_axis(axis);
         let arrow = ArrowAt { at: laid.zero, dir: laid.frame.rotation.apply_unit(axis.unit()), points: AXIS_LENGTH };
         let Some(shown) = camera.screen_arrow(arrow) else { continue };
-        marks.push(Overlay::ScreenLines { points: vec![shown.from, shown.tip], role, stroke });
-        marks.push(Overlay::Glyph { at: Anchor::Screen(shown.tip), glyph: Arc::clone(&dot), role });
         let along = shown.tip.since(shown.from);
-        let reach = along.length().max(f64::MIN_POSITIVE);
-        let past = shown.tip.moved(ScreenVec { x: along.x / reach * LETTER_PAST, y: along.y / reach * LETTER_PAST });
+        let shaft = GlyphPiece::Line { points: vec![ScreenVec::ZERO, along], width: AXIS_WIDTH };
+        let tip = GlyphPiece::Disc { centre: along, radius: TIP_RADIUS };
+        let glyph = Arc::new(GlyphShape { pieces: vec![shaft, tip] });
+        marks.push(Overlay::Glyph { at: from_zero(ScreenVec::ZERO), glyph, role });
+        let past = 1.0 + LETTER_PAST / along.length().max(f64::MIN_POSITIVE);
         marks.push(Overlay::Text {
-            at: Anchor::Screen(past),
+            at: from_zero(ScreenVec { x: along.x * past, y: along.y * past }),
             phrase: Phrase::new(axis.word()),
             role,
             turn: Angle::ZERO,
             lettered: Lettered::Caption { points: LETTERS },
         });
     }
-    let foot = camera.project(laid.zero).screen;
     marks.push(Overlay::Text {
-        at: Anchor::Screen(foot.moved(OFFSET_BESIDE)),
+        at: from_zero(OFFSET_BESIDE),
         phrase: offset,
         role: OverlayRole::Stock,
         turn: Angle::ZERO,

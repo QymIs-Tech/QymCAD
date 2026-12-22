@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use qymcad_raster::{Picture, PixelSize};
+use qymcad_raster::{Picture, PixelSize, Rgba8};
 
 use crate::driver::Driver;
 use crate::error::DriverError;
@@ -19,6 +19,23 @@ const PICTURES: &str = "pictures";
 /// How far a channel of a pixel may stand from that of the colour of a role and still be drawn in it: the edges of a
 /// line drawn smooth mix it with what lies behind.
 const NEAR_COLOUR: u8 = 24;
+
+/// A colour looked for in a picture, and how far each channel of a pixel may stand from it.
+#[derive(Clone, Copy, Debug)]
+pub struct Shade {
+    /// The colour.
+    pub colour: egui::Color32,
+    /// How far a channel may stand.
+    pub within: u8,
+}
+
+/// WHETHER `pixel` IS DRAWN IN THE COLOUR OF `shade`.
+#[must_use]
+pub fn drawn_in(pixel: Rgba8, shade: Shade) -> bool {
+    let near = |one: u8, other: u8| one.abs_diff(other) <= shade.within;
+    let Shade { colour, .. } = shade;
+    near(pixel.r, colour.r()) && near(pixel.g, colour.g()) && near(pixel.b, colour.b())
+}
 
 impl Driver {
     /// THE COLOUR OF `role` in the scheme the program draws with ([`qymcad::harness::Harness::palette`]).
@@ -38,9 +55,8 @@ impl Driver {
     pub fn pixels_of(&mut self, roles: &[qymcad_scheme::Role]) -> Result<usize, DriverError> {
         let colours = roles.iter().map(|role| self.role_colour(*role)).collect::<Result<Vec<_>, _>>()?;
         let picture = self.picture(CHECK_PICTURE)?;
-        let near = |a: u8, b: u8| a.abs_diff(b) <= NEAR_COLOUR;
         let drawn =
-            |p: &qymcad_raster::Rgba8| colours.iter().any(|c| near(p.r, c.r()) && near(p.g, c.g()) && near(p.b, c.b()));
+            |p: &Rgba8| colours.iter().any(|colour| drawn_in(*p, Shade { colour: *colour, within: NEAR_COLOUR }));
         Ok(picture.pixels().iter().filter(|p| drawn(p)).count())
     }
 

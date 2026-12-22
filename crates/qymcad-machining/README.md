@@ -50,8 +50,10 @@ clashes" beside it (`program_writes.rs`). The
 files are made off the window's thread under the key of what they are made of, and each is held against the file of its
 name on the disk by a second small job (`programs.rs`, `qymcad_home::OnDisk`). The menu of a setup writes its setup
 sheet (`setup_sheet.rs`): the sheet of `qymcad_cam::CamSection::sheet` in the person's words, with two pictures of the
-setup on its table - from the corner of the home view and from above, its stock and paths marked as the view marks
-them, drawn by the program off the window's thread (`BenchView::picture`) - written as one printable page
+setup on its table - from the corner of the home view and from above, its stock, its zero with its axes and offset, and its paths marked
+as the view marks them - and a head that names the project, the machine, its controller, the offset, the programs (by the
+numbers their files carry, else by the names of the files) and the day, the changes of the cutter counted by the time the
+machine says one takes, drawn by the program off the window's thread (`BenchView::picture`) - written as one printable page
 (`qymcad_io::write_page`) beside its programs; asked while its paths or pictures are still being made, the sheet waits
 (`programs_window.rs`, `SheetNot::Drawing`) under a bar over the plan of how many of them stand, and is written by
 itself as they stand (`Workbench::ready`), with no second press; the pictures drawn while the other is still being drawn
@@ -79,8 +81,8 @@ A part brought in again carries its operations onto the new copy (`carry.rs`): w
 copy - a flat face, edges, the walls of holes - is looked for on the new one by the resolver of the CAD
 (`qymcad_rebuild::name_on`) and the operation taken again from it; what is not found stays on the old copy and its row
 says what is gone. The tool "Compare with the CAD" (`compare_tool.rs`, `compare.rs`), in the menu of a part changed in
-the CAD, shows on the copy the faces the body lost and fills those it gained and moved, says how many of each, the
-volume before and after and how many operations are carried and how many must be picked again; Enter brings the part
+the CAD, shows on the copy the faces the body lost and fills those it gained and moved, says how many of each, the volume and the sides (`sides::sides_said`, the
+one door of the sides of a box in words) before and after and how many operations are carried and how many must be picked again; Enter brings the part
 in again with its operations carried.
 In the view it lays its own (`Workbench::laid`): the copy of every part brought in, where its part stood in the CAD
 when it came, in the colour of that part - one that would stand in another brought in before, or far from it, beside
@@ -287,7 +289,7 @@ out of the folder by hand shows as it is in the open window; one taken out goes 
 file); "Export..." writes the file of the library listed, as the shelf holds it, into a folder they choose.
 Its tabs of the machines and of the controllers (`kit_window.rs`, one for each `KitKind`) list the files of the shelf
 of their kind; a machine is edited by a card of fields over the text of its file (`machine_card.rs`, the nose of the
-spindle one cylinder in two fields, each field put by
+spindle one cylinder in two fields, the time of one change of the cutter, each field put by
 `Machine::rewritten`, the parts drawn by the one door of a card, `card_fields::part_rows`); a built-in
 one is read, a copy of it (`kit_text.rs`) is the person's own and is edited in place, written, deleted after a
 question, and beside the text stands the program of an operation of the plan as that text writes it, or why it is

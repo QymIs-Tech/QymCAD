@@ -1,10 +1,10 @@
 //! The copy of a part held against the body it is copied from as the CAD holds it now: the faces the body gained, the
 //! faces it lost and the faces that stand elsewhere, by name - a copy keeps the names of the document - and the volume
-//! of each. The one job owned here: that comparison and its words, for the tool "Compare with the CAD"
+//! and the box of each. The one job owned here: that comparison and its words, for the tool "Compare with the CAD"
 //! ([`crate::compare_tool`]).
 
 use qymcad_doc::NameId;
-use qymcad_math::{Volume, tol};
+use qymcad_math::{Box3, Volume, tol};
 use qymcad_mesh::Built;
 use qymcad_phrase::{Arg, Measure, Phrase, Precision, Said, Tone, key};
 
@@ -28,15 +28,31 @@ pub(crate) struct FaceChanged {
     pub(crate) change: FaceChange,
 }
 
-/// THE COPY AGAINST THE BODY: every face changed, and the volume of each.
+/// What a shape measures.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ShapeMeasure {
+    /// Its volume.
+    pub(crate) volume: Volume,
+    /// The box of its mesh, in the frame of the body the copy and the body share.
+    pub(crate) extent: Box3,
+}
+
+impl ShapeMeasure {
+    /// The measure of `built`.
+    fn of(built: &Built<NameId>) -> ShapeMeasure {
+        ShapeMeasure { volume: Volume::mm3(built.mesh().volume()), extent: built.mesh().bounds() }
+    }
+}
+
+/// THE COPY AGAINST THE BODY: every face changed, and the measure of each.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ShapeChange {
     /// The faces changed: those of the copy in its order, then those the body gained in its order.
     pub(crate) faces: Vec<FaceChanged>,
-    /// The volume of the copy.
-    pub(crate) was: Volume,
-    /// The volume of the body.
-    pub(crate) now: Volume,
+    /// The copy measured.
+    pub(crate) was: ShapeMeasure,
+    /// The body measured.
+    pub(crate) now: ShapeMeasure,
 }
 
 /// The two shapes compared, each in the frame of the body: the copy held, and the body it would be copied from now.
@@ -74,7 +90,7 @@ pub(crate) fn shape_change(shapes: Compared<'_>) -> ShapeChange {
     }
     let added = now.faces().iter().filter(|face| !in_was(face.name));
     faces.extend(added.map(|face| FaceChanged { face: face.name, change: FaceChange::Added }));
-    ShapeChange { faces, was: Volume::mm3(was.mesh().volume()), now: Volume::mm3(now.mesh().volume()) }
+    ShapeChange { faces, was: ShapeMeasure::of(was), now: ShapeMeasure::of(now) }
 }
 
 impl ShapeChange {
@@ -91,7 +107,7 @@ impl ShapeChange {
     /// Whether nothing of the shape changed: no face, and the volume within what a rebuild holds the same
     /// ([`tol::REBUILT_WITHIN`]).
     pub(crate) fn same(&self) -> bool {
-        self.faces.is_empty() && self.now.stands_within(self.was, tol::REBUILT_WITHIN)
+        self.faces.is_empty() && self.now.volume.stands_within(self.was.volume, tol::REBUILT_WITHIN)
     }
 }
 
@@ -101,6 +117,8 @@ pub(crate) enum ChangeSaid<'a> {
     Faces(&'a ShapeChange),
     /// The volume before and after.
     Volume(&'a ShapeChange),
+    /// The sides of the box before and after.
+    Size(&'a ShapeChange),
     /// The operations on the part: how many are carried onto the new copy, how many must be picked again.
     Operations {
         /// Carried.
@@ -116,7 +134,8 @@ pub(crate) enum ChangeSaid<'a> {
 
 impl Said for ChangeSaid<'_> {
     fn phrase(&self) -> Phrase {
-        let volume = |v: Volume| Arg::Number(Measure { value: v.mm3, precision: Precision::Whole });
+        let volume = |of: ShapeMeasure| Arg::Number(Measure { value: of.volume.mm3, precision: Precision::Whole });
+        let sides = |of: ShapeMeasure| Arg::Phrase(Box::new(crate::sides::sides_said(of.extent.size())));
         match self {
             ChangeSaid::Faces(change) => Phrase::new(key!("cam-compare-faces"))
                 .with("added", Arg::count(change.count(FaceChange::Added)))
@@ -124,6 +143,9 @@ impl Said for ChangeSaid<'_> {
                 .with("moved", Arg::count(change.count(FaceChange::Moved))),
             ChangeSaid::Volume(change) => {
                 Phrase::new(key!("cam-compare-volume")).with("was", volume(change.was)).with("now", volume(change.now))
+            }
+            ChangeSaid::Size(change) => {
+                Phrase::new(key!("cam-compare-size")).with("was", sides(change.was)).with("now", sides(change.now))
             }
             ChangeSaid::Operations { carried, lost } => Phrase::new(key!("cam-compare-operations"))
                 .with("carried", Arg::count(*carried))
@@ -135,7 +157,7 @@ impl Said for ChangeSaid<'_> {
 
     fn tone(&self) -> Tone {
         match self {
-            ChangeSaid::Faces(_) | ChangeSaid::Volume(_) | ChangeSaid::Sheet => Tone::Info,
+            ChangeSaid::Faces(_) | ChangeSaid::Volume(_) | ChangeSaid::Size(_) | ChangeSaid::Sheet => Tone::Info,
             ChangeSaid::Operations { lost, .. } => {
                 if *lost == 0 {
                     Tone::Info

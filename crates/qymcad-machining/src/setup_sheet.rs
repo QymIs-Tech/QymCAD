@@ -1,27 +1,36 @@
 //! THE SETUP SHEET OF A SETUP, for the operator at the machine: the sheet as data ([`qymcad_cam::CamSection::sheet`])
 //! said in the person's words and written as one printable page ([`qymcad_io::write_page`]) with two pictures of the
-//! setup on its table - from the corner of the home view and from above - its stock and its paths marked as the view
-//! marks them. The one job owned here: a setup made the file of its sheet, written beside its programs.
+//! setup on its table - from the corner of the home view and from above - its stock, its zero with the axes and the
+//! offset that holds it, and its paths marked as the view marks them. The one job owned here: a setup made the file of
+//! its sheet, written beside its programs.
 //!
 //! The heavy parts are not done on the window's thread: the paths are the values the plan already derived
 //! ([`crate::path_view::Paths::seen`]); the pictures are drawn by the program off it ([`BenchView::picture`]). While
 //! one of them is not there the sheet answers how many of its parts stand ([`SheetNot::Drawing`]); once all do, it is a
 //! page of words and two pictures.
 
-use qymcad_cam::{CamSection, SetupId, SetupSheet, SheetAsk, SheetOperation, SheetPath, SheetTool, StandsOut};
+use qymcad_cam::{
+    CamSection, ProgramFile, SetupId, SetupKit, SetupLaid, SetupSheet, SheetAsk, SheetOperation, SheetPath, SheetTool,
+    StandsOut,
+};
 use qymcad_doc::Refusal;
+use qymcad_home::UnixSecs;
 use qymcad_io::{CellAlign, Page, PageBlock, PageCell, PageFact, PagePicture, PageTable, PngBytes, write_page};
-use qymcad_math::{Fnv128, Placement};
-use qymcad_phrase::{Arg, Key, LengthArg, Measure, Phrase, Precision, Said, ShownWords, Tone, UnitWritten, key};
+use qymcad_math::{Fnv128, Placement, Vec3};
+use qymcad_phrase::{
+    Arg, DisplayName, Key, LengthArg, Measure, Phrase, Precision, Said, ShownWords, Tone, UnitWritten, key,
+};
+use qymcad_post::Controller;
 use qymcad_raster::{Framing, OverlayList, PixelSize};
 use qymcad_tool::{BenchFile, BenchView, LaidPictureAsk, LaidPictureSeen};
 use qymcad_view::StandardView;
 
 use crate::derived::Seen;
 use crate::kept::OwnSection;
-use crate::kit::{KitAt, KitFrom, machine_of, rapid_rates};
-use crate::marks::{MachineRates, ShapeRead, StockShape, offset_said, stock_shape, stock_veil};
-use crate::named::{name_of_setup, operation_name, worked_named};
+use crate::kit::{KitAt, KitFrom, controller_of, machine_of, rapid_rates};
+use crate::marks::{MachineRates, ShapeRead, StockShape, offset_said, stock_shape, stock_veil, zero_marks};
+use crate::named::{name_of_setup, operation_name, operation_names, worked_named};
+use crate::output::file_stem;
 use crate::path_view::{PathFound, Paths};
 use crate::row_state::LostRead;
 use crate::section::told;
@@ -172,12 +181,23 @@ pub(crate) fn sheet_file(
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };
     let machine = machine_of(section, at);
     let rates = rapid_rates(machine.as_deref())?.rates;
-    let sheet = section.sheet(SheetAsk { setup, paths: &paths, rates }).map_err(|refusal| told(&refusal))?;
+    let change = machine.as_deref().and_then(qymcad_post::Machine::change_time);
+    let sheet = section.sheet(SheetAsk { setup, paths: &paths, rates, change }).map_err(|refusal| told(&refusal))?;
     let pictures = pictures_of(&Drawn { view, own, section, sheet: &sheet, found: &found }, drawn)?;
     let name = name_of_setup(section, setup).unwrap_or_else(|| Phrase::new(key!("cam-sheet-setup")));
     let title = view.words.say(&Phrase::new(key!("cam-sheet-title")).with("setup", Arg::Phrase(Box::new(name))));
     let change = machine.as_deref().map(qymcad_post::Machine::tool_change);
-    let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at), change };
+    let controller = controller_of(section, at).ok();
+    let programs =
+        controller.as_deref().map(|controller| programs_said(view, own, section, Written { setup, controller }));
+    let head = Head {
+        project: view.file.and_then(std::path::Path::file_name).map(|name| name.to_string_lossy().into_owned()),
+        machine: machine.as_deref().map(qymcad_post::Machine::shown),
+        controller: controller.as_deref().map(|controller| controller.name().to_owned()),
+        programs: programs.unwrap_or_default(),
+        day: UnixSecs::now().local_date(),
+    };
+    let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at), change, head };
     let page = page_of(&saying, title.clone(), pictures);
     Ok(BenchFile {
         stem: qymcad_home::safe_file_stem(&title),
@@ -185,6 +205,26 @@ pub(crate) fn sheet_file(
         kind: key!("cam-sheet-file"),
         bytes: write_page(&page),
     })
+}
+
+/// A setup and the controller its programs are written for.
+#[derive(Clone, Copy)]
+struct Written<'a> {
+    setup: SetupId,
+    controller: &'a Controller,
+}
+
+/// WHAT THE OPERATOR CALLS THE PROGRAMS OF A SETUP BY, in the order they are written: their numbers as the files carry
+/// them ([`Controller::number_word`]), the names of their files for a controller that writes no number.
+fn programs_said(view: &BenchView<'_>, own: &OwnSection, section: &CamSection, of: Written<'_>) -> Vec<String> {
+    let plans = own.programs_of(section);
+    let files = plans.iter().filter(|plan| plan.setup == of.setup).flat_map(|plan| &plan.files);
+    let shown = operation_names(section);
+    let by_name = |file: &ProgramFile| {
+        let stem = file_stem(file.place, &view.words.say(shown.get(&file.operation)?));
+        Some(stem.with_extension(of.controller.extension()))
+    };
+    files.filter_map(|file| of.controller.number_word(file.number?).or_else(|| by_name(file))).collect()
 }
 
 /// The path of an operation, as the plan derived it.
@@ -235,16 +275,18 @@ struct Drawn<'a> {
 }
 
 /// THE TWO PICTURES OF THE SHEET: the setup alone on its table, from the corner of the home view and from above, its
-/// stock veiled and its paths drawn as the view draws them.
+/// stock veiled, its zero marked and its paths drawn as the view draws them.
 ///
 /// # Errors
 ///
 /// [`SheetNot::Drawing`] while the stock is made or a picture drawn; a picture refused, the stock that does not
 /// measure.
 fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<PagePicture>, SheetNot> {
-    let Drawn { view, sheet, found, .. } = *drawn;
+    let Drawn { view, own, section, sheet, found } = *drawn;
+    let offset = offset_said(section, KitAt { setup: sheet.setup, from: KitFrom::of_view(view, own) });
+    let captioned = Captioned { setup: sheet.setup, offset: view.words.say(&offset) };
     let sighted: Vec<Sighted> =
-        SIGHTS.iter().map(|sight| Sighted { sight: *sight, key: sight_key(view, sheet.setup, *sight) }).collect();
+        SIGHTS.iter().map(|sight| Sighted { sight: *sight, key: sight_key(view, &captioned, *sight) }).collect();
     // a picture of what stood before an edit is asked under another key: it is let go
     kept.retain(|held| sighted.iter().any(|one| one.key == held.key));
     let drawing = |kept: &[DrawnPicture]| {
@@ -273,20 +315,33 @@ fn pictures_of(drawn: &Drawn<'_>, kept: &mut Vec<DrawnPicture>) -> Result<Vec<Pa
     Ok(pictures)
 }
 
-/// The key a picture of the sheet of `setup` from `sight` is asked under: what the view shows and whence.
-fn sight_key(view: &BenchView<'_>, setup: SetupId, sight: Sight) -> u128 {
+/// The setup a picture shows and the words of its offset, written by its zero: they are of the controller, which a
+/// setup of no machine reads off the shelf.
+struct Captioned {
+    setup: SetupId,
+    offset: String,
+}
+
+/// The key a picture of the sheet of `of` from `sight` is asked under: what the view shows, whence, the language its
+/// captions are read in and the words of its offset.
+fn sight_key(view: &BenchView<'_>, of: &Captioned, sight: Sight) -> u128 {
     let mut hash = Fnv128::new();
     hash.bytes(b"machining-sheet-picture");
     hash.bytes(&view.key.bits().to_le_bytes());
-    hash.bytes(&setup.raw().to_le_bytes());
+    hash.bytes(&of.setup.raw().to_le_bytes());
+    hash.bytes(of.offset.as_bytes());
     hash.bytes(&[u8::from(sight.view == StandardView::Top)]);
+    hash.bytes(view.words.say(&Phrase::new(sight.caption)).as_bytes());
     hash.value()
 }
 
-/// What every picture of a sheet shows: the setup laid alone, its frame, the stock veiled and the paths drawn.
+/// What every picture of a sheet shows: the setup laid alone, its frame, where its zero stands and what the offset
+/// that holds it is called, the stock veiled and the paths drawn.
 struct Scene {
     laid: qymcad_tool::BenchLaid,
     frame: Placement,
+    measured: SetupLaid,
+    offset: Phrase,
     overlays: OverlayList,
 }
 
@@ -317,7 +372,8 @@ fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot> {
     let frame = laid.stand.map_or(Placement::IDENTITY, |stand| stand.frame);
     let mut marks = stock_veil(measured, &shape);
     marks.extend(found.iter().flat_map(|one| one.found.runs.iter().cloned()));
-    Ok(Some(Scene { laid, frame, overlays: OverlayList { items: marks } }))
+    let offset = offset_said(section, KitAt { setup: sheet.setup, from: KitFrom::of_view(view, own) });
+    Ok(Some(Scene { laid, frame, measured, offset, overlays: OverlayList { items: marks } }))
 }
 
 /// THE PICTURE OF `scene` from `sighted`, with the words under it; `None` while it is drawn.
@@ -327,13 +383,11 @@ fn scene_of(drawn: &Drawn<'_>) -> Result<Option<Scene>, SheetNot> {
 /// The picture refused, or its bytes not made.
 fn one_sight(view: &BenchView<'_>, scene: &Scene, sighted: Sighted) -> Result<Option<PagePicture>, SheetNot> {
     let Sighted { sight, key } = sighted;
-    let ask = LaidPictureAsk {
-        key,
-        laid: scene.laid.clone(),
-        overlays: scene.overlays.clone(),
-        framing: Framing { frame: scene.frame, view: sight.view },
-        size: PICTURE,
-    };
+    let framing = Framing { frame: scene.frame, view: sight.view };
+    let mut overlays = scene.overlays.clone();
+    // the arrows of a zero run as each picture is looked from
+    overlays.items.extend(zero_marks(&framing.camera(PICTURE), scene.measured, scene.offset.clone()));
+    let ask = LaidPictureAsk { key, laid: scene.laid.clone(), overlays, framing, size: PICTURE };
     let picture = match view.picture(&ask) {
         LaidPictureSeen::Ready(picture) => picture,
         LaidPictureSeen::Waiting => return Ok(None),
@@ -341,6 +395,20 @@ fn one_sight(view: &BenchView<'_>, scene: &Scene, sighted: Sighted) -> Result<Op
     };
     let png = picture.png().map_err(|refused| told(&SheetSaid::PictureRefused { why: refused.phrase() }))?;
     Ok(Some(PagePicture { png: PngBytes { bytes: png }, caption: view.words.say(&Phrase::new(sight.caption)) }))
+}
+
+/// What a sheet is written for: what its head names beside the counts and the times.
+struct Head {
+    /// The file of the project, without its folder.
+    project: Option<String>,
+    /// The machine as it is shown; `None` for a setup of no machine and for a copy that does not read.
+    machine: Option<DisplayName>,
+    /// The controller; `None` for one that does not read.
+    controller: Option<String>,
+    /// What the operator calls its programs by ([`programs_said`]).
+    programs: Vec<String>,
+    /// The day it is written, `YYYY-MM-DD`: two sheets of one state written on one day are the same bytes.
+    day: String,
 }
 
 /// What the words of a sheet are said from.
@@ -352,6 +420,8 @@ struct Saying<'a> {
     offset: Phrase,
     /// How its machine changes a tool; `None` for a setup of no machine.
     change: Option<qymcad_post::ToolChange>,
+    /// What it is written for.
+    head: Head,
 }
 
 impl Saying<'_> {
@@ -382,11 +452,12 @@ impl Saying<'_> {
     }
 }
 
-/// THE PAGE OF A SHEET: the head, the stock, the zero and the pictures, the operations with what is done by hand
-/// before them, the tools, what is done by hand after the last operation, and a line for the operator's mark.
+/// THE PAGE OF A SHEET: what it is written for, the counts and the times, the stock, the zero and the pictures, the
+/// operations with what is done by hand before them, the tools, what is done by hand after the last operation, and a
+/// line for the operator's mark.
 fn page_of(saying: &Saying<'_>, title: String, pictures: Vec<PagePicture>) -> Page {
     let sheet = saying.sheet;
-    let mut blocks = vec![PageBlock::Facts(head_facts(saying))];
+    let mut blocks = vec![PageBlock::Facts(written_for(saying)), PageBlock::Facts(work_facts(saying))];
     blocks.push(PageBlock::Heading(saying.word(key!("cam-sheet-stock-zero"))));
     blocks.push(PageBlock::Facts(stock_facts(saying)));
     blocks.push(PageBlock::Pictures(pictures));
@@ -430,17 +501,57 @@ fn fact(saying: &Saying<'_>, name: Key, value: String) -> PageFact {
     PageFact { name: saying.word(name), value }
 }
 
-/// The facts of the head: the number of operations and of tools, the times.
-fn head_facts(saying: &Saying<'_>) -> Vec<PageFact> {
+/// Whether the setup of the sheet is written for no machine, not for one whose copy does not read.
+fn of_no_machine(saying: &Saying<'_>) -> bool {
+    matches!(saying.section.kit_in(saying.sheet.setup).kit, SetupKit::Unbound { .. })
+}
+
+/// The changes of the cutter of the sheet in words: none; how many and how long all of them take; or how many, and why
+/// the whole time holds none of them - no machine is chosen, or the one chosen does not say how long a change takes.
+fn changes_said(saying: &Saying<'_>) -> String {
+    let changes = saying.sheet.changes;
+    let phrase = if changes.count == 0 {
+        Phrase::new(key!("cam-sheet-count"))
+    } else if let Some(seconds) = changes.seconds() {
+        Phrase::new(key!("cam-sheet-changes-told")).with("time", clock(seconds))
+    } else if of_no_machine(saying) {
+        Phrase::new(key!("cam-sheet-changes-no-machine"))
+    } else {
+        Phrase::new(key!("cam-sheet-changes-untold"))
+    };
+    saying.say(&phrase.with("count", Arg::count(changes.count)))
+}
+
+/// The facts of what the sheet is written for: the project, the machine, its controller, the work offset, the programs
+/// and the day.
+fn written_for(saying: &Saying<'_>) -> Vec<PageFact> {
+    let head = &saying.head;
+    let none = of_no_machine(saying).then(|| saying.word(key!("cam-machine-none")));
+    let machine = head.machine.as_ref().map(|name| saying.words.name(name)).or(none);
+    let mut facts = Vec::new();
+    facts.extend(head.project.as_ref().map(|project| fact(saying, key!("cam-sheet-project"), project.clone())));
+    facts.extend(machine.map(|machine| fact(saying, key!("cam-sheet-machine"), machine)));
+    facts.extend(head.controller.as_ref().map(|name| fact(saying, key!("cam-sheet-controller"), name.clone())));
+    facts.push(fact(saying, key!("cam-sheet-offset"), saying.say(&saying.offset)));
+    if !head.programs.is_empty() {
+        facts.push(fact(saying, key!("cam-sheet-programs"), head.programs.join(", ")));
+    }
+    facts.push(fact(saying, key!("cam-sheet-day"), head.day.clone()));
+    facts
+}
+
+/// The facts of the work: the number of operations and of tools, the times.
+fn work_facts(saying: &Saying<'_>) -> Vec<PageFact> {
     let sheet = saying.sheet;
     let count = |n: usize| saying.say(&Phrase::new(key!("cam-sheet-count")).with("count", Arg::count(n)));
     vec![
         fact(saying, key!("cam-sheet-operation-count"), count(sheet.operations.len())),
         fact(saying, key!("cam-sheet-tool-count"), count(sheet.tools.len())),
-        fact(saying, key!("cam-sheet-time-total"), saying.time(sheet.totals.total())),
+        fact(saying, key!("cam-sheet-time-total"), saying.time(sheet.cycle())),
         fact(saying, key!("cam-sheet-time-cutting"), saying.time(sheet.totals.feed + sheet.totals.pause)),
         fact(saying, key!("cam-sheet-time-rapids"), saying.time(sheet.totals.air)),
-        fact(saying, key!("cam-sheet-time-not-counted"), saying.word(key!("cam-cell-time-hint"))),
+        fact(saying, key!("cam-sheet-time-changes"), changes_said(saying)),
+        fact(saying, key!("cam-sheet-time-not-counted"), saying.word(key!("cam-sheet-not-counted"))),
     ]
 }
 
@@ -448,11 +559,7 @@ fn head_facts(saying: &Saying<'_>) -> Vec<PageFact> {
 fn stock_facts(saying: &Saying<'_>) -> Vec<PageFact> {
     let sheet = saying.sheet;
     let size = sheet.stock.size;
-    let across = |mm: f64| Arg::Length(LengthArg { mm, unit: UnitWritten::Left });
-    let sizes = Phrase::new(key!("cam-sheet-size"))
-        .with("x", across(size.length.mm))
-        .with("y", across(size.width.mm))
-        .with("z", Arg::Length(LengthArg { mm: size.height.mm, unit: UnitWritten::After }));
+    let sizes = crate::sides::sides_said(Vec3 { x: size.length.mm, y: size.width.mm, z: size.height.mm });
     let material = sheet.stock.material.as_ref().map_or_else(
         || saying.word(key!("cam-sheet-material-none")),
         |material| saying.words.name(&qymcad_tooling::shown_material(&material.record, &material.from.key)),
@@ -470,7 +577,6 @@ fn stock_facts(saying: &Saying<'_>) -> Vec<PageFact> {
         fact(saying, key!("cam-sheet-stock-size"), saying.say(&sizes)),
         fact(saying, key!("cam-sheet-material"), material),
         fact(saying, key!("cam-sheet-zero"), zero.join(", ")),
-        fact(saying, key!("cam-sheet-offset"), saying.say(&saying.offset)),
         fact(saying, key!("cam-sheet-side"), saying.word(face_side)),
     ]
 }

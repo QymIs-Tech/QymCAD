@@ -12,7 +12,7 @@ use qymcad_post::{
     Machine, MachinePut, NosePut, NoseShown, PlatePut, RatesPut, RpmPut, SpindleRange, Table, ToolChange, Travels,
     TravelsPut, built_in_machines,
 };
-use qymcad_toolpath::MachineFrame;
+use qymcad_toolpath::{ChangeSeconds, MachineFrame};
 
 /// Travels put.
 const TRAVELS: TravelsPut = TravelsPut { x_mm: 600.0, y_mm: 400.5, z_mm: 120.0 };
@@ -73,6 +73,11 @@ fn asked() -> Vec<Asked> {
             holds: |machine| matches!(machine.tool_change(), ToolChange::Changer { pockets } if pockets.get() == 12),
         },
         Asked {
+            put: MachinePut::ChangeTime(Some(7.5)),
+            holds: |machine| machine.change_time() == ChangeSeconds::new(7.5),
+        },
+        Asked { put: MachinePut::ChangeTime(None), holds: |machine| machine.change_time().is_none() },
+        Asked {
             put: MachinePut::Nose(Some(NOSE)),
             holds: |machine| NoseShown::of(machine.spindle_nose()) == NoseShown::Cylinder(NOSE),
         },
@@ -124,6 +129,8 @@ fn a_value_the_profile_refuses_writes_nothing() {
         MachinePut::Spindle(Some(RpmPut { min_rpm: 20000.0, max_rpm: 1000.0 })),
         MachinePut::Rapid(Some(RatesPut { xy_mm_min: 0.0, z_mm_min: 100.0 })),
         MachinePut::Nose(Some(NosePut { diameter_mm: 0.0, height_mm: 80.0 })),
+        MachinePut::ChangeTime(Some(0.0)),
+        MachinePut::ChangeTime(Some(-3.0)),
     ];
     for put in refused {
         assert!(Machine::rewritten(&text, &put).is_err(), "{put:?} is written");
