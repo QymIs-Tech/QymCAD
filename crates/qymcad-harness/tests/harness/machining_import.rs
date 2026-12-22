@@ -242,8 +242,7 @@ fn a_part_changed_in_the_cad_is_marked_in_the_window_and_brought_in_again_from_i
     bring_in(&mut driver);
     assert!(says(&driver, key!("cam-import-changed")), "the part changed in the CAD is not marked");
     driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
-    let again = driver.say(key!("cam-import-again"));
-    driver.click(place(&driver, &again).expect("the button").center()).expect("brought in again");
+    driver.press(key!("cam-import-again")).expect("brought in again");
     assert!(!says(&driver, key!("cam-import-changed")), "brought in again, it is still marked");
     assert_eq!(brought_in(&driver), vec![part], "it came in a second time");
     assert_ne!(recipe(&driver), before, "the copy is still of the body with the hole");
@@ -393,4 +392,83 @@ fn a_part_hidden_in_the_cad_has_its_picture_as_one_shown() {
         assert!(pictured(&driver, &name), "{name} has no picture");
     }
     driver.quit();
+}
+
+/// The box of the one copy the view lays over its table.
+fn the_copy(driver: &mut Driver) -> qymcad_math::Span3 {
+    let seen = crate::machining::laid(driver);
+    crate::machining::copy_and_table(&seen).copy.whole
+}
+
+/// A PART BROUGHT IN OVER A PART UNTICKED LIES WHERE IT STANDS IN THE CAD, from the click: a block brought in and a
+/// drum standing round it in the CAD; the drum brought in beside the block and that undone, the block unticked in the
+/// plan, the drum double-clicked in the window - its copy stands where it stands in the CAD, round the block left
+/// out. Reported behaviour: with the parts before it hidden the new part was still laid aside of them.
+#[test]
+fn a_part_brought_in_over_a_part_unticked_lies_where_it_stands_in_the_cad() {
+    let mut driver = crate::start("machining-import-over-unticked");
+    Fixture::BlockAndDrumInMachining.build(&mut driver).expect("the block and the drum brought in");
+    let beside = the_copies(&mut driver);
+    driver.undo().expect("the drum taken out again");
+    driver.settle().expect("the program comes to rest");
+    let block = crate::machining::part_rows(&driver)[0].clone();
+    driver.press_row_tick(&block).expect("the block unticked in the plan");
+    driver.clear_selection().expect("nothing selected");
+    bring_in(&mut driver);
+    assert!(stands(&driver), "GUARD: the window opens");
+    let drum = shown_name(&driver, parts(&driver)[1]);
+    driver.double_click(place(&driver, &drum).expect("the row of the drum").center()).expect("the drum brought in");
+    let copy = the_copy(&mut driver);
+    driver.quit();
+    let kit = qymcad_tool::kit::DRUM;
+    let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    assert_eq!(beside, 2, "GUARD: the block and the drum laid apart at first");
+    let at = copy.centre();
+    assert!(
+        near(at.x, kit.centre.x) && near(at.y, kit.centre.y) && near(copy.min.z, 0.0),
+        "the drum brought in over the block unticked lies at {copy:?}, not round {:?} where it stands in the CAD",
+        kit.centre
+    );
+}
+
+/// How many copies the view lays over its table.
+fn the_copies(driver: &mut Driver) -> usize {
+    let seen = crate::machining::laid(driver);
+    crate::machining::spread(&seen).copies.len()
+}
+
+/// A PART TURNED IN THE CAD IS MARKED IN THE WINDOW AND BROUGHT IN AGAIN TURNED, from the click: the block of an
+/// assembly brought in, back in the CAD clicked and turned 90 deg about Z on its gizmo, Enter; the window marks it
+/// changed, and "Bring in again" lays its copy turned - 30 along X and 40 along Y where it lay 40 and 30. Reported
+/// behaviour: brought in again after a turn in the CAD nothing changed, as its shape had not.
+#[test]
+fn a_part_turned_in_the_cad_is_marked_in_the_window_and_brought_in_again_turned() {
+    let mut driver = window_over("machining-import-turned", Fixture::BlockInAssembly);
+    let part = parts(&driver)[0];
+    let name = shown_name(&driver, part);
+    driver.double_click(place(&driver, &name).expect("the row").center()).expect("the block brought in");
+    driver.escape().expect("the window closed");
+    let before = the_copy(&mut driver);
+    press_machining(&mut driver);
+    driver.click_aim(&Aim::Face(qymcad_tool::kit::BLOCK.top())).expect("the block clicked");
+    driver.settle().expect("the program comes to rest");
+    driver.type_field(&qymcad_tool::FieldKey::of(qymcad_tool::code!("turn-z")), "90").expect("the turn typed");
+    driver.enter().expect("Enter");
+    driver.settle().expect("the program comes to rest");
+    press_machining(&mut driver);
+    driver.clear_selection().expect("nothing selected");
+    bring_in(&mut driver);
+    assert!(says(&driver, key!("cam-import-changed")), "the part turned in the CAD is not marked");
+    driver.click(place(&driver, &name).expect("the row").center()).expect("the row picked");
+    driver.press(key!("cam-import-again")).expect("brought in again");
+    driver.escape().expect("the window closed");
+    let after = the_copy(&mut driver);
+    driver.quit();
+    let near = |a: f64, b: f64| (a - b).abs() <= qymcad_math::tol::WELD.mm;
+    let size = |span: qymcad_math::Span3| qymcad_math::Box3::Spanned(span).size();
+    assert!(near(size(before).x, 40.0) && near(size(before).y, 30.0), "GUARD: the block lay 40 x 30: {before:?}");
+    assert!(
+        near(size(after).x, 30.0) && near(size(after).y, 40.0),
+        "brought in again after its turn in the CAD the copy lies {after:?}, not turned"
+    );
 }
