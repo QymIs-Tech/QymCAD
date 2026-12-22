@@ -233,13 +233,13 @@ impl RoundLaid {
     }
 }
 
-/// The levels a cut round holes runs at in `setup`: across at the clearance, down at a rapid to `feed_above` over the
-/// highest of the stock and the mouths.
+/// The levels a cut round holes runs at in `setup`: across at the clearance over the highest of the stock as it came
+/// and the mouths, down at a rapid to `feed_above` over the highest of the material left and the mouths.
 fn levels_of(heights: HelicalHeights, setup: SetupLaid, laid: &[RoundLaid], feeds: FeedTable) -> HoleLevels {
-    let top = laid.iter().map(|hole| hole.at.mouth).fold(setup.stock_top(), f64::max);
+    let mouth = laid.iter().map(|hole| hole.at.mouth).fold(f64::NEG_INFINITY, f64::max);
     HoleLevels {
-        clearance: top + heights.clearance.mm,
-        retract: top + heights.feed_above.mm,
+        clearance: mouth.max(setup.stock_top()) + heights.clearance.mm,
+        retract: mouth.max(setup.left_top) + heights.feed_above.mm,
         feeds,
         from: Point2 { x: 0.0, y: 0.0 },
     }
@@ -261,7 +261,7 @@ pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, C
         .map(|hole| RoundAt {
             centre: hole.at.centre,
             radius: Length::mm(hole.diameter.mm / 2.0),
-            top: hole.at.mouth.max(setup.stock_top()),
+            top: hole.at.mouth.max(setup.left_top),
             bottom: hole.bottom(record.heights.past),
             end: hole.end,
         })

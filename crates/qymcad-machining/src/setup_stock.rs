@@ -177,6 +177,7 @@ pub(crate) fn groups() -> Result<Vec<ModeGroup>, KitFault> {
         },
         group_of(crate::setups::ZERO, key!("cam-setup-zero"), &zeros)?,
         point_group()?,
+        crate::setup_zero::height_group()?,
         group_of(OFFSET, key!("cam-setup-offset"), &first_offset)?,
     ]);
     Ok(groups)
@@ -489,6 +490,7 @@ pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs> {
     chosen.extend([
         ChoiceOf::of(STOCK, StockKind::of(setup.stock).code()),
         ChoiceOf { group: OFFSET, code: offset_code(setup.offset) },
+        crate::setup_zero::height_chosen(setup.zero_height),
     ]);
     match setup.stock {
         Stock::Bar(bar) => chosen.push(ChoiceOf::of(BAR_AXIS, bar_axis_code(bar.axis()))),
@@ -502,7 +504,7 @@ pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs> {
 }
 
 /// THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: a box of its own, a
-/// bar along each axis, the parts turned over.
+/// bar along each axis, the parts turned over, the tools touched off on the faced top.
 ///
 /// # Errors
 ///
@@ -511,7 +513,8 @@ pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault> {
     let kinds = [StockKind::Box, StockKind::Bar].into_iter().map(|kind| ChoiceOf::of(STOCK, kind.code()));
     let axes = BarAxis::ALL.into_iter().map(|axis| ChoiceOf::of(BAR_AXIS, bar_axis_code(axis)));
     let bottom = std::iter::once(ChoiceOf::of(crate::setups::FROM, side_code(SetupSide::Bottom)));
-    kinds.chain(axes).chain(bottom).map(|one| one.mode()).collect()
+    let faced = std::iter::once(crate::setup_zero::height_chosen(qymcad_cam::ZeroHeight::OnFaced));
+    kinds.chain(axes).chain(bottom).chain(faced).map(|one| one.mode()).collect()
 }
 
 /// THE CHOICES THAT ASK A SECOND CLICK, each making a setup of one part by two clicks on its top: the first picks the

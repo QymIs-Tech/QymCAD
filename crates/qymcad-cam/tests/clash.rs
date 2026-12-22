@@ -70,7 +70,12 @@ impl Bench {
     fn simulated_under(&self, fixtures: &[Fixture], nose: Option<&SpindleNose>) -> HashSet<SimEventKind> {
         let clamps = self.laid_clamps(fixtures);
         let parts = OperationParts::of(&self.held.section, &self.draft.kind);
-        let operations = [SimOperation { id: OperationId::of_raw(1), asked: self.draft.clone(), parts }];
+        let operations = [SimOperation {
+            id: OperationId::of_raw(1),
+            asked: self.draft.clone(),
+            parts,
+            left_top: self.laid.left_top,
+        }];
         let run = simulate(SimAsk {
             setup: self.laid,
             operations: &operations,

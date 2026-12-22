@@ -7,6 +7,7 @@
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+use qymcad_cam::{Before, OperationId};
 use qymcad_doc::{Refusal, ValueInput};
 use qymcad_math::{Angle, tol};
 use qymcad_notice::Notice;
@@ -25,7 +26,7 @@ use crate::chain::{ChainRead, SectionHeld};
 use crate::cuts::{OperationAsked, operation_asked};
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
-use crate::named::{OperationSort, put_of, reopened};
+use crate::named::{OperationSort, named, put_of, reopened};
 use crate::op_bar::{Going, OpBar};
 use crate::op_rates::Rates;
 use crate::path_view::{PathFound, PathSaid, draft_seen};
@@ -194,7 +195,7 @@ pub(crate) fn section_draft(state: &ToolState, read: &ToolRead<'_>, ask: DraftAs
             Some(FieldSet { field: field.key.clone(), input: ValueInput::Literal(number) })
         })
         .collect();
-    let op = match reopened::<qymcad_cam::OperationId>(state.editing).and_then(put_of) {
+    let op = match reopened::<OperationId>(state.editing).and_then(put_of) {
         Some(named) => {
             picks.push(named);
             ops.change.clone()
@@ -218,6 +219,9 @@ pub(crate) struct Drafted<A> {
     pub(crate) asked: A,
     /// The section as the document holds it.
     pub(crate) held: Arc<qymcad_cam::CamSection>,
+    /// Where it stands in the plan of its setup: before the operation a request to change names, at the end for one
+    /// added.
+    pub(crate) before: Before,
 }
 
 /// WHAT THE REQUEST `draft` OF A TOOL ASKS, read by `asked` off the section `own` of the document `read` shows: what
@@ -234,8 +238,9 @@ pub(crate) fn drafted<A>(
 ) -> Result<Option<Drafted<A>>, Refusal> {
     let Draft::Ready(Product::Section(request)) = draft else { return Ok(None) };
     let held = own.held_in(read.doc)?;
+    let before = named::<OperationId>(&request).map_or(Before::End, Before::Op);
     let asked = asked(&request, ChainRead::of_tool(read, SectionHeld { section: &held, own }))?;
-    Ok(Some(Drafted { asked, held }))
+    Ok(Some(Drafted { asked, held, before }))
 }
 
 /// THE OPERATION OF `sort` A TOOL HOLDS NOW: its request `draft` read ([`drafted`]) by the one reading of an operation.
@@ -286,7 +291,7 @@ pub(crate) fn with_rest(mut derived: Derived, rest: Rest<'_>) -> Derived {
         match one {
             Ok(Some(drafted)) => {
                 derived.says.extend(drafted.asked.said.iter().cloned());
-                let path = draft_seen(&drafted.asked.operation(), &drafted.held, rest.facts, place);
+                let path = draft_seen(&drafted.asked.operation(), &drafted.held, rest.facts, place, drafted.before);
                 derived = drawn_into(derived, &path);
             }
             Ok(None) => {}
@@ -314,7 +319,7 @@ pub(crate) fn drafts_drawn<'o>(
     let mut ops = ops;
     for place in at.first.. {
         let Some(op) = ops.next() else { break };
-        derived = drawn_into(derived, &draft_seen(op, at.held, at.facts, place));
+        derived = drawn_into(derived, &draft_seen(op, at.held, at.facts, place, at.before));
     }
     derived
 }
@@ -328,6 +333,8 @@ pub(crate) struct DraftsAt<'a> {
     pub(crate) facts: &'a dyn DerivedFacts,
     /// The place of the first draft among those of its tool.
     pub(crate) first: u32,
+    /// Where the drafts stand in the plan of their setup.
+    pub(crate) before: Before,
 }
 
 /// Why the path `seen` keeps Enter from applying: refused, or still being computed; `None` once it stands.
@@ -345,11 +352,12 @@ pub(crate) fn paths_refused<'o>(
     ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>,
     held: &qymcad_cam::CamSection,
     facts: &dyn DerivedFacts,
+    before: Before,
 ) -> Option<Refusal> {
     let mut ops = ops;
     for place in 0_u32.. {
         let op = ops.next()?;
-        if let Some(refusal) = refusal_of(draft_seen(op, held, facts, place)) {
+        if let Some(refusal) = refusal_of(draft_seen(op, held, facts, place, before)) {
             return Some(refusal);
         }
     }
@@ -419,7 +427,7 @@ fn path_refused(drafted: Result<Option<Drafted<OperationAsked>>, Refusal>, at: D
         Ok(None) => return None,
         Err(refusal) => return Some(refusal),
     };
-    refusal_of(draft_seen(&drafted.asked.operation(), &drafted.held, at.facts, at.place))
+    refusal_of(draft_seen(&drafted.asked.operation(), &drafted.held, at.facts, at.place, drafted.before))
 }
 
 /// THE CHOICE A GROUP OF THE BAR HOLDS IN ITS SPEC, listed first before the choices the take lists live: the fresh tool
@@ -503,12 +511,14 @@ pub(crate) struct Seen {
     pub(crate) held: Arc<qymcad_cam::CamSection>,
     /// The operation asked, with its tool whole.
     pub(crate) op: qymcad_cam::OperationDraft,
+    /// Where it stands in the plan of its setup.
+    pub(crate) before: Before,
 }
 
 /// THE PREVIEW OF THE OPERATION `drafted` OPENED, the one beginning of the preview of every tool of the section:
 /// nothing while the request waits for a pick, its refusal said, otherwise its bar shown over the setup it goes into.
 pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<OperationAsked>>, Refusal>) -> Opened {
-    let Drafted { asked, held } = match drafted {
+    let Drafted { asked, held, before } = match drafted {
         Ok(Some(drafted)) => drafted,
         Ok(None) => return Opened::Shown(Box::default()),
         Err(refusal) => {
@@ -518,14 +528,14 @@ pub(crate) fn opened(of: PreviewOf<'_, '_>, drafted: Result<Option<Drafted<Opera
     let op = asked.operation();
     let goes = Going { op: &op, kit: KitAt::of_read(of.read, of.section, op.setup) };
     let derived = of.bar.shown_in(of.state, &held, goes);
-    Opened::Drafted(Box::new(Seen { derived, asked, held, op }))
+    Opened::Drafted(Box::new(Seen { derived, asked, held, op, before }))
 }
 
 impl Seen {
     /// The path of the operation as the section holds its setup and its part, asked of the seat `facts`
     /// ([`draft_seen`]).
     pub(crate) fn path(&self, facts: &dyn DerivedFacts) -> crate::derived::Seen<Arc<PathFound>> {
-        draft_seen(&self.op, &self.held, facts, 0)
+        draft_seen(&self.op, &self.held, facts, 0, self.before)
     }
 
     /// THE PREVIEW FINISHED, the one end of the preview of every tool of the section: the rates the program offers,

@@ -13,13 +13,7 @@ use qymcad_post::{Machine as Profile, Table, Travels};
 use qymcad_tool::kit::BLOCK;
 use qymcad_tool::{Aim, ChoiceKey, FieldKey, ModeIs, ModeKey, code};
 
-use crate::machining::{cam_section, copy_and_table, copy_item, laid};
-
-/// The machine `id` in the group of the machines.
-fn machine(id: &str) -> ModeIs {
-    let code = qymcad_value::Code::new(id).expect("an id is a code");
-    ModeIs { group: ModeKey::of(code!("machine")), choice: ChoiceKey::of(code) }
-}
+use crate::machining::{cam_section, copy_and_table, copy_item, laid, machine};
 
 /// The code of the tool in hand.
 fn in_hand(driver: &Driver) -> Option<String> {

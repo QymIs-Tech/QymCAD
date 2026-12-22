@@ -1920,7 +1920,10 @@ The program of an operation written for the controller of its setup: the path of
   - `fn tone(&self) -> Tone`
 - `fn by_hand(key: Key, words: &StepWords) -> DisplayName` - The note `key` holding the words of a manual step, as a program says it.
 - `fn work_in(writer: &mut ProgramWriter, coolant: Coolant, path: &PathOf) -> Result<(), Refusal>` - The work of `path` written into `writer` between the spindle on and off: its moves or its cycles under `coolant`, which is turned off after them.
-- `fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its speed, the coolant it asks, the moves, the coolant and the spindle off, what is done by hand after the last operation of a setup.
+- `struct Around` - What is said to the operator around the tool change of a program.
+- `impl Around<'_>`
+  - `fn notes(self, number: u32) -> Vec<DisplayName>` - What the operator reads before the change of the tool `number`: the steps done by hand before the operation, a tool changed by hand to be touched off for its Z, on the faced floor where the setup asks it.
+- `fn program_of(op: &OperationDraft, path: &PathOf, around: Around<'_>) -> Result<Program, Refusal>` - THE PROGRAM OF `op` along its path: what is done by hand before it and what the operator is told before the tool change - a tool changed by hand touched off for its Z, on the faced floor where the setup asks it -, its tool changed in, the spindle on at its speed, the coolant it asks, the moves, the coolant and the spindle off, what is done by hand after the last operation of a setup.
 - `fn fits_machine(kit: &KitRead, program: &Program, path: &PathOf) -> Result<(), Refusal>` - `program` along `path` held against the machine of `kit`, when the setup names one.
 - `pub(crate) struct FileFrom` - What the file of an operation is made from: its path, the machine and the controller it is written for, the words its names are said in.
 - `pub(crate) fn file_from(section: &CamSection, operation: OperationId, at: Numbered, from: FileFrom<'_>) -> Result<BenchFile, Refusal>` - THE FILE OF THE OPERATION `operation` of `section` along its path, for the machine and the controller given: laid as a program ([`program_of`]), offered as `NN_<its name>`, `NN` its place `at` in its program, numbered by `at`, with the controller's extension; held against the machine first, when there is one.
@@ -1940,17 +1943,17 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `pub(crate) struct PathFound` - The path of an operation, computed.
 - `pub(crate) struct PathAt` - THE OPERATION `op` OF A SECTION READY TO BE ASKED FOR ITS PATH: its tool found, its setup measured, and the key its path and what is worked out of it are held under.
 - `impl<'a> PathAt<'a>`
-  - `pub(crate) fn of(op: &'a CamOperation, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal>` - The operation `op` of `held`.
+  - `pub(crate) fn of(entry: OperationEntry<'a>, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal>` - The operation `entry` of `held`, its setup as the facings above it in the plan leave it.
   - `pub(crate) fn key(&self) -> u128` - What the path is held under: equal keys, equal paths.
   - `pub(crate) fn asked(&self) -> PathAsked<'a>` - The operation and its tool.
   - `pub(crate) fn laid(&self) -> SetupLaid` - Its setup, measured.
   - `pub(crate) fn seen(&self, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>>` - THE PATH AT REST, in its setup and laid in the world: asked of the seat of derived values under its key ([`qymcad_ops::DerivedFacts::derived`]), so it is computed once by a job and every frame reads it - the view that draws it, the row of the plan that says why it is not there, the sample of a program.
-- `pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>>` - The path at rest of the operation `op` of `held` ([`PathAt::seen`]), or why there is none to ask for.
+- `pub(crate) fn path_seen(entry: OperationEntry<'_>, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>>` - The path at rest of the operation `entry` of `held` ([`PathAt::seen`]), or why there is none to ask for.
 - `pub(crate) struct PathAsked` - An operation held and the tool of the table it names: what its path is keyed by.
 - `pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection)` - What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 - `struct PathInputs` - What the path of an operation is computed from, held or drafted by a tool alike.
 - `fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection)` - `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table changes the key, a name given to the operation does not.
-- `pub(crate) fn draft_seen(op: &OperationDraft, held: &CamSection, facts: &dyn DerivedFacts, place: u32) -> Seen<Arc<PathFound>>` - THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
+- `pub(crate) fn draft_seen(op: &OperationDraft, held: &CamSection, facts: &dyn DerivedFacts, place: u32, before: Before) -> Seen<Arc<PathFound>>` - THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
 - `const DRAFT_TAG: &str` - What tells the drafts of a tool in hand apart among the values kept one of a subject.
 - `pub(crate) enum PathSaid` - Why a tool in hand does not apply for its path.
 - `impl Said for PathSaid`
@@ -2558,7 +2561,7 @@ THE STOCK, THE ZERO AND THE WORK OFFSET OF THE TOOL "SET UP": the groups on the 
 - `pub(crate) fn offset_code(offset: WorkOffset) -> String` - The code of the choice of the offset `offset`: its number.
 - `pub(crate) fn offset_choices(controller: Option<&qymcad_post::Controller>, held: WorkOffset) -> Result<qymcad_tool::LiveChoices, KitFault>` - THE OFFSETS LISTED ON THE BAR: those of `controller` by its words - `G54` ... and the extended ones past them - and the offset the setup holds, `held`, kept by its number where they do not name it (its controller unread, or a setup made for another): what is kept is not taken from the person, and nothing is offered that no controller names.
 - `pub(crate) fn chosen_of(setup: &Setup) -> Vec<ModeIs>` - THE CHOICES OF THE BAR THAT ASK `setup` as it is: its side, its kind of stock, the axis of its bar and the setup of its rest, the point of its zero, its work offset - what a setup reopened puts back.
-- `pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: a box of its own, a bar along each axis, the parts turned over.
+- `pub(crate) fn building_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES A CONTRACT OF THE TOOL TRIES, each making a setup of one part by one click on it: a box of its own, a bar along each axis, the parts turned over, the tools touched off on the faced top.
 - `pub(crate) fn second_click_modes() -> Result<Vec<ModeIs>, KitFault>` - THE CHOICES THAT ASK A SECOND CLICK, each making a setup of one part by two clicks on its top: the first picks the part, the second names the copy that is the body of the stock, the face the parts are set down on, or the point of the zero on the part.
 - `pub(crate) fn rest_mode() -> Result<ModeIs, KitFault>` - The mode of a stock left by a setup before: refused on the first setup, which has none before it ([`StockSaid::NoSetupBefore`]).
 
@@ -2630,6 +2633,13 @@ THE ZERO OF THE TOOL "SET UP": the 27 points of the box of the stock laid as bal
 - `pub(crate) fn zero_words(zero: ZeroAt) -> Vec<qymcad_phrase::Key>` - THE WORDS OF THE PLACE OF THE ZERO `zero`, as a sheet says it: its place across the stock and its height, or on a part.
 - `pub(crate) fn zero_on_part() -> Result<Condition, KitFault>` - The condition "the zero is picked on a part".
 - `pub(crate) fn point_group() -> Result<ModeGroup, KitFault>` - THE GROUP OF THE POINT OF THE BOX OF THE STOCK THE ZERO STANDS AT: never on the bar, set by a click on a ball; the usual point first.
+- `pub(crate) const ZERO_HEIGHT: &str` - The mode group of where the tools are touched off for their Z zero after a facing.
+- `const AS_SET: &str` - The code of the zero as set, for every cut.
+- `const ON_FACED: &str` - The code of the zero on the faced floor for the cuts after a facing.
+- `pub(crate) fn height_group() -> Result<ModeGroup, KitFault>` - THE GROUP OF WHERE THE TOOLS ARE TOUCHED OFF after a facing: the zero as set, or on the faced floor.
+- `fn height_code(height: ZeroHeight) -> &'static str` - The code of the choice of `height`.
+- `pub(crate) fn height_chosen(height: ZeroHeight) -> ChoiceOf` - The choice of the bar that puts back `height`.
+- `pub(crate) fn height_asked(request: &SectionRequest, was: ZeroHeight) -> ZeroHeight` - WHERE `request` ASKS THE TOOLS TOUCHED OFF after a facing, `was` where it does not say.
 - `pub(crate) fn ball_specs() -> Result<Vec<HandleSpec>, KitFault>` - THE 27 BALLS of the points of the box of the stock: one handle each, only clicked.
 - `pub(crate) fn balls_placed(zero: ZeroAt, laid: SetupLaid) -> Vec<HandlePlace>` - WHERE THE BALLS STAND: at the 27 points of the box of the stock of `laid`, in the world, while the zero is on the stock; none while it is on a part, where a click on the copy names the point.
 - `pub(crate) fn ball_clicked(state: &ToolState, click: &HandleClick) -> Option<ToolState>` - A BALL CLICKED: the zero on the stock at its point, `None` for a click on a handle that is no ball.
@@ -3123,7 +3133,7 @@ What the tools of the Machining share: the spec of a number a field takes, the b
 - `pub(crate) fn drafts_drawn<'o>(mut derived: Derived, ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, at: DraftsAt<'_>) -> Derived` - THE PATHS OF THE DRAFTS `ops` OF ONE TOOL drawn into `derived`, each asked of the seat at its place from `at.first` on ([`draft_seen`]): its runs laid, nothing while it is computed, its refusal said.
 - `pub(crate) struct DraftsAt` - Where the drafts of one tool are asked for their paths: the section, the seat, and the place of the first.
 - `fn refusal_of(seen: crate::derived::Seen<Arc<PathFound>>) -> Option<Refusal>` - Why the path `seen` keeps Enter from applying: refused, or still being computed; `None` once it stands.
-- `pub(crate) fn paths_refused<'o>(ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, held: &qymcad_cam::CamSection, facts: &dyn DerivedFacts) -> Option<Refusal>` - THE FIRST REFUSAL OF THE PATHS OF `ops`, drafts of one tool in their order, asked of the seat `facts` ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
+- `pub(crate) fn paths_refused<'o>(ops: impl Iterator<Item = &'o qymcad_cam::OperationDraft>, held: &qymcad_cam::CamSection, facts: &dyn DerivedFacts, before: Before) -> Option<Refusal>` - THE FIRST REFUSAL OF THE PATHS OF `ops`, drafts of one tool in their order, asked of the seat `facts` ([`draft_seen`]): refused, or still being computed; `None` once every one stands.
 - `struct DraftAt` - Where the path of a draft is asked: the seat of derived values, and the place of the draft among those of its tool.
 - `fn drawn_into(mut derived: Derived, path: &crate::derived::Seen<Arc<PathFound>>) -> Derived` - `path` drawn into `derived`: its runs laid in the world, nothing while it is computed, its refusal said.
 - `pub(crate) fn checked_each(drafted: Rest<'_>, draft: impl FnOnce() -> Draft) -> Draft` - THE REQUESTS OF A TOOL CHECKED BEFORE ENTER, each as [`checked`] checks one: the request `draft` makes while every operation `drafted` reads and computes its path; else the first refusal.

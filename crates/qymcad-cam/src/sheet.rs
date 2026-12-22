@@ -9,7 +9,7 @@ use qymcad_math::{Length, Span3};
 use qymcad_toolpath::{AxisFeeds, Clocked, Coolant, Course, FeedTable, Spent, ToolRecord, WorkOffset};
 
 use crate::{
-    BlockSize, CamRefusal, CamSection, OperationId, PathOf, PathWork, SetupId, SetupSide, StepWords, Stock,
+    BlockSize, CamRefusal, CamSection, OperationId, PathOf, PathWork, SetupId, SetupLaid, SetupSide, StepWords, Stock,
     StockMaterial, TablePlace, ToolValues, ZeroAt,
 };
 
@@ -81,6 +81,10 @@ pub struct SheetOperation {
     pub times: SheetTimes,
     /// What is done by hand before it.
     pub before: Vec<StepWords>,
+    /// Where its tool is touched off for its Z zero ([`CamSection::touched_off`]).
+    pub touch: crate::ZeroHeight,
+    /// How deep the cutter goes under the top of the stock as it came: what it must stand out of its holder by.
+    pub reach: Length,
 }
 
 /// The highest and the lowest Z of the cutting moves of an operation, from the zero of its setup.
@@ -211,6 +215,8 @@ impl CamSection {
                 lengths: lengths_of(&clocked),
                 times: times_of(&clocked),
                 before: self.steps_around(entry.id).before,
+                touch: self.touched_off(ask.setup, crate::Before::Op(entry.id))?,
+                reach: reach_of(&clocked, self.measured_to_cut(ask.setup, crate::Before::Op(entry.id))?),
             });
         }
         if operations.is_empty() {
@@ -218,7 +224,7 @@ impl CamSection {
         }
         let after = operations.last().map(|last| self.steps_around(last.id).after).unwrap_or_default();
         let totals = operations.iter().fold(SheetTimes::default(), |sum, op| sum.plus(op.times));
-        let tools = self.sheet_tools(&operations, laid.stock_top());
+        let tools = self.sheet_tools(&operations);
         Ok(SetupSheet {
             setup: ask.setup,
             place,
@@ -237,11 +243,11 @@ impl CamSection {
     }
 
     /// The tools of `operations`, each once in the order of its first use, with the deepest any of them reaches below
-    /// the top of the stock `top` (from the zero).
-    fn sheet_tools(&self, operations: &[SheetOperation], top: f64) -> Vec<SheetTool> {
+    /// the top of the stock as it came.
+    fn sheet_tools(&self, operations: &[SheetOperation]) -> Vec<SheetTool> {
         let mut tools: Vec<SheetTool> = Vec::new();
         for op in operations {
-            let reach = Length::mm((top - op.heights.bottom.mm).max(0.0));
+            let reach = op.reach;
             let number = op.tool.number.get();
             if let Some(held) = tools.iter_mut().find(|tool| tool.number == number) {
                 held.operations.push(op.id);
@@ -307,6 +313,12 @@ fn heights_of(clocked: &Clocked) -> CutHeights {
     } else {
         CutHeights { top: Length::mm(0.0), bottom: Length::mm(0.0) }
     }
+}
+
+/// HOW DEEP `clocked` GOES UNDER THE TOP OF THE STOCK AS IT CAME, its moves measured in `laid`: the program of a cut
+/// after a facing may count from the faced floor, the holder stands over the raw top all the same.
+fn reach_of(clocked: &Clocked, laid: SetupLaid) -> Length {
+    Length::mm((laid.stock_top() - heights_of(clocked).bottom.mm).max(0.0))
 }
 
 /// How far `clocked` goes at a feed and through the air.

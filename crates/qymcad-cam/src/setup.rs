@@ -69,6 +69,27 @@ pub struct Setup {
     pub material: Option<StockMaterial>,
     /// Where it lies on the table.
     pub place: TablePlace,
+    /// Where the tools of the cuts after a facing are touched off for their Z zero.
+    pub zero_height: ZeroHeight,
+}
+
+/// WHERE THE TOOLS OF A SETUP ARE TOUCHED OFF FOR THEIR Z ZERO after a facing: the top of a raw stock may be crooked,
+/// so once it is faced each new tool is touched on the faced floor and that floor set as the zero.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZeroHeight {
+    /// Where the zero of the setup is set, for every cut.
+    #[default]
+    AsSet,
+    /// On the floor the facings before a cut left: its program measured from there, its tool touched off there.
+    OnFaced,
+}
+
+impl ZeroHeight {
+    /// Whether it is the zero as set: what a setup keeps unwritten.
+    #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+    fn is_as_set(&self) -> bool {
+        *self == ZeroHeight::AsSet
+    }
 }
 
 /// THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, their bottom - the parts turned over
@@ -284,6 +305,8 @@ struct SetupStored {
     material: Option<StockMaterial>,
     #[serde(default, skip_serializing_if = "TablePlace::is_middle")]
     place: TablePlace,
+    #[serde(default, skip_serializing_if = "ZeroHeight::is_as_set")]
+    zero_height: ZeroHeight,
 }
 
 impl From<Setup> for SetupStored {
@@ -299,6 +322,7 @@ impl From<Setup> for SetupStored {
             side: setup.side,
             material: setup.material,
             place: setup.place,
+            zero_height: setup.zero_height,
         }
     }
 }
@@ -323,6 +347,7 @@ impl TryFrom<SetupStored> for Setup {
             side: stored.side,
             material: stored.material,
             place: stored.place,
+            zero_height: stored.zero_height,
         })
     }
 }
@@ -342,6 +367,7 @@ impl Setup {
             side: SetupSide::Top,
             material: None,
             place: TablePlace::default(),
+            zero_height: ZeroHeight::AsSet,
         }
     }
 
@@ -417,7 +443,8 @@ impl Setup {
 pub struct SetupLaid {
     /// The box of the stock in the axes of the setup, from its zero.
     pub block: Span3,
-    /// The work zero, in the world.
+    /// The work zero as the setup sets it, in the world: the origin of `frame`, or over it where the tools are touched
+    /// off on the faced floor ([`SetupLaid::zero_touched`]). A height from the zero is measured from it.
     pub zero: Point3,
     /// The axes of the setup in the world: a point of the setup stands at `frame.point(p)` - the zero moved to, the
     /// axes turned as the setup turns them ([`Setup::turn`]).
@@ -426,6 +453,10 @@ pub struct SetupLaid {
     pub place: TablePlace,
     /// The form of its stock within the box.
     pub form: StockForm,
+    /// The top of the material left over the zero, along the Z of the setup: the top of the stock, or the floor of a
+    /// facing cut before ([`CamSection::measured_before`]). What a cut starts from and what its heights from the top
+    /// of the stock are measured from.
+    pub left_top: f64,
 }
 
 impl SetupLaid {
@@ -439,6 +470,38 @@ impl SetupLaid {
     #[must_use]
     pub fn stock_top(self) -> f64 {
         self.block.max.z
+    }
+
+    /// The setup with its top faced down to `floor`: a floor over the material left leaves it as it is.
+    #[must_use]
+    pub fn faced_to(self, floor: f64) -> SetupLaid {
+        SetupLaid { left_top: self.left_top.min(floor), ..self }
+    }
+
+    /// WHERE A TOOL OF A CUT IN THIS SETUP AS IT STANDS IS TOUCHED OFF, the setup asking `asked`: on the faced floor
+    /// only where a facing left one under the top of the stock.
+    #[must_use]
+    pub fn touch(self, asked: ZeroHeight) -> ZeroHeight {
+        match asked {
+            ZeroHeight::OnFaced if self.left_top < self.stock_top() - tol::SAME_POINT.mm => ZeroHeight::OnFaced,
+            ZeroHeight::OnFaced | ZeroHeight::AsSet => ZeroHeight::AsSet,
+        }
+    }
+
+    /// THE SETUP WITH ITS AXES WHERE A TOOL IS TOUCHED OFF ([`SetupLaid::touch`]): moved along its Z down onto the
+    /// faced floor, its stock measured from there; the world it stands in and the zero as set are the same.
+    #[must_use]
+    pub fn zero_touched(self, asked: ZeroHeight) -> SetupLaid {
+        match self.touch(asked) {
+            ZeroHeight::AsSet => self,
+            ZeroHeight::OnFaced => {
+                let down = self.left_top;
+                let touched = self.frame.point(Point3 { x: 0.0, y: 0.0, z: down });
+                let frame = Placement { rotation: self.frame.rotation, shift: touched.to_vec() };
+                let block = self.block.shifted(Vec3 { x: 0.0, y: 0.0, z: -down });
+                SetupLaid { block, frame, left_top: 0.0, ..self }
+            }
+        }
     }
 
     /// THE TABLE UNDER THE STOCK IN THE WORLD: its axes the setup's, its origin the middle of its top.
@@ -525,7 +588,7 @@ impl CamSection {
         let zero = turn.point(at);
         let block = laid.span.shifted(-at.to_vec());
         let frame = Placement { rotation: turn.rotation, shift: zero.to_vec() };
-        Ok(SetupLaid { block, zero, frame, place: setup.place, form: laid.form })
+        Ok(SetupLaid { block, zero, frame, place: setup.place, form: laid.form, left_top: block.max.z })
     }
 
     /// The box of the copies of `parts` as a setup sees them through `seen`, turned by `turn` on the table, each moved

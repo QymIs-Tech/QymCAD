@@ -3,7 +3,9 @@
 //! stopped - then written by the post as the text of one file, named and numbered by its place in its program
 //! ([`qymcad_cam::CamSection::program_plans`]). The one job owned here: the bytes of the file of one operation.
 
-use qymcad_cam::{CamSection, OperationDraft, OperationId, PathOf, PathWork, StepWords, StepsAround};
+use qymcad_cam::{
+    Before, CamSection, OperationDraft, OperationId, PathOf, PathWork, StepWords, StepsAround, ZeroHeight,
+};
 use qymcad_doc::Refusal;
 use qymcad_math::{Box3, tol};
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, ShownWords, Tone, key};
@@ -133,27 +135,61 @@ fn work_in(writer: &mut ProgramWriter, coolant: Coolant, path: &PathOf) -> Resul
     Ok(())
 }
 
-/// THE PROGRAM OF `op` along its path: what is done by hand before it, its tool changed in, the spindle on at its
-/// speed, the coolant it asks, the moves, the coolant and the spindle off, what is done by hand after the last
-/// operation of a setup.
+/// What is said to the operator around the tool change of a program.
+#[derive(Clone, Copy)]
+struct Around<'a> {
+    /// The steps done by hand around the operation.
+    steps: &'a StepsAround,
+    /// Where the tool is touched off for its Z zero.
+    touch: ZeroHeight,
+    /// How the machine changes a tool; `None` for a setup of no machine.
+    change: Option<qymcad_post::ToolChange>,
+}
+
+impl Around<'_> {
+    /// What the operator reads before the change of the tool `number`: the steps done by hand before the operation, a
+    /// tool changed by hand to be touched off for its Z, on the faced floor where the setup asks it.
+    fn notes(self, number: u32) -> Vec<DisplayName> {
+        let mut notes: Vec<DisplayName> =
+            self.steps.before.iter().map(|words| by_hand(key!("cam-before-this"), words)).collect();
+        match self.change {
+            Some(qymcad_post::ToolChange::ByHand) => {
+                let phrase = Phrase::new(key!("cam-change-by-hand")).with("number", Arg::count(number));
+                notes.push(DisplayName::Made(phrase));
+            }
+            Some(qymcad_post::ToolChange::Changer { .. }) | None => {}
+        }
+        match self.touch {
+            ZeroHeight::OnFaced => notes.push(DisplayName::Made(Phrase::new(key!("cam-touch-on-faced")))),
+            ZeroHeight::AsSet => {}
+        }
+        notes
+    }
+}
+
+/// THE PROGRAM OF `op` along its path: what is done by hand before it and what the operator is told before the tool
+/// change - a tool changed by hand touched off for its Z, on the faced floor where the setup asks it -, its tool
+/// changed in, the spindle on at its speed, the coolant it asks, the moves, the coolant and the spindle off, what is
+/// done by hand after the last operation of a setup. The words stand before the change: the pause of a change by hand
+/// is where the operator reads them.
 ///
 /// # Errors
 ///
 /// A value the toolpath does not take, a step of the program it refuses.
-fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result<Program, Refusal> {
+fn program_of(op: &OperationDraft, path: &PathOf, around: Around<'_>) -> Result<Program, Refusal> {
     let values = op.kind.tool(&op.tool).map_err(|refusal| told(&refusal))?;
     // the tool said by its one name: its own, else its kind, diameter and flutes
     let about = qymcad_tooling::shown_tool(&op.tool.record);
     let mut writer = ProgramWriter::new();
-    for words in &steps.before {
-        writer.note(by_hand(key!("cam-before-this"), words));
+    for note in around.notes(values.number.get()) {
+        writer.note(note);
     }
     writer.tool_change(ToolChange { number: values.number, about, diameter: values.diameter });
     let spindle = Spindle::On { speed: values.spindle, turn: op.kind.spindle_turn(op.turn) };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
     work_in(&mut writer, op.coolant, path)?;
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;
-    for words in &steps.after {
+    for words in &around.steps.after {
         writer.note(by_hand(key!("cam-after-this"), words));
     }
     Ok(writer.finish())
@@ -206,7 +242,10 @@ pub(crate) fn file_from(
         return Err(told(&OutputSaid::NumberTwice { number: op.tool.number }));
     }
     let setup = section.setup(op.setup).ok_or_else(gone)?;
-    let program = program_of(&op, from.path, &section.steps_around(operation))?;
+    let touch = section.touched_off(op.setup, Before::Op(operation)).map_err(|refusal| told(&refusal))?;
+    let steps = section.steps_around(operation);
+    let change = from.kit.machine.as_ref().map(qymcad_post::Machine::tool_change);
+    let program = program_of(&op, from.path, Around { steps: &steps, touch, change })?;
     let name = DisplayName::Made(operation_name(place, held));
     let info =
         ProgramInfo { name: name.clone(), number: at.number, units: ProgramUnits::Millimetres, offset: setup.offset };

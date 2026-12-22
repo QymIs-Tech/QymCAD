@@ -91,9 +91,9 @@ pub(crate) fn path_in_world(
     section: &qymcad_cam::CamSection,
     entry: qymcad_cam::OperationEntry<'_>,
 ) -> Vec<qymcad_toolpath::DrawnRun> {
-    use qymcad_cam::{OperationInput, OperationParts, operation_path};
+    use qymcad_cam::{Before, OperationInput, OperationParts, operation_path};
     let kind = &entry.op.kind;
-    let setup = section.measured(section.setup(entry.op.setup).expect("its setup")).expect("the setup measured");
+    let setup = section.measured_to_cut(entry.op.setup, Before::Op(entry.id)).expect("the setup measured");
     let tool = section.tool(entry.op.tool).expect("its tool");
     let parts = OperationParts::of(section, kind);
     let path =
@@ -754,6 +754,15 @@ pub(crate) fn block_in_hand(name: &str, command: qymcad_value::Code) -> Driver {
     )
     .expect("the tool in hand");
     driver
+}
+
+/// The machine `id` in the group of the machines.
+pub(crate) fn machine(id: &str) -> qymcad_tool::ModeIs {
+    let code = qymcad_value::Code::new(id).expect("an id is a code");
+    qymcad_tool::ModeIs {
+        group: qymcad_tool::ModeKey::of(qymcad_tool::code!("machine")),
+        choice: qymcad_tool::ChoiceKey::of(code),
+    }
 }
 
 /// The bounds of the lowest widget showing `words`: the row of the plan, under the path bar that may name a part too.

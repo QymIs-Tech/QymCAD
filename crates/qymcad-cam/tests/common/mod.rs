@@ -97,7 +97,8 @@ pub(crate) fn stock_of(laid: SetupLaid) -> Span3 {
 /// The setup whose stock fills the box `stock` of the world, its axes those of `frame`, its zero where `frame` stands.
 pub(crate) fn laid_over(stock: Span3, frame: Placement) -> SetupLaid {
     let Box3::Spanned(block) = Box3::Spanned(stock).placed(frame.inverse()) else { panic!("a stock of no size") };
-    SetupLaid { block, zero: frame.point(Point3::ORIGIN), frame, place: TablePlace::default(), form: StockForm::Block }
+    let zero = frame.point(Point3::ORIGIN);
+    SetupLaid { block, zero, frame, place: TablePlace::default(), form: StockForm::Block, left_top: block.max.z }
 }
 
 /// The bytes of a machine and of its controller told apart by `mark`.

@@ -113,7 +113,12 @@ the turn chosen, and the program writes M3 or M4.
 A drilling and **Find holes** offer no turn: a drill and a tap turn the way their flutes ask.
 
 A new cutter is changed in by hand on most hobby machines, right over the part: on those controllers the cutter first
-rises to the clearance height, then goes across to the cut.
+rises to the clearance height, then goes across to the cut. When the machine of the setup changes tools by hand (most
+machines with no changer do), the program says before the change: **Change the tool to T1 by hand and touch it off for
+Z**, and the setup sheet reminds to touch off every new tool: its length out of the collet is another each time.
+
+An operation planned after a facing of the same setup starts its first pass at the faced top, not at the top of the
+raw stock: it does not cut the air the facing took off. The clearance and the retract stay over the raw top.
 
 ## When it did not work
 

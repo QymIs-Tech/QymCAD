@@ -275,7 +275,7 @@ impl PatternTool {
 
     /// The paths of every operation at every copy asked, and what is said of them.
     fn preview(&self, state: &ToolState, read: &ToolRead<'_>) -> Derived {
-        let Drafted { asked: ask, held } = match self.drafted(state, read) {
+        let Drafted { asked: ask, held, .. } = match self.drafted(state, read) {
             Ok(Some(drafted)) => drafted,
             Ok(None) => return Derived::default(),
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
@@ -285,14 +285,16 @@ impl PatternTool {
             derived.says.push(Notice::of(&refusal));
             return derived;
         }
-        let drafts: Vec<qymcad_cam::OperationDraft> = ask
-            .rows
-            .iter()
-            .filter_map(|id| held.operation(*id))
-            .filter_map(|op| held.draft(op))
-            .map(|draft| qymcad_cam::OperationDraft { copies: ask.copies, ..draft })
-            .collect();
-        drafts_drawn(derived, drafts.iter(), DraftsAt { held: &held, facts: read.facts, first: 0 })
+        // each operation keeps its place in the plan: the facings above it leave its top
+        let mut first = 0_u32;
+        for id in &ask.rows {
+            let Some(draft) = held.operation(*id).and_then(|op| held.draft(op)) else { continue };
+            let draft = qymcad_cam::OperationDraft { copies: ask.copies, ..draft };
+            let at = DraftsAt { held: &held, facts: read.facts, first, before: qymcad_cam::Before::Op(*id) };
+            derived = drafts_drawn(derived, std::iter::once(&draft), at);
+            first += 1;
+        }
+        derived
     }
 }
 

@@ -52,7 +52,7 @@ impl Bench {
             tool,
             kind,
         };
-        SimOperation { id: OperationId::of_raw(row), asked, parts }
+        SimOperation { id: OperationId::of_raw(row), asked, parts, left_top: self.setup.left_top }
     }
 
     /// The wall of the part round, from the top of the stock down through it.

@@ -227,6 +227,13 @@ THE PATH OF A FACING: the whole top of the stock of its setup taken off, down to
 
 - `pub(crate) struct FaceInput` - What the path of a facing is computed from: the record, its tool, the setup whose stock it takes the top off, the part it goes down to.
 - `pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal>` - THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to what it goes down to ([`FaceTo`]) in straight rows; its heights resolved as a contour's are, the chain the level of the face or the top of the part.
+- `fn face_refs(face: &FaceRecord, setup: SetupLaid, part: &ImportedPart) -> Result<HeightRefs, CamRefusal>` - What the heights of the facing `face` are measured from: the plane of its face picked, or the top of its part.
+- `pub enum Before` - Where in the plan of its setup an operation stands: what is cut before it.
+- `impl CamSection`
+  - `pub fn measured_before(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS AN OPERATION STANDING `before` FINDS IT: measured ([`CamSection::measured`]), its top faced down to the floor of every worked facing of the setup above it in the plan, each measured from the top those before it left.
+  - `pub fn measured_to_cut(&self, setup: SetupId, before: Before) -> Result<SetupLaid, CamRefusal>` - THE SETUP `setup` AS THE PROGRAM OF AN OPERATION STANDING `before` READS IT: the material left ([`CamSection::measured_before`]), its zero moved onto the faced floor where the setup has its tools touched off there ([`SetupLaid::zero_touched`]).
+  - `pub fn touched_off(&self, setup: SetupId, before: Before) -> Result<ZeroHeight, CamRefusal>` - WHERE THE TOOL OF AN OPERATION STANDING `before` IN `setup` IS TOUCHED OFF ([`SetupLaid::touch`]).
+  - `fn zero_height_of(&self, setup: SetupId) -> Result<ZeroHeight, CamRefusal>` - Where `setup` asks its tools touched off after a facing.
 - `pub(crate) fn top_refs_laid(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<HeightRefs, CamRefusal>` - THE HEIGHTS A FACING DOWN TO THE TOP OF `part`, the copy of `of`, IN `setup` IS RESOLVED BY: the top of the stock, the chain the top of the part's box.
 - `pub struct PartLevels` - How high the box of a part stands in a setup, over its zero: the side the spindle meets first and the side on the table.
 - `pub(crate) fn levels_of(part: &ImportedPart, of: PartCopyId, setup: SetupLaid) -> Result<PartLevels, CamRefusal>` - THE LEVELS OF `part`, the copy of `of`, AS `setup` SEES IT: the highest and the lowest corner of its box.
@@ -314,6 +321,23 @@ THE GEOMETRY OF AN OPERATION TOLD APART FROM ITS VALUES: what it was taken on (c
   - `pub fn finds_its_own(&self) -> bool` - Whether the flat areas are found anew on the part as a whole (`FlatsOf::Every`), not picked.
 - `fn put_curves(kind: &mut OperationKind, mut curves: Vec<CurvesTaken>) -> Result<(), GeometryMisfit>` - `curves` put into `kind`: all of them into a kind of several takings, the one into a kind of one.
 
+## `qymcad_cam::height_refs`
+
+WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM and the four heights resolved against it: the top of the stock,
+
+- `pub struct HeightRefs` - WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
+- `impl HeightRefs`
+  - `pub(crate) fn of(setup: SetupLaid, chain: f64) -> HeightRefs` - What the heights of a cut in `setup` along a chain at the level `chain` are measured from.
+  - `pub fn level(self, height: HeightAt) -> f64` - The level `height` stands at.
+  - `pub fn depth(self, height: HeightAt) -> Length` - How deep `height` stands under the top of the stock.
+  - `pub fn at_depth(self, depth: Length) -> HeightAt` - THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it is in the part.
+- `impl CamSection`
+  - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
+  - `pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
+  - `pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal>` - THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the spindle sees it.
+- `pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
+- `pub(crate) fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved; the top no higher than the material left over the bottom, so a cut after a facing starts at its floor, not in the air (nothing left - the cut runs as asked); the clearance and the retract over the stock.
+
 ## `qymcad_cam::helical`
 
 The boring and the thread milling of holes of a part as the document keeps them, and their paths. The one job owned
@@ -342,7 +366,7 @@ The boring and the thread milling of holes of a part as the document keeps them,
 - `struct RoundLaid` - One hole laid in its setup with its diameter and its end.
 - `impl RoundLaid`
   - `fn bottom(self, past: Length) -> f64` - The lowest the end of a cutter goes in it: its floor, or `past` under its bottom where it comes out.
-- `fn levels_of(heights: HelicalHeights, setup: SetupLaid, laid: &[RoundLaid], feeds: FeedTable) -> HoleLevels` - The levels a cut round holes runs at in `setup`: across at the clearance, down at a rapid to `feed_above` over the highest of the stock and the mouths.
+- `fn levels_of(heights: HelicalHeights, setup: SetupLaid, laid: &[RoundLaid], feeds: FeedTable) -> HoleLevels` - The levels a cut round holes runs at in `setup`: across at the clearance over the highest of the stock as it came and the mouths, down at a rapid to `feed_above` over the highest of the material left and the mouths.
 - `pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, CamRefusal>` - THE PATH OF A BORING: its holes laid in the setup, each bored from the top of the material over it down to its floor or past its bottom where it comes out ([`BoreJob::toolpath`]).
 - `pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathOf, CamRefusal>` - THE PATH OF A THREAD MILLING: its holes laid in the setup, the thread of each from its mouth down its length, to its floor or past its bottom where it comes out ([`ThreadMillJob::toolpath`]).
 
@@ -659,17 +683,6 @@ The toolpath of an operation, computed from its record, the setup it is cut in a
 - `fn laid_in_setup(ask: &LayAsk<'_>) -> Result<LaidPlane, CamRefusal>` - THE PLANE LAID IN ITS SETUP: carried from the copy into the world by where the copy stands, square to the Z of the setup, mapped onto the XY plane of the setup - the one laying of a 2D operation's plane, for a chain of a copy and the curves of a sketch alike.
 - `pub(crate) fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &ImportedPart) -> Result<LaidPlane, CamRefusal>` - The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
 - `pub(crate) fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal>` - The runs of `curves` laid in their setup.
-- `pub struct HeightRefs` - WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
-- `impl HeightRefs`
-  - `pub fn level(self, height: HeightAt) -> f64` - The level `height` stands at.
-  - `pub fn depth(self, height: HeightAt) -> Length` - How deep `height` stands under the top of the stock.
-  - `pub fn at_depth(self, depth: Length) -> HeightAt` - THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where it is in the part.
-- `impl CamSection`
-  - `pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those of a copy of the one their part holds now, as a path takes them.
-  - `pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal>` - WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
-  - `pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal>` - THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the spindle sees it.
-- `pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal>` - The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-- `fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec` - The four heights resolved, each its reference plus its offset.
 - `struct LineCut` - A cut of the centre of the cutter along curves.
 - `fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal>` - THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs carried by the same map, the centre of the cutter run on them by the 2D profile - no side, direct leads, along the run - the heights resolved as a contour's are, the plane of the curves the chain.
 
@@ -968,6 +981,9 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
   - `fn whole(self) -> bool` - Whether the numbers of the place are ones a stock can lie at.
   - `fn is_middle(&self) -> bool` - Whether it is the one a file does not say: the middle of the table, not turned.
 - `pub struct Setup` - What a setup is made of: what a tool asks and what the section keeps.
+- `pub enum ZeroHeight` - WHERE THE TOOLS OF A SETUP ARE TOUCHED OFF FOR THEIR Z ZERO after a facing: the top of a raw stock may be crooked, so once it is faced each new tool is touched on the faced floor and that floor set as the zero.
+- `impl ZeroHeight`
+  - `fn is_as_set(&self) -> bool` - Whether it is the zero as set: what a setup keeps unwritten.
 - `pub enum SetupSide` - THE SIDE OF THE PARTS A SETUP CUTS FROM: their top as they stood in the CAD, their bottom - the parts turned over about X on the table, so the second setup of a part cut from both sides reaches what the first could not - or the side a flat face of a part turns from, that face set down on the table.
 - `impl SetupSide`
   - `pub const PLAIN: [SetupSide; 2]` - The two sides a tool offers as choices of their own, the top first: the third is a face picked.
@@ -1010,6 +1026,9 @@ A setup of the Machining: which parts it machines, where on the table they lie, 
 - `impl SetupLaid`
   - `pub fn in_setup(self, world: Point3) -> Point3` - THE POINT `world` IN THE AXES OF THE SETUP.
   - `pub fn stock_top(self) -> f64` - The height of the top of the stock - its face toward the spindle - over the zero, along the Z of the setup.
+  - `pub fn faced_to(self, floor: f64) -> SetupLaid` - The setup with its top faced down to `floor`: a floor over the material left leaves it as it is.
+  - `pub fn touch(self, asked: ZeroHeight) -> ZeroHeight` - WHERE A TOOL OF A CUT IN THIS SETUP AS IT STANDS IS TOUCHED OFF, the setup asking `asked`: on the faced floor only where a facing left one under the top of the stock.
+  - `pub fn zero_touched(self, asked: ZeroHeight) -> SetupLaid` - THE SETUP WITH ITS AXES WHERE A TOOL IS TOUCHED OFF ([`SetupLaid::touch`]): moved along its Z down onto the faced floor, its stock measured from there; the world it stands in and the zero as set are the same.
   - `pub fn table(self) -> Placement` - THE TABLE UNDER THE STOCK IN THE WORLD: its axes the setup's, its origin the middle of its top.
   - `pub fn on_table(self) -> Span3` - The box of the stock as it lies on the table: from the middle of its top.
 - `pub struct SetupEntry` - One setup of the section with its id.
@@ -1044,11 +1063,12 @@ THE SETUP SHEET OF A SETUP AS DATA: what the operator needs at the machine to wo
 - `pub struct SheetAsk` - What a sheet is made of.
 - `impl CamSection`
   - `pub fn sheet(&self, ask: SheetAsk<'_>) -> Result<SetupSheet, CamRefusal>` - THE SHEET OF `ask.setup`: its stock measured ([`CamSection::measured`]), its operations worked in the order they are cut, each timed by its path at `ask.rates`, its tools in the order of their first use.
-  - `fn sheet_tools(&self, operations: &[SheetOperation], top: f64) -> Vec<SheetTool>` - The tools of `operations`, each once in the order of its first use, with the deepest any of them reaches below the top of the stock `top` (from the zero).
+  - `fn sheet_tools(&self, operations: &[SheetOperation]) -> Vec<SheetTool>` - The tools of `operations`, each once in the order of its first use, with the deepest any of them reaches below the top of the stock as it came.
 - `fn feeds_of(path: &PathOf) -> FeedTable` - The feeds a path is written at.
 - `fn size_of(block: Span3) -> BlockSize` - The size of the box `block`.
 - `fn fed(clocked: &Clocked) -> impl Iterator<Item = Course> + '_` - The stretches of `clocked` at a feed: its cutting.
 - `fn heights_of(clocked: &Clocked) -> CutHeights` - The highest and the lowest Z of the cutting of `clocked`: the ends of its moves at a feed (an arc runs evenly in Z between its ends, so its ends bound it); zero for a path that never cuts.
+- `fn reach_of(clocked: &Clocked, laid: SetupLaid) -> Length` - HOW DEEP `clocked` GOES UNDER THE TOP OF THE STOCK AS IT CAME, its moves measured in `laid`: the program of a cut after a facing may count from the faced floor, the holder stands over the raw top all the same.
 - `fn lengths_of(clocked: &Clocked) -> SheetLengths` - How far `clocked` goes at a feed and through the air.
 - `fn times_of(clocked: &Clocked) -> SheetTimes` - How long `clocked` takes, by what the time is spent on.
 

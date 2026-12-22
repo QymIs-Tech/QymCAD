@@ -99,7 +99,7 @@ fn paths(lost: LostRead<'_>, plans: &[ProgramPlan]) -> Seen<Vec<OperationPath>> 
     let mut found = Vec::new();
     for file in plans.iter().flat_map(|plan| &plan.files) {
         let Some(entry) = lost.section.operation_entry(file.operation) else { continue };
-        let path = match path_seen(entry.op, lost.section, lost.facts) {
+        let path = match path_seen(entry, lost.section, lost.facts) {
             Seen::Ready(path) => Ok(path),
             Seen::Waiting => return Seen::Waiting,
             Seen::Refused(why) => Err(lost.refused_said(entry, why)),

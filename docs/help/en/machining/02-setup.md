@@ -54,6 +54,12 @@ rim of a hole to its centre, on another edge to the end of it nearest the click,
 zero stays on that point when the part is moved or turned on the table. To pick another point, clear the choice and
 click again.
 
+The top of a raw stock may be crooked. To touch every new tool off on the faced top after a facing and set Z zero
+there, choose **Z zero after facing: On the faced top**. The programs of the operations planned after the facing then
+count Z from the faced top, each says before its change **Touch this tool off on the faced top and set Z zero
+there**, and the setup sheet says it at each of those operations. **As set** keeps the zero of the setup for every
+operation.
+
 ## The work offset
 
 Choose the offset that holds the zero on the machine in **Offset** on the bar: **G54** for the first setup, **G55**,

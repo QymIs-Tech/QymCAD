@@ -207,7 +207,7 @@ impl CutTool {
                 if matches!(copy_drawn(entry, ChainRead::of_tool(read, held)), Err(ChainSaid::CopyDrawing)) {
                     return Err(told(&ChainSaid::CopyDrawing));
                 }
-                if let Some(Drafted { asked, held }) = again {
+                if let Some(Drafted { asked, held, .. }) = again {
                     asked.kind.cut().and_then(|again| held.height_refs(asked.setup, again.curves).ok())
                 } else {
                     section.height_refs(op.setup, &cut.curves.as_of(part.imports)).ok()

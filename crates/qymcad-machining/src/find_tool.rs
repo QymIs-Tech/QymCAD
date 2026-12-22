@@ -5,6 +5,7 @@
 //! here: the tool, its spec and its command; what it makes is a request on the Machining's section, read by
 //! [`crate::drills::found_asked`].
 
+use qymcad_cam::Before;
 use qymcad_doc::Refusal;
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
@@ -120,7 +121,7 @@ impl FindTool {
             Ok(None) => return Derived::default(),
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
-        let Drafted { asked: found, held } = drafted;
+        let Drafted { asked: found, held, .. } = drafted;
         let goes = found.operations().first().map(|op| op.setup);
         let mut derived = goes
             .map(|goes| self.setup.shown_in(state, &held, KitAt::of_read(read, &self.section, goes)))
@@ -130,7 +131,7 @@ impl FindTool {
         }
         // what stands before Enter is the paths alone
         derived.inputs = OverlayList::default();
-        let at = DraftsAt { held: &held, facts: read.facts, first: 0 };
+        let at = DraftsAt { held: &held, facts: read.facts, first: 0, before: Before::End };
         let mut derived = drafts_drawn(derived, found.operations().iter(), at);
         if found.left > 0 {
             derived.says.push(Notice::of(&FoundSaid::Left { count: found.left }));
@@ -181,7 +182,7 @@ impl Tool for FindTool {
         match self.drafted(state, read) {
             Ok(Some(drafted)) => {
                 let ops = drafted.asked.operations();
-                match crate::tool_parts::paths_refused(ops.iter(), &drafted.held, read.facts) {
+                match crate::tool_parts::paths_refused(ops.iter(), &drafted.held, read.facts, Before::End) {
                     None => self.drafted_request(state),
                     Some(refusal) => refused(refusal),
                 }

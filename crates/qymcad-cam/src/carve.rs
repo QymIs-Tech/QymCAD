@@ -8,7 +8,8 @@ use qymcad_toolpath::{
 };
 
 use crate::curves::regions_bound;
-use crate::path::{PathOf, PathWork, SidesAsked, contour_laid, heights_of, plane_laid, runs_laid};
+use crate::height_refs::heights_of;
+use crate::path::{PathOf, PathWork, SidesAsked, contour_laid, plane_laid, runs_laid};
 use crate::{CamRefusal, CamTool, ChamferRecord, ChamferRun, EngraveRecord, ImportedPart, OperationParts, SetupLaid};
 
 /// What the path of a V-carving is computed from: the record, its tool, the setup as it stands, the part its curves

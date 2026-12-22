@@ -369,3 +369,60 @@ struct Turned {
     word: &'static str,
     other: &'static str,
 }
+
+/// A PROGRAM FOR A MACHINE THAT CHANGES TOOLS BY HAND TELLS THE OPERATOR TO CHANGE THE TOOL AND TOUCH IT OFF FOR Z,
+/// before the change, from the click: over a machine of each kind chosen for the project, the contour of the block at
+/// 10000 rpm writes a program that says it for a machine changed by hand, before the first word of the change, and
+/// says nothing of it for a machine of a changer. Reported behaviour: a router changed through an ER collet had no word
+/// in its program to change the tool and touch it off.
+#[test]
+fn a_program_for_a_machine_changing_tools_by_hand_says_to_change_the_tool_and_touch_it_off_before_the_change() {
+    for case in [
+        Changed { machine: "typical-hobby", by_hand: Hand::Said },
+        Changed { machine: "haas-vf-2ss", by_hand: Hand::Silent },
+    ] {
+        let mut driver = crate::start(&format!("machining-change-{}", case.machine));
+        let said = driver.harness().say(&Phrase::new(key!("cam-change-by-hand")).with("number", Arg::count(1)));
+        Fixture::BlockOnSetup.build(&mut driver).expect("the block on its setup");
+        qymcad_harness::choose_machine(&mut driver, &crate::machining::machine(case.machine))
+            .expect("a machine chosen");
+        let top = qymcad_tool::Aim::Face(qymcad_tool::kit::BLOCK.top());
+        let run = qymcad_harness::RunOn { aim: &top, command: code!("contour"), ends: qymcad_harness::RunEnds::InHand };
+        qymcad_harness::run_on(&mut driver, run).expect("the contour in hand");
+        // a speed both machines turn: the router no slower than 10000 rpm, the changer no faster than 12000
+        driver.type_field(&FieldKey::of(code!("spindle")), "10000").expect("the speed typed");
+        enter(&mut driver);
+        let files = setup_written(&mut driver, 1);
+        let text: String = files.iter().map(|file| std::fs::read_to_string(file).expect("a program")).collect();
+        driver.quit();
+        let note = text.lines().position(|line| line.contains(said.as_str()));
+        let spindle_off =
+            text.lines().position(|line| line.split_whitespace().any(|word| word == "M5" || word == "M6"));
+        match case.by_hand {
+            Hand::Said => {
+                let note = note.unwrap_or_else(|| panic!("{}: no word to change the tool in\n{text}", case.machine));
+                assert!(
+                    spindle_off.is_some_and(|change| note < change),
+                    "{}: said after the change\n{text}",
+                    case.machine
+                );
+            }
+            Hand::Silent => assert!(note.is_none(), "{}: a changer told to change by hand\n{text}", case.machine),
+        }
+    }
+}
+
+/// A machine chosen and what its program says of a change of the tool.
+struct Changed {
+    machine: &'static str,
+    by_hand: Hand,
+}
+
+/// Whether a program tells the operator to change the tool by hand.
+#[derive(Clone, Copy)]
+enum Hand {
+    /// It tells it.
+    Said,
+    /// It says nothing of it.
+    Silent,
+}

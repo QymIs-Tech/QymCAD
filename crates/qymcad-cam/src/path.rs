@@ -13,10 +13,10 @@ use qymcad_toolpath::{
 };
 
 use crate::curves::{RunsSorted, contours_of, regions_bound};
+use crate::height_refs::{HeightRefs, heights_of, specified};
 use crate::{
     CamRefusal, CamSection, CamTool, ContourRecord, ContourSide, CurvesTaken, FlatPasses, FlatTaken, FlatsRecord,
-    HeightAt, HeightFrom, ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupId,
-    SetupLaid, SlotRecord,
+    ImportedPart, OpHeights, OperationKind, PartCopyId, PartPoint, PocketRecord, SetupLaid, SlotRecord,
 };
 
 /// What a path is computed from: the operation, the setup it is cut in as measured, the part its chain lies on.
@@ -627,7 +627,7 @@ fn laid_in_setup(ask: &LayAsk<'_>) -> Result<LaidPlane, CamRefusal> {
     let setup_frame =
         Frame3::from_normal(Plane { origin: Point3 { x: 0.0, y: 0.0, z: level }, normal: Unit3::Z }, Angle::ZERO);
     let map = Map2::between(Frames { from: plane, to: setup_frame }).ok_or(CamRefusal::ChainNotLevel)?;
-    Ok(LaidPlane { map, refs: HeightRefs { stock_top: setup.stock_top(), chain: level } })
+    Ok(LaidPlane { map, refs: HeightRefs::of(setup, level) })
 }
 
 /// The plane of `curves` laid in their setup ([`laid_in_setup`]): those of a copy only of the copy the part holds now.
@@ -641,101 +641,6 @@ pub(crate) fn plane_laid(curves: &CurvesTaken, setup: SetupLaid, part: &Imported
 /// The runs of `curves` laid in their setup.
 pub(crate) fn runs_laid(curves: &CurvesTaken, laid: LaidPlane) -> Result<Vec<Contour<u32>>, CamRefusal> {
     Ok(curves.contours()?.into_iter().map(|run| run.transformed(laid.map)).collect())
-}
-
-/// WHAT THE HEIGHTS OF AN OPERATION ARE MEASURED FROM, in the frame of its setup: the one reading of a height kept as a
-/// level and as a depth, for the path, the fields of a tool and the arrow of its depth alike.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HeightRefs {
-    /// The top of the stock.
-    pub(crate) stock_top: f64,
-    /// The plane of the chain.
-    pub(crate) chain: f64,
-}
-
-impl HeightRefs {
-    /// The level `height` stands at.
-    #[must_use]
-    pub fn level(self, height: HeightAt) -> f64 {
-        let base = match height.from {
-            HeightFrom::StockTop => self.stock_top,
-            HeightFrom::Chain => self.chain,
-            HeightFrom::Zero => 0.0,
-        };
-        base + height.offset.mm
-    }
-
-    /// How deep `height` stands under the top of the stock.
-    #[must_use]
-    pub fn depth(self, height: HeightAt) -> Length {
-        Length::mm(self.stock_top - self.level(height))
-    }
-
-    /// THE HEIGHT `depth` UNDER THE TOP OF THE STOCK, KEPT AGAINST THE CHAIN: a stock grown or thinned leaves it where
-    /// it is in the part. One within [`tol::SAME_POINT`] of the chain is the chain's own.
-    #[must_use]
-    pub fn at_depth(self, depth: Length) -> HeightAt {
-        let over = self.stock_top - depth.mm - self.chain;
-        let offset = if over.abs() <= tol::SAME_POINT.mm { 0.0 } else { over };
-        HeightAt { from: HeightFrom::Chain, offset: Length::mm(offset) }
-    }
-}
-
-impl CamSection {
-    /// WHAT THE HEIGHTS OF A CUT along `curves` in the setup `setup` are measured from, as that setup stands now; those
-    /// of a copy of the one their part holds now, as a path takes them.
-    ///
-    /// # Errors
-    ///
-    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`] for one gone from the section, the refusal of
-    /// [`CamSection::measured`], [`CamRefusal::ChainNotOfCopy`] for curves of an earlier copy,
-    /// [`CamRefusal::ChainNotLevel`] for one not square to the axis of the setup.
-    pub fn height_refs(&self, setup: SetupId, curves: &CurvesTaken) -> Result<HeightRefs, CamRefusal> {
-        let part = self.part(curves.part).ok_or(CamRefusal::NoSuchPart { part: curves.part })?;
-        let setup = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        plane_laid(curves, setup, part).map(|laid| laid.refs)
-    }
-
-    /// WHAT THE HEIGHTS OF A FACING DOWN TO THE TOP OF `part` ARE MEASURED FROM in the setup `setup`: the top of its
-    /// stock, the chain the top of the part ([`crate::FaceTo::TopOf`]).
-    ///
-    /// # Errors
-    ///
-    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
-    /// [`CamRefusal::PartUnmeasured`].
-    pub fn top_refs(&self, setup: SetupId, part: PartCopyId) -> Result<HeightRefs, CamRefusal> {
-        let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
-        let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        crate::face_path::top_refs_laid(held, part, laid)
-    }
-
-    /// THE LEVELS OF THE COPY `part` IN `setup`, over its zero: the highest and the lowest corner of its box as the
-    /// spindle sees it.
-    ///
-    /// # Errors
-    ///
-    /// [`CamRefusal::NoSuchSetup`], [`CamRefusal::NoSuchPart`], the refusal of [`CamSection::measured`],
-    /// [`CamRefusal::PartUnmeasured`].
-    pub fn part_levels(&self, setup: SetupId, part: PartCopyId) -> Result<crate::PartLevels, CamRefusal> {
-        let held = self.part(part).ok_or(CamRefusal::NoSuchPart { part })?;
-        let laid = self.measured(self.setup(setup).ok_or(CamRefusal::NoSuchSetup { setup })?)?;
-        crate::face_path::levels_of(held, part, laid)
-    }
-}
-
-/// The four heights resolved, each its reference plus its offset, checked in their order by the toolpath.
-pub(crate) fn heights_of(heights: OpHeights, refs: HeightRefs) -> Result<Heights, InputRefusal> {
-    Heights::new(specified(heights, refs))
-}
-
-/// The four heights resolved, each its reference plus its offset.
-fn specified(heights: OpHeights, refs: HeightRefs) -> HeightsSpec {
-    HeightsSpec {
-        clearance: refs.level(heights.clearance),
-        retract: refs.level(heights.retract),
-        top: refs.level(heights.top),
-        bottom: refs.level(heights.bottom),
-    }
 }
 
 /// A cut of the centre of the cutter along curves.

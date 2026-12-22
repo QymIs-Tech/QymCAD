@@ -170,12 +170,14 @@ pub(crate) fn sheet_file(
     let paths: Vec<SheetPath<'_>> =
         found.iter().map(|one| SheetPath { operation: one.operation, path: &one.found.path }).collect();
     let at = KitAt { setup, from: KitFrom::of_view(view, own) };
-    let rates = rapid_rates(machine_of(section, at).as_ref())?.rates;
+    let machine = machine_of(section, at);
+    let rates = rapid_rates(machine.as_ref())?.rates;
     let sheet = section.sheet(SheetAsk { setup, paths: &paths, rates }).map_err(|refusal| told(&refusal))?;
     let pictures = pictures_of(&Drawn { view, own, section, sheet: &sheet, found: &found }, drawn)?;
     let name = name_of_setup(section, setup).unwrap_or_else(|| Phrase::new(key!("cam-sheet-setup")));
     let title = view.words.say(&Phrase::new(key!("cam-sheet-title")).with("setup", Arg::Phrase(Box::new(name))));
-    let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at) };
+    let change = machine.as_ref().map(qymcad_post::Machine::tool_change);
+    let saying = Saying { sheet: &sheet, section, words: view.words, offset: offset_said(section, at), change };
     let page = page_of(&saying, title.clone(), pictures);
     Ok(BenchFile {
         stem: qymcad_home::safe_file_stem(&title),
@@ -207,7 +209,7 @@ fn paths_of(lost: LostRead<'_>, setup: SetupId) -> Result<Vec<FoundPath>, SheetN
     let mut found = Vec::new();
     let mut waiting = false;
     for named in worked {
-        match path_seen(named.entry.op, lost.section, lost.facts) {
+        match path_seen(named.entry, lost.section, lost.facts) {
             Seen::Ready(path) => found.push(FoundPath { operation: named.entry.id, found: path }),
             Seen::Waiting => waiting = true,
             Seen::Refused(why) => {
@@ -348,6 +350,8 @@ struct Saying<'a> {
     words: &'a dyn ShownWords,
     /// What the offset of the setup is called ("G54").
     offset: Phrase,
+    /// How its machine changes a tool; `None` for a setup of no machine.
+    change: Option<qymcad_post::ToolChange>,
 }
 
 impl Saying<'_> {
@@ -396,10 +400,23 @@ fn page_of(saying: &Saying<'_>, title: String, pictures: Vec<PagePicture>) -> Pa
                 .with("words", Arg::Text(words.as_str().to_owned()));
             blocks.push(PageBlock::Note(saying.say(&phrase)));
         }
+        match op.touch {
+            qymcad_cam::ZeroHeight::OnFaced => {
+                let phrase = Phrase::new(key!("cam-sheet-touch-on-faced")).with("number", Arg::count(number));
+                blocks.push(PageBlock::Note(saying.say(&phrase)));
+            }
+            qymcad_cam::ZeroHeight::AsSet => {}
+        }
     }
     blocks.push(PageBlock::Heading(saying.word(key!("cam-sheet-tools"))));
     blocks.push(PageBlock::Table(tools_table(saying)));
     blocks.extend(sheet.tools.iter().filter_map(|tool| short_note(saying, tool)));
+    match saying.change {
+        Some(qymcad_post::ToolChange::ByHand) => {
+            blocks.push(PageBlock::Note(saying.word(key!("cam-sheet-change-by-hand"))));
+        }
+        Some(qymcad_post::ToolChange::Changer { .. }) | None => {}
+    }
     for words in &sheet.after {
         let phrase = Phrase::new(key!("cam-after-this")).with("words", Arg::Text(words.as_str().to_owned()));
         blocks.push(PageBlock::Note(saying.say(&phrase)));

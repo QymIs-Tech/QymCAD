@@ -125,14 +125,14 @@ fn path_marks(read: &MarksRead<'_>, rates: &mut MachineRates) -> Vec<Overlay> {
         if !setup_measured(entry.op.setup, section).is_ok_and(|laid| stands_up(camera, laid)) {
             continue;
         }
-        let Seen::Ready(found) = path_seen(entry.op, section, view.facts) else { continue };
+        let Seen::Ready(found) = path_seen(entry, section, view.facts) else { continue };
         match picked.looks(entry) {
             PathLook::Bright => bright.extend(found.runs.iter().cloned()),
             PathLook::Aside => marks.extend(found.runs.iter().cloned().map(aside)),
         }
         let at = KitAt { setup: entry.op.setup, from: KitFrom::of_view(view, own) };
         let Some(flying) = rates.flying(section, at) else { continue };
-        let Ok(at) = PathAt::of(entry.op, section) else { continue };
+        let Ok(at) = PathAt::of(entry, section) else { continue };
         if let Seen::Ready(clashes) =
             clashes_seen(&at, &found, ClashRead { of, facts: view.facts, flying: &flying, hand: None })
         {

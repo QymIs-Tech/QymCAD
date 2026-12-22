@@ -5,7 +5,7 @@
 //! one job owned here: the tool, its spec and its command; what it makes is a request on the Machining's section, read
 //! by [`crate::templates::template_asked`].
 
-use qymcad_cam::{OpTemplate, RowDraft};
+use qymcad_cam::{Before, OpTemplate, RowDraft};
 use qymcad_doc::Refusal;
 use qymcad_notice::Notice;
 use qymcad_phrase::key;
@@ -128,7 +128,7 @@ impl TemplateTool {
             Ok(None) => return Derived { says: vec![Notice::of(&TemplateSaid::NoneChosen)], ..Derived::default() },
             Err(refusal) => return Derived { says: vec![Notice::of(&refusal)], ..Derived::default() },
         };
-        let Drafted { asked, held } = drafted;
+        let Drafted { asked, held, .. } = drafted;
         let ops = asked.drafts.rows.iter().filter_map(|row| match row {
             RowDraft::Operation(op) => Some(op.as_ref()),
             RowDraft::Manual(_) => None,
@@ -139,7 +139,8 @@ impl TemplateTool {
             .unwrap_or_default();
         // what stands before Enter is the paths alone
         derived.inputs = OverlayList::default();
-        let mut derived = drafts_drawn(derived, ops, DraftsAt { held: &held, facts: read.facts, first: 0 });
+        let mut derived =
+            drafts_drawn(derived, ops, DraftsAt { held: &held, facts: read.facts, first: 0, before: Before::End });
         if !asked.drafts.missed.is_empty() {
             derived.says.push(Notice::of(&TemplateSaid::Missed { steps: asked.drafts.missed }));
         }
@@ -193,7 +194,7 @@ impl Tool for TemplateTool {
                     RowDraft::Operation(op) => Some(op.as_ref()),
                     RowDraft::Manual(_) => None,
                 });
-                match crate::tool_parts::paths_refused(ops, &drafted.held, read.facts) {
+                match crate::tool_parts::paths_refused(ops, &drafted.held, read.facts, Before::End) {
                     None => self.drafted_request(state),
                     Some(refusal) => refused(refusal),
                 }

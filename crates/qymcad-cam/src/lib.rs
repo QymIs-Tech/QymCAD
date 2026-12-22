@@ -47,6 +47,7 @@ mod face_path;
 mod fixture;
 mod flats;
 mod geometry;
+mod height_refs;
 mod helical;
 mod id;
 mod imported;
@@ -92,7 +93,7 @@ pub use drill::{
 pub use engrave::{EngraveRecord, FIRST_CARVE_DEPTH, FIRST_DEPTH};
 pub use entries::{OpEntry, OpLead};
 pub use face::{FaceRecord, FaceTo};
-pub use face_path::PartLevels;
+pub use face_path::{Before, PartLevels};
 pub use fixture::{
     BlockSize, BoltSize, CopyLaid, Fixture, FixtureAt, FixtureBox, FixtureBoxOf, FixtureChangeAsk, FixtureEntry,
     FixtureId, FixtureRecord, FixtureRefusal, FixtureShape, FixtureStands, FixturesAsk, FixturesLaid, StrapSize,
@@ -100,6 +101,7 @@ pub use fixture::{
 };
 pub use flats::{FlatPasses, FlatTaken, FlatsOf, FlatsRecord};
 pub use geometry::{GeometryMisfit, OpGeometry};
+pub use height_refs::HeightRefs;
 pub use helical::{BoreRecord, HelicalHeights, ThreadKept, ThreadRecord, ThreadValues};
 pub use id::{CamId, CamToolId, OperationId, OperationRecord, PartCopyId, PartRecord, SetupId, SetupRecord, ToolKind};
 pub use imported::{ImportedPart, Lay, PartExtent, copy_name};
@@ -112,8 +114,8 @@ pub use operation::{
     OperationDraft, OperationEntry, OperationKind, TakenFrom, ToolValues,
 };
 pub use path::{
-    HeightRefs, OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path,
-    flats_unreached, operation_path, pocket_path,
+    OperationInput, OperationParts, PathInput, PathOf, PathWork, PocketInput, contour_path, flats_unreached,
+    operation_path, pocket_path,
 };
 pub use pocket::{PocketRecord, WindowsIn};
 pub use print::{Drift, Fingerprint, Seen, drift};
@@ -128,7 +130,9 @@ pub use records::{
 pub use refusal::CamRefusal;
 pub use rows::{OperationMoveAsk, RenameAsk, Renamed, RowPlace, RowsCarryAsk, RowsUseAsk, SetupCopyAsk};
 pub use section::{CamSection, PartEntry, SetupFor};
-pub use setup::{FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong};
+pub use setup::{
+    FaceAsk, FaceDown, KitCopy, Setup, SetupEntry, SetupKit, SetupLaid, SetupSide, TablePlace, XAlong, ZeroHeight,
+};
 pub use sheet::{
     CutHeights, SetupSheet, SheetAsk, SheetLengths, SheetOperation, SheetPath, SheetStock, SheetTimes, SheetTool,
     SheetZero, StandsOut,

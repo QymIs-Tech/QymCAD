@@ -94,7 +94,7 @@ impl<'a> RowsRead<'a> {
         if used == RowUse::Suppressed {
             return says(WorkState::Suppressed, Phrase::new(key!("cam-state-suppressed")));
         }
-        let at = match PathAt::of(entry.op, self.section) {
+        let at = match PathAt::of(entry, self.section) {
             Ok(at) => at,
             Err(refusal) => return says(WorkState::Refused, refusal.phrase()),
         };
@@ -132,7 +132,7 @@ impl<'a> RowsRead<'a> {
     /// WHAT THE MOVES OF `entry` STRIKE on the machine `flying`: the words of its clashes, `None` for none;
     /// waiting while its path, a part or the body of a clamp is being computed, so nothing is taken as clean unchecked.
     pub(crate) fn clashed(&self, entry: OperationEntry<'_>, flying: &Flying) -> Seen<Option<Phrase>> {
-        let Ok(at) = PathAt::of(entry.op, self.section) else { return Seen::Ready(None) };
+        let Ok(at) = PathAt::of(entry, self.section) else { return Seen::Ready(None) };
         match at.seen(self.facts) {
             Seen::Ready(found) => self.clashes_of(&at, &found, flying),
             Seen::Waiting => Seen::Waiting,

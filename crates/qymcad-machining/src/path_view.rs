@@ -8,8 +8,8 @@ use std::any::Any;
 use std::sync::Arc;
 
 use qymcad_cam::{
-    CamOperation, CamRefusal, CamSection, OpCopies, OperationDraft, OperationInput, OperationKind, OperationParts,
-    PartCopyId, PathOf, SetupId, SetupLaid,
+    Before, CamOperation, CamRefusal, CamSection, OpCopies, OperationDraft, OperationEntry, OperationInput,
+    OperationKind, OperationParts, PartCopyId, PathOf, SetupId, SetupLaid,
 };
 use qymcad_doc::Refusal;
 use qymcad_math::{Fnv128, tol};
@@ -105,14 +105,15 @@ pub(crate) struct PathAt<'a> {
 }
 
 impl<'a> PathAt<'a> {
-    /// The operation `op` of `held`.
+    /// The operation `entry` of `held`, its setup as the facings above it in the plan leave it.
     ///
     /// # Errors
     ///
     /// The table does not hold its tool; its setup is gone or does not measure.
-    pub(crate) fn of(op: &'a CamOperation, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal> {
+    pub(crate) fn of(entry: OperationEntry<'a>, held: &'a CamSection) -> Result<PathAt<'a>, CamRefusal> {
+        let op = entry.op;
         let tool = held.tool(op.tool).ok_or(CamRefusal::NoSuchTool { tool: op.tool })?;
-        let setup = setup_measured(op.setup, held)?;
+        let setup = held.measured_to_cut(op.setup, Before::Op(entry.id))?;
         let asked = PathAsked { op, tool };
         let mut hash = Fnv128::new();
         hash.bytes(PATH_TAG.as_bytes());
@@ -151,9 +152,13 @@ impl<'a> PathAt<'a> {
     }
 }
 
-/// The path at rest of the operation `op` of `held` ([`PathAt::seen`]), or why there is none to ask for.
-pub(crate) fn path_seen(op: &CamOperation, held: &CamSection, facts: &dyn DerivedFacts) -> Seen<Arc<PathFound>> {
-    match PathAt::of(op, held) {
+/// The path at rest of the operation `entry` of `held` ([`PathAt::seen`]), or why there is none to ask for.
+pub(crate) fn path_seen(
+    entry: OperationEntry<'_>,
+    held: &CamSection,
+    facts: &dyn DerivedFacts,
+) -> Seen<Arc<PathFound>> {
+    match PathAt::of(entry, held) {
         Ok(at) => at.seen(facts),
         Err(refusal) => Seen::Refused(refusal.phrase()),
     }
@@ -204,14 +209,16 @@ fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
 /// would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its
 /// check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
 /// One draft is kept at each `place` among the drafts of the tool: a value typed again lets the path of the one before
-/// go, two drafts of one tool keep their own, and a path at rest asked of the same key stays.
+/// go, two drafts of one tool keep their own, and a path at rest asked of the same key stays. Its setup is the one
+/// the facings `before` it leave ([`CamSection::measured_before`]).
 pub(crate) fn draft_seen(
     op: &OperationDraft,
     held: &CamSection,
     facts: &dyn DerivedFacts,
     place: u32,
+    before: Before,
 ) -> Seen<Arc<PathFound>> {
-    let setup = match setup_measured(op.setup, held) {
+    let setup = match held.measured_to_cut(op.setup, before) {
         Ok(setup) => setup,
         Err(refusal) => return Seen::Refused(refusal.phrase()),
     };
@@ -268,7 +275,7 @@ pub(crate) fn setup_in(hash: &mut Fnv128, setup: SetupLaid) {
     let axes = setup.frame.rotation.matrix();
     let turned = [axes.x, axes.y, axes.z].into_iter().flat_map(|v| [v.x, v.y, v.z]);
     let points = [setup.block.min, setup.block.max, setup.zero].into_iter().flat_map(|p| [p.x, p.y, p.z]);
-    for number in points.chain(turned) {
+    for number in points.chain(turned).chain([setup.left_top]) {
         hash.bytes(&number.to_le_bytes());
     }
 }

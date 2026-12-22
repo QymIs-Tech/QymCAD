@@ -2,7 +2,7 @@
 //! putting the zero there; the point picked on a copy; the reading of either into a [`qymcad_cam::ZeroAt`]. The one job
 //! owned here: where the zero of a setup being made stands and how the person puts it.
 
-use qymcad_cam::{Along, BoxPoint, Margins, PartPoint, SetupLaid, ZeroAt};
+use qymcad_cam::{Along, BoxPoint, Margins, PartPoint, SetupLaid, ZeroAt, ZeroHeight};
 use qymcad_doc::{ItemRef, Refusal, TopoKind};
 use qymcad_math::{Point3, Span3, Unit3};
 use qymcad_phrase::key;
@@ -10,15 +10,16 @@ use qymcad_select::Picked;
 use qymcad_tool::kit::{KitFault, builtin, choice};
 use qymcad_tool::{
     Aim, ChoiceKey, Condition, Drives, HandleClick, HandleItem, HandleKey, HandleKind, HandlePlace, HandleRate,
-    HandleSpec, ModeChoice, ModeGroup, ModeIs, ModeKey, Outcome, SequenceCase, SequenceOutcome, Shown, SlotValue,
-    SpacePoint, ToolState,
+    HandleSpec, ModeChoice, ModeGroup, ModeIs, ModeKey, Outcome, SectionRequest, SequenceCase, SequenceOutcome, Shown,
+    SlotValue, SpacePoint, ToolState,
 };
 
 use crate::chain::{ChainRead, copy_drawn};
 use crate::laid::copy_of;
-use crate::named::picks_in;
+use crate::named::{chosen_in, picks_in};
 use crate::section::told;
-use crate::setup_stock::{StockRead, StockSaid};
+use crate::setup_stock::{Offer, StockRead, StockSaid, group_of};
+use crate::tool_parts::ChoiceOf;
 
 /// The slot of the point the zero is picked at on a part.
 pub(crate) const ZERO_POINT: &str = "zero-point";
@@ -104,6 +105,48 @@ pub(crate) fn point_group() -> Result<ModeGroup, KitFault> {
         shown: Shown::When(Condition::Any(Vec::new())),
         ..ModeGroup::plain(ModeKey::new(BOX_POINT)?, points, ChoiceKey::new(&point_code(BoxPoint::DEFAULT))?)
     })
+}
+
+/// The mode group of where the tools are touched off for their Z zero after a facing.
+pub(crate) const ZERO_HEIGHT: &str = "zero-height";
+/// The code of the zero as set, for every cut.
+const AS_SET: &str = "as-set";
+/// The code of the zero on the faced floor for the cuts after a facing.
+const ON_FACED: &str = "on-faced";
+
+/// THE GROUP OF WHERE THE TOOLS ARE TOUCHED OFF after a facing: the zero as set, or on the faced floor.
+///
+/// # Errors
+///
+/// A code is no code: a fault of this crate's own data.
+pub(crate) fn height_group() -> Result<ModeGroup, KitFault> {
+    let offers = [
+        Offer { code: AS_SET, word: key!("cam-zero-height-as-set") },
+        Offer { code: ON_FACED, word: key!("cam-zero-height-on-faced") },
+    ];
+    group_of(ZERO_HEIGHT, key!("cam-setup-zero-height"), &offers)
+}
+
+/// The code of the choice of `height`.
+fn height_code(height: ZeroHeight) -> &'static str {
+    match height {
+        ZeroHeight::AsSet => AS_SET,
+        ZeroHeight::OnFaced => ON_FACED,
+    }
+}
+
+/// The choice of the bar that puts back `height`.
+pub(crate) fn height_chosen(height: ZeroHeight) -> ChoiceOf {
+    ChoiceOf::of(ZERO_HEIGHT, height_code(height))
+}
+
+/// WHERE `request` ASKS THE TOOLS TOUCHED OFF after a facing, `was` where it does not say.
+pub(crate) fn height_asked(request: &SectionRequest, was: ZeroHeight) -> ZeroHeight {
+    match chosen_in(&request.choices, ZERO_HEIGHT).map(|chosen| chosen.choice.as_str()) {
+        Some(ON_FACED) => ZeroHeight::OnFaced,
+        Some(AS_SET) => ZeroHeight::AsSet,
+        Some(_) | None => was,
+    }
 }
 
 /// THE 27 BALLS of the points of the box of the stock: one handle each, only clicked.

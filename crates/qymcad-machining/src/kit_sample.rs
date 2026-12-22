@@ -38,7 +38,7 @@ pub(crate) struct SampleAsk<'a> {
 /// THE PROGRAM OF AN OPERATION WRITTEN WITH THE FILE of `ask`, line by line: the bytes the operation would be written
 /// as, by the one door that writes it ([`file_from`]), or why it would not be.
 pub(crate) fn sample_seen(ask: &SampleAsk<'_>, view: &BenchView<'_>) -> Seen<Arc<[String]>> {
-    let Some(held) = ask.section.operation(ask.operation) else { return Seen::Waiting };
+    let Some(held) = ask.section.operation_entry(ask.operation) else { return Seen::Waiting };
     let found = match path_seen(held, ask.section, view.facts) {
         Seen::Ready(found) => found,
         Seen::Waiting => return Seen::Waiting,

@@ -46,6 +46,9 @@ pub struct SimOperation {
     pub asked: OperationDraft,
     /// The parts its records name ([`OperationParts::of`]).
     pub parts: OperationParts,
+    /// The top of the material it finds left over the zero: the floor of the facings before it
+    /// ([`crate::CamSection::measured_before`]).
+    pub left_top: f64,
 }
 
 /// THE PARTS OF A SETUP as a cut must leave them.
@@ -235,7 +238,8 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let mut total = 0.0;
     for (one, reach) in ask.operations.iter().zip(reaches) {
         let OperationDraft { kind, tool, copies, turn, .. } = &one.asked;
-        let input = OperationInput { kind, tool, setup: ask.setup, parts: &one.parts, turn: *turn };
+        let setup = ask.setup.faced_to(one.left_top);
+        let input = OperationInput { kind, tool, setup, parts: &one.parts, turn: *turn };
         let path = match crate::laid_path(input, copies) {
             Ok(path) => path,
             Err(refusal) => {

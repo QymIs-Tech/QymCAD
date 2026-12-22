@@ -7,8 +7,8 @@ use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{
-    CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid, SimAsk,
-    SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
+    Before, CamRefusal, CamSection, CutterAt, FixtureId, FixturesLaid, OperationParts, RestBefore, SetupId, SetupLaid,
+    SimAsk, SimOperation, SimParts, Simulation, StockAt, StockForm, StockStart,
 };
 use qymcad_doc::{LaidRef, NameId, Section};
 use qymcad_kernel_port::{FaceKinds, FaceName, FaceRole, NameSource, NodeKey};
@@ -145,7 +145,8 @@ impl Planned {
             .worked_in(self.setup)
             .filter_map(|entry| {
                 let parts = OperationParts::of(held, &entry.op.kind);
-                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts })
+                let left_top = held.measured_before(self.setup, Before::Op(entry.id)).ok()?.left_top;
+                Some(SimOperation { id: entry.id, asked: held.draft(entry.op)?, parts, left_top })
             })
             .collect();
         let fixtures = self.fixtures.laid(self.laid);

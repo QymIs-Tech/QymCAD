@@ -93,6 +93,7 @@ pub(crate) fn asked(request: &SectionRequest, read: SetupRead<'_>) -> Result<Set
         zero: zero_asked(stock_read)?,
         side: side_asked(stock_read)?,
         offset: offset_asked(request, was.offset),
+        zero_height: crate::setup_zero::height_asked(request, was.zero_height),
         place: place_asked(request, was.place)?,
         ..was.clone()
     };

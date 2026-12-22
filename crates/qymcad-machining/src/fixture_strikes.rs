@@ -55,7 +55,7 @@ fn strikes_of(hand: HandClamp, read: StrikesRead<'_>) -> Strikes {
     let section = read.of.held;
     let mut names = Vec::new();
     for named in worked_named(section, hand.fixture.setup) {
-        let Ok(at) = PathAt::of(named.entry.op, section) else { continue };
+        let Ok(at) = PathAt::of(named.entry, section) else { continue };
         let found = match at.seen(read.facts) {
             Seen::Ready(found) => found,
             Seen::Waiting => return Strikes::Counting,
