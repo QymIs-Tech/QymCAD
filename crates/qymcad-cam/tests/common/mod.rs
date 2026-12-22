@@ -177,6 +177,12 @@ pub(crate) struct SetUp {
     pub(crate) setups: Vec<SetupId>,
 }
 
+/// The closed square on the top of the first part of `held`, 10 mm high.
+pub(crate) fn on_top(held: &SetUp) -> CurvesTaken {
+    let plane = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, ..Frame3::WORLD };
+    CurvesTaken { plane, ..chain(held.parts[0], 4) }
+}
+
 /// A section of `count` parts 10 mm a side, each on a setup of its own.
 pub(crate) fn set_up(count: usize) -> SetUp {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
@@ -202,6 +208,7 @@ impl SetUp {
             setup: self.setups[at],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: mill,
             kind: OperationKind::Contour(record),
         }
@@ -237,13 +244,28 @@ pub(crate) fn path_by(held: &SetUp, cut: Cut<'_>) -> Result<PathOf, CamRefusal> 
     laid_by(held, cut, &qymcad_cam::OpCopies::One)
 }
 
+/// The path of `cut` as it is computed with the spindle turning `turn`, or why it is not.
+pub(crate) fn turned_by(held: &SetUp, cut: Cut<'_>, turn: qymcad_toolpath::SpindleTurn) -> Result<PathOf, CamRefusal> {
+    laid_as(held, cut, &qymcad_cam::OpCopies::One, turn)
+}
+
 /// The path of `cut` on the first setup of `held` laid at `copies`, or why it is not.
 pub(crate) fn laid_by(held: &SetUp, cut: Cut<'_>, copies: &qymcad_cam::OpCopies) -> Result<PathOf, CamRefusal> {
+    laid_as(held, cut, copies, qymcad_toolpath::SpindleTurn::Clockwise)
+}
+
+/// The path of `cut` on the first setup of `held` laid at `copies`, the spindle turning `turn`.
+fn laid_as(
+    held: &SetUp,
+    cut: Cut<'_>,
+    copies: &qymcad_cam::OpCopies,
+    turn: qymcad_toolpath::SpindleTurn,
+) -> Result<PathOf, CamRefusal> {
     let mut setup = held.section.setup(held.setups[0]).expect("the setup").clone();
     setup.side = cut.side;
     let laid = held.section.measured(&setup).expect("measured");
     let parts = OperationParts::of(&held.section, cut.kind);
-    qymcad_cam::laid_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts }, copies)
+    qymcad_cam::laid_path(OperationInput { kind: cut.kind, tool: cut.tool, setup: laid, parts: &parts, turn }, copies)
 }
 
 /// The places the cutter is at along the runs of `kind`, in the frame of the part.
@@ -270,6 +292,7 @@ pub(crate) fn of_every_kind(part: PartCopyId, setup: SetupId) -> Vec<OperationDr
         setup,
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool,
         kind,
     };

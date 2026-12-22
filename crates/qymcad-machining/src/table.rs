@@ -61,10 +61,31 @@ pub(crate) enum Under {
     Parts(Box3),
 }
 
+/// WHICH PARTS A TABLE WITH NO SETUP SHOWN STANDS UNDER: those `ticked` leaves in; with none of them, those `in_turn`
+/// leaves whatever the ticks, so a tick taken off every part leaves the table and the view where they stood.
+#[derive(Clone, Copy)]
+pub(crate) struct PartsSeen<'a> {
+    /// The parts the person's ticks and the setup worked in leave in the view.
+    pub(crate) ticked: &'a dyn Fn(PartCopyId) -> bool,
+    /// The parts the setup worked in leaves in the view, ticked or not.
+    pub(crate) in_turn: &'a dyn Fn(PartCopyId) -> bool,
+}
+
+impl PartsSeen<'_> {
+    /// Every part, ticked or not: a table looked at whole.
+    pub(crate) const EVERY: PartsSeen<'static> = PartsSeen { ticked: &|_| true, in_turn: &|_| true };
+}
+
 impl Under {
-    /// Under the setup `laid`, else under the parts `section` leaves in by `shown` - their box made only then.
-    pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Under {
-        laid.map_or_else(|| Under::Parts(parts_box(section, shown)), Under::Setup)
+    /// Under the setup `laid`, else under the parts of `section` that `seen` leaves - their box made only then.
+    pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, seen: PartsSeen<'_>) -> Under {
+        laid.map_or_else(
+            || match parts_box(section, seen.ticked) {
+                Box3::Empty => Under::Parts(parts_box(section, seen.in_turn)),
+                shown @ Box3::Spanned(_) => Under::Parts(shown),
+            },
+            Under::Setup,
+        )
     }
 }
 
@@ -148,7 +169,7 @@ fn around(under: Under, frame: Placement) -> Halves {
 /// `None` for a setup gone.
 pub(crate) fn stand_in(section: &CamSection, at: KitAt<'_>) -> Option<Stand> {
     let laid = section.measured(section.setup(at.setup)?).ok();
-    let under = Under::of(laid, section, &|_| true);
+    let under = Under::of(laid, section, PartsSeen::EVERY);
     Some(stand_of(&Stood { under, machine: machine_of(section, at).as_ref() }))
 }
 

@@ -52,7 +52,7 @@ impl<'a> Hidden<'a> {
     }
 
     /// Whether `part` is clamped in some setup of the section but not in the active one.
-    fn of_another_setup(self, part: PartCopyId) -> bool {
+    pub(crate) fn of_another_setup(self, part: PartCopyId) -> bool {
         self.setup_of_part_away(part).is_some()
     }
 

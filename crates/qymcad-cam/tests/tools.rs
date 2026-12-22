@@ -89,7 +89,7 @@ proptest! {
             let record = ContourRecord::of(vec![chain(parts[0], 4)], &given);
             let draft = OperationDraft { copies: qymcad_cam::OpCopies::One,
                 setup: setups[0],
-                name: None, coolant: Coolant::Off,
+                name: None, coolant: Coolant::Off, turn: qymcad_toolpath::SpindleTurn::Clockwise,
                 tool: given,
                 kind: OperationKind::Contour(record),
             };
@@ -149,6 +149,7 @@ fn a_cutter_of_a_library_is_kept_apart_from_one_typed_alike_and_found_again_unde
             setup: setups[0],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool,
             kind,
         };
@@ -178,6 +179,7 @@ fn past_the_highest_number_a_fresh_tool_takes_the_lowest_free() {
             setup: setups[0],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool,
             kind,
         };

@@ -333,3 +333,39 @@ fn a_program_that_strikes_a_clamp_is_refused_and_written_only_by_write_with_clas
     assert!(unwritten.is_empty(), "files written past the clash: {unwritten:?}");
     assert_eq!(written.len(), 2, "\"Write with clashes\" does not write the program: {written:?}");
 }
+
+/// THE TURN OF THE SPINDLE CHOSEN AT A CONTOUR IS THE ONE ITS PROGRAM TURNS ON, from the click: over both buttons, the
+/// contour of the block cut with "M3" or "M4" pressed after the spindle speed writes a program that turns the spindle
+/// on by that word and never by the other. Reported behaviour: the spindle turned clockwise in every operation.
+#[test]
+fn the_turn_of_the_spindle_pressed_at_a_contour_is_the_word_its_program_turns_the_spindle_on_by() {
+    for turn in
+        [Turned { choice: "clockwise", word: "M3", other: "M4" }, Turned { choice: "counter", word: "M4", other: "M3" }]
+    {
+        let mut driver = crate::machining::block_in_hand("machining-spindle-turn", code!("contour"));
+        let mode = qymcad_tool::ModeIs {
+            group: qymcad_tool::ModeKey::of(code!("spindle-turn")),
+            choice: qymcad_tool::ChoiceKey::new(turn.choice).expect("a code"),
+        };
+        driver.set_mode(&mode).expect("the turn of the spindle pressed");
+        enter(&mut driver);
+        let files = setup_written(&mut driver, 1);
+        let text: String = files.iter().map(|file| std::fs::read_to_string(file).expect("a program")).collect();
+        driver.quit();
+        let words: Vec<&str> = text.split_whitespace().collect();
+        assert!(
+            words.contains(&turn.word),
+            "{}: the program does not turn the spindle on by {}",
+            turn.choice,
+            turn.word
+        );
+        assert!(!words.contains(&turn.other), "{}: the program turns the spindle by {}", turn.choice, turn.other);
+    }
+}
+
+/// A turn of the spindle pressed: the code of its choice, the word of the program it writes and the other one.
+struct Turned {
+    choice: &'static str,
+    word: &'static str,
+    other: &'static str,
+}

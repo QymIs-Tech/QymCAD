@@ -1,14 +1,15 @@
 //! THE CUTS ROUND A HOLE ON A HELIX hold their hole over the whole range of their inputs: a boring ([`BoreJob`]) never
 //! leaves its hole nor goes below its bottom, and reaches both; a thread milling ([`ThreadMillJob`]) never goes past
 //! the major diameter nor below the bottom of its thread, reaches both, rises or falls a pitch a turn the way its hand
-//! and its direction ask, and a mill of several rows turns once a step of as many pitches.
+//! and its direction ask, and a mill of several rows turns once a step of as many pitches. Either cut with the spindle
+//! turning counter-clockwise goes as with it clockwise and the other direction: the hand of a thread is kept.
 
 use proptest::prelude::*;
 use qymcad_curve2::thread::Hand;
 use qymcad_math::{Angle, Length, Point2, Point3};
 use qymcad_toolpath::{
-    BoreClear, BoreJob, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt, RoundEnd, Start,
-    ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
+    BoreClear, BoreJob, Direction, EndMill, FlatEndMillSize, HoleLevels, Motion, MoveKind, RoundAt, RoundEnd,
+    SpindleTurn, Start, ThreadAt, ThreadMill, ThreadMillForm, ThreadMillJob, ThreadMillSize, Toolpath,
 };
 
 #[expect(dead_code, reason = "each probe of the toolpath takes what it needs of the shared kit")]
@@ -29,6 +30,33 @@ fn levels() -> HoleLevels {
 /// Either way round.
 fn directions() -> impl Strategy<Value = Direction> {
     prop_oneof![Just(Direction::Climb), Just(Direction::Conventional)]
+}
+
+/// Either way of the spindle.
+fn turns() -> impl Strategy<Value = SpindleTurn> {
+    prop_oneof![Just(SpindleTurn::Clockwise), Just(SpindleTurn::CounterClockwise)]
+}
+
+/// A direction and a way of the spindle asked together.
+#[derive(Clone, Copy, Debug)]
+struct Asked {
+    direction: Direction,
+    spindle: SpindleTurn,
+}
+
+impl Asked {
+    /// The other direction with the spindle turning the other way: the pair that cuts the same.
+    fn mirrored(self) -> Asked {
+        let direction = match self.direction {
+            Direction::Climb => Direction::Conventional,
+            Direction::Conventional => Direction::Climb,
+        };
+        let spindle = match self.spindle {
+            SpindleTurn::Clockwise => SpindleTurn::CounterClockwise,
+            SpindleTurn::CounterClockwise => SpindleTurn::Clockwise,
+        };
+        Asked { direction, spindle }
+    }
 }
 
 /// Either hand.
@@ -58,6 +86,7 @@ proptest! {
         pitch in 0.3..1.0f64,
         whole in any::<bool>(),
         direction in directions(),
+        spindle in turns(),
         finish in any::<bool>(),
     ) {
         let tool = EndMill::new(FlatEndMillSize {
@@ -68,16 +97,24 @@ proptest! {
         .expect("an end mill");
         let radius = Length::mm(diameter / 2.0);
         let hole = RoundAt { centre: AXIS, radius, top: 0.0, bottom: -depth, end: RoundEnd::Through };
-        let job = BoreJob {
-            holes: &[hole],
+        let holes = [hole];
+        let job = |asked: Asked| BoreJob {
+            holes: &holes,
             tool,
             pitch: Length::mm(pitch),
             clear: if whole { BoreClear::Whole } else { BoreClear::Wall },
-            direction,
+            direction: asked.direction,
+            spindle: asked.spindle,
             finish: finish.then_some(Length::mm(0.2)),
             levels: levels(),
         };
-        let path = job.toolpath().expect("a boring");
+        let asked = Asked { direction, spindle };
+        let path = job(asked).toolpath().expect("a boring");
+        let other = job(asked.mirrored()).toolpath().expect("a boring");
+        prop_assert_eq!(path.moves(), other.moves(), "{:?} is not cut as {:?}", asked, asked.mirrored());
+        let turned = Asked { spindle: asked.mirrored().spindle, ..asked };
+        let round = job(turned).toolpath().expect("a boring");
+        prop_assert_ne!(path.moves(), round.moves(), "{:?} goes round as {:?}", asked, turned);
         let Reach { out, low } = reach(&path);
         let wall = diameter / 2.0 - 3.0;
         prop_assert!((out - wall).abs() < NEAR, "the centre goes {out} out, the wall asks {wall}");
@@ -91,6 +128,7 @@ proptest! {
         passes in 1u32..=4,
         hand in hands(),
         direction in directions(),
+        spindle in turns(),
     ) {
         let pitch = 1.0;
         let blank = major - pitch;
@@ -104,23 +142,30 @@ proptest! {
         .expect("a thread mill");
         let thread =
             ThreadAt { centre: AXIS, major: Length::mm(major), blank: Length::mm(blank), top: 0.0, bottom: -length };
-        let job = ThreadMillJob {
-            threads: &[thread],
+        let threads = [thread];
+        let job = |asked: Asked| ThreadMillJob {
+            threads: &threads,
             tool,
             pitch: Length::mm(pitch),
             hand,
-            direction,
+            direction: asked.direction,
+            spindle: asked.spindle,
             passes,
             levels: levels(),
         };
-        let path = job.toolpath().expect("a thread milling");
+        let asked = Asked { direction, spindle };
+        let path = job(asked).toolpath().expect("a thread milling");
+        let other = job(asked.mirrored()).toolpath().expect("a thread milling");
+        prop_assert_eq!(path.moves(), other.moves(), "{:?} is not cut as {:?}", asked, asked.mirrored());
         let Reach { out, low } = reach(&path);
         let full = major / 2.0 - 0.3 * blank;
         prop_assert!((out - full).abs() < NEAR, "the centre goes {out} out, the major asks {full}");
         prop_assert!(low >= -length - NEAR, "the lowest tooth goes to {low} under the bottom {}", -length);
         prop_assert!(low <= -length + pitch + NEAR, "the lowest tooth stops at {low}, short of the bottom");
-        // a right-hand thread climbed goes up, conventional down; a left-hand one the other way
-        let up = (hand == Hand::Right) == (direction == Direction::Climb);
+        // a right-hand thread climbed by a clockwise spindle goes up, conventional down; a left-hand one, or a spindle
+        // turning the other way, the other way round
+        let climbs_counter = (direction == Direction::Climb) == (spindle == SpindleTurn::Clockwise);
+        let up = (hand == Hand::Right) == climbs_counter;
         for rise in cut_rises(&path) {
             let wanted = if up { pitch / 2.0 } else { -pitch / 2.0 };
             prop_assert!((rise - wanted).abs() < NEAR, "a half turn rises {rise}, not {wanted}");
@@ -145,6 +190,7 @@ proptest! {
             pitch: Length::mm(1.0),
             hand: Hand::Right,
             direction: Direction::Climb,
+            spindle: SpindleTurn::Clockwise,
             passes: 1,
             levels: levels(),
         };

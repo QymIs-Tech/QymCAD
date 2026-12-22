@@ -1,11 +1,11 @@
 //! THE ACTIVE SETUP, from the click: the button of the row of a setup makes it the one new work goes into - every
 //! operation, the holes found and a manual step alike - as one step that undo, redo and a saved file keep; a part it
-//! does not hold goes into the only setup with it, said before Enter, and is refused in words where several hold it.
+//! does not hold stands out of the view, and the tick of its row makes the first setup holding it active.
 
 use qymcad_harness::{Driver, Fixture, RowButton, RunEnds, RunOn, active_setup_place, plan_row_words, run_on};
 use qymcad_math::Point3;
 use qymcad_math::work::{self, WorkKind};
-use qymcad_phrase::{Arg, Phrase, key};
+use qymcad_phrase::key;
 use qymcad_tool::{Aim, Code, code};
 
 use crate::machining::{cam_section, setups_of_rows};
@@ -62,8 +62,8 @@ fn a_setup_made_active_in_the_plan_takes_every_new_row_and_undo_redo_and_a_file_
     driver.quit();
 }
 
-/// Two blocks, the second in one setup and then the first in `firsts` setups, the setup of the second made active: the
-/// active setup is another part's when the first is cut.
+/// Two blocks, the first in `firsts` setups and then the second in one: the setup made last, the second block's, is
+/// the active one, so the first block is of setups not active.
 fn blocks_set_up(driver: &mut Driver, firsts: usize) -> Aim {
     let tops = crate::machining::two_blocks_brought_in(driver);
     for _ in 0..firsts {
@@ -73,39 +73,27 @@ fn blocks_set_up(driver: &mut Driver, firsts: usize) -> Aim {
     tops.into_iter().next().expect("the top of the first block")
 }
 
+/// A PART OF SETUPS NONE OF WHICH IS ACTIVE IS TAKEN UP BY THE TICK OF ITS ROW, as setups are clamped in turn: two
+/// blocks, the first in one setup and in two, the second in the setup made last, which is active - the first block
+/// stands out of the view. The tick of its row makes the first setup holding it active, and a contour clicked on it
+/// goes into that setup.
 #[test]
-fn a_part_the_active_setup_lacks_goes_into_its_only_setup_and_the_tool_says_so_before_enter() {
-    let mut driver = crate::start("machining-active-only");
-    let first = blocks_set_up(&mut driver, 1);
-    run_on(&mut driver, RunOn { aim: &first, command: code!("contour"), ends: RunEnds::InHand }).expect("in hand");
-    let setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    let said = Phrase::new(key!("cam-op-setup-elsewhere")).with("setup", Arg::Text(setup));
-    let shown = driver.widget(&driver.harness().say(&said)).is_some();
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let rows = setups_of_rows(&driver, |_| true);
-    driver.quit();
-    assert!(shown, "the setup it goes into is not said");
-    assert_eq!(rows, vec![0]);
-}
-
-#[test]
-fn a_part_of_several_setups_without_the_active_one_is_refused_in_words() {
-    let mut driver = crate::start("machining-active-several");
-    let first = blocks_set_up(&mut driver, 2);
-    run_on(&mut driver, RunOn { aim: &first, command: code!("contour"), ends: RunEnds::InHand }).expect("in hand");
-    let shown = driver.widget(&driver.say(key!("cam-op-setup-several"))).is_some();
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let refused = setups_of_rows(&driver, |_| true);
-    qymcad_harness::choose_setup(&mut driver, 2).expect("the second setup chosen");
-    driver.enter().expect("Enter");
-    driver.settle().expect("the program comes to rest");
-    let chosen = setups_of_rows(&driver, |_| true);
-    driver.quit();
-    assert!(shown, "the several setups are not said");
-    assert_eq!(refused, Vec::<usize>::new(), "a contour is made in a setup nobody chose");
-    assert_eq!(chosen, vec![1], "the setup chosen on the bar does not take it");
+fn a_part_of_setups_not_active_is_taken_up_by_the_tick_of_its_row_and_cut_in_its_first_setup() {
+    for firsts in [1, 2] {
+        let mut driver = crate::start("machining-active-turn");
+        let first = blocks_set_up(&mut driver, firsts);
+        let before = active_setup_place(&driver);
+        let parts = crate::machining::part_rows(&driver);
+        let part = parts.first().expect("GUARD: the first part has a row");
+        crate::machining::tick_pressed(&mut driver, part);
+        let taken = active_setup_place(&driver);
+        applied(&mut driver, &first, code!("contour"));
+        let rows = setups_of_rows(&driver, |_| true);
+        driver.quit();
+        assert_eq!(before, Some(firsts), "GUARD: the setup of the second block is active, {firsts} before it");
+        assert_eq!(taken, Some(0), "the tick of a part of setups not active does not make its first one active");
+        assert_eq!(rows, vec![0], "the contour on the part taken up does not go into its setup, {firsts} setups");
+    }
 }
 
 #[test]
@@ -141,7 +129,7 @@ fn the_bytes_of_the_machining_are_read_once_however_many_frames_panels_and_steps
 }
 
 #[test]
-fn a_click_and_a_double_click_on_a_setup_leave_the_active_one_as_it_was() {
+fn a_click_leaves_the_active_setup_and_a_double_click_opens_a_setup_and_makes_it_active() {
     let mut driver = crate::start("machining-active-opened");
     Fixture::HolesBlockOnSetup.build(&mut driver).expect("the block with holes on its setup");
     applied(&mut driver, &top(), code!("setup"));
@@ -157,21 +145,7 @@ fn a_click_and_a_double_click_on_a_setup_leave_the_active_one_as_it_was() {
     driver.quit();
     assert_eq!(opened.as_deref(), Some("setup"), "the setup is not opened");
     assert_eq!(clicked, Some(1), "a click makes a setup active");
-    assert_eq!(place, Some(1), "a setup opened becomes the active one");
-}
-
-#[test]
-fn a_part_of_several_setups_without_the_active_one_is_simulated_in_its_first() {
-    let mut driver = crate::start("machining-active-simulated");
-    let first = blocks_set_up(&mut driver, 2);
-    run_on(&mut driver, RunOn { aim: &first, command: code!("simulate"), ends: RunEnds::InHand }).expect("in hand");
-    // the row of the plan is not lit: the active setup is the third, so a lit "Setup 1" is the choice of the box
-    let words = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
-    let lit = driver.widgets(&words).iter().any(|node| node.ticked == Some(qymcad_settings::Switched::On));
-    let place = active_setup_place(&driver);
-    driver.quit();
-    assert_eq!(place, Some(2), "GUARD: the active setup is the one of the other part");
-    assert!(lit, "the simulation stands on a setup without the part");
+    assert_eq!(place, Some(0), "a setup opened does not become the active one");
 }
 
 #[test]
@@ -219,11 +193,12 @@ fn an_engraving_of_a_part_of_two_bodies_goes_onto_the_body_the_active_setup_hold
     let aside = cam_section(&driver).parts().last().expect("the lower piece").part.laid_by;
     assert!(aside.x >= 40.0, "the lower piece is not laid beside the upper one: {aside:?}");
     let laid = Aim::Face(Point3 { x: 20.0, y: 0.0, z: 2.5 } + aside);
-    for piece in [&top(), &laid, &top()] {
+    // the upper piece set up twice while it stands in the view, the lower piece last: its setup, made last, is active
+    // and the upper piece, of setups not active, leaves the view
+    for piece in [&top(), &top(), &laid] {
         applied(&mut driver, piece, code!("setup"));
     }
-    activate(&mut driver, 2);
-    assert_eq!(active_setup_place(&driver), Some(1), "GUARD: the setup of the lower piece is active");
+    assert_eq!(active_setup_place(&driver), Some(2), "GUARD: the setup of the lower piece is active");
     // the sketch is seen on the part of the active setup, the lower piece laid aside
     let line = Point3 { x: 15.0, y: 5.0, z: qymcad_tool::kit::BLOCK.height } + aside;
     qymcad_harness::run_on_line(&mut driver, code!("engrave"), line).expect("the line clicked");
@@ -231,5 +206,5 @@ fn an_engraving_of_a_part_of_two_bodies_goes_onto_the_body_the_active_setup_hold
     driver.settle().expect("the program comes to rest");
     let rows = setups_of_rows(&driver, |_| true);
     driver.quit();
-    assert_eq!(rows, vec![1], "the engraving is not in the active setup");
+    assert_eq!(rows, vec![2], "the engraving is not in the active setup");
 }

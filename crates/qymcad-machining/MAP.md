@@ -633,7 +633,7 @@ THE TICKS OF THE PARTS, SETUPS AND OPERATIONS of the plan, as the tree of the CA
   - `fn seen(self, laid: LaidRef) -> Visibility` - How the person ticked the item `laid`: shown where they never touched it.
   - `fn off(self, laid: LaidRef) -> bool` - Whether the person unticked the item `laid`.
   - `pub(crate) fn copy_hidden(self, part: PartCopyId) -> bool` - Whether the copy of `part` is left out: its row unticked, or it is clamped in setups none of which is the active one.
-  - `fn of_another_setup(self, part: PartCopyId) -> bool` - Whether `part` is clamped in some setup of the section but not in the active one.
+  - `pub(crate) fn of_another_setup(self, part: PartCopyId) -> bool` - Whether `part` is clamped in some setup of the section but not in the active one.
   - `fn setup_of_part_away(self, part: PartCopyId) -> Option<SetupId>` - The first setup clamping `part` when none of the setups clamping it is the active one.
   - `fn away(self, setup: SetupId) -> bool` - Whether `setup` is another than the active one.
   - `pub(crate) fn setup_hidden(self, setup: SetupId) -> bool` - Whether the stock, the zero and the paths of `setup` are left out: its row unticked, or it is not the active setup.
@@ -1750,7 +1750,7 @@ A record of the Machining's section - a setup, an operation, a tool of the table
 
 ## `qymcad_machining::op_bar`
 
-THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setup ([`crate::op_setup`]) and its
+THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setup ([`crate::op_setup`]), its
 
 - `pub(crate) struct Going` - An operation in hand and the machine of the setup it goes into.
 - `pub(crate) struct OpBar` - The groups of the bar of a tool of an operation.
@@ -1758,9 +1758,10 @@ THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setu
   - `pub(crate) fn put_on(spec: &mut ToolSpec, diameter: &FieldKey, job: CutterUse) -> Result<OpBar, KitFault>` - The setup, the tool and the coolant put on the bar of `spec` of an operation asking the job `job` of its tool, the field `diameter` shown only while the fresh tool of the diameter typed is chosen.
   - `pub(crate) fn listed(&self, derived: Derived, state: &ToolState, read: &ToolRead<'_>, own: &OwnSection) -> Derived` - `derived` with the live lists of the tool and the setup, read off the section `own`; none while it does not read.
   - `pub(crate) fn shown_in(&self, state: &ToolState, section: &CamSection, goes: Going<'_>) -> Derived` - What every preview of the operation `op` starts from: the setup it goes into ([`SetupChoice::shown_in`]), and the word of the operation before it that lets go of what it cuts ([`crate::let_go::said`]).
-  - `pub(crate) fn cases(made: &Outcome) -> Result<Vec<ModeCase>, KitFault>` - WHAT THE CONTRACT OF A TOOL CHOOSES on its bar: every coolant, each making what `made` says.
-  - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen in the three, as a request carries it.
-  - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL, THE SETUP AND THE COOLANT OF `op` CHOSEN: what its reopening opens on.
+  - `pub(crate) fn cases(made: &Outcome, job: CutterUse) -> Result<Vec<ModeCase>, KitFault>` - WHAT THE CONTRACT OF A TOOL OF AN OPERATION ASKING `job` CHOOSES on its bar: every coolant, and every turn of the spindle where the bar offers it ([`turn_offered`]), each making what `made` says.
+  - `pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs>` - What is chosen on the bar, as a request carries it.
+  - `pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState` - `state` WITH THE TOOL, THE SETUP, THE COOLANT AND THE TURN OF `op` CHOSEN: what its reopening opens on.
+- `fn turn_offered(job: CutterUse) -> Option<&'static OpChoice<SpindleTurn>>` - THE TURN OF THE SPINDLE THE BAR OF A CUTTER DOING `job` OFFERS: none for a drill or a tap, which turn the one way their flutes ask - a tap is turned back by its own cycle, by its hand.
 
 ## `qymcad_machining::op_between`
 
@@ -1779,6 +1780,7 @@ ONE THING CHOSEN AMONG A FEW AT THE TOOL OF AN OPERATION, as a table of the choi
   - `pub(crate) fn spec(&self) -> Result<ModeGroup, KitFault>` - The group as the spec of a tool holds it.
   - `pub(crate) fn is(&self, value: T) -> Result<Condition, KitFault>` - `value` chosen: what a field is shown by.
   - `pub(crate) fn row(&self, spec: &ToolSpec) -> Option<BoxRow>` - THE ROW OF THE GROUP in the box of the tool of `spec`, under its caption; `None` where the tool has no such group.
+  - `fn group_in<'s>(&self, spec: &'s ToolSpec) -> Option<&'s ModeGroup>` - The group as the spec of a tool holds it; `None` where it holds none.
   - `pub(crate) fn cases(&self, made: &Outcome) -> Result<Vec<ModeCase>, KitFault>` - Every choice in a contract, each making what `made` says.
   - `pub(crate) fn chosen(&self, state: &ToolState) -> Option<ModeIs>` - What is chosen, as a request carries it; `None` for a tool that has no such group.
   - `pub(crate) fn asked(&self, request: &SectionRequest) -> T` - WHAT `request` ASKS; the usual one where it says nothing of it.
@@ -1824,11 +1826,11 @@ THE BOX OF AN OPERATION IN SECTIONS: the cutter and its feeds, how deep it goes,
 
 - `enum OpPart` - A section of the box of an operation.
 - `impl OpPart`
-  - `const ALL: [OpPart; 4]` - Every section in the order of the box.
+  - `const ALL: [OpPart; 5]` - Every section in the order of the box.
   - `fn of(key: &FieldKey) -> OpPart` - The section the field `key` stands in: what is neither of the cutter, nor of the depth, nor of the way in and out says how the material is taken.
   - `fn word(self) -> Key` - Its title.
   - `fn opens(self) -> Opens` - Whether it stands open as the box opens.
-- `pub(crate) fn lay_in_sections(spec: &mut ToolSpec)` - THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order, the coolant under the speeds of the tool, the choices of the way in and out among its sizes.
+- `pub(crate) fn lay_in_sections(spec: &mut ToolSpec)` - THE BOX OF THE OPERATION OF `spec` LAID IN SECTIONS, each with the fields of the spec it holds in their order, the coolant and the turn of the spindle folded under the tool, the choices of the way in and out among its sizes.
 
 ## `qymcad_machining::op_rates`
 
@@ -1897,6 +1899,15 @@ THE SETUP A ROW OF THE PLAN STANDS IN, chosen on the bar of its tool: the group 
   - `pub(crate) fn standing(&self, state: &ToolState, section: &CamSection) -> Result<SetupId, Refusal>` - THE SETUP CHOSEN IN `state`, the active one when none is.
   - `pub(crate) fn asked(&self, state: &ToolState) -> Option<ModeIs>` - The setup chosen in `state`, as a request carries it.
 
+## `qymcad_machining::op_spindle`
+
+THE WAY THE SPINDLE TURNS AS AN OPERATION CUTS, chosen at its tool under the coolant: clockwise (`M3`), the turn
+
+- `pub(crate) const SPINDLE_TURN: OpChoice<SpindleTurn>` - THE TURN OF THE SPINDLE OF AN OPERATION, clockwise until chosen.
+- `const HINTS: [Said; 2]` - The words said of each choice of [`SPINDLE_TURN`] when the pointer rests on it, by its code.
+- `struct Said` - The words said of a choice, by its code.
+- `pub(crate) fn spec() -> Result<ModeGroup, KitFault>` - THE GROUP OF [`SPINDLE_TURN`] as the spec of a tool holds it, each choice with its words said whole.
+
 ## `qymcad_machining::output`
 
 The program of an operation written for the controller of its setup: the path of the operation computed as the
@@ -1938,7 +1949,7 @@ The path of an operation as the Machining shows and writes it: computed by the o
 - `pub(crate) struct PathAsked` - An operation held and the tool of the table it names: what its path is keyed by.
 - `pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection)` - What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 - `struct PathInputs` - What the path of an operation is computed from, held or drafted by a tool alike.
-- `fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection)` - `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table changes the key, a name given to the operation does not.
+- `fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection)` - `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table changes the key, a name given to the operation does not.
 - `pub(crate) fn draft_seen(op: &OperationDraft, held: &CamSection, facts: &dyn DerivedFacts, place: u32) -> Seen<Arc<PathFound>>` - THE PATH OF THE DRAFT `op` OF A TOOL IN HAND, asked of the seat of derived values under the key the operation held would have ([`PathAt`]): computed once by a job off the window's thread and read by the preview of the tool and its check before Enter alike, however often the tool is refreshed; once applied, the path at rest is the one computed.
 - `const DRAFT_TAG: &str` - What tells the drafts of a tool in hand apart among the values kept one of a subject.
 - `pub(crate) enum PathSaid` - Why a tool in hand does not apply for its path.
@@ -2951,8 +2962,11 @@ THE TABLE THE PARTS STAND ON: that of the machine worked with, of the size its m
   - `fn passed_by(self, on: Span3) -> Option<f64>` - How far past a table of these halves `on`, a box from the middle of the table, reaches; `None` for one within.
 - `pub(crate) struct Stood` - What a table is drawn under.
 - `pub(crate) enum Under` - What a table stands under.
+- `pub(crate) struct PartsSeen` - WHICH PARTS A TABLE WITH NO SETUP SHOWN STANDS UNDER: those `ticked` leaves in; with none of them, those `in_turn` leaves whatever the ticks, so a tick taken off every part leaves the table and the view where they stood.
+- `impl PartsSeen<'_>`
+  - `pub(crate) const EVERY: PartsSeen<'static>` - Every part, ticked or not: a table looked at whole.
 - `impl Under`
-  - `pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Under` - Under the setup `laid`, else under the parts `section` leaves in by `shown` - their box made only then.
+  - `pub(crate) fn of(laid: Option<SetupLaid>, section: &CamSection, seen: PartsSeen<'_>) -> Under` - Under the setup `laid`, else under the parts of `section` that `seen` leaves - their box made only then.
 - `fn told(machine: &Machine) -> Option<Halves>` - The size the maker gives the table of `machine`.
 - `fn travelled(machine: &Machine) -> Option<Halves>` - How far the axes of `machine` travel either way from the middle of its table.
 - `fn parts_box(section: &CamSection, shown: &dyn Fn(PartCopyId) -> bool) -> Box3` - THE BOX OF THE PARTS of `section` `shown` leaves in, where they are laid in the world; empty while none is measured.

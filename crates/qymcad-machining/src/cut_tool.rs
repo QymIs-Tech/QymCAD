@@ -704,7 +704,7 @@ impl crate::command::Offered for CutTool {
             reopened: Vec::new(),
             words: Vec::new(),
             modes: [
-                OpBar::cases(&made)?,
+                OpBar::cases(&made, self.sort.job())?,
                 entry_fields::cases(self.sort, &made)?,
                 crate::clear_fields::cases(self.sort, &made)?,
             ]

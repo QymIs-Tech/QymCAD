@@ -26,7 +26,14 @@ fn cut_places(change: impl FnOnce(&mut ContourRecord)) -> Vec<Point3> {
     change(record);
     let setup = held.section.setup(op.setup).and_then(|setup| held.section.measured(setup).ok()).expect("measured");
     let parts = OperationParts::of(&held.section, &op.kind);
-    let path = operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup, parts: &parts }).expect("a path");
+    let path = operation_path(OperationInput {
+        kind: &op.kind,
+        tool: &op.tool,
+        setup,
+        parts: &parts,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+    })
+    .expect("a path");
     let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);
     runs.flat_map(|run| run.points.into_iter().map(|p| path.frame.point(p))).collect()
 }

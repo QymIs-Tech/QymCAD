@@ -35,7 +35,7 @@ from there, its program written, deleted; an entry that would be refused stands 
 stays in the plan and is neither cut, simulated nor written. The path of what is selected stands bright in the view, the
 others aside.
 The program of an operation is written by `output.rs`: its path laid as a program - the tool of the table it names changed
-in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, the coolant of the operation on,
+in (said by its one name, `qymcad_tooling::shown_tool`), the spindle on, turning the way the operation asks, the coolant of the operation on,
 the moves, the coolant and the spindle off - written by `qymcad-post` for the controller of the project, one file an
 operation, named and numbered by its place in its program (`qymcad_cam::CamSection::program_plans`); two cutters of one
 number, which a file of an older version may hold, are not written. The window "Programs" (`programs_window.rs`) shows
@@ -137,7 +137,7 @@ pass of a contour and of a pocket, the width of a slot, the overcut and "Convent
 the way down, the leads, the relief of inner corners and the run past the edge of a facing (`entry_fields.rs`), and
 the place a contour begins at, clicked on its part (`start_pick.rs`); "Clearing" of a pocket - by rings or adaptive, the
 stepover called the optimal load while adaptive is chosen - heads the section of the passes (`clear_fields.rs`). A group of choices kept by a record - the
-coolant, the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
+coolant, the turn of the spindle (`op_spindle.rs`), the cycle, the ways in and out - is one table (`OpChoice`, `op_choice.rs`). The path is drawn before Enter as
 `qymcad_cam::operation_path` computes it (`path_view.rs`, the one path of any operation for the preview, the view at
 rest and the program) and `Toolpath::drawn` lays it, in the four colours of a path (cut, rapid, lead, plunge). The
 path of the tool in hand is asked of the session's seat of derived values (`draft_seen`) under the key its operation
@@ -178,7 +178,7 @@ The tool "V-carve" (the same `engrave_tool.rs`, `LineSort::VCarve`) cuts the reg
 The tool "Chamfer" (`chamfer_tool.rs`, `chamfers.rs`) bevels the top edges taken by a cone in one pass, outside or inside, from the width and the offset of the point typed; its row "Chamfer 1" reopens it.
 Every operation and manual step is put into the setup chosen on the bar of its tool - the active one until another is
 chosen, or, for a part the active one does not hold, the only setup that does, said before Enter; one reopened stays in its own - listed and read back by `op_setup.rs`; the groups of the tool and of the
-setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) in its box under the speeds. The floor of a pocket picked by its face
+setup are put on the bar of every operation by `op_bar.rs`, the coolant (`op_coolant.rs`) and the turn of the spindle (`op_spindle.rs`, its buttons "M3" and "M4") in a section of its box folded under the tool - not for a drilling nor for holes found, a drill and a tap turning the one way their flutes ask. The floor of a pocket picked by its face
 gives for islands only the holes round which the part stands up; a hole going down into it is passed over, or gone round where "Round windows" is on.
 The tool "Clamp" (`fixture_tool.rs`, `fixtures.rs`) puts a strap, a jaw of a vise, a block, a bolt or the copy of a body
 by the stock of a setup: it opens on the active setup with a strap over the right edge of the stock, the kind, what it
@@ -231,7 +231,8 @@ turned by a ring, or by the numbers in the box; the parts stay in the world and 
 table, so on the screen the table stands and the parts, the stock, the zero and the paths move, turn and turn over with
 them. What of the stock goes past the table or the travels is said in words and stops nothing. The stand is that of
 the active setup at rest while its row is ticked - unticked, the table stands under the middle of the parts shown, so
-a part brought in then stands in the middle -, of the setup a tool works in while it is in hand, before its Enter too; a setup of the other
+a part brought in then stands in the middle; with no part ticked, under the parts the active setup leaves in turn
+(`PartsSeen`), so the view does not jump -, of the setup a tool works in while it is in hand, before its Enter too; a setup of the other
 side is marked in the view only then.
 
 The tool "Simulate" (`simulate_tool.rs`) plays the operations of a setup without a machine, from its start or from the

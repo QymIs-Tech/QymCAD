@@ -644,9 +644,11 @@ pub fn tool_row_words(driver: &Driver, tool: &qymcad_cam::CamTool) -> String {
 ///
 /// The panel shows no card of `tool`, or its card no field of the number.
 pub fn number_tool(driver: &mut Driver, tool: &qymcad_cam::CamTool, number: &str) -> Result<(), DriverError> {
-    let caption = driver.say(key!("cam-tool-card-number"));
-    let field = on_tool_card(driver, tool, &caption)?;
-    driver.click(field.center())?;
+    let words = driver.say(key!("cam-tool-card-number"));
+    let caption = on_tool_card(driver, tool, &words)?;
+    // the field stands after its caption: a click on the caption gives nothing the keyboard
+    let field = driver.field_beside(caption, |_| true).and_then(|node| node.bounds);
+    driver.click(field.ok_or(DriverError::NoSuchWords { words })?.center())?;
     driver.replace_text(number)?;
     driver.enter()?;
     driver.settle()

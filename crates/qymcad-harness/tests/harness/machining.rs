@@ -96,7 +96,8 @@ pub(crate) fn path_in_world(
     let setup = section.measured(section.setup(entry.op.setup).expect("its setup")).expect("the setup measured");
     let tool = section.tool(entry.op.tool).expect("its tool");
     let parts = OperationParts::of(section, kind);
-    let path = operation_path(OperationInput { kind, tool, setup, parts: &parts }).expect("its path");
+    let path =
+        operation_path(OperationInput { kind, tool, setup, parts: &parts, turn: entry.op.turn }).expect("its path");
     let mut runs = path.drawn(qymcad_math::tol::SAG_MIN);
     for at in runs.iter_mut().flat_map(|run| run.points.iter_mut()) {
         *at = path.frame.point(*at);
@@ -753,4 +754,31 @@ pub(crate) fn block_in_hand(name: &str, command: qymcad_value::Code) -> Driver {
     )
     .expect("the tool in hand");
     driver
+}
+
+/// The bounds of the lowest widget showing `words`: the row of the plan, under the path bar that may name a part too.
+pub(crate) fn lowest(driver: &Driver, words: &str) -> egui::Rect {
+    let shown = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
+    shown.max_by(|a, b| a.top().total_cmp(&b.top())).expect("the row is shown")
+}
+
+/// The tick before the words of the row of the plan showing `words` pressed, the program come to rest.
+pub(crate) fn tick_pressed(driver: &mut Driver, words: &str) {
+    let line = lowest(driver, words);
+    let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds).expect("the row has a tick");
+    driver.click(tick.center()).expect("the tick pressed");
+    driver.settle().expect("the program comes to rest");
+}
+
+/// The words of the rows of the parts of the plan, in the order of their ids: the order they were brought in.
+pub(crate) fn part_rows(driver: &Driver) -> Vec<String> {
+    let section = qymcad_harness::machining_section(driver).expect("the section of the Machining");
+    let name = |component| {
+        let record = qymcad_doc::AnyId::Component(component);
+        driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), record)).expect("the program runs")
+    };
+    let row = |component| {
+        qymcad_phrase::Phrase::new(key!("cam-plan-part-row")).with("name", qymcad_phrase::Arg::from(name(component)))
+    };
+    section.parts().map(|entry| driver.harness().say(&row(entry.part.source.component))).collect()
 }

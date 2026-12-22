@@ -81,20 +81,6 @@ fn the_plan_at_rest_derives_nothing_over_ten_frames() {
     assert_eq!(derived, 0);
 }
 
-/// The bounds of the lowest widget showing `words`: the row of the plan, under the path bar that may name a part too.
-fn lowest(driver: &Driver, words: &str) -> egui::Rect {
-    let shown = driver.widgets(words).into_iter().filter_map(|node| node.bounds);
-    shown.max_by(|a, b| a.top().total_cmp(&b.top())).expect("the row is shown")
-}
-
-/// The tick before the words of the row of the plan showing `words` pressed, the program come to rest.
-fn tick_pressed(driver: &mut Driver, words: &str) {
-    let line = lowest(driver, words);
-    let tick = crate::tick_left_of(driver, line).and_then(|node| node.bounds).expect("the row has a tick");
-    driver.click(tick.center()).expect("the tick pressed");
-    driver.settle().expect("the program comes to rest");
-}
-
 /// THE TICKS OF THE PLAN SHOW AND HIDE WHAT THE VIEW DRAWS: the tick of the setup taken off alone hides every path of
 /// it, and ticked back shows them; the tick of the pocket hides its path alone; that of the contour too, no path
 /// stands; that of the setup then takes its stock and its zero away; all ticked back, the view is the one it was. Red
@@ -118,19 +104,19 @@ fn the_ticks_of_the_plan_hide_a_path_alone_or_a_setup_with_its_stock_and_zero() 
     let contour = plan_row_words(&driver, key!("cam-plan-contour-row"), 1);
     // the operations of a plan are numbered through it: the pocket is the second
     let pocket = plan_row_words(&driver, key!("cam-plan-pocket-row"), 2);
-    tick_pressed(&mut driver, &setup);
+    crate::machining::tick_pressed(&mut driver, &setup);
     let under_setup = cut_pixels(&mut driver);
-    tick_pressed(&mut driver, &setup);
+    crate::machining::tick_pressed(&mut driver, &setup);
     let setup_back = cut_pixels(&mut driver);
-    tick_pressed(&mut driver, &pocket);
+    crate::machining::tick_pressed(&mut driver, &pocket);
     let one = cut_pixels(&mut driver);
-    tick_pressed(&mut driver, &contour);
+    crate::machining::tick_pressed(&mut driver, &contour);
     let none = cut_pixels(&mut driver);
     let no_paths = crate::view_picture(&mut driver);
-    tick_pressed(&mut driver, &setup);
+    crate::machining::tick_pressed(&mut driver, &setup);
     let no_setup = crate::view_picture(&mut driver);
     for words in [&setup, &contour, &pocket] {
-        tick_pressed(&mut driver, words);
+        crate::machining::tick_pressed(&mut driver, words);
     }
     let again = cut_pixels(&mut driver);
     let back = crate::view_picture(&mut driver);
@@ -178,17 +164,6 @@ fn the_path_of_the_tool_in_hand_is_computed_as_a_job_and_never_on_the_window() {
     assert_eq!(again, 0, "the tool in hand at rest computes or derives again over ten frames");
 }
 
-/// The words of the rows of the parts of the plan, in the order of their ids: the order they were brought in.
-fn part_rows(driver: &Driver) -> Vec<String> {
-    let section = qymcad_harness::machining_section(driver).expect("the section of the Machining");
-    let name = |component| {
-        let record = qymcad_doc::AnyId::Component(component);
-        driver.harness().read(|read| qymcad_doc::display_name(&read.doc(), record)).expect("the program runs")
-    };
-    let row = |component| Phrase::new(key!("cam-plan-part-row")).with("name", Arg::from(name(component)));
-    section.parts().map(|entry| driver.harness().say(&row(entry.part.source.component))).collect()
-}
-
 /// THE PLAN STANDS AS THE TREE OF THE CAD, A FOLDER OF THE PARTS OVER A FOLDER OF THE SETUPS, AND EVERY TICK HIDES
 /// WHAT IT STANDS FOR: two blocks brought in, the second set up first, so "Setup 1" is the second block's; the plan
 /// stands as "Parts (2)" over both parts, then "Setups (2)" over "Setup 1" and "Setup 2". The tick of the first part
@@ -205,7 +180,7 @@ fn the_plan_has_a_folder_of_parts_over_one_of_setups_and_every_tick_hides_what_i
     }
     driver.clear_selection().expect("nothing selected");
     driver.settle().expect("the program comes to rest");
-    let parts = part_rows(&driver);
+    let parts = crate::machining::part_rows(&driver);
     let [first_part, second_part] = parts.as_slice() else { panic!("GUARD: two parts, {parts:?}") };
     let second_setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 1);
     let first_setup = plan_row_words(&driver, key!("cam-plan-setup-row"), 2);
@@ -213,19 +188,22 @@ fn the_plan_has_a_folder_of_parts_over_one_of_setups_and_every_tick_hides_what_i
     let parts_folder = folder(&driver, key!("cam-plan-parts-folder"));
     let setups_folder = folder(&driver, key!("cam-plan-setups-folder"));
     let order = [&parts_folder, first_part, second_part, &setups_folder, &second_setup, &first_setup];
-    let tops_of: Vec<f32> = order.iter().map(|words| lowest(&driver, words).top()).collect();
+    let tops_of: Vec<f32> = order.iter().map(|words| crate::machining::lowest(&driver, words).top()).collect();
     let first = crate::view_picture(&mut driver);
-    tick_pressed(&mut driver, first_part);
+    crate::machining::tick_pressed(&mut driver, first_part);
     let no_first = crate::view_picture(&mut driver);
-    tick_pressed(&mut driver, first_part);
-    tick_pressed(&mut driver, &second_setup);
+    crate::machining::tick_pressed(&mut driver, first_part);
+    crate::machining::tick_pressed(&mut driver, &second_setup);
     let no_second = crate::view_picture(&mut driver);
-    tick_pressed(&mut driver, &second_setup);
+    crate::machining::tick_pressed(&mut driver, &second_setup);
+    // a tick of a row of a setup not active makes that setup active: the folder is turned and turned back over the
+    // view as these ticks left it
+    let before_folder = crate::view_picture(&mut driver);
     let camera = driver.view().expect("the view").camera;
-    tick_pressed(&mut driver, &parts_folder);
+    crate::machining::tick_pressed(&mut driver, &parts_folder);
     let no_parts = crate::view_picture(&mut driver);
     let camera_hidden = driver.view().expect("the view").camera;
-    tick_pressed(&mut driver, &parts_folder);
+    crate::machining::tick_pressed(&mut driver, &parts_folder);
     let back = crate::view_picture(&mut driver);
     let camera_back = driver.view().expect("the view").camera;
     driver.quit();
@@ -241,6 +219,8 @@ fn the_plan_has_a_folder_of_parts_over_one_of_setups_and_every_tick_hides_what_i
     assert_eq!(camera_back, camera, "every part ticked back moved the camera");
     let more = crate::pictures_apart(qymcad_harness::Against { want: &no_first, got: &no_parts });
     assert!(more > crate::SAME_SHARE, "the folder of the parts unticked leaves the second part: {more} moved");
-    let apart = crate::pictures_apart(qymcad_harness::Against { want: &first, got: &back });
+    let gone = crate::pictures_apart(qymcad_harness::Against { want: &before_folder, got: &no_second });
+    assert!(gone > crate::SAME_SHARE, "the tick of the setup taken off and put back changes nothing: {gone} moved");
+    let apart = crate::pictures_apart(qymcad_harness::Against { want: &before_folder, got: &back });
     assert!(apart <= crate::SAME_SHARE, "the view ticked back is not the one it was: {apart} of the pixels differ");
 }

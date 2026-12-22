@@ -9,7 +9,7 @@ use qymcad_math::{Box3, tol};
 use qymcad_phrase::{Arg, DisplayName, Key, Phrase, Said, ShownWords, Tone, key};
 use qymcad_post::{Job, MachineCheck, ProgramInfo, ProgramUnits, emit};
 use qymcad_tool::BenchFile;
-use qymcad_toolpath::{Coolant, Program, ProgramWriter, Spindle, SpindleTurn, ToolChange};
+use qymcad_toolpath::{Coolant, Program, ProgramWriter, Spindle, ToolChange};
 
 use crate::kit::KitRead;
 use crate::named::operation_name;
@@ -149,7 +149,7 @@ fn program_of(op: &OperationDraft, path: &PathOf, steps: &StepsAround) -> Result
         writer.note(by_hand(key!("cam-before-this"), words));
     }
     writer.tool_change(ToolChange { number: values.number, about, diameter: values.diameter });
-    let spindle = Spindle::On { speed: values.spindle, turn: SpindleTurn::Clockwise };
+    let spindle = Spindle::On { speed: values.spindle, turn: op.kind.spindle_turn(op.turn) };
     writer.spindle(spindle).map_err(|refusal| told(&refusal))?;
     work_in(&mut writer, op.coolant, path)?;
     writer.spindle(Spindle::Off).map_err(|refusal| told(&refusal))?;

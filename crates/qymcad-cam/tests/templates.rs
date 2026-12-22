@@ -35,6 +35,7 @@ fn every_kind(held: &SetUp) -> Vec<OperationDraft> {
         setup: held.setups[0],
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool: mill.clone(),
         kind,
     };
@@ -94,6 +95,7 @@ fn step_of(kind: &OperationKind, tool: CamTool) -> TemplateStep {
         tool,
         kind: kind.blanked(),
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         takes: GeometryRule::Picked,
     }))
 }
@@ -117,7 +119,11 @@ struct Planned {
 fn planned() -> Planned {
     let held = set_up(1);
     let words = StepWords::new("turn the clamp").expect("words");
-    let drafts = of_every_kind(held.parts[0], held.setups[0]);
+    let mut drafts = of_every_kind(held.parts[0], held.setups[0]);
+    // every other operation turns its spindle counter-clockwise: a template and a library keep the turn
+    for draft in drafts.iter_mut().skip(1).step_by(2) {
+        draft.turn = qymcad_toolpath::SpindleTurn::CounterClockwise;
+    }
     let mut rows: Vec<RowDraft> = drafts.into_iter().map(RowDraft::from).collect();
     rows.insert(3, RowDraft::Manual(ManualStep { setup: held.setups[0], words }));
     let applied = apply(&held.section, &CamOp::Record(RecordOp::AddRows(rows))).expect("the rows added");
@@ -338,6 +344,7 @@ fn the_law_of_a_template_refuses_by_table_and_its_library_refuses_the_same_in_wo
         tool: mill.clone(),
         kind: contour.clone(),
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         takes: GeometryRule::Picked,
     }));
     let good = || step_of(&contour, mill.clone());
@@ -400,6 +407,16 @@ fn a_library_of_templates_written_and_read_back_is_the_same_library_and_writes_t
         .expect("two templates put in");
     let text = library.written().expect("the library written");
     let read = TemplateLibrary::parse(text.as_bytes()).expect("the library read back");
+    let counter = |library: &TemplateLibrary| {
+        let steps = library.record("plate").map(|entry| entry.record.steps().to_vec()).unwrap_or_default();
+        let counter = |step: &&TemplateStep| match step {
+            TemplateStep::Operation(op) => op.turn == qymcad_toolpath::SpindleTurn::CounterClockwise,
+            TemplateStep::Manual(_) => false,
+        };
+        steps.iter().filter(counter).count()
+    };
+    assert!(counter(&library) > 0, "GUARD: the template holds a spindle turned counter-clockwise");
+    assert_eq!(counter(&read), counter(&library), "the turn of the spindle is not read back");
     assert_eq!(read, library);
     assert_eq!(read.written().expect("written again"), text, "written twice, two texts");
     assert_eq!(read.record("plate").map(|entry| &entry.record), Some(&whole));

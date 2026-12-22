@@ -7,7 +7,7 @@ use qymcad_curve2::thread::{Hand, metric_coarse_pitch, metric_for_hole};
 use qymcad_math::{Length, Point2};
 use qymcad_toolpath::{
     BoreClear, BoreJob, Direction, Feed, FeedTable, HoleLevels, InputRefusal, RoundAt, RoundEnd, SpindleSpeed,
-    ThreadAt, ThreadMill, ThreadMillJob, ToolNumber,
+    SpindleTurn, ThreadAt, ThreadMill, ThreadMillJob, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -185,6 +185,8 @@ pub(crate) struct HelicalInput<'a, R> {
     pub(crate) setup: SetupLaid,
     /// The part the holes are of.
     pub(crate) part: &'a ImportedPart,
+    /// The way the spindle turns as it cuts.
+    pub(crate) turn: SpindleTurn,
 }
 
 impl<R> Clone for HelicalInput<'_, R> {
@@ -251,7 +253,7 @@ fn levels_of(heights: HelicalHeights, setup: SetupLaid, laid: &[RoundLaid], feed
 /// [`CamRefusal::HolesNotOfCopy`], [`CamRefusal::HoleNotAlongZ`], [`CamRefusal::Value`] for a value refused,
 /// [`CamRefusal::Bore`] for the refusal of the boring.
 pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, CamRefusal> {
-    let HelicalInput { record, tool, setup, part } = input;
+    let HelicalInput { record, tool, setup, part, turn } = input;
     let laid = holes_laid(&record.holes, setup, part)?;
     let values = record.job_values(tool).map_err(|value| CamRefusal::Value { value })?;
     let holes: Vec<RoundAt> = laid
@@ -270,6 +272,7 @@ pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, C
         pitch: record.pitch,
         clear: record.clear,
         direction: record.direction,
+        spindle: turn,
         finish: record.finish,
         levels: levels_of(record.heights, setup, &laid, values.feeds),
     };
@@ -285,7 +288,7 @@ pub(crate) fn bore_path(input: HelicalInput<'_, BoreRecord>) -> Result<PathOf, C
 /// [`CamRefusal::HolesNotOfCopy`], [`CamRefusal::HoleNotAlongZ`], [`CamRefusal::Value`] for a value refused,
 /// [`CamRefusal::Thread`] for the refusal of the thread milling.
 pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathOf, CamRefusal> {
-    let HelicalInput { record, tool, setup, part } = input;
+    let HelicalInput { record, tool, setup, part, turn } = input;
     let laid = holes_laid(&record.holes, setup, part)?;
     let values = record.values(tool).map_err(|value| CamRefusal::Value { value })?;
     let threads: Vec<ThreadAt> = laid
@@ -308,6 +311,7 @@ pub(crate) fn thread_path(input: HelicalInput<'_, ThreadRecord>) -> Result<PathO
         pitch: record.thread.pitch,
         hand: record.thread.hand,
         direction: record.direction,
+        spindle: turn,
         passes: record.passes,
         levels: levels_of(record.heights, setup, &laid, values.feeds),
     };

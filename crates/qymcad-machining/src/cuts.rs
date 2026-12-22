@@ -67,6 +67,8 @@ pub(crate) struct OperationAsked {
     pub(crate) kind: OperationKind,
     /// What cools its cut ([`crate::op_coolant::COOLANT`]).
     pub(crate) coolant: Coolant,
+    /// The way the spindle turns as it cuts ([`crate::op_spindle::SPINDLE_TURN`]).
+    pub(crate) turn: qymcad_toolpath::SpindleTurn,
     /// How high over its chain the part a cut goes into stands ([`crate::swept::PartUnder::highest`]); `None` where it
     /// goes into nothing, and for a hole drilled and letters cut.
     pub(crate) part_at: Option<Length>,
@@ -88,6 +90,7 @@ impl OperationAsked {
             tool: self.tool.clone(),
             kind: self.kind.clone(),
             coolant: self.coolant,
+            turn: self.turn,
             copies: qymcad_cam::OpCopies::One,
         }
     }
@@ -195,7 +198,8 @@ fn face_top_asked(request: &SectionRequest, read: ChainRead<'_>, part: PartCopyI
     let tops = parts.iter().filter_map(|other| read.section.part_levels(setup, *other).ok());
     let part_at = tops.map(|levels| Length::mm(levels.top - chain)).max_by(|one, other| one.mm.total_cmp(&other.mm));
     let bottom = Some(offered);
-    Ok(OperationAsked { setup, tool, kind, coolant, part_at, beside: Vec::new(), bottom, said: Vec::new() })
+    let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
+    Ok(OperationAsked { setup, tool, kind, coolant, turn, part_at, beside: Vec::new(), bottom, said: Vec::new() })
 }
 
 /// THE TOOL `request` CUTS WITH: the one chosen, else a fresh end mill of the diameter typed - the field of the
@@ -271,7 +275,8 @@ fn cut_asked(request: &SectionRequest, read: ChainRead<'_>, sort: CutSort) -> Re
     let standing = held.filter_map(|one| part_at(one, sort, band));
     let part_at = standing.max_by(|one, other| one.mm.total_cmp(&other.mm));
     let coolant = crate::op_coolant::COOLANT.asked(request);
-    Ok(OperationAsked { setup, tool, kind, coolant, part_at, beside, bottom: Some(offered), said })
+    let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
+    Ok(OperationAsked { setup, tool, kind, coolant, turn, part_at, beside, bottom: Some(offered), said })
 }
 
 /// WHETHER A PART HANGS IN THE WAY OF THE FLAT AREAS `asked` cut along `path`: beside an area, over its level, where no

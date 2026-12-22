@@ -388,7 +388,7 @@ impl Driver {
     }
 
     /// The nearest field standing after `label`, on its line to its right or right under it, among those `takes`.
-    fn field_beside(&self, label: egui::Rect, takes: impl Fn(egui::Rect) -> bool) -> Option<SeenNode> {
+    pub(crate) fn field_beside(&self, label: egui::Rect, takes: impl Fn(egui::Rect) -> bool) -> Option<SeenNode> {
         let from = label.right_center();
         // A field stands after its caption on the caption's line to its right, or right under it.
         let beside = |field: egui::Rect| {

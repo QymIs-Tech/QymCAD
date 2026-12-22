@@ -44,6 +44,7 @@ pub(crate) fn chamfer_asked(request: &SectionRequest, read: ChainRead<'_>) -> Re
         tool,
         kind: OperationKind::Chamfer(record),
         coolant: crate::op_coolant::COOLANT.asked(request),
+        turn: crate::op_spindle::SPINDLE_TURN.asked(request),
         part_at: None,
         beside: Vec::new(),
         bottom: None,

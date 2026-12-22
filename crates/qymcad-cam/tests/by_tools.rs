@@ -84,6 +84,7 @@ fn contour_on(part: PartCopyId, setup: SetupId, mill: f64, stock: Stock) -> Oper
         setup,
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool,
         kind: OperationKind::Contour(record),
     }

@@ -104,8 +104,13 @@ fn a_hole_standing_aside_a_drill_wider_than_its_hole_and_holes_of_an_earlier_cop
     assert_eq!(drill(&drawn), None, "places of a sketch are refused");
     // the one door of the path of an operation takes a drilling and gives its cycles
     let kind = OperationKind::Drill(drilling());
-    let input =
-        OperationInput { kind: &kind, tool: &drill_of(6.0), setup, parts: &OperationParts::of(&section, &kind) };
+    let input = OperationInput {
+        kind: &kind,
+        tool: &drill_of(6.0),
+        setup,
+        parts: &OperationParts::of(&section, &kind),
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+    };
     let path = operation_path(input).expect("the path of the drilling");
     assert!(matches!(path.work, PathWork::Cycles(_)), "a drilling gives no cycles");
     assert!(!path.drawn(tol::SAG_MIN).is_empty(), "the drilling is not drawn");

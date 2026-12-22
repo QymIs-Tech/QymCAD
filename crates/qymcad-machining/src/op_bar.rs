@@ -1,18 +1,20 @@
-//! THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setup ([`crate::op_setup`]) and its
-//! coolant ([`crate::op_coolant`]). The one job owned here: the three put on the bar of a tool of an operation,
-//! listed live, read into its request and set when an operation is reopened - written once for the cuts, the drilling
-//! and the engraving.
+//! THE GROUPS OF THE BAR EVERY OPERATION HAS: its tool ([`crate::tools`]), its setup ([`crate::op_setup`]), its
+//! coolant ([`crate::op_coolant`]) and the turn of its spindle ([`crate::op_spindle`]). The one job owned here: those
+//! put on the bar of a tool of an operation, listed live, read into its request and set when an operation is
+//! reopened - written once for the cuts, the drilling and the engraving.
 
 use qymcad_cam::{AskedAt, CamOperation, CamSection, OperationDraft, OperationId};
 use qymcad_tool::kit::KitFault;
 use qymcad_tool::{Derived, FieldKey, ModeCase, ModeIs, ModeKey, Outcome, ToolRead, ToolSpec, ToolState};
-use qymcad_toolpath::CutterUse;
+use qymcad_toolpath::{CutterUse, SpindleTurn};
 
 use crate::kept::OwnSection;
 use crate::kit::KitAt;
 use crate::named::reopened;
+use crate::op_choice::OpChoice;
 use crate::op_coolant::COOLANT;
 use crate::op_setup::SetupChoice;
+use crate::op_spindle::SPINDLE_TURN;
 use crate::tools::{ToolsOffered, live, table_key, with_tool_group};
 
 /// An operation in hand and the machine of the setup it goes into.
@@ -43,6 +45,9 @@ impl OpBar {
         spec.modes.push(setup.spec()?);
         let tool = with_tool_group(spec, diameter)?;
         spec.modes.push(COOLANT.spec()?);
+        if turn_offered(job).is_some() {
+            spec.modes.push(crate::op_spindle::spec()?);
+        }
         Ok(OpBar { tool, setup, job })
     }
 
@@ -67,25 +72,51 @@ impl OpBar {
         derived
     }
 
-    /// WHAT THE CONTRACT OF A TOOL CHOOSES on its bar: every coolant, each making what `made` says.
+    /// WHAT THE CONTRACT OF A TOOL OF AN OPERATION ASKING `job` CHOOSES on its bar: every coolant, and every turn of
+    /// the spindle where the bar offers it ([`turn_offered`]), each making what `made` says.
     ///
     /// # Errors
     ///
     /// The code of a choice is no code.
-    pub(crate) fn cases(made: &Outcome) -> Result<Vec<ModeCase>, KitFault> {
-        COOLANT.cases(made)
+    pub(crate) fn cases(made: &Outcome, job: CutterUse) -> Result<Vec<ModeCase>, KitFault> {
+        let turns = turn_offered(job).map(|turn| turn.cases(made)).transpose()?.unwrap_or_default();
+        Ok([COOLANT.cases(made)?, turns].concat())
     }
 
-    /// What is chosen in the three, as a request carries it.
+    /// What is chosen on the bar, as a request carries it.
     pub(crate) fn asked(&self, state: &ToolState) -> impl Iterator<Item = ModeIs> {
-        state.chosen(&self.tool).into_iter().chain(self.setup.asked(state)).chain(COOLANT.chosen(state))
+        state
+            .chosen(&self.tool)
+            .into_iter()
+            .chain(self.setup.asked(state))
+            .chain(COOLANT.chosen(state))
+            .chain(turn_offered(self.job).and_then(|turn| turn.chosen(state)))
     }
 
-    /// `state` WITH THE TOOL, THE SETUP AND THE COOLANT OF `op` CHOSEN: what its reopening opens on.
+    /// `state` WITH THE TOOL, THE SETUP, THE COOLANT AND THE TURN OF `op` CHOSEN: what its reopening opens on.
     pub(crate) fn reopened(&self, mut state: ToolState, op: &CamOperation) -> ToolState {
         if let Some(key) = table_key(op.tool) {
             state.modes.insert(self.tool.clone(), key);
         }
-        self.setup.put(COOLANT.put(state, op.coolant), op.setup)
+        let state = COOLANT.put(state, op.coolant);
+        let state = match turn_offered(self.job) {
+            Some(turn) => turn.put(state, op.turn),
+            None => state,
+        };
+        self.setup.put(state, op.setup)
+    }
+}
+
+/// THE TURN OF THE SPINDLE THE BAR OF A CUTTER DOING `job` OFFERS: none for a drill or a tap, which turn the one way
+/// their flutes ask - a tap is turned back by its own cycle, by its hand.
+fn turn_offered(job: CutterUse) -> Option<&'static OpChoice<SpindleTurn>> {
+    match job {
+        CutterUse::Hole => None,
+        CutterUse::Wall
+        | CutterUse::Floor
+        | CutterUse::Top
+        | CutterUse::Engrave
+        | CutterUse::Flank
+        | CutterUse::Thread => Some(&SPINDLE_TURN),
     }
 }

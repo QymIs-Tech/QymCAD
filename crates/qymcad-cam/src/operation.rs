@@ -8,7 +8,7 @@ use qymcad_doc::Name;
 use qymcad_math::Length;
 use qymcad_toolpath::{
     Compensation, Coolant, CutterUse, Direction, EndMill, Feed, FeedTable, FinishStock, InnerCorners, InputRefusal,
-    Leads, RunOut, SpindleSpeed, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
+    Leads, RunOut, SpindleSpeed, SpindleTurn, StepDown, Tabs, TabsSpec, ToolDiameter, ToolNumber,
 };
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +32,10 @@ pub struct CamOperation {
     /// What cools its cut; written only where it is on, so a file of no coolant reads in a build that knows none.
     #[serde(default, skip_serializing_if = "is_off")]
     pub coolant: Coolant,
+    /// The way the spindle turns as it cuts (`M3`, `M4`); climb and conventional are told from it. Written only where
+    /// it turns counter-clockwise, so a file of the usual turn reads in a build that knows none.
+    #[serde(default, skip_serializing_if = "is_clockwise")]
+    pub turn: SpindleTurn,
     /// Where it is cut again; written only for copies, so a file of none reads as before.
     #[serde(default, skip_serializing_if = "OpCopies::is_one")]
     pub copies: OpCopies,
@@ -41,6 +45,12 @@ pub struct CamOperation {
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
 fn is_off(coolant: &Coolant) -> bool {
     *coolant == Coolant::Off
+}
+
+/// Whether `turn` is the usual clockwise one.
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "the shape `skip_serializing_if` calls")]
+pub(crate) fn is_clockwise(turn: &SpindleTurn) -> bool {
+    *turn == SpindleTurn::Clockwise
 }
 
 /// AN OPERATION AS IT IS ASKED: the tool it cuts with as a whole, not yet of the table; the operation that adds it
@@ -58,6 +68,8 @@ pub struct OperationDraft {
     pub kind: OperationKind,
     /// What cools its cut.
     pub coolant: Coolant,
+    /// The way the spindle turns as it cuts.
+    pub turn: SpindleTurn,
     /// Where it is cut again.
     pub copies: OpCopies,
 }
@@ -72,6 +84,7 @@ impl OperationDraft {
             tool,
             kind: self.kind,
             coolant: self.coolant,
+            turn: self.turn,
             copies: self.copies,
         }
     }
@@ -87,6 +100,7 @@ impl CamOperation {
             tool,
             kind: self.kind.clone(),
             coolant: self.coolant,
+            turn: self.turn,
             copies: self.copies,
         }
     }

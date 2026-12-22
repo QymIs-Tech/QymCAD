@@ -19,7 +19,7 @@ use crate::named::{FixtureSort, Named, RowSort, SetupSort, item_of};
 use crate::section::told;
 use crate::setups::SetupSaid;
 use crate::sketch_rows::{KINDS, part_meant};
-use crate::table::{Stood, Under, stand_of};
+use crate::table::{PartsSeen, Stood, Under, stand_of};
 
 /// THE ITEM THE COPY OF `part` IS LAID AS in the view: what a click on it picks.
 pub(crate) fn copy_item(own: &OwnSection, part: PartCopyId) -> LaidRef {
@@ -92,6 +92,10 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
         PartsLaid::Ticked(hidden) => !hidden.copy_hidden(part),
         PartsLaid::OfSetup => held.is_some_and(|held| held.parts.contains(&part)),
     };
+    let in_turn = |part: PartCopyId| match parts {
+        PartsLaid::Ticked(hidden) => !hidden.of_another_setup(part),
+        PartsLaid::OfSetup => held.is_some_and(|held| held.parts.contains(&part)),
+    };
     // the table stands under the stock of the setup shown; with its row unticked, under the parts shown
     let setup = setup.filter(|id| match parts {
         PartsLaid::Ticked(hidden) => !hidden.setup_hidden(*id),
@@ -112,7 +116,10 @@ fn laid_with(view: &BenchView<'_>, laying: &Laying<'_>) -> BenchLaid {
     BenchLaid {
         shapes: section.parts().filter_map(shape).collect(),
         bodies,
-        stand: Some(stand_of(&Stood { under: Under::of(laid, section, &shown), machine: machine.as_ref() })),
+        stand: Some(stand_of(&Stood {
+            under: Under::of(laid, section, PartsSeen { ticked: &shown, in_turn: &in_turn }),
+            machine: machine.as_ref(),
+        })),
         records: Vec::new(),
         carried: Vec::new(),
     }

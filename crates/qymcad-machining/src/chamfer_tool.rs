@@ -302,7 +302,7 @@ impl crate::command::Offered for ChamferTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: OpBar::cases(&made)?,
+            modes: OpBar::cases(&made, CutterUse::Flank)?,
             switches: [&self.inside, &self.conventional]
                 .into_iter()
                 .map(|key| SwitchCase {

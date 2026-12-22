@@ -20,8 +20,13 @@ fn cut_against(record: &ContourRecord) -> Vec<CutAgainst> {
     let setup = setup_of(placed);
     let section = section_placed(placed);
     let parts = OperationParts::of(&section, &OperationKind::Contour(record.clone()));
-    let path =
-        contour_path(PathInput { contour: record, tool: &mill().with_diameter(Length::mm(1.0)), setup, parts: &parts });
+    let path = contour_path(PathInput {
+        contour: record,
+        tool: &mill().with_diameter(Length::mm(1.0)),
+        setup,
+        parts: &parts,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+    });
     let runs = path.expect("the contour").drawn(tol::SAG_MIN);
     let cuts = runs.iter().filter(|run| run.kind == RunKind::Cut);
     cuts.flat_map(|run| run.points.iter())
@@ -102,7 +107,13 @@ fn a_path_is_the_same_whether_its_curves_were_taken_from_a_face_or_from_a_sketch
     };
     let path = |kind: &OperationKind| {
         let parts = OperationParts::of(&section, kind);
-        operation_path(OperationInput { kind, tool: &fine, setup: setup_of(placed), parts: &parts })
+        operation_path(OperationInput {
+            kind,
+            tool: &fine,
+            setup: setup_of(placed),
+            parts: &parts,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        })
     };
     for (face, sketch) in kinds(&of_face).iter().zip(&kinds(&of_sketch)) {
         assert!(path(face).is_ok(), "GUARD: {:?}", path(face).err());

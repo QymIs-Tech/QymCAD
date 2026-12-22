@@ -419,7 +419,7 @@ impl crate::command::Offered for HelicalTool {
             sequences: Vec::new(),
             reopened: Vec::new(),
             words: Vec::new(),
-            modes: modes.into_iter().chain(OpBar::cases(&made)?).collect(),
+            modes: modes.into_iter().chain(OpBar::cases(&made, words_of(self.sort).job)?).collect(),
             switches: vec![SwitchCase {
                 switch: SwitchIs { key: self.conventional.clone(), is: Lit::On },
                 mode: None,

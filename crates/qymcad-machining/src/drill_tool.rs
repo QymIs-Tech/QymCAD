@@ -398,7 +398,7 @@ impl DrillTool {
             }
             case
         });
-        Ok(cycles.chain(bottoms).chain(OpBar::cases(made)?).collect())
+        Ok(cycles.chain(bottoms).chain(OpBar::cases(made, qymcad_toolpath::CutterUse::Hole)?).collect())
     }
 }
 

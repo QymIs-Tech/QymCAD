@@ -549,6 +549,7 @@ The operations of a setup: what it cuts, each a record of its kind with the valu
 
 - `pub struct CamOperation` - An operation of a setup.
 - `fn is_off(coolant: &Coolant) -> bool` - Whether `coolant` is off.
+- `pub(crate) fn is_clockwise(turn: &SpindleTurn) -> bool` - Whether `turn` is the usual clockwise one.
 - `pub struct OperationDraft` - AN OPERATION AS IT IS ASKED: the tool it cuts with as a whole, not yet of the table; the operation that adds it finds the tool in the table or puts it in ([`crate::CamSection`]) and keeps the operation naming it by id.
 - `impl OperationDraft`
   - `pub fn operation(self, tool: CamToolId) -> CamOperation` - The operation the draft is, cutting with the tool of the table `tool`.
@@ -766,6 +767,7 @@ THE FEEDS AND THE SPEED OF AN OPERATION WORKED OUT FROM THE MATERIAL OF ITS SETU
 - `struct SpindleHeld` - The speed of the spindle of an operation and who gave it.
 - `fn whole(rate: f64) -> f64` - `rate` down to the whole unit a person reads and a controller takes, so a rate held by a machine stays within it; one under a unit as it is.
 - `impl OperationKind`
+  - `pub fn spindle_turn(&self, asked: SpindleTurn) -> SpindleTurn` - THE WAY THE SPINDLE TURNS CUTTING THIS KIND, `asked` by its operation: a drilling turns clockwise whatever is asked - a drill and a tap turn the one way their flutes ask, a tap turned back by its own cycle - every other kind as asked.
   - `fn spindle(&self) -> SpindleHeld` - The speed of the spindle it holds.
   - `pub fn offers_rates(&self) -> bool` - Whether the program offers one of its rates or more.
   - `fn engagement(&self, cutter: &ToolRecord) -> Engagement` - How its passes engage `cutter`: a contour, a slot, an engraving and a V-carving cut a way as wide as the cutter, a chamfer as deep as its cone goes for its width and the offset of its point, a pocket, flat areas and a facing step over; a drilling goes down whole.

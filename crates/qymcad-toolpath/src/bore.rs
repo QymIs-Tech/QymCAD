@@ -11,7 +11,8 @@ use crate::cut::{fed, rapid, round_inside};
 use crate::entry::{Descent, EntrySlope, LEAST_HELIX, Turning, laps, plunge};
 use crate::order::shortest_order;
 use crate::{
-    Direction, EndMill, FeedTable, InputRefusal, Motion, Move, MoveKind, MoveRefusal, Toolpath, ToolpathWriter,
+    Direction, EndMill, FeedTable, InputRefusal, Motion, Move, MoveKind, MoveRefusal, SpindleTurn, Toolpath,
+    ToolpathWriter,
 };
 
 /// A round hole to bore or to thread, in the frame of the setup.
@@ -73,6 +74,8 @@ pub struct BoreJob<'a> {
     pub clear: BoreClear,
     /// Which way the cutter goes round.
     pub direction: Direction,
+    /// The way the spindle turns: climb and conventional are told from it.
+    pub spindle: SpindleTurn,
     /// The stock the roughing leaves on the wall for a finishing helix at the size; none for no finishing.
     pub finish: Option<Length>,
     /// The levels and the feeds.
@@ -148,7 +151,13 @@ impl BoreJob<'_> {
             for ring in rings {
                 bore_ring(
                     &mut writer,
-                    &Ring { hole, radius: ring, pitch: self.pitch, turn: round_inside(self.direction), levels },
+                    &Ring {
+                        hole,
+                        radius: ring,
+                        pitch: self.pitch,
+                        turn: round_inside(self.direction, self.spindle),
+                        levels,
+                    },
                 )
                 .map_err(BoreRefusal::Move)?;
             }

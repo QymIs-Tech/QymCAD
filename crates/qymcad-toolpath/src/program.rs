@@ -27,10 +27,11 @@ pub struct ToolChange {
     pub diameter: ToolDiameter,
 }
 
-/// The way the spindle turns, seen from above the tool looking down its axis.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The way the spindle turns, seen from above the tool looking down its axis. Kept by an operation in the document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SpindleTurn {
     /// Clockwise (`M3`): the turn of a right-hand cutter.
+    #[default]
     Clockwise,
     /// Counter-clockwise (`M4`).
     CounterClockwise,

@@ -67,11 +67,11 @@ pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand
     }
 }
 
-/// THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning clockwise as every pass of
-/// the program turns it ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes
-/// counter-clockwise.
-pub(crate) fn round_inside(direction: Direction) -> Winding {
-    match way_round(direction, SpindleTurn::Clockwise, Stand::Beside(OffsetSide::Left)) {
+/// THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning `spindle` ([`way_round`]
+/// with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise with the spindle clockwise,
+/// clockwise with it turning the other way.
+pub(crate) fn round_inside(direction: Direction, spindle: SpindleTurn) -> Winding {
+    match way_round(direction, spindle, Stand::Beside(OffsetSide::Left)) {
         Way::Along => Winding::CounterClockwise,
         Way::Against => Winding::Clockwise,
     }

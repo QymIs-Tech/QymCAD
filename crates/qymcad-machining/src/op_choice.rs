@@ -69,8 +69,13 @@ impl<T: Copy + PartialEq> OpChoice<T> {
     /// group. One more group on the bar wraps it onto a second row at a window 1280 wide, and the view moves 20 points
     /// under the box.
     pub(crate) fn row(&self, spec: &ToolSpec) -> Option<BoxRow> {
-        let group = spec.modes.iter().find(|group| group.key.as_str() == self.group)?;
+        let group = self.group_in(spec)?;
         Some(BoxRow::captioned(builtin(self.caption)).option(BoxOption::Mode(group.key.clone())))
+    }
+
+    /// The group as the spec of a tool holds it; `None` where it holds none.
+    fn group_in<'s>(&self, spec: &'s ToolSpec) -> Option<&'s ModeGroup> {
+        spec.modes.iter().find(|group| group.key.as_str() == self.group)
     }
 
     /// Every choice in a contract, each making what `made` says.

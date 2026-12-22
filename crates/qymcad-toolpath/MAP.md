@@ -207,7 +207,7 @@ The moves every strategy lays alike: the way round a loop for a cutter standing 
 - `impl Stand`
   - `pub(crate) fn air(self, way: Way) -> Option<OffsetSide>` - The side of the motion away from the chain, the cutter run `way` of it; `None` for one run on the chain.
 - `pub(crate) fn way_round(direction: Direction, spindle: SpindleTurn, stand: Stand) -> Way` - THE WAY ROUND for the cutter standing `stand` of the loop it is laid from: climb with a clockwise spindle keeps the cutter on the left of its motion, so a cutter left of its chain runs along it.
-- `pub(crate) fn round_inside(direction: Direction) -> Winding` - THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning clockwise as every pass of the program turns it ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise.
+- `pub(crate) fn round_inside(direction: Direction, spindle: SpindleTurn) -> Winding` - THE WAY ROUND A CIRCLE CUT FROM INSIDE, the material outside it and the spindle turning `spindle` ([`way_round`] with the cutter left of the wall laid counter-clockwise): climb goes counter-clockwise with the spindle clockwise, clockwise with it turning the other way.
 - `pub(crate) struct Layer` - The material of one pass: from the level the pass before left to its own.
 - `pub(crate) fn layers(heights: Heights, step: StepDown) -> Result<Vec<Layer>, InputRefusal>` - THE LAYERS OF A CUT, from the top down: the levels of [`Heights::levels`], each with the one above it.
 - `pub(crate) struct Pass` - One pass at a level: where it goes down and comes up, the leads and the course it is fed along, its layer, how it enters the material and the retract plane it goes down from and up to.
@@ -1227,7 +1227,7 @@ The milling of an inner thread with a thread mill: into each hole along its axis
 - `const MOST_TURNS: u32` - The most turns of one thread: a thread of 0.2 mm pitch 200 mm long.
 - `const TURNS: CountRange` - The turns or steps a thread is milled in.
 - `enum Along` - Which way along the axis the cutter goes while it goes round.
-- `fn along(hand: Hand, turn: Winding) -> Along` - THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, the spindle turning clockwise: a right-hand thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down; a left-hand one the other way.
+- `fn along(hand: Hand, turn: Winding) -> Along` - THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, whichever way the spindle turns: a right-hand thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down; a left-hand one the other way.
 - `impl ThreadMillJob<'_>`
   - `pub const MOST_PASSES: u32` - The most passes into the wall: ten, past the passes a hard steel asks of a coarse pitch.
   - `pub fn toolpath(&self) -> Result<Toolpath, ThreadRefusal>` - THE MOVES OF THE THREAD MILLING: the threads in the order of the shortest way from `from`; in each, pass after pass deeper into the wall, the last at the major diameter, the length of the thread in steps of as many pitches as the cutter has rows - each down the axis, an arc onto the circle a quarter of a pitch along the axis, one turn of one pitch along it, which its rows cut all at once, an arc back to the axis a quarter of a pitch further, never below the bottom of the thread - and up out of the hole.

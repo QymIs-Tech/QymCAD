@@ -48,6 +48,7 @@ impl Bench {
             setup: SetupId::of_raw(0),
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool,
             kind,
         };

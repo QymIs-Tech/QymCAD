@@ -12,7 +12,9 @@ use crate::cut::{fed, rapid, round_inside};
 use crate::entry::{LEAST_HELIX, Turning, plunge};
 use crate::order::shortest_order;
 use crate::piece::Piece;
-use crate::{Direction, HoleLevels, InputRefusal, MoveKind, MoveRefusal, ThreadMill, Toolpath, ToolpathWriter};
+use crate::{
+    Direction, HoleLevels, InputRefusal, MoveKind, MoveRefusal, SpindleTurn, ThreadMill, Toolpath, ToolpathWriter,
+};
 
 /// An inner thread to mill, in the frame of the setup.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +44,8 @@ pub struct ThreadMillJob<'a> {
     pub hand: Hand,
     /// Which way the cutter goes round.
     pub direction: Direction,
+    /// The way the spindle turns: climb and conventional are told from it, the hand of the thread kept whichever.
+    pub spindle: SpindleTurn,
     /// In how many passes the teeth go into the wall, the last at the full depth: one or more.
     pub passes: u32,
     /// The levels and the feeds.
@@ -99,9 +103,9 @@ enum Along {
     Down,
 }
 
-/// THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, the spindle turning clockwise: a right-hand
-/// thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down; a left-hand
-/// one the other way.
+/// THE WAY ALONG THE AXIS a thread of `hand` is milled going round `turn`, whichever way the spindle turns: a
+/// right-hand thread rises counter-clockwise, so going round counter-clockwise the cutter goes up and clockwise down;
+/// a left-hand one the other way.
 fn along(hand: Hand, turn: Winding) -> Along {
     let rises = match turn {
         Winding::CounterClockwise => Along::Up,
@@ -157,7 +161,7 @@ impl ThreadMillJob<'_> {
         self.tool.reaches(Length::mm(thread.top - thread.bottom)).map_err(ThreadRefusal::Input)?;
         let full = self.full_circle(thread)?;
         let depth = (thread.major.mm - thread.blank.mm) / 2.0;
-        let turn = round_inside(self.direction);
+        let turn = round_inside(self.direction, self.spindle);
         let way = along(self.hand, turn);
         let step = self.pitch.mm * f64::from(rows);
         let count = steps_of(Stride { span: thread.top - thread.bottom, step }, TURNS)

@@ -222,6 +222,7 @@ fn walls_of_no_sense_are_refused_as_the_operation_is_added() {
             setup: held.setups[0],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: mill.clone(),
             kind,
         };
@@ -241,6 +242,7 @@ fn edges_that_do_not_close_and_a_pocket_on_a_line_are_refused() {
             setup: held.setups[0],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: mill.clone(),
             kind,
         };

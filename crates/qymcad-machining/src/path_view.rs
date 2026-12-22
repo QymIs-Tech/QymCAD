@@ -53,7 +53,7 @@ fn asked_of<R>(
     let refused = |refusal: CamRefusal| told(&refusal);
     let laid = setup_measured(op.setup, held).map_err(refused)?;
     let parts = OperationParts::of(held, &op.kind);
-    ask(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts }).map_err(refused)
+    ask(OperationInput { kind: &op.kind, tool: &op.tool, setup: laid, parts: &parts, turn: op.turn }).map_err(refused)
 }
 
 /// How many flat areas the cutter of `op` does not get over ([`qymcad_cam::flats_unreached`]).
@@ -171,7 +171,8 @@ pub(crate) struct PathAsked<'a> {
 /// What the path of an operation is computed from put into the key `hash` ([`inputs_in`]), of an operation held.
 pub(crate) fn operation_in(hash: &mut Fnv128, asked: PathAsked<'_>, held: &CamSection) {
     let parts = asked.op.parts();
-    let inputs = PathInputs { kind: &asked.op.kind, copies: &asked.op.copies, tool: asked.tool, parts: &parts };
+    let op = asked.op;
+    let inputs = PathInputs { kind: &op.kind, copies: &op.copies, tool: asked.tool, parts: &parts, turn: op.turn };
     inputs_in(hash, inputs, held);
 }
 
@@ -182,15 +183,18 @@ struct PathInputs<'a> {
     copies: &'a OpCopies,
     tool: &'a qymcad_cam::CamTool,
     parts: &'a [PartCopyId],
+    turn: qymcad_toolpath::SpindleTurn,
 }
 
-/// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool and of every
-/// part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool changed in the table
-/// changes the key, a name given to the operation does not. Read every frame, so nothing is cloned for it.
+/// `inputs` put into the key `hash`: the digest of the kind with its values, of the copies, of the tool, of the turn of
+/// the spindle and of every part of `held` it cuts ([`qymcad_doc::record_digest`]) - equal keys, equal paths; a tool
+/// changed in the table changes the key, a name given to the operation does not. Read every frame, so nothing is
+/// cloned for it.
 fn inputs_in(hash: &mut Fnv128, inputs: PathInputs<'_>, held: &CamSection) {
     hash.bytes(&qymcad_doc::record_digest(inputs.kind).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(inputs.copies).to_le_bytes());
     hash.bytes(&qymcad_doc::record_digest(inputs.tool).to_le_bytes());
+    hash.bytes(&qymcad_doc::record_digest(&inputs.turn).to_le_bytes());
     for part in inputs.parts.iter().filter_map(|part| held.part(*part)) {
         hash.bytes(&qymcad_doc::record_digest(part).to_le_bytes());
     }
@@ -214,7 +218,11 @@ pub(crate) fn draft_seen(
     let parts = op.kind.parts();
     let mut hash = Fnv128::new();
     hash.bytes(PATH_TAG.as_bytes());
-    inputs_in(&mut hash, PathInputs { kind: &op.kind, copies: &op.copies, tool: &op.tool, parts: &parts }, held);
+    inputs_in(
+        &mut hash,
+        PathInputs { kind: &op.kind, copies: &op.copies, tool: &op.tool, parts: &parts, turn: op.turn },
+        held,
+    );
     setup_in(&mut hash, setup);
     let make = || -> Arc<dyn Derive> {
         Arc::new(PathLaid { op: op.clone(), setup, parts: OperationParts::of(held, &op.kind) })
@@ -277,7 +285,9 @@ struct PathLaid {
 
 impl Derive for PathLaid {
     fn derive(&self) -> Result<Arc<dyn Any + Send + Sync>, Phrase> {
-        let input = OperationInput { kind: &self.op.kind, tool: &self.op.tool, setup: self.setup, parts: &self.parts };
+        let op = &self.op;
+        let input =
+            OperationInput { kind: &op.kind, tool: &op.tool, setup: self.setup, parts: &self.parts, turn: op.turn };
         let path = qymcad_cam::laid_path(input, &self.op.copies).map_err(|refusal| refusal.phrase())?;
         let runs = laid(&path);
         Ok(Arc::new(Arc::new(PathFound { path, runs })))

@@ -501,6 +501,7 @@ pub(crate) fn drill_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         tool,
         kind: OperationKind::Drill(record),
         coolant: crate::op_coolant::COOLANT.asked(request),
+        turn: crate::op_spindle::SPINDLE_TURN.asked(request),
         part_at: None,
         beside: Vec::new(),
         bottom: None,
@@ -583,6 +584,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
         FoundSaid::Group { kind: FoundKind::Drill | FoundKind::Countersink, .. } | FoundSaid::Left { .. } => 1,
     });
     let coolant = crate::op_coolant::COOLANT.asked(request);
+    let turn = crate::op_spindle::SPINDLE_TURN.asked(request);
     let drillings = ones
         .into_iter()
         .map(|FoundOne { tool, record, said }| {
@@ -591,6 +593,7 @@ pub(crate) fn found_asked(request: &SectionRequest, read: ChainRead<'_>) -> Resu
                 tool,
                 kind: OperationKind::Drill(record),
                 coolant,
+                turn,
                 part_at: None,
                 beside: Vec::new(),
                 bottom: None,

@@ -234,8 +234,9 @@ pub fn simulate(ask: SimAsk<'_>) -> Result<Simulation, CamRefusal> {
     let mut left_out = Vec::new();
     let mut total = 0.0;
     for (one, reach) in ask.operations.iter().zip(reaches) {
-        let OperationDraft { kind, tool, copies, .. } = &one.asked;
-        let path = match crate::laid_path(OperationInput { kind, tool, setup: ask.setup, parts: &one.parts }, copies) {
+        let OperationDraft { kind, tool, copies, turn, .. } = &one.asked;
+        let input = OperationInput { kind, tool, setup: ask.setup, parts: &one.parts, turn: *turn };
+        let path = match crate::laid_path(input, copies) {
             Ok(path) => path,
             Err(refusal) => {
                 left_out.push(SimLeftOut { operation: one.id, refusal });

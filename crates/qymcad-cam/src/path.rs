@@ -30,6 +30,8 @@ pub struct PathInput<'a> {
     pub setup: SetupLaid,
     /// The parts the chains lie on: where the copy of each stands in the world.
     pub parts: &'a OperationParts,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    pub turn: SpindleTurn,
 }
 
 /// THE PARTS AN OPERATION CUTS, read off the section: what its path reads where the copy of each stands - kept by
@@ -117,6 +119,8 @@ pub struct OperationInput<'a> {
     pub setup: SetupLaid,
     /// The parts its records name ([`OperationParts::of`]).
     pub parts: &'a OperationParts,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    pub turn: SpindleTurn,
 }
 
 /// THE PATH OF AN OPERATION, whatever its kind: the one door the preview of its tool, the view at rest and the program
@@ -127,18 +131,22 @@ pub struct OperationInput<'a> {
 ///
 /// The refusal of the strategy of its kind.
 pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
-    let OperationInput { kind, tool, setup, parts } = input;
+    let OperationInput { kind, tool, setup, parts, turn } = input;
     // an operation of one part reads its part by the id its record names; a contour and a pocket read the part of
     // each taking
     let one = |part: PartCopyId| parts.part(part).ok_or(CamRefusal::NoSuchPart { part });
     match kind {
-        OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts }),
-        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts }),
-        OperationKind::Flats(flats) => flats_path(FlatsInput { flats, tool, setup, parts }),
-        OperationKind::Face(face) => {
-            crate::face_path::face_path(crate::face_path::FaceInput { face, tool, setup, part: one(face.to.part())? })
-        }
-        OperationKind::Slot(slot) => slot_path(SlotInput { slot, tool, setup, part: one(slot.curves.part)? }),
+        OperationKind::Contour(contour) => contour_path(PathInput { contour, tool, setup, parts, turn }),
+        OperationKind::Pocket(pocket) => pocket_path(PocketInput { pocket, tool, setup, parts, turn }),
+        OperationKind::Flats(flats) => flats_path(FlatsInput { flats, tool, setup, parts, turn }),
+        OperationKind::Face(face) => crate::face_path::face_path(crate::face_path::FaceInput {
+            face,
+            tool,
+            setup,
+            part: one(face.to.part())?,
+            turn,
+        }),
+        OperationKind::Slot(slot) => slot_path(SlotInput { slot, tool, setup, part: one(slot.curves.part)?, turn }),
         OperationKind::Engrave(engrave) => {
             // an engraver and a cone cut at their point
             let line = LineCut {
@@ -147,6 +155,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
                 values: engrave.job_values(tool).map_err(|value| CamRefusal::Value { value })?,
                 entry: Entry::Plunge,
                 between: engrave.between,
+                turn,
             };
             line_path(line, setup, one(engrave.curves.part)?)
         }
@@ -154,7 +163,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
             crate::carve::vcarve_path(crate::carve::CarveInput { carve, tool, setup, part: one(carve.curves.part)? })
         }
         OperationKind::Chamfer(chamfer) => {
-            crate::carve::chamfer_path(crate::carve::ChamferInput { chamfer, tool, setup, parts })
+            crate::carve::chamfer_path(crate::carve::ChamferInput { chamfer, tool, setup, parts, turn })
         }
         OperationKind::Drill(drill) => {
             let cycles = crate::drill_cycles(crate::DrillInput { drill, tool, setup, part: one(drill.holes.part)? })?;
@@ -165,12 +174,14 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
             tool,
             setup,
             part: one(record.holes.part)?,
+            turn,
         }),
         OperationKind::Thread(record) => crate::helical::thread_path(crate::helical::HelicalInput {
             record,
             tool,
             setup,
             part: one(record.holes.part)?,
+            turn,
         }),
     }
 }
@@ -184,7 +195,7 @@ pub fn operation_path(input: OperationInput<'_>) -> Result<PathOf, CamRefusal> {
 /// one not square to the axis of the setup, [`CamRefusal::ChainNotClosed`], [`CamRefusal::Value`] for a value or the
 /// order of the heights refused, [`CamRefusal::Path`] for the refusal of the strategy.
 pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PathInput { contour, tool, setup, parts } = input;
+    let PathInput { contour, tool, setup, parts, turn } = input;
     let laid = contour_laid(SidesAsked { curves: &contour.curves, side: contour.side }, setup, parts)?;
     let value = |value| CamRefusal::Value { value };
     let values = contour.job_values(tool).map_err(value)?;
@@ -202,7 +213,7 @@ pub fn contour_path(input: PathInput<'_>) -> Result<PathOf, CamRefusal> {
         start: contour.start.map(|start| start_laid(start, setup, parts)).transpose()?,
         corners: contour.corners,
         direction: contour.direction,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         compensation: contour.compensation,
         between: contour.between,
     };
@@ -360,6 +371,8 @@ pub struct PocketInput<'a> {
     pub setup: SetupLaid,
     /// The parts the curves lie on.
     pub parts: &'a OperationParts,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    pub turn: SpindleTurn,
 }
 
 /// THE PATH OF A POCKET: its curves laid in the XY plane of its setup, each taking from its own part, all at the level
@@ -373,7 +386,7 @@ pub struct PocketInput<'a> {
 /// [`CamRefusal::Value`] for a value or the order of the heights refused,
 /// [`CamRefusal::Pocket`] for the refusal of the strategy.
 pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
-    let PocketInput { pocket, tool, setup, parts } = input;
+    let PocketInput { pocket, tool, setup, parts, turn } = input;
     let LaidTakings { takings, refs } = takings_laid(&pocket.curves, setup, parts)?;
     let mut regions: Vec<Region<u32>> = Vec::new();
     for taking in takings {
@@ -394,7 +407,7 @@ pub fn pocket_path(input: PocketInput<'_>) -> Result<PathOf, CamRefusal> {
         corners: pocket.corners,
         feeds: values.feeds,
         direction: pocket.direction,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         between: pocket.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
@@ -412,17 +425,23 @@ struct SlotInput<'a> {
     setup: SetupLaid,
     /// The part the line lies on.
     part: &'a ImportedPart,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    turn: SpindleTurn,
 }
 
 /// THE PATH OF A SLOT: the centre of the cutter run along its line ([`line_path`]), or, wider than the cutter, the line
 /// widened on both sides cleared by the 2D pocket, its rings the usual stepover of a pocket apart.
 fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
-    let SlotInput { slot, tool, setup, part } = input;
+    let SlotInput { slot, tool, setup, part, turn } = input;
     let value = |value| CamRefusal::Value { value };
     let values = slot.job_values(tool).map_err(value)?;
     let (heights, entry) = (slot.heights.deeper(slot.overcut), slot.entry.entry().map_err(value)?);
     let Some(half) = slot.wide(tool).map_err(value)? else {
-        return line_path(LineCut { curves: &slot.curves, heights, values, entry, between: slot.between }, setup, part);
+        return line_path(
+            LineCut { curves: &slot.curves, heights, values, entry, between: slot.between, turn },
+            setup,
+            part,
+        );
     };
     let laid = plane_laid(&slot.curves, setup, part)?;
     let mut regions: Vec<Region<u32>> = Vec::new();
@@ -449,7 +468,7 @@ fn slot_path(input: SlotInput<'_>) -> Result<PathOf, CamRefusal> {
         corners: InnerCorners::Rounded,
         feeds: values.feeds,
         direction: qymcad_toolpath::Direction::Climb,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         between: slot.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Pocket { pocket: refusal })?;
@@ -467,6 +486,8 @@ struct FlatsInput<'a> {
     setup: SetupLaid,
     /// The parts the areas lie on.
     parts: &'a OperationParts,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    turn: SpindleTurn,
 }
 
 /// THE PATH OF FLAT AREAS: each laid in the XY plane of its setup and cleared at its own level, the cutter keeping off
@@ -483,9 +504,9 @@ fn flats_path(input: FlatsInput<'_>) -> Result<PathOf, CamRefusal> {
 ///
 /// The refusal of the path of the areas.
 pub fn flats_unreached(input: OperationInput<'_>) -> Result<usize, CamRefusal> {
-    let OperationInput { kind, tool, setup, parts } = input;
+    let OperationInput { kind, tool, setup, parts, turn } = input;
     let OperationKind::Flats(flats) = kind else { return Ok(0) };
-    let input = FlatsInput { flats, tool, setup, parts };
+    let input = FlatsInput { flats, tool, setup, parts, turn };
     let areas = flat_areas(input)?;
     flats_job(input, &areas)?.unreached().map_err(|pocket| CamRefusal::Pocket { pocket })
 }
@@ -521,7 +542,7 @@ fn flat_areas(input: FlatsInput<'_>) -> Result<Vec<FlatArea<u32>>, CamRefusal> {
 
 /// The job of `input` over its `areas`.
 fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<FlatsJob<'a, u32>, CamRefusal> {
-    let FlatsInput { flats, tool, .. } = input;
+    let FlatsInput { flats, tool, turn, .. } = input;
     let value = |value| CamRefusal::Value { value };
     let values = flats.job_values(tool).map_err(value)?;
     Ok(FlatsJob {
@@ -533,7 +554,7 @@ fn flats_job<'a>(input: FlatsInput<'_>, areas: &'a [FlatArea<u32>]) -> Result<Fl
         entry: flats.entry.entry().map_err(value)?,
         feeds: values.feeds,
         direction: flats.direction,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         between: flats.between,
     })
 }
@@ -730,6 +751,8 @@ struct LineCut<'a> {
     entry: Entry,
     /// How the cutter goes from one level to the next.
     between: qymcad_toolpath::Between,
+    /// The way the spindle turns as it cuts.
+    turn: SpindleTurn,
 }
 
 /// THE PATH ALONG CURVES, of an engraving and of a slot: their plane laid in the setup ([`laid_in_setup`]), their runs
@@ -741,7 +764,7 @@ struct LineCut<'a> {
 /// [`CamRefusal::ChainNotLevel`], [`CamRefusal::CurvesBroken`], [`CamRefusal::Value`] for the order of the heights,
 /// [`CamRefusal::Path`] for the refusal of the strategy.
 fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<PathOf, CamRefusal> {
-    let LineCut { curves, heights, values, entry, between } = cut;
+    let LineCut { curves, heights, values, entry, between, turn } = cut;
     let laid = plane_laid(curves, setup, part)?;
     let on = |chain| SidedChain { chain, side: Side::On };
     let runs: Vec<SidedChain<u32>> = runs_laid(curves, laid)?.into_iter().map(on).collect();
@@ -761,7 +784,7 @@ fn line_path(cut: LineCut<'_>, setup: SetupLaid, part: &ImportedPart) -> Result<
         start: None,
         corners: InnerCorners::Rounded,
         direction: qymcad_toolpath::Direction::Climb,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between,
     };

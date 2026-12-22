@@ -68,6 +68,9 @@ pub struct TemplateOperation {
     /// What cools its cut.
     #[serde(default)]
     pub coolant: Coolant,
+    /// The way the spindle turns as it cuts.
+    #[serde(default, skip_serializing_if = "crate::operation::is_clockwise")]
+    pub turn: qymcad_toolpath::SpindleTurn,
     /// How it finds its geometry.
     pub takes: GeometryRule,
 }
@@ -162,6 +165,7 @@ impl OpTemplate {
                         tool: tool.clone(),
                         kind: op.kind.blanked(),
                         coolant: op.coolant,
+                        turn: op.turn,
                         takes: rule_of(&op.kind),
                     })));
                 }
@@ -212,6 +216,7 @@ impl OpTemplate {
                         tool: op.tool.clone(),
                         kind,
                         coolant: op.coolant,
+                        turn: op.turn,
                         copies: crate::OpCopies::One,
                     })),
                     None => missed.push(at + 1),

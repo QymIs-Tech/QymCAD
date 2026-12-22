@@ -62,6 +62,8 @@ pub(crate) struct ChamferInput<'a> {
     pub(crate) setup: SetupLaid,
     /// The parts the edges lie on.
     pub(crate) parts: &'a OperationParts,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    pub(crate) turn: SpindleTurn,
 }
 
 /// THE PATH OF A CHAMFER: its edges laid as a contour's are, on the side asked ([`contour_laid`]), run in one pass by
@@ -74,7 +76,7 @@ pub(crate) struct ChamferInput<'a> {
 /// cut, [`CamRefusal::ChamferPastOutline`] for an outline the cone does not fit inside, [`CamRefusal::Path`] for the
 /// other refusals of the strategy.
 pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal> {
-    let ChamferInput { chamfer, tool, setup, parts } = input;
+    let ChamferInput { chamfer, tool, setup, parts, turn } = input;
     let laid = contour_laid(SidesAsked { curves: &chamfer.curves, side: chamfer.side }, setup, parts)?;
     let value = |value| CamRefusal::Value { value };
     let ChamferRun { cut, heights, values } = chamfer.run(tool).map_err(value)?;
@@ -101,7 +103,7 @@ pub(crate) fn chamfer_path(input: ChamferInput<'_>) -> Result<PathOf, CamRefusal
         start: None,
         corners: InnerCorners::Rounded,
         direction: chamfer.direction,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         compensation: qymcad_toolpath::Compensation::InComputer,
         between: qymcad_toolpath::Between::Lift,
     };

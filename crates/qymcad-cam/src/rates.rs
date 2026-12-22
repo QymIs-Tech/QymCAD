@@ -5,7 +5,7 @@
 
 use qymcad_toolpath::{
     ChamferAsk, CuttingAsk, CuttingPlan, CuttingRefusal, CuttingRemark, Engagement, MachineLimits, MaterialCutting,
-    MaterialRecord, SpindleIntent, ToolRecord, cutting_rates,
+    MaterialRecord, SpindleIntent, SpindleTurn, ToolRecord, cutting_rates,
 };
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +115,26 @@ fn whole(rate: f64) -> f64 {
 }
 
 impl OperationKind {
+    /// THE WAY THE SPINDLE TURNS CUTTING THIS KIND, `asked` by its operation: a drilling turns clockwise whatever is
+    /// asked - a drill and a tap turn the one way their flutes ask, a tap turned back by its own cycle - every other
+    /// kind as asked. The one place a record from a template, a library or a file is held to it.
+    #[must_use]
+    pub fn spindle_turn(&self, asked: SpindleTurn) -> SpindleTurn {
+        match self {
+            OperationKind::Drill(_) => SpindleTurn::Clockwise,
+            OperationKind::Contour(_)
+            | OperationKind::Pocket(_)
+            | OperationKind::Flats(_)
+            | OperationKind::Face(_)
+            | OperationKind::Slot(_)
+            | OperationKind::Engrave(_)
+            | OperationKind::VCarve(_)
+            | OperationKind::Chamfer(_)
+            | OperationKind::Bore(_)
+            | OperationKind::Thread(_) => asked,
+        }
+    }
+
     /// The speed of the spindle it holds.
     fn spindle(&self) -> SpindleHeld {
         let cut = |rates: crate::OpRates| SpindleHeld { rpm: rates.spindle, by: rates.by.spindle };

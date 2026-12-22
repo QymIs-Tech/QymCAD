@@ -9,7 +9,7 @@
 #[expect(dead_code, reason = "each probe of the section takes what it needs of the shared parts")]
 mod common;
 
-use common::{Cut, SetUp, chain, flat, path_by, places, set_up};
+use common::{Cut, SetUp, chain, flat, on_top, path_by, places, set_up};
 use qymcad_cam::{
     CamTool, CurveRun, CurvesTaken, EngraveRecord, FaceRecord, FaceTo, FlatsRecord, HeightAt, HeightFrom, OpHeights,
     OperationKind, PathWork, SetupSide, SlotRecord,
@@ -39,12 +39,6 @@ fn under() -> OpHeights {
 /// Half a millimetre a level: four levels to the bottom.
 fn step() -> Length {
     Length::mm(0.5)
-}
-
-/// The closed square on the top of the part, 10 mm high.
-fn on_top(held: &SetUp) -> CurvesTaken {
-    let plane = Frame3 { origin: Point3 { x: 0.0, y: 0.0, z: 10.0 }, ..Frame3::WORLD };
-    CurvesTaken { plane, ..chain(held.parts[0], 4) }
 }
 
 /// An engraving along the closed square, going between levels by `between`.

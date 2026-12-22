@@ -45,6 +45,7 @@ fn draft(held: &SetUp, tool: &CamTool, kind: OperationKind) -> OperationDraft {
         setup: held.setups[0],
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool: tool.clone(),
         kind,
     }

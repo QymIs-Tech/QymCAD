@@ -88,6 +88,7 @@ fn record_rows(setup: SetupId, one: PartCopyId) -> Vec<Row> {
             setup,
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: tool.clone(),
             kind,
         })))
@@ -237,6 +238,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
         setup,
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool: mill.clone(),
         kind: OperationKind::Contour(ContourRecord::of(vec![c], &mill)),
     };
@@ -298,6 +300,7 @@ fn every_refusal_of_a_setup_and_an_operation_is_met_where_its_check_says_and_cha
                     setup,
                     name: None,
                     coolant: Coolant::Off,
+                    turn: qymcad_toolpath::SpindleTurn::Clockwise,
                     tool: mill.clone(),
                     kind: OperationKind::Pocket(PocketRecord::of(vec![chain(one, 4)], &mill)),
                 },
@@ -468,6 +471,19 @@ fn as_version_four(text: &str, held: &[HeldTool], version: u32) -> String {
     out.join("\n")
 }
 
+/// The draft of an operation of `kind` in `setup` cutting with `tool`, nothing else asked of it.
+fn draft_in(setup: SetupId, tool: CamTool, kind: OperationKind) -> OperationDraft {
+    OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup,
+        name: None,
+        coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        tool,
+        kind,
+    }
+}
+
 #[test]
 fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_table_of_tools() {
     let unit = span(Point3::ORIGIN, Vec3 { x: 10.0, y: 10.0, z: 10.0 });
@@ -482,49 +498,18 @@ fn a_section_of_versions_three_and_four_reads_with_its_cutters_folded_into_the_t
         TwistDrillSize { diameter: Length::mm(4.0), tip_angle: Angle::degrees(118.0), flute_length: Length::mm(30.0) };
     let short = CamTool::drill(2, size, ToolOrigin::Typed);
     let drafts = [
-        OperationDraft {
-            copies: qymcad_cam::OpCopies::One,
+        draft_in(setup, mill.clone(), OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill))),
+        draft_in(
             setup,
-            name: None,
-            coolant: Coolant::Off,
-            tool: mill.clone(),
-            kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
-        },
-        OperationDraft {
-            copies: qymcad_cam::OpCopies::One,
-            setup,
-            name: None,
-            coolant: Coolant::Off,
-            tool: mill.clone(),
-            kind: OperationKind::Contour(ContourRecord {
+            mill.clone(),
+            OperationKind::Contour(ContourRecord {
                 side: qymcad_cam::ContourSide::Inside,
                 ..ContourRecord::of(vec![chain(parts[0], 4)], &mill)
             }),
-        },
-        OperationDraft {
-            copies: qymcad_cam::OpCopies::One,
-            setup,
-            name: None,
-            coolant: Coolant::Off,
-            tool: narrow.clone(),
-            kind: OperationKind::Pocket(PocketRecord::of(vec![chain(parts[0], 4)], &narrow)),
-        },
-        OperationDraft {
-            copies: qymcad_cam::OpCopies::One,
-            setup,
-            name: None,
-            coolant: Coolant::Off,
-            tool: short,
-            kind: OperationKind::Drill(single_hole(parts[0])),
-        },
-        OperationDraft {
-            copies: qymcad_cam::OpCopies::One,
-            setup,
-            name: None,
-            coolant: Coolant::Off,
-            tool: CamTool::fresh_engraver(),
-            kind: OperationKind::Engrave(EngraveRecord::of(line_curves(parts[0]))),
-        },
+        ),
+        draft_in(setup, narrow.clone(), OperationKind::Pocket(PocketRecord::of(vec![chain(parts[0], 4)], &narrow))),
+        draft_in(setup, short, OperationKind::Drill(single_hole(parts[0]))),
+        draft_in(setup, CamTool::fresh_engraver(), OperationKind::Engrave(EngraveRecord::of(line_curves(parts[0])))),
     ];
     let cut = apply(
         &made.section,
@@ -595,6 +580,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
             setup,
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: mill.clone(),
             kind: OperationKind::Contour(ContourRecord::of(vec![chain(parts[0], 4)], &mill)),
         },
@@ -603,6 +589,7 @@ fn a_tool_of_the_table_is_changed_for_every_operation_naming_it_and_taken_out_on
             setup,
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: drill.clone(),
             kind: OperationKind::Drill(single_hole(parts[0])),
         },
@@ -723,6 +710,7 @@ fn a_section_kept_with_chains_and_islands_reads_into_curves_and_both_or_neither_
         setup,
         name: None,
         coolant: Coolant::Off,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
         tool: mill.clone(),
         kind,
     };

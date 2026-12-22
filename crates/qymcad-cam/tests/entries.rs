@@ -23,7 +23,14 @@ fn path_of(change: impl FnOnce(&mut ContourRecord)) -> PathOf {
     change(record);
     let setup = section.setup(op.setup).and_then(|setup| section.measured(setup).ok()).expect("measured");
     let parts = OperationParts::of(section, &op.kind);
-    operation_path(OperationInput { kind: &op.kind, tool: &op.tool, setup, parts: &parts }).expect("a path")
+    operation_path(OperationInput {
+        kind: &op.kind,
+        tool: &op.tool,
+        setup,
+        parts: &parts,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+    })
+    .expect("a path")
 }
 
 /// The moves of `path`.

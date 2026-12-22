@@ -41,7 +41,7 @@ face set down on the table (`SetupSide`, `FaceDown`): the measure of a setup car
 `CamSection::measured` is the one measure of its stock and zero. A `CamOperation` belongs to a setup, names the tool it
 cuts with in the table of tools of the section (`CamTool`: its number, a `qymcad_toolpath::ToolRecord` and where it came
 from, `ToolOrigin`; two of one number and one cutter are one, `CamTool::same`; one number is one cutter, the number of
-another refused and a cutter asked under it given the next free one, `CamSection::numbered`) and keeps what it was asked with, its coolant among it; it is
+another refused and a cutter asked under it given the next free one, `CamSection::numbered`) and keeps what it was asked with, its coolant and the turn of its spindle among it (`CamOperation::turn`, `OperationInput::turn`); it is
 asked as an `OperationDraft` with its tool whole, which the operation that adds it finds in the table or puts in. A
 section of version 3 or 4, whose operations held their own cutters, is read with every cutter folded into the table,
 numbers kept, two cutters of one number among them (`CamSection::number_shared`): the curves an operation runs along are one record whatever they

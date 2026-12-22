@@ -103,6 +103,7 @@ pub(crate) fn line_asked(
         tool,
         kind,
         coolant: crate::op_coolant::COOLANT.asked(request),
+        turn: crate::op_spindle::SPINDLE_TURN.asked(request),
         part_at: None,
         beside: Vec::new(),
         bottom: None,

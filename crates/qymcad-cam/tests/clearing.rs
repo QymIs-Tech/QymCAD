@@ -28,6 +28,7 @@ fn every_way_of_clearing_a_pocket_is_cut_as_asked_kept_and_read_back() {
             setup: held.setups[0],
             name: None,
             coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
             tool: mill,
             kind,
         };

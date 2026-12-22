@@ -189,7 +189,13 @@ fn a_contour_of_a_part_turned_on_the_table_stays_on_the_part() {
     let cuts = |place| {
         let laid = laid(&held.section, &Setup { place, ..setup.clone() });
         let parts = OperationParts::of(&held.section, &draft.kind);
-        let input = OperationInput { kind: &draft.kind, tool: &draft.tool, setup: laid, parts: &parts };
+        let input = OperationInput {
+            kind: &draft.kind,
+            tool: &draft.tool,
+            setup: laid,
+            parts: &parts,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
+        };
         places(&operation_path(input).expect("a path"), RunKind::Cut)
     };
     let middle = cuts(TablePlace::default());

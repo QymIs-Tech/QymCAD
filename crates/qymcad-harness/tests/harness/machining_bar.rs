@@ -256,12 +256,11 @@ fn the_plan_shows_no_steps_and_no_buttons_of_commands_at_any_stage() {
         [key!("cam-bring-in"), key!("cam-setup"), key!("cam-contour"), key!("cam-simulate"), key!("cam-write")];
     let mut seen: Vec<String> = Vec::new();
     let empty = driver.widget(&driver.say(key!("cam-plan-no-parts"))).is_some();
-    for step in [code!("bring-in"), code!("setup"), code!("contour")] {
-        for word in commands {
-            if wide_button(&mut driver, word) {
-                seen.push(driver.say(word));
-            }
-        }
+    seen.extend(wide_buttons(&mut driver, &commands));
+    // a part is brought in as the person brings it: picked in the CAD, then "Bring part in" pressed on the bar
+    qymcad_harness::bring_in_at(&mut driver, &top).expect("the block brought in");
+    for step in [code!("setup"), code!("contour")] {
+        seen.extend(wide_buttons(&mut driver, &commands));
         driver.clear_selection().expect("nothing selected");
         driver.run_named(qymcad::harness::MACHINING, step.clone()).expect("the command of the bar");
         driver.settle().expect("the program comes to rest");
@@ -272,16 +271,18 @@ fn the_plan_shows_no_steps_and_no_buttons_of_commands_at_any_stage() {
         driver.put_down().expect("nothing in hand");
         driver.settle().expect("the program comes to rest");
     }
-    for word in commands {
-        if wide_button(&mut driver, word) {
-            seen.push(driver.say(word));
-        }
-    }
+    seen.extend(wide_buttons(&mut driver, &commands));
     let made = cam_section(&driver).operations().count();
     driver.quit();
     assert!(empty, "the empty plan does not say that no part is brought in");
     assert_eq!(made, 1, "GUARD: the contour is made by the commands of the bar");
     assert!(seen.is_empty(), "the plan shows buttons of commands: {seen:?}");
+}
+
+/// The words of `commands` the panel shows as buttons wider than the square button of the bar ([`wide_button`]).
+fn wide_buttons(driver: &mut Driver, commands: &[Key]) -> Vec<String> {
+    let wide: Vec<Key> = commands.iter().copied().filter(|word| wide_button(driver, *word)).collect();
+    wide.into_iter().map(|word| driver.say(word)).collect()
 }
 
 /// Whether the panel shows a button saying `word` wider than the square button of the bar: a button of the plan.

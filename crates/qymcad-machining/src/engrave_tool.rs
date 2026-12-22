@@ -375,8 +375,8 @@ impl crate::command::Offered for EngraveTool {
             reopened: Vec::new(),
             words: Vec::new(),
             modes: match self.sort {
-                LineSort::Engrave => [OpBar::cases(&made)?, BETWEEN.cases(&made)?].concat(),
-                LineSort::VCarve => OpBar::cases(&made)?,
+                LineSort::Engrave => [OpBar::cases(&made, CutterUse::Engrave)?, BETWEEN.cases(&made)?].concat(),
+                LineSort::VCarve => OpBar::cases(&made, CutterUse::Flank)?,
             },
             switches: Vec::new(),
             result: made.clone(),

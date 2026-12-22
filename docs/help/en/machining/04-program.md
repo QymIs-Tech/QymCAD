@@ -103,9 +103,14 @@ and stops the spindle. It counts from the zero of the setup on its work offset, 
 stand at the beginning of its program; those after the last operation of the setup, at the end of the program of that
 operation.
 
-**Coolant**, under the spindle speed of every operation, is **Off**, **Flood** or **Mist**: the program turns it on
-before the cut and off after it. When the controller has no word for the one chosen, the program is not written and the
-message says why.
+**Coolant**, in the section **Coolant and spindle** under the tool of every operation (open it by its title), is
+**Off**, **Flood** or **Mist**: the program turns it on before the cut and off after it. When the controller has no word
+for the one chosen, the program is not written and the message says why.
+
+**Spindle turns**, under it, is **M3** (clockwise) or **M4** (counter-clockwise), said whole when the pointer
+rests on them; it starts clockwise, as a common right-hand cutter turns. Climb and conventional milling are told from
+the turn chosen, and the program writes M3 or M4.
+A drilling and **Find holes** offer no turn: a drill and a tap turn the way their flutes ask.
 
 A new cutter is changed in by hand on most hobby machines, right over the part: on those controllers the cutter first
 rises to the clearance height, then goes across to the cut.

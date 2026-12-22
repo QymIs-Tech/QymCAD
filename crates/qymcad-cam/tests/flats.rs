@@ -113,8 +113,15 @@ fn a_record_of_no_area_or_of_loops_that_cannot_be_is_refused() {
     let taken = |record: FlatsRecord| {
         let (setup, tool) = (held.setups[0], CamTool::fresh_end_mill());
         let kind = OperationKind::Flats(record);
-        let draft =
-            OperationDraft { copies: qymcad_cam::OpCopies::One, setup, name: None, coolant: Coolant::Off, tool, kind };
+        let draft = OperationDraft {
+            copies: qymcad_cam::OpCopies::One,
+            setup,
+            name: None,
+            coolant: Coolant::Off,
+            turn: qymcad_toolpath::SpindleTurn::Clockwise,
+            tool,
+            kind,
+        };
         apply(&held.section, &CamOp::Record(RecordOp::AddOperation(Box::new(draft)))).is_ok()
     };
     assert!(taken(with(walls_round(&low))), "GUARD: walls round an area are taken");
@@ -150,7 +157,13 @@ fn an_area_at_the_top_of_the_stock_is_left_out_and_one_too_narrow_is_counted() {
     let record = FlatsRecord { stepover: Length::mm(5.0), ..record };
     let kind = OperationKind::Flats(record);
     let parts = OperationParts::of(&held.section, &kind);
-    let input = OperationInput { kind: &kind, tool: &wide, setup: laid, parts: &parts };
+    let input = OperationInput {
+        kind: &kind,
+        tool: &wide,
+        setup: laid,
+        parts: &parts,
+        turn: qymcad_toolpath::SpindleTurn::Clockwise,
+    };
     assert_eq!(flats_unreached(input), Ok(1), "the recess narrower than the cutter is not counted");
 }
 

@@ -65,6 +65,7 @@ mod op_heights;
 mod op_layout;
 mod op_rates;
 mod op_setup;
+mod op_spindle;
 mod output;
 mod path_view;
 mod pattern_tool;

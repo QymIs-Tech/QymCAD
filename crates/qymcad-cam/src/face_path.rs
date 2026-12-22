@@ -19,6 +19,8 @@ pub(crate) struct FaceInput<'a> {
     pub(crate) setup: SetupLaid,
     /// The part its face lies on, or whose top it goes down to.
     pub(crate) part: &'a ImportedPart,
+    /// The way the spindle turns as it cuts: climb and conventional are told from it.
+    pub(crate) turn: SpindleTurn,
 }
 
 /// THE PATH OF A FACING: the whole top of the stock of its setup, as the spindle sees it, taken off down to what it
@@ -29,7 +31,7 @@ pub(crate) struct FaceInput<'a> {
 ///
 /// The refusal of the plane of the face picked, of the values of the record, or of the strategy.
 pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
-    let FaceInput { face, tool, setup, part } = input;
+    let FaceInput { face, tool, setup, part, turn } = input;
     let refs = match &face.to {
         FaceTo::Plane(curves) => plane_laid(curves, setup, part)?.refs,
         FaceTo::TopOf(of) => top_refs_laid(part, *of, setup)?,
@@ -46,7 +48,7 @@ pub(crate) fn face_path(input: FaceInput<'_>) -> Result<PathOf, CamRefusal> {
         run_out: RunOut::new(face.run_out).map_err(value)?,
         feeds: values.feeds,
         rows: face.rows,
-        spindle: SpindleTurn::Clockwise,
+        spindle: turn,
         between: face.between,
     };
     let toolpath = job.toolpath().map_err(|refusal| CamRefusal::Facing { facing: refusal })?;

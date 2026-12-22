@@ -32,6 +32,9 @@ use qymcad_math::{
 };
 use qymcad_toolpath::{Direction, DrillSpec, InputRefusal, RunKind, TwistDrillSize};
 
+/// The spindle turning clockwise, as every cut of these probes turns it.
+const CW: qymcad_toolpath::SpindleTurn = qymcad_toolpath::SpindleTurn::Clockwise;
+
 /// The side of the square chain on the top of the part, mm.
 const SIDE: f64 = 20.0;
 /// How high the top of the part stands over its bottom, mm.
@@ -186,7 +189,7 @@ fn begins_where_picked(placed: Placement, along: f64) -> Result<(), TestCaseErro
     let at = Point3 { x: along, y: 0.0, z: HEIGHT };
     record.start = Some(PartPoint { part: record.curves[0].part, at });
     let parts = OperationParts::of(&section_placed(placed), &OperationKind::Contour(record.clone()));
-    let input = PathInput { contour: &record, tool: &mill(), setup: setup_of(placed), parts: &parts };
+    let input = PathInput { contour: &record, tool: &mill(), setup: setup_of(placed), parts: &parts, turn: CW };
     let path = contour_path(input).map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let runs = path.drawn(tol::SAG_MIN);
     let first = runs.iter().find(|run| run.kind == RunKind::Cut).and_then(|run| run.points.first()).copied();
@@ -220,6 +223,7 @@ fn every_contour_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
                         tool: &mill(),
                         setup,
                         parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+                        turn: CW,
                     })
                     .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
                     prop_assert!(
@@ -283,7 +287,7 @@ fn every_pocket_of_the_part(placed: Placement) -> Result<(), TestCaseError> {
         record.heights.bottom = HeightAt { from: HeightFrom::Chain, offset: Length::mm(-4.0) };
         let what = format!("{direction:?}");
         let parts = OperationParts::of(&section, &OperationKind::Pocket(record.clone()));
-        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts })
+        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts, turn: CW })
             .map_err(|refused| TestCaseError::fail(format!("{what}: {refused:?}")))?;
         let bottom = placed.point(top().origin).z - setup.zero.z - 4.0;
         let runs = path.drawn(tol::SAG_MIN);
@@ -365,7 +369,8 @@ fn a_contour_asked_to_stay_down_rises_once_for_its_loop_where_lifted_it_rises_ev
         record.between = between;
         record.heights.bottom = HeightAt { from: HeightFrom::Zero, offset: Length::mm(-8.0) };
         let parts = OperationParts::of(&section, &OperationKind::Contour(record.clone()));
-        let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, parts: &parts }).expect("a path");
+        let path = contour_path(PathInput { contour: &record, tool: &mill(), setup, parts: &parts, turn: CW })
+            .expect("a path");
         let qymcad_cam::PathWork::Moves(moves) = path.work else { panic!("a contour of moves") };
         moves.moves().iter().filter(|step| step.kind() == qymcad_toolpath::MoveKind::Retract).count()
     };
@@ -385,7 +390,8 @@ fn a_pocket_asked_to_stay_down_rises_fewer_times_than_lifted_and_cuts_as_deep() 
         record.between = between;
         record.heights.bottom = HeightAt { from: HeightFrom::Zero, offset: Length::mm(-8.0) };
         let parts = OperationParts::of(&section, &OperationKind::Pocket(record.clone()));
-        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts }).expect("a path");
+        let path = pocket_path(PocketInput { pocket: &record, tool: &mill(), setup, parts: &parts, turn: CW })
+            .expect("a path");
         let runs = path.drawn(tol::SAG_MIN);
         let lowest = runs.iter().flat_map(|run| run.points.iter()).map(|p| p.z).fold(f64::INFINITY, f64::min);
         let qymcad_cam::PathWork::Moves(moves) = path.work else { panic!("a pocket of moves") };
@@ -415,6 +421,7 @@ fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not
         tool: &mill(),
         setup: setup_of(standing),
         parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+        turn: CW,
     });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotLevel), "a chain standing up is cut");
     let section = section_placed(Placement::IDENTITY);
@@ -424,6 +431,7 @@ fn a_chain_standing_up_is_refused_as_not_level_and_one_of_an_earlier_copy_as_not
         tool: &mill(),
         setup: setup_of(Placement::IDENTITY),
         parts: &OperationParts::of(&section, &OperationKind::Contour(stale.clone())),
+        turn: CW,
     });
     assert_eq!(refused.err(), Some(CamRefusal::ChainNotOfCopy), "a chain of an earlier copy is cut");
 }
@@ -508,6 +516,7 @@ fn engraving_on_the_part(placed: Placement) -> Result<(), TestCaseError> {
         tool: &CamTool::fresh_engraver(),
         setup,
         parts: &OperationParts::of(&section, &kind),
+        turn: CW,
     })
     .map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
     let contour = record.curves.contours().map_err(|refused| TestCaseError::fail(format!("{refused:?}")))?;
@@ -649,6 +658,7 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
         tool: &mill(),
         setup,
         parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+        turn: CW,
     })
     .expect("the contour");
     let lowest = path
@@ -676,6 +686,7 @@ fn a_drilling_and_a_contour_from_the_bottom_cut_the_part_turned_over() {
             tool: &tool,
             setup,
             parts: &OperationParts::of(&section, &kind),
+            turn: CW,
         })
         .unwrap_or_else(|refused| panic!("the {what} from below: {refused:?}"));
         let world: Vec<f64> =
@@ -722,6 +733,7 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
         tool: &mill(),
         setup,
         parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+        turn: CW,
     })
     .expect("both");
     // every cut stands the radius off one of the two squares, the cuts of the second part first
@@ -744,6 +756,7 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
         tool: &mill(),
         setup,
         parts: &OperationParts::of(&section, &OperationKind::Contour(record.clone())),
+        turn: CW,
     })
     .err();
     assert_eq!(refused, Some(CamRefusal::ChainsAtLevels), "chains at two levels are cut as one");
@@ -751,7 +764,7 @@ fn a_contour_runs_along_the_chain_of_each_part_in_its_order_and_refuses_chains_a
     let pocket = PocketRecord::of(vec![chain_of(1), chain_of(0)], &mill());
     let cleared = |pocket: &PocketRecord| {
         let parts = OperationParts::of(&section, &OperationKind::Pocket(pocket.clone()));
-        pocket_path(PocketInput { pocket, tool: &mill(), setup, parts: &parts })
+        pocket_path(PocketInput { pocket, tool: &mill(), setup, parts: &parts, turn: CW })
     };
     let path = cleared(&pocket).expect("both pockets");
     let runs = path.drawn(tol::SAG_MIN).into_iter().filter(|run| run.kind == RunKind::Cut);

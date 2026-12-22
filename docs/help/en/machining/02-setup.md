@@ -116,11 +116,11 @@ row or choose **Make active** in the menu of the right button. **Undo** takes it
 Setups are clamped one after another, each in the middle of the table. The view shows the active setup alone: its
 parts, its stock and its paths; the parts, stocks and paths of the other setups are not shown, whatever their ticks,
 and nothing on the table moves when another setup is made active. The rows of the other setups, of their parts and of
-their operations show their tick off; tick one, and its setup is made active. Parts in no setup yet are shown by their ticks, and a
-part brought in is laid beside those shown only.
+their operations show their tick off; tick one, and its setup is made active. Parts in no setup yet are shown by their
+ticks, and a part brought in is laid beside those shown only.
 
-When the active setup does not hold the part you cut, the operation goes into the only setup of that part, and the bar
-says which; when there are several, choose the **Setup** on the bar.
+To cut a part of another setup, tick its row first: the first setup that holds it becomes active, and the operation
+goes into it.
 
 ## Changing or removing a setup
 

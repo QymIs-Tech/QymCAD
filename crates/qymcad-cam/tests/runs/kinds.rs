@@ -86,6 +86,24 @@ fn entry_drawn(step: u8) -> OpEntry {
     }
 }
 
+/// The coolant a step draws: off, a flood or a mist in turn.
+fn coolant_drawn(step: u8) -> Coolant {
+    match step % 3 {
+        0 => Coolant::Off,
+        1 => Coolant::Flood,
+        _ => Coolant::Mist,
+    }
+}
+
+/// The turn of the spindle a step draws: clockwise at an even step, counter-clockwise at an odd one.
+fn turn_drawn(step: u8) -> qymcad_toolpath::SpindleTurn {
+    if step.is_multiple_of(2) {
+        qymcad_toolpath::SpindleTurn::Clockwise
+    } else {
+        qymcad_toolpath::SpindleTurn::CounterClockwise
+    }
+}
+
 /// The operation of a draw: its tool the fresh one of its kind - a drill along a wall, an end mill down a hole, where
 /// the step drawn is a multiple of four, as a file could hold it - in a size the step draws.
 pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> OperationDraft {
@@ -95,13 +113,15 @@ pub(super) fn operation_of(section: &CamSection, draw: OperationDraw) -> Operati
     let drill = CamTool::fresh_drill(Length::mm(f64::from(draw.step) + 1.0));
     let unfit = draw.step.is_multiple_of(4);
     let setup = pick_setup(section, draw.setup);
-    let coolant = match draw.step % 3 {
-        0 => Coolant::Off,
-        1 => Coolant::Flood,
-        _ => Coolant::Mist,
+    let draft = |tool, kind| OperationDraft {
+        copies: qymcad_cam::OpCopies::One,
+        setup,
+        name: None,
+        coolant: coolant_drawn(draw.step),
+        turn: turn_drawn(draw.step),
+        tool,
+        kind,
     };
-    let draft =
-        |tool, kind| OperationDraft { copies: qymcad_cam::OpCopies::One, setup, name: None, coolant, tool, kind };
     match draw.kind {
         KindDraw::Contour => {
             let layer = Length::mm(f64::from(draw.step) / 8.0);
