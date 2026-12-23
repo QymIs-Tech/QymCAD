@@ -1,13 +1,13 @@
 //! WHAT THE SETTLE KEEPS FROM RUN TO RUN ANSWERS AS THE SETTLE FROM NOTHING: one chain of steps a person makes on a
 //! sketch of rectangles, lines, circles and arcs - constraints and dimensions laid, a curve moved and one deleted, a
-//! circle resized about its centre, a rectangle, a circle and an arc drawn, a rectangle deleted, a point dragged frame
-//! by frame - run on a session whose settle keeps the solved parts, the problems and the regions of its sketches, and
+//! circle resized about its centre, a rectangle, a circle and an arc drawn, a rectangle, circles and an arc deleted, a point dragged
+//! frame by frame, every step undone and done again - run on a session whose settle keeps the solved parts, the problems and the regions of its sketches, and
 //! on one that settles every edit from nothing ([`qymcad_session::Session::settle_from_nothing`]): after every step
 //! the sketches of the two documents are alike in every record, every number by its value.
 
 use qymcad_doc::{
-    ConstraintKind, DimLabel, DimMode, DistanceAxis, EntityUse, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec,
-    ValueInput,
+    ConstraintKind, DimLabel, DimMode, DistanceAxis, EntityRec, EntityUse, Id, LabelAlong, LabelStand, SketchPointRec,
+    SketchRec, ValueInput,
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
@@ -170,6 +170,51 @@ fn steps(drawn: &Drawn) -> Vec<Step> {
     ]
 }
 
+/// The steps after them, of the rounds deleted: circles and arcs of `drawn` taken out between others.
+fn rounds_deleted(drawn: &Drawn) -> Vec<Step> {
+    let sketch = drawn.sketch;
+    let points = own_points(drawn);
+    let held = drawn.bench.sketch_held(sketch);
+    let curves: Vec<_> = held.entities.ids().collect();
+    vec![
+        // of two circles about one centre the first goes, then one between others, then an arc between others: every
+        // radius after each stands a place nearer the start
+        Step {
+            name: "a circle drawn about the centre of another",
+            request: drawing(
+                sketch,
+                Shape::Circle(CircleBy::Centre {
+                    centre: Spot::On(centre_of(&held, curves[72])),
+                    rim: Point2 { x: 162.0, y: 0.0 },
+                }),
+            ),
+        },
+        Step { name: CONCENTRIC_DELETED, request: deleted(sketch, curves[72]) },
+        Step { name: CIRCLE_DELETED, request: deleted(sketch, curves[76]) },
+        Step { name: ARC_DELETED, request: deleted(sketch, curves[75]) },
+        // a line drawn from the start of an arc stays when the arc goes: its point stays with it
+        Step {
+            name: "a line drawn from the start of an arc",
+            request: drawing(
+                sketch,
+                Shape::Line(LineBy {
+                    from: Spot::On(start_of(&held, curves[77])),
+                    to: Spot::At(Point2 { x: 220.0, y: 70.0 }),
+                }),
+            ),
+        },
+        Step { name: ARC_OFF_A_LINE_DELETED, request: deleted(sketch, curves[77]) },
+        Step {
+            name: "a tie after the rounds deleted",
+            request: OpRequest::Sketch(SketchOp::Constrain(AddConstraint {
+                sketch,
+                kind: ConstraintKind::Vertical { first: points[7], second: points[50] },
+                if_held: HeldTie::Refused,
+            })),
+        },
+    ]
+}
+
 /// The step that scales the first circle about its centre: its record written, its centre where it stood.
 const CIRCLE_RESIZED: &str = "a circle resized about its centre";
 
@@ -185,9 +230,44 @@ const ARC_DRAWN: &str = "an arc drawn";
 /// The step that deletes a rectangle none of the ties names.
 const RECTANGLE_DELETED: &str = "a rectangle deleted";
 
+/// The step that deletes one of two circles about one centre.
+const CONCENTRIC_DELETED: &str = "a circle deleted, another about its centre";
+
+/// The step that deletes a circle drawn between others.
+const CIRCLE_DELETED: &str = "a circle deleted";
+
+/// The step that deletes an arc drawn between others.
+const ARC_DELETED: &str = "an arc deleted";
+
+/// The step that deletes an arc whose start a line stands on.
+const ARC_OFF_A_LINE_DELETED: &str = "an arc deleted, a line standing on its start";
+
+/// The request that deletes `curve` of `sketch`.
+fn deleted(sketch: Id<SketchRec>, curve: Id<EntityRec>) -> OpRequest {
+    OpRequest::Sketch(SketchOp::DeleteItems(DeleteItems {
+        sketch,
+        items: SketchItems { entities: vec![curve], ..SketchItems::default() },
+    }))
+}
+
+/// The centre of the round `curve` of `held`.
+fn centre_of(held: &SketchRec, curve: Id<EntityRec>) -> Id<SketchPointRec> {
+    held.entities.get(curve).and_then(|e| e.kind.round_centre()).expect("a circle or an arc")
+}
+
 /// The steps whose problem the kept settle patches rather than builds whole: each walks a share of the records the
 /// settle from nothing walks ([`PATCHED_SHARE`]).
-const PATCHED: [&str; 5] = [CIRCLE_RESIZED, RECTANGLE_DRAWN, CIRCLE_DRAWN, ARC_DRAWN, RECTANGLE_DELETED];
+const PATCHED: [&str; 9] = [
+    CIRCLE_RESIZED,
+    RECTANGLE_DRAWN,
+    CIRCLE_DRAWN,
+    ARC_DRAWN,
+    RECTANGLE_DELETED,
+    CONCENTRIC_DELETED,
+    CIRCLE_DELETED,
+    ARC_DELETED,
+    ARC_OFF_A_LINE_DELETED,
+];
 
 /// The share of the records the settle from nothing walks that a patched step walks at most, as its inverse. Measured
 /// on this chain: patched, a circle drawn walked 152 records and a rectangle deleted 165, against 1 000 and 961 from
@@ -223,14 +303,23 @@ struct Walked {
 /// The start point of the first arc of the sketch.
 fn start_of_an_arc(drawn: &Drawn) -> Id<SketchPointRec> {
     let held = drawn.bench.sketch_held(drawn.sketch);
-    let start = held.entities.iter().find_map(|e| match &e.kind {
+    held.entities.iter().find_map(arc_start).expect("an arc")
+}
+
+/// The start point of the arc `curve` of `held`.
+fn start_of(held: &SketchRec, curve: Id<EntityRec>) -> Id<SketchPointRec> {
+    held.entities.get(curve).and_then(arc_start).expect("an arc")
+}
+
+/// The point `curve` starts at, for an arc.
+fn arc_start(curve: &EntityRec) -> Option<Id<SketchPointRec>> {
+    match &curve.kind {
         qymcad_doc::EntityKind::Arc(arc) => Some(arc.start),
         qymcad_doc::EntityKind::Line(_)
         | qymcad_doc::EntityKind::Circle { .. }
         | qymcad_doc::EntityKind::Ellipse { .. }
         | qymcad_doc::EntityKind::Spline { .. } => None,
-    });
-    start.expect("an arc")
+    }
 }
 
 #[test]
@@ -243,7 +332,8 @@ fn what_the_settle_keeps_answers_as_the_settle_from_nothing() {
     let mut walked = Walked::default();
     let mut posed = Walked::default();
     let mut drawn_alone = Vec::new();
-    for Step { name, request } in steps(&kept) {
+    let chain: Vec<Step> = steps(&kept).into_iter().chain(rounds_deleted(&kept)).collect();
+    for Step { name, request } in chain {
         let before = Walked { kept: walked.kept, afresh: walked.afresh };
         let mut made = Vec::new();
         let done = work_of(|| made = kept.bench.run(&request));
@@ -260,6 +350,14 @@ fn what_the_settle_keeps_answers_as_the_settle_from_nothing() {
             wrong.push(format!("{name}: made {made:?} kept, {again:?} from nothing"));
         }
         wrong.extend(differs(Twins { kept: &kept, afresh: &afresh }, name));
+        for bench in [&mut kept.bench, &mut afresh.bench] {
+            bench.undo_steps(1);
+        }
+        wrong.extend(differs(Twins { kept: &kept, afresh: &afresh }, &format!("{name}, undone")));
+        for bench in [&mut kept.bench, &mut afresh.bench] {
+            bench.redo_steps(1);
+        }
+        wrong.extend(differs(Twins { kept: &kept, afresh: &afresh }, &format!("{name}, done again")));
     }
     let first = own_points(&kept)[0];
     dragged(&mut kept, first);

@@ -30,7 +30,7 @@ derived data change). Among those faults it finds the components grounded inside
 - `NoticeBoard::told`, `NoticeBoard::told_since` - how many notices were ever said, and what was said after a count a reader remembered
 - `node_notice`, `NodeHealth` - the one rule of what a node of the tree says, over its error and its warning
 - `rebuild_said` - the one rule of what the end of a rebuild says, read from the rebuild's report, before it goes to the board through `NoticeBoard::rebuild_ended`
-- `faults`, `FaultCache`, `FaultRow`, `FaultSource` - every fault of the document and of its rebuild with its notice, heaviest first, remembered per document content and derived revision; a row says where it comes from (the document check, a value, a node, the assembly, what opening the file left out) so a click leads there
+- `faults`, `FaultCache`, `FaultRow`, `FaultSource` - every fault of the document and of its rebuild with its notice, heaviest first, remembered per document content and derived revision, the revision after one without a fault checked by what was written since; a row says where it comes from (the document check, a value, a node, the assembly, what opening the file left out) so a click leads there
 - `grounded_inside_moving` - the components grounded inside a sub-assembly that a joint moves in its parent, said in the faults and under the grounding list of the mates
 
 ## Must not

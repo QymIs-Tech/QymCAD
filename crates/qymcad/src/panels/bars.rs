@@ -682,7 +682,8 @@ pub(crate) fn command_button(
     let name = world.words.say(&named);
     let hint = Phrase::of_key(row.hint.clone());
     let lit = program.lit(command, bar.switches);
-    let lacks = program.lacks(command, bar.held, lit);
+    let lacks =
+        program.lacks(command, &crate::program::tool::ViewsOf { holding: bar.held, switches: bar.switches }, lit);
     let palette = &world.looks.palette;
     let tip = ButtonTip::Command(CommandTip { name: &named, hint: &hint, lacks: lacks.as_ref(), palette });
     let icon = world.looks.icon(&row.icon).unwrap_or(ButtonIcon::Glyph(ph::SQUARE));

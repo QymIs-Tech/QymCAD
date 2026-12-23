@@ -44,11 +44,11 @@ const KNOT_REMOVAL: Length = Length::mm(1e-9);
 /// A clamped cubic B-spline: `poles + 4` knots, non-decreasing, the first four and the last four equal, no inner
 /// knot more than three times; closed or open as it was made. Whether it closes is stored, not read off the poles:
 /// an open spline whose ends happen to meet was drawn open and keeps its ends.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(try_from = "SplineRecord", into = "SplineRecord")]
 pub struct BSpline {
-    knots: Vec<f64>,
-    poles: Vec<Point2>,
+    knots: Arc<[f64]>,
+    poles: Arc<[Point2]>,
     closure: Closure,
     /// What the spline was laid as and how long it is, remembered once worked out: shared by its clones, never part
     /// of what it is (equality, the file) - see [`laid`].
@@ -238,15 +238,15 @@ impl BSpline {
         if closure == Closure::Closed && !together {
             return Err(SplineRefusal::NotClosed);
         }
-        Ok(BSpline { knots, poles, closure, laid: Arc::default() })
+        Ok(BSpline { knots: knots.into(), poles: poles.into(), closure, laid: Arc::default() })
     }
 
     /// The cubic Bezier piece as a spline: the same curve, its knots 0 four times and 1 four times.
     #[must_use]
     pub fn bezier(piece: CubicBezier) -> BSpline {
         BSpline {
-            knots: vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
-            poles: vec![piece.start, piece.start_pull, piece.end_pull, piece.end],
+            knots: Arc::from([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]),
+            poles: Arc::from([piece.start, piece.start_pull, piece.end_pull, piece.end]),
             closure: Closure::Open,
             laid: Arc::default(),
         }
@@ -353,7 +353,7 @@ impl BSpline {
                 break;
             }
         }
-        BSpline { knots: net.knots, poles: net.poles, closure: self.closure, laid: Arc::default() }
+        BSpline { knots: net.knots.into(), poles: net.poles.into(), closure: self.closure, laid: Arc::default() }
     }
 
     /// The same curve with knot `knot` taken away as many times as the curve allows unchanged (within 1e-9 mm).
@@ -361,7 +361,7 @@ impl BSpline {
     pub fn without_knot(&self, knot: f64) -> BSpline {
         let mut net = self.net();
         net.remove_all(knot);
-        BSpline { knots: net.knots, poles: net.poles, closure: self.closure, laid: Arc::default() }
+        BSpline { knots: net.knots.into(), poles: net.poles.into(), closure: self.closure, laid: Arc::default() }
     }
 
     /// The piece of the curve over `span`, the same curve over the same parameter, clamped at both ends and open
@@ -484,11 +484,16 @@ impl BSpline {
         let mut knots: Vec<f64> = self.knots[..n].to_vec();
         knots.extend([hi; DEGREE]);
         knots.extend(next.knots[ORDER..].iter().map(|k| k + shift));
-        let mut poles = self.poles.clone();
+        let mut poles = self.poles.to_vec();
         poles.extend_from_slice(&next.poles[1..]);
         let mut joined_net = Net { knots, poles };
         joined_net.remove_all(hi);
-        BSpline { knots: joined_net.knots, poles: joined_net.poles, closure: Closure::Open, laid: Arc::default() }
+        BSpline {
+            knots: joined_net.knots.into(),
+            poles: joined_net.poles.into(),
+            closure: Closure::Open,
+            laid: Arc::default(),
+        }
     }
 
     /// The same curve over the run `run` of the parameter: each knot stands at the same share of the new run as it
@@ -517,7 +522,7 @@ impl BSpline {
                 k => run.from + (k - range.from) / width * onto,
             })
             .collect();
-        BSpline::new(knots, self.poles.clone(), self.closure)
+        BSpline::new(knots, self.poles.to_vec(), self.closure)
     }
 
     /// The same curve said closed or open.
@@ -525,7 +530,7 @@ impl BSpline {
     /// # Errors
     /// [`SplineRefusal::NotClosed`] when it is said closed and its first and last poles stand apart.
     pub fn closed(self, closure: Closure) -> Result<BSpline, SplineRefusal> {
-        BSpline::new(self.knots, self.poles, closure)
+        BSpline::new(self.knots.to_vec(), self.poles.to_vec(), closure)
     }
 
     /// The parameter held within the range.
@@ -581,7 +586,7 @@ impl BSpline {
 
     /// The working form.
     fn net(&self) -> Net {
-        Net { knots: self.knots.clone(), poles: self.poles.clone() }
+        Net { knots: self.knots.to_vec(), poles: self.poles.to_vec() }
     }
 }
 
@@ -784,6 +789,6 @@ impl From<BSpline> for SplineRecord {
             Closure::Open => StoredClosure::Open,
             Closure::Closed => StoredClosure::Closed,
         };
-        SplineRecord { knots: b.knots, poles: b.poles, closure }
+        SplineRecord { knots: b.knots.to_vec(), poles: b.poles.to_vec(), closure }
     }
 }

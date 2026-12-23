@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::listing::each_record;
+use super::listing::{Asked, each_record_of};
 use crate::{AnyId, DocView, Id, Node, held_by};
 
 /// THE NODE EVERY RECORD STANDS FOR in the timeline, looked up once for many questions: a node itself; the node holding
@@ -87,7 +87,10 @@ impl NodeReads {
     #[must_use]
     pub fn of(view: DocView<'_>, holders: &RecordNodes<'_>) -> NodeReads {
         let mut reads: BTreeMap<Id<Node>, BTreeSet<Id<Node>>> = BTreeMap::new();
-        each_record(view, &mut |entry| {
+        // of the items of a sketch only a projection names a record outside its sketch: the body it follows
+        let projections: BTreeSet<u64> =
+            view.sketches().iter().flat_map(|sketch| sketch.projections.ids()).map(Id::raw).collect();
+        each_record_of(view, Asked::Items(&projections), &mut |entry| {
             // an item of a sketch belongs to the node of its sketch, and what it names inside its own sketch is its own
             let home = entry.sketch().and_then(|sketch| view.sketch(sketch));
             let user = match home {

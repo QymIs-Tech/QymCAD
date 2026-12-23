@@ -149,67 +149,168 @@ fn any_of<T: Record>(record: &T) -> AnyId {
     T::any(record.id())
 }
 
-/// Hands every record of `store` to `f`.
+/// Which records a walk visits.
+#[derive(Clone, Copy)]
+pub(crate) enum Asked<'n> {
+    /// Every record.
+    Every,
+    /// Every record outside the sketches, and of the items of sketches those stored under these numbers.
+    Items(&'n BTreeSet<u64>),
+}
+
+/// Two states of one thing.
+pub(crate) struct Between<'a, R> {
+    /// The earlier.
+    pub(crate) was: &'a R,
+    /// The later.
+    pub(crate) now: &'a R,
+}
+
+// by hand: a derive would ask it of what is read
+impl<R> Clone for Between<'_, R> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<R> Copy for Between<'_, R> {}
+
+/// Hands the records of `store` that `asked` names to `f`, in the order of their ids.
 fn each_in<'a, T: Record>(
     store: &'a Store<T>,
     sketch: Option<Id<SketchRec>>,
     hold: fn(&'a T) -> Held<'a>,
+    asked: Asked<'_>,
     f: &mut dyn FnMut(RecordEntry<'a>),
 ) {
-    for (stored, record) in store.ids().zip(store.iter()) {
-        f(RecordEntry { held: hold(record), stored: T::any(stored), sketch });
+    let entry = |stored: Id<T>, record: &'a T| RecordEntry { held: hold(record), stored: T::any(stored), sketch };
+    match asked {
+        Asked::Every => {
+            for (stored, record) in store.ids().zip(store.iter()) {
+                f(entry(stored, record));
+            }
+        }
+        // looked up by number, or passed over, whichever reads less
+        Asked::Items(numbers) if numbers.len() < store.len() => {
+            for stored in numbers.iter().map(|raw| Id::from_raw(*raw)) {
+                if let Some(record) = store.get(stored) {
+                    f(entry(stored, record));
+                }
+            }
+        }
+        Asked::Items(numbers) => {
+            for (stored, record) in store.ids().zip(store.iter()).filter(|(id, _)| numbers.contains(&id.raw())) {
+                f(entry(stored, record));
+            }
+        }
     }
+}
+
+/// Hands the items of `sketch` that `asked` names to `f`, store by store.
+pub(crate) fn each_item<'v>(sketch: &'v SketchRec, asked: Asked<'_>, f: &mut dyn FnMut(RecordEntry<'v>)) {
+    let home = Some(sketch.id);
+    let SketchRec {
+        id: _,
+        name: _,
+        plane: _,
+        frame: _,
+        source: _,
+        points,
+        entities,
+        constraints,
+        figures,
+        patterns,
+        texts,
+        notes,
+        projections,
+        offsets,
+        contours,
+        remembered: _,
+    } = sketch;
+    each_in(points, home, Held::SketchPoint, asked, f);
+    each_in(entities, home, Held::Entity, asked, f);
+    each_in(constraints, home, Held::Constraint, asked, f);
+    each_in(figures, home, Held::Figure, asked, f);
+    each_in(patterns, home, Held::Pattern, asked, f);
+    each_in(texts, home, Held::Text, asked, f);
+    each_in(notes, home, Held::Note, asked, f);
+    each_in(projections, home, Held::Projection, asked, f);
+    each_in(offsets, home, Held::Offset, asked, f);
+    each_in(contours, home, Held::Contour, asked, f);
 }
 
 /// Hands every record of the document to `f`: every store, and every store inside every sketch. The one walk over
 /// every record of the program; a store added to the document is added here and every reader follows.
 pub fn each_record<'v>(view: DocView<'v>, f: &mut dyn FnMut(RecordEntry<'v>)) {
-    each_in(view.params(), None, Held::Param, f);
-    each_in(view.sketches(), None, Held::Sketch, f);
+    each_record_of(view, Asked::Every, f);
+}
+
+/// The records of the document that `asked` names handed to `f`, in the order of [`each_record`].
+pub(crate) fn each_record_of<'v>(view: DocView<'v>, asked: Asked<'_>, f: &mut dyn FnMut(RecordEntry<'v>)) {
+    let all = Asked::Every;
+    each_in(view.params(), None, Held::Param, all, f);
+    each_in(view.sketches(), None, Held::Sketch, all, f);
     for sketch in view.sketches().iter() {
-        let home = Some(sketch.id);
-        let SketchRec {
-            id: _,
-            name: _,
-            plane: _,
-            frame: _,
-            source: _,
-            points,
-            entities,
-            constraints,
-            figures,
-            patterns,
-            texts,
-            notes,
-            projections,
-            offsets,
-            contours,
-            remembered: _,
-        } = sketch;
-        each_in(points, home, Held::SketchPoint, f);
-        each_in(entities, home, Held::Entity, f);
-        each_in(constraints, home, Held::Constraint, f);
-        each_in(figures, home, Held::Figure, f);
-        each_in(patterns, home, Held::Pattern, f);
-        each_in(texts, home, Held::Text, f);
-        each_in(notes, home, Held::Note, f);
-        each_in(projections, home, Held::Projection, f);
-        each_in(offsets, home, Held::Offset, f);
-        each_in(contours, home, Held::Contour, f);
+        each_item(sketch, asked, f);
     }
-    each_in(view.timeline().nodes(), None, Held::Node, f);
-    each_in(view.planes(), None, Held::Plane, f);
-    each_in(view.points(), None, Held::Point, f);
-    each_in(view.axes(), None, Held::Axis, f);
-    each_in(view.components().store(), None, Held::Component, f);
-    each_in(view.connectors(), None, Held::Connector, f);
-    each_in(view.joints(), None, Held::Joint, f);
-    each_in(view.mates(), None, Held::Mate, f);
-    each_in(view.relations(), None, Held::Relation, f);
-    each_in(view.comp_patterns(), None, Held::CompPattern, f);
-    each_in(view.external_refs(), None, Held::ExternalRef, f);
-    each_in(view.sources(), None, Held::Source, f);
-    each_in(view.free_contours(), None, Held::FreeContour, f);
+    each_in(view.timeline().nodes(), None, Held::Node, all, f);
+    each_in(view.planes(), None, Held::Plane, all, f);
+    each_in(view.points(), None, Held::Point, all, f);
+    each_in(view.axes(), None, Held::Axis, all, f);
+    each_in(view.components().store(), None, Held::Component, all, f);
+    each_in(view.connectors(), None, Held::Connector, all, f);
+    each_in(view.joints(), None, Held::Joint, all, f);
+    each_in(view.mates(), None, Held::Mate, all, f);
+    each_in(view.relations(), None, Held::Relation, all, f);
+    each_in(view.comp_patterns(), None, Held::CompPattern, all, f);
+    each_in(view.external_refs(), None, Held::ExternalRef, all, f);
+    each_in(view.sources(), None, Held::Source, all, f);
+    each_in(view.free_contours(), None, Held::FreeContour, all, f);
+}
+
+/// The numbers of the records of one store written between two states of it, those taken out included; every number of
+/// both where the log does not say.
+fn written_in<T: Record>(between: Between<'_, Store<T>>, out: &mut BTreeSet<u64>) {
+    let Between { was, now } = between;
+    let ids = now.written_between(was).known().unwrap_or_else(|| was.ids().chain(now.ids()).collect());
+    for id in ids {
+        out.insert(id.raw());
+        // a damaged record stands under an id not its own: both are asked about
+        out.extend(now.get(id).map(|record| record.id().raw()));
+    }
+}
+
+/// The numbers of the items written between two states of a sketch.
+pub(crate) fn written_items(between: Between<'_, SketchRec>, out: &mut BTreeSet<u64>) {
+    let Between { was, now } = between;
+    let SketchRec {
+        id: _,
+        name: _,
+        plane: _,
+        frame: _,
+        source: _,
+        points,
+        entities,
+        constraints,
+        figures,
+        patterns,
+        texts,
+        notes,
+        projections,
+        offsets,
+        contours,
+        remembered: _,
+    } = now;
+    written_in(Between { was: &was.points, now: points }, out);
+    written_in(Between { was: &was.entities, now: entities }, out);
+    written_in(Between { was: &was.constraints, now: constraints }, out);
+    written_in(Between { was: &was.figures, now: figures }, out);
+    written_in(Between { was: &was.patterns, now: patterns }, out);
+    written_in(Between { was: &was.texts, now: texts }, out);
+    written_in(Between { was: &was.notes, now: notes }, out);
+    written_in(Between { was: &was.projections, now: projections }, out);
+    written_in(Between { was: &was.offsets, now: offsets }, out);
+    written_in(Between { was: &was.contours, now: contours }, out);
 }
 
 /// The records of `store` a walk of `w` changes, as changed.
@@ -321,8 +422,20 @@ impl DependencyIndex {
     /// that made it when `links` gives the table that says which node that is.
     #[must_use]
     pub fn of(view: DocView<'_>, links: NameLinks<'_>) -> DependencyIndex {
+        DependencyIndex::over(view, links, Asked::Every)
+    }
+
+    /// The index of the records outside the sketches, by id: who reads a contour. No item of a sketch reads one but a
+    /// contour nested in it.
+    #[must_use]
+    pub fn outside_sketches(view: DocView<'_>) -> DependencyIndex {
+        DependencyIndex::over(view, NameLinks::IdsOnly, Asked::Items(&BTreeSet::new()))
+    }
+
+    /// The index of the records `asked` names.
+    fn over(view: DocView<'_>, links: NameLinks<'_>, asked: Asked<'_>) -> DependencyIndex {
         let mut index = DependencyIndex::default();
-        each_record(view, &mut |entry| {
+        each_record_of(view, asked, &mut |entry| {
             let holder = entry.id();
             if let Some(sketch) = entry.sketch() {
                 index.inside.entry(sketch).or_default().insert(holder);

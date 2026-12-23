@@ -292,7 +292,7 @@ pub(crate) fn step_at_start(
     let at_root = ContextPath::root();
     let desk = TrialDesk::default();
     let at = Stamp { doc: history.head().rev, derived: Derived::empty().rev() };
-    let probe = Probe { desk: &desk, at, now: Instant::now(), asking: Asking::Only, threads };
+    let probe = Probe { desk: &desk, at, now: Instant::now(), asking: Asking::Only, threads, settle };
     let ctx = ApplyCtx { context: &at_root, facts: &NothingDerived, probe: &probe };
     let name = request.name(&history.head().view());
     Ok(history.run(name, settle, &mut |edit| run(request, edit, &ctx))?.applied)
@@ -420,7 +420,14 @@ impl Session {
         self.journal.note(&JournalEvent::Operation { name: operation_name(&name) });
         let at = host.stamp();
         let facts = Facts::new(Arc::clone(&host.derived), host.history.head().clone());
-        let probe = Probe { desk: &host.trials, at, now: self.clock, asking: Asking::Only, threads: &self.threads };
+        let probe = Probe {
+            desk: &host.trials,
+            at,
+            now: self.clock,
+            asking: Asking::Only,
+            threads: &self.threads,
+            settle: &self.settle,
+        };
         let ctx = ApplyCtx { context: &host.context, facts: &facts, probe: &probe };
         let settle = self.settle.reading(&facts);
         // the request asked as its preview asked it, before the history moves: its trial running is let finish
@@ -592,7 +599,14 @@ impl Session {
         let id = open.id;
         let at = host.stamp();
         let facts = Facts::new(Arc::clone(&host.derived), host.history.head().clone());
-        let probe = Probe { desk: &host.trials, at, now: self.clock, asking: Asking::Only, threads: &self.threads };
+        let probe = Probe {
+            desk: &host.trials,
+            at,
+            now: self.clock,
+            asking: Asking::Only,
+            threads: &self.threads,
+            settle: &self.settle,
+        };
         let ctx = ApplyCtx { context: &host.context, facts: &facts, probe: &probe };
         let follows = open.frames == Frames::Following
             && host.history.gesture().is_some_and(|g| request.follows_last_frame(g.pending.view()));

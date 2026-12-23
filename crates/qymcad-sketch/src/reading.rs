@@ -14,15 +14,16 @@ use qymcad_tool::UiRow;
 
 use qymcad_pick::BadgeRow;
 
+use crate::common::CurveNames;
 use crate::constraint_badges::{Standings, badge_rows};
 
 /// What a sketch was read to: how free it is and how its constraints stand.
 #[derive(Debug)]
 pub(crate) struct Reading {
     /// The freedom it leaves.
-    pub(crate) freedom: SketchFreedom,
+    pub(crate) freedom: Arc<SketchFreedom>,
     /// How its constraints stand.
-    pub(crate) standings: Standings,
+    pub(crate) standings: Arc<Standings>,
     /// The rows of the badges of its constraints ([`crate::constraint_badges::badge_rows`]): they follow the document
     /// and the standings alone, so they are found with them, not again on every frame the badges are laid.
     pub(crate) badges: Vec<BadgeRow>,
@@ -35,6 +36,8 @@ pub(crate) struct Known {
     pub(crate) reading: Option<Arc<Reading>>,
     /// The lines of its lineage.
     pub(crate) lineage: Arc<Vec<UiRow>>,
+    /// The names of its curves.
+    pub(crate) names: Arc<CurveNames>,
 }
 
 /// What was found of one sketch of one document, kept.
@@ -100,27 +103,36 @@ impl<T> SketchMemory<T> {
     }
 }
 
-/// The reading of the sketch of `from`, kept in `memory`: `None` while no solve answers for it. While a gesture is
+/// The readings of the sketches shown: those of the document at rest, and that of the frame of a gesture held, apart,
+/// so a frame does not put out the reading of the head it is read by.
+#[derive(Debug, Default)]
+pub(crate) struct Readings {
+    head: SketchMemory<Reading>,
+    frame: SketchMemory<Reading>,
+}
+
+/// The reading of the sketch of `from`, kept in `readings`: `None` while no solve answers for it. While a gesture is
 /// held its frames read the freedom and the standings of the head it began on, and only the badges, which stand on the
-/// points as they move, are laid again for the frame: a drag solved each frame anyway, and read again the freedom of a
-/// sketch costs its trials on every frame of the hand. The frame is not kept, so the head's reading stays found.
-pub(crate) fn read(memory: &SketchMemory<Reading>, from: &ReadFrom<'_>) -> Option<Arc<Reading>> {
+/// points as they move, are laid again, once a frame: a drag solved each frame anyway, and read again the freedom of a
+/// sketch costs its trials on every frame of the hand.
+pub(crate) fn read(readings: &Readings, from: &ReadFrom<'_>) -> Option<Arc<Reading>> {
     if from.key != from.head
-        && let Some(before) = memory.kept(from.head, from.sketch.id)
+        && let Some(before) = readings.head.kept(from.head, from.sketch.id)
     {
-        let badges = badge_rows(from.sketch, &before.standings);
-        return Some(Arc::new(Reading {
-            freedom: before.freedom.clone(),
-            standings: before.standings.clone(),
-            badges,
-        }));
+        return readings.frame.found(from.key, from.sketch.id, || {
+            Some(Reading {
+                freedom: Arc::clone(&before.freedom),
+                standings: Arc::clone(&before.standings),
+                badges: badge_rows(from.sketch, &before.standings),
+            })
+        });
     }
-    memory.found(from.key, from.sketch.id, || {
+    readings.head.found(from.key, from.sketch.id, || {
         let FreedomAnswer::Counted(freedom) = sketch_freedom(from.sketch, from.evaluation, from.probe) else {
             return None;
         };
         let standings = Standings::judged(from.sketch, from.evaluation, from.probe)?;
         let badges = badge_rows(from.sketch, &standings);
-        Some(Reading { freedom, standings, badges })
+        Some(Reading { freedom: Arc::new(freedom), standings: Arc::new(standings), badges })
     })
 }

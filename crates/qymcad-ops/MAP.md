@@ -1454,7 +1454,7 @@ The operation contract: what every family of requests answers before and while i
   - `pub fn components(&self) -> &[Id<ComponentRec>]` - The components of the path, the outermost first.
 - `pub struct CheckCtx` - What THE check of an operation reads: the document as it stands, the context worked in, the facts of the latest derived data and the trials it may ask for.
 - `impl<'a> CheckCtx<'a>`
-  - `pub fn revision(&self) -> Option<&'a DocState>` - The revision checked: the one the facts were read against, when the view shows that very document (the head a tool, a value field and a gesture are checked against); `None` for a draft an apply checks.
+  - `pub fn revision(&self) -> Option<&'a DocState>` - The revision checked: the one the facts were read against, when the view shows that very document (the head a tool, a value field and a gesture are checked against); `None` for a draft something is written in.
   - `pub fn evaluation(&self) -> Cow<'a, Evaluation>` - THE NUMBERS OF THE DOCUMENT CHECKED: the evaluation of the revision checked, else the document of the view evaluated now.
 - `pub struct ApplyCtx` - What an apply reads besides the draft: the context it runs in, the derived facts and the trials its check asks for.
 - `impl<'a> ApplyCtx<'a>`
@@ -1533,7 +1533,7 @@ The trials a check may ask for: whether a body operation or a node would land, t
   - `pub fn problem(&mut self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, as [`crate::sketch_problem`] builds it, bit for bit: patched from the problem asked last where the sketch allows ([`crate::sketch::KeptProblem`]).
   - `pub fn read_anew(&self) -> u64` - How many problems [`SketchReadings::read`] read anew, solved and diagnosed, since the readings were made: what a drag of the sketch's points costs past its own solves, every frame of it a problem of its own.
   - `pub fn solve(&mut self, problem: &SketchProblem, threads: &ThreadBudget) -> SketchSolution` - The solve of `problem` as an edit lands it ([`solve_sketch_on`]), through the memory of its sketch: what the check of a change of values and the check of a new dimension solve, each problem asked again keystroke after keystroke.
-  - `fn memory_of(&mut self, problem: &SketchProblem) -> SketchMemory` - The memory of the sketch of `problem`, taken out; a new one for a sketch not read before, the oldest let go past `READINGS_KEPT`.
+  - `fn memory_of(&mut self, problem: &SketchProblem) -> SketchMemory` - The memory of the sketch of `problem`, taken out; a new one for a sketch not read before.
 - `pub fn solve_sketch_on(problem: &SketchProblem, threads: &ThreadBudget) -> SketchSolution` - The solve of a sketch problem as an edit lands it: every step the solve takes, no clock, sizes held, on `threads`.
 - `pub fn drag_sketch_on(problem: &SketchProblem, drag: Drag, threads: &ThreadBudget) -> SketchSolution` - A FRAME OF A DRAG of a sketch problem on `threads`: the part of the point of `drag` solved with the point pulled softly towards the pointer ([`drag_request`]).
 - `pub fn drag_request(threads: &ThreadBudget, drag: Drag) -> SolveRequest<'_>` - The request of a frame of a drag: the point led by the pointer, the steps of a frame, no clock, a size no constraint sets left free as a position is - the request the released program solved a frame of a drag by.
@@ -1552,9 +1552,11 @@ The one delete policy of every record, and the removal of a set of records from 
 - `fn forget_body_marks(edit: &mut Edit<'_>, doomed: &BTreeSet<AnyId>)` - The marks of the bodies of the nodes removed taken off.
 - `fn remove_item(edit: &mut Edit<'_>, id: AnyId)` - Removes one item from the sketch that holds it.
 - `fn structure_in(refs: &RefSet, doomed: &BTreeSet<AnyId>) -> bool` - Whether `refs` holds a structural reference to a record of `doomed`.
-- `struct Gathered` - What the delete policy reads of a document, gathered once per delete.
+- `pub(crate) struct Gathered` - What the delete policy reads of a document, gathered once per delete.
 - `impl<'v> Gathered<'v>`
-  - `fn of(view: DocView<'v>) -> Gathered<'v>` - What a delete in the document `view` shows reads.
+  - `pub(crate) fn of(view: DocView<'v>) -> Gathered<'v>` - What a delete in the document `view` shows reads.
+  - `fn outside_sketches(view: DocView<'v>) -> Gathered<'v>` - What a delete of contours alone reads: no item of a sketch reads a contour but one nested in it.
+  - `pub(crate) fn deletion(&self, roots: &[AnyId], cascade: Cascade) -> BTreeSet<AnyId>` - Every record a delete of `roots` takes ([`deletion`]), for several deletes asked of one document.
   - `fn laid_by(&self, id: AnyId, out: &mut Vec<AnyId>)` - What goes with a record because it holds a place for it or was laid by it: the record a node holds and the node that holds a record, the copies of a pattern, the curves of a projection and of an offset.
   - `fn orphaned_connectors(&self, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - The connectors made for one joint or mate whose every joint and mate is going: made for them, they go with them.
   - `fn orphaned_sources(&self, doomed: &BTreeSet<AnyId>) -> Vec<AnyId>` - The embedded originals every reader of which is doomed: a file brought in goes with the part it came in as, as the released program took it (reported behaviour: the part deleted, its source stayed in the tree).
@@ -1902,6 +1904,7 @@ What the commit does after every edit, before the key is taken: the values evalu
   - `pub fn new(budget: ThreadBudget) -> OpsSettle` - The settle that solves on `budget`: the program's thread budget, the one the rebuild and the solvers share.
   - `pub fn forgetting(budget: ThreadBudget) -> OpsSettle` - THE SETTLE THAT KEEPS NOTHING FROM RUN TO RUN: every sketch solved, its problem built and its contours found from nothing, the whole path the kept memories of [`OpsSettle::new`] answer as, bit for bit - what a check compares them with.
   - `pub fn solved_marks(&self) -> crate::SolvedMarks` - THE SKETCHES THE SETTLES OF THIS SETTLE LEFT STANDING SOLVED, for the rebuild's copy of a sketch to answer at once ([`crate::solved_copy`]); shared by its clones, empty for one that keeps nothing.
+  - `pub(crate) fn kept(&self) -> &crate::sketch::KeptSettles` - What the solves of each sketch keep, for a check that solves as the settle will.
   - `pub(crate) fn budget(&self) -> &ThreadBudget` - The thread budget the sketch solves run on.
   - `pub fn solve_threads(&self) -> qymcad_threads::ThreadCount` - How many threads the sketch solves of this settle spread over: the cores of the setting, handed in at the start of the session and again when its pool moves.
   - `pub fn reading<'f>(&'f self, facts: &'f dyn DerivedFacts) -> SettleReading<'f>` - The settle of one run that reads `facts`, the derived data of the latest rebuild: what the edit door hands [`qymcad_doc::History::run`] and the release of a gesture, with the same facts its [`crate::ApplyCtx`] carries.
@@ -1972,6 +1975,18 @@ What holds a curve goes with the curve when it is laid again: a trim, a break, a
 - `fn carry_span(work: &mut Work<'_, '_>, change: SpanMove)` - Carries the curve references naming an arc of an ellipse by its span onto the span as it is laid now.
 - `pub(super) fn each_line_mut(kind: &mut ConstraintKind, f: &mut dyn FnMut(&mut LinePoints))` - Hands every line a constraint names by its ends as a direction or a straight to `f`, to be changed in place: a turn, a parallel, a square, a collinear, an angle, a touching, a point on it, a distance to it, a mirror axis, a curve reference to it.
 - `pub(super) fn ties_to_what_stays(sketch: &SketchRec, going: &BTreeSet<Id<SketchPointRec>>) -> Vec<AnyId>` - The ties between a point of `going` and a point that stays, which a move takes out: what moves keeps the ties among its own points and every dimension.
+
+## `qymcad_ops::sketch::caught`
+
+AN INDEX OF THE RECORDS OF A STORE CAUGHT UP FROM STEP TO STEP through the log of the store
+
+- `pub(super) trait Learns` - An index over records of the kind `T`.
+- `pub(super) struct Caught` - An index and the store it describes.
+- `pub(super) enum CaughtBy` - How an index was brought up to a store.
+- `pub(super) struct UpToDate` - An index standing at the store asked of.
+- `impl<T, I: Learns<T>> Caught<T, I>`
+  - `pub(super) fn up_to<'k>(kept: &'k mut Option<Caught<T, I>>, now: &Store<T>) -> UpToDate<'k, I>` - THE INDEX OF `now`, caught up from `kept`, the one read before, where the logs of the two stores reach back to one store (the store read before, or a store both were copied from - a check settles a copy beside the run), else read whole; kept in `kept` for the next.
+- `struct Since` - An index kept and the records written since the store it describes.
 
 ## `qymcad_ops::sketch::check::arms`
 
@@ -2092,13 +2107,11 @@ The pass of a frame of a held gesture over the contours of a sketch: only the cu
 - `pub(super) fn frame(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - THE PASS OF A FRAME that follows the frame before (see [`super::ContourPass::Frame`]): the curves that moved since the frame before and the curves tied to them ([`qymcad_curve2::arrange::tied`]) have their regions and open chains found again and matched to the contours of those curves; a contour of the group no region of it holds goes or waits as in the whole pass ([`super::left_behind`]); every other contour stands as it was.
 - `fn begun_from(edit: &Edit<'_>, sketch: Id<SketchRec>, refound: &Refound<'_>, kept: &mut KeptCurves)` - The first frame of a gesture follows the drawing it began from: the regions the sketch had are remembered with it, and a drawing dragged whole carries them from the first step on.
 - `struct FrameCurves` - The geometry curves of a sketch before the frame and now: before only where the base holds the sketch with the same texts, taken from the frame before where it laid them.
-- `fn frame_curves(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> FrameCurves` - The curves of the frame before and of this frame; only the curves of points that moved are laid again ([`laid_again`]).
+- `fn frame_curves(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> FrameCurves` - The curves of the frame before and of this frame; the sketch lays again only the curves of points that moved ([`SketchRec::geometry_curves`]).
 - `enum Moved` - What a frame moved: nothing, a group of the curves to find again, or so much that every contour is found again.
 - `fn moved_group(curves: &FrameCurves, kept: &mut KeptCurves) -> Moved` - The group of the curves that moved, by their places among the curves now; every contour is found again where the curves were added or taken away, or the group is empty or most of the sketch.
 - `struct Matched` - The contours a frame found, the ids matched to them by place, the contours looked at, and the ids found again.
 - `fn written_frame(sketch: &SketchRec, matched: &Matched<'_>) -> Result<SketchRec, Refusal>` - The sketch with every contour found written under its id.
-- `struct Relay` - The curves of a sketch laid before its points moved, and the sketch now.
-- `fn laid_again(relay: &Relay<'_>) -> Option<Vec<TaggedCurve<Id<EntityRec>>>>` - THE GEOMETRY CURVES OF THE SKETCH NOW, what [`SketchRec::geometry_curves`] lays, from the curves laid before its points moved: a curve none of whose points moved is the curve it was; only the curves of the points that moved are laid again.
 
 ## `qymcad_ops::sketch::contours::regions`
 
@@ -2109,6 +2122,18 @@ The regions of the contours of a sketch: the boundary of a contour, the parent o
 - `pub(super) fn region_around<T: Copy>(contour: &Contour<T>, all: &[Region<Id<EntityRec>>]) -> Option<usize>` - The place of the smallest region of the curves whose outer loop holds a loop of a text: a letter written inside a square lies in the square.
 - `fn inner_point<T: Copy>(contour: &Contour<T>) -> Option<Point2>` - A point just inside a counter-clockwise contour: off the middle of its first edge, to the left of its run.
 
+## `qymcad_ops::sketch::contours::standing`
+
+THE CONTOURS OF A SKETCH BY WHAT THEY ARE CUT FROM, caught up from pass to pass through the log of their store
+
+- `pub(super) struct ContourIndex` - The contours of one store by what they are cut from.
+- `impl ContourIndex`
+  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<Caught<ContourRec, ContourIndex>>, sketch: &SketchRec) -> Option<&'k ContourIndex>` - THE INDEX KEPT, caught up to the contours of `sketch` by the records written since.
+  - `pub(super) fn only_ones(&self, found: &[Found]) -> Vec<Option<Id<ContourRec>>>` - THE CONTOUR EACH FOUND ONE CAN ONLY BE: the one standing contour cut as it is, where no other found one is cut so; `None` for the rest, by the places of `found`.
+- `impl Learns<ContourRec> for ContourIndex`
+  - `fn learn(&mut self, contour: &ContourRec)`
+  - `fn forget(&mut self, contour: &ContourRec)`
+
 ## `qymcad_ops::sketch::contours`
 
 The contours of a sketch kept with stable ids. After every run that changed the curves or the texts of a sketch the
@@ -2118,17 +2143,17 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `pub(super) struct Refound` - What the contours of a sketch are found again from.
 - `pub(crate) enum ContourPass` - How far the contours of a sketch are found again.
 - `pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - Finds the contours of a sketch again when its curves, points or texts changed since the revision the edit started from, or when it has projected curves the rebuild laid again (they may stand elsewhere than its points say), keeps the id of every contour whose region is still there, and removes the others by the one delete policy (a node that read a removed contour stays, red with the cause).
-- `fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, known: Option<&[Found]>) -> Result<(), Refusal>` - The whole pass: every contour found again and matched, the contours of regions gone removed.
+- `fn drawn_otherwise(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>) -> bool` - Whether the contours of `sketch` are drawn of anything but what they were before the edit: its curves, its points and its texts, the size of the letters, the curves of its projections.
+- `fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, known: Option<&[Found]>, standing: Option<&ContourIndex>) -> Result<(), Refusal>` - The whole pass: every contour found again and matched, the contours of regions gone removed.
 - `fn write_found(contours: &mut StoreEdit<'_, ContourRec>, was: &Store<ContourRec>, record: ContourRec) -> Result<(), Refusal>` - `record` WRITTEN AMONG `contours` where `was`, the contours before the pass, holds another under its id or none: a contour written as it stood names it in the log of the store, and what reads the log reads every contour of the sketch for one line moved.
 - `fn settle_left(edit: &mut Edit<'_>, mut written: SketchRec, left: &[Id<ContourRec>]) -> Result<(), Refusal>` - THE SKETCH `written` PUT IN ITS SLOT with the contours `left` without a region settled ([`left_behind`]): those a node reads emptied to wait, the rest removed by the delete policy.
 - `struct Leftover` - The contours a pass left without a region, by what becomes of them.
 - `fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover` - WHAT BECOMES OF THE CONTOURS `left` WITHOUT A REGION: one a node still reads waits for its region - the node builds of its other contours meanwhile, red when none is left - and the region drawn again in its place takes its id ([`match_ids`]); one nothing reads goes.
 - `pub(crate) fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>])` - THE CONTOURS `waits` OF `sketch` MADE TO WAIT for their region ([`ContourRec::waiting`]): the one place the operations of a sketch make a contour wait - the pass of the contours, and the removal of a curve or a text.
-- `pub(crate) struct KeptCurves` - THE CURVES THE FRAME BEFORE FOUND ITS CONTOURS FROM, kept by the gesture that holds the frames of a drag ([`super::DragHold`]): the curves of the revision a frame starts from are the curves of the frame before, which laid them already.
-- `struct LaidFrom` - Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
+- `pub(crate) struct KeptCurves` - WHAT THE FRAMES OF A DRAG FOUND THEIR CONTOURS FROM, kept by the gesture that holds them ([`super::DragHold`]): the stores of points and curves of the last frame and the curves the rebuild laid again, with what was found in them, and the groups of the curves.
+- `struct FoundFrom` - What the contours of a frame were found from, and what the whole pass found in it where the frame made one.
 - `impl KeptCurves`
-  - `fn take_for(&mut self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Option<Vec<TaggedCurve<Id<EntityRec>>>>` - The curves kept, where they were laid from the points and curves of `sketch` and from `relaid`.
-  - `fn keep(&mut self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>, curves: Vec<TaggedCurve<Id<EntityRec>>>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Keeps `curves`, laid from `sketch` and `relaid`, for the next frame, and answers them.
+  - `fn keep(&mut self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>)` - Keeps what the contours of this frame are found from: the points and the curves of `sketch`, and `relaid`.
   - `fn keep_found(&mut self, found: Vec<Found>)` - Keeps `found`, what [`find`] found in the sketch whose curves were kept last, a sketch of no text.
   - `pub(crate) fn found_for(&self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) -> Option<&[Found]>` - WHAT THE WHOLE PASS FINDS IN `sketch`, where the last frame found it: the sketch has no text (the loops of texts are found apart from the curves) and its points and curves are the stores the kept curves were laid from, with the same curves laid again by the rebuild, so [`find`] would lay the same curves and find the same.
 - `pub fn after_frames(edit: &mut Edit<'_>, began: &qymcad_doc::DocState, facts: &dyn crate::DerivedFacts, hold: Option<&super::DragHold>) -> Result<(), Refusal>` - THE CONTOURS AFTER A GESTURE WHOSE FRAMES FOLLOWED ONE ANOTHER: every sketch the gesture changed has the contours it began with put back and every contour found again from them by the whole pass, the contours of regions gone removed - what the whole pass of the last frame made when every frame was applied to where the gesture began.
@@ -2137,14 +2162,16 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `struct Before` - The contours a sketch held before the pass, as the matching reads them.
 - `fn texts_resized(edit: &Edit<'_>, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - Whether the height of a text of the sketch came out otherwise than in the revision the edit started from.
 - `fn in_place(found: &Found, old: &ContourRec) -> bool` - Whether the region `found` stands where the one `old` names stood: their boxes meet.
-- `fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id<ContourRec>) -> Vec<Id<ContourRec>>` - The id of every found contour: the id of the contour it was before when one matches, else a new one.
+- `fn match_ids(standing: Option<&ContourIndex>, before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id<ContourRec>) -> Vec<Id<ContourRec>>` - The id of every found contour: the id of the contour it was before when one matches, else a new one.
 - `fn curve_set(boundary: &[Id<EntityRec>]) -> BTreeSet<Id<EntityRec>>` - The curves of a boundary as a set.
 - `fn same_first<'a>(matchable: &[&'a ContourRec], found: &[Found], ids: &mut [Option<Id<ContourRec>>]) -> Vec<&'a ContourRec>` - The contours found matched to the ones that were the same ([`Same`]), the pairs of a group nearest marks first; answers the contours that were and are still unmatched.
 - `fn most_shared(free: &mut Vec<&ContourRec>, found: &[Found], ids: &mut [Option<Id<ContourRec>>])` - The contours left paired by the most curves shared, greedily, a closed one only with a closed one.
 - `fn redrawn(before: &Before<'_>, free: &[&ContourRec], found: &[Found], ids: &mut [Option<Id<ContourRec>>])` - A profile drawn again of new curves in the place of one deleted: one new contour of each closure and one gone of the same take its id where it stands in the old one's place.
 - `enum Same` - What makes a found contour the same as one that was: the loop of a text it is, or the curves it is cut from and whether it closes.
 - `impl Same`
-  - `fn of(glyph: Option<GlyphOf>, closure: ContourClosure, curves: BTreeSet<Id<EntityRec>>) -> Same` - The key of a contour of `glyph`, or else of `curves` closing as `closure` says.
+  - `fn as_found(found: &Found) -> Same` - The key of a contour found.
+  - `fn as_stored(contour: &ContourRec) -> Same` - The key of a contour that stands.
+  - `fn of(glyph: Option<GlyphOf>, closure: ContourClosure, boundary: &[Id<EntityRec>]) -> Same` - The key of a contour of `glyph`, or else of the curves of `boundary` closing as `closure` says.
 - `struct Group` - The found contours of one key and the contours that were, by their places.
 - `struct Close` - A found contour and one that was of the same key, and how far apart their marks stand.
 - `struct Pairing` - A found contour paired with one that was.
@@ -2566,19 +2593,19 @@ The copies of every held offset ([`OffsetRec`]) laid again from their source at 
 
 THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held at an end, the dimensions, and the
 
-- `pub(super) struct ConstraintIndex` - The index of the constraints of one store, and that store.
+- `pub(super) struct ConstraintIndex` - The index of the constraints of one store.
 - `pub(super) struct Named` - The constraints naming each point of a sketch, each constraint once.
 - `impl Named`
   - `pub(super) fn naming(&self, point: Id<SketchPointRec>) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints naming `point`; none for a point no constraint names.
   - `pub(super) fn count(&self, point: Id<SketchPointRec>) -> usize` - How many constraints name `point`.
 - `impl ConstraintIndex`
-  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex` - THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the logs of the two stores reach back to one store ([`qymcad_doc::Store::written_between`]: the store read before, or a store it and the sketch were both copied from - a check settles a copy beside the run), else read whole; kept in `kept` for the next.
-  - `pub(super) fn of(sketch: &SketchRec) -> ConstraintIndex` - The index of `sketch`'s constraints, read whole: one pass over them.
+  - `pub(super) fn caught_up<'k>(kept: &'k mut Option<Caught<ConstraintRec, ConstraintIndex>>, sketch: &SketchRec) -> &'k ConstraintIndex` - THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept` ([`Caught::up_to`]).
   - `pub(super) fn touchings(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The touchings not held at an end, in the order of their constraints.
   - `pub(super) fn dimensions(&self) -> impl Iterator<Item = Id<ConstraintRec>> + '_` - The constraints carrying a dimension, in their order.
   - `pub(super) fn named(&self) -> &Named` - The constraints naming each point.
-  - `fn learn(&mut self, record: &ConstraintRec)` - `record` taken into the index.
-  - `fn forget(&mut self, id: Id<ConstraintRec>)` - The constraint `id` taken out of the index, as the store it describes held it.
+- `impl Learns<ConstraintRec> for ConstraintIndex`
+  - `fn learn(&mut self, record: &ConstraintRec)`
+  - `fn forget(&mut self, record: &ConstraintRec)`
 
 ## `qymcad_ops::sketch::items`
 
@@ -2839,6 +2866,16 @@ What a constraint asked does to the sketch besides being laid, the check that ju
 - `pub(super) fn implied(sketch: &SketchRec, evaluation: &Evaluation, laid: Id<ConstraintRec>, probe: &dyn TrialProbe) -> Vec<Id<ConstraintRec>>` - LIFTS THE RELATIONS A NEW ONE MADE REDUNDANT: among the constraints laid before `laid`, a relation between lines (level, upright, parallel, square, equal, collinear) whose points are all points of the new one and whose removal frees no freedom is taken away, the latest first.
 - `pub(super) fn polygon_gives_turn(sketch: &mut SketchRec, kind: &ConstraintKind)` - A TIE OR A DIMENSION THAT TURNS A SIDE OF A POLYGON TAKES ITS TURN: each polygon a side of which `kind` turns - level, upright, at a heading, parallel, square or at an angle to another line - lets go of the turn it holds as it was drawn, so the person's tie holds it instead and the two do not argue.
 
+## `qymcad_ops::sketch::preparing`
+
+THE PREPARING OF A SKETCH FOR A SOLVE and what it remembers from step to step: the index of the constraints and the
+
+- `pub(super) struct KeptPreparing` - What the preparing of one sketch remembers; nothing remembered is the whole path.
+- `impl KeptPreparing`
+  - `pub(super) fn prepare(&mut self, sketch: &mut SketchRec)` - `sketch` PREPARED FOR A SOLVE: the centres of its rectangles in their middles, its touchings followed.
+  - `pub(super) fn held_for_size(&mut self, size: SizeRead<'_>) -> Vec<Id<SketchPointRec>>` - The points a solve of the sketch of `size` holds for a size ([`KeptRects::held_for_size`]).
+  - `pub(super) fn index(&mut self) -> &mut Option<Caught<ConstraintRec, ConstraintIndex>>` - The index of the constraints remembered, for a reader that catches it up itself.
+
 ## `qymcad_ops::sketch::project`
 
 Body geometry projected into a sketch: a projection record per edge reference or face outline, its curves laid from
@@ -2894,6 +2931,32 @@ A curve of a projection laid again as a curve of ANOTHER KIND: the edge it follo
   - `fn is_arc(&self, arc: ArcPoints) -> bool` - Whether `arc` names the arc it was.
   - `fn is_curve(&self, curve: &CurveRef) -> bool` - Whether `curve` names the curve it was.
 
+## `qymcad_ops::sketch::rect::kept`
+
+WHAT A SKETCH REMEMBERS OF ITS RECTANGLES from preparing to preparing: their frames by the points they stand on, and
+
+- `pub(in crate::sketch) struct KeptRects` - What is remembered of the rectangles of one sketch.
+- `struct Frames` - The rectangles of one store of figures.
+- `struct Examined` - The sketch the centres were last looked at in, before any was moved.
+- `pub(in crate::sketch) struct SizeRead` - What the points held for a size are read from.
+- `impl SizeRead<'_>`
+  - `fn moved(self, point: Id<SketchPointRec>) -> bool` - Whether the edit moved `point`.
+  - `fn reached(self) -> Option<BTreeSet<Id<SketchPointRec>>>` - The points the edit may have moved; `None` where the log does not tell.
+- `impl KeptRects`
+  - `pub(in crate::sketch) fn centres_to_middle(&mut self, sketch: &mut SketchRec, named: &Named)` - THE CENTRE OF A RECTANGLE DRAWN BY ITS CORNERS FOLLOWS THE CORNERS: put on the middle of the diagonal before a solve, where nothing but the rectangle names it ([`middle_of`]).
+  - `pub(in crate::sketch) fn held_for_size(&mut self, size: SizeRead<'_>, named: &Named) -> Vec<Id<SketchPointRec>>` - A RECTANGLE CHANGES ITS SIZE FROM WHERE IT WAS DRAWN: the points a solve holds still, where the sketch solves with them held, in the order of the rectangles ([`held_of`]).
+- `impl Examined`
+  - `fn due_in(self, sketch: &SketchRec, frames: &Frames) -> Option<BTreeSet<Id<FigureRec>>>` - The rectangles to look at again in `sketch`; `None` where a log does not tell what was written.
+- `impl Learns<FigureRec> for Frames`
+  - `fn learn(&mut self, record: &FigureRec)`
+  - `fn forget(&mut self, record: &FigureRec)`
+- `impl Frames`
+  - `fn standing_on(&self, points: &BTreeSet<Id<SketchPointRec>>) -> BTreeSet<Id<FigureRec>>` - The rectangles standing on any of `points`.
+- `fn middle_of(sketch: &SketchRec, frame: &RectFrame, named: &Named) -> Option<PointMove>` - Where the centre of the rectangle of `frame` goes: the middle of the diagonal, where nothing but the rectangle names it and it does not stand there to the bit.
+- `fn anchor_of(frame: &RectFrame) -> Id<SketchPointRec>` - The point a rectangle grows from.
+- `struct Placed` - A rectangle: its record and its frame.
+- `fn held_of(size: SizeRead<'_>, placed: Placed<'_>, named: &Named) -> Option<Id<SketchPointRec>>` - The point the rectangle `placed` holds for a size: its anchor - the centre of one drawn from its centre, the first corner of one drawn by its corners.
+
 ## `qymcad_ops::sketch::rect`
 
 The turn of a rectangle. A rectangle holds its own turn ([`super::draw::rect_own`]: a turn per side) until an angle
@@ -2911,9 +2974,7 @@ The turn of a rectangle. A rectangle holds its own turn ([`super::draw::rect_own
 - `const LONG_ENOUGH: f64` - A side shorter than this has no way to lay a dimension along.
 - `const ALONG: f64` - The share of its length a side may run across the axis of its dimension and still lie along it.
 - `pub(super) fn lay_along(sketch: &mut SketchRec, dims: &[Id<ConstraintRec>], by: Angle)` - THE DIMENSIONS `dims` TURNED BY `by` WITH THEIR SIDES, LAID ALONG THEM: a horizontal or vertical dimension of a side becomes one along the side, on the side of it it stood, as far from it - its offset turned with the side and read across the side as it stands now.
-- `pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named)` - THE CENTRE OF A RECTANGLE DRAWN BY ITS CORNERS FOLLOWS THE CORNERS: put on the middle of the diagonal before a solve, where nothing but the rectangle names it.
 - `pub(super) struct PointMove` - A point and where it goes.
-- `pub(super) fn held_for_size(sketch: &SketchRec, before: Option<&SketchRec>, led: Option<Id<SketchPointRec>>, named: &Named) -> Vec<Id<SketchPointRec>>` - A RECTANGLE CHANGES ITS SIZE FROM WHERE IT WAS DRAWN: the points a solve holds still, where the sketch solves with them held - the centre of a rectangle drawn from its centre, the first corner of one drawn by its corners.
 
 ## `qymcad_ops::sketch::refusals`
 
@@ -3135,23 +3196,27 @@ The judge of a constraint against the sketch it is put in: solved with it, the r
 What the solves of each sketch keep from run to run, shared by the clones of the settle that holds them.
 
 - `pub(crate) struct KeptSettles` - WHAT THE SOLVES OF EACH SKETCH KEEP FROM RUN TO RUN: the splits of its problems ([`SettleLayouts`]), so a part a step does not touch is answered from what it solved to before, bit for bit (`qymcad-solver` `kept_layout.rs`), instead of solved again: a constraint laid among 4 096 rectangles solves the part it ties, not the 4 096.
+- `pub(super) struct LayoutsBySketch` - WHAT THE SOLVES KEEP, BY SKETCH, shared by the clones: at most [`SETTLES_KEPT`] sketches, the one solved longest ago let go, so a sketch deleted or of another document keeps no stores alive past them.
 - `enum Remembering` - Whether the solves keep anything from run to run.
 - `struct KeptSettle` - What the solves of one sketch keep.
-- `const SETTLES_KEPT: usize` - How many sketches [`KeptSettles`] keeps the solves of: the sketch a person works in and those beside it a change reaches, as the readings of the checks keep theirs.
-- `impl std::fmt::Debug for KeptSettles`
+- `const SETTLES_KEPT: usize` - How many sketches [`LayoutsBySketch`] keeps the solves of: the sketch a person works in and those beside it a change reaches, as the readings of the checks keep theirs.
+- `impl std::fmt::Debug for LayoutsBySketch`
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `impl KeptSettles`
-  - `pub(crate) fn nothing() -> KeptSettles` - Solves that keep nothing from run to run.
+  - `pub(crate) fn nothing() -> KeptSettles` - Solves that keep nothing from run to run, nor does the rebuild that reads their marks.
   - `pub(crate) fn marks(&self) -> Option<&super::SolvedMarks>` - The sketches the settles left standing solved, shared with the rebuild; none marked for solves that keep nothing, as a whole path answers.
   - `pub(crate) fn shared_marks(&self) -> super::SolvedMarks` - The marks shared with the rebuild, empty for solves that keep nothing.
-  - `pub(super) fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts` - What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.
-  - `pub(super) fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts)` - What the solves of `sketch` keep now, the latest; the one solved longest ago let go past [`SETTLES_KEPT`].
+  - `pub(in crate::sketch) fn holding<R>(&self, sketch: Id<SketchRec>, run: impl FnOnce(&mut SettleLayouts) -> R) -> R` - `run` with what the settles of `sketch` keep ([`LayoutsBySketch::holding`]).
+- `impl LayoutsBySketch`
+  - `pub(super) fn holding<R>(&self, sketch: Id<SketchRec>, run: impl FnOnce(&mut SettleLayouts) -> R) -> R` - `run` with what the solves of `sketch` keep, taken out for as long and put back: no lock is held while it runs, so a trial on another thread that asks for the same sketch meanwhile starts from nothing and answers the same.
+  - `fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts` - What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.
+  - `fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts)` - What the solves of `sketch` keep now, the latest, in place of what another thread put back meanwhile; the one solved longest ago let go past [`SETTLES_KEPT`].
 
 ## `qymcad_ops::sketch::solve::layouts`
 
 What a settle keeps of the solves of one sketch from frame to frame: the splits of its three problems (every point
 
-- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the splits of the problem with the points held for a size and of the problem as it stands, and the curves its contours were found from.
+- `pub(crate) struct SettleLayouts` - What a settle keeps from frame to frame: the problem given out last with its three splits, what the preparing remembers, what the base of the edit said, and the curves the contours were found from.
 - `pub(super) enum Posed` - Which of the problems of a settle is solved.
 - `struct HeldMark` - The problem given out that a split of a problem holding points solved last, and the points it held.
 - `impl SettleLayouts`
@@ -3168,14 +3233,33 @@ THE SKETCHES A SETTLE LEFT STANDING SOLVED, for the rebuild to read: a mark hold
   - `fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result`
 - `pub(crate) struct Read` - What the check of a sketch reads beside the sketch: the curves of its projections laid and the numbers.
 - `struct SolvedMark` - A sketch left standing solved: what it was, by the stores the settle wrote (held, so no later write can take their place), and what was read beside it.
-- `struct NumberRead` - A number the problem of a sketch reads, by its bits; `None` for a value of no number (a fault).
+- `pub(super) struct NumberRead` - A number the problem of a sketch reads, by its bits; `None` for a value of no number (a fault).
 - `const MARKS_KEPT: usize` - How many sketches are marked: those a step and the steps beside it settle, as many as the settle keeps the solves of (`SETTLES_KEPT`), so a sketch whose solve is kept has its mark kept too.
 - `impl SolvedMarks`
+  - `pub(super) fn over(copies: LayoutsBySketch) -> SolvedMarks` - No sketch marked yet, the copies of the rebuild solved through `copies`.
+  - `pub(super) fn copies(&self) -> &LayoutsBySketch` - What the copies of the rebuild keep of their solves.
   - `pub(crate) fn put(&self, sketch: &SketchRec, read: Read<'_>)` - `sketch` marked as standing solved with what was read beside it, the latest; the oldest let go past [`MARKS_KEPT`], an earlier mark of the same sketch replaced.
   - `pub(crate) fn stands(&self, sketch: &SketchRec, read: Read<'_>) -> bool` - WHETHER `sketch` IS MARKED STANDING SOLVED as it is, with what is read beside it: the very stores the settle wrote, the same frame, curves laid and numbers.
 - `impl SolvedMark`
   - `fn is(&self, sketch: &SketchRec, read: Read<'_>) -> bool` - Whether the mark is of `sketch` as it is, with what is read beside it: the very stores the settle wrote, the same frame, curves laid and numbers.
-- `fn numbers_read(sketch: Id<SketchRec>, evaluation: &Evaluation) -> Vec<NumberRead>` - The numbers the problem of `sketch` reads: its dimensions and the numbers typed on its items, each with its key.
+- `pub(super) fn numbers_read(sketch: Id<SketchRec>, evaluation: &Evaluation) -> Vec<NumberRead>` - The numbers the problem of `sketch` reads: its dimensions and the numbers typed on its items, each with its key.
+
+## `qymcad_ops::sketch::solve::reached`
+
+THE ONE SOLVE OF A SKETCH AN EDIT CHANGED, as a settle writes it and as a check of a value asks it: the sketch
+
+- `pub(super) struct Posing` - What the solve of a changed sketch is posed from.
+- `pub(super) trait Landing` - Where a solve lands: the draft of a run, or the copy of a check.
+- `struct OnCopy` - The landing of a check: every value not reached refuses, and the ids are the copy's own.
+- `impl Landing for OnCopy`
+  - `fn refuses(&self) -> bool`
+  - `fn fresh(&mut self) -> Id<ConstraintRec>`
+- `pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe, facts: &dyn DerivedFacts) -> Result<(), Refusal>` - THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out otherwise in the revision the scratch made than in the one it began on (a parameter it reads set anew), solved as the settle of the run solves it ([`solved_into`]) from the memory of that settle ([`TrialProbe::settle`]) with its projections written where `facts` lay them, refuses the change where it held before and holds no more, so the check of a value answers what the first solve of its run does.
+- `pub(super) fn solved_into(sketch: &mut SketchRec, posing: Posing<'_>, layouts: &mut SettleLayouts, landing: &mut dyn Landing) -> Result<(), Refusal>` - THE SOLVE OF `sketch`, prepared here and written back into it: with the points a value typed anew does not size held where the rows hold with them, then with those held for a size, then as it stands ([`solve_settled`]); a touching the solve carried past an end of a curve is held at that end and the sketch solved again.
+- `struct Solved` - A solve and the problem it solved.
+- `fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - What a solve reached written into `written`; one that did not reach refuses where `refuses` says (asked only then), and is written as far as it got otherwise.
+- `pub(super) struct BaseSaid` - What the solve of the revision an edit started from said, with what it was read from.
+- `fn held_before(posing: Posing<'_>, layouts: &mut SettleLayouts) -> bool` - Whether the sketch solved in the revision the edit started from (a sketch new in the edit counts as solved): solved whole once a revision and remembered, asked again by every figure of a value that is not reached.
 
 ## `qymcad_ops::sketch::solve`
 
@@ -3183,25 +3267,22 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 
 - `pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &KeptSettles) -> Result<(), Refusal>` - Solves every sketch the edit changed, and every sketch a value read by it changed for, against the revision the edit started from, writes the solved points back and lays the driven copies again from their sources.
 - `pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool` - WHETHER `sketch` SOLVES with the numbers of `evaluation`, asked of `probe`, prepared as a settle prepares it (the centres of rectangles in their middles, the touchings followed): a sketch with nothing to solve solves, and a solve not answered judges nothing - it is taken as solving.
-- `fn prepared(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>)` - `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its touchings followed, the index of its constraints caught up in `kept` ([`ConstraintIndex`]), which names the points a settle holds for a size.
 - `pub(crate) enum Solver` - Who solves the sketch a check or a settle asks about.
 - `enum SolveSaid` - What a solve said of a sketch.
 - `pub(super) fn reading_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<std::sync::Arc<crate::SketchReading>>` - THE READING OF `problem` by `solver`: its solve and the rank of its rows at the solution; `None` when the solver was busy.
 - `fn solve_said(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -> SolveSaid` - THE ONE READING OF WHETHER `sketch` SOLVES with the numbers of `evaluation`, solved by `solver` as it stands: a sketch with nothing to solve solves.
 - `pub(super) fn problem_by(sketch: &SketchRec, evaluation: &Evaluation, solver: Solver<'_>) -> SketchProblem` - THE PROBLEM `sketch` PUTS TO THE SOLVER with the numbers of `evaluation`, bit for bit what [`sketch_problem`] builds: the probe's patched from the problem it built last ([`TrialProbe::sketch_problem`]), else built whole.
 - `pub(super) fn solution_by(problem: &SketchProblem, solver: Solver<'_>) -> Option<SketchSolution>` - THE SOLVE OF `problem` by `solver`, the solve an edit lands; `None` when the solver was busy.
-- `pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe) -> Result<(), Refusal>` - THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out otherwise in the revision `after` than in `base` (a parameter it reads set anew), solved by `probe` with the numbers the commit of `after` worked out, refuses the change where it held before and holds no more - the refusal the settle of the run meets ([`unreached`]), so the check of a value answers what its run will do.
 - `pub(super) fn settle_sketch(edit: &mut Edit<'_>, id: Id<SketchRec>, settling: Settling<'_>, layouts: &mut SettleLayouts, marks: Option<&SolvedMarks>) -> Result<(), Refusal>` - The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild laid them, the sketch solved and written back, its driven copies laid, its contours found again.
-- `fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks)` - `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and its constraints by the index the settle kept: what the rebuild's copy would find of it, found once here.
-- `struct Solved` - A solve of a settle and the problem it solved.
-- `struct Judge` - What a solve of the settle of the sketch `id` is read by: how far the solves go, the threads.
-- `impl Judge<'_>`
-  - `fn refuses(self, edit: &Edit<'_>) -> bool` - Whether a solve of the settle that did not reach refuses the run: it does, but a frame of a drag (a compromise with the pointer until the release solves it), a dimension laid that argues with the others (laid, the sketch showing the conflict), and a sketch that did not hold before the edit either.
-- `fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal>` - THE ONE READING OF A SOLVE, of a settle and of a check, the first and the one after a touching held past an end alike: what it reached written into `written`; one that did not reach refuses where `refuses` says (asked only then), and is written as far as it got otherwise.
+- `fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks)` - `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and prepared by what the settle remembers of it: what the rebuild's copy would find of it, found once here.
+- `struct OnDraft` - The landing of a run: the draft of the edit.
+- `impl Landing for OnDraft<'_, '_>`
+  - `fn refuses(&self) -> bool` - A frame of a drag does not refuse (a compromise with the pointer until the release solves it), nor does a dimension laid that argues with the others (laid, the sketch showing the conflict).
+  - `fn fresh(&mut self) -> Id<ConstraintRec>`
 - `struct Holds` - The points a settle tries to keep where they stand: those a value typed anew leaves alone, and those held for a size.
 - `fn solve_settled(problem: &SketchProblem, holds: Holds<'_>, solving: Solving<'_>, layouts: &mut SettleLayouts) -> SketchSolution` - THE SOLVE OF A SETTLE, the nearest change first: with every point a value typed anew does not size held still, where the sketch's own rows hold with them to [`HELD_SOLVED`] - the radius of a rounding of a square with no sizes typed 2 -> 4 moved its side 0.76 when every point was pulled alike, as a person resizing a rounding in a pro-CAD program sees only the rounding change; else the solve holding the points held for a size ([`solve_holding`]).
 - `fn radii_kept(problem: &SketchProblem, solution: &SketchSolution, held: &BTreeSet<qymcad_solver::sketch::PointKey>) -> bool` - Whether every circle whose centre `held` holds kept its radius in `solution`: holding a point holds no radius, and a circle beside the one sized could otherwise give way by growing in its place.
-- `fn solve_holding(problem: &SketchProblem, held: &[Id<SketchPointRec>], solving: Solving<'_>, layouts: &mut SettleLayouts) -> SketchSolution` - The solve of `problem` with the points `held` held still, where the sketch solves with them held ([`super::rect::held_for_size`]); else the solve of `problem` as it is.
+- `fn solve_holding(problem: &SketchProblem, held: &[Id<SketchPointRec>], solving: Solving<'_>, layouts: &mut SettleLayouts) -> SketchSolution` - The solve of `problem` with the points `held` held still, where the sketch solves with them held ([`super::rect::KeptRects::held_for_size`]); else the solve of `problem` as it is.
 - `fn request_of(solving: Solving<'_>) -> SolveRequest<'_>` - The request a settle solves with at its pace.
 - `struct Solving` - How a settle solves: the threads, the pace and when the points held for a size stay held.
 - `struct Marked` - The mark of the problem a settle was given out ([`KeptProblem::given`]) and what changed in it since the problem it was patched from.
@@ -3221,12 +3302,13 @@ The solve of a sketch: the one caller of [`qymcad_solver::sketch::solve`] and [`
 - `fn moved_dimensions(values: Evaluations<'_>, sketch: &SketchRec, dimensions: impl Iterator<Item = Id<ConstraintRec>>) -> Vec<Id<ConstraintRec>>` - The dimensions of the sketch whose value has another number now.
 - `fn still_for_values(sketch: &SketchRec, moved: &[Id<ConstraintRec>]) -> Vec<Id<SketchPointRec>>` - THE POINTS A CHANGE OF THE DIMENSIONS `moved` LEAVES ALONE: every point of the sketch but those the dimensions tie, the points of the curves about a centre they size (an arc's ends and centre for its radius) and the points those stand on.
 - `fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool` - Whether the edit lays a driving dimension new in the sketch `id`: one the check found arguing with the others is laid all the same ([`super::check::standing`]), so the settle writes what the solve reached.
-- `fn held_before(edit: &Edit<'_>, id: Id<SketchRec>, threads: &ThreadBudget) -> bool` - Whether the sketch solved in the revision the edit started from (a sketch new in the edit counts as solved).
 - `const STANDS_SOLVED: f64` - How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held its points off by.
 - `pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudget) -> Option<SketchRec>` - THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint.
+- `fn copy_solved(sketch: &SketchRec, read: marks::Read<'_>, threads: &ThreadBudget, layouts: &mut SettleLayouts) -> Option<SketchRec>` - [`solved_copy`] of a sketch not marked, by what the copies before kept in `layouts`: a sketch a solve left within its own tolerance and not within [`STANDS_SOLVED`] is asked for at every rebuild, and its parts that stand as they stood answer as they answered.
+- `struct Asked` - The mark of a problem given out and what changed in it, told apart from the problem.
 - `pub struct CopyRead` - What [`solved_copy`] reads of a sketch besides the sketch: the curves its projections were laid at, the numbers, and the sketches a settle left standing solved.
 - `enum Standing` - Whether a sketch stands where its constraints place it, read as the copy of the rebuild reads it.
-- `struct StandingRead` - What [`standing`] reads a sketch by: the index of its constraints kept, and how its problem is put.
+- `struct StandingRead` - What [`standing`] reads a sketch by: what its preparing remembers, and how its problem is put.
 - `struct Moving` - The copy of a sketch prepared and its problem, to solve.
 - `fn standing(sketch: &SketchRec, read: marks::Read<'_>, by: StandingRead<'_>) -> Standing` - WHETHER `sketch` STANDS SOLVED with what is read beside it: copied, its projections' curves written, prepared as a settle prepares it, its problem put by `problem_of` - it stands where the problem holds nothing, or where the preparing moved nothing and every row stands within rounding.
 
@@ -3304,9 +3386,9 @@ Two curves of a sketch made to touch ([`tangency`]): the constraint chosen by th
 - `fn followed(sketch: &SketchRec, index: &ConstraintIndex) -> Vec<Followed>` - The touchings of `sketch` not held at an end, by constraint, with their curves and the places they were read at: read off the index of its constraints, caught up to it ([`ConstraintIndex`]).
 - `struct Followed` - A touching of the sketch, its curves and the places it was read at.
 - `fn touching_now(sketch: &SketchRec, problem: &SketchProblem, followed: &Followed) -> Option<TouchPlaces>` - Where the curves of `followed` touch as the sketch stands, nearest the places they were read at.
-- `pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>)` - WHERE CURVES MADE TO TOUCH TOUCH NOW, written into their constraints before a solve: the solve takes the place of touching nearest it, so two curves that could touch at more places than one keep touching where they did.
+- `pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<Caught<ConstraintRec, ConstraintIndex>>)` - WHERE CURVES MADE TO TOUCH TOUCH NOW, written into their constraints before a solve: the solve takes the place of touching nearest it, so two curves that could touch at more places than one keep touching where they did.
 - `struct Moved` - A touching and the places it touches at now.
-- `pub(super) fn held_past_ends(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>, ids: &mut dyn FnMut() -> Id<ConstraintRec>) -> Result<bool, Refusal>` - EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other curve (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule a touching is laid by.
+- `pub(super) fn held_past_ends(sketch: &mut SketchRec, kept: &mut Option<Caught<ConstraintRec, ConstraintIndex>>, ids: &mut dyn FnMut() -> Id<ConstraintRec>) -> Result<bool, Refusal>` - EVERY TOUCHING A SOLVE CARRIED PAST AN END of a curve that has ends, held at that end: the end put on the other curve (unless it is a point of that curve already or of the sheet's frame) and the touching read at it, by the rule a touching is laid by.
 - `struct PastHeld` - A touching carried past an end, and that end.
 - `struct Sides` - The two curves of a pair, read off the sketch, in the order of the pair.
 - `struct SharedEnd` - An end two curves share, and its places along each as drawn.
@@ -3345,10 +3427,13 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where poin
   - `fn layers_stand(&self, sketch: &SketchRec, evaluation: &Evaluation) -> bool` - WHETHER THE LAYERS OF `sketch` STAND AS THEY STOOD IN THE SKETCH KEPT: the stores of the patterns, the offsets and the projections the same, and what the patterns hold by their images - read with the numbers of `evaluation` - read anew alike.
   - `fn of(sketch: &SketchRec, evaluation: &Evaluation, built: Built) -> Kept`
   - `fn patched(&self, sketch: &SketchRec, evaluation: &Evaluation, mark: u64) -> Option<Patch>` - The problem kept patched to `sketch`, as a copy given out under `mark`, with what the patch touched; `None` where it cannot be, the problem then to be built whole.
+  - `fn held_by_figures(&self, sketch: &SketchRec, figures: &BTreeSet<Id<FigureRec>>) -> Vec<Id<ConstraintRec>>` - The constraints the `figures` made, changed or taken out held themselves by before and now: laid again, each takes the role the figures give it now.
+  - `fn numbers_moved(&self, sketch: &SketchRec, evaluation: &Evaluation) -> Vec<Id<ConstraintRec>>` - The dimensions whose number moved, a parameter they read typed anew: laid again as ones written.
   - `fn landing(&self, sketch: &SketchRec, written: &Writes<'_>) -> Option<Landing>` - WHERE WHAT WAS WRITTEN LANDS IN A WHOLE BUILD, `None` where it moves a row the patch does not lay: the curves ([`Kept::curves_landing`]), the points ([`Kept::points_landing`]), and each figure written of no turn typed, before or now.
-  - `fn curves_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<EntityRec>>, past: Past, landing: &mut Landing) -> Option<()>` - Where the curves `written` land, put in `landing`; `None` where one moves a row the patch does not lay: each written a line before and now, made a line, or taken out a line; a circle made after every curve the problem was built from (`past`) about a centre no held radius names, an arc made so about a centre no touching names; a circle written about the same centre, which no held radius names; no curve of a layer.
-  - `fn points_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>, past: Past) -> Option<Vec<Id<SketchPointRec>>>` - The points of `written` taken out; `None` where a point written lands where the patch lays none: each held before or made after every point the problem holds (`past`), or taken out where no arc stands on it and no frame or layer pins it.
+  - `fn curves_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<EntityRec>>, past: Past, landing: &mut Landing) -> Option<()>` - Where the curves `written` land, put in `landing`; `None` where one moves a row the patch does not lay: each written a line before and now, made a line, or taken out a line; a circle made after every curve the problem was built from (`past`) or taken out, about a centre no held radius names, an arc made so or taken out about a centre no touching names; a circle written about the same centre, which no held radius names; no curve of a layer.
+  - `fn points_landing(&self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>, ends: Ends<'_>) -> Option<Vec<Id<SketchPointRec>>>` - The points of `written` taken out; `None` where a point written lands where the patch lays none: each held before or made after every point the problem holds, or taken out where no arc but one taken out with it stands on it and no frame or layer pins it.
   - `fn take_points(&mut self, gone: &[Id<SketchPointRec>])` - The points `gone` taken out of the problem: a whole build lays no point the sketch does not hold.
+  - `fn take_rounds(&mut self, taken: &BTreeSet<Id<EntityRec>>) -> RoundsTaken` - THE CIRCLES AND ARCS `taken` OUT OF THE PROBLEM: their radii, each radius after one a place nearer the start, and the two rows of each arc.
   - `fn resize_circles(&mut self, sketch: &SketchRec, resized: &[Id<EntityRec>]) -> Option<Vec<PointKey>>` - The circles `resized` with their radius at its place; answers their centres, whose parts the solve poses again.
   - `fn append_curves(&mut self, sketch: &SketchRec, made: &[Id<EntityRec>]) -> Vec<ConstraintKey>` - THE CIRCLES AND ARCS `made` LAID AT THE END, where a whole build lays a curve made after every other: the radius after every radius, an arc's two rows after every row of the curves and before the rows of the images of patterns, which a whole build lays last.
   - `fn append_points(&mut self, sketch: &SketchRec, written: &BTreeSet<Id<SketchPointRec>>)` - The points of `written` the problem does not hold yet, made after every point it holds, at its end: free, as a whole build lays a point no pin, frame or layer holds.
@@ -3356,6 +3441,8 @@ THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where poin
   - `fn lay_rows(&mut self, sketch: &SketchRec, evaluation: &Evaluation, laid: &BTreeSet<Id<ConstraintRec>>)` - The rows of the constraints `laid` laid again at the places a whole build puts them: the rows of the person first, by the id of their constraint.
 - `struct Writes` - The ids written into the points, the curves and the figures since the problem kept.
 - `struct Landing` - What a step wrote into the curves and the points, read where it lands in a whole build.
+- `struct RoundsTaken` - What went from a problem with the circles and arcs taken out of it.
+- `struct Ends` - What tells a point written where it lands: where the problem ends, and the circles and arcs taken out.
 - `struct Past` - The greatest raw id of a point the problem holds and the greatest id of a curve of the sketch it was built from: a record past both is new, laid at the end.
 - `struct Since` - A store as it stands and as the problem kept was built from it.
 - `impl<T> Clone for Since<'_, T>`

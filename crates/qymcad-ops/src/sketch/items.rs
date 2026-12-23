@@ -16,7 +16,7 @@ use super::geometry::axes;
 use super::shapes::is_line_between;
 use super::sizes::{SizeKept, figure_measure, held_dimension, lay_sizes, write_values};
 use super::work::Work;
-use crate::remove::{deletion, remove_all};
+use crate::remove::{Gathered, remove_all};
 use crate::{
     Applied, Cascade, DeleteItems, DragPoints, FigureSize, PlacePoints, SetFigure, SetNote, SetText, SketchItems,
     SketchSize,
@@ -61,13 +61,14 @@ pub(crate) fn delete_items(edit: &mut Edit<'_>, op: &DeleteItems) -> Result<Appl
     if let Some(sketch) = edit.view().sketch(op.sketch) {
         asked.retain(|id| !matches!(id, AnyId::SketchPoint(point) if follows_body(sketch, *point)));
     }
-    let first = deletion(edit.view().as_view(), &asked, Cascade::Alone);
+    let gathered = Gathered::of(edit.view().as_view());
+    let first = gathered.deletion(&asked, Cascade::Alone);
     if let Some(sketch) = edit.view().sketch(op.sketch) {
         asked.extend(left_over(sketch, &first));
         asked.extend(lone_middles(sketch, &first));
         asked.extend(anchors_let_go(sketch, &first));
     }
-    let doomed = deletion(edit.view().as_view(), &asked, Cascade::Alone);
+    let doomed = gathered.deletion(&asked, Cascade::Alone);
     let kept = edit.view().sketch(op.sketch).map(|sketch| kept_sides(sketch, &doomed)).unwrap_or_default();
     remove_all(edit, &doomed)?;
     let mut work = Work::open(edit, op.sketch)?;
@@ -311,13 +312,16 @@ pub(super) fn set_note(edit: &mut Edit<'_>, op: &SetNote) -> Result<Applied, Ref
 pub(super) fn drag(edit: &mut Edit<'_>, op: &DragPoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
     let evaluation = super::work::numbers(edit);
     let floor = edit.base().view().sketch(op.sketch).map(round_radii).unwrap_or_default();
-    let doors = DragDoors {
-        solve: &mut |problem, led| probe.drag_sketch(problem, led),
-        problem: &mut |sketch, evaluation| probe.sketch_problem(sketch, evaluation),
-        floor: &floor,
-        led: None,
-    };
-    drag_solving(edit, op, &evaluation, doors)
+    probe.settle().kept().holding(op.sketch, |layouts| {
+        let doors = DragDoors {
+            solve: &mut |problem, led| probe.drag_sketch(problem, led),
+            problem: &mut |sketch, evaluation| probe.sketch_problem(sketch, evaluation),
+            preparing: &mut layouts.preparing,
+            floor: &floor,
+            led: None,
+        };
+        drag_solving(edit, op, &evaluation, doors)
+    })
 }
 
 /// What a drag of sketch points asks of its caller: the solve of the pull, and the problem the sketch puts to the
@@ -328,6 +332,8 @@ pub(super) struct DragDoors<'d> {
     pub(super) solve: &'d mut dyn FnMut(&qymcad_solver::sketch::SketchProblem, Drag) -> crate::SolveAnswer,
     /// The problem `sketch` puts to the solver with the numbers of the evaluation, as `sketch_problem` builds it.
     pub(super) problem: &'d mut dyn FnMut(&SketchRec, &qymcad_doc::Evaluation) -> qymcad_solver::sketch::SketchProblem,
+    /// What the preparing of the sketch remembers: the settle's for a run, the gesture's own for a frame.
+    pub(super) preparing: &'d mut super::preparing::KeptPreparing,
     /// The size of every circle and arc (its radius) and of every side of a polygon (its length) as the drag began
     /// ([`round_radii`]): a frame that shrinks one below [`LEAST_DRAGGED_SHARE`] of it is not written.
     pub(super) floor: &'d BTreeMap<Id<qymcad_doc::EntityRec>, f64>,
@@ -460,7 +466,7 @@ pub(super) fn drag_solving(
     evaluation: &qymcad_doc::Evaluation,
     doors: DragDoors<'_>,
 ) -> Result<Applied, Refusal> {
-    let DragDoors { solve, problem: problem_of, floor, led } = doors;
+    let DragDoors { solve, problem: problem_of, preparing, floor, led } = doors;
     let before = edit.base().view().sketch(op.sketch).cloned();
     let mut work = Work::open(edit, op.sketch)?;
     let Some((&lead, others)) = op.grip.split_first() else {
@@ -486,10 +492,9 @@ pub(super) fn drag_solving(
         }
     }
     let mut held: Vec<Id<SketchPointRec>> = others.to_vec();
-    let mut index = None;
-    let named = super::index::ConstraintIndex::caught_up(&mut index, &work.sketch).named();
-    held.extend(super::rect::held_for_size(&work.sketch, before.as_ref(), Some(lead), named));
-    super::touch::touchings_follow(&mut work.sketch, &mut index);
+    let size = super::rect::SizeRead { now: &work.sketch, before: before.as_ref(), led: Some(lead) };
+    held.extend(preparing.held_for_size(size));
+    super::touch::touchings_follow(&mut work.sketch, preparing.index());
     // the size of every round as this frame begins: a round dragged by its centre keeps it (the circle goes whole, its
     // tangent neighbours following), and so does one the pull would shrink to nothing
     let sizes = round_radii(&work.sketch);
@@ -560,7 +565,9 @@ pub(super) fn place(edit: &mut Edit<'_>, op: &PlacePoints, probe: &dyn crate::Tr
     if flat {
         return Err(super::refusals::no_size());
     }
-    super::touch::touchings_follow(&mut work.sketch, &mut None);
+    probe.settle().kept().holding(op.sketch, |layouts| {
+        super::touch::touchings_follow(&mut work.sketch, layouts.preparing.index());
+    });
     let problem = probe.sketch_problem(&work.sketch, &evaluation);
     if !problem.constraints.is_empty() {
         let keys: BTreeSet<_> = op.places.iter().map(|place| super::translate::pk(place.point)).collect();

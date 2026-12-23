@@ -38,8 +38,8 @@ pub use graft::*;
 
 pub use feature::{SketchReads, held_refs, sketches_read};
 pub use feature::{foreign_sketches, held_by, node_holding};
+pub(crate) use listing::{Asked, Between, Held, each_item, each_record_of, on_held, written_items};
 pub use listing::{DependencyIndex, RecordEntry, each_record, nodes_of_name};
-pub(crate) use listing::{Held, on_held};
 pub use node_reads::{BuildTurn, NodeReads, Read, RecordNodes, node_of};
 pub use topo::seen_at;
 

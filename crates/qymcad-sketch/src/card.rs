@@ -156,8 +156,9 @@ pub(crate) fn content(view: &BenchView<'_>, codes: &CardCodes, known: impl Fn(&S
         rows.push(UiRow::Note(Phrase::new(key!("sk-not-yet"))));
     }
     let unjudged = Standings::default();
-    let standings = reading.as_ref().map_or(&unjudged, |reading| &reading.standings);
-    rows.extend(listed(sketch, standings, codes, &InBox { editing: view.editing, evaluation: view.evaluation }));
+    let standings = reading.as_ref().map_or(&unjudged, |reading| reading.standings.as_ref());
+    let in_box = InBox { editing: view.editing, evaluation: view.evaluation, names: &known.names };
+    rows.extend(listed(sketch, standings, codes, &in_box));
     DeclaredPanel { rows }
 }
 
@@ -422,7 +423,6 @@ fn with_parts(names: &CurveNames, kind: &ConstraintKind, word: Key) -> Phrase {
 /// trash of its own.
 fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: &InBox<'_>) -> Vec<UiRow> {
     let mut items = Vec::new();
-    let names = CurveNames::of(sketch);
     for constraint in sketch.constraints.iter().filter(|c| is_listed(sketch, c)) {
         let Some(id) = item_code(constraint) else { continue };
         let dimension = constraint.dimension();
@@ -463,7 +463,7 @@ fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: 
                 let key = ValueKey::Dimension(DimensionValue { sketch: sketch.id, constraint: constraint.id });
                 (Phrase::new(word), dimension.is_some().then_some(key))
             }
-            None => (with_parts(&names, &constraint.kind, constraint_kind_key(&constraint.kind)), None),
+            None => (with_parts(in_box.names, &constraint.kind, constraint_kind_key(&constraint.kind)), None),
         };
         let tone = standings.tone(constraint.id);
         let argues = tone == BadgeTone::Conflict;
@@ -513,8 +513,11 @@ fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: 
     })]
 }
 
-/// What the list reads of the tool in hand: the record it reopened, and the numbers of the document.
+/// What the list reads besides the sketch: the record the tool in hand reopened, the numbers of the document, and the
+/// names of the curves.
 struct InBox<'v> {
+    /// The names of the curves of the sketch.
+    names: &'v CurveNames,
     editing: Option<AnyId>,
     evaluation: &'v Evaluation,
 }

@@ -3,6 +3,7 @@
 
 mod arc_ways;
 mod argues;
+mod at_rest;
 mod badges;
 mod bar;
 mod bar_said;

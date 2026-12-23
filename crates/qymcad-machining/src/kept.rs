@@ -5,11 +5,11 @@
 //! every number. The machine and the controller a setup keeps a copy of are read once for their bytes the same way:
 //! every row of the plan and every bar asks for them.
 
-use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_cam::{Applied, CamRefusal, CamSection, CutLoose, Doubted, KitPart, ProgramPlan, read_section};
 use qymcad_doc::{DocView, Refusal, Section, SectionChange};
+use qymcad_math::Latest;
 use qymcad_tool::SectionCode;
 use qymcad_tool::kit::KitFault;
 use qymcad_value::Code;
@@ -69,9 +69,9 @@ impl ReadOnce {
 pub(crate) struct OwnSection {
     code: SectionCode,
     /// The readings, the last asked first.
-    read: Arc<Mutex<VecDeque<ReadOnce>>>,
+    read: Arc<Mutex<Latest<ReadOnce, REMEMBERED>>>,
     /// The readings of the copies of kits, the last asked first.
-    kits: Arc<Mutex<VecDeque<KitOnce>>>,
+    kits: Arc<Mutex<Latest<KitOnce, KITS_REMEMBERED>>>,
 }
 
 impl OwnSection {
@@ -162,10 +162,10 @@ impl OwnSection {
         let bytes = section.main();
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
         let same = same_bytes(bytes);
-        let found = taken(&mut read, |once| same(&once.bytes));
+        let found = read.take(|once| same(&once.bytes));
         let mut once = found.unwrap_or_else(|| ReadOnce::new(Arc::clone(bytes), read_section(bytes).map(Arc::new)));
         let answer = ask(&mut once);
-        remember(&mut read, once, REMEMBERED);
+        read.keep(once);
         answer
     }
 
@@ -174,14 +174,14 @@ impl OwnSection {
     pub(crate) fn kit_read<T: KitPartRead>(&self, bytes: &Arc<[u8]>) -> Option<Arc<T>> {
         let mut kits = self.kits.lock().unwrap_or_else(PoisonError::into_inner);
         let same = same_bytes(bytes);
-        let found = taken(&mut kits, |once| once.part == T::PART && same(&once.bytes));
+        let found = kits.take(|once| once.part == T::PART && same(&once.bytes));
         let once = found.unwrap_or_else(|| KitOnce {
             part: T::PART,
             bytes: Arc::clone(bytes),
             read: T::parsed(bytes).map(|read| T::kept(Arc::new(read))),
         });
         let read = once.read.as_ref().and_then(T::of_kept).cloned();
-        remember(&mut kits, once, KITS_REMEMBERED);
+        kits.keep(once);
         read
     }
 
@@ -191,7 +191,7 @@ impl OwnSection {
         let Applied { section, change, made: _ } = applied;
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
         let once = ReadOnce::new(Arc::clone(&change.main), Ok(Arc::new(section)));
-        remember(&mut read, once, REMEMBERED);
+        read.keep(once);
         change
     }
 }
@@ -209,15 +209,4 @@ fn work_plans(section: &CamSection) -> Arc<[ProgramPlan]> {
 /// Whether bytes held are `bytes`: the same address, or the same bytes.
 fn same_bytes(bytes: &Arc<[u8]>) -> impl Fn(&Arc<[u8]>) -> bool + '_ {
     move |held| Arc::ptr_eq(held, bytes) || **held == **bytes
-}
-
-/// The reading among `readings` that is `same`, taken out to be put first again by [`remember`].
-fn taken<R>(readings: &mut VecDeque<R>, same: impl Fn(&R) -> bool) -> Option<R> {
-    readings.iter().position(same).and_then(|at| readings.remove(at))
-}
-
-/// `once` put first among the readings, the oldest past `most` let go.
-fn remember<R>(readings: &mut VecDeque<R>, once: R, most: usize) {
-    readings.push_front(once);
-    readings.truncate(most);
 }

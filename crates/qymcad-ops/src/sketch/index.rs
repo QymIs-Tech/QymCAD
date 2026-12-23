@@ -1,21 +1,19 @@
 //! THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held at an end, the dimensions, and the
 //! constraints naming each point - caught up from the one read before through the log of the store of constraints
-//! ([`qymcad_doc::Store::written_since`]), the records written read alone, instead of a pass over every constraint
+//! ([`Caught`]), the records written read alone, instead of a pass over every constraint
 //! for each. The one job owned here: what those three passes answer, the same bit for bit, read once a step.
 //! Measured on a sketch of 400 rectangles: one more rectangle walked 65 records for each rectangle of the sketch, 30 of
-//! them in these passes; with the index caught up, 40. The index holds the store it describes, so the next write into
-//! the constraints copies their table once - one copy against the passes it spares.
+//! them in these passes; with the index caught up, 40.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_doc::{ConstraintKind, ConstraintRec, Id, SketchPointRec, SketchRec, Store};
-use qymcad_math::work::{WorkKind, did};
+use qymcad_doc::{ConstraintKind, ConstraintRec, Id, SketchPointRec, SketchRec};
 
-/// The index of the constraints of one store, and that store.
-#[derive(Clone, Debug)]
+use super::caught::{Caught, Learns};
+
+/// The index of the constraints of one store.
+#[derive(Clone, Debug, Default)]
 pub(super) struct ConstraintIndex {
-    /// The store described, as it stood when the index was caught up.
-    store: Store<ConstraintRec>,
     /// The touchings not held at an end, by constraint.
     touchings: BTreeSet<Id<ConstraintRec>>,
     /// The constraints carrying a dimension.
@@ -43,39 +41,12 @@ impl Named {
 }
 
 impl ConstraintIndex {
-    /// THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept`, the index read before, where the logs of the two
-    /// stores reach back to one store ([`qymcad_doc::Store::written_between`]: the store read before, or a store it
-    /// and the sketch were both copied from - a check settles a copy beside the run), else read whole; kept in `kept`
-    /// for the next. Caught up through the log of the sketch alone, an index read for a check's copy is read whole
-    /// again for the run: 20 480 records a step among 4 096 rectangles.
-    pub(super) fn caught_up<'k>(kept: &'k mut Option<ConstraintIndex>, sketch: &SketchRec) -> &'k ConstraintIndex {
-        let now = &sketch.constraints;
-        let Some(mut index) = kept.take() else { return kept.insert(Self::of(sketch)) };
-        let Some(ids) = now.written_between(&index.store).known() else { return kept.insert(Self::of(sketch)) };
-        did(WorkKind::RecordWalked, ids.len());
-        for id in &ids {
-            index.forget(*id);
-            if let Some(record) = now.get(*id) {
-                index.learn(record);
-            }
-        }
-        index.store = now.clone();
-        kept.insert(index)
-    }
-
-    /// The index of `sketch`'s constraints, read whole: one pass over them.
-    pub(super) fn of(sketch: &SketchRec) -> ConstraintIndex {
-        did(WorkKind::RecordWalked, sketch.constraints.len());
-        let mut index = ConstraintIndex {
-            store: sketch.constraints.clone(),
-            touchings: BTreeSet::new(),
-            dimensions: BTreeSet::new(),
-            named: Named::default(),
-        };
-        for record in sketch.constraints.iter() {
-            index.learn(record);
-        }
-        index
+    /// THE INDEX OF `sketch`'s CONSTRAINTS, caught up from `kept` ([`Caught::up_to`]).
+    pub(super) fn caught_up<'k>(
+        kept: &'k mut Option<Caught<ConstraintRec, ConstraintIndex>>,
+        sketch: &SketchRec,
+    ) -> &'k ConstraintIndex {
+        Caught::up_to(kept, &sketch.constraints).index
     }
 
     /// The touchings not held at an end, in the order of their constraints.
@@ -92,8 +63,9 @@ impl ConstraintIndex {
     pub(super) fn named(&self) -> &Named {
         &self.named
     }
+}
 
-    /// `record` taken into the index.
+impl Learns<ConstraintRec> for ConstraintIndex {
     fn learn(&mut self, record: &ConstraintRec) {
         if matches!(record.kind, ConstraintKind::TangentCurves { at_end: None, .. }) {
             self.touchings.insert(record.id);
@@ -106,19 +78,16 @@ impl ConstraintIndex {
         });
     }
 
-    /// The constraint `id` taken out of the index, as the store it describes held it.
-    fn forget(&mut self, id: Id<ConstraintRec>) {
-        self.touchings.remove(&id);
-        self.dimensions.remove(&id);
-        if let Some(record) = self.store.get(id) {
-            record.kind.each_point(&mut |point| {
-                if let Some(naming) = self.named.by_point.get_mut(&point) {
-                    naming.remove(&id);
-                    if naming.is_empty() {
-                        self.named.by_point.remove(&point);
-                    }
+    fn forget(&mut self, record: &ConstraintRec) {
+        self.touchings.remove(&record.id);
+        self.dimensions.remove(&record.id);
+        record.kind.each_point(&mut |point| {
+            if let Some(naming) = self.named.by_point.get_mut(&point) {
+                naming.remove(&record.id);
+                if naming.is_empty() {
+                    self.named.by_point.remove(&point);
                 }
-            });
-        }
+            }
+        });
     }
 }

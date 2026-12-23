@@ -17,6 +17,8 @@ use qymcad_value::Ident;
 mod fixture;
 #[path = "audit/rows.rs"]
 mod rows;
+#[path = "audit/since.rs"]
+mod since;
 #[path = "common/wide.rs"]
 mod wide;
 

@@ -812,6 +812,15 @@ THE PAGE OF THE KEYS in the settings ("Mouse and selection -> Keys"): every acti
 - `fn columns(ui: &egui::Ui, shown: &Shown<'_>) -> Columns` - THE WIDTHS OF THE COLUMNS, measured as the released window measured them (`columns`): the key column as wide as its widest words (a chord, "press a key", "no key") on a button, the tools as two small buttons, the words of what a row does the rest, the gaps of the grid counted.
 - `fn row_tools(ui: &mut egui::Ui, shown: &Shown<'_>, row: &HotkeyRow, changed: &[ActionId], wide: f32) -> Vec<Ask>` - The tools of a row: back to the factory key once changed, and without a key once bound.
 
+## `qymcad::panels::kept_marks`
+
+THE MARKS OF THE SCENE KEPT from the frame that laid them. The one job owned here: the datums and the sketches as
+
+- `pub(super) struct KeptMarks` - THE MARKS OF THE SCENE LAID LAST: laid every frame, the sheet of a drawing of 3236 curves lays each of them and 4593 points for a window at rest.
+- `struct MarksKept` - The marks and what they were laid from.
+- `impl KeptMarks`
+  - `pub(super) fn of(&mut self, scene: &Arc<Scene>, shown: &View, open: Option<Id<SketchRec>>, freedom: Option<OpenFreedom>) -> &OverlayList` - The marks of `scene` in the view `shown`, the sketch `open` drawn by its `freedom`.
+
 ## `qymcad::panels::laid_sheet`
 
 THE SHEET OF THE OPEN SKETCH LAID FOR ITS PICK in the flat view, kept from the frame that laid it while the scene,
@@ -1881,10 +1890,12 @@ THE TOOL IN HAND, wired to the program: the read view its host is handed ([`Host
   - `fn row_picked(&mut self, record: AnyId)` - A RECORD A LIST OF A WORKBENCH NAMES, clicked: the pick of its row for the tool in hand, else the record selected, added to what is picked with Shift or the command key held.
   - `pub(crate) fn retry_previews(&mut self)` - ASK AGAIN every preview the session had not answered.
   - `pub(crate) fn tick_tool(&mut self, since: Duration)` - A FRAME OF THE VIEW for a tool that animates: the pointer where it stands, the time since the frame before.
-  - `pub(crate) fn lacks(&self, command: &CommandId, held: &Holding, lit: Lit) -> Option<Notice>` - WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is pressed; `None` for one that may, and for one `lit` ([`Program::lit`]), whose press puts its tool down.
+  - `pub(crate) fn lacks(&self, command: &CommandId, views: &ViewsOf<'_>, lit: Lit) -> Option<Notice>` - WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is pressed; `None` for one that may, and for one `lit` ([`Program::lit`]), whose press puts its tool down.
   - `pub(crate) fn lit(&self, command: &CommandId, switches: &qymcad_tool::PathSwitches) -> Lit` - Whether the command `command` is lit, the switches of the path bar standing as `switches`: its tool in hand.
 - `pub(crate) fn plate_hint(program: &Program, bench: &WorkbenchId) -> Option<Notice>` - THE HINT OF THE TOOL IN HAND ON ITS PLATE: the hint of the command row that took it (the row lit), unless the tools of its workbench `bench` say their own ([`ToolHint::Own`]).
+- `pub(crate) struct ViewsOf` - What the read views take from the hand and the path bar, gathered once for all who are shown in a frame.
 - `pub(crate) fn with_views<R>(world: &World, holding: &Holding, act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R) -> R` - THE READ VIEWS OF THE WORLD the tool host and the workbenches are handed, made in this one place and handed to `act`.
+- `pub(crate) fn with_views_of<R>(world: &World, views: &ViewsOf<'_>, act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R) -> R` - [`with_views`] over what is gathered already: the buttons of a bar are read over one gathering.
 - `pub(crate) struct Holding` - What the tool in hand holds of the document, as the workbenches read it: the records in its slots, and the record it reopened for editing.
 - `pub(crate) fn held_records(tools: &ToolHost) -> Holding` - What the tool in hand holds of the document; nothing with nothing in hand.
 - `fn zoom_of(view: &qymcad_view::View) -> GrabReach` - The reach of a pick at the zoom `view` stands at, as the viewport gives a pick its reach.

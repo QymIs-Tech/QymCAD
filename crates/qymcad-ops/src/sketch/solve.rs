@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimensionValue, DocState, DocView, Edit, EntityKind, EntityRec, Evaluation, Id,
-    IdAlloc, Refusal, SketchItem, SketchPointRec, SketchRec, ValueKey,
+    Refusal, SketchItem, SketchPointRec, SketchRec, ValueKey,
 };
 use qymcad_math::tol;
 use qymcad_solver::sketch::{
@@ -25,7 +25,7 @@ use qymcad_solver::sketch::{
 use qymcad_threads::ThreadBudget;
 
 use super::contours::{ContourPass, Refound};
-use super::index::ConstraintIndex;
+use super::preparing::KeptPreparing;
 use super::translate::{RowKey, sketch_problem};
 use super::{follow, relaid};
 use crate::{DerivedFacts, ReadAnswer, SolveAnswer, TrialProbe, solve_sketch_on};
@@ -35,13 +35,16 @@ mod judge;
 mod kept;
 mod layouts;
 mod marks;
+mod reached;
 
+use back::read_back;
 pub(super) use back::write_back;
-use back::{read_back, unreached};
 pub(crate) use kept::KeptSettles;
 use layouts::Posed;
 pub(crate) use layouts::SettleLayouts;
 pub use marks::SolvedMarks;
+pub(crate) use reached::values_reached;
+use reached::{Landing, Posing, solved_into};
 
 pub(super) use judge::{
     Independence, Judged, Judging, Pin, candidate_holds, candidate_misfit, independence, pin_holding, reference_rows,
@@ -58,10 +61,7 @@ pub use judge::{RepeatedPins, repeated_pins};
 pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &KeptSettles) -> Result<(), Refusal> {
     let touched = touched(edit.base(), edit.view().as_view(), settling.evaluation);
     for id in touched {
-        let mut layouts = kept.take(id);
-        let settled = settle_sketch(edit, id, settling, &mut layouts, kept.marks());
-        kept.put(id, layouts);
-        settled?;
+        kept.holding(id, |layouts| settle_sketch(edit, id, settling, layouts, kept.marks()))?;
     }
     Ok(())
 }
@@ -71,17 +71,8 @@ pub(crate) fn solve_touched(edit: &mut Edit<'_>, settling: Settling<'_>, kept: &
 /// not answered judges nothing - it is taken as solving.
 pub(super) fn solves(sketch: &SketchRec, evaluation: &Evaluation, probe: &dyn TrialProbe) -> bool {
     let mut copy = sketch.clone();
-    prepared(&mut copy, &mut None);
+    probe.settle().kept().holding(sketch.id, |layouts| layouts.preparing.prepare(&mut copy));
     solve_said(&copy, evaluation, Solver::Probe(probe)) != SolveSaid::Fails
-}
-
-/// `sketch` PREPARED FOR A SOLVE, by a settle and a check alike: the centres of its rectangles in their middles, its
-/// touchings followed, the index of its constraints caught up in `kept` ([`ConstraintIndex`]), which names the points
-/// a settle holds for a size.
-fn prepared(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>) {
-    let index = ConstraintIndex::caught_up(kept, sketch);
-    super::rect::centres_to_middle(sketch, index.named());
-    super::touch::touchings_follow(sketch, kept);
 }
 
 /// Who solves the sketch a check or a settle asks about.
@@ -94,7 +85,7 @@ pub(crate) enum Solver<'a> {
 }
 
 /// What a solve said of a sketch.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SolveSaid {
     /// It solves, or holds nothing to solve.
     Solves,
@@ -154,44 +145,6 @@ pub(super) fn solution_by(problem: &SketchProblem, solver: Solver<'_>) -> Option
     }
 }
 
-/// THE CHECK OF A CHANGE OF VALUES AGAINST THE SKETCHES THAT READ THEM: every sketch whose typed values come out
-/// otherwise in the revision `after` than in `base` (a parameter it reads set anew), solved by `probe` with the numbers
-/// the commit of `after` worked out, refuses the change where it
-/// held before and holds no more - the refusal the settle of the run meets ([`unreached`]), so the check of a value
-/// answers what its run will do. A solve not answered judges nothing.
-///
-/// # Errors
-///
-/// The refusal of a sketch that no longer holds: `sketch-value-not-reached` at the value left off.
-pub(crate) fn values_reached(ran: &crate::scratch::Scratched, probe: &dyn TrialProbe) -> Result<(), Refusal> {
-    let crate::scratch::Scratched { began: base, now: Some(after) } = ran else { return Ok(()) };
-    let evaluation = &after.evaluation;
-    let before = base.view();
-    let view = after.view();
-    for id in touched(base, view, evaluation) {
-        let (Some(was), Some(now)) = (before.sketch(id), view.sketch(id)) else { continue };
-        // prepared as the settle prepares it, so the check meets the touchings the run holds past an end
-        let mut copy = now.clone();
-        let mut index = None;
-        prepared(&mut copy, &mut index);
-        let held = || solve_said(was, &base.evaluation, Solver::Probe(probe)) == SolveSaid::Solves;
-        let problem = probe.sketch_problem(&copy, evaluation);
-        if problem.constraints.is_empty() {
-            continue;
-        }
-        let Some(solution) = solution_by(&problem, Solver::Probe(probe)) else { continue };
-        reached_into(&mut copy, Solved { problem: &problem, solution: &solution }, held)?;
-        // the second solve of the settle, after a touching held past an end, is checked as the run does it
-        let mut ids = IdAlloc::past(1, copy.constraints.iter().map(|c| c.id.raw()).max());
-        if super::touch::held_past_ends(&mut copy, &mut index, &mut || ids.fresh())? {
-            let problem = probe.sketch_problem(&copy, evaluation);
-            let Some(again) = solution_by(&problem, Solver::Probe(probe)) else { continue };
-            reached_into(&mut copy, Solved { problem: &problem, solution: &again }, held)?;
-        }
-    }
-    Ok(())
-}
-
 /// The settle of the sketch `id`, one the edit changed: the curves of its projections written where the last rebuild
 /// laid them, the sketch solved and written back, its driven copies laid, its contours found again. A sketch whose
 /// constraints do not all hold refuses the run, unless it did not hold before the edit either.
@@ -206,48 +159,20 @@ pub(super) fn settle_sketch(
     let Some(mut sketch) = edit.view().sketch(id).cloned() else {
         return Ok(());
     };
-    // a dimension typed anew or laid: what it sizes moves, the rest is tried still first
-    let index = ConstraintIndex::caught_up(&mut layouts.index, &sketch);
-    let values = Evaluations { before: &edit.base().evaluation, now: evaluation };
-    let moved = moved_dimensions(values, &sketch, index.dimensions());
     let relaid = relaid::relaid(&sketch, facts);
     relaid::write_back(&mut sketch, &relaid);
-    prepared(&mut sketch, &mut layouts.index);
-    let given = layouts.problem.given(&sketch, evaluation);
-    let problem = &given.problem;
-    let named = ConstraintIndex::caught_up(&mut layouts.index, &sketch).named();
-    let held = super::rect::held_for_size(&sketch, edit.base().view().sketch(id), None, named);
     let frame = matches!(pace, Pace::Frame(_)) || contours == ContourPass::Frame;
-    let marked = Marked { mark: given.mark, since: given.since.as_ref() };
-    let solving = Solving {
+    let base = edit.base().clone();
+    let posing = Posing {
+        values: Evaluations { before: &base.evaluation, now: evaluation },
+        was: base.view().sketch(id),
         threads,
         pace,
         hold: if frame { HoldKept::Always } else { HoldKept::WhereSolved },
-        given: Some(marked),
     };
-    let still = if frame { Vec::new() } else { still_for_values(&sketch, &moved) };
-    let holds = Holds { still: &still, size: &held };
-    let solved =
-        if problem.constraints.is_empty() { None } else { Some(solve_settled(problem, holds, solving, layouts)) };
-    let mut written = sketch;
-    let judge = Judge { id, pace, threads };
-    if let Some(solution) = &solved {
-        reached_into(&mut written, Solved { problem, solution }, || judge.refuses(edit))?;
-        // a touching the solve carried past an end of a curve is held at that end, and the sketch solved again - by a
-        // whole solve, as the released one held it (`solve_sketch_drag`); a frame of a gesture follows the touching
-        // and leaves the hold to the release
-        if !frame && super::touch::held_past_ends(&mut written, &mut layouts.index, &mut || edit.new_id())? {
-            // the problem patched from the one just solved: the splits solve what the hold touched
-            let again = layouts.problem.given(&written, evaluation);
-            let marked = Marked { mark: again.mark, since: again.since.as_ref() };
-            let solution = solve_settled(&again.problem, holds, Solving { given: Some(marked), ..solving }, layouts);
-            // the second solve is read as the first: one that does not reach refuses the run alike
-            let solved = Solved { problem: &again.problem, solution: &solution };
-            reached_into(&mut written, solved, || judge.refuses(edit))?;
-        }
-    }
+    solved_into(&mut sketch, posing, layouts, &mut OnDraft { edit: &mut *edit, id, pace })?;
     if let Some(slot) = edit.sketches().get_mut(id) {
-        *slot = written;
+        *slot = sketch;
     }
     follow::copies(edit, id, evaluation)?;
     let refound = Refound { sketch: id, evaluation, relaid: &relaid, pass: contours, threads: Some(threads) };
@@ -263,58 +188,34 @@ pub(super) fn settle_sketch(
 }
 
 /// `stored`, the sketch as a settle leaves it, marked in `marks` where it stands solved by the one rule of the copy
-/// ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and its
-/// constraints by the index the settle kept: what the rebuild's copy would find of it, found once here.
+/// ([`standing`]), its problem read from the problem the settle kept without a mark ([`KeptProblem::peeked`]) and
+/// prepared by what the settle remembers of it: what the rebuild's copy would find of it, found once here.
 fn mark_if_standing(stored: &SketchRec, read: marks::Read<'_>, layouts: &mut SettleLayouts, marks: &SolvedMarks) {
     let problems = &layouts.problem;
     let mut patched = |copy: &SketchRec| problems.peeked(copy, read.evaluation);
-    let by = StandingRead { index: &mut layouts.index, problem_of: &mut patched };
+    let by = StandingRead { preparing: &mut layouts.preparing, problem_of: &mut patched };
     if matches!(standing(stored, read, by), Standing::Stands) {
         marks.put(stored, read);
     }
 }
 
-/// A solve of a settle and the problem it solved.
-#[derive(Clone, Copy)]
-struct Solved<'s> {
-    problem: &'s SketchProblem,
-    solution: &'s SketchSolution,
-}
-
-/// What a solve of the settle of the sketch `id` is read by: how far the solves go, the threads.
-#[derive(Clone, Copy)]
-struct Judge<'j> {
+/// The landing of a run: the draft of the edit.
+struct OnDraft<'l, 'e> {
+    edit: &'l mut Edit<'e>,
     id: Id<SketchRec>,
-    pace: Pace<'j>,
-    threads: &'j ThreadBudget,
+    pace: Pace<'l>,
 }
 
-impl Judge<'_> {
-    /// Whether a solve of the settle that did not reach refuses the run: it does, but a frame of a drag (a compromise
-    /// with the pointer until the release solves it), a dimension laid that argues with the others (laid, the sketch
-    /// showing the conflict), and a sketch that did not hold before the edit either.
-    fn refuses(self, edit: &Edit<'_>) -> bool {
-        matches!(self.pace, Pace::Whole) && !lays_dimension(edit, self.id) && held_before(edit, self.id, self.threads)
+impl Landing for OnDraft<'_, '_> {
+    /// A frame of a drag does not refuse (a compromise with the pointer until the release solves it), nor does a
+    /// dimension laid that argues with the others (laid, the sketch showing the conflict).
+    fn refuses(&self) -> bool {
+        matches!(self.pace, Pace::Whole) && !lays_dimension(self.edit, self.id)
     }
-}
 
-/// THE ONE READING OF A SOLVE, of a settle and of a check, the first and the one after a touching held past an end
-/// alike: what it reached written into `written`; one that did not reach refuses where `refuses` says (asked only
-/// then), and is written as far as it got otherwise.
-fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnce() -> bool) -> Result<(), Refusal> {
-    let Solved { problem, solution } = solved;
-    let reached = match solution.result() {
-        SketchResult::Solved { geometry } => geometry,
-        SketchResult::Unsolved { best, .. } => {
-            if refuses() {
-                return Err(unreached(written, problem, solution));
-            }
-            best
-        }
-    };
-    write_back(written, problem, reached);
-    read_back(written, problem, reached);
-    Ok(())
+    fn fresh(&mut self) -> Id<ConstraintRec> {
+        self.edit.new_id()
+    }
 }
 
 /// The points a settle tries to keep where they stand: those a value typed anew leaves alone, and those held for a
@@ -323,7 +224,7 @@ fn reached_into(written: &mut SketchRec, solved: Solved<'_>, refuses: impl FnOnc
 struct Holds<'h> {
     /// Every point but what the values typed anew size ([`still_for_values`]); empty when no value moved alone.
     still: &'h [Id<SketchPointRec>],
-    /// The points held for a size ([`super::rect::held_for_size`]).
+    /// The points held for a size ([`super::rect::KeptRects::held_for_size`]).
     size: &'h [Id<SketchPointRec>],
 }
 
@@ -365,7 +266,7 @@ fn radii_kept(
 }
 
 /// The solve of `problem` with the points `held` held still, where the sketch solves with them held
-/// ([`super::rect::held_for_size`]); else the solve of `problem` as it is.
+/// ([`super::rect::KeptRects::held_for_size`]); else the solve of `problem` as it is.
 fn solve_holding(
     problem: &SketchProblem,
     held: &[Id<SketchPointRec>],
@@ -605,15 +506,6 @@ fn lays_dimension(edit: &Edit<'_>, id: Id<SketchRec>) -> bool {
     })
 }
 
-/// Whether the sketch solved in the revision the edit started from (a sketch new in the edit counts as solved).
-fn held_before(edit: &Edit<'_>, id: Id<SketchRec>, threads: &ThreadBudget) -> bool {
-    let base = edit.base();
-    let Some(sketch) = base.view().sketch(id) else {
-        return true;
-    };
-    solve_said(sketch, &base.evaluation, Solver::Threads(threads)) == SolveSaid::Solves
-}
-
 /// How far a constraint of a sketch may stand off where it holds and the sketch still be taken as solved, mm: the
 /// rounding of a solve that settled it (its points written to 1e-12) and far under the 0.3 um a file of the report held
 /// its points off by.
@@ -621,9 +513,9 @@ const STANDS_SOLVED: f64 = 1e-9;
 
 /// THE SKETCH AS ITS CONSTRAINTS PLACE IT, for building, the record itself untouched: `None` at once for a sketch its
 /// settle left standing solved, as it is, with what is read beside it ([`SolvedMarks`]); else a copy of `sketch` with
-/// the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the centres of
-/// rectangles in their middles, the touchings followed), solved whole on `threads` with the values of `read.evaluation`; no
-/// solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint. `None` when there is nothing to
+/// the curves of its projections written where `read.projected` lays them and made ready as an edit makes it (the
+/// centres of rectangles in their middles, the touchings followed), solved whole on `threads` with the values of
+/// `read.evaluation`; no solve is asked of a sketch standing within [`STANDS_SOLVED`] of every constraint. `None` when there is nothing to
 /// solve, when the solve does not reach a solution, or when the solution stands where the points stand already. A file
 /// whose points stood 0.3 um off their constraints built a film a fraction of a micron thick in a wall where a slot was
 /// drawn to its face; the body is built from the solved copy, and the document read back as it was saved stays
@@ -635,18 +527,42 @@ pub fn solved_copy(sketch: &SketchRec, read: CopyRead<'_>, threads: &ThreadBudge
     if marks.stands(sketch, marks::Read { projected, evaluation }) {
         return None;
     }
-    let mut whole = |copy: &SketchRec| sketch_problem(copy, evaluation);
-    let by = StandingRead { index: &mut None, problem_of: &mut whole };
-    let Standing::Moves(moving) = standing(sketch, marks::Read { projected, evaluation }, by) else {
-        return None;
+    let read = marks::Read { projected, evaluation };
+    marks.copies().holding(sketch.id, |layouts| copy_solved(sketch, read, threads, layouts))
+}
+
+/// [`solved_copy`] of a sketch not marked, by what the copies before kept in `layouts`: a sketch a solve left within
+/// its own tolerance and not within [`STANDS_SOLVED`] is asked for at every rebuild, and its parts that stand as they
+/// stood answer as they answered.
+fn copy_solved(
+    sketch: &SketchRec,
+    read: marks::Read<'_>,
+    threads: &ThreadBudget,
+    layouts: &mut SettleLayouts,
+) -> Option<SketchRec> {
+    let mut given = None;
+    let mut put = |copy: &SketchRec| {
+        let made = layouts.problem.given(copy, read.evaluation);
+        given = Some(Asked { mark: made.mark, since: made.since });
+        made.problem
     };
+    let by = StandingRead { preparing: &mut layouts.preparing, problem_of: &mut put };
+    let Standing::Moves(moving) = standing(sketch, read, by) else { return None };
     let Moving { mut copy, problem } = *moving;
-    let solution = solve_sketch_on(&problem, threads);
+    let given = given.as_ref().map(|asked| Marked { mark: asked.mark, since: asked.since.as_ref() });
+    let solving = Solving { threads, pace: Pace::Whole, hold: HoldKept::WhereSolved, given };
+    let solution = layouts.solve(&problem, Posed::Plain, solving);
     let SketchResult::Solved { geometry } = solution.result() else { return None };
     write_back(&mut copy, &problem, geometry);
     read_back(&mut copy, &problem, geometry);
     let moved = copy.points != sketch.points || copy.entities != sketch.entities;
     moved.then_some(copy)
+}
+
+/// The mark of a problem given out and what changed in it, told apart from the problem.
+struct Asked {
+    mark: u64,
+    since: Option<super::translate::Change>,
 }
 
 /// What [`solved_copy`] reads of a sketch besides the sketch: the curves its projections were laid at, the numbers,
@@ -669,9 +585,9 @@ enum Standing {
     Moves(Box<Moving>),
 }
 
-/// What [`standing`] reads a sketch by: the index of its constraints kept, and how its problem is put.
+/// What [`standing`] reads a sketch by: what its preparing remembers, and how its problem is put.
 struct StandingRead<'k> {
-    index: &'k mut Option<ConstraintIndex>,
+    preparing: &'k mut KeptPreparing,
     problem_of: &'k mut dyn FnMut(&SketchRec) -> SketchProblem,
 }
 
@@ -685,12 +601,12 @@ struct Moving {
 /// settle prepares it, its problem put by `problem_of` - it stands where the problem holds nothing, or where the
 /// preparing moved nothing and every row stands within rounding. The one rule the copy of the rebuild and the mark of a
 /// settle answer by. The two answer alike because the problem patched is the problem built whole, bit for bit
-/// ([`KeptProblem`]), and the index caught up the index read whole ([`ConstraintIndex`]).
+/// ([`KeptProblem`]), and what the preparing remembers answers as nothing remembered ([`KeptPreparing`]).
 fn standing(sketch: &SketchRec, read: marks::Read<'_>, by: StandingRead<'_>) -> Standing {
-    let StandingRead { index, problem_of } = by;
+    let StandingRead { preparing, problem_of } = by;
     let mut copy = sketch.clone();
     relaid::write_back(&mut copy, read.projected);
-    prepared(&mut copy, index);
+    preparing.prepare(&mut copy);
     let problem = problem_of(&copy);
     if problem.constraints.is_empty() {
         return Standing::Stands;

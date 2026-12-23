@@ -111,6 +111,10 @@ pub enum WorkKind {
     AreaMeasured,
     /// A point or a curve of a sheet measured against the pointer.
     PlaceTried,
+    /// A curve of a sketch read: built from its stored points, or taken as its projection lays it.
+    CurveRead,
+    /// A curve of a sketch laid as a line of the view.
+    CurveDrawn,
     /// A point of a line laid projected on the screen and lifted off the bodies.
     PointProjected,
     /// A curve laid as points to bound what is shown.
@@ -172,6 +176,8 @@ impl WorkKind {
         WorkKind::LengthMeasured,
         WorkKind::AreaMeasured,
         WorkKind::PlaceTried,
+        WorkKind::CurveRead,
+        WorkKind::CurveDrawn,
         WorkKind::PointProjected,
         WorkKind::CurveBounded,
         WorkKind::CurveLaid,
@@ -232,12 +238,14 @@ impl WorkKind {
             WorkKind::StartSettled => 49,
             WorkKind::AreaMeasured => 50,
             WorkKind::PlaceTried => 51,
+            WorkKind::CurveRead => 52,
+            WorkKind::CurveDrawn => 53,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 52;
+const KINDS: usize = 54;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

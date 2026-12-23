@@ -174,7 +174,7 @@ fn reached(op: &ValueOp, ctx: &CheckCtx<'_>) -> Result<(), Refusal> {
         }
         crate::settle::lay_counts(edit, facts)
     })?;
-    crate::sketch::values_reached(&ran, ctx.probe)
+    crate::sketch::values_reached(&ran, ctx.probe, facts)
 }
 
 /// A PLAIN NUMBER TYPED FOR THE DRIVE OF A JOINT SLOT stands within the slot's limits: the number the input gives,

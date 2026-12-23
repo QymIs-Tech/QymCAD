@@ -16,6 +16,7 @@ use qymcad_curve2::{
     Arc2, BSpline, Closure, Contour, Curve, EllipseArc2, Ends2, NodeTangents, Segment2, SplineThrough, Sweep,
     TaggedEdge, Winding,
 };
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Angle, Point2, tol};
 
 use crate::StoreEdit;
@@ -34,6 +35,17 @@ pub enum LaidCurves<'a> {
     Nothing,
     /// The curves laid, each by the stored curve it stands for; a curve not in the map is read as its points stand.
     Over(&'a BTreeMap<Id<EntityRec>, Curve>),
+}
+
+impl<'a> LaidCurves<'a> {
+    /// The curve laid over the stored curve `entity`; `None` where it is read as its points stand.
+    #[must_use]
+    pub(super) fn over(self, entity: Id<EntityRec>) -> Option<&'a Curve> {
+        match self {
+            LaidCurves::Nothing => None,
+            LaidCurves::Over(laid) => laid.get(&entity),
+        }
+    }
 }
 
 impl<'a> From<Option<&'a BTreeMap<Id<EntityRec>, Curve>>> for LaidCurves<'a> {
@@ -67,11 +79,8 @@ impl SketchRec {
     /// The curve `entity` is read as: the one `laid` holds for it, else [`SketchRec::curve`].
     #[must_use]
     pub fn curve_as_laid(&self, entity: &EntityRec, laid: LaidCurves<'_>) -> Option<Curve> {
-        let over = match laid {
-            LaidCurves::Nothing => None,
-            LaidCurves::Over(map) => map.get(&entity.id).cloned(),
-        };
-        over.or_else(|| self.curve(entity))
+        did(WorkKind::CurveRead, 1);
+        laid.over(entity.id).cloned().or_else(|| self.curve(entity))
     }
 
     /// The segment between the two points of `line`; `None` when a point is missing or they stand closer than
@@ -134,17 +143,6 @@ impl SketchRec {
     #[must_use]
     pub fn draws(&self, curve: Id<EntityRec>) -> bool {
         self.entities.get(curve).is_some_and(|e| e.usage == EntityUse::Geometry)
-    }
-
-    /// Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through
-    /// [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
-    #[must_use]
-    pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>> {
-        self.entities
-            .iter()
-            .filter(|e| e.usage == EntityUse::Geometry)
-            .filter_map(|e| self.curve_as_laid(e, laid).map(|curve| TaggedCurve { curve, tag: e.id }))
-            .collect()
     }
 
     /// The curves the boundary of `contour` is cut from, each once, in the order the boundary names them, read through

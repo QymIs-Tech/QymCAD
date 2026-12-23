@@ -8,7 +8,7 @@
 
 use qymcad_doc::Nest;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use qymcad_doc::{
     AnyId, BodyRef, ComponentRec, DocView, FeatureKind, Id, ItemRef, Node, SketchRec, Visibility, world_by,
@@ -199,8 +199,8 @@ pub(crate) struct Rules<'a> {
     /// The copies of patterns of components.
     copies: BTreeSet<Id<ComponentRec>>,
     /// The operations made of each sketch, when the rule hides such a sketch: the nodes reading anything inside it
-    /// (its contours as profiles, paths or sections), its own node left out.
-    made_of: BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>,
+    /// (its contours as profiles, paths or sections), its own node left out; gathered at the first asking.
+    made_of: OnceLock<BTreeMap<Id<SketchRec>, BTreeSet<Id<Node>>>>,
     /// The bodies a reopened feature hides.
     edit_hidden: BTreeSet<BodyKey>,
     /// The bodies a reopened feature consumed: shown in its place.
@@ -214,13 +214,12 @@ impl<'a> Rules<'a> {
         let context = qymcad_ops::component_worked_in(view, input.context);
         let holders = qymcad_doc::RecordNodes::of(view);
         let copies = view.comp_patterns().iter().flat_map(|pattern| pattern.copies.iter().copied()).collect();
-        let made_of = made_of_when(view, &holders, input.show.used_sketches);
         let mut rules = Rules {
             input,
             view,
             context,
             holders,
-            made_of,
+            made_of: OnceLock::new(),
             copies,
             edit_hidden: BTreeSet::new(),
             edit_sources: BTreeSet::new(),
@@ -276,7 +275,8 @@ impl<'a> Rules<'a> {
     /// The operations made of `sketch`, as the rule gathered them.
     fn made_of(&self, sketch: Id<SketchRec>) -> &BTreeSet<Id<Node>> {
         static NONE: BTreeSet<Id<Node>> = BTreeSet::new();
-        self.made_of.get(&sketch).unwrap_or(&NONE)
+        let gather = || made_of_when(self.view, &self.holders, self.input.show.used_sketches);
+        self.made_of.get_or_init(gather).get(&sketch).unwrap_or(&NONE)
     }
 
     /// The node holding a sketch or a datum.
@@ -510,9 +510,7 @@ impl<'a> Rules<'a> {
         let open = self.input.editing == Editing::Sketch(sketch);
         let in_hand = open || self.asked_in_hand(item);
         let ticks = Ticks { hand: self.input.hand, used: self.input.show.used_sketches };
-        if let Some(because) = ticks.hidden(sketch, self.made_of(sketch))
-            && !in_hand
-        {
+        if !in_hand && let Some(because) = ticks.hidden(sketch, self.made_of(sketch)) {
             return Shown::No(because);
         }
         if self.input.show.sketches == Outlines::OnlyInHand && !in_hand {

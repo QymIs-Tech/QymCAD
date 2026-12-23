@@ -18,6 +18,7 @@ mod drivers;
 pub(crate) mod names;
 pub(crate) mod table;
 pub(crate) mod walk;
+pub(crate) mod written;
 
 pub use drivers::*;
 
@@ -34,6 +35,8 @@ use crate::{DocView, Document, Value, ValueKey, ValueRefusal};
 ///
 /// The spec of a value depends on its owner (the kind of a node, of a dimension, of a joint), so every question
 /// carries the document the value is judged in: a source holds no copy of the owners that could lag behind an edit.
+/// It reads the owner alone, never the points of a sketch: a step that writes no owner of a value keeps the values of
+/// the revision before.
 pub trait SpecSource {
     /// The spec of the value stored under `key` in the document `view` shows.
     fn spec(&self, view: DocView<'_>, key: &ValueKey) -> ValueSpec;

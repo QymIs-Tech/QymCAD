@@ -153,9 +153,61 @@ impl Parts<'_> {
 /// A map being fed: each entry hashed on its own, and their sum and count at the end, so the order does not count.
 struct Entries<'a> {
     hasher: &'a mut KeyHasher,
+    sum: MapSum,
+    entry: Option<KeyHasher>,
+}
+
+/// WHAT A MAP COMES TO: the hashes of its entries summed, and how many. The hashes are spread over all their bits first:
+/// the raw ones of two points of a sketch with ids one apart, mirrored about the y axis and moved together along it,
+/// cancelled, and the edit was taken for no change. A sum, so an entry is put in or taken out without the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MapSum {
     sum: u128,
     count: usize,
-    entry: Option<KeyHasher>,
+}
+
+impl MapSum {
+    fn put(&mut self, entry: KeyHasher) {
+        self.sum = self.sum.wrapping_add(spread(entry.finish()));
+        self.count = self.count.saturating_add(1);
+    }
+
+    /// The entry of `key` and `value` put in.
+    pub(crate) fn with<K: Serialize, V: Serialize>(&mut self, key: &K, value: &V) {
+        self.put(entry_of(key, value));
+    }
+
+    /// The entry of `key` and `value`, put in before, taken out.
+    pub(crate) fn without<K: Serialize, V: Serialize>(&mut self, key: &K, value: &V) {
+        self.sum = self.sum.wrapping_sub(spread(entry_of(key, value).finish()));
+        self.count = self.count.saturating_sub(1);
+    }
+
+    /// Fed as the store of the map feeds itself: a structure of one field, the map.
+    pub(crate) fn feed_store(self, hasher: &mut KeyHasher) {
+        hasher.bytes(&[Tag::Struct.byte(), Tag::Map.byte()]);
+        self.end(hasher);
+        hasher.count(1);
+    }
+
+    fn end(self, hasher: &mut KeyHasher) {
+        hasher.count(self.count);
+        hasher.number(self.sum);
+    }
+}
+
+/// The hash of an entry of a map: its key, then its value.
+fn entry_of<K: Serialize, V: Serialize>(key: &K, value: &V) -> KeyHasher {
+    let mut entry = KeyHasher::start();
+    feed(key, &mut entry);
+    feed(value, &mut entry);
+    entry
+}
+
+/// The mark a structure of named fields opens with, and the count of its fields it closes with, for a record whose
+/// stores are fed by their sums.
+pub(crate) fn open_struct(hasher: &mut KeyHasher) {
+    hasher.bytes(&[Tag::Struct.byte()]);
 }
 
 impl<'a> ser::Serializer for Feed<'a> {
@@ -320,7 +372,7 @@ impl<'a> ser::Serializer for Feed<'a> {
 
     fn serialize_map(mut self, _len: Option<usize>) -> Result<Entries<'a>, FeedFailed> {
         self.tagged(Tag::Map);
-        Ok(Entries { hasher: self.hasher, sum: 0, count: 0, entry: None })
+        Ok(Entries { hasher: self.hasher, sum: MapSum::default(), entry: None })
     }
 
     fn serialize_struct(mut self, _name: &'static str, _len: usize) -> Result<Parts<'a>, FeedFailed> {
@@ -452,17 +504,12 @@ impl ser::SerializeMap for Entries<'_> {
     fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), FeedFailed> {
         let mut entry = self.entry.take().unwrap_or_else(KeyHasher::start);
         let fed = value.serialize(Feed { hasher: &mut entry });
-        self.sum = self.sum.wrapping_add(spread(entry.finish()));
-        self.count = self.count.saturating_add(1);
+        self.sum.put(entry);
         fed
     }
 
-    /// The hashes of the entries are summed spread over all their bits: the raw ones of two points of a sketch with ids
-    /// one apart, mirrored about the y axis and moved together along it, cancelled, and the edit was taken for no
-    /// change.
     fn end(self) -> Result<(), FeedFailed> {
-        self.hasher.count(self.count);
-        self.hasher.number(self.sum);
+        self.sum.end(self.hasher);
         Ok(())
     }
 }

@@ -14,6 +14,7 @@ The frame of the view drawn through the renderer contract and shown by the toolk
 - `enum EdgesDrawn` - The edges a picture was drawn with, held past the frame.
 - `impl Drawn`
   - `fn of(input: &FrameInput<'_>) -> Drawn`
+  - `fn stands_for(&self, input: &FrameInput<'_>) -> bool` - Whether the picture drawn with these is the picture of `input`.
 - `impl<R: Renderer> PictureCanvas<R>`
   - `pub fn new(renderer: R, overlays: OverlaysDrawn) -> PictureCanvas<R>` - A canvas drawing with `renderer`, which draws the overlays as `overlays` says.
   - `pub fn renderer(&self) -> &R` - The renderer.

@@ -24,8 +24,12 @@ use crate::records::{
 use crate::{BodyMarks, DocMeta, DocSettings, Document, Id, Names, Sections, Store, StoreKind};
 
 mod feed;
+mod sums;
+#[cfg(test)]
+mod tests;
 
 use feed::{KeyHasher, feed};
+use sums::{SketchSums, Summed};
 
 /// The key of the authored content of a document. Two documents with equal keys hold the same authored data (up to
 /// a 128-bit hash collision); the session compares the head's key with the key of the revision last saved.
@@ -83,6 +87,8 @@ impl Document {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyParts {
     parts: BTreeMap<StoreKind, u128>,
+    /// The sums of the stores of every sketch, for the next commit.
+    sketches: BTreeMap<Id<SketchRec>, SketchSums>,
     key: DocKey,
 }
 
@@ -95,23 +101,42 @@ pub(crate) struct Reuse<'a> {
 }
 
 impl KeyParts {
+    /// Whether the two documents hold the same in every part but the sketches and the properties.
+    pub(crate) fn same_but_sketches(&self, other: &KeyParts) -> bool {
+        StoreKind::ALL
+            .into_iter()
+            .filter(|kind| !matches!(kind, StoreKind::Sketches | StoreKind::Meta))
+            .all(|kind| self.parts.get(&kind) == other.parts.get(&kind))
+    }
+
     /// The parts of `doc`, taking from `reuse` every part whose store `doc` still shares with it.
     pub(crate) fn of(doc: &Document, reuse: Option<&Reuse<'_>>) -> KeyParts {
         let fields = doc.fields();
         let earlier = reuse.map(|r| Earlier { fields: r.doc.fields(), parts: r.parts });
+        let sketches: BTreeMap<Id<SketchRec>, SketchSums> = fields
+            .sketches
+            .ids()
+            .zip(fields.sketches.iter())
+            .map(|(id, sketch)| {
+                let before = earlier.as_ref().and_then(|e| {
+                    Some(Summed { sketch: e.fields.sketches.get(id)?, sums: e.parts.sketches.get(&id)? })
+                });
+                (id, SketchSums::of(sketch, before))
+            })
+            .collect();
         let mut parts = BTreeMap::new();
         for kind in StoreKind::ALL {
             let kept = earlier
                 .as_ref()
                 .filter(|e| same_part(&Compared { now: &fields, before: &e.fields }, kind))
                 .and_then(|e| e.parts.parts.get(&kind).copied());
-            parts.insert(kind, kept.unwrap_or_else(|| part_key(&fields, kind)));
+            parts.insert(kind, kept.unwrap_or_else(|| part_key(&fields, kind, &sketches)));
         }
         let mut whole = KeyHasher::start();
         for part in parts.values() {
             whole.number(*part);
         }
-        KeyParts { parts, key: DocKey { bits: whole.finish() } }
+        KeyParts { parts, sketches, key: DocKey { bits: whole.finish() } }
     }
 
     /// The whole key.
@@ -127,7 +152,7 @@ struct Earlier<'a> {
 }
 
 /// The key of one part of a document. The destructuring names every field; each is in exactly one part.
-fn part_key(fields: &DocFields<'_>, kind: StoreKind) -> u128 {
+fn part_key(fields: &DocFields<'_>, kind: StoreKind, sums: &BTreeMap<Id<SketchRec>, SketchSums>) -> u128 {
     let DocFields {
         meta,
         settings,
@@ -157,7 +182,15 @@ fn part_key(fields: &DocFields<'_>, kind: StoreKind) -> u128 {
         StoreKind::Settings => feed::<DocSettings>(settings, &mut h),
         StoreKind::Params => store::<ParamRec>(params, &mut h),
         StoreKind::Names => feed::<Names>(names, &mut h),
-        StoreKind::Sketches => store::<SketchRec>(sketches, &mut h),
+        StoreKind::Sketches => {
+            for (id, sketch) in sketches.ids().zip(sketches.iter()) {
+                match sums.get(&id) {
+                    Some(sums) => sums.feed(sketch, &mut h),
+                    None => feed(sketch, &mut h),
+                }
+            }
+            h.count(sketches.len());
+        }
         StoreKind::Timeline => timeline_key(timeline, &mut h),
         StoreKind::Planes => store::<PlaneRec>(planes, &mut h),
         StoreKind::Points => store::<PointRec>(points, &mut h),

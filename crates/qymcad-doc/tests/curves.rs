@@ -19,6 +19,9 @@ use qymcad_math::{Length, Point2, Point3, Unit3, Vec2};
 #[path = "curves/regions_once.rs"]
 mod regions_once;
 
+#[path = "curves/laid_once.rs"]
+mod laid_once;
+
 /// What a base plane's frame must be: its axes and its normal, and the positive axis across it.
 struct FrameRow {
     plane: BasePlane,

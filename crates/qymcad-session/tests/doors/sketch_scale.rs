@@ -29,7 +29,7 @@ use qymcad_ops::{
 };
 use qymcad_session::{GestureStep, OpOutcome};
 
-use crate::bench::{Among, Bench, curves, doubling, work_of};
+use crate::bench::{Among, Bench, curves, doubling, point_at, work_of};
 
 /// How many times the work of a step among many shapes may be the work of the same step among few.
 const AT_MOST: u64 = 10;
@@ -58,7 +58,9 @@ enum Step {
     Frame,
     /// An upright laid between the first point and the last.
     Tie,
-    /// A distance of 50 laid between them.
+    /// A distance of 15 laid between the first shape and the one beside it, 20 apart: inside the sketch, for one that
+    /// grows it is solved whole at its new size; and short, for a corner drawn far stretches its rectangle over the
+    /// grid, and every contour it lies round is written with it.
     Dimension,
     /// The first curve deleted.
     Delete,
@@ -106,16 +108,18 @@ fn spread(bench: &mut Bench, sketch: Id<SketchRec>, kind: Kind, doublings: u32) 
     last
 }
 
-/// The first point of `sketch` a curve stands on, and the last.
+/// The first point of `sketch` a curve stands on, the point of the shape beside it alike, and the last.
 struct Ends {
     first: Id<SketchPointRec>,
+    beside: Id<SketchPointRec>,
     last: Id<SketchPointRec>,
 }
 
 fn ends_of(bench: &Bench, sketch: Id<SketchRec>) -> Ends {
     let held = bench.sketch_held(sketch);
     let own: Vec<Id<SketchPointRec>> = held.points.ids().filter(|p| !held.frame.holds(*p)).collect();
-    Ends { first: own[0], last: own[own.len() - 1] }
+    let beside = held.point_at(own[0]).and_then(|at| point_at(&held, at + doubling(0, 20.0)));
+    Ends { first: own[0], beside: beside.expect("the shape beside the first"), last: own[own.len() - 1] }
 }
 
 /// The time of one run of `request`, undone after; `None` where it is not done.
@@ -166,11 +170,11 @@ fn frame_of(bench: &mut Bench, sketch: Id<SketchRec>, point: Id<SketchPointRec>)
 
 /// The work of `step` on `sketch`, the last of [`TRIES`] runs.
 fn measured(bench: &mut Bench, sketch: Id<SketchRec>, step: Step) -> Option<WorkDone> {
-    let Ends { first, last } = ends_of(bench, sketch);
+    let Ends { first, beside, last } = ends_of(bench, sketch);
     let dimension = AddDimension {
         sketch,
-        kind: ConstraintKind::Distance { first, second: last, axis: DistanceAxis::Aligned },
-        value: ValueInput::Literal(50.0),
+        kind: ConstraintKind::Distance { first, second: beside, axis: DistanceAxis::Aligned },
+        value: ValueInput::Literal(15.0),
         mode: DimMode::Driving,
         label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
         name: None,

@@ -5,6 +5,7 @@
 //! click or a drag to the tool in hand - else to the selection, or to the tool the workbench takes for a press on a
 //! body - and a menu of the commands placed on what is under the pointer.
 
+use super::kept_marks::KeptMarks;
 use super::laid_sheet::{KeptSheet, laid_sheet};
 use std::sync::Arc;
 
@@ -27,7 +28,7 @@ use qymcad_view::{Camera, ScreenPoint, View};
 use qymcad_viewport::{
     ClickAt, ClickCount, DragAt, DragPhase, FrameCanvas, Grips, MenuAt, MovingPicture, OverlaysDrawn, PictureCanvas,
     TOOL_HANDLES, ToolHandles, ViewLook, ViewportEvent, ViewportHand, ViewportMemory, ViewportView, picked_overlays,
-    point_under, scene_overlays, viewport_frame,
+    point_under, viewport_frame,
 };
 
 mod tool_box;
@@ -36,7 +37,7 @@ use tool_box::{FrameSpotsOf, ShownTool};
 
 use crate::ask::{Ask, ToolAsk};
 use crate::program::Program;
-use crate::scene::{camera_of, marks_of, open_freedom, scene_now};
+use crate::scene::{camera_of, open_freedom, scene_now};
 use crate::start::Canvas;
 
 mod menu;
@@ -64,6 +65,8 @@ pub(crate) struct ViewPanel {
     open_borders: super::open_borders::OpenBorders,
     /// The sheet of the open sketch laid for its pick by the frame before.
     sheet: KeptSheet,
+    /// The marks of the scene kept from the frame that laid them.
+    marks: KeptMarks,
 }
 
 /// A click as the path of nothing in hand reads it: what it landed on, the click, the pick made of it, the change of
@@ -98,6 +101,7 @@ impl ViewPanel {
             refused: false,
             open_borders: super::open_borders::OpenBorders::default(),
             sheet: KeptSheet::default(),
+            marks: KeptMarks::default(),
         }
     }
 }
@@ -115,7 +119,7 @@ impl Panel<Ask> for ViewPanel {
         let held = program.hand.tools.held();
         let settings = &world.store.settings().viewport;
         let handles = held.as_ref().map(|tool| Arc::new(ToolHandles::lay(tool, &camera, settings.gizmo)));
-        let mut overlays = scene_overlays(&scene, marks_of(shown, world.sketch(), open_freedom(world).as_ref()));
+        let mut overlays = self.marks.of(&scene, shown, world.sketch(), open_freedom(world)).clone();
         let picked = crate::scene::selection_lit_beside(world.session.read(), &scene, held.as_ref()).items;
         let open = self.open_borders.of(&scene, read.derived()).iter().cloned();
         let tool =

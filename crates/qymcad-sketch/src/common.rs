@@ -5,13 +5,15 @@
 //! curve, and the pieces of a contract every sketch tool fills alike.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimMode, EntityKind, EntityRec, Id, Refusal, RefusalPlace, RoundSize,
-    SketchItemValue, SketchPointRec, SketchRec, ValueInput, ValueKey,
+    SketchItemValue, SketchPointRec, SketchRec, Store, ValueInput, ValueKey,
 };
 use qymcad_math::Point2;
+use qymcad_math::work::{WorkKind, did};
 use qymcad_ops::{Batch, BatchStep, OpRequest, SetValue, StepDoes, ValueOp};
 use qymcad_phrase::{Arg, Key, Phrase, Tone, key};
 use qymcad_pick::{EmptyPlace, Hit, PickScope, PlaceKind, SketchHit, SketchKind, WantKind, Wants};
@@ -328,13 +330,16 @@ pub(crate) fn round_dimensions(sketch: &SketchRec, centre: Id<SketchPointRec>) -
 /// sketch holds them, and the curve each point is of, the first holding it. Counted
 /// once for a sketch: counted for each curve named, the list of the 1 089 constraints of the sample of the report,
 /// each naming its curves, took 0.38 s of every frame of the test build.
+#[derive(Debug)]
 pub(crate) struct CurveNames {
+    /// The curves named: another value of the store is counted anew.
+    of: Store<EntityRec>,
     numbers: HashMap<Id<EntityRec>, CurveNumber>,
     owners: HashMap<Id<SketchPointRec>, Id<EntityRec>>,
 }
 
 /// A curve's kind and its number among the curves of its kind, from 1.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct CurveNumber {
     kind: Key,
     n: i64,
@@ -355,7 +360,8 @@ impl CurveNames {
                 owners.entry(point).or_insert(entity.id);
             }
         }
-        CurveNames { numbers, owners }
+        did(WorkKind::RecordWalked, sketch.entities.len());
+        CurveNames { of: sketch.entities.clone(), numbers, owners }
     }
 
     /// The name of `entity`.
@@ -420,4 +426,29 @@ pub(crate) fn point_wants() -> Wants {
         SketchKind::Axis,
     ];
     sheet_wants(&kinds, EmptySheet::Taken)
+}
+
+/// How many sketches the names are kept of: the one open, and a closed one whose card stands beside it.
+const NAMES_KEPT: usize = 2;
+
+/// The names of the curves of the sketches shown, kept while their curves stand ([`CurveNames`]).
+#[derive(Debug, Default)]
+pub(crate) struct NamesKept {
+    kept: Mutex<Vec<Arc<CurveNames>>>,
+}
+
+impl NamesKept {
+    /// The names of the curves of `sketch`: counted now, or those counted while its curves were these.
+    pub(crate) fn of(&self, sketch: &SketchRec) -> Arc<CurveNames> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(names) = kept.iter().find(|names| names.of.shares(&sketch.entities)) {
+            return Arc::clone(names);
+        }
+        let names = Arc::new(CurveNames::of(sketch));
+        if kept.len() >= NAMES_KEPT {
+            kept.remove(0);
+        }
+        kept.push(Arc::clone(&names));
+        names
+    }
 }

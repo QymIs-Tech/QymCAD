@@ -9,13 +9,15 @@ use std::collections::BTreeSet;
 
 use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimLabel, DistanceAxis, FigureRec, FigureShape, Id, LabelStand, LinePoints,
-    RectAnchor, RectCorners, SketchPointRec, SketchRec, StoreEdit,
+    RectCorners, SketchPointRec, SketchRec, StoreEdit,
 };
 use qymcad_math::{Angle, Length, Point2};
 
 use super::draw::{rect_free, rect_own};
-use super::index::Named;
 use super::work::Work;
+
+mod kept;
+pub(super) use kept::{KeptRects, SizeRead};
 
 /// The four corners of a rectangle in order round it.
 fn ring(corners: RectCorners) -> [Id<SketchPointRec>; 4] {
@@ -221,84 +223,8 @@ pub(super) fn lay_along(sketch: &mut SketchRec, dims: &[Id<ConstraintRec>], by: 
     }
 }
 
-/// THE CENTRE OF A RECTANGLE DRAWN BY ITS CORNERS FOLLOWS THE CORNERS: put on the middle of the diagonal before a
-/// solve, where nothing but the rectangle names it. Left where it stood, it held the corners back - a side moved from
-/// 20 to 30 came out at 28.9, the solve sharing the move between the corners and the centre. A centre a rectangle was
-/// drawn from is its anchor and stays; a centre a constraint of its own names is solved with it.
-pub(super) fn centres_to_middle(sketch: &mut SketchRec, named: &Named) {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.figures.len());
-    let mut moves = Vec::new();
-    for figure in sketch.figures.iter() {
-        let FigureShape::Rectangle(frame) = &figure.shape else { continue };
-        if frame.anchor == RectAnchor::Centre {
-            continue;
-        }
-        let naming = named.count(frame.centre);
-        let (Some(a), Some(c)) = (sketch.points.get(frame.corners.first), sketch.points.get(frame.corners.third))
-        else {
-            continue;
-        };
-        let to = a.at.lerp(c.at, 0.5);
-        // a centre in its middle to the bit is not written: written, it names the point in the log of the store, and
-        // a step among 4 096 rectangles read every centre as written - 8 192 records patched for one tie
-        let standing = sketch.points.get(frame.centre).is_some_and(|p| p.at.same_bits(to));
-        if naming == 1 && !standing {
-            moves.push(PointMove { point: frame.centre, to });
-        }
-    }
-    let mut points = StoreEdit::over(&mut sketch.points);
-    for PointMove { point, to } in moves {
-        if let Some(p) = points.get_mut(point) {
-            p.at = to;
-        }
-    }
-}
-
 /// A point and where it goes.
 pub(super) struct PointMove {
     pub(super) point: Id<SketchPointRec>,
     pub(super) to: Point2,
-}
-
-/// A RECTANGLE CHANGES ITS SIZE FROM WHERE IT WAS DRAWN: the points a solve holds still, where the sketch solves with
-/// them held - the centre of a rectangle drawn from its centre, the first corner of one drawn by its corners. The solve
-/// alone spreads a change over every point it may move, so a width typed grew a rectangle about wherever the least
-/// travel lay. A corner the edit moved alone (a drag) holds the corner across from it instead, or the centre where
-/// something else holds the centre; a centre the edit moved holds nothing, the rectangle goes with it. `before` is the
-/// sketch as the edit found it; `led` the point a drag leads, moved by the pointer though it still stands where it was.
-pub(super) fn held_for_size(
-    sketch: &SketchRec,
-    before: Option<&SketchRec>,
-    led: Option<Id<SketchPointRec>>,
-    named: &Named,
-) -> Vec<Id<SketchPointRec>> {
-    let moved = |p: Id<SketchPointRec>| {
-        if led == Some(p) {
-            return true;
-        }
-        let now = sketch.point_at(p);
-        let was = before.and_then(|b| b.points.get(p)).map(|q| q.at);
-        matches!((now, was), (Some(n), Some(w)) if n.distance(w) > qymcad_math::tol::SAME_POINT.mm)
-    };
-    let mut held = Vec::new();
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, sketch.figures.len());
-    for figure in sketch.figures.iter() {
-        let FigureShape::Rectangle(frame) = &figure.shape else { continue };
-        if moved(frame.centre) && frame.anchor == RectAnchor::Centre {
-            continue;
-        }
-        let corners = ring(frame.corners);
-        let dragged: Vec<usize> = (0..4).filter(|k| moved(corners[*k])).collect();
-        let centre_held = named.naming(frame.centre).any(|c| !figure.own.contains(&c));
-        let point = match (frame.anchor, dragged.as_slice()) {
-            (RectAnchor::Centre, _) => frame.centre,
-            (RectAnchor::Corner(_), [_]) if centre_held => frame.centre,
-            (RectAnchor::Corner(_), [k]) => corners[(k + 2) % 4],
-            (RectAnchor::Corner(c), _) => c,
-        };
-        if sketch.points.contains(point) {
-            held.push(point);
-        }
-    }
-    held
 }

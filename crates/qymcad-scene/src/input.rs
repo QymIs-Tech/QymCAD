@@ -3,13 +3,9 @@
 //! the tool in hand ask for, the switches of the view, the palette). The one job owned here is "name every input of
 //! the scene", so the cache key ([`crate::SceneKey`]) can cover all of them and nothing else.
 
-use std::sync::Arc;
-
-use qymcad_curve2::arrange::Pieces;
+use qymcad_curve2::arrange::{Pieces, TaggedCurve};
 use qymcad_curve2::{Contour, Curve};
-use qymcad_doc::{
-    ArrangedCurves, ContourRec, DocState, EntityRec, Id, ItemRef, LaidCurves, Node, SketchRec, Visibility,
-};
+use qymcad_doc::{ContourRec, DocState, EntityRec, Id, ItemRef, LaidCurves, Node, SketchRec, Visibility};
 use qymcad_math::{Plane, Point3};
 use qymcad_ops::{ClashFacts, ContextPath};
 use qymcad_rebuild::Derived;
@@ -267,9 +263,9 @@ pub trait SketchCurves {
     /// projection that follows its body; `None` when a point is missing or the curve has no size.
     fn curve(&self, sketch: &SketchRec, entity: &EntityRec) -> Option<Curve>;
 
-    /// The geometry curves of `sketch` in the order of its records, where they are laid already with their regions: a
-    /// frame of a drag laid them for its contours, and they remember their points. `None` where none are remembered.
-    fn laid_already(&self, sketch: &SketchRec) -> Option<Arc<ArrangedCurves>>;
+    /// The geometry curves of `sketch` in the order of its records ([`SketchRec::geometry_curves`]): each with what it
+    /// remembers of its laying.
+    fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>;
 
     /// The exact outline of each of `closed`, closed contours of curves of `sketch`, as its points stand, in the order
     /// given, each edge tagged with the curve it is cut from; `None` for one whose curves no longer enclose it. The
@@ -305,8 +301,8 @@ impl SketchCurves for DocCurves<'_> {
         sketch.curve_as_laid(entity, self.laid(sketch))
     }
 
-    fn laid_already(&self, sketch: &SketchRec) -> Option<Arc<ArrangedCurves>> {
-        sketch.arranged_already(self.laid(sketch))
+    fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>> {
+        sketch.geometry_curves(self.laid(sketch))
     }
 
     fn outlines(&self, sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>> {
@@ -324,8 +320,8 @@ impl SketchCurves for NoCurves {
         None
     }
 
-    fn laid_already(&self, _sketch: &SketchRec) -> Option<Arc<ArrangedCurves>> {
-        None
+    fn geometry(&self, _sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>> {
+        Vec::new()
     }
 
     fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>> {

@@ -346,6 +346,31 @@ fn the_draft_view_reads_what_the_edit_wrote_and_the_base_does_not() {
     assert!(ran.is_ok(), "{ran:?}");
 }
 
+/// WHILE NOTHING IS WRITTEN THE EDIT SHOWS THE VERY DOCUMENT IT STARTED FROM, so what was worked out of it is read and not
+/// worked out again; after a write of any part of the document it shows its own draft.
+#[test]
+fn an_edit_shows_the_document_it_started_from_till_any_part_is_written() {
+    let mut faults = Vec::new();
+    for KindWrite { kind, write } in writes() {
+        let mut history = start();
+        let ran = history.run::<()>(step("view"), &Plain, &mut |edit| {
+            let of_base = |edit: &Edit<'_>| std::ptr::eq(edit.view().doc(), edit.base().doc.as_ref());
+            if !of_base(edit) {
+                faults.push(format!("{kind:?}: another document shown before the write"));
+            }
+            write(edit);
+            if of_base(edit) {
+                faults.push(format!("{kind:?}: the document of the base shown after the write"));
+            }
+            Ok(())
+        });
+        if let Err(refused) = ran {
+            faults.push(format!("{kind:?}: the write was refused: {refused:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// A push of a face of the body `source`, made by the node `id` in `part`.
 fn push(id: Id<Node>, part: Id<ComponentRec>, source: Id<Node>) -> Node {
     let face = TopoRef::one(Picked { name: NameId::from_bits(1), seen: None });

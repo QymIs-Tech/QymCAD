@@ -5,23 +5,29 @@
 //! copy of the rebuild built the whole problem of a sketch of 400 rectangles at every step, 21 records walked of each
 //! rectangle, to answer that the sketch stood where its settle left it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use qymcad_doc::{
     ConstraintRec, EntityRec, Evaluation, FigureRec, Id, OffsetRec, PatternRec, ProjectionRec, SketchFrame,
     SketchPointRec, SketchRec, Store, ValueKey,
 };
+use qymcad_math::Latest;
+
+use super::kept::LayoutsBySketch;
 
 /// The marks of the sketches last settled, shared by the clones of the settle that left them and by the rebuild.
 #[derive(Clone, Default)]
 pub struct SolvedMarks {
-    marks: Arc<Mutex<VecDeque<SolvedMark>>>,
+    marks: Arc<Mutex<Latest<SolvedMark, MARKS_KEPT>>>,
+    /// What the copies of the rebuild keep of their solves ([`crate::solved_copy`]), apart from what the settles keep:
+    /// the rebuild runs beside them.
+    copies: LayoutsBySketch,
 }
 
 impl std::fmt::Debug for SolvedMarks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let held = self.marks.lock().map_or(0, |held| held.len());
+        let held = self.marks.lock().map_or(0, |held| held.count());
         write!(f, "SolvedMarks({held} sketches)")
     }
 }
@@ -53,7 +59,7 @@ struct SolvedMark {
 
 /// A number the problem of a sketch reads, by its bits; `None` for a value of no number (a fault).
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct NumberRead {
+pub(super) struct NumberRead {
     key: ValueKey,
     bits: Option<u64>,
 }
@@ -63,6 +69,16 @@ struct NumberRead {
 const MARKS_KEPT: usize = 8;
 
 impl SolvedMarks {
+    /// No sketch marked yet, the copies of the rebuild solved through `copies`.
+    pub(super) fn over(copies: LayoutsBySketch) -> SolvedMarks {
+        SolvedMarks { marks: Arc::default(), copies }
+    }
+
+    /// What the copies of the rebuild keep of their solves.
+    pub(super) fn copies(&self) -> &LayoutsBySketch {
+        &self.copies
+    }
+
     /// `sketch` marked as standing solved with what was read beside it, the latest; the oldest let go past
     /// [`MARKS_KEPT`], an earlier mark of the same sketch replaced.
     pub(crate) fn put(&self, sketch: &SketchRec, read: Read<'_>) {
@@ -80,11 +96,8 @@ impl SolvedMarks {
             numbers: numbers_read(sketch.id, read.evaluation),
         };
         let mut held = self.marks.lock().unwrap_or_else(PoisonError::into_inner);
-        held.retain(|kept| kept.sketch != sketch.id);
-        held.push_back(mark);
-        while held.len() > MARKS_KEPT {
-            let _oldest = held.pop_front();
-        }
+        let _before = held.take(|kept| kept.sketch == sketch.id);
+        held.keep(mark);
     }
 
     /// WHETHER `sketch` IS MARKED STANDING SOLVED as it is, with what is read beside it: the very stores the settle
@@ -114,7 +127,7 @@ impl SolvedMark {
 }
 
 /// The numbers the problem of `sketch` reads: its dimensions and the numbers typed on its items, each with its key.
-fn numbers_read(sketch: Id<SketchRec>, evaluation: &Evaluation) -> Vec<NumberRead> {
+pub(super) fn numbers_read(sketch: Id<SketchRec>, evaluation: &Evaluation) -> Vec<NumberRead> {
     let of_sketch = |key: &ValueKey| {
         if let ValueKey::Dimension(dimension) = key {
             return dimension.sketch == sketch;

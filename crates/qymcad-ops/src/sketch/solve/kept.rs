@@ -1,6 +1,7 @@
 //! What the solves of each sketch keep from run to run, shared by the clones of the settle that holds them.
 
 use qymcad_doc::{Id, SketchRec};
+use qymcad_math::Latest;
 
 use super::SettleLayouts;
 
@@ -8,14 +9,19 @@ use super::SettleLayouts;
 /// step does not touch is answered from what it solved to before, bit for bit (`qymcad-solver` `kept_layout.rs`),
 /// instead of solved again: a constraint laid among 4 096 rectangles solves the part it ties, not the 4 096. Shared by
 /// the clones of the settle that holds it (the session's one); a gesture's frames keep their own ([`crate::DragHold`]).
-/// At most [`SETTLES_KEPT`] sketches are kept, the one solved longest ago let go, so a sketch deleted or of another
-/// document keeps no stores alive past them.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct KeptSettles {
-    by_sketch: std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<KeptSettle>>>,
-    remembering: Remembering,
+    layouts: LayoutsBySketch,
     /// The sketches the settles left standing solved, for the rebuild ([`super::SolvedMarks`]).
     marks: super::SolvedMarks,
+}
+
+/// WHAT THE SOLVES KEEP, BY SKETCH, shared by the clones: at most [`SETTLES_KEPT`] sketches, the one solved longest ago
+/// let go, so a sketch deleted or of another document keeps no stores alive past them.
+#[derive(Clone, Default)]
+pub(super) struct LayoutsBySketch {
+    held: std::sync::Arc<std::sync::Mutex<Latest<KeptSettle, SETTLES_KEPT>>>,
+    remembering: Remembering,
 }
 
 /// Whether the solves keep anything from run to run.
@@ -34,27 +40,28 @@ struct KeptSettle {
     layouts: SettleLayouts,
 }
 
-/// How many sketches [`KeptSettles`] keeps the solves of: the sketch a person works in and those beside it a change
+/// How many sketches [`LayoutsBySketch`] keeps the solves of: the sketch a person works in and those beside it a change
 /// reaches, as the readings of the checks keep theirs.
 const SETTLES_KEPT: usize = 8;
 
-impl std::fmt::Debug for KeptSettles {
+impl std::fmt::Debug for LayoutsBySketch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let held = self.by_sketch.lock().map_or(0, |held| held.len());
-        write!(f, "KeptSettles({held} sketches)")
+        let held = self.held.lock().map_or(0, |held| held.count());
+        write!(f, "LayoutsBySketch({held} sketches)")
     }
 }
 
 impl KeptSettles {
-    /// Solves that keep nothing from run to run.
+    /// Solves that keep nothing from run to run, nor does the rebuild that reads their marks.
     pub(crate) fn nothing() -> KeptSettles {
-        KeptSettles { remembering: Remembering::Nothing, ..KeptSettles::default() }
+        let layouts = LayoutsBySketch { remembering: Remembering::Nothing, ..LayoutsBySketch::default() };
+        KeptSettles { marks: super::SolvedMarks::over(layouts.clone()), layouts }
     }
 
     /// The sketches the settles left standing solved, shared with the rebuild; none marked for solves that keep
     /// nothing, as a whole path answers.
     pub(crate) fn marks(&self) -> Option<&super::SolvedMarks> {
-        (self.remembering == Remembering::Kept).then_some(&self.marks)
+        (self.layouts.remembering == Remembering::Kept).then_some(&self.marks)
     }
 
     /// The marks shared with the rebuild, empty for solves that keep nothing.
@@ -62,25 +69,39 @@ impl KeptSettles {
         self.marks.clone()
     }
 
+    /// `run` with what the settles of `sketch` keep ([`LayoutsBySketch::holding`]).
+    pub(in crate::sketch) fn holding<R>(&self, sketch: Id<SketchRec>, run: impl FnOnce(&mut SettleLayouts) -> R) -> R {
+        self.layouts.holding(sketch, run)
+    }
+}
+
+impl LayoutsBySketch {
+    /// `run` with what the solves of `sketch` keep, taken out for as long and put back: no lock is held while it runs,
+    /// so a trial on another thread that asks for the same sketch meanwhile starts from nothing and answers the same.
+    pub(super) fn holding<R>(&self, sketch: Id<SketchRec>, run: impl FnOnce(&mut SettleLayouts) -> R) -> R {
+        let mut layouts = self.take(sketch);
+        let answer = run(&mut layouts);
+        self.put(sketch, layouts);
+        answer
+    }
+
     /// What the solves of `sketch` kept, taken out while it is solved; nothing kept is a fresh start.
-    pub(super) fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts {
+    fn take(&self, sketch: Id<SketchRec>) -> SettleLayouts {
         if self.remembering == Remembering::Nothing {
             return SettleLayouts::default();
         }
-        let mut held = self.by_sketch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let at = held.iter().position(|kept| kept.sketch == sketch);
-        at.and_then(|at| held.remove(at)).map(|kept| kept.layouts).unwrap_or_default()
+        let mut held = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.take(|kept| kept.sketch == sketch).map(|kept| kept.layouts).unwrap_or_default()
     }
 
-    /// What the solves of `sketch` keep now, the latest; the one solved longest ago let go past [`SETTLES_KEPT`].
-    pub(super) fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts) {
+    /// What the solves of `sketch` keep now, the latest, in place of what another thread put back meanwhile; the one
+    /// solved longest ago let go past [`SETTLES_KEPT`].
+    fn put(&self, sketch: Id<SketchRec>, layouts: SettleLayouts) {
         if self.remembering == Remembering::Nothing {
             return;
         }
-        let mut held = self.by_sketch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        held.push_back(KeptSettle { sketch, layouts });
-        while held.len() > SETTLES_KEPT {
-            let _oldest = held.pop_front();
-        }
+        let mut held = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _before = held.take(|kept| kept.sketch == sketch);
+        held.keep(KeptSettle { sketch, layouts });
     }
 }

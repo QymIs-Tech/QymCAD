@@ -25,36 +25,10 @@ use crate::Cascade;
 /// Who refers to whom and which node holds a place for which record are read once for the whole delete ([`Gathered`]),
 /// so the cascade walks the document once and then looks each record up, however many records it takes.
 pub(crate) fn deletion(view: DocView<'_>, roots: &[AnyId], cascade: Cascade) -> BTreeSet<AnyId> {
-    let gathered = Gathered::of(view);
-    let index = &gathered.index;
-    let mut doomed: BTreeSet<AnyId> = roots.iter().copied().collect();
-    let mut wave: Vec<AnyId> = roots.to_vec();
-    while let Some(id) = wave.pop() {
-        let mut found = Vec::new();
-        gathered.laid_by(id, &mut found);
-        for user in index.dependents_of(id) {
-            let goes = match cascade {
-                Cascade::WithDependents => true,
-                Cascade::Alone => {
-                    index.refs_of(user).is_some_and(|refs| structure_in(refs, &doomed)) && !waits(view, user, &doomed)
-                }
-            };
-            if goes {
-                found.push(user);
-            }
-        }
-        for record in found {
-            if doomed.insert(record) {
-                wave.push(record);
-            }
-        }
-        if wave.is_empty() {
-            wave.extend(gathered.orphaned_connectors(&doomed).into_iter().filter(|c| doomed.insert(*c)));
-            wave.extend(gathered.orphaned_sources(&doomed).into_iter().filter(|s| doomed.insert(*s)));
-            wave.extend(gathered.orphaned_mirrors(&doomed).into_iter().filter(|m| doomed.insert(*m)));
-        }
-    }
-    doomed
+    // contours alone take nothing of their sketch with them ([`waits`]): only what reads them from outside is asked
+    let contours_alone = cascade == Cascade::Alone && roots.iter().all(|root| matches!(root, AnyId::Contour(_)));
+    let gathered = if contours_alone { Gathered::outside_sketches(view) } else { Gathered::of(view) };
+    gathered.deletion(roots, cascade)
 }
 
 /// WHETHER `user`, REACHED THROUGH THE CURVES IT IS CUT FROM, IS A CONTOUR LEFT TO THE PASS OF ITS SKETCH: while the
@@ -237,7 +211,7 @@ fn structure_in(refs: &RefSet, doomed: &BTreeSet<AnyId>) -> bool {
 }
 
 /// What the delete policy reads of a document, gathered once per delete.
-struct Gathered<'v> {
+pub(crate) struct Gathered<'v> {
     /// The document.
     view: DocView<'v>,
     /// Who refers to whom.
@@ -248,9 +222,49 @@ struct Gathered<'v> {
 
 impl<'v> Gathered<'v> {
     /// What a delete in the document `view` shows reads.
-    fn of(view: DocView<'v>) -> Gathered<'v> {
+    pub(crate) fn of(view: DocView<'v>) -> Gathered<'v> {
         let placer = qymcad_doc::RecordNodes::of(view);
         Gathered { view, index: DependencyIndex::of(view, NameLinks::IdsOnly), placer }
+    }
+
+    /// What a delete of contours alone reads: no item of a sketch reads a contour but one nested in it.
+    fn outside_sketches(view: DocView<'v>) -> Gathered<'v> {
+        let placer = qymcad_doc::RecordNodes::of(view);
+        Gathered { view, index: DependencyIndex::outside_sketches(view), placer }
+    }
+
+    /// Every record a delete of `roots` takes ([`deletion`]), for several deletes asked of one document.
+    pub(crate) fn deletion(&self, roots: &[AnyId], cascade: Cascade) -> BTreeSet<AnyId> {
+        let index = &self.index;
+        let mut doomed: BTreeSet<AnyId> = roots.iter().copied().collect();
+        let mut wave: Vec<AnyId> = roots.to_vec();
+        while let Some(id) = wave.pop() {
+            let mut found = Vec::new();
+            self.laid_by(id, &mut found);
+            for user in index.dependents_of(id) {
+                let goes = match cascade {
+                    Cascade::WithDependents => true,
+                    Cascade::Alone => {
+                        index.refs_of(user).is_some_and(|refs| structure_in(refs, &doomed))
+                            && !waits(self.view, user, &doomed)
+                    }
+                };
+                if goes {
+                    found.push(user);
+                }
+            }
+            for record in found {
+                if doomed.insert(record) {
+                    wave.push(record);
+                }
+            }
+            if wave.is_empty() {
+                wave.extend(self.orphaned_connectors(&doomed).into_iter().filter(|c| doomed.insert(*c)));
+                wave.extend(self.orphaned_sources(&doomed).into_iter().filter(|s| doomed.insert(*s)));
+                wave.extend(self.orphaned_mirrors(&doomed).into_iter().filter(|m| doomed.insert(*m)));
+            }
+        }
+        doomed
     }
 
     /// What goes with a record because it holds a place for it or was laid by it: the record a node holds and the

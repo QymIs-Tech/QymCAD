@@ -21,6 +21,7 @@ pub(crate) mod font_window;
 pub(crate) mod held;
 pub(crate) mod help;
 pub(crate) mod hotkeys;
+mod kept_marks;
 mod laid_sheet;
 pub(crate) mod landing;
 pub(crate) mod library;

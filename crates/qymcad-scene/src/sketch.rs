@@ -6,6 +6,8 @@
 //! its part's frame placed by the document's one door of world placements, so it moves with the part.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::OnceLock;
 
 use qymcad_curve2::text::{TextPlace, placed_loop};
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
@@ -13,7 +15,7 @@ use qymcad_doc::{
     AnyId, ComponentRec, ContourAsked, ContourRec, EntityKind, EntityRec, EntityUse, Id, ItemRef, SketchPointRec,
     SketchRec, TextRec, world_by,
 };
-use qymcad_math::{AxisLine, Box2, Frame3, Point2, Point3, Span2, tol};
+use qymcad_math::{AxisLine, Box2, Frame3, Point2, Point3, Span2, Span3, tol};
 use qymcad_scheme::Role;
 
 use crate::datum::{PlaneMet, plane_met};
@@ -46,6 +48,41 @@ pub struct SceneSketch {
     pub look: Look,
     /// The regions of its contours cut into triangles so far ([`SceneSketch::region`]).
     pub(crate) regions: RegionsCut,
+    /// The box of what it draws, once asked ([`crate::scene_bounds`]).
+    pub(crate) drawn: DrawnBox,
+}
+
+/// The box of what a sketch shown draws, found at the first asking. A clone starts with none: it may be placed
+/// elsewhere.
+#[derive(Default)]
+pub(crate) struct DrawnBox {
+    found: OnceLock<Option<Span3>>,
+}
+
+impl DrawnBox {
+    /// The box, found by `find` the first time.
+    pub(crate) fn of(&self, find: impl FnOnce() -> Option<Span3>) -> Option<Span3> {
+        *self.found.get_or_init(find)
+    }
+}
+
+impl Clone for DrawnBox {
+    fn clone(&self) -> DrawnBox {
+        DrawnBox::default()
+    }
+}
+
+impl PartialEq for DrawnBox {
+    /// What was found so far is no part of what a sketch shows.
+    fn eq(&self, _other: &DrawnBox) -> bool {
+        true
+    }
+}
+
+impl fmt::Debug for DrawnBox {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("..")
+    }
 }
 
 /// The guides of the frame of a sketch, the points the axes of its sheet run through from the anchor: no points a
@@ -209,14 +246,13 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
         let wanted = asked(input.tool_looks, &|asked| {
             asked == item || matches!(asked, ItemRef::Record(AnyId::Component(c)) if above.contains(&c))
         });
-        let already = input.curves.laid_already(sketch);
-        let mut laid = already.iter().flat_map(|arranged| &arranged.curves).peekable();
+        let mut laid = input.curves.geometry(sketch).into_iter().peekable();
         let curves = sketch
             .entities
             .iter()
             .filter_map(|e| {
                 // both run in the order of the records; a construction aid is no geometry curve and is laid here
-                let known = laid.next_if(|curve| curve.tag == e.id).map(|laid| laid.curve.clone());
+                let known = laid.next_if(|curve| curve.tag == e.id).map(|laid| laid.curve);
                 known.or_else(|| input.curves.curve(sketch, e)).map(|curve| SceneCurve {
                     entity: e.id,
                     usage: e.usage,
@@ -244,6 +280,7 @@ pub(crate) fn sketches_of(rules: &Rules<'_>) -> Vec<SceneSketch> {
             guides: AxisGuides::of(sketch),
             look,
             regions: RegionsCut::default(),
+            drawn: DrawnBox::default(),
         });
     }
     out

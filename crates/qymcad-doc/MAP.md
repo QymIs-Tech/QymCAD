@@ -20,10 +20,10 @@ The assembly: one root assembly and a tree without loops in which only assemblie
 
 Ids and references: every record is stored under its own id, every id is used once, every structural reference
 
-- `pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census, faults: &mut Faults)` - Runs the checks of ids and references.
+- `pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census<'_>, faults: &mut Faults)` - Runs the checks of ids and references.
 - `fn home_of(entry: &RecordEntry<'_>) -> Option<Id<SketchRec>>` - The sketch a record belongs to as a holder of sketch items: the sketch it lives in, or itself for a sketch.
-- `fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults)` - The references of one record: structural ones resolve, in the same sketch for sketch items.
-- `fn document_references(view: DocView<'_>, census: &Census, faults: &mut Faults)` - The references the document holds outside its records: the rollback bar, the parts the colours are kept for and the nodes whose bodies are named.
+- `fn references(entry: &RecordEntry<'_>, census: &Census<'_>, faults: &mut Faults)` - The references of one record: structural ones resolve, in the same sketch for sketch items.
+- `fn document_references(view: DocView<'_>, census: &Census<'_>, faults: &mut Faults)` - The references the document holds outside its records: the rollback bar, the parts the colours are kept for and the nodes whose bodies are named.
 
 ## `qymcad_doc::audit::names`
 
@@ -37,6 +37,24 @@ The names a document's references stand on, checked against the table of topolog
   - `pub fn audit(&self, doc: &Document) -> Vec<Fault>` - Every fault of this table and of `doc`'s references against it, in the order the checks run: names filed under ids that are not their hashes ([`FaultCode::NameMisfiled`]), merges recorded between names the table does not hold or following another merge ([`FaultCode::AbsorptionDangling`]), and names a record or a face colour holds that no landing gave ([`FaultCode::NameUnknown`]).
   - `fn unknown(&self, names: Vec<NameId>, at: FaultPlace, faults: &mut Faults)` - Says the names of `names` the table does not hold, at `at`.
 
+## `qymcad_doc::audit::since`
+
+The check of a document after a step on a sound one: [`Document::audit_since`]. The one job owned here is naming
+
+- `pub struct KeptReferrers` - WHO NAMES WHOM INSIDE THE SKETCHES, kept from check to check and shared by its clones: caught up to the document asked about through the logs of its stores, forward or back.
+- `impl fmt::Debug for KeptReferrers`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+- `struct Holder` - An item of a sketch naming another.
+- `struct Referrers` - The items naming each number, and the sketches they were read from.
+- `impl Referrers`
+  - `fn catch_up(&mut self, view: DocView<'_>)` - Brought to the sketches of `view`: the items written since are read, every item of a sketch met anew.
+  - `fn learn(&mut self, sketch: &SketchRec, asked: Asked<'_>)` - What the items `asked` of `sketch` name taken in.
+  - `fn forget(&mut self, sketch: &SketchRec, asked: Asked<'_>)` - What the items `asked` of `sketch` name taken out.
+- `impl Document`
+  - `pub fn audit_since(&self, was: &Document, kept: &KeptReferrers) -> Vec<Fault>` - THE FAULTS OF THE DOCUMENT AFTER A STEP ON `was`, A DOCUMENT WITHOUT A FAULT: what [`Document::audit`] answers, read from every record outside the sketches and, of the items of sketches, from those the step wrote, those naming one it wrote, and the contours lying round through one it wrote.
+- `fn written(between: Between<'_, Document>) -> BTreeSet<u64>` - The numbers a step wrote: of the items of every sketch, and of the records outside the sketches that were not there before - an item may already stand under such a number.
+- `fn numbers_outside(view: DocView<'_>) -> BTreeSet<u64>` - The numbers of the records outside the sketches.
+
 ## `qymcad_doc::audit::sketch`
 
 The shapes of sketch items: a dimension exactly on the eight kinds that measure, a figure's frame among its curves,
@@ -48,6 +66,7 @@ The shapes of sketch items: a dimension exactly on the eight kinds that measure,
 - `fn figure_frame(figure: &FigureRec, faults: &mut Faults)` - Every curve of a figure's frame is among its curves.
 - `fn offset_dimension(view: DocView<'_>, sketch: Option<Id<SketchRec>>, offset: &OffsetRec, faults: &mut Faults)` - The dimension driving an offset is a curve distance (a missing one is a dangling reference, checked with the references).
 - `fn contour_loop(view: DocView<'_>, sketch: Option<Id<SketchRec>>, contour: &ContourRec, faults: &mut Faults)` - A contour does not lie inside itself through its parents.
+- `pub(super) fn round_of(held: &SketchRec, contour: &ContourRec) -> Vec<Id<ContourRec>>` - The contours on the round of parents through `contour`, itself first; none where its parents do not lead back to it.
 
 ## `qymcad_doc::audit::timeline`
 
@@ -91,6 +110,7 @@ Every invariant of a document, checked in one place: [`Document::audit`].
   - `fn tone(&self) -> Tone`
 - `impl Document`
   - `pub fn audit(&self) -> Vec<Fault>` - Every fault of the document, in the order the checks run; empty for a sound document.
+- `fn audited(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census<'_>) -> Vec<Fault>` - The faults the checks find, those of single records looked for among `entries`.
 - `pub(crate) struct Faults` - The faults found so far.
 - `impl Faults`
   - `pub(crate) fn say(&mut self, code: FaultCode, at: FaultPlace, facts: FaultFacts)` - Records a fault.
@@ -99,8 +119,10 @@ Every invariant of a document, checked in one place: [`Document::audit`].
 - `impl Home`
   - `pub(crate) fn sketch(self) -> Option<Id<SketchRec>>` - The sketch, for an item of a sketch.
 - `pub(crate) struct Census` - Where every record lives: whether it exists, and the sketch an item lives in.
-- `impl Census`
-  - `pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census` - The census of a document.
+- `pub(crate) struct Others` - The document an item not among the entries is looked up in.
+- `impl<'a> Census<'a>`
+  - `pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census<'a>` - The census of a document whose every record is in `entries`.
+  - `pub(crate) fn among(entries: &[RecordEntry<'_>], others: Others<'a>) -> Census<'a>` - The census of `entries`, the items not among them looked up in `others`.
   - `pub(crate) fn exists(&self, id: AnyId) -> bool` - Whether a record with this id exists.
   - `pub(crate) fn home(&self, id: AnyId) -> Option<Home>` - Where an existing record lives; `None` when the record does not exist.
 
@@ -415,7 +437,7 @@ The edit transaction: the only place a mutable document exists.
 - `impl<'h> Edit<'h>`
   - `pub(crate) fn open(base: DocState, ids: &'h mut IdAlloc, name: OpName) -> Edit<'h>` - Opens an edit on `base`.
   - `pub(crate) fn close(self) -> Drafted` - Closes the edit and hands its draft to the commit.
-  - `pub fn view(&self) -> DraftView<'_>` - The draft as it stands.
+  - `pub fn view(&self) -> DraftView<'_>` - The draft as it stands: the document of the revision the edit started from while nothing is written, so a check asked first knows it for that revision and reads its values, key and check instead of working them out again.
   - `pub fn base(&self) -> &DocState` - The revision the edit started from.
   - `pub fn new_id<T>(&mut self) -> Id<T>` - A fresh id.
   - `pub fn name(&self) -> &OpName` - The name the step will carry.
@@ -541,6 +563,15 @@ The one walk over the values a record holds, written once and expanded over `&` 
 - `impl SketchSlot`
   - `pub(crate) fn key(self, sketch: Id<SketchRec>) -> ValueKey` - The key of this value in the sketch `sketch`.
 - `fn pattern_item(pattern: Id<PatternRec>, field: PatternField) -> SketchItem` - The number `field` of the sketch pattern `pattern`, as a sketch item.
+
+## `qymcad_doc::evaluate::written`
+
+Whether a step on the sketches wrote anything the values of the document are worked out from. The one job owned here:
+
+- `pub(crate) fn values_written(between: Between<'_, Document>) -> bool` - WHETHER THE SKETCHES OF TWO DOCUMENTS ALIKE IN ALL ELSE MAY GIVE OTHER VALUES: a sketch was added or taken out, a record holding a value was written, or a name stands at a place that reads the geometry.
+- `fn sketch_values_written(between: Between<'_, SketchRec>) -> bool` - Whether a record holding a value was written between two states of a sketch.
+- `fn any(walk: impl FnOnce(&mut dyn FnMut(SketchItem, &Value))) -> bool` - Whether `walk`, a walk over the values of a record, meets any.
+- `fn wrote<T>(between: Between<'_, Store<T>>, holds: impl Fn(&T) -> bool) -> bool` - Whether a record `holds` says of was written, as it was or as it is; taken so where the log does not say.
 
 ## `qymcad_doc::evaluate`
 
@@ -714,6 +745,15 @@ The file schema of a document and the one reader that turns a file back into a [
 - `fn map_of<T: Clone>(store: &Store<T>) -> BTreeMap<Id<T>, T>` - The records of a store as an ordered map by id.
 - `fn store_of<T: Clone>(map: BTreeMap<Id<T>, T>) -> Store<T>` - A store holding the records of an ordered map.
 
+## `qymcad_doc::history::audited`
+
+What the check of a revision found, kept with it for the check of the next.
+
+- `pub(super) struct Audited` - The faults of a revision, and who names whom in its sketches.
+- `impl Audited`
+  - `pub(super) fn whole(doc: &Document) -> Audited` - The check of the whole of `doc`.
+  - `pub(super) fn after(&self, between: Between<'_, Document>) -> Audited` - The check of a document after a step on the one this check is of: by what the step wrote where that one has no fault, else whole.
+
 ## `qymcad_doc::history::fill`
 
 What the rebuild of the head found written into the head without a step of its own. See [`History::fill`].
@@ -876,6 +916,15 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `fn part<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), FeedFailed>`
   - `fn close(self)`
 - `struct Entries` - A map being fed: each entry hashed on its own, and their sum and count at the end, so the order does not count.
+- `pub(crate) struct MapSum` - WHAT A MAP COMES TO: the hashes of its entries summed, and how many.
+- `impl MapSum`
+  - `fn put(&mut self, entry: KeyHasher)`
+  - `pub(crate) fn with<K: Serialize, V: Serialize>(&mut self, key: &K, value: &V)` - The entry of `key` and `value` put in.
+  - `pub(crate) fn without<K: Serialize, V: Serialize>(&mut self, key: &K, value: &V)` - The entry of `key` and `value`, put in before, taken out.
+  - `pub(crate) fn feed_store(self, hasher: &mut KeyHasher)` - Fed as the store of the map feeds itself: a structure of one field, the map.
+  - `fn end(self, hasher: &mut KeyHasher)`
+- `fn entry_of<K: Serialize, V: Serialize>(key: &K, value: &V) -> KeyHasher` - The hash of an entry of a map: its key, then its value.
+- `pub(crate) fn open_struct(hasher: &mut KeyHasher)` - The mark a structure of named fields opens with, and the count of its fields it closes with, for a record whose stores are fed by their sums.
 - `impl<'a> ser::Serializer for Feed<'a>`
   - `type Ok`
   - `type Error`
@@ -954,7 +1003,20 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `type Error`
   - `fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), FeedFailed>`
   - `fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), FeedFailed>`
-  - `fn end(self) -> Result<(), FeedFailed>` - The hashes of the entries are summed spread over all their bits: the raw ones of two points of a sketch with ids one apart, mirrored about the y axis and moved together along it, cancelled, and the edit was taken for no change.
+  - `fn end(self) -> Result<(), FeedFailed>`
+
+## `qymcad_doc::key::sums`
+
+THE KEY OF A SKETCH BY WHAT WAS WRITTEN: the sum of each store of its items, carried from the revision before
+
+- `pub(super) struct SketchSums` - The sum of every store of a sketch.
+- `pub(super) struct Summed` - The sketch of the revision before, and its sums.
+- `const FIELDS: usize` - How many fields a sketch is saved with.
+- `impl SketchSums`
+  - `pub(super) fn of(now: &SketchRec, before: Option<Summed<'_>>) -> SketchSums` - The sums of `now`, the stores the revision before held caught up from it.
+  - `pub(super) fn feed(&self, sketch: &SketchRec, hasher: &mut KeyHasher)` - `sketch`, whose sums these are, fed as its serialization feeds it.
+- `fn whole<T: Serialize>(store: &Store<T>) -> MapSum` - The sum of every record of `store`.
+- `fn carried<T: Serialize>(between: Between<'_, Store<T>>, mut sum: MapSum) -> MapSum` - The sum of the later of two states of a store from `sum`, that of the earlier: the records written taken out as they were and put in as they are; summed whole where the log does not say.
 
 ## `qymcad_doc::key`
 
@@ -971,10 +1033,11 @@ The dirty key: one number that changes exactly when what the person authored cha
 - `pub(crate) struct KeyParts` - The key of a document split by store, so a commit recomputes only the stores its edit touched.
 - `pub(crate) struct Reuse` - A document whose key parts are known, offered to [`KeyParts::of`] for reuse.
 - `impl KeyParts`
+  - `pub(crate) fn same_but_sketches(&self, other: &KeyParts) -> bool` - Whether the two documents hold the same in every part but the sketches and the properties.
   - `pub(crate) fn of(doc: &Document, reuse: Option<&Reuse<'_>>) -> KeyParts` - The parts of `doc`, taking from `reuse` every part whose store `doc` still shares with it.
   - `pub(crate) fn key(&self) -> DocKey` - The whole key.
 - `struct Earlier` - The fields and parts of the document a key is computed after.
-- `fn part_key(fields: &DocFields<'_>, kind: StoreKind) -> u128` - The key of one part of a document.
+- `fn part_key(fields: &DocFields<'_>, kind: StoreKind, sums: &BTreeMap<Id<SketchRec>, SketchSums>) -> u128` - The key of one part of a document.
 - `struct Compared` - The fields of a draft and of the revision it was made from.
 - `fn same_part(compared: &Compared<'_>, kind: StoreKind) -> bool` - Whether part `kind` of two documents is the same shared value, so its key part can be reused.
 - `fn store<T: Serialize>(store: &Store<T>, h: &mut KeyHasher)` - Feeds a store: its records in id order (the id is inside each record), then their count.
@@ -1164,8 +1227,16 @@ Every record of a document in one walk ([`each_record`]), and the graph of who r
   - `pub fn refs(&self) -> RefSet` - The references of the record ([`Record::refs`]).
   - `pub(crate) fn read(&self, w: &mut dyn Walker)` - Walks a copy of the record's own fields with `w`, for a check that only reads.
 - `fn any_of<T: Record>(record: &T) -> AnyId` - The id of a record as an id of any kind.
-- `fn each_in<'a, T: Record>(store: &'a Store<T>, sketch: Option<Id<SketchRec>>, hold: fn(&'a T) -> Held<'a>, f: &mut dyn FnMut(RecordEntry<'a>))` - Hands every record of `store` to `f`.
+- `pub(crate) enum Asked` - Which records a walk visits.
+- `pub(crate) struct Between` - Two states of one thing.
+- `impl<R> Clone for Between<'_, R>`
+  - `fn clone(&self) -> Self`
+- `fn each_in<'a, T: Record>(store: &'a Store<T>, sketch: Option<Id<SketchRec>>, hold: fn(&'a T) -> Held<'a>, asked: Asked<'_>, f: &mut dyn FnMut(RecordEntry<'a>))` - Hands the records of `store` that `asked` names to `f`, in the order of their ids.
+- `pub(crate) fn each_item<'v>(sketch: &'v SketchRec, asked: Asked<'_>, f: &mut dyn FnMut(RecordEntry<'v>))` - Hands the items of `sketch` that `asked` names to `f`, store by store.
 - `pub fn each_record<'v>(view: DocView<'v>, f: &mut dyn FnMut(RecordEntry<'v>))` - Hands every record of the document to `f`: every store, and every store inside every sketch.
+- `pub(crate) fn each_record_of<'v>(view: DocView<'v>, asked: Asked<'_>, f: &mut dyn FnMut(RecordEntry<'v>))` - The records of the document that `asked` names handed to `f`, in the order of [`each_record`].
+- `fn written_in<T: Record>(between: Between<'_, Store<T>>, out: &mut BTreeSet<u64>)` - The numbers of the records of one store written between two states of it, those taken out included; every number of both where the log does not say.
+- `pub(crate) fn written_items(between: Between<'_, SketchRec>, out: &mut BTreeSet<u64>)` - The numbers of the items written between two states of a sketch.
 - `fn changed<T: Record + Walk + PartialEq>(store: &Store<T>, w: &mut dyn Walker) -> Vec<T>` - The records of `store` a walk of `w` changes, as changed.
 - `fn put_back<T: Record>(mut store: StoreEdit<'_, T>, records: Vec<T>)` - Writes `records` back over the records of their ids in `store`.
 - `pub(crate) fn walk_every_record(edit: &mut Edit<'_>, w: &mut dyn Walker)` - EVERY RECORD OF THE DRAFT OF `edit` TAKEN THROUGH THE WALKER `w`, the stores inside a sketch with their sketch: the writing twin of [`each_record`], listing the stores the same way, so a store added to the document is added to both.
@@ -1173,6 +1244,8 @@ Every record of a document in one walk ([`each_record`]), and the graph of who r
 - `pub struct DependencyIndex` - Who refers to whom in one document, built once from every record's [`Record::refs`]: the dependents of a record are then a lookup, so a cascade over many records, a delete policy or the order check of the timeline walks the document once instead of once per record asked about.
 - `impl DependencyIndex`
   - `pub fn of(view: DocView<'_>, links: NameLinks<'_>) -> DependencyIndex` - The index of the document `view` shows; a record holding a topological name counts as a dependent of the node that made it when `links` gives the table that says which node that is.
+  - `pub fn outside_sketches(view: DocView<'_>) -> DependencyIndex` - The index of the records outside the sketches, by id: who reads a contour.
+  - `fn over(view: DocView<'_>, links: NameLinks<'_>, asked: Asked<'_>) -> DependencyIndex` - The index of the records `asked` names.
   - `pub fn refs_of(&self, id: AnyId) -> Option<&RefSet>` - The references of the record `id`, or `None` when the document holds no such record.
   - `pub fn dependents_of(&self, of: AnyId) -> BTreeSet<AnyId>` - The records that refer to `of` directly: by id, or (for a node, when the index was built with the table of names) through a topological name the node made.
   - `fn readers_of_node(&self, node: &Node) -> BTreeSet<AnyId>` - The records that read the node `node` or the record it holds ([`crate::held_by`]: a sketch and what it holds, a datum), each once, `node` itself left out: what is built on a node, as a card lists it - by id, and by name where the index holds the reads by name.
@@ -1634,6 +1707,10 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
 - `const KEPT: usize` - How many arrangements a sketch remembers: read as its points stand and with the curves of the last rebuild laid over them, for the revision shown and the one an edit makes from it.
 - `pub struct ArrangedCurves` - The geometry curves of a sketch and the regions they enclose.
 - `pub struct RememberedRegions` - WHAT A SKETCH REMEMBERS OF ITS REGIONS ([`SketchRec::arranged`]): empty when made, shared by its copies.
+- `struct CurvesHeld` - THE GEOMETRY CURVES OF A SKETCH LAID LAST and what they were laid from.
+- `struct Rewritten` - The points and the curves of a sketch that are not the records they were.
+- `impl CurvesHeld`
+  - `fn rewritten(&self, sketch: &SketchRec) -> Option<Rewritten>` - What `sketch` holds otherwise than what these curves were laid from; `None` where the logs of its stores do not reach back to it.
 - `impl RememberedRegions`
   - `pub fn spread_on(&self, threads: &ThreadBudget)` - Works out the regions asked from now on, of this sketch and its copies, on `threads`: what is found does not depend on it.
   - `pub fn forget_followed(&self)` - Forgets what the frames of a drag carried ([`SketchRec::remember_frame`]): the drag is over, and every asking from now on is answered from the curves themselves.
@@ -1644,8 +1721,8 @@ THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and
   - `fn answers(&self, sketch: &SketchRec, laid: LaidCurves<'_>, pieces: Pieces) -> bool` - Whether this is what `sketch` read through `laid` in `pieces` gives.
 - `struct Read` - How a sketch is read into an arrangement.
 - `impl SketchRec`
+  - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn arranged(&self, laid: LaidCurves<'_>, pieces: Pieces) -> Arc<ArrangedCurves>` - THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first asking and remembered while the points, the curves and `laid` stay as they are.
-  - `pub fn arranged_already(&self, laid: LaidCurves<'_>) -> Option<Arc<ArrangedCurves>>` - What [`SketchRec::arranged`] answers in joined pieces where it is remembered already; `None` cuts nothing.
   - `pub fn remember_frame(&self, laid: LaidCurves<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>)` - REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
   - `fn hold(&self, memory: &mut Memory, read: Read<'_>, found: &Arc<ArrangedCurves>)` - `found` held in `memory` for the sketch as it stands, read as `read` says; the oldest goes where it is full.
 - `impl PartialEq for RememberedRegions`
@@ -1716,6 +1793,8 @@ The contours of a sketch as records with stable ids. A node of the timeline refe
 A sketch read as exact plane curves: THE door that turns a stored curve into the [`Curve`] it is, and the curves
 
 - `pub enum LaidCurves` - The curves of a sketch laid over its stored points: the curves of its projections that follow their body, as the last rebuild laid them from the body.
+- `impl<'a> LaidCurves<'a>`
+  - `pub(super) fn over(self, entity: Id<EntityRec>) -> Option<&'a Curve>` - The curve laid over the stored curve `entity`; `None` where it is read as its points stand.
 - `impl<'a> From<Option<&'a BTreeMap<Id<EntityRec>, Curve>>> for LaidCurves<'a>`
   - `fn from(laid: Option<&'a BTreeMap<Id<EntityRec>, Curve>>) -> LaidCurves<'a>`
 - `impl SketchRec`
@@ -1726,7 +1805,6 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
   - `pub fn contour_use(&self, contour: Id<ContourRec>, asked: ContourAsked) -> ContourUse` - WHAT BECAME OF THE CONTOUR `contour` this sketch holds, for a record asking `asked` of it: the one rule of a contour still usable, for the rebuild that builds from the contours still usable, the tools that offer them, put them back on a record reopened and leave out the lost, and the operations that check them.
   - `pub fn usable_contours(&self, asked: ContourAsked) -> impl Iterator<Item = &ContourRec> + '_` - THE CONTOURS OF THE SKETCH STILL USABLE as `asked` ([`SketchRec::contour_use`]), in the order the sketch holds them: what a tool offers to pick, what the view shows as regions, what the card of the sketch counts.
   - `pub fn draws(&self, curve: Id<EntityRec>) -> bool` - Whether the sketch holds the curve `curve` as geometry: there, and no construction aid - a curve a contour, a profile or a corner can be made of.
-  - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn contour_curves(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - The curves the boundary of `contour` is cut from, each once, in the order the boundary names them, read through [`SketchRec::curve_as_laid`]; a curve gone or of no size is left out.
   - `pub fn contour_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>>` - The exact outline of a contour of curves, each edge tagged with the curve it is cut from.
   - `pub fn contour_outlines(&self, contours: &[&ContourRec], laid: LaidCurves<'_>, pieces: Pieces) -> Vec<Option<Contour<Id<EntityRec>>>>` - THE OUTLINES OF MANY CONTOURS of the sketch, each as [`SketchRec::contour_outline`] gives it, found from one arrangement of the curves, the edges of a closed contour made of pieces as `pieces` says: joined back into one edge for each stretch of a curve along it, or a piece between every two places something meets a line, an arc or a circle - what the released drawing of a sketch wrote (the propeller's hub circle met by two blade lines, two halves).

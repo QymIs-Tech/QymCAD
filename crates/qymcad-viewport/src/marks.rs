@@ -11,6 +11,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use qymcad_doc::{AnyId, EntityRec, EntityUse, Id, ItemRef, SketchPointRec, SketchRec, TopoKind};
+use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Point2, Point3, tol};
 use qymcad_pick::{AxisRef, Hit, HitLayout, HitShape, PlaneRef, SheetAxis, SketchHit, SnapKind, Snapped};
 use qymcad_raster::{
@@ -391,6 +392,7 @@ fn sketch_marks(sketch: &SceneSketch, marking: &Marking<'_>, list: &mut OverlayL
     let view = marking.view;
     let paint = sketch.look.paint;
     let at_rest = RestOf::view(view);
+    did(WorkKind::CurveDrawn, sketch.curves.len());
     for curve in &sketch.curves {
         let mut look = sketch_line(curve.usage, paint, at_rest.curves);
         match (curve.source, curve.usage, paint, marking.points) {

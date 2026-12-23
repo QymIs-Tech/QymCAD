@@ -279,6 +279,7 @@ impl<'s> SessionView<'s> {
             now: session.clock,
             asking: Asking::Remember,
             threads: &session.threads,
+            settle: &session.settle,
         };
         Trials { probe }
     }

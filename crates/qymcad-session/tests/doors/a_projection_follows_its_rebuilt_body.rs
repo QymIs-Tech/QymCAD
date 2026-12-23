@@ -10,8 +10,8 @@ use qymcad_doc::{
 };
 use qymcad_math::{Point2, Vec3};
 use qymcad_ops::{
-    AddConstraint, AddDimension, CircleBy, HeldSize, HeldTie, LineBy, OpRequest, ProjSource, ProjectInto, Shape,
-    SketchOp, SketchSeat, Spot,
+    AddConstraint, AddDimension, CircleBy, HeldSize, HeldTie, LineBy, OpDoor, OpRequest, ProjSource, ProjectInto,
+    Shape, SketchOp, SketchSeat, Spot,
 };
 
 use crate::bench::{Bench, Circle, curves};
@@ -346,6 +346,75 @@ fn a_line_tied_to_a_projected_outline_follows_its_rebuilt_body_over_every_tie() 
         };
         if !stands {
             faults.push(format!("{tie:?}: the block made 8 high, the line stands from {start:?} to {end:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// THE CHECK OF A VALUE ANSWERS WHAT ITS RUN DOES where the sketch stands behind its body: the block made 8 high and the
+/// lay of the projection undone, the projected side is stored 5 high and stands 8 high. A point stands 3 from its top
+/// corner, and its distance from the corner below is typed: past 3 + 5 and within 3 + 8 it is taken, short of 8 - 3 and
+/// within 5 - 3 it is refused, by the check as by the run.
+#[test]
+fn a_value_typed_over_a_projection_behind_its_body_is_checked_as_it_is_run() {
+    let mut faults = Vec::new();
+    for typed in [3.0, 6.0, 10.0, 12.0] {
+        let mut bench = Bench::new(&format!("projection-behind-{typed}"));
+        let block = bench.block(Vec3 { x: 10.0, y: 10.0, z: 5.0 });
+        let side = bench.face_towards(block, Vec3 { x: 0.0, y: -1.0, z: 0.0 });
+        let face = bench.face_ref(block, side);
+        let sketch = bench.sketch_on(SketchSeat::World(BasePlane::Xz));
+        let _projected = bench.run(&OpRequest::Sketch(SketchOp::Project(ProjectInto {
+            sketch,
+            source: ProjSource::FaceOutline(face),
+            follow: ProjectionFollow::Associative,
+            usage: EntityUse::Construction,
+        })));
+        let held = bench.sketch_held(sketch);
+        let right = projected_line(&held, Side::Right).expect("the right side is projected");
+        let height = |point| held.point_at(point).map_or(0.0, |at| at.y);
+        let (low, high) = if height(right.start).abs() < height(right.end).abs() {
+            (right.start, right.end)
+        } else {
+            (right.end, right.start)
+        };
+        let up = height(high).signum();
+        let made = bench.draw(sketch, Shape::Point(Spot::At(Point2 { x: 7.5, y: 5.0 * up })));
+        let point = crate::bench::points(&made)[0];
+        let distance = |first, size: f64| {
+            let kind = ConstraintKind::Distance { first, second: point, axis: qymcad_doc::DistanceAxis::Aligned };
+            OpRequest::Sketch(SketchOp::Dimension(AddDimension {
+                sketch,
+                kind,
+                value: ValueInput::Literal(size),
+                mode: DimMode::Driving,
+                label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
+                name: None,
+                if_held: HeldSize::Refused,
+            }))
+        };
+        let _near = bench.run(&distance(high, 3.0));
+        let _far = bench.run(&distance(low, 5.5));
+        let sized = bench.sketch_held(sketch).constraints.iter().filter(|c| c.dimension.is_some()).map(|c| c.id).max();
+        let constraint = sized.expect("the distance laid");
+        bench.height(block, 8.0);
+        bench.settle();
+        bench.undo_steps(1);
+        bench.settle();
+        if top_of_projection(&bench, sketch).is_none_or(|top| (top - 5.0).abs() > 1e-6) {
+            faults.push(format!("{typed}: GUARD the lay undone, the projection is stored 5 high"));
+            continue;
+        }
+        let key = qymcad_doc::ValueKey::Dimension(qymcad_doc::DimensionValue { sketch, constraint });
+        let set = OpRequest::Value(qymcad_ops::ValueOp::SetValue(qymcad_ops::SetValue {
+            key,
+            input: ValueInput::Literal(typed),
+        }));
+        let checked = bench.session.check(&set).is_none();
+        let taken = matches!(bench.outcome(&set), qymcad_session::OpOutcome::Done { .. });
+        let stands = (5.0..=11.0).contains(&typed);
+        if checked != stands || taken != stands {
+            faults.push(format!("{typed}: holds {stands}, the check takes it {checked}, the run {taken}"));
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");

@@ -8,7 +8,7 @@ use crate::record::{RefRole, is_sketch_item, raw_of};
 use crate::records::{PartBar, RollbackBar};
 
 /// Runs the checks of ids and references.
-pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census, faults: &mut Faults) {
+pub(super) fn check(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census<'_>, faults: &mut Faults) {
     // asked only by id, every record once: hashed
     let mut first_holder: rustc_hash::FxHashMap<u64, AnyId> = rustc_hash::FxHashMap::default();
     first_holder.reserve(entries.len());
@@ -60,7 +60,7 @@ fn home_of(entry: &RecordEntry<'_>) -> Option<Id<SketchRec>> {
 
 /// The references of one record: structural ones resolve, in the same sketch for sketch items. The order of the inputs
 /// is judged once for the whole timeline (`timeline::reads_in_turn`).
-fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults) {
+fn references(entry: &RecordEntry<'_>, census: &Census<'_>, faults: &mut Faults) {
     let holder = entry.id();
     for reference in entry.refs().refs() {
         let target = reference.id;
@@ -84,7 +84,7 @@ fn references(entry: &RecordEntry<'_>, census: &Census, faults: &mut Faults) {
 
 /// The references the document holds outside its records: the rollback bar, the parts the colours are kept for and
 /// the nodes whose bodies are named.
-fn document_references(view: DocView<'_>, census: &Census, faults: &mut Faults) {
+fn document_references(view: DocView<'_>, census: &Census<'_>, faults: &mut Faults) {
     let timeline = view.timeline();
     for PartBar { part, bar } in timeline.bars() {
         let part_gone = !census.exists(AnyId::Component(part));

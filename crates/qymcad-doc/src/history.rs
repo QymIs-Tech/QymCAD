@@ -25,6 +25,7 @@
 //! ([`History::gesture_hold`]). [`History::shown`] is the pending revision while it lasts; finishing commits one step,
 //! cancelling drops it. A save writes [`History::head`], never a pending revision.
 
+mod audited;
 mod fill;
 mod gesture;
 
@@ -33,12 +34,15 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use crate::edit::{Drafted, StoreKind};
+use crate::evaluate::written::values_written;
 use crate::key::{KeyParts, Reuse, frame_key};
+use crate::record::Between;
 use crate::records::SketchRec;
 use crate::{
     DocKey, DocView, Document, Edit, Evaluation, Fault, Id, IdAlloc, OpName, Refusal, RefusalCode, RefusalPlace,
     SpecSource, evaluate,
 };
+use audited::Audited;
 
 /// The first id of a new document: there is no zero id.
 const FIRST_ID: u64 = 1;
@@ -80,7 +84,7 @@ pub struct DocState {
     /// What the audit of the document found where the step that made it audited it (a build with debug checks);
     /// none where no audit ran. A step on it reads the faults it had here instead of auditing it again: a step on a
     /// sketch of 4096 rectangles audited both documents whole, 1.18 s a step.
-    audited: Option<Arc<[Fault]>>,
+    audited: Option<Audited>,
 }
 
 impl DocState {
@@ -646,15 +650,18 @@ impl History {
         let meta_alone = touched.only(StoreKind::Meta);
         let mut audited = base.audited.clone().filter(|_| meta_alone);
         if cfg!(debug_assertions) && !meta_alone {
-            let had = base.audited.clone().unwrap_or_else(|| base.doc.audit().into());
-            let now: Arc<[Fault]> = draft.audit().into();
-            let faults: Vec<Fault> = now.iter().filter(|f| !had.contains(f)).cloned().collect();
+            let had = base.audited.clone().unwrap_or_else(|| Audited::whole(&base.doc));
+            let now = had.after(Between { was: &base.doc, now: &draft });
+            let faults: Vec<Fault> = now.faults.iter().filter(|f| !had.faults.contains(f)).cloned().collect();
             if !faults.is_empty() {
                 return Err(Refusal { cause: RefusalCode::Broken { faults }, at: RefusalPlace::Whole });
             }
             audited = Some(now);
         }
-        let evaluation = if meta_alone { Arc::clone(&base.evaluation) } else { Arc::new(evaluate(&draft, settle)) };
+        let same_values = meta_alone
+            || base.parts.as_ref().is_some_and(|had| parts.same_but_sketches(had))
+                && !values_written(Between { was: &base.doc, now: &draft });
+        let evaluation = if same_values { Arc::clone(&base.evaluation) } else { Arc::new(evaluate(&draft, settle)) };
         Ok(Some(DocState {
             rev: self.fresh_rev(),
             doc: Arc::new(draft),

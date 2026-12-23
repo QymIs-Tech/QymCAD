@@ -1147,8 +1147,6 @@ THE SECTION OF THE MACHINING AND WHAT WAS READ OF IT: its code and the data last
 - `fn work_keys(section: &CamSection) -> Arc<PathKeys>` - The keys of the paths of `section`, worked out.
 - `fn work_plans(section: &CamSection) -> Arc<[ProgramPlan]>` - The programs of `section`, worked out.
 - `fn same_bytes(bytes: &Arc<[u8]>) -> impl Fn(&Arc<[u8]>) -> bool + '_` - Whether bytes held are `bytes`: the same address, or the same bytes.
-- `fn taken<R>(readings: &mut VecDeque<R>, same: impl Fn(&R) -> bool) -> Option<R>` - The reading among `readings` that is `same`, taken out to be put first again by [`remember`].
-- `fn remember<R>(readings: &mut VecDeque<R>, once: R, most: usize)` - `once` put first among the readings, the oldest past `most` let go.
 
 ## `qymcad_machining::kit`
 

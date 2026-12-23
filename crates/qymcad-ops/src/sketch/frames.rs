@@ -102,6 +102,7 @@ impl DragHold {
                 SolveAnswer::Solved(drag.solve(problem, &crate::probe::drag_request(threads, led)))
             },
             problem: &mut |sketch, evaluation| kept.problem(sketch, evaluation),
+            preparing: &mut self.settle.preparing,
             floor,
             led: self.led.as_ref().filter(|last| last.grip == op.grip).map(|last| last.to),
         };

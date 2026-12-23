@@ -212,6 +212,21 @@ The one union-find of the program: places `0..size` joined into groups, each gro
   - `pub fn join(&mut self, joined: Joined)` - The groups of `joined.one` and `joined.other` made one, named by the lower of their two names.
   - `pub fn all(&mut self) -> Vec<usize>` - The name of the group of every place, in the order of the places.
 
+## `qymcad_math::latest`
+
+The last values kept: a memory of answers worked out before, the one kept longest ago let go past a count. The one
+
+- `pub struct Latest` - The last `MOST` values kept.
+- `impl<T, const MOST: usize> Default for Latest<T, MOST>`
+  - `fn default() -> Latest<T, MOST>`
+- `impl<T, const MOST: usize> Latest<T, MOST>`
+  - `pub fn keep(&mut self, value: T)` - `value` kept as the latest, the ones past `MOST` let go.
+  - `pub fn take(&mut self, same: impl Fn(&T) -> bool) -> Option<T>` - The latest value that is `same`, taken out: kept again it is the latest.
+  - `pub fn iter(&self) -> impl Iterator<Item = &T>` - The values kept, the latest first.
+  - `pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T>` - The values kept, to change in place, the latest first.
+  - `pub fn count(&self) -> usize` - How many are kept.
+  - `pub fn clear(&mut self)` - Nothing kept any more.
+
 ## `qymcad_math::linalg::rank`
 
 The rank of a set of rows: the elimination, the rows that follow from the others and the columns free to move.

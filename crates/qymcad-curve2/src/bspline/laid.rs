@@ -89,10 +89,12 @@ fn measured_once(kept: &OnceLock<f64>, kind: WorkKind, measure: impl FnOnce() ->
     })
 }
 
-impl PartialEq for Laid {
-    /// What a spline remembers is no part of what it is.
-    fn eq(&self, _other: &Laid) -> bool {
-        true
+impl PartialEq for super::BSpline {
+    /// The same knots, poles and closure, whatever either remembers; a clone shares them and is equal unread.
+    fn eq(&self, other: &super::BSpline) -> bool {
+        self.closure == other.closure
+            && (Arc::ptr_eq(&self.knots, &other.knots) || self.knots == other.knots)
+            && (Arc::ptr_eq(&self.poles, &other.poles) || self.poles == other.poles)
     }
 }
 

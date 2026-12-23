@@ -54,6 +54,11 @@ impl OpsSettle {
         self.kept.shared_marks()
     }
 
+    /// What the solves of each sketch keep, for a check that solves as the settle will.
+    pub(crate) fn kept(&self) -> &crate::sketch::KeptSettles {
+        &self.kept
+    }
+
     /// The thread budget the sketch solves run on.
     pub(crate) fn budget(&self) -> &ThreadBudget {
         &self.budget

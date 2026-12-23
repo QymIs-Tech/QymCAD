@@ -8,7 +8,7 @@
 //! with the very stores it was worked out from, so a store written since is another store and is asked anew, and only
 //! the groups of curves the write changed are cut again ([`KeptArrangement`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -17,7 +17,7 @@ use qymcad_curve2::arrange::{KeptArrangement, Pieces, Regions, TaggedCurve};
 use qymcad_math::tol;
 use qymcad_threads::ThreadBudget;
 
-use super::{EntityRec, Id, LaidCurves, SketchPointRec, SketchRec};
+use super::{EntityRec, EntityUse, Id, LaidCurves, SketchPointRec, SketchRec};
 use crate::Store;
 
 /// How many arrangements a sketch remembers: read as its points stand and with the curves of the last rebuild laid
@@ -37,6 +37,38 @@ pub struct ArrangedCurves {
 #[derive(Clone, Default)]
 pub struct RememberedRegions {
     memory: Arc<Mutex<Memory>>,
+    /// The geometry curves laid last ([`SketchRec::geometry_curves`]), under a lock of their own: the regions ask for
+    /// the curves while `memory` is held. Taken after `memory`, never before it.
+    curves: Arc<Mutex<Option<CurvesHeld>>>,
+}
+
+/// THE GEOMETRY CURVES OF A SKETCH LAID LAST and what they were laid from. A spline remembers its length and the points
+/// it was laid as and shares them with its clones: laid anew at every asking, a drawing of 3236 curves measured each
+/// of them again after every step.
+struct CurvesHeld {
+    points: Store<SketchPointRec>,
+    entities: Store<EntityRec>,
+    laid: BTreeMap<Id<EntityRec>, Curve>,
+    curves: Vec<TaggedCurve<Id<EntityRec>>>,
+}
+
+/// The points and the curves of a sketch that are not the records they were.
+struct Rewritten {
+    points: BTreeSet<Id<SketchPointRec>>,
+    entities: BTreeSet<Id<EntityRec>>,
+}
+
+impl CurvesHeld {
+    /// What `sketch` holds otherwise than what these curves were laid from; `None` where the logs of its stores do not
+    /// reach back to it.
+    fn rewritten(&self, sketch: &SketchRec) -> Option<Rewritten> {
+        let points = sketch.points.written_between(&self.points).known()?;
+        let entities = sketch.entities.written_between(&self.entities).known()?;
+        Some(Rewritten {
+            points: points.into_iter().filter(|id| sketch.points.get(*id) != self.points.get(*id)).collect(),
+            entities: entities.into_iter().filter(|id| sketch.entities.get(*id) != self.entities.get(*id)).collect(),
+        })
+    }
 }
 
 impl RememberedRegions {
@@ -107,6 +139,45 @@ struct Read<'a> {
 }
 
 impl SketchRec {
+    /// Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through
+    /// [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from. THE ONE PLACE its
+    /// curves are laid: a curve whose record, points and curve laid over it are as they were at the asking before is
+    /// that very curve, with what it remembers of its laying.
+    #[must_use]
+    pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>> {
+        let mut memory = self.remembered.curves.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = memory.take();
+        let changed = before.as_ref().and_then(|held| held.rewritten(self));
+        let known = before.as_ref().zip(changed.as_ref());
+        let mut kept = known.map(|(held, _)| held.curves.as_slice()).unwrap_or_default().iter().peekable();
+        let stands = |entity: &EntityRec| {
+            known.is_some_and(|(held, changed)| {
+                !changed.entities.contains(&entity.id)
+                    && laid.over(entity.id) == held.laid.get(&entity.id)
+                    && (changed.points.is_empty()
+                        || !entity.kind.points().iter().any(|point| changed.points.contains(point)))
+            })
+        };
+        let mut curves = Vec::with_capacity(self.entities.len());
+        for entity in self.entities.iter().filter(|e| e.usage == EntityUse::Geometry) {
+            while kept.next_if(|curve| curve.tag < entity.id).is_some() {}
+            let was = kept.next_if(|curve| curve.tag == entity.id);
+            let curve =
+                if stands(entity) { was.map(|was| was.curve.clone()) } else { self.curve_as_laid(entity, laid) };
+            curves.extend(curve.map(|curve| TaggedCurve { curve, tag: entity.id }));
+        }
+        *memory = Some(CurvesHeld {
+            points: self.points.clone(),
+            entities: self.entities.clone(),
+            laid: match laid {
+                LaidCurves::Nothing => BTreeMap::new(),
+                LaidCurves::Over(laid) => laid.clone(),
+            },
+            curves: curves.clone(),
+        });
+        curves
+    }
+
     /// THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what
     /// [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first
     /// asking and remembered while the points, the curves and `laid` stay as they are. A second reader asking while it
@@ -130,14 +201,6 @@ impl SketchRec {
         let found = Arc::new(ArrangedCurves { curves, regions });
         self.hold(&mut memory, Read { laid, pieces, answers_as: HeldAs::Exact }, &found);
         found
-    }
-
-    /// What [`SketchRec::arranged`] answers in joined pieces where it is remembered already; `None` cuts nothing. For a
-    /// reader of the curves alone.
-    #[must_use]
-    pub fn arranged_already(&self, laid: LaidCurves<'_>) -> Option<Arc<ArrangedCurves>> {
-        let memory = self.remembered.memory.lock().unwrap_or_else(PoisonError::into_inner);
-        memory.held.iter().find(|held| held.answers(self, laid, Pieces::Joined)).map(|held| Arc::clone(&held.found))
     }
 
     /// REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as

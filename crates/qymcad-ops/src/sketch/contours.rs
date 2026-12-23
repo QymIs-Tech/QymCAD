@@ -17,7 +17,7 @@ use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{
     AnyId, ArrangedCurves, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id,
-    LaidCurves, NameLinks, Refusal, RegionMark, SketchRec, Store, StoreEdit,
+    LaidCurves, Refusal, RegionMark, SketchRec, Store, StoreEdit,
 };
 use qymcad_math::{Best, Box2, Point2, Span2, tol};
 use qymcad_threads::ThreadBudget;
@@ -28,8 +28,11 @@ use crate::remove::{deletion, remove_all};
 
 mod frame;
 mod regions;
+mod standing;
+use super::caught::Caught;
 use frame::frame;
 use regions::{boundary, glyph_parent, region_around};
+use standing::ContourIndex;
 
 /// How far inside a region, from the middle of its first edge, the point that stands for the region is taken: ten
 /// welds (0.001 mm). A region is never thinner than a weld, and the step stays far below any drawn size.
@@ -88,7 +91,7 @@ pub(crate) enum ContourPass {
 /// read a removed contour stays, red with the cause). A projected curve is read as the rebuild laid it, every other
 /// curve as its points stand.
 pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal> {
-    let Refound { sketch: id, evaluation, relaid, pass, threads } = *refound;
+    let Refound { sketch: id, pass, threads, .. } = *refound;
     let Some(sketch) = edit.view().sketch(id).cloned() else {
         return Ok(());
     };
@@ -97,32 +100,44 @@ pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut Kep
         kept.group.spread_on(threads);
         sketch.remembered.spread_on(threads);
     }
-    let changed = match edit.base().view().sketch(id) {
-        Some(was) => {
-            was.entities != sketch.entities
-                || was.points != sketch.points
-                || was.texts != sketch.texts
-                || !relaid.is_empty()
-                || texts_resized(edit, &sketch, evaluation)
-        }
-        None => !sketch.entities.is_empty() || !sketch.texts.is_empty(),
-    };
-    if !changed {
+    if !drawn_otherwise(edit, &sketch, refound) {
         return Ok(());
     }
     if pass == ContourPass::Frame {
         return frame(edit, &sketch, refound, kept);
     }
-    whole(edit, &sketch, refound, None)
+    let standing = ContourIndex::caught_up(&mut kept.standing, &sketch);
+    whole(edit, &sketch, refound, None, standing)?;
+    // the contours this pass wrote read into the index now: left to the next pass, a step after a copy of 2 048
+    // rectangles read 2 048 contours for one rectangle resized
+    if let Some(written) = edit.view().sketch(id) {
+        let _standing = ContourIndex::caught_up(&mut kept.standing, written);
+    }
+    Ok(())
+}
+
+/// Whether the contours of `sketch` are drawn of anything but what they were before the edit: its curves, its points and
+/// its texts, the size of the letters, the curves of its projections.
+fn drawn_otherwise(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>) -> bool {
+    let Some(was) = edit.base().view().sketch(sketch.id) else {
+        return !sketch.entities.is_empty() || !sketch.texts.is_empty();
+    };
+    was.entities != sketch.entities
+        || was.points != sketch.points
+        || was.texts != sketch.texts
+        || !refound.relaid.is_empty()
+        || texts_resized(edit, sketch, refound.evaluation)
 }
 
 /// The whole pass: every contour found again and matched, the contours of regions gone removed.
-/// `known` is what [`find`] finds in `sketch` where it was found already.
+/// `known` is what [`find`] finds in `sketch` where it was found already; `standing` the index of its contours, where
+/// one is kept: without it every contour is matched.
 fn whole(
     edit: &mut Edit<'_>,
     sketch: &SketchRec,
     refound: &Refound<'_>,
     known: Option<&[Found]>,
+    standing: Option<&ContourIndex>,
 ) -> Result<(), Refusal> {
     let fresh;
     let found: &[Found] = if let Some(known) = known {
@@ -132,7 +147,7 @@ fn whole(
         &fresh
     };
     let before = Before { matchable: matchable(sketch), awaiting: awaiting(sketch) };
-    let ids = match_ids(&before, found, || edit.new_id());
+    let ids = match_ids(standing, &before, found, || edit.new_id());
     let mut written = sketch.clone();
     let kept: BTreeSet<Id<ContourRec>> = ids.iter().copied().collect();
     let left: Vec<Id<ContourRec>> = sketch.contours.ids().filter(|c| !kept.contains(c)).collect();
@@ -204,7 +219,7 @@ fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover {
     if left.is_empty() {
         return Leftover { waits: Vec::new(), gone: Vec::new() };
     }
-    let readers = DependencyIndex::of(edit.view().as_view(), NameLinks::IdsOnly);
+    let readers = DependencyIndex::outside_sketches(edit.view().as_view());
     let read = |c: &Id<ContourRec>| {
         readers.dependents_of(AnyId::Contour(*c)).iter().any(|reader| !matches!(reader, AnyId::Contour(_)))
     };
@@ -225,58 +240,39 @@ pub(crate) fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>]) {
     }
 }
 
-/// THE CURVES THE FRAME BEFORE FOUND ITS CONTOURS FROM, kept by the gesture that holds the frames of a drag
-/// ([`super::DragHold`]): the curves of the revision a frame starts from are the curves of the frame before, which laid
-/// them already. Kept with the stores of points and curves they were laid from and the curves the rebuild laid again,
-/// and taken only for a sketch that still shares those stores and reads the same laid curves. On the case example the
-/// curves of "Sketch 26" (566) were laid twice a frame, 21 % of it.
+/// WHAT THE FRAMES OF A DRAG FOUND THEIR CONTOURS FROM, kept by the gesture that holds them ([`super::DragHold`]): the
+/// stores of points and curves of the last frame and the curves the rebuild laid again, with what was found in them,
+/// and the groups of the curves.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeptCurves {
-    kept: Option<LaidFrom>,
+    kept: Option<FoundFrom>,
     /// The groups of the curves of the frame before, each cut again only where its curves did more than go together
     /// ([`KeptArrangement::regions_followed`]).
     followed: KeptArrangement<Id<EntityRec>>,
     /// The group a frame looks at alone, apart from the memory of the whole sketch, which it would replace.
     group: KeptArrangement<Id<EntityRec>>,
+    /// The contours of the sketch by what they are cut from, as the last pass read them ([`ContourIndex`]).
+    standing: Option<Caught<ContourRec, ContourIndex>>,
 }
 
-/// Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
+/// What the contours of a frame were found from, and what the whole pass found in it where the frame made one.
 #[derive(Clone, Debug)]
-struct LaidFrom {
+struct FoundFrom {
     points: Store<qymcad_doc::SketchPointRec>,
     entities: Store<EntityRec>,
     relaid: BTreeMap<Id<EntityRec>, Curve>,
-    curves: Vec<TaggedCurve<Id<EntityRec>>>,
     found: Option<Vec<Found>>,
 }
 
 impl KeptCurves {
-    /// The curves kept, where they were laid from the points and curves of `sketch` and from `relaid`.
-    fn take_for(
-        &mut self,
-        sketch: &SketchRec,
-        relaid: &BTreeMap<Id<EntityRec>, Curve>,
-    ) -> Option<Vec<TaggedCurve<Id<EntityRec>>>> {
-        let kept = self.kept.take()?;
-        (kept.points.shares(&sketch.points) && kept.entities.shares(&sketch.entities) && kept.relaid == *relaid)
-            .then_some(kept.curves)
-    }
-
-    /// Keeps `curves`, laid from `sketch` and `relaid`, for the next frame, and answers them.
-    fn keep(
-        &mut self,
-        sketch: &SketchRec,
-        relaid: &BTreeMap<Id<EntityRec>, Curve>,
-        curves: Vec<TaggedCurve<Id<EntityRec>>>,
-    ) -> Vec<TaggedCurve<Id<EntityRec>>> {
-        self.kept = Some(LaidFrom {
+    /// Keeps what the contours of this frame are found from: the points and the curves of `sketch`, and `relaid`.
+    fn keep(&mut self, sketch: &SketchRec, relaid: &BTreeMap<Id<EntityRec>, Curve>) {
+        self.kept = Some(FoundFrom {
             points: sketch.points.clone(),
             entities: sketch.entities.clone(),
             relaid: relaid.clone(),
-            curves: curves.clone(),
             found: None,
         });
-        curves
     }
 
     /// Keeps `found`, what [`find`] found in the sketch whose curves were kept last, a sketch of no text.
@@ -345,7 +341,7 @@ pub fn after_frames(
         sketch.remembered.forget_followed();
         let refound =
             Refound { sketch: id, evaluation: &evaluation, relaid: &relaid, pass: ContourPass::Whole, threads: None };
-        whole(edit, &sketch, &refound, known)?;
+        whole(edit, &sketch, &refound, known, None)?;
     }
     Ok(())
 }
@@ -406,10 +402,22 @@ fn in_place(found: &Found, old: &ContourRec) -> bool {
 /// box the old region stood in ([`ContourRec::place`]): a circle drawn in another corner of the sketch after a side of
 /// the rectangle a prism stood on was deleted is another profile, and the prism stays red with its profile lost instead
 /// of building quietly from the circle. A record that never kept its place takes it as before.
-fn match_ids(before: &Before<'_>, found: &[Found], mut fresh: impl FnMut() -> Id<ContourRec>) -> Vec<Id<ContourRec>> {
-    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, before.matchable.len() + found.len());
-    let mut ids: Vec<Option<Id<ContourRec>>> = vec![None; found.len()];
-    let mut free = same_first(&before.matchable, found, &mut ids);
+///
+/// A found contour `standing` says can only be one contour ([`ContourIndex::only_ones`]) takes its id at once: the first
+/// matching would pair the two whatever the rest is, so the others are matched as if the pair were in it. In a grid of
+/// 128 by 128 a line dragged leaves every cell cut from the lines it was cut from, and none of 15 876 is matched.
+fn match_ids(
+    standing: Option<&ContourIndex>,
+    before: &Before<'_>,
+    found: &[Found],
+    mut fresh: impl FnMut() -> Id<ContourRec>,
+) -> Vec<Id<ContourRec>> {
+    let mut ids = standing.map_or_else(|| vec![None; found.len()], |standing| standing.only_ones(found));
+    let taken: BTreeSet<Id<ContourRec>> = ids.iter().flatten().copied().collect();
+    let left: Vec<&ContourRec> = before.matchable.iter().copied().filter(|c| !taken.contains(&c.id)).collect();
+    let unmatched = ids.iter().filter(|id| id.is_none()).count();
+    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, left.len() + unmatched);
+    let mut free = same_first(&left, found, &mut ids);
     most_shared(&mut free, found, &mut ids);
     redrawn(before, &free, found, &mut ids);
     ids.into_iter().map(|id| id.unwrap_or_else(&mut fresh)).collect()
@@ -429,12 +437,11 @@ fn same_first<'a>(
 ) -> Vec<&'a ContourRec> {
     let mut free: Vec<&ContourRec> = matchable.to_vec();
     let mut groups: HashMap<Same, Group> = HashMap::new();
-    for (index, contour) in found.iter().enumerate() {
-        let key = Same::of(contour.glyph, contour.closure, curve_set(&contour.boundary));
-        groups.entry(key).or_default().found.push(index);
+    for (index, contour) in found.iter().enumerate().filter(|(index, _)| ids[*index].is_none()) {
+        groups.entry(Same::as_found(contour)).or_default().found.push(index);
     }
     for (at, old) in free.iter().enumerate() {
-        if let Some(group) = groups.get_mut(&Same::of(old.glyph, old.closure, curve_set(&old.boundary))) {
+        if let Some(group) = groups.get_mut(&Same::as_stored(old)) {
             group.old.push(at);
         }
     }
@@ -531,18 +538,31 @@ enum Same {
     Curves {
         /// Whether it closes.
         closure: ContourClosure,
-        /// The curves its boundary is cut from.
-        curves: BTreeSet<Id<EntityRec>>,
+        /// The curves its boundary is cut from, ascending, each once.
+        curves: Vec<Id<EntityRec>>,
     },
 }
 
 impl Same {
-    /// The key of a contour of `glyph`, or else of `curves` closing as `closure` says.
-    fn of(glyph: Option<GlyphOf>, closure: ContourClosure, curves: BTreeSet<Id<EntityRec>>) -> Same {
-        match glyph {
-            Some(glyph) => Same::Glyph(glyph),
-            None => Same::Curves { closure, curves },
+    /// The key of a contour found.
+    fn as_found(found: &Found) -> Same {
+        Same::of(found.glyph, found.closure, &found.boundary)
+    }
+
+    /// The key of a contour that stands.
+    fn as_stored(contour: &ContourRec) -> Same {
+        Same::of(contour.glyph, contour.closure, &contour.boundary)
+    }
+
+    /// The key of a contour of `glyph`, or else of the curves of `boundary` closing as `closure` says.
+    fn of(glyph: Option<GlyphOf>, closure: ContourClosure, boundary: &[Id<EntityRec>]) -> Same {
+        if let Some(glyph) = glyph {
+            return Same::Glyph(glyph);
         }
+        let mut curves = boundary.to_vec();
+        curves.sort_unstable();
+        curves.dedup();
+        Same::Curves { closure, curves }
     }
 }
 

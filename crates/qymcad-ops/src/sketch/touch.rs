@@ -12,6 +12,7 @@ use qymcad_doc::{
 use qymcad_math::{Length, tol};
 use qymcad_solver::sketch::{CurvePair, SketchProblem, TouchPlaces as SolverPlaces, touching_places};
 
+use super::caught::Caught;
 use super::geometry::ends_of;
 use super::index::ConstraintIndex;
 use super::translate::{curve_var, sketch_problem};
@@ -302,7 +303,7 @@ fn touching_now(sketch: &SketchRec, problem: &SketchProblem, followed: &Followed
 /// touching nearest it, so two curves that could touch at more places than one keep touching where they did. A
 /// touching held at an end is read at that end, and left. Read once at the place a touching was laid, a circle made to
 /// touch an ellipse came away 10 deg off.
-pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<ConstraintIndex>) {
+pub(super) fn touchings_follow(sketch: &mut SketchRec, kept: &mut Option<Caught<ConstraintRec, ConstraintIndex>>) {
     let follow = followed(sketch, ConstraintIndex::caught_up(kept, sketch));
     if follow.is_empty() {
         return;
@@ -333,7 +334,7 @@ struct Moved {
 /// laid at an end takes its id of `ids`: the document's for a settle, the copy's own for a check.
 pub(super) fn held_past_ends(
     sketch: &mut SketchRec,
-    kept: &mut Option<ConstraintIndex>,
+    kept: &mut Option<Caught<ConstraintRec, ConstraintIndex>>,
     ids: &mut dyn FnMut() -> Id<ConstraintRec>,
 ) -> Result<bool, Refusal> {
     let follow = followed(sketch, ConstraintIndex::caught_up(kept, sketch));

@@ -706,6 +706,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
   - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
+  - `fn settle(&self) -> &OpsSettle`
 - `pub struct Trials` - The trials a tool's hooks read before Apply ([`crate::SessionView::trials`], handed to a tool as its read's probe): the ones the check a tool asks reads, at the revisions shown, so what a tool says of its request before Apply (a dimension the others hold laid as a reference) is what the check and the run of that request find.
 - `impl TrialProbe for Trials<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer`
@@ -714,6 +715,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
   - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
+  - `fn settle(&self) -> &OpsSettle`
 - `struct InTrial` - The trials inside a trial job, answered by the job's own kernel and threads, never by the desk, so a trial never waits for another trial.
 - `impl<'a> InTrial<'a>`
   - `fn new(work: &'a TrialWork, watch: &'a JobWatch<'a>) -> InTrial<'a>`
@@ -724,6 +726,7 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `fn drag_sketch(&self, problem: &SketchProblem, drag: Drag) -> SolveAnswer`
   - `fn read_sketch(&self, problem: &SketchProblem) -> ReadAnswer`
   - `fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem`
+  - `fn settle(&self) -> &OpsSettle`
 - `pub(crate) struct TrialWork` - What a trial job reads: all of it shared or copied, so the job runs off the window's thread.
 - `pub(crate) fn trial_job(work: TrialWork) -> Box<dyn Job<JobOut>>` - The job of one trial.
 - `struct Found` - What a trial found.

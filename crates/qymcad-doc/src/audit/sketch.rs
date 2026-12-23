@@ -122,21 +122,29 @@ fn offset_dimension(view: DocView<'_>, sketch: Option<Id<SketchRec>>, offset: &O
     }
 }
 
-/// A contour does not lie inside itself through its parents. The walk takes at most as many steps as the sketch has
-/// contours, so a loop that does not pass through this contour cannot keep it going.
+/// A contour does not lie inside itself through its parents.
 fn contour_loop(view: DocView<'_>, sketch: Option<Id<SketchRec>>, contour: &ContourRec, faults: &mut Faults) {
     let Some(held) = sketch.and_then(|s| view.sketches().get(s)) else {
         return;
     };
+    if !round_of(held, contour).is_empty() {
+        faults.plain(FaultCode::ContourLoop, AnyId::Contour(contour.id));
+    }
+}
+
+/// The contours on the round of parents through `contour`, itself first; none where its parents do not lead back to
+/// it. The walk takes at most as many steps as the sketch has contours, so a round that does not pass through this
+/// contour cannot keep it going.
+pub(super) fn round_of(held: &SketchRec, contour: &ContourRec) -> Vec<Id<ContourRec>> {
+    let mut met = vec![contour.id];
     let mut at = contour.parent;
     for _ in 0..held.contours.len() {
-        let Some(parent) = at else {
-            return;
-        };
+        let Some(parent) = at else { break };
         if parent == contour.id {
-            faults.plain(FaultCode::ContourLoop, AnyId::Contour(contour.id));
-            return;
+            return met;
         }
+        met.push(parent);
         at = held.contours.get(parent).and_then(|p| p.parent);
     }
+    Vec::new()
 }

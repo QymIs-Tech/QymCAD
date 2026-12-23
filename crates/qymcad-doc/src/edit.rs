@@ -378,10 +378,12 @@ impl<'h> Edit<'h> {
         Drafted { draft: self.draft, name: self.name, touched: self.touched }
     }
 
-    /// The draft as it stands.
+    /// The draft as it stands: the document of the revision the edit started from while nothing is written, so a check
+    /// asked first knows it for that revision and reads its values, key and check instead of working them out again.
     #[must_use]
     pub fn view(&self) -> DraftView<'_> {
-        DraftView { view: self.draft.view() }
+        let doc = if self.touched.is_empty() { self.base.doc.as_ref() } else { &self.draft };
+        DraftView { view: doc.view() }
     }
 
     /// The revision the edit started from.

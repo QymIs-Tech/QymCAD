@@ -145,7 +145,8 @@ pub struct CheckCtx<'a> {
 
 impl<'a> CheckCtx<'a> {
     /// The revision checked: the one the facts were read against, when the view shows that very document (the head a
-    /// tool, a value field and a gesture are checked against); `None` for a draft an apply checks.
+    /// tool, a value field and a gesture are checked against); `None` for a draft something is
+    /// written in.
     #[must_use]
     pub fn revision(&self) -> Option<&'a DocState> {
         self.facts.revision().filter(|state| std::ptr::eq(state.doc.as_ref(), self.view.doc()))

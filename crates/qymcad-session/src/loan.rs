@@ -177,10 +177,12 @@ impl Session {
             .sketch(sketch)
             .map(|record| {
                 let points = record.points.iter().filter(|point| !record.frame.holds(point.id)).map(|point| point.at);
+                let aids = record.entities.iter().filter(|entity| entity.usage == qymcad_doc::EntityUse::Construction);
                 let curves = record
-                    .entities
-                    .iter()
-                    .filter_map(|entity| record.curve_as_laid(entity, laid))
+                    .geometry_curves(laid)
+                    .into_iter()
+                    .map(|drawn| drawn.curve)
+                    .chain(aids.filter_map(|entity| record.curve_as_laid(entity, laid)))
                     .flat_map(|curve| curve.polyline(qymcad_math::tol::SAG_MAX));
                 let texts = record.texts.iter().map(|text| text.at);
                 points.chain(curves).chain(texts).map(|at| frame.lift(at)).collect()

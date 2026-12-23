@@ -58,6 +58,7 @@ impl OpDoor for Session {
             now: self.clock,
             asking: Asking::Remember,
             threads: &self.threads,
+            settle: &self.settle,
         };
         request.refusal(&CheckCtx { view: state.view(), context: &host.context, facts: &facts, probe: &probe })
     }

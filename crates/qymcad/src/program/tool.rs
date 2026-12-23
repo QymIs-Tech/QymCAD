@@ -425,14 +425,16 @@ impl Program {
     }
 
     /// WHY THE COMMAND `command` MAY NOT RUN NOW ([`qymcad_tool::Commands::lacks`]), said on its button before it is
-    /// pressed; `None` for one that may, and for one `lit` ([`Program::lit`]), whose press puts its tool down. `held` is
-    /// what the tool in hand holds ([`held_records`]), read once for all the buttons of a bar.
-    pub(crate) fn lacks(&self, command: &CommandId, held: &Holding, lit: Lit) -> Option<Notice> {
+    /// pressed; `None` for one that may, and for one `lit` ([`Program::lit`]), whose press puts its tool down. `views`
+    /// is what the tool in hand holds ([`held_records`]) and the switches of the path bar, read once for all the
+    /// buttons of a bar.
+    pub(crate) fn lacks(&self, command: &CommandId, views: &ViewsOf<'_>, lit: Lit) -> Option<Notice> {
         if lit == Lit::On {
             return None;
         }
         let registry = &self.world.registry;
-        let lacks = with_views(&self.world, held, |_host, bench| registry.commands().lacks(command, bench, registry));
+        let lacks =
+            with_views_of(&self.world, views, |_host, bench| registry.commands().lacks(command, bench, registry));
         lacks.map(|refusal| Notice::of(&refusal))
     }
 
@@ -454,6 +456,15 @@ pub(crate) fn plate_hint(program: &Program, bench: &WorkbenchId) -> Option<Notic
     Some(Notice { tone: Tone::Info, phrase: Phrase::of_key(row.hint.clone()) })
 }
 
+/// What the read views take from the hand and the path bar, gathered once for all who are shown in a frame.
+#[derive(Clone, Copy)]
+pub(crate) struct ViewsOf<'a> {
+    /// What the tool in hand holds.
+    pub(crate) holding: &'a Holding,
+    /// The switches of the path bar.
+    pub(crate) switches: &'a qymcad_tool::PathSwitches,
+}
+
 /// THE READ VIEWS OF THE WORLD the tool host and the workbenches are handed, made in this one place and handed to
 /// `act`. The tool host reads the head, the revision its draft is laid on; the workbenches read the revision shown, so
 /// they draw the draft a gesture lays. A tool reading the pending revision of its own gesture found the size it was
@@ -463,6 +474,16 @@ pub(crate) fn with_views<R>(
     holding: &Holding,
     act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R,
 ) -> R {
+    with_views_of(world, &ViewsOf { holding, switches: &world.path_switches() }, act)
+}
+
+/// [`with_views`] over what is gathered already: the buttons of a bar are read over one gathering.
+pub(crate) fn with_views_of<R>(
+    world: &World,
+    views: &ViewsOf<'_>,
+    act: impl FnOnce(&HostView<'_>, &BenchView<'_>) -> R,
+) -> R {
+    let ViewsOf { holding, switches } = *views;
     let read = world.session.read();
     let state = read.state();
     let head = read.head();
@@ -474,7 +495,6 @@ pub(crate) fn with_views<R>(
         evaluation: &head.evaluation,
         shelves: &world.shelves,
     };
-    let switches = world.path_switches();
     let trials = read.trials();
     let host = HostView {
         doc: head.view(),
@@ -487,7 +507,7 @@ pub(crate) fn with_views<R>(
         sketch: world.sketch(),
         facts: &facts,
         clip: &read,
-        switches: &switches,
+        switches,
         fonts: &world.fonts,
         shelves: &world.shelves,
         probe: &trials,
@@ -506,7 +526,7 @@ pub(crate) fn with_views<R>(
         evaluation: &state.evaluation,
         facts: &facts,
         shelves: &world.shelves,
-        switches: &switches,
+        switches,
         selection: read.selection(),
         held: &holding.records,
         editing: holding.editing,

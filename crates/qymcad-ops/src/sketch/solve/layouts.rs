@@ -1,20 +1,21 @@
 //! What a settle keeps of the solves of one sketch from frame to frame: the splits of its three problems (every point
 //! held but those a value typed anew sizes, the points held for a size, the problem as it stands), the problem patched
-//! from step to step, the index of its constraints and the curves of its contours; and what a step touched in each
-//! problem, told to its split.
+//! from step to step, what its preparing remembers, whether the revision before held and the curves of its contours;
+//! and what a step touched in each problem, told to its split.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_doc::{EntityRec, Id, SketchRec};
 use qymcad_solver::sketch::{KeptLayout, SketchProblem, SketchSolution};
 
+use super::reached::BaseSaid;
 use super::{Marked, Solving, request_of};
 use crate::sketch::contours::KeptCurves;
-use crate::sketch::index::ConstraintIndex;
+use crate::sketch::preparing::KeptPreparing;
 use crate::sketch::translate::KeptProblem;
 
-/// What a settle keeps from frame to frame: the splits of the problem with the points held for a size and of the
-/// problem as it stands, and the curves its contours were found from.
+/// What a settle keeps from frame to frame: the problem given out last with its three splits, what the preparing
+/// remembers, what the base of the edit said, and the curves the contours were found from.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SettleLayouts {
     /// The split of the problem with the points held for a size.
@@ -26,8 +27,10 @@ pub(crate) struct SettleLayouts {
     still: KeptLayout,
     /// The problem of the sketch the settle before put to the solver, patched to the next ([`KeptProblem`]).
     pub(super) problem: KeptProblem,
-    /// The index of the constraints of the sketch the settle before read, caught up to the next ([`ConstraintIndex`]).
-    pub(super) index: Option<ConstraintIndex>,
+    /// What the preparing of the sketch remembers ([`KeptPreparing`]).
+    pub(in crate::sketch) preparing: KeptPreparing,
+    /// What the solve of the revision an edit started from said, where it was asked last ([`BaseSaid`]).
+    pub(super) base: Option<BaseSaid>,
     /// The curves the frame before found its contours from.
     pub(super) curves: KeptCurves,
     /// The mark of the problem given out that `plain` solved last ([`KeptProblem::given`]); `None` where it solved

@@ -659,7 +659,7 @@ pub fn scene_bounds(scene: &Scene, which: BoundsOf<'_>) -> Option<Span3> {
         grow(item.bounds());
     }
     for sketch in scene.sketches.iter().filter(|s| named(ItemRef::Record(AnyId::Sketch(s.sketch)))) {
-        grow(drawn_span(sketch));
+        grow(sketch.drawn.of(|| drawn_span(sketch)));
     }
     // A datum frames only when it is what is selected: the origin of a part and its planes stand at a point whatever is
     // built, and an empty part framed on them opened the view at a point blown up to fill it (0.55 of the view's side

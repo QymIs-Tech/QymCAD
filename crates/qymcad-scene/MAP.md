@@ -214,12 +214,12 @@ What a scene is made from: the revision of the document and its derived data, an
   - `fn laid(self, sketch: &SketchRec) -> LaidCurves<'a>` - The curves laid over the stored points of `sketch`.
 - `impl SketchCurves for DocCurves<'_>`
   - `fn curve(&self, sketch: &SketchRec, entity: &EntityRec) -> Option<Curve>`
-  - `fn laid_already(&self, sketch: &SketchRec) -> Option<Arc<ArrangedCurves>>`
+  - `fn geometry(&self, sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>`
   - `fn outlines(&self, sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 - `pub struct NoCurves` - A door that reads no curve: sketches are placed and shown with no curves and no contours.
 - `impl SketchCurves for NoCurves`
   - `fn curve(&self, _sketch: &SketchRec, _entity: &EntityRec) -> Option<Curve>`
-  - `fn laid_already(&self, _sketch: &SketchRec) -> Option<Arc<ArrangedCurves>>`
+  - `fn geometry(&self, _sketch: &SketchRec) -> Vec<TaggedCurve<Id<EntityRec>>>`
   - `fn outlines(&self, _sketch: &SketchRec, closed: &[&ContourRec]) -> Vec<Option<Contour<Id<EntityRec>>>>`
 
 ## `qymcad_scene::laid`
@@ -443,6 +443,15 @@ THE VISIBILITY RULE: whether an item of the document is shown in the view, and i
 The sketches shown in the 3D view, each on its plane in the world, with what of it a person sees and clicks there:
 
 - `pub struct SceneSketch` - One sketch shown in the 3D view.
+- `pub(crate) struct DrawnBox` - The box of what a sketch shown draws, found at the first asking.
+- `impl DrawnBox`
+  - `pub(crate) fn of(&self, find: impl FnOnce() -> Option<Span3>) -> Option<Span3>` - The box, found by `find` the first time.
+- `impl Clone for DrawnBox`
+  - `fn clone(&self) -> DrawnBox`
+- `impl PartialEq for DrawnBox`
+  - `fn eq(&self, _other: &DrawnBox) -> bool` - What was found so far is no part of what a sketch shows.
+- `impl fmt::Debug for DrawnBox`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 - `pub struct AxisGuides` - The guides of the frame of a sketch, the points the axes of its sheet run through from the anchor: no points a person sees, so an axis of the sheet selected is held in the selection as its guide (the released sketch selected an axis as a line for the constraint or the dimension taken after).
 - `impl AxisGuides`
   - `pub fn of(sketch: &SketchRec) -> AxisGuides` - The guides of `sketch`'s frame.

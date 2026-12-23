@@ -10,8 +10,8 @@ use qymcad_doc::{ContourRec, Edit, EntityRec, HeldAs, Id, LaidCurves, Refusal, S
 use qymcad_math::tol;
 
 use super::{
-    Before, Found, KeptCurves, Refound, followed, found_in, found_with_texts, match_ids, matchable, settle_left,
-    write_found,
+    Before, ContourIndex, Found, KeptCurves, Refound, followed, found_in, found_with_texts, match_ids, matchable,
+    settle_left, write_found,
 };
 
 /// The fewest curves a frame looks for the group of what moved among: the group is found from the box of every curve,
@@ -56,12 +56,13 @@ pub(super) fn frame(
     }
     let old: Vec<&ContourRec> = matchable(sketch)
         .into_iter()
-        .filter(|c| c.glyph.is_some() || c.boundary.iter().any(|b| tags.contains(b)))
+        .filter(|c| (group.is_none() && c.glyph.is_some()) || c.boundary.iter().any(|b| tags.contains(b)))
         .collect();
     // a contour emptied in a frame takes its id back at the finish of the gesture ([`super::after_frames`]), not within
     // it
     let before = Before { matchable: old, awaiting: Vec::new() };
-    let ids = match_ids(&before, &found, || edit.new_id());
+    let standing = ContourIndex::caught_up(&mut kept.standing, sketch);
+    let ids = match_ids(standing, &before, &found, || edit.new_id());
     let old = before.matchable;
     let refound_ids: BTreeSet<Id<ContourRec>> = ids.iter().copied().collect();
     let written = written_frame(sketch, &Matched { found: &found, ids: &ids, old: &old, refound: &refound_ids })?;
@@ -102,20 +103,15 @@ struct FrameCurves {
     now: Vec<TaggedCurve<Id<EntityRec>>>,
 }
 
-/// The curves of the frame before and of this frame; only the curves of points that moved are laid again
-/// ([`laid_again`]).
+/// The curves of the frame before and of this frame; the sketch lays again only the curves of points that moved
+/// ([`SketchRec::geometry_curves`]).
 fn frame_curves(edit: &Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptCurves) -> FrameCurves {
     let laid = LaidCurves::Over(refound.relaid);
     let base = edit.base().view().sketch(sketch.id).filter(|was| was.texts == sketch.texts);
-    let was: Option<Vec<TaggedCurve<Id<EntityRec>>>> =
-        base.map(|was| kept.take_for(was, refound.relaid).unwrap_or_else(|| was.geometry_curves(laid)));
-    let now = match (base, &was) {
-        (Some(base), Some(curves)) => {
-            laid_again(&Relay { was: base, now: sketch, curves, laid }).unwrap_or_else(|| sketch.geometry_curves(laid))
-        }
-        (Some(_) | None, Some(_) | None) => sketch.geometry_curves(laid),
-    };
-    let now = kept.keep(sketch, refound.relaid, now);
+    // the frame before is asked first: its curves are the ones the sketch holds
+    let was = base.map(|was| was.geometry_curves(laid));
+    let now = sketch.geometry_curves(laid);
+    kept.keep(sketch, refound.relaid);
     FrameCurves { was, now }
 }
 
@@ -199,52 +195,4 @@ fn written_frame(sketch: &SketchRec, matched: &Matched<'_>) -> Result<SketchRec,
         write_found(&mut contours, &sketch.contours, record)?;
     }
     Ok(written)
-}
-
-/// The curves of a sketch laid before its points moved, and the sketch now.
-struct Relay<'r> {
-    /// The sketch the curves were laid from.
-    was: &'r SketchRec,
-    /// The sketch now.
-    now: &'r SketchRec,
-    /// The geometry curves of `was`, as [`SketchRec::geometry_curves`] laid them through `laid`.
-    curves: &'r [TaggedCurve<Id<EntityRec>>],
-    /// The curves the rebuild laid again, read in place of their points.
-    laid: LaidCurves<'r>,
-}
-
-/// THE GEOMETRY CURVES OF THE SKETCH NOW, what [`SketchRec::geometry_curves`] lays, from the curves laid before its
-/// points moved: a curve none of whose points moved is the curve it was; only the curves of the points that moved are
-/// laid again. `None` where the curves or the points of the two differ otherwise than by where points stand. A frame
-/// of a drag of a point of the sketch of 566 curves of the case example laid all of them, 25 % of the frame, for the
-/// curves of the point dragged.
-fn laid_again(relay: &Relay<'_>) -> Option<Vec<TaggedCurve<Id<EntityRec>>>> {
-    let Relay { was, now, curves, laid } = *relay;
-    if !was.entities.shares(&now.entities) || was.points.len() != now.points.len() {
-        return None;
-    }
-    let mut moved: BTreeSet<Id<qymcad_doc::SketchPointRec>> = BTreeSet::new();
-    if !was.points.shares(&now.points) {
-        for (before, after) in was.points.iter().zip(now.points.iter()) {
-            if before.id != after.id {
-                return None;
-            }
-            if before != after {
-                moved.insert(after.id);
-            }
-        }
-    }
-    let mut kept = curves.iter().peekable();
-    let mut out = Vec::with_capacity(curves.len());
-    for entity in now.entities.iter().filter(|e| e.usage == qymcad_doc::EntityUse::Geometry) {
-        let laid_before = kept.next_if(|curve| curve.tag == entity.id);
-        if !moved.is_empty() && entity.kind.points().iter().any(|p| moved.contains(p)) {
-            if let Some(curve) = now.curve_as_laid(entity, laid) {
-                out.push(TaggedCurve { curve, tag: entity.id });
-            }
-        } else if let Some(curve) = laid_before {
-            out.push(curve.clone());
-        }
-    }
-    Some(out)
 }

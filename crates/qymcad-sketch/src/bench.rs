@@ -31,7 +31,7 @@ use crate::names::SketchAction;
 use crate::note_marks::SketchNotes;
 use crate::point_numbers::SketchPointNumbers;
 use crate::prefs::PrefField;
-use crate::reading::{Known, ReadFrom, Reading, SketchMemory};
+use crate::reading::{Known, ReadFrom, Reading, Readings, SketchMemory};
 use crate::{ToolGroup, commands, drag, draw, edit, measure};
 use qymcad_settings::{FieldId, Switched};
 use qymcad_tool::kit::KitFault;
@@ -60,7 +60,9 @@ pub struct SketchBench {
     menu: MenuCommands,
     settings: Vec<qymcad_settings::SettingRow>,
     /// The last reading of a sketch, shared by the panel, the status line, the badges and the card of a frame.
-    reading: SketchMemory<Reading>,
+    reading: Readings,
+    /// The names of the curves of the sketches shown last.
+    names: crate::common::NamesKept,
     /// The last lines of what the node of a sketch is built on and what is built on it.
     lineage: SketchMemory<Vec<qymcad_tool::UiRow>>,
     /// The layouts over the sheet of the last frame, kept while nothing they are laid from changes.
@@ -157,7 +159,8 @@ impl SketchBench {
             grabs,
             menu,
             settings,
-            reading: SketchMemory::default(),
+            reading: Readings::default(),
+            names: crate::common::NamesKept::default(),
             laid: Mutex::new(None),
             lineage: SketchMemory::default(),
         })
@@ -244,7 +247,7 @@ impl SketchBench {
         // add-on that seats it elsewhere in a gesture of its own is read at the end of it
         let before = if view.key == view.head { None } else { self.lineage.kept(view.head, sketch.id) };
         let lineage = before.or_else(|| self.lineage.found(view.key, sketch.id, || Some(card::lineage(view, sketch))));
-        Known { reading: self.read(view, sketch), lineage: lineage.unwrap_or_default() }
+        Known { reading: self.read(view, sketch), lineage: lineage.unwrap_or_default(), names: self.names.of(sketch) }
     }
 }
 
@@ -441,7 +444,7 @@ impl Workbench for SketchBench {
                     let _new = arguing.insert(point);
                 });
             }
-            OpenFreedom { sketch: sketch.id, freedom: reading.freedom.clone(), shown, arguing }
+            OpenFreedom { sketch: sketch.id, freedom: (*reading.freedom).clone(), shown, arguing }
         })
     }
 
@@ -474,7 +477,7 @@ impl Workbench for SketchBench {
         }
         drop(kept);
         let unread = Standings::default();
-        let standings = reading.as_deref().map_or(&unread, |r| &r.standings);
+        let standings = reading.as_deref().map_or(&unread, |r| r.standings.as_ref());
         let rows = reading.as_deref().map_or(&[][..], |r| r.badges.as_slice());
         let ask = BadgesAsk {
             sketch,

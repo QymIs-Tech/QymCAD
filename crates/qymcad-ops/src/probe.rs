@@ -4,11 +4,11 @@
 //! The session gives them ([`TrialProbe`]): it holds the kernel, the rebuild's translator and the program's one
 //! [`ThreadBudget`]. A check builds what it asks about and asks; it never holds a kernel or a pool of threads itself.
 
-use std::collections::VecDeque;
 use std::sync::Arc;
 
 use qymcad_doc::{ComponentRec, Evaluation, FeatureKind, Id, NodePlace, Refusal, SketchRec};
 use qymcad_kernel_port::BodyOperation;
+use qymcad_math::Latest;
 use qymcad_math::lm::NoDeadline;
 use qymcad_solver::sketch::{
     Budget, Diagnosis, DiagnosisMemo, Drag, KeptLayout, PointKey, SizeHold, SketchProblem, SketchSolution,
@@ -45,6 +45,10 @@ pub trait TrialProbe {
     /// it, bit for bit: the session patches it from the problem it built last ([`SketchReadings::problem`]), so a
     /// check after a step walks what the step wrote, not the sketch.
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem;
+
+    /// THE SETTLE THE RUN OF WHAT IS CHECKED ENDS WITH: a check of a value solves by its memory, and the run after it is
+    /// answered from what the check solved.
+    fn settle(&self) -> &crate::OpsSettle;
 }
 
 /// What a trial answered.
@@ -117,11 +121,11 @@ const READINGS_KEPT: usize = 8;
 /// same way (126 ms and 99 ms a change on 70 000 segments, measured there).
 #[derive(Debug, Default)]
 pub struct SketchReadings {
-    kept: VecDeque<KeptReading>,
+    kept: Latest<KeptReading, READINGS_KEPT>,
     /// The solves asked alone ([`SketchReadings::solve`]), each with its problem: a check asks the same problem again
     /// keystroke after keystroke, and the count of a stitch and the stitch itself ask it one after the other.
-    solves: VecDeque<KeptSolve>,
-    memories: VecDeque<SketchMemory>,
+    solves: Latest<KeptSolve, READINGS_KEPT>,
+    memories: Latest<SketchMemory, READINGS_KEPT>,
     /// How many problems were read anew, not found remembered ([`SketchReadings::read_anew`]).
     anew: u64,
     /// The problems of the last sketches asked ([`SketchReadings::problem`]).
@@ -163,12 +167,9 @@ impl SketchReadings {
         let mut memory = self.memory_of(problem);
         let solution = memory.layout.solve(problem, &whole_request(threads));
         let diagnosis = diagnose(problem, &solution, &mut memory.diagnoses);
-        self.memories.push_back(memory);
+        self.memories.keep(memory);
         let reading = Arc::new(SketchReading { solution, diagnosis });
-        self.kept.push_back(KeptReading { problem: problem.clone(), reading: Arc::clone(&reading) });
-        while self.kept.len() > READINGS_KEPT {
-            let _oldest = self.kept.pop_front();
-        }
+        self.kept.keep(KeptReading { problem: problem.clone(), reading: Arc::clone(&reading) });
         reading
     }
 
@@ -197,22 +198,15 @@ impl SketchReadings {
         }
         let mut memory = self.memory_of(problem);
         let solution = memory.layout.solve(problem, &whole_request(threads));
-        self.memories.push_back(memory);
-        self.solves.push_back(KeptSolve { problem: problem.clone(), solution: solution.clone() });
-        while self.solves.len() > READINGS_KEPT {
-            let _oldest = self.solves.pop_front();
-        }
+        self.memories.keep(memory);
+        self.solves.keep(KeptSolve { problem: problem.clone(), solution: solution.clone() });
         solution
     }
 
-    /// The memory of the sketch of `problem`, taken out; a new one for a sketch not read before, the oldest let go
-    /// past `READINGS_KEPT`.
+    /// The memory of the sketch of `problem`, taken out; a new one for a sketch not read before.
     fn memory_of(&mut self, problem: &SketchProblem) -> SketchMemory {
         let sketch = problem.points.first().map(|p| p.key);
-        let held = self.memories.iter().position(|m| m.sketch == sketch).and_then(|at| self.memories.remove(at));
-        while self.memories.len() >= READINGS_KEPT {
-            let _oldest = self.memories.pop_front();
-        }
+        let held = self.memories.take(|m| m.sketch == sketch);
         held.unwrap_or_else(|| SketchMemory { sketch, ..SketchMemory::default() })
     }
 }

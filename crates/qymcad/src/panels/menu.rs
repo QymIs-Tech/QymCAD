@@ -280,8 +280,10 @@ pub(crate) fn command_item(ui: &mut egui::Ui, program: &Program, command: &Comma
     let Some(row) = program.world.registry.commands().row(command) else { return };
     let words = &program.world.words;
     let name = words.say(&Phrase::of_key(row.name.clone()));
-    let lit = program.lit(command, &program.world.path_switches());
-    let lacks = program.lacks(command, &crate::program::tool::held_records(&program.hand.tools), lit);
+    let switches = program.world.path_switches();
+    let holding = crate::program::tool::held_records(&program.hand.tools);
+    let lit = program.lit(command, &switches);
+    let lacks = program.lacks(command, &crate::program::tool::ViewsOf { holding: &holding, switches: &switches }, lit);
     let item = egui::Button::selectable(lit == Lit::On, name);
     let response = match &lacks {
         Some(why) => qymcad_ui::faded(ui, |ui| ui.add(item)).on_hover_text(words.say(&why.phrase)),

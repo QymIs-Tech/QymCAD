@@ -12,8 +12,8 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use qymcad_doc::{
-    AnyId, ComponentRec, DocKey, DocState, DocView, Fault, FaultCode, FaultPlace, Grounding, Id, Node, ValueKey,
-    joint_home, joint_parts,
+    AnyId, ComponentRec, DocKey, DocState, DocView, Fault, FaultCode, FaultPlace, Grounding, Id, KeptReferrers, Node,
+    ValueKey, joint_home, joint_parts,
 };
 use qymcad_phrase::{Phrase, Tone, key};
 use qymcad_rebuild::{Derived, DerivedRev, NodeOutcome};
@@ -84,12 +84,33 @@ pub struct FaultCache {
     /// record (the bytes of a file an import embeds among them), and derived data solved anew on every frame of a
     /// drag asks the list again for a document whose content is the same.
     audited: Option<Audited>,
+    /// Who names whom in the sketches, for the check of the next revision ([`qymcad_doc::Document::audit_since`]).
+    referrers: KeptReferrers,
 }
 
-/// The rows of the check of one document.
+impl FaultCache {
+    /// The rows of the check of the document `state` holds: those kept for its content; else what the step wrote,
+    /// checked since the revision kept where that one has no fault, and the whole document otherwise.
+    fn audit(&mut self, state: &DocState) -> &[FaultRow] {
+        let audited = match self.audited.take() {
+            Some(kept) if kept.state.key == state.key => kept,
+            before => {
+                let found = match before.filter(|before| before.rows.is_empty()) {
+                    Some(sound) => state.doc.audit_since(&sound.state.doc, &self.referrers),
+                    None => state.doc.audit(),
+                };
+                Audited { state: state.clone(), rows: found.iter().map(FaultRow::of_audit).collect() }
+            }
+        };
+        &self.audited.insert(audited).rows
+    }
+}
+
+/// The rows of the check of one revision, and the revision: the next is checked by what was written since where this
+/// one has no fault.
 #[derive(Clone, Debug)]
 struct Audited {
-    key: DocKey,
+    state: DocState,
     rows: Vec<FaultRow>,
 }
 
@@ -108,12 +129,7 @@ pub fn faults(state: &DocState, derived: &Derived, opened: &[Notice], cache: &mu
     let view = state.view();
     let mut rows: Vec<FaultRow> =
         opened.iter().map(|notice| FaultRow { notice: notice.clone(), source: FaultSource::Opened }).collect();
-    let audit = match cache.audited.take().filter(|kept| kept.key == state.key) {
-        Some(kept) => kept,
-        None => Audited { key: state.key, rows: view.doc().audit().iter().map(FaultRow::of_audit).collect() },
-    };
-    rows.extend(audit.rows.iter().cloned());
-    cache.audited = Some(audit);
+    rows.extend(cache.audit(state).iter().cloned());
     for (key, fault) in state.evaluation.faults() {
         rows.push(FaultRow { notice: Notice::of(fault), source: FaultSource::Value { key: key.clone() } });
     }

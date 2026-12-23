@@ -463,8 +463,8 @@ WHAT A SPLINE IS LAID AS, REMEMBERED WITH IT: its points laid within a sag ([`cr
   - `pub(crate) fn carried(&self, by: Vec2) -> Laid` - What is remembered, carried by `by`: the points laid so far gone with it, the length as it was; the area is measured from the origin and is another.
   - `pub(crate) fn turned(&self) -> Laid` - What stands for the spline run the other way: its length alone, for the points are laid from the other end.
 - `fn measured_once(kept: &OnceLock<f64>, kind: WorkKind, measure: impl FnOnce() -> f64) -> f64` - The number `kept` holds, measured by `measure` the first time and counted then as work of `kind`.
-- `impl PartialEq for Laid`
-  - `fn eq(&self, _other: &Laid) -> bool` - What a spline remembers is no part of what it is.
+- `impl PartialEq for super::BSpline`
+  - `fn eq(&self, other: &super::BSpline) -> bool` - The same knots, poles and closure, whatever either remembers; a clone shares them and is equal unread.
 - `impl fmt::Debug for Laid`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 

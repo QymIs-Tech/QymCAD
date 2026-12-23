@@ -1,12 +1,12 @@
 //! THE PROBLEM A SKETCH PUTS TO THE SOLVER, PATCHED FROM THE ONE BEFORE: where points moved, were made or taken out,
 //! constraints were laid, changed or taken out, lines were written, made or taken out, circles and arcs were made at
-//! the end, a circle was resized about its centre, and figures of no typed turn were made, changed or taken out since
-//! the problem kept - read through the logs of the stores ([`qymcad_doc::Store::written_between`]) - the problem kept
+//! the end or taken out, a circle was resized about its centre, and figures of no typed turn were made, changed or taken
+//! out since the problem kept - read through the logs of the stores ([`qymcad_doc::Store::written_between`]) - the problem kept
 //! takes those changes at the places a whole build puts them; every other row stands as it was. The patterns,
 //! offsets and projections must stand as they stood (their stores shared, what the patterns hold by their images read
 //! anew alike, no curve or point they lay written). The problem is what [`super::sketch_problem`] builds, bit for bit.
 //! A sketch with numbers typed on its curves or figures, another frame, an arc, an ellipse or a spline written, a
-//! curve of another kind, a circle or an arc taken out, a point made before another the problem holds, a pin, a
+//! curve of another kind, a point made before another the problem holds, a pin, a
 //! touching or a held radius written, or a store that does not tell what changed is built whole.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,6 +15,7 @@ use qymcad_doc::{
     ConstraintKind, ConstraintRec, DimensionValue, EntityKind, EntityRec, Evaluation, FigureRec, FigureShape, Id,
     SketchPointRec, SketchRec, Store, ValueKey,
 };
+use qymcad_math::Latest;
 use qymcad_solver::sketch::{ConstraintKey, Fixedness, PointKey, PointVar, SketchProblem, Touched};
 
 use super::{
@@ -25,8 +26,8 @@ use super::{
 /// The problem of the last sketch asked, with what it was built from.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeptProblem {
-    /// The problems of the last sketches asked, the latest last, at most [`PROBLEMS_KEPT`].
-    kept: std::collections::VecDeque<Kept>,
+    /// The problems of the last sketches asked.
+    kept: Latest<Kept, PROBLEMS_KEPT>,
     /// The mark the next problem given out takes.
     next: u64,
 }
@@ -129,8 +130,13 @@ impl KeptProblem {
         let mark = self.next;
         self.next = self.next.wrapping_add(1);
         // the latest a patch can start from, patched as a copy: the problem it started from stays for a step undone
-        let patched = self.kept.iter().rev().find_map(|kept| kept.patched(sketch, evaluation, mark));
+        let patched = self.kept.iter().find_map(|kept| kept.patched(sketch, evaluation, mark));
         if let Some(Patch { kept, change }) = patched {
+            // the same problem asked again takes the place of the one it stands for: a value typed figure after figure
+            // asks it once a figure, and the problem of the step before would be let go for copies of this one
+            if change.touched.points.is_empty() && change.touched.rows.is_empty() {
+                let _same = self.kept.take(|kept| kept.mark == change.from);
+            }
             return Given { problem: self.keep(kept), mark, since: Some(change) };
         }
         let laid = laid_whole(sketch, evaluation);
@@ -145,17 +151,14 @@ impl KeptProblem {
     /// allows, else built whole, and nothing kept or given out - the marks the solver tells what changed by stand as
     /// they stood. What a settle reads of the sketch it wrote, to mark it standing solved.
     pub(crate) fn peeked(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
-        let patched = self.kept.iter().rev().find_map(|kept| kept.patched(sketch, evaluation, self.next));
+        let patched = self.kept.iter().find_map(|kept| kept.patched(sketch, evaluation, self.next));
         patched.map_or_else(|| sketch_problem(sketch, evaluation), |patch| patch.kept.problem)
     }
 
     /// `made` kept as the latest, the oldest let go past [`PROBLEMS_KEPT`]: its problem.
     fn keep(&mut self, made: Kept) -> SketchProblem {
         let problem = made.problem.clone();
-        self.kept.push_back(made);
-        while self.kept.len() > PROBLEMS_KEPT {
-            let _oldest = self.kept.pop_front();
-        }
+        self.kept.keep(made);
         problem
     }
 }
@@ -262,20 +265,8 @@ impl Kept {
             return None;
         }
         let landing = self.landing(sketch, &Writes { points: &points, curves: &curves, figures: &figures })?;
-        // a figure made, changed or taken out: the constraints it held itself by before and now are laid again, so
-        // each takes the role the figures give it now
-        for figure in &figures {
-            let own = [sketch.figures.get(*figure), self.sketch.figures.get(*figure)];
-            constraints.extend(own.into_iter().flatten().flat_map(|f| f.own.iter().copied()));
-        }
-        // a dimension whose number moved (a parameter it reads typed anew) is laid again as one written
-        qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, self.numbers.len());
-        for (id, was) in &self.numbers {
-            let now = sketch.constraints.get(*id).and_then(|c| number_of(sketch, evaluation, c));
-            if now != *was {
-                let _new = constraints.insert(*id);
-            }
-        }
+        constraints.extend(self.held_by_figures(sketch, &figures));
+        constraints.extend(self.numbers_moved(sketch, evaluation));
         let read_more = constraints.iter().any(|id| {
             [sketch.constraints.get(*id), self.sketch.constraints.get(*id)]
                 .into_iter()
@@ -289,17 +280,34 @@ impl Kept {
         qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, walked);
         let mut next = self.clone();
         next.take_points(&landing.gone);
+        let taken = next.take_rounds(&landing.taken);
         next.append_points(sketch, &points);
         next.move_points(sketch, &points);
         let mut moved: BTreeSet<PointKey> = points.iter().map(|p| super::pk(*p)).collect();
         moved.extend(next.resize_circles(sketch, &landing.resized)?);
-        let mut rows: BTreeSet<ConstraintKey> = next.append_curves(sketch, &landing.made).into_iter().collect();
+        moved.extend(taken.centres);
+        let mut rows: BTreeSet<ConstraintKey> = taken.rows;
+        rows.extend(next.append_curves(sketch, &landing.made));
         next.lay_rows(sketch, evaluation, &constraints);
         rows.extend(constraints.iter().map(|c| ConstraintKey { raw: c.raw() }));
         next.sketch = sketch.clone();
         next.mark = mark;
         let change = Change { from: self.mark, touched: Touched { points: moved, rows } };
         Some(Patch { kept: next, change })
+    }
+
+    /// The constraints the `figures` made, changed or taken out held themselves by before and now: laid again, each takes
+    /// the role the figures give it now.
+    fn held_by_figures(&self, sketch: &SketchRec, figures: &BTreeSet<Id<FigureRec>>) -> Vec<Id<ConstraintRec>> {
+        let both = figures.iter().flat_map(|id| [sketch.figures.get(*id), self.sketch.figures.get(*id)]);
+        both.flatten().flat_map(|figure| figure.own.iter().copied()).collect()
+    }
+
+    /// The dimensions whose number moved, a parameter they read typed anew: laid again as ones written.
+    fn numbers_moved(&self, sketch: &SketchRec, evaluation: &Evaluation) -> Vec<Id<ConstraintRec>> {
+        qymcad_math::work::did(qymcad_math::work::WorkKind::RecordWalked, self.numbers.len());
+        let now = |id: Id<ConstraintRec>| sketch.constraints.get(id).and_then(|c| number_of(sketch, evaluation, c));
+        self.numbers.iter().filter(|&(id, was)| now(*id) != *was).map(|(id, _)| *id).collect()
     }
 
     /// WHERE WHAT WAS WRITTEN LANDS IN A WHOLE BUILD, `None` where it moves a row the patch does not lay: the curves
@@ -310,7 +318,7 @@ impl Kept {
             Past { points: self.problem.points.last().map(|p| p.key.raw), entities: self.sketch.entities.last_id() };
         let mut landing = Landing::default();
         self.curves_landing(sketch, written.curves, past, &mut landing)?;
-        landing.gone = self.points_landing(sketch, written.points, past)?;
+        landing.gone = self.points_landing(sketch, written.points, Ends { past, taken: &landing.taken })?;
         let turned_now_or_then = written.figures.iter().any(|id| {
             [sketch.figures.get(*id), self.sketch.figures.get(*id)].into_iter().flatten().any(|f| turned(&f.shape))
         });
@@ -319,8 +327,9 @@ impl Kept {
 
     /// Where the curves `written` land, put in `landing`; `None` where one moves a row the patch does not lay: each
     /// written a line before and now, made a line, or taken out a line; a circle made after every curve the problem
-    /// was built from (`past`) about a centre no held radius names, an arc made so about a centre no touching names; a
-    /// circle written about the same centre, which no held radius names; no curve of a layer.
+    /// was built from (`past`) or taken out, about a centre no held radius names, an arc made so or taken out about a
+    /// centre no touching names; a circle written about the same centre, which no held radius names; no curve of a
+    /// layer.
     fn curves_landing(
         &self,
         sketch: &SketchRec,
@@ -345,6 +354,12 @@ impl Kept {
                 (None, Some(EntityKind::Arc(arc))) if made && !touched_centres.contains(&arc.centre) => {
                     landing.made.push(*id);
                 }
+                (Some(EntityKind::Circle { centre, .. }), None) if !held_radii.contains(centre) => {
+                    let _new = landing.taken.insert(*id);
+                }
+                (Some(EntityKind::Arc(arc)), None) if !touched_centres.contains(&arc.centre) => {
+                    let _new = landing.taken.insert(*id);
+                }
                 (Some(EntityKind::Circle { centre: before, .. }), Some(EntityKind::Circle { centre, .. }))
                     if before == centre && !held_radii.contains(centre) =>
                 {
@@ -357,14 +372,15 @@ impl Kept {
     }
 
     /// The points of `written` taken out; `None` where a point written lands where the patch lays none: each held
-    /// before or made after every point the problem holds (`past`), or taken out where no arc stands on it and no
-    /// frame or layer pins it.
+    /// before or made after every point the problem holds, or taken out where no arc but one taken out with it stands on
+    /// it and no frame or layer pins it.
     fn points_landing(
         &self,
         sketch: &SketchRec,
         written: &BTreeSet<Id<SketchPointRec>>,
-        past: Past,
+        ends: Ends<'_>,
     ) -> Option<Vec<Id<SketchPointRec>>> {
+        let Ends { past, taken } = ends;
         let mut gone = Vec::new();
         for id in written {
             let made = past.points.is_none_or(|last| id.raw() > last);
@@ -375,7 +391,8 @@ impl Kept {
                 }
             } else if was {
                 let pinned = self.layers.laid.contains(id) || sketch.frame.holds(*id);
-                if pinned || self.arcs_at.contains_key(id) {
+                let stands = self.arcs_at.get(id).into_iter().flatten().any(|at| !taken.contains(&at.entity));
+                if pinned || stands {
                     return None;
                 }
                 gone.push(*id);
@@ -391,6 +408,47 @@ impl Kept {
                 let _gone = self.problem.points.remove(place);
             }
         }
+    }
+
+    /// THE CIRCLES AND ARCS `taken` OUT OF THE PROBLEM: their radii, each radius after one a place nearer the start, and
+    /// the two rows of each arc. Answers what went, whose parts the solve poses again.
+    fn take_rounds(&mut self, taken: &BTreeSet<Id<EntityRec>>) -> RoundsTaken {
+        let mut out = RoundsTaken::default();
+        if taken.is_empty() {
+            return out;
+        }
+        let places: BTreeSet<usize> = taken.iter().filter_map(|id| self.radius_at.remove(id)).collect();
+        let mut place = 0;
+        self.problem.radii.retain(|radius| {
+            let goes = places.contains(&place);
+            place += 1;
+            if goes {
+                out.centres.push(radius.centre);
+            }
+            !goes
+        });
+        let gone: Vec<usize> = places.into_iter().collect();
+        let nearer = |place: usize| place - gone.partition_point(|gone| *gone < place);
+        for place in self.radius_at.values_mut() {
+            *place = nearer(*place);
+        }
+        self.arcs_at.retain(|_, arcs| {
+            arcs.retain(|at| !taken.contains(&at.entity));
+            for at in arcs.iter_mut() {
+                at.place = nearer(at.place);
+            }
+            !arcs.is_empty()
+        });
+        let ends = taken.iter().flat_map(|id| [RowKey::ArcStart.key(id.raw()), RowKey::ArcEnd.key(id.raw())]);
+        let ends: BTreeSet<ConstraintKey> = ends.collect();
+        self.problem.constraints.retain(|row| {
+            let goes = ends.contains(&row.key);
+            if goes {
+                let _new = out.rows.insert(row.key);
+            }
+            !goes
+        });
+        out
     }
 
     /// The circles `resized` with their radius at its place; answers their centres, whose parts the solve poses again.
@@ -528,8 +586,26 @@ struct Landing {
     made: Vec<Id<EntityRec>>,
     /// The circles written about the same centre: their radius at its place.
     resized: Vec<Id<EntityRec>>,
+    /// The circles and arcs taken out.
+    taken: BTreeSet<Id<EntityRec>>,
     /// The points taken out.
     gone: Vec<Id<SketchPointRec>>,
+}
+
+/// What went from a problem with the circles and arcs taken out of it.
+#[derive(Default)]
+struct RoundsTaken {
+    /// The centres of their radii.
+    centres: Vec<PointKey>,
+    /// The rows of the ends of the arcs.
+    rows: BTreeSet<ConstraintKey>,
+}
+
+/// What tells a point written where it lands: where the problem ends, and the circles and arcs taken out.
+#[derive(Clone, Copy)]
+struct Ends<'e> {
+    past: Past,
+    taken: &'e BTreeSet<Id<EntityRec>>,
 }
 
 /// The greatest raw id of a point the problem holds and the greatest id of a curve of the sketch it was built from:

@@ -62,7 +62,7 @@ pub struct PictureCanvas<R: Renderer> {
 /// input is the one the picture was drawn from shows the texture it has. Measured on a block in the release build,
 /// processor raster, 1400 x 900 window: a pointer move over the view cost 9.6 ms a frame drawing the picture again
 /// and read back, 0.6 ms with the picture kept; the graphics card waited on its read-back in every such frame.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct Drawn {
     scene: SceneKey,
     camera: Camera,
@@ -75,7 +75,7 @@ struct Drawn {
 }
 
 /// The edges a picture was drawn with, held past the frame.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum EdgesDrawn {
     Off,
     On { picked: Vec<EdgeKey>, budget: SegmentBudget },
@@ -96,6 +96,26 @@ impl Drawn {
             },
             pixels: input.pixels,
         }
+    }
+
+    /// Whether the picture drawn with these is the picture of `input`.
+    fn stands_for(&self, input: &FrameInput<'_>) -> bool {
+        let Drawn { scene, camera, overlays, palette, floor, faces, edges, pixels } = self;
+        let same_edges = match (edges, input.edges) {
+            (EdgesDrawn::Off, EdgeLook::Off) => true,
+            (EdgesDrawn::On { picked, budget }, EdgeLook::On { picked: now, budget: allowed }) => {
+                picked.as_slice() == now && *budget == allowed
+            }
+            (EdgesDrawn::Off, EdgeLook::On { .. }) | (EdgesDrawn::On { .. }, EdgeLook::Off) => false,
+        };
+        *scene == input.scene.key()
+            && camera == input.camera
+            && *pixels == input.pixels
+            && *floor == input.floor
+            && *faces == input.faces
+            && same_edges
+            && palette == input.palette
+            && overlays == input.overlays
     }
 }
 
@@ -120,9 +140,8 @@ impl<R: Renderer> PictureCanvas<R> {
 
 impl<R: Renderer> FrameCanvas for PictureCanvas<R> {
     fn paint(&mut self, input: &FrameInput<'_>, ctx: &Context) -> Painted {
-        let drawn = Drawn::of(input);
         if let Some(texture) = &self.texture
-            && self.shown.as_ref() == Some(&drawn)
+            && self.shown.as_ref().is_some_and(|shown| shown.stands_for(input))
         {
             return Painted::Picture { texture: texture.id(), overlays: self.overlays };
         }
@@ -146,7 +165,7 @@ impl<R: Renderer> FrameCanvas for PictureCanvas<R> {
             self.texture = Some(texture);
             id
         };
-        self.shown = Some(drawn);
+        self.shown = Some(Drawn::of(input));
         Painted::Picture { texture, overlays: self.overlays }
     }
 }

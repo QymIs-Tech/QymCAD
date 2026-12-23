@@ -1,0 +1,118 @@
+//! THE KEY OF A SKETCH BY ITS SUMS is the key of its serialization, bit for bit: summed whole, and carried from the
+//! sketch before through every kind of write.
+
+use qymcad_math::{Length, Point2};
+
+use super::feed::KeyHasher;
+use super::record_digest;
+use super::sums::{SketchSums, Summed};
+use crate::records::{
+    BasePlane, ContourClosure, ContourRec, EntityKind, EntityRec, EntityUse, FrameShift, LinePoints, NoteRec,
+    SketchFrame, SketchPlane, SketchPointRec, SketchRec,
+};
+use crate::{Id, Name, RememberedRegions, Store, StoreEdit};
+
+/// A sketch of two points, a line and a circle with its contour; no store holds as many records as another it could be
+/// taken for.
+fn drawn() -> SketchRec {
+    let id = Id::<SketchPointRec>::from_raw;
+    let mut sketch = SketchRec {
+        id: Id::from_raw(1),
+        name: Name::Given("s".to_owned()),
+        plane: SketchPlane::World(BasePlane::Xy),
+        frame: SketchFrame {
+            anchor: id(2),
+            origin: id(3),
+            x_guide: id(4),
+            y_guide: id(5),
+            shift: FrameShift::Projected,
+            seat: qymcad_math::SeatRule::PositiveAxes,
+        },
+        source: None,
+        points: Store::default(),
+        entities: Store::default(),
+        constraints: Store::default(),
+        figures: Store::default(),
+        patterns: Store::default(),
+        texts: Store::default(),
+        notes: Store::default(),
+        projections: Store::default(),
+        offsets: Store::default(),
+        contours: Store::default(),
+        remembered: RememberedRegions::default(),
+    };
+    for raw in 2..7_u32 {
+        let point = SketchPointRec::drawn(id(u64::from(raw)), Point2 { x: f64::from(raw), y: 1.5 });
+        StoreEdit::over(&mut sketch.points).insert(point).expect("a fresh id");
+    }
+    let line = EntityKind::Line(LinePoints { start: id(2), end: id(6) });
+    let circle = EntityKind::Circle { centre: id(6), radius: Length::mm(3.0) };
+    for made in [
+        EntityRec { id: Id::from_raw(8), kind: line, usage: EntityUse::Geometry },
+        EntityRec { id: Id::from_raw(9), kind: circle, usage: EntityUse::Construction },
+    ] {
+        StoreEdit::over(&mut sketch.entities).insert(made).expect("a fresh id");
+    }
+    let note = NoteRec { id: Id::from_raw(10), at: Point2 { x: 1.0, y: 2.0 }, text: "n".to_owned() };
+    for raw in 10..13 {
+        StoreEdit::over(&mut sketch.notes)
+            .insert(NoteRec { id: Id::from_raw(raw), ..note.clone() })
+            .expect("a fresh id");
+    }
+    let contour = ContourRec {
+        id: Id::from_raw(14),
+        boundary: vec![Id::from_raw(9)],
+        parent: None,
+        closure: ContourClosure::Closed,
+        glyph: None,
+        mark: None,
+        place: None,
+    };
+    StoreEdit::over(&mut sketch.contours).insert(contour).expect("a fresh id");
+    sketch
+}
+
+/// The hash of `sketch` fed by `sums`.
+fn fed(sketch: &SketchRec, sums: &SketchSums) -> u128 {
+    let mut hasher = KeyHasher::start();
+    sums.feed(sketch, &mut hasher);
+    hasher.finish()
+}
+
+#[test]
+fn a_sketch_fed_by_its_sums_is_fed_as_its_serialization_whatever_was_written() {
+    let mut sketch = drawn();
+    let mut sums = SketchSums::of(&sketch, None);
+    assert_eq!(fed(&sketch, &sums), record_digest(&sketch), "summed whole");
+    let writes: [fn(&mut SketchRec); 7] = [
+        |s| StoreEdit::over(&mut s.points).get_mut(Id::from_raw(6)).expect("a point").at.x = 9.0,
+        |s| drop(StoreEdit::over(&mut s.notes).remove(Id::from_raw(11))),
+        |s| {
+            let point = SketchPointRec::drawn(Id::from_raw(20), Point2 { x: 0.0, y: -4.0 });
+            StoreEdit::over(&mut s.points).insert(point).expect("a fresh id");
+        },
+        |s| StoreEdit::over(&mut s.contours).get_mut(Id::from_raw(14)).expect("a contour").boundary.clear(),
+        |s| s.name = Name::Given("other".to_owned()),
+        // written over and over with a copy held each time: the log no longer reaches back
+        |s| {
+            for _ in 0..12 {
+                let held = s.points.clone();
+                StoreEdit::over(&mut s.points).get_mut(Id::from_raw(6)).expect("a point").at.y += 1.0;
+                drop(held);
+            }
+        },
+        |s| drop(StoreEdit::over(&mut s.entities).remove(Id::from_raw(9))),
+    ];
+    let mut keys = vec![record_digest(&sketch)];
+    for (at, write) in writes.into_iter().enumerate() {
+        let before = sketch.clone();
+        write(&mut sketch);
+        sums = SketchSums::of(&sketch, Some(Summed { sketch: &before, sums: &sums }));
+        assert_eq!(fed(&sketch, &sums), record_digest(&sketch), "after write {at}");
+        assert_eq!(sums, SketchSums::of(&sketch, None), "after write {at}: carried as summed whole");
+        keys.push(record_digest(&sketch));
+    }
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), 8, "GUARD: every write made another sketch");
+}

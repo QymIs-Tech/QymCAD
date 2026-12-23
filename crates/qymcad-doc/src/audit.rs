@@ -1,9 +1,9 @@
 //! Every invariant of a document, checked in one place: [`Document::audit`].
 //!
-//! The loader runs it on every file read, the history runs it after every edit in a debug build, and every test that
-//! changes a document runs it after each step. A fault is a fact about the document as it stands, never a refusal of
-//! a request: the request that would leave one is refused with the faults it would leave
-//! ([`crate::RefusalCode::Broken`]).
+//! The loader runs it on every file read, the history checks what every edit wrote in a debug build
+//! ([`Document::audit_since`]), and every test that changes a document runs it after each step. A fault is a fact
+//! about the document as it stands, never a refusal of a request: the request that would leave one is refused with the
+//! faults it would leave ([`crate::RefusalCode::Broken`]).
 //!
 //! What is checked: every id is stored under itself and used once; every structural reference resolves, and the items
 //! of a sketch refer only to items of the same sketch; a record never reads one that stands later in the timeline;
@@ -20,20 +20,23 @@
 //! The topological names references hold are checked against the derived table of names by
 //! [`crate::NameTable::audit`], which the rebuild that owns the table runs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use qymcad_phrase::{Arg, Key, Phrase, Said, Tone, key};
 
-use crate::record::{RecordEntry, each_record, held_by};
+use crate::record::{RecordEntry, each_record, held_by, is_sketch_item, raw_of};
 use crate::records::{NameId, SketchRec};
 use crate::{AnyId, DocView, Document, Id};
 
 mod assembly;
 mod ids;
 mod names;
+mod since;
 mod sketch;
 mod timeline;
 mod values;
+
+pub use since::KeptReferrers;
 
 /// The deepest a stored topological query may nest. A selection is stored flat however many elements it holds
 /// ([`crate::TopoQuery::Picks`]); descriptions nest a few levels ("the edges between these faces and those"). The
@@ -299,16 +302,20 @@ impl Document {
         let view = self.view();
         let mut entries = Vec::new();
         each_record(view, &mut |entry| entries.push(entry));
-        qymcad_math::work::did(qymcad_math::work::WorkKind::RecordAudited, entries.len());
-        let census = Census::of(&entries);
-        let mut faults = Faults::default();
-        ids::check(view, &entries, &census, &mut faults);
-        sketch::check(view, &entries, &mut faults);
-        timeline::check(view, &mut faults);
-        values::check(view, &entries, &mut faults);
-        assembly::check(view, &mut faults);
-        faults.list
+        audited(view, &entries, &Census::of(&entries))
     }
+}
+
+/// The faults the checks find, those of single records looked for among `entries`.
+fn audited(view: DocView<'_>, entries: &[RecordEntry<'_>], census: &Census<'_>) -> Vec<Fault> {
+    qymcad_math::work::did(qymcad_math::work::WorkKind::RecordAudited, entries.len());
+    let mut faults = Faults::default();
+    ids::check(view, entries, census, &mut faults);
+    sketch::check(view, entries, &mut faults);
+    timeline::check(view, &mut faults);
+    values::check(view, entries, &mut faults);
+    assembly::check(view, &mut faults);
+    faults.list
 }
 
 /// The faults found so far.
@@ -349,30 +356,53 @@ impl Home {
 }
 
 /// Where every record lives: whether it exists, and the sketch an item lives in.
-pub(crate) struct Census {
-    /// Every record's own id -> the sketch it lives in, for the items of a sketch. Asked only by id: hashed, as every
-    /// reference of every record is looked up here (a sketch of 4096 rectangles audited in 0.1 s a step this way).
+pub(crate) struct Census<'a> {
+    /// The own id of every entry -> the sketch it lives in, for the items of a sketch. Asked only by id: hashed, as
+    /// every reference of every record is looked up here (a sketch of 4096 rectangles audited in 0.1 s a step this way).
     homes: rustc_hash::FxHashMap<AnyId, Home>,
+    /// Where the items not among the entries are looked up; `None` where the entries are every record.
+    others: Option<Others<'a>>,
 }
 
-impl Census {
-    /// The census of a document.
-    pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census {
+/// The document an item not among the entries is looked up in.
+#[derive(Clone, Copy)]
+pub(crate) struct Others<'a> {
+    /// The document.
+    view: DocView<'a>,
+    /// The numbers the entries were asked by: an item of one of them is among the entries or does not exist.
+    asked: &'a BTreeSet<u64>,
+}
+
+impl<'a> Census<'a> {
+    /// The census of a document whose every record is in `entries`.
+    pub(crate) fn of(entries: &[RecordEntry<'_>]) -> Census<'a> {
         let mut homes = rustc_hash::FxHashMap::default();
         homes.reserve(entries.len());
         for entry in entries {
             homes.insert(entry.id(), entry.sketch().map_or(Home::Outside, Home::Sketch));
         }
-        Census { homes }
+        Census { homes, others: None }
+    }
+
+    /// The census of `entries`, the items not among them looked up in `others`.
+    pub(crate) fn among(entries: &[RecordEntry<'_>], others: Others<'a>) -> Census<'a> {
+        Census { others: Some(others), ..Census::of(entries) }
     }
 
     /// Whether a record with this id exists.
     pub(crate) fn exists(&self, id: AnyId) -> bool {
-        self.homes.contains_key(&id)
+        self.home(id).is_some()
     }
 
     /// Where an existing record lives; `None` when the record does not exist.
     pub(crate) fn home(&self, id: AnyId) -> Option<Home> {
-        self.homes.get(&id).copied()
+        if let Some(home) = self.homes.get(&id) {
+            return Some(*home);
+        }
+        let Others { view, asked } = self.others?;
+        if !is_sketch_item(id) || asked.contains(&raw_of(id)) {
+            return None;
+        }
+        view.sketch_of(id).map(Home::Sketch)
     }
 }

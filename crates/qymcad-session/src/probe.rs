@@ -174,6 +174,8 @@ pub(crate) struct Probe<'a> {
     pub(crate) asking: Asking,
     /// The program's thread budget.
     pub(crate) threads: &'a ThreadBudget,
+    /// The settle of the edit door.
+    pub(crate) settle: &'a OpsSettle,
 }
 
 impl TrialProbe for Probe<'_> {
@@ -204,6 +206,10 @@ impl TrialProbe for Probe<'_> {
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
         let mut readings = self.desk.readings.lock().unwrap_or_else(PoisonError::into_inner);
         readings.problem(sketch, evaluation)
+    }
+
+    fn settle(&self) -> &OpsSettle {
+        self.settle
     }
 }
 
@@ -238,6 +244,10 @@ impl TrialProbe for Trials<'_> {
     }
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
         self.probe.sketch_problem(sketch, evaluation)
+    }
+
+    fn settle(&self) -> &OpsSettle {
+        self.probe.settle()
     }
 }
 
@@ -298,6 +308,10 @@ impl TrialProbe for InTrial<'_> {
     }
     fn sketch_problem(&self, sketch: &SketchRec, evaluation: &Evaluation) -> SketchProblem {
         qymcad_ops::sketch_problem(sketch, evaluation)
+    }
+
+    fn settle(&self) -> &OpsSettle {
+        &self.work.settle
     }
 }
 

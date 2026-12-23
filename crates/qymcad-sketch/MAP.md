@@ -117,7 +117,7 @@ The panel of the sketch open, as the Sketch workbench declares it: a section of 
 - `fn item_code(constraint: &ConstraintRec) -> Option<RowCode>` - The code of the item of a constraint in the list.
 - `fn with_parts(names: &CurveNames, kind: &ConstraintKind, word: Key) -> Phrase` - THE WORD OF A CONSTRAINT WITH WHAT IT STANDS ON: "Horizontal: Line 3" - the curves whose points it ties, each by its name once; four rows of "Horizontal" told nothing apart.
 - `fn listed(sketch: &SketchRec, standings: &Standings, codes: &CardCodes, in_box: &InBox<'_>) -> Vec<UiRow>` - The list of the constraints and dimensions of the sketch open, in the order laid: a distance and an angle by the word of a dimension with the field of their value, every other one by its word and the curves it stands on; each marked red where it argues with the others, yellow where it is a constraint the others hold already (a dimension that agrees with them is no fault, released `flagged_redundant`), with the ruler of a dimension that argues and the trash of its own.
-- `struct InBox` - What the list reads of the tool in hand: the record it reopened, and the numbers of the document.
+- `struct InBox` - What the list reads besides the sketch: the record the tool in hand reopened, the numbers of the document, and the names of the curves.
 - `fn in_its_box(kind: &ConstraintKind, input: &ValueInput, number: f64) -> Phrase` - THE WORDS OF A DIMENSION WHOSE BOX STANDS AT THE GEOMETRY, in place of its field in the list: the formula it was typed as and an equals sign, then its value with its unit, as the released list wrote it while the box held it (`value_of_a_dimension`, `Typed::InItsBox`); a bare number leads with nothing.
 - `pub(crate) fn is_listed(sketch: &SketchRec, constraint: &ConstraintRec) -> bool` - Whether a constraint is the person's: not a pin of the frame of the sketch, not one a figure holds itself by, not the turn of a rectangle, not a tie of a point a dimension stands on by itself ([`SketchRec::ties_an_anchor`]).
 
@@ -201,6 +201,10 @@ What the three tool groups of the workbench share. The one job owned here: a hel
 - `pub(crate) fn steps_draft(mut steps: Vec<BatchStep>, first: &FieldKey) -> Draft` - The draft of the steps a box makes: waiting for a value at `first` while nothing was changed, the one request of a single step, a batch of more - one undo step either way.
 - `pub(crate) fn path_switch(code: &str) -> Result<qymcad_tool::PathSwitchRef, KitFault>` - THE SWITCH `code` OF THE PATH BAR OF THE SKETCH, as a ref: what a row sets and what a button shows the light of.
 - `pub(crate) fn point_wants() -> Wants` - What a point slot of a drawing tool takes: a point, a curve, the middle of a line, a quadrant, a crossing of two curves, a node of the grid, an axis of the sheet, and the empty sheet - the places the shared snap finds.
+- `const NAMES_KEPT: usize` - How many sketches the names are kept of: the one open, and a closed one whose card stands beside it.
+- `pub(crate) struct NamesKept` - The names of the curves of the sketches shown, kept while their curves stand ([`CurveNames`]).
+- `impl NamesKept`
+  - `pub(crate) fn of(&self, sketch: &SketchRec) -> Arc<CurveNames>` - The names of the curves of `sketch`: counted now, or those counted while its curves were these.
 
 ## `qymcad_sketch::constraint_badges`
 
@@ -2085,4 +2089,5 @@ WHAT IS FOUND OF A SKETCH, remembered by the key of the document: its freedom an
 - `impl<T> SketchMemory<T>`
   - `pub(crate) fn found(&self, key: DocKey, sketch: Id<SketchRec>, find: impl FnOnce() -> Option<T>) -> Option<Arc<T>>` - What was found of `sketch` in the document of `key`: the one kept when it was found for them, else found by `find` now and kept.
   - `pub(crate) fn kept(&self, key: DocKey, sketch: Id<SketchRec>) -> Option<Arc<T>>` - What was found of `sketch` in the document of `key` and is kept, without finding it.
-- `pub(crate) fn read(memory: &SketchMemory<Reading>, from: &ReadFrom<'_>) -> Option<Arc<Reading>>` - The reading of the sketch of `from`, kept in `memory`: `None` while no solve answers for it.
+- `pub(crate) struct Readings` - The readings of the sketches shown: those of the document at rest, and that of the frame of a gesture held, apart, so a frame does not put out the reading of the head it is read by.
+- `pub(crate) fn read(readings: &Readings, from: &ReadFrom<'_>) -> Option<Arc<Reading>>` - The reading of the sketch of `from`, kept in `readings`: `None` while no solve answers for it.
