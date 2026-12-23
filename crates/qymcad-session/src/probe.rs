@@ -1,9 +1,10 @@
 //! The trials a check and a preview ask the kernel for, off the window's thread, and the answers kept per request.
 //!
 //! A field is checked on every keystroke and a preview is asked every frame. A kernel trial of a node takes from a
-//! few milliseconds to seconds, so it never runs where it is asked: the ask waits on the desk ([`TrialDesk`]) until
-//! the person has stopped typing for [`DEBOUNCE`], then runs as a job of the one job runner, and its answer is kept
-//! for that request at that revision of the document and of the derived data. Until it lands the check gets
+//! few milliseconds to seconds, so it never runs where it is asked: the ask waits on the desk ([`TrialDesk`]) and runs
+//! as a job of the one job runner - at the next tick where nothing was asked for [`DEBOUNCE`] before it, a region
+//! clicked, and once the person has stopped typing for as long where it follows another ask. Its answer is kept for
+//! that request at that revision of the document and of the derived data. Until it lands the check gets
 //! [`TrialAnswer::NotReady`], which judges nothing, and the preview is [`qymcad_ops::Preview::Pending`]. A newer ask
 //! stops the trial of an older one.
 //!
@@ -19,16 +20,16 @@
 //! rebuild of the revision it is about to replace.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 use std::num::NonZeroU16;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 use qymcad_doc::{
     AnyId, Committed, ComponentRec, DocRev, DocState, DocView, Evaluation, FeatureKind, History, Id, Node, NodePlace,
     Refusal, RefusalCode, RefusalPlace, SketchRec, UndoCap,
 };
-use qymcad_jobs::{Job, JobEnd, JobId, JobWatch};
+use qymcad_jobs::{Job, JobEnd, JobWatch};
 use qymcad_kernel_port::{
     Answer, BodyOperation, ChamferSize, FilletRadius, FirstLeg, KernelRefusal, NameId, Question, StationCount,
     TrialOutcome, Work,
@@ -36,8 +37,8 @@ use qymcad_kernel_port::{
 use qymcad_mesh::Triangle3;
 use qymcad_ops::{
     ApplyCtx, ContextPath, FeatureOp, Ghost, LegArrows, NewFeature, OpRequest, Operation, OpsSettle, PreviewBody,
-    ReadAnswer, Ribbon, SketchReadings, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on,
-    run, solve_sketch_on,
+    ReadAnswer, Ribbon, SolveAnswer, StepDoes, TrialAnswer, TrialProbe, drag_sketch_on, read_sketch_on, run,
+    solve_sketch_on,
 };
 use qymcad_phrase::{Phrase, key};
 use qymcad_rebuild::{AskAnswer, Derived, DerivedRev, KernelHost, TrialTry, body_operation};
@@ -47,21 +48,14 @@ use qymcad_threads::ThreadBudget;
 use crate::facts::Facts;
 use crate::output::JobOut;
 
-/// How long an ask waits after the last keystroke before its trial runs: the pause between two keys of a person
-/// typing a number is under 200 ms, so a trial starts once per value typed, not once per key.
+mod desk;
+pub(crate) use desk::{Asking, TrialDesk, Waiting};
+
+/// How long an ask that follows another waits before its trial runs: the pause between two keys of a person typing a
+/// number is under 200 ms, so the keys after the first start one trial, not one each. An ask after a longer quiet waits
+/// for nothing. Reported behaviour: every region of a drawing clicked for an extrusion showed its body a quarter of a
+/// second late.
 pub const DEBOUNCE: Duration = Duration::from_millis(250);
-
-/// How many asks wait on the desk at once, and how many asks a look keeps current. One round of a tool asks more than
-/// one trial: the check of a rounding asks the kernel whether the node fits and the preview asks for the body of the
-/// request. Reported behaviour: with one place for a waiting ask, the two asks of a rounding took it from each other
-/// every frame, each starting its pause afresh, so no pause ever passed, no trial ran, and the rounding stood "being
-/// checked" for good. Four hold the asks of one check and its preview with room to spare; a newer ask pushes the
-/// oldest out, so the asks of a value typed over stop counting.
-const ASKS: usize = 4;
-
-/// How many answers the desk keeps. A tool in hand asks about one request at a time and a check about a node or two;
-/// sixteen hold the answers of a person stepping a value back and forth without a trial again.
-const KEPT: usize = 16;
 
 /// What a trial is asked about.
 #[derive(Clone, Debug, PartialEq)]
@@ -167,192 +161,6 @@ pub(crate) struct TrialDone {
     pub(crate) legs: Option<LegArrows>,
 }
 
-/// An ask waiting for the person to stop typing.
-#[derive(Clone, Debug)]
-pub(crate) struct Waiting {
-    /// What is asked.
-    pub(crate) ask: TrialAsk,
-    /// For which revisions.
-    pub(crate) at: Stamp,
-    /// When it was asked last.
-    since: Instant,
-}
-
-/// A trial running as a job.
-#[derive(Clone, Debug)]
-struct Running {
-    id: JobId,
-    ask: TrialAsk,
-    at: Stamp,
-}
-
-/// Whether a look at the desk leaves the ask waiting for a trial.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Asking {
-    /// A tool's check or preview: the trial runs once the person stops typing.
-    Remember,
-    /// The edit door's own check: it reads what is known and starts nothing, since the revision it reads is about to
-    /// change.
-    Only,
-}
-
-#[derive(Debug, Default)]
-struct Desk {
-    tried: VecDeque<TrialDone>,
-    /// The asks waiting for their pause, oldest first, at most [`ASKS`].
-    waiting: VecDeque<Waiting>,
-    running: Vec<Running>,
-    /// The asks looked at last, oldest first, at most [`ASKS`]: a trial running for one of them is still wanted, while
-    /// it is looked at in the round of the ask that starts ([`TrialDesk::older_than`]).
-    current: VecDeque<Looked>,
-    /// The ask of the request the edit door applied last: its trial running is let finish when the tool is put down,
-    /// and the rebuild of that request lands the body it built ([`TrialDesk::let_go`]).
-    applied: Option<TrialAsk>,
-}
-
-/// An ask looked at, for which revisions, and when last.
-#[derive(Clone, Debug, PartialEq)]
-struct Looked {
-    ask: TrialAsk,
-    at: Stamp,
-    seen: Instant,
-}
-
-impl Desk {
-    /// `looked` made the newest of the current asks.
-    fn note(&mut self, looked: Looked) {
-        self.current.retain(|one| one.ask != looked.ask || one.at != looked.at);
-        self.current.push_back(looked);
-        while self.current.len() > ASKS {
-            let _oldest = self.current.pop_front();
-        }
-    }
-
-    /// `ask` waiting from `since`, unless it waits already; the oldest pushed out past [`ASKS`].
-    fn wait(&mut self, ask: Waiting) {
-        if self.waiting.iter().any(|one| one.at == ask.at && one.ask == ask.ask) {
-            return;
-        }
-        self.waiting.push_back(ask);
-        while self.waiting.len() > ASKS {
-            let _oldest = self.waiting.pop_front();
-        }
-    }
-}
-
-/// The trials of one document: answers kept, the ask waiting, the jobs running. Behind a lock, because a check asks
-/// through `&self`.
-#[derive(Debug, Default)]
-pub(crate) struct TrialDesk {
-    desk: Mutex<Desk>,
-    /// The readings of sketch problems, remembered by the problem: the one memo the badges, the freedom and the checks
-    /// of a sketch read through.
-    readings: Mutex<SketchReadings>,
-}
-
-impl TrialDesk {
-    /// How many sketch problems the readings read anew ([`SketchReadings::read_anew`]).
-    pub(crate) fn readings_anew(&self) -> u64 {
-        self.readings.lock().unwrap_or_else(PoisonError::into_inner).read_anew()
-    }
-
-    fn desk(&self) -> MutexGuard<'_, Desk> {
-        self.desk.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The answer kept for `ask` at `at`; none kept, the ask waits for a trial when `asking` remembers it.
-    pub(crate) fn look(&self, ask: &TrialAsk, at: Stamp, now: Instant, asking: Asking) -> Option<TrialDone> {
-        let mut desk = self.desk();
-        if let Some(done) = desk.tried.iter().find(|d| d.at == at && d.ask == *ask) {
-            return Some(done.clone());
-        }
-        if asking == Asking::Only {
-            return None;
-        }
-        desk.note(Looked { ask: ask.clone(), at, seen: now });
-        let running = desk.running.iter().any(|r| r.at == at && r.ask == *ask);
-        if !running {
-            desk.wait(Waiting { ask: ask.clone(), at, since: now });
-        }
-        None
-    }
-
-    /// The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is
-    /// dropped, as its answer would hold for nothing shown.
-    pub(crate) fn due(&self, now: Instant, current: Stamp) -> Option<Waiting> {
-        let mut desk = self.desk();
-        desk.waiting.retain(|w| w.at == current);
-        let ready = desk.waiting.iter().position(|w| now.saturating_duration_since(w.since) >= DEBOUNCE)?;
-        desk.waiting.remove(ready)
-    }
-
-    /// THE TRIALS RUNNING FOR AN ASK NO LONGER LOOKED AT, other than `ask`: the ones a newer ask stops. An ask the
-    /// tool still looks at since `ask` began to wait - the check of the value whose preview starts - is wanted; an ask
-    /// of a value typed over is looked at no more. Reported behaviour: 2, 3 and 4 typed into the radius of a rounding
-    /// of a grid, the trial of 2 - still among the asks looked at last - ran its 15 s, holding the kernel, and the
-    /// preview of 4 came after it and the trial of 3.
-    pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId> {
-        let desk = self.desk();
-        let looked_since =
-            |r: &Running| desk.current.iter().any(|one| one.ask == r.ask && one.at == r.at && one.seen >= ask.since);
-        let wanted = |r: &Running| (r.ask == ask.ask && r.at == ask.at) || looked_since(r);
-        desk.running.iter().filter(|r| !wanted(r)).map(|r| r.id).collect()
-    }
-
-    /// A trial of `ask` started as job `id`.
-    pub(crate) fn started(&self, id: JobId, ask: Waiting) {
-        self.desk().running.push(Running { id, ask: ask.ask, at: ask.at });
-    }
-
-    /// Whether job `id` is a trial of this desk.
-    pub(crate) fn owns(&self, id: JobId) -> bool {
-        self.desk().running.iter().any(|r| r.id == id)
-    }
-
-    /// The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`]. A trial that found the kernel
-    /// busy is not an answer: its ask waits again from `now`.
-    pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant) {
-        let mut desk = self.desk();
-        desk.running.retain(|r| r.id != id);
-        if matches!(done.answer, TrialAnswer::Busy) {
-            desk.wait(Waiting { ask: done.ask, at: done.at, since: now });
-            return;
-        }
-        desk.tried.retain(|d| d.ask != done.ask || d.at != done.at);
-        desk.tried.push_back(done);
-        while desk.tried.len() > KEPT {
-            desk.tried.pop_front();
-        }
-    }
-
-    /// The trial `id` ended without an answer (stopped, or unwound).
-    pub(crate) fn dropped(&self, id: JobId) {
-        self.desk().running.retain(|r| r.id != id);
-    }
-
-    /// Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just
-    /// applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again
-    /// from nothing). The answers kept stay: a tool taken again on the same request reads them at once.
-    pub(crate) fn let_go(&self) -> Vec<JobId> {
-        let mut desk = self.desk();
-        desk.waiting.clear();
-        desk.current.clear();
-        let applied = desk.applied.take();
-        desk.running.iter().filter(|running| applied.as_ref() != Some(&running.ask)).map(|running| running.id).collect()
-    }
-
-    /// Every trial running, the trial of the request just applied among them: what a stop of the rebuild stops, so the
-    /// lock of the kernel a trial holds is let go and the stopped run takes it at once.
-    pub(crate) fn every_running(&self) -> Vec<JobId> {
-        self.desk().running.iter().map(|running| running.id).collect()
-    }
-
-    /// The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
-    pub(crate) fn applying(&self, ask: TrialAsk) {
-        self.desk().applied = Some(ask);
-    }
-}
-
 /// The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's
 /// thread budget.
 pub(crate) struct Probe<'a> {
@@ -402,7 +210,7 @@ impl TrialProbe for Probe<'_> {
 /// The trials a tool's hooks read before Apply ([`crate::SessionView::trials`], handed to a tool as its read's
 /// probe): the ones the check a tool asks reads, at the revisions shown, so what a tool says of its request before
 /// Apply (a dimension the others hold laid as a reference) is what the check and the run of that request find. A
-/// trial of the kernel not known yet waits on the desk until the person stops typing, as for that check.
+/// trial of the kernel not known yet waits on the desk for the next tick or the pause of the typing, as for that check.
 pub struct Trials<'s> {
     /// The probe of the check.
     pub(crate) probe: Probe<'s>,

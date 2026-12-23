@@ -434,7 +434,7 @@ impl Session {
                     if let Some(before) = before {
                         self.watch_seats(before.view(), self.host.history.head().rev);
                     }
-                    self.host.trials.applying(applied);
+                    self.host.trials.applying(&applied);
                     self.changed(request.effect());
                     self.board.say(done_notice(&name), Source::Document);
                     OpOutcome::Done { name, made: done.applied.made }
@@ -699,7 +699,7 @@ impl Session {
         outcome
     }
 
-    /// THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is
+    /// THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk and every trial running is
     /// asked to stop, so the kernel it holds is free for the next tool's preview. Reported behaviour: a long rounding
     /// left with Esc kept trying and held the kernel; every preview after it, of any tool, found the kernel busy and
     /// stood "working out" until that rounding ended on its own.
@@ -741,8 +741,10 @@ impl Session {
         // A PLACEMENT DRAGGED (`RowsDuring::Kept`) changes nothing of the document a fault reads: its faults are read
         // of the document it began on, whose check is remembered - read of every frame, the check of the document
         // walked the bytes of the file an import embeds, a quarter of a frame of a drag of the sample frame. The
-        // derived data stay those of the frame: a joint that stops holding is said at once.
-        let state = self.kept_gesture().map_or(host.history.shown(), |kept| kept.before);
+        // derived data stay those of the frame: a joint that stops holding is said at once. So of points of a sketch
+        // dragged (`RowsDuring::FaultsKept`): the check of an imported drawing took 7 ms of every frame of its drag.
+        let kept = host.gesture.as_ref().filter(|open| open.rows != qymcad_ops::RowsDuring::ReadAgain);
+        let state = kept.and(host.history.gesture()).map_or(host.history.shown(), |gesture| &gesture.before);
         faults(state, &host.derived, &host.opened, &mut cache)
     }
 

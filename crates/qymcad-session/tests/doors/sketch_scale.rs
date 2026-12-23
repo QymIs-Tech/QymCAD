@@ -17,8 +17,8 @@ use qymcad_math::work::WorkDone;
 use qymcad_curve2::{BSpline, Closure, Curve, Segment2, SplineThrough};
 use qymcad_doc::{
     AnyId, BasePlane, ConstraintKind, CurveSide, DimLabel, DimMode, DimensionValue, DistanceAxis, EntityKind,
-    EntityRec, FigureShape, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec, SplineEnds, Turning, ValueInput,
-    ValueKey,
+    EntityRec, FigureRec, FigureShape, Id, LabelAlong, LabelStand, SketchPointRec, SketchRec, SplineEnds, Turning,
+    ValueInput, ValueKey,
 };
 use qymcad_math::{Point2, Vec2};
 use qymcad_ops::{
@@ -252,34 +252,38 @@ fn the_contours_of_separate_shapes_are_found_without_a_pass_of_all_pairs() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// The width of the first rectangle of `sketch`, laid as it stands; answers its key.
-fn width_of_the_first(bench: &mut Bench, sketch: Id<SketchRec>) -> ValueKey {
-    let held = bench.sketch_held(sketch);
-    let near =
-        |at: Point2| held.points.iter().min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))).map(|p| p.id);
-    let low = near(Point2::ORIGIN).expect("a corner");
-    let right = near(Point2 { x: 10.0, y: 0.0 }).expect("a corner");
-    let add = AddDimension {
-        sketch,
-        kind: ConstraintKind::Distance { first: low, second: right, axis: DistanceAxis::Aligned },
-        value: ValueInput::Literal(10.0),
-        mode: DimMode::Driving,
-        label: DimLabel { stand: LabelStand::Default, along: LabelAlong::Default },
-        name: None,
-        if_held: HeldSize::Refused,
-    };
-    let made = bench.run(&OpRequest::Sketch(SketchOp::Dimension(add)));
-    let constraint = made.iter().find_map(|id| if let AnyId::Constraint(c) = id { Some(*c) } else { None });
-    ValueKey::Dimension(DimensionValue { sketch, constraint: constraint.expect("the width") })
+/// The width of a rectangle: the key of its dimension and the corners it is laid between.
+struct Width {
+    key: ValueKey,
+    first: Id<SketchPointRec>,
+    second: Id<SketchPointRec>,
 }
 
-/// The work of the figures of one value typed: `typed` is the request of a figure typed so far.
-fn figures(bench: &mut Bench, typed: &dyn Fn(f64) -> OpRequest) -> Figures {
+/// The width of the rectangle `figure` of `sketch`: the dimension its size laid between its first two corners. Found by
+/// the corners of the figure and not by where points stand: the points of the frame of the sketch stand nearer.
+fn width_of(bench: &Bench, sketch: Id<SketchRec>, figure: Id<FigureRec>) -> Width {
+    let held = bench.sketch_held(sketch);
+    let corners = match held.figures.get(figure).map(|f| &f.shape) {
+        Some(FigureShape::Rectangle(frame)) => frame.corners,
+        other => panic!("a rectangle: {other:?}"),
+    };
+    let between = |kind: &ConstraintKind| {
+        let ConstraintKind::Distance { first, second, .. } = kind else { return false };
+        (*first == corners.first && *second == corners.second) || (*first == corners.second && *second == corners.first)
+    };
+    let laid = held.constraints.iter().find(|c| c.dimension.is_some() && between(&c.kind)).expect("the width");
+    let key = ValueKey::Dimension(DimensionValue { sketch, constraint: laid.id });
+    Width { key, first: corners.first, second: corners.second }
+}
+
+/// The work of the figures of one value typed, `last` the one it ends at: `typed` is the request of a figure typed so
+/// far.
+fn figures(bench: &mut Bench, last: f64, typed: &dyn Fn(f64) -> OpRequest) -> Figures {
     let first = work_of(|| {
         let _first = bench.session.gesture(GestureStep::Begin(typed(1.0)));
     });
     let later = work_of(|| {
-        for value in [12.0, 30.0, 125.0] {
+        for value in [12.0, 30.0, last] {
             let _tried = bench.session.gesture(GestureStep::Update(typed(value)));
         }
     });
@@ -297,7 +301,7 @@ struct Figures {
 
 /// A VALUE TRIED WHILE TYPED TOUCHES ONLY THE PART IT SIZES: the width of the first of 4 096 rectangles typed figure by
 /// figure, and its size tried again in the box of the rectangle, do no more than ten times the work of the same among
-/// 16 - the first figure, which opens the value, and those after it; the width typed to 125 and applied lands at 125.
+/// 16 - the first figure, which opens the value, and those after it; the width typed to 90 and applied stands at 90 between the corners.
 /// Every figure tried took the whole document back and solved the whole sketch: 79-104 ms a figure among 10 000 lines
 /// in a test build of the released program, against 1.2 ms the part alone.
 #[test]
@@ -318,14 +322,16 @@ fn a_value_tried_while_typed_touches_only_the_part_it_sizes() {
                 references: Vec::new(),
             }))
         };
-        let reopened = figures(&mut bench, &resized);
-        let key = width_of_the_first(&mut bench, sketch);
+        let reopened = figures(&mut bench, 125.0, &resized);
+        let Width { key, first, second } = width_of(&bench, sketch, figure);
         let typed = |width: f64| {
             OpRequest::Value(ValueOp::SetValue(SetValue { key: key.clone(), input: ValueInput::Literal(width) }))
         };
-        let width = figures(&mut bench, &typed);
-        let landed = bench.session.read().head().evaluation.number(&key).ok();
-        assert!(landed.is_some_and(|w| (w - 125.0).abs() < 1e-9), "the width typed to 125 landed at {landed:?}");
+        let width = figures(&mut bench, 90.0, &typed);
+        let held = bench.sketch_held(sketch);
+        let at = |point| held.points.get(point).map(|p| p.at);
+        let apart = at(first).zip(at(second)).map(|(a, b)| a.distance(b));
+        assert!(apart.is_some_and(|w| (w - 90.0).abs() < 1e-6), "the width typed to 90 stands at {apart:?}");
         costs.push(Tried { width, reopened });
     }
     let many = &costs[0];

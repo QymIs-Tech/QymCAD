@@ -213,8 +213,19 @@ impl Session {
         }
     }
 
-    /// Starts the trial whose pause has passed, stopping the trials of older asks.
+    /// Whether a trial asked waits to be started by the next tick; while a rebuild goes, it waits for that instead.
+    pub(crate) fn trial_starts_next(&self) -> bool {
+        self.host.jobs.rebuilds.is_empty() && self.host.trials.starts_next()
+    }
+
+    /// Starts the trial whose time has come, stopping the trials of older asks.
     fn trial_tick(&mut self, now: Instant) {
+        let over = self.host.trials.typed_over();
+        self.stop_trials(over);
+        // a trial waits for the rebuild going: its answer would hold for derived data about to be replaced
+        if !self.host.jobs.rebuilds.is_empty() {
+            return;
+        }
         let host = &mut self.host;
         let Some(waiting) = host.trials.due(now, host.stamp()) else { return };
         // a body the document holds only as a blob of its bundle (opened whole from its cache) answers no trial: the

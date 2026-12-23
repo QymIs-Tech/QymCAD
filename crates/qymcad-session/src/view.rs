@@ -167,6 +167,13 @@ impl<'s> SessionView<'s> {
         self.session.derived_waits()
     }
 
+    /// WHETHER A TRIAL ASKED FOR A PREVIEW OR A CHECK WAITS TO BE STARTED at the next tick: the window asks for that
+    /// frame, or the preview of a region clicked would wait for the pointer to move.
+    #[must_use]
+    pub fn trial_starts_next(&self) -> bool {
+        self.session.trial_starts_next()
+    }
+
     /// The jobs running that someone waits for: an import the person left is no longer one.
     #[must_use]
     pub fn running(&self) -> Vec<RunningView> {

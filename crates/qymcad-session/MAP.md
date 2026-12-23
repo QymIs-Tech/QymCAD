@@ -645,13 +645,51 @@ THE POOL MOVED: the program started its pool again with another size (the person
   - `pub fn solve_threads(&self) -> qymcad_threads::ThreadCount` - How many threads the sketch solves of the session spread over: the cores of the setting the pool was made with.
   - `pub fn threads_changed(&mut self, threads: ThreadBudget) -> PoolMove` - Moves the session onto `threads`, the budget of the program's new pool.
 
+## `qymcad_session::probe::desk`
+
+THE DESK OF THE TRIALS: the asks waiting for the kernel, the trials running for them and the answers kept, for one
+
+- `const ASKS: usize` - How many asks wait on the desk at once, and how many asks a look keeps current.
+- `const KEPT: usize` - How many answers the desk keeps.
+- `pub(crate) struct Waiting` - An ask waiting for its trial to start.
+- `enum Starts` - When the trial of an ask waiting may start.
+- `struct Round` - The asks made last: those of one tick (a check and its preview) start alike.
+- `impl Waiting`
+  - `fn is_due(&self, now: Instant) -> bool` - Whether its trial may start at `now`.
+- `struct Running` - A trial running as a job.
+- `pub(crate) enum Asking` - Whether a look at the desk leaves the ask waiting for a trial.
+- `struct Desk`
+- `struct Looked` - An ask looked at, for which revisions, and when last.
+- `impl Desk`
+  - `fn note(&mut self, looked: Looked)` - `looked` made the newest of the current asks.
+  - `fn starts(&mut self, now: Instant) -> Starts` - When the trial of an ask new at `now` may start, its round remembered.
+  - `fn wanted(&self, ask: &TrialAsk, at: Stamp) -> bool` - Whether `ask` at `at` was looked at since the last new ask: one that was not is of a value typed over.
+  - `fn is_applied(&self, running: &Running) -> bool` - Whether `running` is the trial of the request applied last.
+  - `fn ended(&mut self, id: JobId)` - The trial `id` runs no more, and is waited for no longer where it was that of the request applied.
+  - `fn wait(&mut self, ask: Waiting)` - `ask` waiting from `since`, unless it waits already; the oldest pushed out past [`ASKS`].
+- `pub(crate) struct TrialDesk` - The trials of one document: answers kept, the ask waiting, the jobs running.
+- `impl TrialDesk`
+  - `pub(crate) fn readings_anew(&self) -> u64` - How many sketch problems the readings read anew ([`SketchReadings::read_anew`]).
+  - `fn desk(&self) -> MutexGuard<'_, Desk>`
+  - `pub(crate) fn look(&self, ask: &TrialAsk, at: Stamp, now: Instant, asking: Asking) -> Option<TrialDone>` - The answer kept for `ask` at `at`; none kept, the ask waits for a trial when `asking` remembers it.
+  - `pub(crate) fn due(&self, now: Instant, current: Stamp) -> Option<Waiting>` - The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is dropped, as its answer would hold for nothing shown, and so is one of a value typed over.
+  - `pub(crate) fn starts_next(&self) -> bool` - Whether an ask waits whose trial starts at the next tick.
+  - `pub(crate) fn typed_over(&self) -> Vec<JobId>` - THE TRIALS RUNNING THAT NO ASK SINCE THE LAST NEW ONE WANTS: a value typed over.
+  - `pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId>` - THE TRIALS RUNNING FOR AN ASK NO LONGER LOOKED AT, other than `ask`: the ones a newer ask stops.
+  - `pub(crate) fn started(&self, id: JobId, ask: Waiting)` - A trial of `ask` started as job `id`.
+  - `pub(crate) fn owns(&self, id: JobId) -> bool` - Whether job `id` is a trial of this desk.
+  - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].
+  - `pub(crate) fn dropped(&self, id: JobId)` - The trial `id` ended without an answer (stopped, or unwound).
+  - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again from nothing).
+  - `pub(crate) fn every_running(&self) -> Vec<JobId>` - Every trial running, the trial of the request just applied among them: what a stop of the rebuild stops, so the lock of the kernel a trial holds is let go and the stopped run takes it at once.
+  - `pub(crate) fn applying(&self, ask: &TrialAsk)` - The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
+  - `pub(crate) fn applied_no_more(&self)` - The request applied last is taken back, or another brought back: its trial is waited for no more.
+
 ## `qymcad_session::probe`
 
 The trials a check and a preview ask the kernel for, off the window's thread, and the answers kept per request.
 
-- `pub const DEBOUNCE: Duration` - How long an ask waits after the last keystroke before its trial runs: the pause between two keys of a person typing a number is under 200 ms, so a trial starts once per value typed, not once per key.
-- `const ASKS: usize` - How many asks wait on the desk at once, and how many asks a look keeps current.
-- `const KEPT: usize` - How many answers the desk keeps.
+- `pub const DEBOUNCE: Duration` - How long an ask that follows another waits before its trial runs: the pause between two keys of a person typing a number is under 200 ms, so the keys after the first start one trial, not one each.
 - `pub(crate) enum TrialAsk` - What a trial is asked about.
 - `pub(crate) struct FeatureAsk` - A node asked about by a check ([`TrialProbe::try_feature`]).
 - `enum Tried` - What a trial works on: a request run on a scratch history, or a body operation tried as it is.
@@ -660,28 +698,6 @@ The trials a check and a preview ask the kernel for, off the window's thread, an
   - `fn work(&self) -> Tried` - What the trial works on.
 - `pub(crate) struct Stamp` - The revisions an answer holds for: the document's and the derived data's.
 - `pub(crate) struct TrialDone` - The answer of one trial.
-- `pub(crate) struct Waiting` - An ask waiting for the person to stop typing.
-- `struct Running` - A trial running as a job.
-- `pub(crate) enum Asking` - Whether a look at the desk leaves the ask waiting for a trial.
-- `struct Desk`
-- `struct Looked` - An ask looked at, for which revisions, and when last.
-- `impl Desk`
-  - `fn note(&mut self, looked: Looked)` - `looked` made the newest of the current asks.
-  - `fn wait(&mut self, ask: Waiting)` - `ask` waiting from `since`, unless it waits already; the oldest pushed out past [`ASKS`].
-- `pub(crate) struct TrialDesk` - The trials of one document: answers kept, the ask waiting, the jobs running.
-- `impl TrialDesk`
-  - `pub(crate) fn readings_anew(&self) -> u64` - How many sketch problems the readings read anew ([`SketchReadings::read_anew`]).
-  - `fn desk(&self) -> MutexGuard<'_, Desk>`
-  - `pub(crate) fn look(&self, ask: &TrialAsk, at: Stamp, now: Instant, asking: Asking) -> Option<TrialDone>` - The answer kept for `ask` at `at`; none kept, the ask waits for a trial when `asking` remembers it.
-  - `pub(crate) fn due(&self, now: Instant, current: Stamp) -> Option<Waiting>` - The ask whose pause has passed at `now`, taken off the desk; an ask for revisions other than `current` is dropped, as its answer would hold for nothing shown.
-  - `pub(crate) fn older_than(&self, ask: &Waiting) -> Vec<JobId>` - THE TRIALS RUNNING FOR AN ASK NO LONGER LOOKED AT, other than `ask`: the ones a newer ask stops.
-  - `pub(crate) fn started(&self, id: JobId, ask: Waiting)` - A trial of `ask` started as job `id`.
-  - `pub(crate) fn owns(&self, id: JobId) -> bool` - Whether job `id` is a trial of this desk.
-  - `pub(crate) fn landed(&self, id: JobId, done: TrialDone, now: Instant)` - The trial `id` landed with `done`: kept, the oldest answer going past [`KEPT`].
-  - `pub(crate) fn dropped(&self, id: JobId)` - The trial `id` ended without an answer (stopped, or unwound).
-  - `pub(crate) fn let_go(&self) -> Vec<JobId>` - Every ask waiting and current let go; the trials running, to be stopped - but the trial of the request just applied, which the rebuild of that request takes its body from (stopped, the rebuild built the whole body again from nothing).
-  - `pub(crate) fn every_running(&self) -> Vec<JobId>` - Every trial running, the trial of the request just applied among them: what a stop of the rebuild stops, so the lock of the kernel a trial holds is let go and the stopped run takes it at once.
-  - `pub(crate) fn applying(&self, ask: TrialAsk)` - The request applied, asked as its preview asked it: a trial of it running is not stopped by the put down.
 - `pub(crate) struct Probe` - The trials a check reads: the desk's answers at the revisions checked against, and sketch solves on the program's thread budget.
 - `impl TrialProbe for Probe<'_>`
   - `fn trial_body(&self, op: &BodyOperation) -> TrialAnswer` - The answer kept for the operation at the revisions checked; none kept, it waits on the desk for a trial.
@@ -839,7 +855,7 @@ THE SESSION: the one owner of the open document and the doors that change it.
   - `pub fn view(&mut self, change: CameraChange) -> qymcad_view::Applied` - Changes the view of the document: never a step.
   - `pub fn settings_changed(&mut self, general: GeneralSettings)` - Takes changed general settings: the undo cap and the autosave period follow at once; a new mesh density opens a kernel session of it and every body is built again into it.
   - `pub fn stop_rebuild(&mut self) -> StopOutcome` - ASKS THE RUNNING REBUILD TO STOP, once, and lets the window go on at once: the edit it was deriving is taken back now - when the revision under it was derived to its end; it goes to redo and the board says so - not when the run lands, as the run may be inside a step of the kernel heard only at its end.
-  - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
+  - `pub fn let_trials_go(&mut self)` - THE TRIALS OF A TOOL PUT DOWN, OR OF A STEP LEFT BY AN UNDO, LET GO: the asks waiting and current leave the desk and every trial running is asked to stop, so the kernel it holds is free for the next tool's preview.
   - `pub(crate) fn stop_trials(&mut self, running: Vec<JobId>)` - The trials `running` asked to stop: a trial that ended meanwhile has nothing to stop, and the desk keeps or drops its landing as it would.
   - `pub fn rebuild_everything(&mut self)` - The next rebuild starts from nothing: every node is built again.
   - `pub fn new_event(&mut self)` - Starts a new action of the person on the board: what the previous one said leaves the status line.
@@ -891,7 +907,8 @@ The tick of the session, once per frame: the jobs that ended land, the rebuild f
   - `fn route_part_read(&mut self, id: JobId, read: crate::library::PartRead)` - A part of the library read, where this session waits for it.
   - `fn route_unfinished(&mut self, id: JobId, unfinished: Unfinished)` - Hands a job that ended without an output to what started it.
   - `fn install(&mut self, derived: Option<Arc<Derived>>, ran_for: DocRev)` - Installs derived data of the head and says how its rebuild, run for `ran_for`, ended; an edit whose rebuild unwound is taken back ([`crate::rollback`]), one the person stopped was taken back at the press; an export that waited for it starts, and the projections it found unlaid are laid.
-  - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose pause has passed, stopping the trials of older asks.
+  - `pub(crate) fn trial_starts_next(&self) -> bool` - Whether a trial asked waits to be started by the next tick; while a rebuild goes, it waits for that instead.
+  - `fn trial_tick(&mut self, now: Instant)` - Starts the trial whose time has come, stopping the trials of older asks.
   - `fn kinds_tick(&mut self)` - Starts the counts of surfaces the tools asked since the last tick ([`crate::kinds`]).
   - `fn drawings_tick(&mut self)` - Starts the drawings of the copies the view asked since the last tick ([`crate::drawings`]); they wait for the rebuild going, as the counts do.
   - `pub(crate) fn derived_waits(&self) -> bool` - Whether a value the add-ons asked derived waits to be started by the next tick.
@@ -950,6 +967,7 @@ What the window, the tools and the harness read of the session: the document sho
   - `pub fn faults(&self) -> Arc<Vec<qymcad_notice::FaultRow>>` - Every fault of the document shown and of its rebuild, from the session's one memory of them ([`Session::faults`]).
   - `pub fn board(&self) -> &'s NoticeBoard` - The board: the status line, the rebuild line, the history of notices.
   - `pub fn derived_waits(&self) -> bool` - WHETHER A VALUE AN ADD-ON ASKED DERIVED WAITS TO BE STARTED: asked by a frame after its tick, it starts at the next tick - the window asks for that frame, and a check at rest waits for it as for a job running.
+  - `pub fn trial_starts_next(&self) -> bool` - WHETHER A TRIAL ASKED FOR A PREVIEW OR A CHECK WAITS TO BE STARTED at the next tick: the window asks for that frame, or the preview of a region clicked would wait for the pointer to move.
   - `pub fn running(&self) -> Vec<RunningView>` - The jobs running that someone waits for: an import the person left is no longer one.
   - `pub fn running_all(&self) -> Vec<RunningView>` - EVERY JOB STILL RUNNING, one the person let go included: what the end of the program waits for.
   - `pub fn unwritten(&self) -> Unwritten` - WHETHER A FILE ASKED FOR IS STILL TO BE WRITTEN: what the end of the program waits for to its end, the rest being given up.

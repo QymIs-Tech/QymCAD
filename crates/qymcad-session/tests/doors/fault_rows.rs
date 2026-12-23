@@ -3,8 +3,11 @@
 //! node, the value, the joint.
 
 use qymcad_doc::{AnyId, FeatureField, FeatureValue, JointHold, JointKind, JointScope, ValueInput, ValueKey};
+use qymcad_math::work::{WorkKind, counted};
+use qymcad_math::{Point2, Vec2};
 use qymcad_notice::FaultSource;
-use qymcad_ops::{AssemblyOp, NewJoint, OpRequest, ValueOp};
+use qymcad_ops::{AssemblyOp, DragPoints, NewJoint, OpRequest, SketchOp, ValueOp};
+use qymcad_session::{GestureStep, OpOutcome};
 
 use crate::assembly::{at_origin, face_of, slide, two_in_sub};
 use crate::bench::{Bench, connector_on};
@@ -50,4 +53,32 @@ fn every_kind_of_fault_has_its_row_and_its_road() {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}\nthe rows: {rows:#?}");
+}
+
+/// THE FAULTS OF A DRAG OF SKETCH POINTS ARE THOSE IT BEGAN WITH: over the frames of the drag the document is not
+/// checked again for its rows, and let go they are read of what it left. Reported behaviour: every frame of a drag of an
+/// imported drawing checked the whole document, 7 ms of the frame.
+#[test]
+fn a_drag_of_sketch_points_checks_the_document_at_its_end_alone() {
+    let mut bench = Bench::new("fault-rows-drag");
+    let sketch = bench.sketch();
+    bench.square(sketch, 10.0);
+    bench.settle();
+    let corner = Point2 { x: 10.0, y: 10.0 };
+    let point = crate::bench::point_at(&bench.sketch_held(sketch), corner).expect("a corner of the square");
+    let drag = |to: Point2| OpRequest::Sketch(SketchOp::DragPoints(DragPoints { sketch, grip: vec![point], to }));
+    let before = bench.session.faults();
+    let mut audited = Vec::new();
+    for k in 1..=5_u32 {
+        let request = drag(corner + Vec2 { x: f64::from(k), y: 0.5 });
+        let step = if k == 1 { GestureStep::Begin(request) } else { GestureStep::Update(request) };
+        let _framed = bench.session.gesture(step);
+        let read = counted(|| bench.session.faults());
+        assert_eq!(read.answer, before, "frame {k}");
+        audited.push(read.work.of(WorkKind::RecordAudited));
+    }
+    assert_eq!(audited, [0; 5], "the frames of the drag checked the document");
+    assert!(matches!(bench.session.gesture(GestureStep::Finish), OpOutcome::Done { .. }));
+    let after = counted(|| bench.session.faults());
+    assert!(after.work.of(WorkKind::RecordAudited) > 0, "let go, the document is checked as it was left");
 }

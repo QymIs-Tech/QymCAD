@@ -8,6 +8,7 @@ use qymcad_doc::{
     BodyRef, FeatureKind, FilletFeature, HoleFeature, HolePlace, HoleShape, HoleShift, NameId, NodePlace, Picked,
     ShellFeature, ShellSide, TopoRef, Value,
 };
+use qymcad_jobs::{JobKind, StopState};
 use qymcad_ops::{FeatureOp, NewFeature, OpDoor, OpRequest, Preview};
 use qymcad_rebuild::BodyKey;
 use qymcad_session::{DEBOUNCE, FileOutcome, FileRequest};
@@ -319,6 +320,100 @@ fn the_trials_of_a_tool_put_down_are_stopped_and_answer_nothing() {
         let again = bench.session.preview(&request);
         if !matches!(again, Preview::Pending) {
             wrong.push(format!("{command:?}: the trial let go answered: the preview shows {again:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// THE TRIAL OF THE REQUEST APPLIED IS LET FINISH, for every command that makes a node: its preview asked and its trial
+/// started while the workers are busy elsewhere, the request applied and the tool put down, a frame after that no
+/// trial is asked to stop. Reported behaviour: stopped, the rebuild built the whole body again from nothing. The request
+/// taken back, its trial is asked to stop: it would hold the kernel before the rebuild of what is shown.
+#[test]
+fn the_trial_of_the_request_applied_is_let_finish_until_the_request_is_taken_back() {
+    let mut wrong = Vec::new();
+    for command in COMMANDS {
+        let mut bench = Bench::with_jobs(&format!("trial-applied-{command:?}"), Jobs::OnWorkers);
+        let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+        let part = bench.part();
+        let request = OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature {
+            spec: spec(&bench, BodyKey::own(block), command),
+            part,
+            place: NodePlace::AtBar,
+        })));
+        {
+            let _hold = bench.hold_workers();
+            let _asked = bench.session.preview(&request);
+            let mut now = Instant::now() + DEBOUNCE + DEBOUNCE;
+            let _started = bench.session.tick(now);
+            let _applied = bench.session.run(&request);
+            bench.session.let_trials_go();
+            now += DEBOUNCE;
+            let _frame = bench.session.tick(now);
+            let trials: Vec<StopState> = bench
+                .session
+                .read()
+                .running_all()
+                .into_iter()
+                .filter(|job| job.kind == JobKind::Trial)
+                .map(|job| job.stop)
+                .collect();
+            if trials != [StopState::NotAsked] {
+                wrong.push(format!("{command:?}: the trials after the request was applied: {trials:?}"));
+            }
+            let _undone = bench.session.undo();
+            let kept = bench
+                .session
+                .read()
+                .running_all()
+                .into_iter()
+                .filter(|job| job.kind == JobKind::Trial && job.stop == StopState::NotAsked)
+                .count();
+            if kept > 0 {
+                wrong.push(format!("{command:?}: {kept} trials still run for the request taken back"));
+            }
+        }
+        bench.settle();
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// AN ASK AFTER A QUIET DESK IS TRIED AT THE NEXT TICK, AND A NUMBER TYPED AFTER IT ONCE, for every command that makes a
+/// node: the size 1 asked alone lands at once; 1.5 and 2 asked 50 ms apart right after it wait for the pause after the
+/// last of them and make one trial, of 2. Reported behaviour: every region of a drawing clicked for an extrusion showed
+/// its body a quarter of a second late.
+#[test]
+fn a_lone_ask_is_tried_at_once_and_a_number_typed_after_it_once() {
+    let mut wrong = Vec::new();
+    for command in COMMANDS {
+        let mut bench = Bench::new(&format!("trial-lone-{command:?}"));
+        let block = bench.block(Vec3 { x: 20.0, y: 20.0, z: 10.0 });
+        let part = bench.part();
+        let [first, second, last] = TYPED_OVER.map(|size| {
+            OpRequest::Feature(FeatureOp::Create(Box::new(NewFeature {
+                spec: sized(spec(&bench, BodyKey::own(block), command), size),
+                part,
+                place: NodePlace::AtBar,
+            })))
+        });
+        // the block's own asks are long over
+        let start = Instant::now() + DEBOUNCE + DEBOUNCE;
+        let _quiet = bench.session.tick(start);
+        let mut landed = Vec::new();
+        let key = DEBOUNCE / 5;
+        for (request, at) in [(&first, start), (&second, start + key), (&last, start + 2 * key)] {
+            let _frame = bench.session.tick(at);
+            let _asked = bench.session.preview(request);
+            landed.push(bench.session.tick(at).landed);
+        }
+        let _looked = bench.session.preview(&last);
+        landed.push(bench.session.tick(start + 2 * key + DEBOUNCE).landed);
+        if landed != [1, 0, 0, 1] {
+            wrong.push(format!("{command:?}: the trials landed {landed:?}, not [1, 0, 0, 1]"));
+        }
+        let answer = bench.session.preview(&last);
+        if !matches!(answer, Preview::Body(_)) {
+            wrong.push(format!("{command:?}: the value kept shows {answer:?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
