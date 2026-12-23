@@ -16,6 +16,7 @@ mod boxes;
 mod cut;
 mod kept;
 mod walk;
+mod worked;
 
 pub use boxes::{BoxGrid, BoxPair, meeting_boxes};
 pub use cut::reach_boxes;
@@ -212,7 +213,7 @@ fn arranged<T: Copy>(curves: &[TaggedCurve<T>], how: Arranging) -> Walked<T> {
         threads: None,
         pairs: cut::Pairs::OfTheBoxes,
     };
-    let graph = cut::cut(curves, cutting, &mut left);
+    let graph = cut::cut(curves, cutting, &mut left, &mut worked::Worked::default());
     let faces = walk::faces(&graph, curves, tolerance, pieces, how.record);
     Walked {
         regions: Regions {

@@ -12,6 +12,7 @@ use qymcad_math::{Box2, Groups, Joined, Length};
 use super::super::TaggedCurve;
 use super::super::boxes::{BoxGrid, BoxPair, Boxes, boxes_meet, typical_side};
 use super::super::cut::reach_box;
+use super::super::worked::{Numbers, Worked};
 use super::{curve_bits, hash_of};
 
 /// The boxes and the groups of the curves of the last pass.
@@ -30,6 +31,8 @@ pub(super) struct Grouping<T> {
     /// The curves of every group, by the group's number.
     members: FxHashMap<u64, Vec<u64>>,
     next: u64,
+    /// What is worked out of the curves known: it goes with them.
+    pub(super) worked: Worked,
     /// The curves whose groups the last pass joined again, where it kept the others; `None` where it joined every
     /// group again.
     rejoined: Option<FxHashSet<u64>>,
@@ -45,6 +48,7 @@ impl<T> Default for Grouping<T> {
             beside: FxHashMap::default(),
             members: FxHashMap::default(),
             next: 0,
+            worked: Worked::default(),
             rejoined: None,
         }
     }
@@ -292,12 +296,14 @@ impl<T: Copy + PartialEq> Grouping<T> {
         tried
     }
 
-    /// The curve `number` gone from beside every curve.
+    /// The curve `number` gone from beside every curve, and what is worked out of it.
     fn part(&mut self, number: u64) {
+        self.worked.gone(number);
         for other in self.beside.remove(&number).into_iter().flatten() {
             if let Some(beside) = self.beside.get_mut(&other) {
                 let _gone = beside.remove(&number);
             }
+            self.worked.parted(Numbers { first: number, second: other });
         }
     }
 

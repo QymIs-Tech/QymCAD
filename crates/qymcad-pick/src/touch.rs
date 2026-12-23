@@ -15,13 +15,13 @@ const FLAT_SLOPE: f64 = 1e-15;
 /// A Newton step under this share of the parameter range has settled.
 const SETTLED: f64 = 1e-14;
 
-/// What a touch is asked: where the line is drawn from and where the pointer is.
+/// What a touch is asked: where the line is drawn from and where along the curve the pointer is.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct TouchAsk {
     /// The start of the line being drawn.
     pub(crate) from: Point2,
-    /// The pointer, in sketch units: the touch looked for is the one near it.
-    pub(crate) near: Point2,
+    /// The parameter of the place of the curve nearest the pointer: the touch looked for is the one near it.
+    pub(crate) start: f64,
 }
 
 /// The place where the straight from `ask.from` runs along `curve`, found by Newton's steps on the lean of the
@@ -34,7 +34,7 @@ pub(crate) fn touch_from(curve: &Curve, ask: TouchAsk) -> Option<Point2> {
     if run.abs() <= tol::DIRECTION {
         return None;
     }
-    let mut t = curve.nearest(ask.near).t;
+    let mut t = ask.start;
     for _ in 0..TOUCH_STEPS {
         let lean = lean_at(curve, LeanAsk { from: ask.from, t })?;
         if lean.slope.abs() < FLAT_SLOPE {

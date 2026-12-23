@@ -44,6 +44,8 @@ impl Size {
             | WorkKind::SquareOpened
             | WorkKind::CornerTried
             | WorkKind::LengthMeasured
+            | WorkKind::AreaMeasured
+            | WorkKind::PlaceTried
             | WorkKind::PointProjected
             | WorkKind::CurveBounded
             | WorkKind::CurveLaid

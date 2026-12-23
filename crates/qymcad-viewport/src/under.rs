@@ -12,12 +12,14 @@
 //!
 //! [`Snapped::hit`]: qymcad_pick::Snapped::hit
 
+use std::cell::OnceCell;
+
 use qymcad_doc::{Id, SketchPointRec};
 use qymcad_math::{Best, Point2, Point3};
 use qymcad_pick::space::{FacesSeen, SpaceScene, in_box, pick_clicked_handle, pick_space, surface_under};
 use qymcad_pick::{
-    EmptyPlace, Hit, PickScope, PlaceKind, PointerAt, ReachTable, ScreenBox, SheetScene, SketchHit, SnapAsk,
-    SnapSettings, Snapped, WantKind, Wants, in_box_sheet, pick_sheet, snap_sheet,
+    EmptyPlace, Hit, PickScope, PlaceKind, PointerAt, ReachTable, ScreenBox, SheetScene, SnapAsk, SnapSettings,
+    Snapped, WantKind, Wants, in_box_sheet, pick_over_sheet, pick_sheet, snap_sheet,
 };
 use qymcad_scene::Scene;
 use qymcad_select::Modifiers;
@@ -50,6 +52,42 @@ impl SheetSnap<'_> {
     }
 }
 
+/// What is under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Under {
+    /// What the pointer takes; `None` for nothing.
+    pub hit: Option<Hit>,
+    /// Where the cursor snapped, when `hit` is what it snapped to.
+    pub snapped: Option<Snapped>,
+}
+
+/// WHAT IS UNDER THE POINTER, ASKED ONCE A FRAME: the first place asked is kept with its answer, and the hover, a click
+/// and the mark of the snap at that place read it. It lives in the frame, so the scene, the view and the wish it was
+/// asked of stand as long as it does.
+#[derive(Default)]
+pub(crate) struct UnderOnce {
+    asked: OnceCell<UnderAt>,
+}
+
+/// A place asked and what is under it.
+struct UnderAt {
+    at: PointerAt,
+    under: Under,
+}
+
+impl UnderOnce {
+    /// What is under `at`, asked by `ask` unless it is the place kept.
+    pub(crate) fn of(&self, at: PointerAt, ask: impl Fn() -> Under) -> Under {
+        let kept = self.asked.get_or_init(|| UnderAt { at, under: ask() });
+        if kept.at == at { kept.under } else { ask() }
+    }
+}
+
+/// Whether a tool of the wish `wants` lays places of a sheet that snaps by `snap`: its places are the snap's then.
+pub(crate) fn lays_places(snap: Option<&SheetSnap<'_>>, wants: &Wants) -> bool {
+    snap.is_some() && wants.takes(WantKind::Place(PlaceKind::Sheet))
+}
+
 /// THE PICKER of one frame: the view shown, with what the pick reads in it.
 #[derive(Clone, Copy)]
 pub enum Picker<'a> {
@@ -71,15 +109,16 @@ impl Picker<'_> {
     /// so does a text of the sketch when the wish takes one - the text tool answers a click on a label standing there):
     /// the snapped thing when the wish takes its kind, else the place of the sheet it snapped to.
     #[must_use]
-    pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit> {
-        let found = self.thing(at, wants, *reach);
+    pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Under {
         if let Picker::Sheet { scene, snap: Some(snap) } = self
-            && wants.takes(WantKind::Place(PlaceKind::Sheet))
-            && !found.as_ref().is_some_and(|hit| laid_over(hit) || a_text(hit))
+            && lays_places(Some(snap), wants)
         {
-            return Some(snapped(scene, snap, at, wants, *reach));
+            return match pick_over_sheet(scene, at, wants, reach) {
+                Some(over) => Under { hit: Some(over), snapped: None },
+                None => snapped(scene, snap, at, wants, *reach),
+            };
         }
-        found.or_else(|| self.place(at.screen, wants))
+        Under { hit: self.thing(at, wants, *reach).or_else(|| self.place(at.screen, wants)), snapped: None }
     }
 
     /// The thing of the view under `at` the one picker finds by `wants`, with no place and no snap: what a press takes
@@ -169,11 +208,6 @@ impl Picker<'_> {
     }
 }
 
-/// Whether `hit` is a text of a sketch: found only when the wish takes texts.
-fn a_text(hit: &Hit) -> bool {
-    matches!(hit, Hit::Sketch { hit: SketchHit::Text(_), .. })
-}
-
 /// Whether `hit` is an element of a layout drawn over the view (a handle of the tool, a glyph): it is taken where it is
 /// drawn, before any snap.
 pub(crate) fn laid_over(hit: &Hit) -> bool {
@@ -182,14 +216,15 @@ pub(crate) fn laid_over(hit: &Hit) -> bool {
 
 /// What a click on the sheet of `scene` takes where the cursor at `at` snaps: the snapped thing when `wants` takes its
 /// kind, else the place of the sheet the cursor snapped to.
-fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Hit {
+fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Under {
     let snapped = snap_sheet(scene, &snap.ask(at), &reach);
-    let hit = snapped.hit(scene);
-    if wants.takes(hit.kind()) {
-        hit
+    let found = snapped.hit(scene);
+    let hit = if wants.takes(found.kind()) {
+        found
     } else {
         Hit::Place { place: EmptyPlace::Sheet { sketch: scene.sketch.sketch, at: snapped.point } }
-    }
+    };
+    Under { hit: Some(hit), snapped: Some(snapped) }
 }
 
 /// THE POINT OF THE FACE OF A BODY THE VIEW SHOWS under `at`, by the one picker, through the face alone: no layout, no

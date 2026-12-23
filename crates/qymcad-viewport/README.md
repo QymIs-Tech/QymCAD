@@ -32,6 +32,7 @@ scene shows into what the pick and the snap of its sheet read, the edges of the 
 - `OtherAsked`, `OtherStep` - "Select other": Alt with the wheel, or a step its keys asked, steps through the faces under the pointer; the face stepped to is the hover and the click
 - `ViewportEvent`, `ClickAt`, `ClickCount`, `DragAt`, `DragPhase`, `BoxDone`, `MenuAt` - the outcomes of a frame: camera change, hover, click, drag, box, menu
 - `Grips` - what a bare press of the left button on the sheet takes to drag, handed in by the program from the workbench worked in
+- `Picker`, `Picker::hit`, `Under` - what is under the pointer and where the cursor snapped, answered together and asked once a frame of a place
 - `SheetSnap` - how the cursor snaps on the sheet of the open sketch while a tool that takes a place of the sheet is in hand, or a drag moves points of it - the mark of the snap shown either way
 - `face_at` - the point of the face the view shows under a point of the screen, none off the faces
 - `point_under` - the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at

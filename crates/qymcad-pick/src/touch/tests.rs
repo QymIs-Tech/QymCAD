@@ -39,7 +39,7 @@ fn a_line_from_a_point_touches_a_circle_and_an_ellipse_where_its_tangent_runs_th
     ];
     let mut faults = Vec::new();
     for row in rows {
-        let found = touch_from(&row.curve, TouchAsk { from: row.from, near: row.near });
+        let found = touch_from(&row.curve, TouchAsk { from: row.from, start: row.curve.nearest(row.near).t });
         if found.is_none_or(|at| at.distance(row.touch) > 1e-9) {
             faults.push(format!("{}: {found:?}, want {:?}", row.what, row.touch));
         }

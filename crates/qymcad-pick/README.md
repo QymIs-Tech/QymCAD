@@ -20,6 +20,8 @@ paints and the pick hits, so a thing is taken where it is seen and a thing not s
 The hit under the pointer:
 - `pick_sheet`, `Hover::on_sheet` - the hit on the sheet of a sketch for the tool's wish; the hover is the same call,
   so what lights is what a click takes
+- `pick_over_sheet` - of the same hit only what stands over the sheet: a handle, a text, a glyph - asked
+  before the cursor snaps to what is drawn on it
 - `space::pick_space`, `Hover::in_space`, `SpaceScene`, `space::FacesSeen` - the hit in the 3D view over the one scene
   and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside);
   the inside of a window through a body, where no face lies, gives the nearest edge of the tightest rim round the pointer for

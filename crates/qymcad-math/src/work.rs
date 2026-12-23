@@ -107,6 +107,10 @@ pub enum WorkKind {
     CornerTried,
     /// The length of a spline measured by a walk over its spans.
     LengthMeasured,
+    /// The area between a spline and the origin measured by a walk over its spans.
+    AreaMeasured,
+    /// A point or a curve of a sheet measured against the pointer.
+    PlaceTried,
     /// A point of a line laid projected on the screen and lifted off the bodies.
     PointProjected,
     /// A curve laid as points to bound what is shown.
@@ -166,6 +170,8 @@ impl WorkKind {
         WorkKind::SquareOpened,
         WorkKind::CornerTried,
         WorkKind::LengthMeasured,
+        WorkKind::AreaMeasured,
+        WorkKind::PlaceTried,
         WorkKind::PointProjected,
         WorkKind::CurveBounded,
         WorkKind::CurveLaid,
@@ -224,12 +230,14 @@ impl WorkKind {
             WorkKind::CurveBounded => 47,
             WorkKind::CurveLaid => 48,
             WorkKind::StartSettled => 49,
+            WorkKind::AreaMeasured => 50,
+            WorkKind::PlaceTried => 51,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 50;
+const KINDS: usize = 52;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

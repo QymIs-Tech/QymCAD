@@ -338,7 +338,7 @@ impl<T: Copy> Contour<T> {
     }
 
     /// THE CONTOUR LAID AS STRAIGHT LINES: each edge replaced by the chords of its points laid with sag at most `sag`,
-    /// never finer than [`qymcad_math::tol::SAG_MIN`] ([`Curve::polyline`]), every chord keeping the tag of its edge - what a strategy reads many times over runs on
+    /// ([`Curve::polyline`]), every chord keeping the tag of its edge - what a strategy reads many times over runs on
     /// lines, its distances exact and cheap, the curves within `sag`.
     ///
     /// # Errors
@@ -535,7 +535,7 @@ pub(crate) fn edge_area(curve: &Curve) -> f64 {
         }
         // exact: over each span the point crossed with the velocity is a polynomial of degree five, which the Gauss
         // rule integrates whole; chords laid within the least sag cut a letter's rounds by 2e-4 of its area
-        Curve::Spline(spline) => {
+        Curve::Spline(spline) => spline.kept_area(|| {
             let range = spline.range();
             let mut cuts = vec![range.from];
             cuts.extend(spline.inner_knots());
@@ -550,7 +550,7 @@ pub(crate) fn edge_area(curve: &Curve) -> f64 {
                 })
                 .sum();
             0.5 * twice
-        }
+        }),
     }
 }
 

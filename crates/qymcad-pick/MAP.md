@@ -321,18 +321,30 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `pub struct SheetText` - A text shown on the sheet, by the box its glyph outlines take.
 - `pub struct SheetContour` - A closed contour shown on the sheet.
 - `pub struct SheetSketch` - What a sketch shows on its sheet: only what is drawn is listed, so only what is drawn is picked.
+- `impl SheetSketch`
+  - `pub(crate) fn points_about(&self, near: Nearby) -> impl Iterator<Item = &SheetPoint>` - The points standing in the square about `near`, in the order of the list: what a pick measures its distance to.
+  - `pub(crate) fn curves_about(&self, near: Nearby) -> impl Iterator<Item = &SheetCurve>` - The curves whose box reaches into the square about `near`, in the order of the list: every curve passing within it is among them, with its middle, its quadrants and its crossings there.
+- `pub(crate) fn stands_about(p: Point2, near: Nearby) -> bool` - Whether `p` stands in the square about `near`: no point outside it is within reach.
+- `pub(crate) struct NearCurve` - A curve passing near the pointer and its place nearest to it, sought once for a pick or a snap.
+- `impl SheetCurve`
+  - `pub(crate) fn passing(&self, near: Nearby) -> Option<NearCurve<'_>>` - The curve with its place nearest `near`, where it passes within it.
+- `pub(crate) fn reach_on_sheet(sheet: &Sheet, within: Px) -> Length` - How far `within` on the screen and a margin ([`NEAR_MARGIN`]) reach on the sheet.
 - `pub struct SheetScene` - The sheet as it stands in one frame: the sketch shown on it, how it is laid on the screen and the layouts drawn over it.
 - `pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
+- `pub fn pick_over_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - WHAT STANDS OVER THE SHEET at the pointer, for the tool's wish: a handle of the tool in hand, a text, a glyph, in the order [`pick_sheet`] takes them; `None` where none of them is within reach.
 - `fn is_a_mark(hit: &Hit) -> bool` - Whether a layout hit is a mark of a constraint ([`SketchHit::Dimension`], [`SketchHit::Badge`], [`SketchHit::SizeCaption`]): what a point within reach stands over.
-- `struct Passing` - Where a curve passes near the pointer.
 - `struct Look` - One pick on a sheet.
-- `impl Look<'_, '_>`
+- `impl<'s, 'a> Look<'s, 'a>`
+  - `fn new(scene: &'s SheetScene<'a>, at: ScreenPoint, wants: &'s Wants, reach: &'s ReachTable) -> Look<'s, 'a>`
+  - `fn taken_first(&self, laid: Option<Hit>) -> Option<Hit>` - What is taken before everything drawn on the sheet: a handle among the layouts (`laid`, the element of them under the pointer), else a text.
+  - `fn nearby(&self, within: Px) -> Nearby` - The square of the sheet about the pointer that `within` reaches.
+  - `fn widest(&self) -> Nearby` - The square the widest reach of a pick of points and curves takes.
+  - `fn about(&self) -> &[&'a SheetCurve]` - The curves reaching into that square.
+  - `fn passing(&self) -> &[NearCurve<'a>]` - The curves passing within that reach, each with its place nearest the pointer.
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn here(&self) -> Point2` - The sheet point under the pointer.
   - `fn point(&self) -> Option<SketchHit>` - A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
   - `fn crossings(&self, within: f64) -> Vec<Place>` - The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a point standing there is the thing the pointer takes, the ends two lines share among them.
-  - `fn reach_mm(&self, within: f64) -> f64` - How far `within` logical points and a margin reach on the sheet, mm.
-  - `fn passing(&self, curve: &Curve, within: f64) -> Option<Passing>` - The place of `curve` nearest the pointer, where it passes within `within` logical points of it.
   - `fn stands(&self, at: Point2) -> bool` - Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
   - `fn places_of(&self, item: &SheetCurve, within: f64) -> Vec<Place>` - The middles and quadrants of a curve the tool takes within `within` of the pointer; where a point of the sketch stands, the point is offered instead to a tool that takes points.
   - `fn curve(&self) -> Option<SketchHit>` - The nearest curve within the reach of a curve, a construction curve yielding to geometry.
@@ -379,7 +391,7 @@ Where the cursor snaps on the sheet while drawing. The one job owned here: [`sna
   - `fn inferred(&self) -> Option<Snapped>` - The best inferred place within reach: the place of the best rank, the nearest of that rank.
   - `fn offer(&self, offers: &mut Vec<Offer>, rank: Rank, snapped: Snapped)` - `snapped` offered at `rank` when it stands within reach of the pointer.
   - `fn axes(&self) -> [Axis; 2]` - The two axes of the sheet as pieces of line across the pointer, as far as a crossing is looked for.
-  - `fn on_curve(&self, item: &SheetCurve, axes: &[Axis], offers: &mut Vec<Offer>)` - The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
+  - `fn on_curve(&self, near: &NearCurve<'_>, axes: &[Axis], offers: &mut Vec<Offer>)` - The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
   - `fn on_centre_lines(&self, offers: &mut Vec<Offer>)` - The place on a centre line nearest the pointer, between its ends.
   - `fn grid_on(&self, line: &Curve) -> Vec<Point2>` - The places where the grid lines nearest the pointer's place on `line` cross it: across it the point sticks to the line, along it to the nearest grid line, so the crossing of a line and the grid can be hit exactly.
   - `fn to_grid(&self, v: f64) -> f64` - The nearest grid coordinate.
@@ -523,7 +535,7 @@ Where a line drawn from a point touches a curve. The one job owned here: the pla
 - `const TOUCH_STEPS: u32` - How many Newton steps settle the place: each about doubles the correct digits, so a start that has not settled in thirty has no touch near it.
 - `const FLAT_SLOPE: f64` - A slope of the lean under this (in millimetres per unit of the parameter range) is flat: the Newton step would leap off the curve.
 - `const SETTLED: f64` - A Newton step under this share of the parameter range has settled.
-- `pub(crate) struct TouchAsk` - What a touch is asked: where the line is drawn from and where the pointer is.
+- `pub(crate) struct TouchAsk` - What a touch is asked: where the line is drawn from and where along the curve the pointer is.
 - `pub(crate) fn touch_from(curve: &Curve, ask: TouchAsk) -> Option<Point2>` - The place where the straight from `ask.from` runs along `curve`, found by Newton's steps on the lean of the straight from the curve's tangent, from the place of the curve nearest the pointer; `None` where there is none there, or where it stands on the start itself.
 - `struct LeanAsk` - Where the lean of the straight from a point is read: the point and the parameter of the curve.
 - `struct Lean` - The lean of the straight from a point off the curve's tangent at a place, and its slope by the parameter.

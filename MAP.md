@@ -91,7 +91,7 @@ Doors:
 - `Frame3::lift`, `Frame3::project`, `Frame3::depth`, `Frame3::placement`, `Frame3::moved` - 2D coordinates of a frame's plane to space and back, a frame carried by a placement
 - `Box2::of_points`, `Box2::with`, `Box2::union`, `Box2::grown` (by a margin on every side), `Box2::meets`, `Box2::size`, `Box2::centre`, `Box2::corners`, `Span2::centre`, `Span2::corners` (counter-clockwise from the lower one), `Box3::of_points`, `Box3::placed` (a box carried by a placement: the box of its eight corners), `Box3::with`, `Box3::union`, `Box3::meets`, `Span3::union`, `Span3::corners`, `Span3::centre`, `Span3::shifted`, `Span3::grown` (by a margin on every side), `Span3::gap_from_above` (how far apart two boxes stand seen from above, below zero overlapping), `Span3::corners_off` (how far the corners of another box stand from its own), `Span3::holds`, `Span3::is_whole` (finite numbers, corners in order: what a span read from a file must hold), `Box3::centre`, `Box3::diagonal` - boxes in the plane and in space, whether two boxes meet within a gap, the eight corners of a box; an empty box is its own state
 - `tol` - every tolerance constant of the program, each with its reason, e.g. `tol::SAME_POINT`, `tol::WELD`, `tol::SKETCH_WELD` (the weld of a sketch's regions), `tol::PARALLEL`, `tol::WALLS_ONE_WAY`, `tol::REBUILT_WITHIN` (a body rebuilt standing as the file kept it)
-- `tol::touch_for_radius`, `tol::sag_for_radius`, `tol::sag_on_screen` - the touch distance of curves and the sag a curve is laid with, by radius, and the sag a curve is drawn with at the scale of a view
+- `tol::touch_for_radius`, `tol::sag_for_radius`, `tol::sag_on_screen` - the touch distance of curves and the sag a curve is laid with, by radius, and the sag a curve is drawn with at the scale of a view, never finer than `tol::SAG_DRAWN_MIN`
 - `linalg::solve_spd` - a symmetric positive definite sparse system, by Cholesky
 - `linalg::least_squares`, `linalg::Equations` - the least-norm least-squares solution through the SVD
 - `linalg::rank`, `linalg::rank_with`, `linalg::rank_count`, `linalg::RankCuts`, `linalg::RankReport` - the rank of a set of rows, the rows that follow from the others and the columns free to move
@@ -320,6 +320,7 @@ Must not:
 | `qymcad_curve2::arrange::kept` | THE REGIONS OF A DRAWING FOUND AGAIN AND AGAIN, laid out group by group: the curves fall into the groups whose boxes | `KeptArrangement` | `carried`, `changed_groups`, `follow_from`, `follows`, `regions_followed`, `regions_laid`, `spread_on` |
 | `qymcad_curve2::arrange::walk::holes` | The outlines of the pieces of the drawing given to the regions they stand in as holes. |  |  |
 | `qymcad_curve2::arrange::walk` | The faces of the planar graph walked, the spikes taken out of them, the runs along one curve joined back, and the |  |  |
+| `qymcad_curve2::arrange::worked` | WHAT IS WORKED OUT ONCE FOR CURVES THAT STAND: where a curve crosses itself, where two curves meet, and the pieces a |  |  |
 | `qymcad_curve2::arrange` | The regions a set of plane curves encloses: THE regions door of the program ([`regions`]). | `LeftCurve`, `LeftReason`, `Pieces`, `Region`, `Regions`, `Step`, `TaggedCurve`, `Walk`, `Walked` | `area`, `contains`, `distance_to`, `regions`, `regions_laid`, `tied`, `transformed`, `untagged`, `walked` |
 | `qymcad_curve2::bezier` | Bezier pieces by their control points: what a format of Bezier curves alone draws in (a TrueType glyph, an SVG path, | `CubicBezier`, `QuadraticBezier` | `raised` |
 | `qymcad_curve2::boolean2::along` | A run of spans of an answer put back on the curve it was laid along: the pieces of the exact curves between its ends, |  |  |
@@ -2399,7 +2400,7 @@ Doors:
 - `step_cuts` - how many curves a step of a fence trail crosses (the step given as a segment): the pieces it cuts there, told as "Segments trimmed: n"
 - `follows_body`, `curve_follows_body`, `carries`, `carried_with`, `held_points` - whether a sketch point or curve follows its body, whether a drag of it carries a shape, the points it carries, and the points no solve moves (the frame, a layer, a pin)
 - `deleted_said` - the phrase said once a delete of sketch items is done
-- `shape_lines`, `corner_lines`, `offset_lines`, `offset_side`, `trim_lines`, `extend_lines`, `SheetLine`, `SheetLine::of_curve`, `text_place`, `text_lines` - the ghost lines a sketch tool draws before the click, laid by the write's own geometry; where a text is written and its outlines laid there (the one read of a text's place, for the scene, the contours of letters and the ghosts)
+- `shape_lines`, `corner_lines`, `offset_lines`, `offset_side`, `trim_lines`, `extend_lines`, `SheetLine` (a run of points, or exact curves the view lays at its own scale), `SheetLine::of_curve`, `text_place`, `text_lines` - the ghost lines a sketch tool draws before the click, laid by the write's own geometry; where a text is written and its outlines laid there (the one read of a text's place, for the scene, the contours of letters and the ghosts)
 - `break_marks`, `extend_marks`, `SheetMark`, `MarkKind` - the marks of where a break cuts and where an extension pulls and lands
 - `draw_ties`, `TieMark`, `TieKind` - the ties a drawing would lay, with where each badge stands
 - `rename_request`, `rename_item_request`, `ShownName` (a rename carries the window's names of the records beside it, and one that reads as them is refused), `delete_request`, `built_on`, `drop_request`, `TreeDrop`, `DropZone`, `visibility_request`, `reseat_request`, `seat_on`, `sketch_paste_request`, `SketchLanding` - the requests of a row of the tree: rename, delete of records (a datum plane, axis or point by the node that holds it) and of a piece of a split (and what goes with it), drop, show or hide, move a sketch to another plane, the seat a sketch of a part takes on a plane, paste a sketch (onto a plane picked at the paste)
@@ -2522,7 +2523,7 @@ Must not:
 | `qymcad_ops::sketch::follow` | The driven copies of a sketch laid where their source puts them: the copies of a held offset at the distance its |  |  |
 | `qymcad_ops::sketch::frames` | THE FRAMES OF A DRAG OF SKETCH POINTS, HELD BY THEIR GESTURE. A drag is one edit: its frames work on what the | `DragHold`, `FrameCtx` | `begin`, `frame` |
 | `qymcad_ops::sketch::geometry` | A sketch read as geometry: where a point stands and the two ends of a curve. The exact curve of a stored curve | `EndIds`, `LineFrom` | `ends_of`, `farther_end`, `has` |
-| `qymcad_ops::sketch::ghost` | Where a shape a drawing tool would lay, the corners a fillet or a chamfer would cut, the copies an offset would make | `MarkKind`, `SheetLine`, `SheetMark` | `break_marks`, `corner_lines`, `extend_lines`, `extend_marks`, `of_curve`, `offset_lines`, `offset_side`, `shape_lines`, `trim_lines` |
+| `qymcad_ops::sketch::ghost` | Where a shape a drawing tool would lay, the corners a fillet or a chamfer would cut, the copies an offset would make | `MarkKind`, `SheetLine`, `SheetMark` | `break_marks`, `corner_lines`, `ends`, `extend_lines`, `extend_marks`, `is_drawn`, `of_curve`, `offset_lines`, `offset_side`, `shape_lines`, `trim_lines` |
 | `qymcad_ops::sketch::glyphs` | The letters of a text as contours of its sketch. A text keeps its outlines for a height of 1 mm in its own frame |  | `text_lines`, `text_place` |
 | `qymcad_ops::sketch::held` | The copies of every held offset ([`OffsetRec`]) laid again from their source at the distance its dimension holds, |  |  |
 | `qymcad_ops::sketch::index` | THE INDEX OF THE CONSTRAINTS OF A SKETCH a settle reads: the touchings not held at an end, the dimensions, and the |  |  |
@@ -3221,6 +3222,8 @@ Doors:
 The hit under the pointer:
 - `pick_sheet`, `Hover::on_sheet` - the hit on the sheet of a sketch for the tool's wish; the hover is the same call,
   so what lights is what a click takes
+- `pick_over_sheet` - of the same hit only what stands over the sheet: a handle, a text, a glyph - asked
+  before the cursor snaps to what is drawn on it
 - `space::pick_space`, `Hover::in_space`, `SpaceScene`, `space::FacesSeen` - the hit in the 3D view over the one scene
   and the camera; a face taken the nearest seen from its front, or through the near faces (the back wall from inside);
   the inside of a window through a body, where no face lies, gives the nearest edge of the tightest rim round the pointer for
@@ -3338,7 +3341,7 @@ Must not:
 | `qymcad_pick::reference` | The edges of a reference body as a sheet shows them. The one job owned here: read one edge of a body the sketch | `ReferencePoint`, `SheetReference` |  |
 | `qymcad_pick::rims` | The rims of contours a click may take: the one rule the pick on the sheet of an open sketch and the pick in space |  |  |
 | `qymcad_pick::screen` | Distances on the screen. The one job owned here: how far the pointer is from a drawn shape, in logical points. | `ArrowHead`, `ScreenSegment` | `distance_to` |
-| `qymcad_pick::sheet` | What is under the pointer on the sheet of a sketch. The one job owned here: [`pick_sheet`], the hit a hover, a | `PointRole`, `SheetContour`, `SheetCurve`, `SheetPoint`, `SheetScene`, `SheetSketch`, `SheetText` | `pick_sheet` |
+| `qymcad_pick::sheet` | What is under the pointer on the sheet of a sketch. The one job owned here: [`pick_sheet`], the hit a hover, a | `PointRole`, `SheetContour`, `SheetCurve`, `SheetPoint`, `SheetScene`, `SheetSketch`, `SheetText` | `pick_over_sheet`, `pick_sheet` |
 | `qymcad_pick::snap` | Where the cursor snaps on the sheet while drawing. The one job owned here: [`snap_sheet`], the place a click of a | `CrossedWith`, `Inference`, `SnapAsk`, `SnapKind`, `SnapSettings`, `Snapped`, `Ties` | `hit`, `snap_sheet` |
 | `qymcad_pick::space::boxes` | A box drawn over the 3D view and what it takes. The one job owned here: [`in_box`], by the [`BoxRule`] the |  | `in_box` |
 | `qymcad_pick::space::lines` | The lines of the 3D view a pick takes: the edges of bodies (a straight one also as an axis; an edge ranked a point |  |  |
@@ -3412,6 +3415,8 @@ The display list over the view:
   and its outline, over everything - a plane a pick lights, the plane cutting the view
 - `Overlay`, `Overlay::words`, `Overlay::number`, `Overlay::Triangles`, `Overlay::snap_mark` - one thing drawn over the scene (the dot in a ring of a place a click took; triangles of no item filled: the faces a node adds in a preview); the number of a point of a sketch; a person's own words as typed, never looked up in the
   catalogue
+- `Overlay::Curves`, `Overlay::line_points` - exact curves of a sketch drawn over the scene, laid for the scale of the
+  camera at every frame, so a round stays round at any zoom; the points of a line of either kind within a sag
 - `free_words` - the phrase of a person's own words, by the key that says its text as it is
 - `Space`, `Anchor` - the frame the points of a polyline come in (world, item, sketch, sheet, screen); where a glyph or
   a caption stands
@@ -3484,7 +3489,8 @@ Must not:
 | `qymcad_raster::lit` | A BODY LIT WHOLE BY ITS PAINT. The one job owned here: which fills of faces are a whole heavy body, and the rows of | `PaintLit` | `light_whole` |
 | `qymcad_raster::marks` | What the raster lays into a band of pixels, in pixel coordinates: triangles with a colour and a depth at each |  |  |
 | `qymcad_raster::numbers` | THE NUMBERS THE 3D VIEW IS DRAWN WITH: the floor, the shading of ghosts and of the selection, the widths of the | `DepthNumbers`, `FloorNumbers`, `LineNumbers`, `ShadeNumbers`, `ViewNumbers` |  |
-| `qymcad_raster::overlay` | THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a display list of plain values. The | `Anchor`, `Cover`, `CrossLook`, `Dash`, `DrawLayout`, `GlyphPiece`, `GlyphShape`, `LetterAsk`, `Lettered`, `Lettering`, `Letters`, `NoLetters`, `OverDepth`, `Overlay`, `OverlayList`, `OverlayRole`, `RegionFill`, `Space`, `Stroke`, `VeilLook` | `both_ways`, `box_veil`, `coverage`, `cross`, `free_words`, `new`, `number`, `of_axis`, `plane_sheet`, `share`, `size`, `snap_mark`, `solid`, `with`, `words` |
+| `qymcad_raster::overlay::same` | When two overlays are one: the comparison a view makes before it draws its picture again. |  |  |
+| `qymcad_raster::overlay` | THE OVERLAYS: what a tool, a workbench or the window draws over the scene, as a display list of plain values. The | `Anchor`, `Cover`, `CrossLook`, `Dash`, `DrawLayout`, `GlyphPiece`, `GlyphShape`, `LetterAsk`, `Lettered`, `Lettering`, `Letters`, `NoLetters`, `OverDepth`, `Overlay`, `OverlayList`, `OverlayRole`, `RegionFill`, `Space`, `Stroke`, `VeilLook` | `both_ways`, `box_veil`, `coverage`, `cross`, `free_words`, `line_points`, `new`, `number`, `of_axis`, `plane_sheet`, `share`, `size`, `snap_mark`, `solid`, `with`, `words` |
 | `qymcad_raster::overlay_marks` | THE OVERLAYS IN THE PICTURE: the one layout of the overlays ([`lay_overlays`]) turned into the raster's primitives |  |  |
 | `qymcad_raster::picture` | THE PICTURE: pixels of a known size, its PNG both ways and its one downscale rule. The one job owned here is "a | `Counted`, `Factor`, `Picture`, `PixelAt`, `PixelSize`, `Rgba8` | `all`, `at`, `checked`, `downscale`, `filled`, `from_png`, `get`, `new`, `opaque`, `pixels`, `png`, `size`, `straight`, `times` |
 | `qymcad_raster::prepare` | A FRAME LAID OUT IN PIXELS: the blocks of the scene as the graphics card takes them, turned into lit triangles |  |  |
@@ -5473,6 +5479,7 @@ Doors:
 - `OtherAsked`, `OtherStep` - "Select other": Alt with the wheel, or a step its keys asked, steps through the faces under the pointer; the face stepped to is the hover and the click
 - `ViewportEvent`, `ClickAt`, `ClickCount`, `DragAt`, `DragPhase`, `BoxDone`, `MenuAt` - the outcomes of a frame: camera change, hover, click, drag, box, menu
 - `Grips` - what a bare press of the left button on the sheet takes to drag, handed in by the program from the workbench worked in
+- `Picker`, `Picker::hit`, `Under` - what is under the pointer and where the cursor snapped, answered together and asked once a frame of a place
 - `SheetSnap` - how the cursor snaps on the sheet of the open sketch while a tool that takes a place of the sheet is in hand, or a drag moves points of it - the mark of the snap shown either way
 - `face_at` - the point of the face the view shows under a point of the screen, none off the faces
 - `point_under` - the point of the model a turn turns about, a pan grabs, a zoom holds and a middle click looks at
@@ -5516,7 +5523,7 @@ Must not:
 | `qymcad_viewport::sheet_grid` | THE GRID OF A SHEET: the flat view of an open sketch lies on a grid of its own plane, not on the floor of the 3D |  | `drawn_step` |
 | `qymcad_viewport::sheet_pick` | WHAT THE SHEET OF THE OPEN SKETCH IS TO ITS PICK: the sketch the scene shows, as the pick and the snap of the flat | `BodyEdges` | `sheet_sketch` |
 | `qymcad_viewport::tool` | The overlays of the tool in hand. The one job owned here: what the tool's own state shows over the view - the inputs |  | `held_painted`, `held_picks`, `held_picks_overlays`, `items_of`, `tool_overlays` |
-| `qymcad_viewport::under` | What is under the pointer. The one job owned here: the one question the click, the hover, the menu and the box ask | `Picker`, `SheetSnap` | `face_at`, `hit`, `in_box`, `point_under` |
+| `qymcad_viewport::under` | What is under the pointer. The one job owned here: the one question the click, the hover, the menu and the box ask | `Picker`, `SheetSnap`, `Under` | `face_at`, `hit`, `in_box`, `point_under` |
 | `qymcad_viewport::view` | What one frame of the 3D area is drawn and read from. The one job owned here: name every input of the area as one | `Grips`, `MovingPicture`, `ViewLook`, `ViewportView` | `take` |
 
 ## qymcad

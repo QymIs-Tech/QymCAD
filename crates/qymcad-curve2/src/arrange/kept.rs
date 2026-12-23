@@ -25,6 +25,7 @@ use grouping::{Grouped, Grouping, Reach};
 
 use super::cut::{self, Cutting, Touch};
 use super::walk::{self, Alone, Face, Found, Refused};
+use super::worked::Worked;
 use super::{BoxPair, Curve, LeftCurve, LeftReason, Pieces, Regions, TaggedCurve};
 use crate::Sweep;
 use crate::meet::within_reach;
@@ -226,8 +227,9 @@ impl<T: Copy + Eq + Hash> KeptArrangement<T> {
                         gone.group.carried(gone.by, kept_as)
                     } else {
                         let own: Vec<u64> = places.iter().filter_map(|&k| numbers.get(k)).copied().collect();
-                        let group = GroupAt { places: &places, pairs: &self.grouping.pairs_of(&own) };
-                        laid_out(group, curves, laid, kept_as)
+                        let pairs = self.grouping.pairs_of(&own);
+                        let group = GroupAt { places: &places, pairs: &pairs, numbers: &own };
+                        laid_out(group, &Asked { curves, laid }, kept_as, &mut self.grouping.worked)
                     }
                 }
             };
@@ -324,10 +326,19 @@ struct Kept<T> {
 struct GroupAt<'g> {
     places: &'g [usize],
     pairs: &'g [BoxPair],
+    /// The numbers the curves are known by.
+    numbers: &'g [u64],
+}
+
+/// The curves of a drawing and how its groups are laid out.
+struct Asked<'a, T> {
+    curves: &'a [TaggedCurve<T>],
+    laid: Laying<'a>,
 }
 
 /// The group of the curves `at` cut and walked by itself, with the touch distance of the whole drawing.
-fn laid_out<T: Copy>(at: GroupAt<'_>, curves: &[TaggedCurve<T>], laid: Laying<'_>, kept: Kept<T>) -> KeptGroup<T> {
+fn laid_out<T: Copy>(at: GroupAt<'_>, asked: &Asked<'_, T>, kept: Kept<T>, worked: &mut Worked) -> KeptGroup<T> {
+    let Asked { curves, laid } = *asked;
     let own: Vec<TaggedCurve<T>> = at.places.iter().filter_map(|&k| curves.get(k)).cloned().collect();
     let mut left = Vec::new();
     let touch = Touch::Given(laid.touch);
@@ -336,9 +347,9 @@ fn laid_out<T: Copy>(at: GroupAt<'_>, curves: &[TaggedCurve<T>], laid: Laying<'_
         laid: laid.pieces,
         touch,
         threads: laid.threads,
-        pairs: cut::Pairs::Given(at.pairs),
+        pairs: cut::Pairs::Given { pairs: at.pairs, numbers: at.numbers },
     };
-    let graph = cut::cut(&own, asked, &mut left);
+    let graph = cut::cut(&own, asked, &mut left, worked);
     let found = walk::found(&graph, &own, laid.tolerance, laid.pieces, walk::Record::Regions);
     let Kept { bits, tags } = kept;
     KeptGroup { bits, tags, faces: FacesOf::Cut, found, left, covered: graph.covered, nodes: graph.nodes.len() }

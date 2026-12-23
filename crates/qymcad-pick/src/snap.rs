@@ -26,7 +26,7 @@ use qymcad_doc::{EntityRec, Id, SketchPointRec};
 use qymcad_math::work::{WorkKind, did};
 use qymcad_math::{Best, Length, Point2, tol};
 
-use crate::sheet::{crossings_among, quadrant_side};
+use crate::sheet::{NearCurve, crossings_among, quadrant_side, reach_on_sheet, stands_about};
 use crate::touch::{TouchAsk, touch_from};
 use crate::{
     CentreLine, CentreWay, EmptyPlace, Hit, PointerAt, Reach, ReachTable, SheetAxis, SheetCurve, SheetScene, SketchHit,
@@ -290,8 +290,8 @@ struct Snapper<'s, 'a> {
     at: PointerAt,
     here: Point2,
     within: f64,
-    /// The reach of a snap in sketch units, with the margin for asking a curve.
-    reach_mm: f64,
+    /// The square about the pointer a snap is looked for in: the reach of a snap with the margin for asking a curve.
+    about: Nearby,
     grid: f64,
     /// The first node of a spline being drawn that a click back on closes it.
     closes_at: Option<Point2>,
@@ -299,7 +299,7 @@ struct Snapper<'s, 'a> {
     /// Where the moving points stand, by their x.
     moving_at: Vec<Point2>,
     /// The curves near the pointer that the drag leaves where they are.
-    near: Vec<&'s SheetCurve>,
+    near: Vec<NearCurve<'a>>,
     /// The centre lines passing near the pointer.
     near_centre_lines: Vec<CentreLine>,
 }
@@ -307,31 +307,30 @@ struct Snapper<'s, 'a> {
 impl<'s, 'a> Snapper<'s, 'a> {
     fn new(scene: &'s SheetScene<'a>, ask: &'s SnapAsk, reach: ReachTable) -> Snapper<'s, 'a> {
         let here = scene.sheet.unproject(ask.at.screen);
-        let within = reach.px(Reach::Snap).points;
-        let scale = scene.sheet.scale.px_per_mm.max(tol::DIRECTION);
-        let reach_mm = (within + NEAR_MARGIN) / scale;
+        let within = reach.px(Reach::Snap);
+        let about = Nearby { at: here, within: reach_on_sheet(scene.sheet, within) };
         // a drag of a whole drawing moves every point of it: each is looked up in a set, never walked for
         let moving: BTreeSet<Id<SketchPointRec>> = ask.moving.iter().copied().collect();
+        // a place asked against them is within reach, so the moving points farther off are no matter
         let mut moving_at: Vec<Point2> =
-            scene.sketch.points.iter().filter(|p| moving.contains(&p.id)).map(|p| p.at).collect();
+            scene.sketch.points_about(about).filter(|p| moving.contains(&p.id)).map(|p| p.at).collect();
         moving_at.sort_by(|one, other| one.x.total_cmp(&other.x));
         let near = scene
             .sketch
-            .curves
-            .iter()
+            .curves_about(about)
             .filter(|c| !c.stands_on.iter().any(|id| moving.contains(id)))
-            .filter(|c| c.curve.nearest_within(here, Length::mm(reach_mm)).is_some())
+            .filter_map(|c| c.passing(about))
             .collect();
         let near_centre_lines = centre_lines(scene.sketch)
             .into_iter()
-            .filter(|line| Curve::Line(line.piece).nearest(here).point.distance(here) <= reach_mm)
+            .filter(|line| Curve::Line(line.piece).nearest(here).point.distance(here) <= about.within.mm)
             .collect();
         Snapper {
             scene,
             at: ask.at,
             here,
-            within,
-            reach_mm,
+            within: within.points,
+            about,
             grid: ask.settings.grid.mm.max(GRID_LEAST),
             closes_at: ask.closes_at,
             moving,
@@ -368,7 +367,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
                 best.offer(off, Snapped { point: first, kind: SnapKind::Closing });
             }
         }
-        for point in &self.scene.sketch.points {
+        for point in self.scene.sketch.points_about(self.about) {
             let off = self.off(point.at);
             if off > self.within || self.moving.contains(&point.id) || self.moves(point.at) {
                 continue;
@@ -391,7 +390,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
             for (index, edge) in edges.iter().enumerate() {
                 let Some(next) = edges.get((index + 1) % edges.len()) else { continue };
                 let Some(ends) = edge.curve.ends() else { continue };
-                if next.tag == edge.tag {
+                if next.tag == edge.tag || !stands_about(ends.end, self.about) {
                     continue;
                 }
                 let off = self.off(ends.end);
@@ -406,8 +405,8 @@ impl<'s, 'a> Snapper<'s, 'a> {
     /// The nearest place within reach where the line drawn from `from` touches a curve near the pointer.
     fn touch(&self, from: Point2) -> Best<f64, Snapped> {
         let mut best: Best<f64, Snapped> = Best::least();
-        for item in &self.near {
-            let Some(at) = touch_from(&item.curve, TouchAsk { from, near: self.here }) else { continue };
+        for NearCurve { item, foot } in &self.near {
+            let Some(at) = touch_from(&item.curve, TouchAsk { from, start: foot.t }) else { continue };
             let off = self.off(at);
             if off <= self.within {
                 best.offer(off, Snapped { point: at, kind: SnapKind::Touch { curve: item.id } });
@@ -420,10 +419,11 @@ impl<'s, 'a> Snapper<'s, 'a> {
     fn inferred(&self) -> Option<Snapped> {
         let mut offers: Vec<Offer> = Vec::new();
         let axes = self.axes();
-        for item in &self.near {
-            self.on_curve(item, &axes, &mut offers);
+        for near in &self.near {
+            self.on_curve(near, &axes, &mut offers);
         }
-        for found in crossings_among(&self.near, Nearby { at: self.here, within: Length::mm(self.reach_mm) }) {
+        let curves: Vec<&SheetCurve> = self.near.iter().map(|near| near.item).collect();
+        for found in crossings_among(&curves, self.about) {
             let kind = SnapKind::Crossing { curve: found.first.id, with: CrossedWith::Curve(found.second.id) };
             self.offer(&mut offers, Rank::Marked, Snapped { point: found.meeting.at, kind });
         }
@@ -444,7 +444,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
 
     /// The two axes of the sheet as pieces of line across the pointer, as far as a crossing is looked for.
     fn axes(&self) -> [Axis; 2] {
-        let span = CROSS_SPAN * self.reach_mm;
+        let span = CROSS_SPAN * self.about.within.mm;
         [
             Axis {
                 axis: SheetAxis::X,
@@ -465,7 +465,8 @@ impl<'s, 'a> Snapper<'s, 'a> {
 
     /// The places a curve near the pointer offers: its middle or half way, the grid on a line, its crossings with
     /// the axes, the centre lines and the reference edges, its quadrants, and the place on it nearest the pointer.
-    fn on_curve(&self, item: &SheetCurve, axes: &[Axis], offers: &mut Vec<Offer>) {
+    fn on_curve(&self, near: &NearCurve<'_>, axes: &[Axis], offers: &mut Vec<Offer>) {
+        let NearCurve { item, foot } = near;
         let curve = &item.curve;
         let id = item.id;
         // where the line crosses an axis the crossing is the snap, not a node of the grid that falls on it: the
@@ -496,8 +497,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
         for found in curve.quadrants() {
             self.offer(offers, Rank::Marked, Snapped { point: found.point, kind: SnapKind::Quadrant { curve: id } });
         }
-        let nearest = curve.nearest(self.here).point;
-        self.offer(offers, Rank::OnCurve, Snapped { point: nearest, kind: SnapKind::OnCurve { curve: id } });
+        self.offer(offers, Rank::OnCurve, Snapped { point: foot.point, kind: SnapKind::OnCurve { curve: id } });
         for line in self.near_centre_lines.iter().filter(|line| line.circle != id) {
             for meeting in curve.meet(&Curve::Line(line.piece), MeetReach::Stitch) {
                 let with = CrossedWith::CentreLine { circle: line.circle, way: line.way };
@@ -527,7 +527,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
     /// the line, along it to the nearest grid line, so the crossing of a line and the grid can be hit exactly.
     fn grid_on(&self, line: &Curve) -> Vec<Point2> {
         let on = line.nearest(self.here).point;
-        let span = CROSS_SPAN * self.reach_mm;
+        let span = CROSS_SPAN * self.about.within.mm;
         let gx = self.to_grid(on.x);
         let gy = self.to_grid(on.y);
         let across = [

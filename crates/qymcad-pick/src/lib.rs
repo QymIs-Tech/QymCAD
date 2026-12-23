@@ -72,6 +72,8 @@ pub use radial::{RadialDimension, RadialLayout};
 pub use reach::{Px, Reach, ReachTable};
 pub use reference::{ReferencePoint, SheetReference};
 pub use screen::{ArrowHead, ScreenSegment};
-pub use sheet::{PointRole, SheetContour, SheetCurve, SheetPoint, SheetScene, SheetSketch, SheetText, pick_sheet};
+pub use sheet::{
+    PointRole, SheetContour, SheetCurve, SheetPoint, SheetScene, SheetSketch, SheetText, pick_over_sheet, pick_sheet,
+};
 pub use snap::{CrossedWith, Inference, SnapAsk, SnapKind, SnapSettings, Snapped, Ties, snap_sheet};
 pub use wants::{PickScope, PlaceKind, SketchKind, WantKind, Wants};

@@ -600,10 +600,11 @@ Every tolerance of the program, each with the reason for its value.
 - `pub const TANGENT: Angle` - Two normals within this angle are one way: two faces meet tangentially along an edge where their normals stand so close at every station read, and a stop of a blend is cut across one angle where the angles of its cut keep so close along its chain.
 - `pub const FLAT_SHARE: Relative` - A face lies on a plane when no point of it stands farther from the plane than this share of the face's own span.
 - `pub const SAG_SHARE: Relative` - The sag rule of a laid curve: the largest distance between a curve and the polyline drawn for it, as a share of the radius, kept between [`SAG_MIN`] and [`SAG_MAX`].
-- `pub const SAG_MIN: Length` - The finest sag of a laid curve.
+- `pub const SAG_MIN: Length` - The finest sag of a curve laid to be measured, cut or written: by its radius ([`sag_for_radius`]), as the sides of a boolean, as the chords of a path.
+- `pub const SAG_DRAWN_MIN: Length` - The finest sag a curve is laid with, and that only to be drawn: [`SAG_MAX`] halved 14 times, a quarter of a point on screen at 81 900 px/mm.
 - `pub const SAG_MAX: Length` - The coarsest sag of a laid curve.
 - `pub const SAG_ON_SCREEN_PX: f64` - How far a drawn curve may stand off the curve on screen, logical points: a quarter of a point, under what the eye tells from the curve itself.
-- `pub fn sag_on_screen(px_per_mm: f64) -> Length` - THE SAG A CURVE IS DRAWN WITH AT A SCALE OF `px_per_mm`: [`SAG_ON_SCREEN_PX`] on screen, kept between [`SAG_MIN`] and [`SAG_MAX`], and taken down to [`SAG_MAX`] halved a whole number of times, so a curve keeps its points while the view is zoomed a little and every polyline of one view is laid by one sag.
+- `pub fn sag_on_screen(px_per_mm: f64) -> Length` - THE SAG A CURVE IS DRAWN WITH AT A SCALE OF `px_per_mm`: [`SAG_ON_SCREEN_PX`] on screen, kept between [`SAG_DRAWN_MIN`] and [`SAG_MAX`], and taken down to [`SAG_MAX`] halved a whole number of times, so a curve keeps its points while the view is zoomed a little and every polyline of one view is laid by one sag.
 - `pub fn sag_for_radius(radius: Length) -> Length` - The largest distance between a curve and its laid polyline for a curve of radius `radius`.
 - `pub const VALUE: f64` - Two typed values closer than this are the same when judged against a limit: zero, whole, a range end.
 - `pub const FRAME_NEAR_Z: f64` - The z component of a unit normal above which its plane counts as lying flat (normal along world Z), and its frame takes world X as its first axis.

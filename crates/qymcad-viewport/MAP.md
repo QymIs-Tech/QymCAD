@@ -96,6 +96,7 @@ One frame of the 3D area. The one job owned here: the order of a frame - the poi
 - `fn shown_in(given: &View, area: ScreenRect) -> Shown` - The view of `given` laid in `area`.
 - `struct Frame` - What one frame reads, gathered once: the view given, the picker of the view shown, the radii, the layout's table, the keys and the pointer.
 - `impl Frame<'_>`
+  - `fn under(&self, at: PointerAt) -> Under` - What the picker finds under `at` by the wish of the tool in hand, and where the cursor snapped there.
   - `fn hit(&self, at: PointerAt) -> Option<Hit>` - THE HIT UNDER THE POINTER: the picker's; and in the 3D view with a sketch open, the empty place a tool that takes places of the sheet clicks is the point of the sheet where the line of sight meets the sketch's plane - a drawing tool draws in the 3D view on the sketch it stands in.
 - `pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'_>) -> Vec<ViewportEvent>` - ONE FRAME of the 3D area over the space `ui` has left: the events of the pointer, the frame drawn through the canvas with what lights, the box being drawn and the cube.
 - `fn frame_first_model(view: &ViewportView<'_>, events: &mut Vec<ViewportEvent>)` - THE FIRST FRAMING: the view frames the whole scene the first frame it shows a model in 3D, while the view of the document still waits for it ([`qymcad_view::FirstFraming`]).
@@ -432,9 +433,15 @@ What is under the pointer. The one job owned here: the one question the click, t
 - `pub struct SheetSnap` - How the cursor snaps on the sheet of the open sketch while a tool that takes a place of the sheet is in hand.
 - `impl SheetSnap<'_>`
   - `fn ask(&self, at: PointerAt) -> SnapAsk` - What to ask of the sheet when the cursor is at `at`, with these choices.
+- `pub struct Under` - What is under the pointer.
+- `pub(crate) struct UnderOnce` - WHAT IS UNDER THE POINTER, ASKED ONCE A FRAME: the first place asked is kept with its answer, and the hover, a click and the mark of the snap at that place read it.
+- `struct UnderAt` - A place asked and what is under it.
+- `impl UnderOnce`
+  - `pub(crate) fn of(&self, at: PointerAt, ask: impl Fn() -> Under) -> Under` - What is under `at`, asked by `ask` unless it is the place kept.
+- `pub(crate) fn lays_places(snap: Option<&SheetSnap<'_>>, wants: &Wants) -> bool` - Whether a tool of the wish `wants` lays places of a sheet that snaps by `snap`: its places are the snap's then.
 - `pub enum Picker` - THE PICKER of one frame: the view shown, with what the pick reads in it.
 - `impl Picker<'_>`
-  - `pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - What the pointer at `at` takes by `wants`: the thing the one picker finds, else the place under the pointer when the wish takes a place of this view's kind, else `None`.
+  - `pub fn hit(&self, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Under` - What the pointer at `at` takes by `wants`: the thing the one picker finds, else the place under the pointer when the wish takes a place of this view's kind, else `None`.
   - `pub(crate) fn thing(&self, at: PointerAt, wants: &Wants, reach: ReachTable) -> Option<Hit>` - The thing of the view under `at` the one picker finds by `wants`, with no place and no snap: what a press takes to drag.
   - `pub(crate) fn snap_at(&self, at: PointerAt, reach: ReachTable) -> Option<Snapped>` - Where the cursor at `at` snaps on a sheet that snaps, and to what: the mark of the snap is drawn from it.
   - `pub(crate) fn snapped(&self, at: PointerAt, reach: ReachTable) -> Option<Snapped>` - Where the cursor at `at` snaps on a sheet while a drag moves points of it ([`SheetSnap::moving`], no targets), and to what: the mark of the snap is drawn from it; `None` in the 3D view, on a sheet that does not snap, and while no point of the sheet moves.
@@ -444,9 +451,8 @@ What is under the pointer. The one job owned here: the one question the click, t
   - `pub(crate) fn clicked_handle(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The handle under `at` a click takes before what lies under it: a handle only clicked (the end a share counts from, the first leg of a bevel), the nearest of them, whatever handle that drags stands as near.
   - `pub(crate) fn body(&self, at: ScreenPoint, reach: ReachTable) -> Option<Hit>` - The body under `at` that the gesture of taking a part carries.
   - `fn place(&self, at: ScreenPoint, wants: &Wants) -> Option<Hit>` - The place under `at`, when `wants` takes a place of this view's kind.
-- `fn a_text(hit: &Hit) -> bool` - Whether `hit` is a text of a sketch: found only when the wish takes texts.
 - `pub(crate) fn laid_over(hit: &Hit) -> bool` - Whether `hit` is an element of a layout drawn over the view (a handle of the tool, a glyph): it is taken where it is drawn, before any snap.
-- `fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Hit` - What a click on the sheet of `scene` takes where the cursor at `at` snaps: the snapped thing when `wants` takes its kind, else the place of the sheet the cursor snapped to.
+- `fn snapped(scene: &SheetScene<'_>, snap: &SheetSnap<'_>, at: PointerAt, wants: &Wants, reach: ReachTable) -> Under` - What a click on the sheet of `scene` takes where the cursor at `at` snaps: the snapped thing when `wants` takes its kind, else the place of the sheet the cursor snapped to.
 - `pub fn face_at(scene: &SpaceScene<'_>, at: ScreenPoint) -> Option<Point3>` - THE POINT OF THE FACE OF A BODY THE VIEW SHOWS under `at`, by the one picker, through the face alone: no layout, no edge, no point; `None` where no face is under it.
 - `pub fn point_under(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Point3` - THE POINT UNDER the screen point `at` that the view turns about, a pan grabs, a zoom holds, a middle click looks at and a tool placed in space is put at: the point of the face of a body seen there, else of any surface drawn solid there ([`qymcad_pick::space::surface_under`]: the table under the stock, picked as no thing); over empty space the point of the ray there at the depth of the body whose box lands nearest to `at` on the screen, of the bodies wholly in front of the eye; and only with no body in sight, the point of the plane through the centre square to the view.
 - `fn nearest_body_depth(scene: &Scene, camera: &Camera, at: ScreenPoint) -> Option<Depth>` - The depth of the middle of the body whose box lands nearest to `at`, of the bodies standing wholly in front of the eye.

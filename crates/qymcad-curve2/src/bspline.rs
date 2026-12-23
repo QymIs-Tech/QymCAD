@@ -579,16 +579,6 @@ impl BSpline {
         self.derivatives_in(span.clamp(DEGREE, self.poles.len() - 1), u).velocity
     }
 
-    /// The points laid within `sag`, laid by `lay` the first time this spline (or a clone of it) is asked.
-    pub(crate) fn laid_points(&self, sag: Length, lay: impl FnOnce() -> Vec<Point2>) -> Vec<Point2> {
-        self.laid.points(sag, lay)
-    }
-
-    /// The length, measured by `measure` the first time this spline (or a clone of it) is asked.
-    pub(crate) fn kept_length(&self, measure: impl FnOnce() -> f64) -> f64 {
-        self.laid.length(measure)
-    }
-
     /// The working form.
     fn net(&self) -> Net {
         Net { knots: self.knots.clone(), poles: self.poles.clone() }

@@ -413,3 +413,46 @@ fn a_spline_met_only_at_its_ends_is_not_measured_for_every_piece_of_it() {
         }
     }
 }
+
+/// THE CURVES THAT STAND ARE NEITHER MET NOR MEASURED AGAIN: a line led over a flower of splines, step after step, cuts
+/// the group of them all, and only what the line meets is worked out - whatever the count of the splines; the regions
+/// are, bit for bit, those found from nothing. Reported behaviour: the end of one line dragged over an imported
+/// drawing had every spline of its group met with its neighbours, cut and measured on every frame.
+#[test]
+fn a_line_led_over_a_group_of_splines_works_out_what_it_meets_alone() {
+    /// The most splines the line meets, both of its ends' sides together.
+    const MET: u64 = 6;
+    for (n, all) in [(40_u32, 41_u64), (160, 161)] {
+        for pieces in [Pieces::Joined, Pieces::AtMeetings] {
+            let mut curves = flower(Point2::ORIGIN, Lobes { n, tag: 1 });
+            let line = curves.len();
+            let laid_to =
+                |y: f64| Curve::Line(Segment2 { from: Point2 { x: -20.0, y: -1.3 }, to: Point2 { x: 20.0, y } });
+            curves.push(TaggedCurve { curve: laid_to(0.7), tag: 9 });
+            let mut kept = KeptArrangement::default();
+            let first = kept.regions_laid(&curves, tol::SKETCH_WELD, pieces);
+            assert!(first.list.len() >= 2, "GUARD: the line parts the flower");
+            for step in 1..=5_u32 {
+                curves[line].curve = laid_to(f64::from(step).mul_add(0.31, 0.7));
+                let done = qymcad_math::work::counted(|| kept.regions_laid(&curves, tol::SKETCH_WELD, pieces));
+                assert_eq!(done.work.of(WorkKind::CurveArranged), all, "GUARD: the group is cut whole at step {step}");
+                for (kind, most) in [
+                    (WorkKind::LengthMeasured, 6 * MET),
+                    (WorkKind::AreaMeasured, 6 * MET),
+                    (WorkKind::CurveLaid, 6 * MET),
+                    (WorkKind::StartSettled, 40 * MET),
+                ] {
+                    let did = done.work.of(kind);
+                    assert!(did <= most, "{n} splines, {pieces:?}, step {step}: {kind:?} {did} times, over {most}");
+                }
+                // curves of their own, so that nothing remembered is taken for what is found
+                let fresh: Vec<_> = curves
+                    .iter()
+                    .map(|c| TaggedCurve { curve: c.curve.mapped(qymcad_curve2::Map2::IDENTITY), tag: c.tag })
+                    .collect();
+                let new = regions_laid(&fresh, tol::SKETCH_WELD, pieces);
+                assert_eq!(format!("{:?}", done.answer), format!("{new:?}"), "{n} splines, {pieces:?}, step {step}");
+            }
+        }
+    }
+}

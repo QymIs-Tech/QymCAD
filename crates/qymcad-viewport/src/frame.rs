@@ -9,7 +9,6 @@
 //! [`GestureState`]; what is the area's alone (where the press began, what a drag took, what a zoom holds, the hover)
 //! lives in [`ViewportMemory`].
 
-use crate::under::laid_over;
 use egui::{Pos2, Rect, Sense, Ui};
 use qymcad_doc::{ContourRec, Id, SketchRec};
 use qymcad_math::AxisLine;
@@ -30,6 +29,7 @@ use crate::navigate::{Steer, ZoomHeld, look_at, moved, wheeled};
 use crate::paint::{PaintAsk, Which, paint_box, paint_overlays};
 use crate::read::{Reading, pointer_input};
 use crate::sheet_grid::{SheetGridAsk, paint_sheet_grid};
+use crate::under::{Under, UnderOnce, laid_over, lays_places};
 use crate::view::MovingPicture;
 use crate::{MarksView, Picker, ViewportView, hit_overlays, snap_overlays};
 
@@ -125,9 +125,16 @@ struct Frame<'a> {
     mods: qymcad_select::Modifiers,
     /// The face "Select other" stepped to under the pointer: the hover and the click take it.
     other: Option<Hit>,
+    /// What is under the pointer, asked once.
+    under: UnderOnce,
 }
 
 impl Frame<'_> {
+    /// What the picker finds under `at` by the wish of the tool in hand, and where the cursor snapped there.
+    fn under(&self, at: PointerAt) -> Under {
+        self.under.of(at, || self.picker.hit(at, self.view.wants, &self.reach))
+    }
+
     /// THE HIT UNDER THE POINTER: the picker's; and in the 3D view with a sketch open, the empty place a tool that takes
     /// places of the sheet clicks is the point of the sheet where the line of sight meets the sketch's plane - a drawing
     /// tool draws in the 3D view on the sketch it stands in.
@@ -135,7 +142,7 @@ impl Frame<'_> {
         if self.other.is_some() {
             return self.other;
         }
-        let hit = self.picker.hit(at, self.view.wants, &self.reach);
+        let hit = self.under(at).hit;
         let Picker::Space(space) = &self.picker else { return hit };
         let empty = hit.as_ref().is_none_or(|found| matches!(found, Hit::Place { place: EmptyPlace::Space { .. } }));
         if !empty || !self.view.wants.takes(WantKind::Place(PlaceKind::Sheet)) {
@@ -199,6 +206,7 @@ pub fn viewport_frame(ui: &mut Ui, view: &ViewportView<'_>, hand: ViewportHand<'
         keys,
         mods: qymcad_ui::selection_modifiers(keys),
         other: None,
+        under: UnderOnce::default(),
     };
     let memory = hand.memory;
     press(&frame, &ctx, PressArea { area, over }, memory);
@@ -728,8 +736,7 @@ fn pixels_across(points: f32, ppp: f64) -> u32 {
 fn lit_marks(draw: &Draw<'_>, marks_view: MarksView, layouts: &[&dyn HitLayout]) -> OverlayList {
     let view = draw.view;
     // on a sheet a tool that lays places of it shows where the cursor snapped by the mark of the snap's kind
-    let snapping =
-        marks_view == MarksView::Sheet && view.snap.is_some() && view.wants.takes(WantKind::Place(PlaceKind::Sheet));
+    let snapping = marks_view == MarksView::Sheet && lays_places(view.snap, view.wants);
     // a drag of the points of the open sketch on its sheet marks where they snap, as the released drag drew it every
     // frame (`snap_hint`). Reported behaviour: dragging a circle, the mark of the middle of a line did not light to put
     // its centre back there
@@ -765,7 +772,8 @@ struct DragSnap {
 /// tool that takes places, where it hovers.
 fn snap_shown(frame: &Frame<'_>, at: PointerAt, hover: &Hover, drag: DragSnap) -> Option<Snapped> {
     let points_move = drag.drag.is_some_and(|taken| taken.stage == Stage::Moving);
-    drag.snapped
-        .filter(|_| points_move)
-        .or_else(|| hover.hit.as_ref().and_then(|_| frame.picker.snap_at(at, frame.reach)))
+    drag.snapped.filter(|_| points_move).or_else(|| {
+        let _marked = hover.hit.filter(|hit| lays_places(frame.view.snap, frame.view.wants) && !laid_over(hit))?;
+        frame.under(at).snapped.or_else(|| frame.picker.snap_at(at, frame.reach))
+    })
 }

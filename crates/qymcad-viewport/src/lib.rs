@@ -61,5 +61,5 @@ pub use other::{OtherAsked, OtherStep};
 pub use sheet_grid::drawn_step;
 pub use sheet_pick::{BodyEdges, sheet_sketch};
 pub use tool::{held_painted, held_picks, held_picks_overlays, items_of, tool_overlays};
-pub use under::{Picker, SheetSnap, face_at, point_under};
+pub use under::{Picker, SheetSnap, Under, face_at, point_under};
 pub use view::{Grips, MovingPicture, ViewLook, ViewportView};

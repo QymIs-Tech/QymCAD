@@ -12,6 +12,8 @@ macro_rules! p {
 mod conflict_badges;
 #[path = "pick/kit.rs"]
 mod kit;
+#[path = "pick/only_what_is_near.rs"]
+mod only_what_is_near;
 #[path = "pick/overlapping_curves.rs"]
 mod overlapping_curves;
 #[path = "pick/pick_takes_what_is_drawn.rs"]

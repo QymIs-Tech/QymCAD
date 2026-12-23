@@ -323,7 +323,7 @@ fn halves(graph: &Graph, tolerance: Length) -> Vec<Half> {
 fn half(index: usize, piece: &Piece, way: Way, tolerance: Length) -> Half {
     let shape = match way {
         Way::Along => piece.shape.clone(),
-        Way::Against => piece.shape.reversed(),
+        Way::Against => piece.back.clone(),
     };
     let ends = match way {
         Way::Along => Link { from: piece.from, to: piece.to },
