@@ -25,6 +25,26 @@ pub struct Point2 {
     pub y: f64,
 }
 
+/// An axis of a plane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaneAxis {
+    /// The first axis.
+    X,
+    /// The second axis.
+    Y,
+}
+
+impl PlaneAxis {
+    /// How far along the axis `p` stands.
+    #[must_use]
+    pub const fn of(self, p: Point2) -> f64 {
+        match self {
+            PlaneAxis::X => p.x,
+            PlaneAxis::Y => p.y,
+        }
+    }
+}
+
 /// A displacement in space, in millimetres.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 pub struct Vec3 {

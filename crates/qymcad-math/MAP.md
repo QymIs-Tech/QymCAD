@@ -45,6 +45,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn is_whole(self) -> bool` - Whether it is a span: every number finite and `min <= max` on every axis.
   - `pub fn union(self, other: Span3) -> Span3` - The smallest span holding both spans.
 - `impl Span2`
+  - `pub fn corners(self) -> [Point2; 4]` - The four corners, counter-clockwise from the lower one.
   - `pub fn centre(self) -> Point2` - The centre of the box.
 - `impl Box2`
   - `pub fn centre(self) -> Option<Point2>` - The centre, or `None` for an empty box.
@@ -53,6 +54,7 @@ Axis-aligned boxes in the plane and in space. An empty box is a state of its own
   - `pub fn union(self, other: Box2) -> Box2` - The box grown to hold another box.
   - `pub fn size(self) -> Vec2` - The size along each axis; zero for an empty box.
   - `pub fn grown(self, margin: Length) -> Box2` - THE BOX GROWN BY `margin` ON EVERY SIDE; an empty one stays empty.
+  - `pub fn corners(self) -> Option<[Point2; 4]>` - The four corners of the box ([`Span2::corners`]); `None` for an empty one.
   - `pub fn distance(self, p: Point2) -> f64` - How far `p` stands from the box: nought inside it and on its border, infinite for an empty box.
   - `pub fn meets(self, other: Box2) -> bool` - True when the two boxes share at least one point.
 - `impl Box3`
@@ -530,9 +532,14 @@ Numbers that carry their meaning: a length in millimetres, an angle, a share of 
 
 - `pub struct Length` - A length in millimetres.
 - `pub struct Angle` - An angle.
-- `enum AngleFile` - An angle as a file may write it.
-- `impl From<AngleFile> for Angle`
-  - `fn from(file: AngleFile) -> Angle`
+- `struct AngleFile` - An angle as a file may write it: `(radians: ..)`, as the program does, or `(degrees: ..)`, as a person may.
+- `pub fn bare<'de, D: Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error>` - A FIELD A FILE MAY LEAVE OUT, READ AS IT STANDS: written bare, with no mark of an option around it.
+- `enum AngleUnread` - Why the angle of a file does not read.
+- `impl fmt::Display for AngleUnread`
+  - `fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result`
+- `impl TryFrom<AngleFile> for Angle`
+  - `type Error`
+  - `fn try_from(file: AngleFile) -> Result<Angle, AngleUnread>`
 - `pub struct Volume` - A volume in cubic millimetres.
 - `impl Volume`
   - `pub const ZERO: Volume` - No volume.
@@ -626,6 +633,9 @@ Points, displacements and unit directions in 2D and 3D, with the operators that 
 
 - `pub struct Vec2` - A displacement in the plane of a sketch or of the screen, in millimetres.
 - `pub struct Point2` - A position in the plane of a sketch, in millimetres.
+- `pub enum PlaneAxis` - An axis of a plane.
+- `impl PlaneAxis`
+  - `pub const fn of(self, p: Point2) -> f64` - How far along the axis `p` stands.
 - `pub struct Vec3` - A displacement in space, in millimetres.
 - `pub struct Point3` - A position in space, in millimetres.
 - `pub struct Unit2` - A direction in the plane, of length one by construction ([`Vec2::unit`]).

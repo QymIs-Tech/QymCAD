@@ -198,14 +198,14 @@ struct RowStored {
         default,
         skip_serializing_if = "Option::is_none",
         serialize_with = "crate::codec::write_bare",
-        deserialize_with = "crate::codec::bare"
+        deserialize_with = "qymcad_math::bare"
     )]
     op: Option<CamOperation>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         serialize_with = "crate::codec::write_bare",
-        deserialize_with = "crate::codec::bare"
+        deserialize_with = "qymcad_math::bare"
     )]
     manual: Option<ManualStep>,
 }

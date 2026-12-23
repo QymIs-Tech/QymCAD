@@ -19,7 +19,7 @@ pub enum WorkKind {
     PartWorked,
     /// A curve handed to the finder of contours.
     CurveArranged,
-    /// A pair of boxes of curves tried for whether they meet.
+    /// A pair of boxes of curves tried for whether they meet, or a place of a sketch against a point a drag moves.
     PairTried,
     /// A record of a sketch walked by a pass over the whole sketch.
     RecordWalked,
@@ -103,6 +103,18 @@ pub enum WorkKind {
     TriangleTouched,
     /// A square of the heights of a part opened in the search of its place nearest to a place of the stock.
     SquareOpened,
+    /// A corner of a polygon tried for whether it stops an ear being cut off the polygon.
+    CornerTried,
+    /// The length of a spline measured by a walk over its spans.
+    LengthMeasured,
+    /// A point of a line laid projected on the screen and lifted off the bodies.
+    PointProjected,
+    /// A curve laid as points to bound what is shown.
+    CurveBounded,
+    /// A curve laid as points for the search of its meetings with others.
+    CurveLaid,
+    /// A place two curves come near settled onto both by steps.
+    StartSettled,
 }
 
 impl WorkKind {
@@ -152,6 +164,12 @@ impl WorkKind {
         WorkKind::EdgeBanded,
         WorkKind::TriangleTouched,
         WorkKind::SquareOpened,
+        WorkKind::CornerTried,
+        WorkKind::LengthMeasured,
+        WorkKind::PointProjected,
+        WorkKind::CurveBounded,
+        WorkKind::CurveLaid,
+        WorkKind::StartSettled,
     ];
 
     fn place(self) -> usize {
@@ -200,12 +218,18 @@ impl WorkKind {
             WorkKind::EdgeBanded => 41,
             WorkKind::TriangleTouched => 42,
             WorkKind::SquareOpened => 43,
+            WorkKind::CornerTried => 44,
+            WorkKind::LengthMeasured => 45,
+            WorkKind::PointProjected => 46,
+            WorkKind::CurveBounded => 47,
+            WorkKind::CurveLaid => 48,
+            WorkKind::StartSettled => 49,
         }
     }
 }
 
 /// How many kinds of work are counted.
-const KINDS: usize = 44;
+const KINDS: usize = 50;
 
 /// The work of every kind done on a thread so far, or between two readings ([`WorkDone::since`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

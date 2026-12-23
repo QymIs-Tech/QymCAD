@@ -48,7 +48,7 @@ pub use pack::{PackedDirection, pack_direction, unpack_direction};
 pub use placement::{
     Affine3, AffineParts, AffineRows, ArcSteps, Handedness, Matrix3, Placement, PlacementRows, Rotation3, XyzTurns,
 };
-pub use quantity::{Angle, Length, Relative, Volume};
+pub use quantity::{Angle, Length, Relative, Volume, bare};
 pub use ring::{hull, odd_crossings, ring_area, ring_holds};
 pub use single::single;
-pub use vector::{Point2, Point3, Unit2, Unit3, Vec2, Vec3};
+pub use vector::{PlaneAxis, Point2, Point3, Unit2, Unit3, Vec2, Vec3};

@@ -102,8 +102,8 @@ proptest::proptest! {
 }
 
 #[test]
-fn an_angle_of_no_unit_or_of_another_is_refused() {
-    for text in ["(turns: 1.0)", "()", "(radians: \"one\")"] {
+fn an_angle_of_no_unit_of_another_or_of_both_is_refused() {
+    for text in ["(turns: 1.0)", "()", "(radians: \"one\")", "(radians: 1.0, degrees: 60.0)"] {
         assert!(ron::from_str::<Angle>(text).is_err(), "{text} reads");
     }
 }

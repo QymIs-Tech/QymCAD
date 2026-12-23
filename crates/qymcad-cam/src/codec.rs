@@ -60,12 +60,7 @@ pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal> {
         .map_err(|_| CamRefusal::Unwritable)
 }
 
-/// A FIELD OF AN OPTION WRITTEN BARE, with no mark of an option around it: one of the two shapes a record is kept by.
-pub(crate) fn bare<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error> {
-    T::deserialize(read).map(Some)
-}
-
-/// A field read by [`bare`] written as it is read: with no mark of an option around it.
+/// A field read by [`qymcad_math::bare`] written as it is read: with no mark of an option around it.
 #[expect(clippy::ref_option, reason = "the shape `serialize_with` calls")]
 pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, write: S) -> Result<S::Ok, S::Error> {
     match field {

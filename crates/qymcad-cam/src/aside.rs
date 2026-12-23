@@ -106,8 +106,8 @@ fn edge_of(stock: StockOutline) -> Vec<Point2> {
                 centre + Vec2 { x: radius.mm * at.cos(), y: radius.mm * at.sin() }
             })
             .collect(),
-        StockOutline::Square(Span2 { min, max }) => {
-            let corners = [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }];
+        StockOutline::Square(square) => {
+            let corners = square.corners();
             let sides = corners.iter().zip(corners.iter().cycle().skip(1));
             let a_side = PLACES / 4;
             sides

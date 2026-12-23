@@ -70,14 +70,14 @@ struct CurvesStored {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::codec::bare",
+        deserialize_with = "qymcad_math::bare",
         serialize_with = "crate::codec::write_bare"
     )]
     source: Option<SketchSource>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::codec::bare",
+        deserialize_with = "qymcad_math::bare",
         serialize_with = "crate::codec::write_bare"
     )]
     copy: Option<CopyTaken>,

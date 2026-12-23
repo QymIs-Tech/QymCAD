@@ -128,6 +128,13 @@ impl Span3 {
 }
 
 impl Span2 {
+    /// The four corners, counter-clockwise from the lower one.
+    #[must_use]
+    pub fn corners(self) -> [Point2; 4] {
+        let Span2 { min, max } = self;
+        [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }]
+    }
+
     /// The centre of the box.
     #[must_use]
     pub fn centre(self) -> Point2 {
@@ -188,6 +195,15 @@ impl Box2 {
         match self {
             Box2::Empty => Box2::Empty,
             Box2::Spanned(s) => Box2::Spanned(Span2 { min: s.min - grow, max: s.max + grow }),
+        }
+    }
+
+    /// The four corners of the box ([`Span2::corners`]); `None` for an empty one.
+    #[must_use]
+    pub fn corners(self) -> Option<[Point2; 4]> {
+        match self {
+            Box2::Empty => None,
+            Box2::Spanned(span) => Some(span.corners()),
         }
     }
 

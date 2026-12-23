@@ -3,7 +3,9 @@
 //! An angle is stored in radians and built only through [`Angle::degrees`] or [`Angle::radians`], so the program has
 //! one place where degrees (what the person types and the document stores) meet radians (what trigonometry wants).
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
+
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// A length in millimetres.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
@@ -16,32 +18,62 @@ pub struct Length {
 /// `(radians: 1.0471975511965976)`; a library of cutters, and a file a person keeps by hand, in degrees,
 /// `(degrees: 60.0)`; both read.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Default, Serialize, Deserialize)]
-#[serde(from = "AngleFile")]
+#[serde(try_from = "AngleFile")]
 pub struct Angle {
     radians: f64,
 }
 
-/// An angle as a file may write it.
+/// An angle as a file may write it: `(radians: ..)`, as the program does, or `(degrees: ..)`, as a person may. The two
+/// are fields asked for by name. An untagged enum has the reader guess what each number is, and for a guess the text
+/// reader looks through the whole rest of the file: a drawing of a few thousand curves then takes minutes to read.
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum AngleFile {
-    /// `(radians: ..)`, as the program writes it.
-    Radians {
-        /// The angle in radians.
-        radians: f64,
-    },
-    /// `(degrees: ..)`, as a person may.
-    Degrees {
-        /// The angle in degrees.
-        degrees: f64,
-    },
+#[serde(rename = "Angle")]
+struct AngleFile {
+    /// The angle in radians, where the file gives it so.
+    #[serde(default, deserialize_with = "bare")]
+    radians: Option<f64>,
+    /// The angle in degrees, where the file gives it so.
+    #[serde(default, deserialize_with = "bare")]
+    degrees: Option<f64>,
 }
 
-impl From<AngleFile> for Angle {
-    fn from(file: AngleFile) -> Angle {
-        match file {
-            AngleFile::Radians { radians } => Angle { radians },
-            AngleFile::Degrees { degrees } => Angle::degrees(degrees),
+/// A FIELD A FILE MAY LEAVE OUT, READ AS IT STANDS: written bare, with no mark of an option around it. For the
+/// `deserialize_with` of a field with a default.
+///
+/// # Errors
+///
+/// The error of the reader, for a value `T` does not read.
+pub fn bare<'de, D: Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(read).map(Some)
+}
+
+/// Why the angle of a file does not read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AngleUnread {
+    /// Neither degrees nor radians are given.
+    Neither,
+    /// Both are given, and which of them is meant is not known.
+    Both,
+}
+
+impl fmt::Display for AngleUnread {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(match self {
+            AngleUnread::Neither => "an angle gives neither `radians` nor `degrees`",
+            AngleUnread::Both => "an angle gives both `radians` and `degrees`",
+        })
+    }
+}
+
+impl TryFrom<AngleFile> for Angle {
+    type Error = AngleUnread;
+
+    fn try_from(file: AngleFile) -> Result<Angle, AngleUnread> {
+        match (file.radians, file.degrees) {
+            (Some(radians), None) => Ok(Angle { radians }),
+            (None, Some(degrees)) => Ok(Angle::degrees(degrees)),
+            (None, None) => Err(AngleUnread::Neither),
+            (Some(_), Some(_)) => Err(AngleUnread::Both),
         }
     }
 }

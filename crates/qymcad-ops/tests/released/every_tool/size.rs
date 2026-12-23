@@ -42,6 +42,12 @@ impl Size {
             | WorkKind::CellSwept
             | WorkKind::TriangleTouched
             | WorkKind::SquareOpened
+            | WorkKind::CornerTried
+            | WorkKind::LengthMeasured
+            | WorkKind::PointProjected
+            | WorkKind::CurveBounded
+            | WorkKind::CurveLaid
+            | WorkKind::StartSettled
             | WorkKind::SectionRead
             | WorkKind::LibraryRead
             | WorkKind::KitRead

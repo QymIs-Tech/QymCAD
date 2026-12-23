@@ -226,9 +226,7 @@ impl<T: Copy> FlatsJob<'_, T> {
 /// THE LOOP ROUND THE BOX `span`, counter-clockwise from its lower corner, every side of it by `tag`; `None` for a box
 /// of no width.
 pub(crate) fn box_loop<T: Copy>(span: Span2, tag: T) -> Option<Contour<T>> {
-    let Span2 { min, max } = span;
-    let corners = [min, Point2 { x: max.x, y: min.y }, max, Point2 { x: min.x, y: max.y }];
-    let round = Contour::of_bulges(&corners.map(|at| Bulge { at, bulge: 0.0 }), Closure::Closed).ok()?;
+    let round = Contour::of_bulges(&span.corners().map(|at| Bulge { at, bulge: 0.0 }), Closure::Closed).ok()?;
     Contour::new(round.edges().iter().map(|one| TaggedEdge { curve: one.curve.clone(), tag }).collect()).ok()
 }
 

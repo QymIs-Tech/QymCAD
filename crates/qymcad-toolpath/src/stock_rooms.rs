@@ -246,8 +246,7 @@ impl StockRooms {
         let off = |p: Point2| room.holes.iter().filter_map(|hole| hole.distance_to(p)).fold(f64::INFINITY, f64::min);
         let far = places.filter(|p| stands(*p) && room.contains(*p)).map(off).fold(0.0, f64::max);
         let Box2::Spanned(wide) = Box2::Spanned(over).grown(Length::mm(far)) else { return Ok(None) };
-        let corners =
-            [wide.min, Point2 { x: wide.max.x, y: wide.min.y }, wide.max, Point2 { x: wide.min.x, y: wide.max.y }];
+        let corners = wide.corners();
         let sides = corners.iter().zip(corners.iter().cycle().skip(1));
         let edges =
             sides.map(|(from, to)| TaggedEdge { curve: Curve::Line(Segment2 { from: *from, to: *to }), tag: () });

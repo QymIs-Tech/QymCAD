@@ -88,14 +88,14 @@ struct FaceStored {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::codec::bare",
+        deserialize_with = "qymcad_math::bare",
         serialize_with = "crate::codec::write_bare"
     )]
     curves: Option<CurvesTaken>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "crate::codec::bare",
+        deserialize_with = "qymcad_math::bare",
         serialize_with = "crate::codec::write_bare"
     )]
     top_of: Option<PartCopyId>,

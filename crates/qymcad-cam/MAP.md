@@ -64,8 +64,7 @@ The bytes of the CAM section: the main file of the add-on's section in the bundl
 - `struct VersionOnly` - The version of a file alone, read first, so a newer file is refused by its version and not by a field this build lacks.
 - `pub fn read_section(bytes: &[u8]) -> Result<CamSection, CamRefusal>` - The section read from `bytes`.
 - `pub fn write_section(section: &CamSection) -> Result<Vec<u8>, CamRefusal>` - The bytes of `section`.
-- `pub(crate) fn bare<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<Option<T>, D::Error>` - A FIELD OF AN OPTION WRITTEN BARE, with no mark of an option around it: one of the two shapes a record is kept by.
-- `pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, write: S) -> Result<S::Ok, S::Error>` - A field read by [`bare`] written as it is read: with no mark of an option around it.
+- `pub(crate) fn write_bare<S: serde::Serializer, T: Serialize>(field: &Option<T>, write: S) -> Result<S::Ok, S::Error>` - A field read by [`qymcad_math::bare`] written as it is read: with no mark of an option around it.
 - `pub(crate) fn marked<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(read: D) -> Result<T, D::Error>` - A FIELD WRITTEN WITH THE MARK OF AN OPTION around it, though it is always there: read without the mark.
 - `pub(crate) fn write_marked<S: serde::Serializer, T: Serialize>(field: &T, write: S) -> Result<S::Ok, S::Error>` - A field read by [`marked`] written as it is read.
 - `pub(crate) enum StoredFault` - Why a record kept in a file in a stored form is none: two of the shapes it is kept by at once, or neither.
