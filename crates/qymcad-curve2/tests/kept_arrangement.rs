@@ -6,9 +6,10 @@
 //! two answers alike in every number, by their bits. A square moved among many cuts its own group alone.
 
 use qymcad_curve2::arrange::{KeptArrangement, Pieces, TaggedCurve, regions_laid, tied};
-use qymcad_curve2::{Arc2, Curve, Segment2, Sweep};
+use qymcad_curve2::{Arc2, BSpline, CubicBezier, Curve, Segment2, Sweep};
 use qymcad_math::work::WorkKind;
 use qymcad_math::{Angle, Point2, tol};
+use qymcad_threads::{ThreadCount, ThreadPool};
 
 /// The four sides of the square of side `side` whose lower left corner is `at`, tagged from `tag`.
 fn square(at: Point2, side: f64, tag: u32) -> Vec<TaggedCurve<u32>> {
@@ -221,4 +222,118 @@ fn the_groups_changed_hold_every_curve_tied_to_what_moved() {
     drawing.shapes[0] = square(Point2 { x: 0.0, y: 0.0 }, 8.0, 0);
     step(&drawing, "the square taken off once more", Answer::Withheld);
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The lobes of a flower: how many, and the thousand their tags are of.
+#[derive(Clone, Copy)]
+struct Lobes {
+    n: u32,
+    tag: u32,
+}
+
+/// A closed outline of `lobes.n` splines following on end to end round `centre`, each a lobe of it.
+fn flower(centre: Point2, lobes: Lobes) -> Vec<TaggedCurve<u32>> {
+    let Lobes { n, tag } = lobes;
+    let at = |turn: f64, radius: f64| centre + qymcad_math::Vec2::at_heading(Angle::degrees(360.0 * turn)) * radius;
+    (0..n)
+        .map(|k| {
+            let share = |part: f64| (f64::from(k) + part) / f64::from(n);
+            let piece = CubicBezier {
+                start: at(share(0.0), 10.0),
+                start_pull: at(share(0.2), 13.0),
+                end_pull: at(share(0.8), 13.0),
+                end: if k + 1 == n { at(0.0, 10.0) } else { at(share(1.0), 10.0) },
+            };
+            TaggedCurve { curve: Curve::Spline(BSpline::bezier(piece)), tag: tag * 1000 + k }
+        })
+        .collect()
+}
+
+/// THE THREADS CHANGE NOTHING OF WHAT IS FOUND: a drawing of many small groups and one group of 400 splines following
+/// on, laid out on one thread and on eight, whole and after a flower of it moved, alike in every number.
+#[test]
+fn the_regions_found_on_many_threads_are_the_regions_found_on_one() {
+    let pool = ThreadPool::start(ThreadCount::new(8)).expect("a pool");
+    for pieces in [Pieces::Joined, Pieces::AtMeetings] {
+        let mut alone = KeptArrangement::default();
+        let mut spread = KeptArrangement::default();
+        spread.spread_on(&pool.budget());
+        for moved in [0.0, 3.0] {
+            let mut curves = Drawing::new(50.0).curves();
+            curves.extend(flower(Point2 { x: 300.0 + moved, y: 0.0 }, Lobes { n: 400, tag: 9 }));
+            curves.extend(flower(Point2 { x: 400.0, y: 0.0 }, Lobes { n: 30, tag: 10 }));
+            let one = alone.regions_laid(&curves, tol::SKETCH_WELD, pieces);
+            let many = spread.regions_laid(&curves, tol::SKETCH_WELD, pieces);
+            assert!(one.list.len() > 38, "the flowers bound regions beside the shapes: {}", one.list.len());
+            assert_eq!(format!("{one:?}"), format!("{many:?}"), "{pieces:?}, moved by {moved}");
+        }
+    }
+    let _closed = pool.close(std::time::Duration::from_secs(20));
+}
+
+/// The regions of `found`: the tags of the walls of each and its area and the middle of the box of its outer loop.
+fn told(found: &qymcad_curve2::arrange::Regions<u32>) -> Vec<String> {
+    let tags = |wall: &qymcad_curve2::Contour<u32>| wall.edges().iter().map(|e| e.tag).collect::<Vec<_>>();
+    found
+        .list
+        .iter()
+        .map(|r| {
+            let qymcad_math::Box2::Spanned(span) = r.outer.bounds() else { return "empty".to_owned() };
+            let middle = span.min.lerp(span.max, 0.5);
+            let holes: Vec<_> = r.holes.iter().map(tags).collect();
+            format!("{:?} {holes:?} {:.6} at {:.6} {:.6}", tags(&r.outer), r.area(), middle.x + 0.0, middle.y + 0.0)
+        })
+        .collect()
+}
+
+/// A GROUP GONE WHOLE IS CARRIED AND NOT CUT, and stands where a cut finds it: the drawing and a flower of splines led
+/// step after step - everything, the flower alone, the flower into the frame and out of it - cuts nothing new where it
+/// only went, and bounds the regions a layout from nothing bounds; a curve of the flower bent is cut again. What was
+/// carried answers no exact asking: laid out exactly after it the drawing is, bit for bit, the one from nothing.
+#[test]
+fn a_group_gone_whole_is_carried_to_where_a_cut_finds_it() {
+    /// What a step takes with it.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Led {
+        All,
+        Flower,
+    }
+    let map = |by: qymcad_math::Vec2| qymcad_curve2::Map2::shift(by);
+    let mut curves = Drawing::new(50.0).curves();
+    let flower_from = curves.len();
+    curves.extend(flower(Point2 { x: 400.0, y: 0.0 }, Lobes { n: 40, tag: 9 }));
+    let mut kept = KeptArrangement::default();
+    let _first = kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    assert!(!kept.carried(), "the first pass cuts everything");
+    let steps = [
+        (Led::All, qymcad_math::Vec2 { x: 0.37, y: -1.21 }),
+        (Led::All, qymcad_math::Vec2 { x: 1234.5, y: 77.7 }),
+        (Led::Flower, qymcad_math::Vec2 { x: 3.0, y: 2.0 }),
+        (Led::Flower, qymcad_math::Vec2 { x: 0.0, y: 95.0 }),
+        (Led::All, qymcad_math::Vec2 { x: -1234.5, y: -77.7 }),
+    ];
+    for (led, by) in steps {
+        for (k, curve) in curves.iter_mut().enumerate() {
+            if led == Led::All || k >= flower_from {
+                curve.curve = curve.curve.mapped(map(by));
+            }
+        }
+        let done = qymcad_math::work::counted(|| kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined));
+        let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+        assert!(kept.carried(), "{led:?} by {by:?} is carried");
+        assert_eq!(done.work.of(WorkKind::CurveArranged), 0, "{led:?} by {by:?} cut nothing");
+        assert_eq!(told(&done.answer), told(&fresh), "{led:?} by {by:?}");
+    }
+    // an exact asking takes nothing carried
+    let exact = kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    let fresh = regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    assert_eq!(format!("{exact:?}"), format!("{fresh:?}"), "an exact asking is cut");
+    // the flower grown is no flower gone
+    let grown = curves[flower_from..]
+        .iter()
+        .filter_map(|c| Some(TaggedCurve { curve: c.curve.scaled(Point2 { x: 403.0, y: 97.0 }, 1.001)?, tag: c.tag }));
+    let grown: Vec<TaggedCurve<u32>> = curves[..flower_from].iter().cloned().chain(grown).collect();
+    let after = kept.regions_followed(&grown, tol::SKETCH_WELD, Pieces::Joined);
+    assert!(!kept.carried(), "a flower grown is cut");
+    assert_eq!(told(&after), told(&regions_laid(&grown, tol::SKETCH_WELD, Pieces::Joined)), "grown");
 }

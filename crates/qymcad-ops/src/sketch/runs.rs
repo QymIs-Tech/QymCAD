@@ -5,16 +5,15 @@
 //! that plane stands in the world. The one job owned here: picks of a sketch read
 //! as runs of exact curves, for a reader that keeps them away from the sketch.
 
-use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
-use qymcad_curve2::arrange::{Region, regions};
+use qymcad_curve2::arrange::Pieces;
 use qymcad_curve2::{Contour, Curve};
 use qymcad_doc::{
     AnyId, ContourAsked, ContourClosure, ContourRec, ContourUse, DocView, EntityRec, EntityUse, Evaluation, GlyphOf,
     Id, LaidCurves, SketchRec, TextRec,
 };
-use qymcad_math::{Frame3, tol};
+use qymcad_math::Frame3;
 use qymcad_phrase::{Phrase, Said, Tone, key};
 
 use super::glyphs::{GlyphLoopAt, loops_of, text_place};
@@ -123,8 +122,7 @@ pub fn sketch_runs(read: SketchRead<'_>, ask: RunsAsk<'_>) -> Result<SketchRuns,
     let sketch = read.doc.sketch(sketch_id).ok_or(RunsRefused::NothingOfSketch)?;
     let plane = read.facts.sketch_plane(sketch_id).ok_or(RunsRefused::Unseated)?;
     let relaid = super::relaid::relaid(sketch, read.facts);
-    let regions = OnceCell::new();
-    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation, regions: &regions };
+    let on = PickRead { sketch, laid: LaidCurves::Over(&relaid), evaluation: read.evaluation };
     let mut taken = Taken { runs: Vec::new(), seen: BTreeSet::new() };
     for pick in picks {
         if region == RegionRuns::WithInside && matches!(pick, AnyId::Contour(_)) {
@@ -196,16 +194,6 @@ struct PickRead<'a> {
     laid: LaidCurves<'a>,
     /// The values: the height of a text.
     evaluation: &'a Evaluation,
-    /// The regions its curves bound, arranged once at the first closed contour read: arranged for every contour, the
-    /// outline of a panel with 200 holes is laid out 201 times over.
-    regions: &'a OnceCell<Vec<Region<Id<EntityRec>>>>,
-}
-
-impl PickRead<'_> {
-    /// The regions its curves bound.
-    fn regions(&self) -> &[Region<Id<EntityRec>>] {
-        self.regions.get_or_init(|| regions(&self.sketch.geometry_curves(self.laid), tol::SKETCH_WELD).list)
-    }
 }
 
 /// The runs taken so far and the contours they are, so a contour picked twice runs once.
@@ -318,7 +306,10 @@ fn outline_of(on: PickRead<'_>, contour: Id<ContourRec>) -> Result<SketchRun, Ru
 /// arranged once; `None` for the contour of a letter and for curves that make it no longer.
 fn curve_loop(on: PickRead<'_>, record: &ContourRec) -> Option<Contour<Id<EntityRec>>> {
     match record.closure {
-        ContourClosure::Closed => record.region_in(on.regions()).map(|region| region.outer.clone()),
+        ContourClosure::Closed => {
+            let arranged = on.sketch.arranged(on.laid, Pieces::Joined);
+            record.region_in(&arranged.regions.list).map(|region| region.outer.clone())
+        }
         ContourClosure::Open => on.sketch.contour_outline(record, on.laid),
     }
 }

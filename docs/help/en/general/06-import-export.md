@@ -35,7 +35,9 @@ become one - open it from the File menu instead. The file brought in is kept in 
   its colour; an object of named parts comes in as a group of those parts, to any depth.
 - **AMF** — the predecessor of 3MF, a mesh for printing with the unit inside too; it is sometimes zipped,
   and that is read as well. A constellation becomes a subassembly, and its objects parts in their places.
-- **DXF** and **SVG** (`.svgz` too) - flat outlines, they land in a sketch.
+- **DXF** and **SVG** (`.svgz` too) - flat outlines, they land in a sketch. When the zero of the file is on the
+  drawing or inside its extents, it matches the zero of the sketch. When the drawing stands away from the zero of the
+  file, the middle of the drawing goes to the zero of the sketch.
 
 ## Units and scale
 

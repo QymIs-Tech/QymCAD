@@ -28,6 +28,7 @@ pub(super) fn sketch_cases() -> Vec<Case> {
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: RememberedRegions::default(),
     };
     let entity = |m: &mut Make, kind: EntityKind| EntityRec { id: m.own(), kind, usage: EntityUse::Geometry };
     let no_values = || EllipseValues { width: None, height: None, turn: None };

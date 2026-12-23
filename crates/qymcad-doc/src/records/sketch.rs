@@ -1,6 +1,7 @@
 //! The records of a sketch: the sketch itself, its points, curves, constraints and dimensions, figures, patterns,
 //! texts, notes, projections, offsets and closed contours. Authored data only: what the last solve did not reach,
-//! drag state, laid loops, check memos and id-place tables are derived and live with their owners.
+//! drag state, check memos and id-place tables are derived and live with their owners. The one thing a sketch
+//! remembers of itself is the regions of its curves ([`RememberedRegions`]), not saved and not compared.
 //!
 //! Every reference is a typed id given at creation; a point is an `Id<SketchPointRec>`, a curve an `Id<EntityRec>`.
 //! Ids are allocated by the document's one allocator, so a point id is unique in the whole document, not only in its
@@ -15,6 +16,7 @@ use crate::records::{PlaneRec, SourceRec, TopoRef};
 use crate::{AnyId, Id, Name, Store};
 
 mod anchors;
+mod arranged;
 mod constraint;
 mod contour;
 mod curves;
@@ -22,6 +24,7 @@ mod entity;
 mod items;
 
 pub use anchors::*;
+pub use arranged::*;
 pub use constraint::*;
 pub use contour::*;
 pub use curves::*;
@@ -62,6 +65,9 @@ pub struct SketchRec {
     pub offsets: Store<OffsetRec>,
     /// The contours the curves enclose, with ids that stay stable across edits so operations can refer to them.
     pub contours: Store<ContourRec>,
+    /// The regions of the curves remembered once found ([`SketchRec::arranged`]): never part of what the sketch is.
+    #[serde(skip)]
+    pub remembered: RememberedRegions,
 }
 
 impl SketchRec {

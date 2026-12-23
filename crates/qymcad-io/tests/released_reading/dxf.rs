@@ -34,6 +34,46 @@ fn a_square_a_circle_and_lines_come_in_as_exact_curves() {
     assert_eq!(d.curves.len(), 7, "seven exact curves in total");
 }
 
+/// THE UNIT A DRAWING NAMES IS TAKEN: a line of 10 and an arc of radius 2 at the scale of every unit the program knows,
+/// and as millimetres where the drawing names none or one the program does not know. Reported behaviour: a drawing in
+/// centimetres came in ten times smaller than drawn.
+#[test]
+fn a_drawing_comes_in_at_the_size_its_unit_says() {
+    struct Row {
+        code: u8,
+        mm: f64,
+    }
+    let rows = [
+        Row { code: 0, mm: 1.0 },
+        Row { code: 1, mm: 25.4 },
+        Row { code: 2, mm: 304.8 },
+        Row { code: 3, mm: 1_609_344.0 },
+        Row { code: 4, mm: 1.0 },
+        Row { code: 5, mm: 10.0 },
+        Row { code: 6, mm: 1000.0 },
+        Row { code: 7, mm: 1_000_000.0 },
+        Row { code: 8, mm: 0.000_025_4 },
+        Row { code: 9, mm: 0.0254 },
+        Row { code: 13, mm: 0.001 },
+        Row { code: 20, mm: 1.0 },
+    ];
+    let mut faults = Vec::new();
+    for Row { code, mm } in rows {
+        let text = format!(
+            "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n{code}\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n1.0\n20\n\
+             0.0\n11\n11.0\n21\n0.0\n0\nCIRCLE\n8\n0\n10\n20.0\n20\n20.0\n40\n2.0\n0\nENDSEC\n0\nEOF\n"
+        );
+        let d = read(FormatId::Dxf, text.as_bytes()).expect("the drawing reads");
+        let long = d.curves.iter().find_map(line);
+        let round = d.curves.iter().filter_map(circle).map(|c| c.radius).next();
+        let near = |have: f64, want: f64| (have - want * mm).abs() <= 1e-9 * mm;
+        if !long.is_some_and(|l| near(l.from.x, 1.0) && near(l.to.x, 11.0)) || !round.is_some_and(|r| near(r, 2.0)) {
+            faults.push(format!("unit {code}: the line {long:?}, the radius {round:?}, a unit is {mm} mm"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
 /// SPLINES, ELLIPSES AND BLOCKS ARE READ, and what is not read is named: a whole ellipse about (50, 0) of 20 and 10, a
 /// cubic with the control points of a Bezier from (0, 0) to (40, 0), a block of one line inserted at (100, 100) turned
 /// 90 deg and scaled twice, and a text.

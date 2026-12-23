@@ -10,7 +10,8 @@ Press **Spline** and click the knots in order; a **double-click** places the las
 knots or more lays the spline as it stands; with fewer it steps back. A click on the first knot closes the curve into a
 loop (three knots at least). A knot clicked on a point, a line, a circle or an axis is tied to it.
 
-Click the curve to select it: its tangent handles appear, and the handle under the pointer lights up. Drag a handle to
+Click the curve to select it: its tangent handles appear, and the handle under the pointer lights up (with
+several curves selected there are no handles: they are led together). Drag a handle to
 bend the curve at its knot; drag a knot to move it — the curve follows. A spline together with lines or arcs, or
 crossing itself, closes regions that **Extrude** and the other part tools take.
 

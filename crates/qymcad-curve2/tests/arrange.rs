@@ -3,8 +3,8 @@
 
 use core::f64::consts::PI;
 
-use qymcad_curve2::arrange::{BoxGrid, BoxPair, LeftReason, Regions, meeting_boxes, regions};
-use qymcad_curve2::{BSpline, Closure, Curve, EllipseArc2, Segment2, Sweep};
+use qymcad_curve2::arrange::{BoxGrid, BoxPair, LeftReason, Pieces, Regions, meeting_boxes, regions, regions_laid};
+use qymcad_curve2::{Arc2, BSpline, Closure, CubicBezier, Curve, EllipseArc2, Segment2, Span, Sweep};
 use qymcad_math::{Angle, Box2, Length, Point2, Span2, Vec2, tol};
 
 #[macro_use]
@@ -14,7 +14,7 @@ mod line;
 #[expect(dead_code, reason = "each probe of the curves takes what it needs of the shared kit")]
 #[path = "common/kit.rs"]
 mod kit;
-use kit::{circle, tagged};
+use kit::{circle, points, spline, tagged};
 
 /// The box spanned from one corner to another.
 macro_rules! boxed {
@@ -130,12 +130,18 @@ fn rows() -> Vec<Row> {
     ]
 }
 
-/// What is wrong with the regions found against the regions wanted.
-fn faults(found: &Regions<usize>, want: &[Want]) -> Vec<String> {
-    let mut out = Vec::new();
+/// The regions found, smallest first.
+fn regions_of(found: &Regions<usize>) -> Vec<Want> {
     let mut got: Vec<Want> =
         found.list.iter().map(|r| Want { area: r.outer.signed_area(), holes: r.holes.len() }).collect();
     got.sort_by(|x, y| x.area.total_cmp(&y.area));
+    got
+}
+
+/// What is wrong with the regions found against the regions wanted.
+fn faults(found: &Regions<usize>, want: &[Want]) -> Vec<String> {
+    let mut out = Vec::new();
+    let got = regions_of(found);
     if got.len() != want.len() {
         out.push(format!("{} regions, {} expected: {got:?}", got.len(), want.len()));
     }
@@ -151,6 +157,16 @@ fn faults(found: &Regions<usize>, want: &[Want]) -> Vec<String> {
             }
         }
     }
+    for (k, region) in found.list.iter().enumerate() {
+        let home = found.inside.get(k).copied().flatten().and_then(|at| found.list.get(at));
+        let start = region.outer.edges()[0].curve.at(region.outer.edges()[0].curve.range().from);
+        if home.is_some_and(|home| home.holes.is_empty() || !home.outer.contains(start)) {
+            out.push(format!("region {k} is said to lie in {:?}, which has no hole there", found.inside[k]));
+        }
+        if !region.holes.is_empty() && !found.inside.contains(&Some(k)) {
+            out.push(format!("region {k} has a hole and no region is said to lie in it"));
+        }
+    }
     if !found.left.is_empty() || !found.refused.is_empty() {
         out.push(format!("left {:?}, refused {:?}", found.left, found.refused));
     }
@@ -163,6 +179,134 @@ fn the_regions_of_known_sketches_are_found() {
     for row in rows() {
         let found = regions(&tagged(row.curves), tol::WELD);
         failures.extend(faults(&found, &row.want).into_iter().map(|f| format!("{}: {f}", row.name)));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// A closed curve and the ways it may be drawn a second time on the same place.
+struct DrawnAgain {
+    name: &'static str,
+    first: Curve,
+    again: Vec<Curve>,
+}
+
+/// A whole circle of radius 2 about the origin, begun at `start`.
+fn circle_from(start: Angle) -> Curve {
+    Curve::Round(Arc2 { centre: Point2::ORIGIN, radius: 2.0, start, sweep: Sweep::Whole })
+}
+
+/// A whole ellipse of 3 x 1 about the origin, begun at `start`.
+fn oval_from(start: Angle) -> Curve {
+    Curve::Oval(EllipseArc2 {
+        centre: Point2::ORIGIN,
+        major: Vec2 { x: 3.0, y: 0.0 },
+        minor: Vec2 { x: 0.0, y: 1.0 },
+        start,
+        sweep: Sweep::Whole,
+    })
+}
+
+/// The closed curves of every kind, each with the same curve begun elsewhere, run the other way, and both.
+fn drawn_again() -> Vec<DrawnAgain> {
+    let nodes = points(&[[3.0, 0.0], [1.0, 1.5], [-0.5, 2.5], [-3.0, 0.5], [-1.0, -0.8], [0.4, -2.0]]);
+    let begun_at = |k: usize| {
+        let mut nodes = nodes.clone();
+        nodes.rotate_left(k);
+        spline(nodes, Closure::Closed)
+    };
+    let quarter = Angle::degrees(97.0);
+    vec![
+        DrawnAgain {
+            name: "a circle",
+            first: circle_from(Angle::ZERO),
+            again: vec![
+                circle_from(Angle::ZERO),
+                circle_from(quarter),
+                circle_from(quarter).reversed(),
+                circle_from(Angle::ZERO).reversed(),
+            ],
+        },
+        DrawnAgain {
+            name: "an ellipse",
+            first: oval_from(Angle::ZERO),
+            again: vec![
+                oval_from(Angle::ZERO),
+                oval_from(quarter),
+                oval_from(quarter).reversed(),
+                oval_from(Angle::ZERO).reversed(),
+            ],
+        },
+        DrawnAgain {
+            name: "a spline",
+            first: begun_at(0),
+            again: vec![begun_at(0), begun_at(1), begun_at(3), begun_at(2).reversed(), begun_at(0).reversed()],
+        },
+    ]
+}
+
+/// A CLOSED CURVE DRAWN TWICE ON ONE PLACE BOUNDS ONE REGION, wherever the second begins and whichever way it runs, and
+/// is to a square round it what it is drawn once. Reported behaviour: a drawing of a bird held the outline of each wing twice, the
+/// second begun at another point; the two bounded two regions on one place, and the wing could not be extruded.
+#[test]
+fn a_closed_curve_drawn_twice_bounds_one_region_wherever_the_second_begins() {
+    let mut failures = Vec::new();
+    for DrawnAgain { name, first, again } in drawn_again() {
+        for (laid, pieces) in [("at meetings", Pieces::AtMeetings), ("whole", Pieces::Joined)] {
+            let ask = |curves: Vec<Curve>| regions_laid(&tagged(curves), tol::WELD, pieces);
+            let once = regions_of(&ask([vec![first.clone()], square(5.0)].concat()));
+            let mut copies: Vec<Vec<Curve>> = again.iter().map(|second| vec![second.clone()]).collect();
+            copies.push(again.clone());
+            for (k, copies) in copies.into_iter().enumerate() {
+                let found = ask([vec![first.clone()], copies, square(5.0)].concat());
+                let got = regions_of(&found);
+                let same = got.len() == 2
+                    && got.iter().zip(&once).all(|(a, b)| (a.area - b.area).abs() < 1e-6 && a.holes == b.holes);
+                if !same || !found.refused.is_empty() || !found.left.is_empty() {
+                    failures.push(format!("{name}, copy {k}, {laid}: {got:?}, refused {:?}", found.refused));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The arch over a chord of 4 mm as one spline of two spans meeting at the knot `pace`: the same way at any pace.
+fn arch(pace: f64) -> BSpline {
+    let whole =
+        CubicBezier { start: p!(-2.0, 0.0), start_pull: p!(-2.0, 3.0), end_pull: p!(2.0, 3.0), end: p!(2.0, 0.0) };
+    let cut = BSpline::bezier(whole).inserted(0.3, 3);
+    let knots = [vec![0.0; 4], vec![pace; 3], vec![1.0; 4]].concat();
+    BSpline::new(knots, cut.poles().to_vec(), Closure::Open).expect("an arch")
+}
+
+/// AN OUTLINE OF OPEN CURVES DRAWN TWICE BOUNDS ONE REGION at whatever pace each runs along it, and wherever the second
+/// is cut. Reported behaviour: a drawing brought in had each outline cut at its corners, the copy of it also where it
+/// began; a copy was not known for one, and the wing it drew bounded nothing.
+#[test]
+fn an_outline_of_open_curves_drawn_twice_bounds_one_region_at_any_pace() {
+    let chord = || line!(p!(-2.0, 0.0) => p!(2.0, 0.0));
+    let once = regions_of(&regions(&tagged(vec![Curve::Spline(arch(0.5)), chord()]), tol::WELD));
+    assert_eq!(once.len(), 1, "GUARD: the arch closes: {once:?}");
+    let copies = |pace: f64| {
+        let copy = arch(pace);
+        let cut = |from: f64, to: f64| Curve::Spline(copy.piece(Span { from, to }).expect("a piece"));
+        vec![
+            vec![Curve::Spline(copy.clone())],
+            vec![Curve::Spline(copy.reversed())],
+            vec![cut(0.0, 0.4), cut(0.4, 1.0)],
+            vec![cut(0.6, 1.0).reversed(), cut(0.0, 0.6)],
+        ]
+    };
+    let mut failures = Vec::new();
+    for pace in [0.1, 0.3, 0.5, 0.85] {
+        for (k, copy) in copies(pace).into_iter().enumerate() {
+            let found =
+                regions(&tagged([vec![Curve::Spline(arch(0.5)), chord()], copy, vec![chord()]].concat()), tol::WELD);
+            let got = regions_of(&found);
+            if got.len() != 1 || (got[0].area - once[0].area).abs() > 1e-6 || !found.refused.is_empty() {
+                failures.push(format!("pace {pace}, copy {k}: {got:?}, refused {:?}", found.refused));
+            }
+        }
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
@@ -256,6 +400,36 @@ fn the_pairs_of_boxes_of_separate_shapes_are_tried_in_proportion_to_the_shapes()
     let many = tried(&rectangles_apart(Grid { count: 2_048, to_a_row: 64 }));
     let few = tried(&rectangles_apart(Grid { count: 8, to_a_row: 4 }));
     assert!(many <= few * 3 * 256, "2 048 rectangles tried {many} pairs of boxes, 8 tried {few}");
+}
+
+/// LETTERS INSIDE PLATES ARE TRIED IN PROPORTION TO THE DRAWING: a plate round every 32 small boxes and a frame round
+/// all of them, four times the drawing trying no more than five times the pairs. On cells of one size a plate lay on
+/// more cells than a box is put on, and was offered for every box of the drawing.
+#[test]
+fn the_pairs_of_small_boxes_inside_large_ones_are_tried_in_proportion_to_the_drawing() {
+    let drawing = |plates: u32| -> Vec<Box2> {
+        let across = f64::from(plates) * 100.0;
+        let mut boxes = vec![boxed!(p!(-1.0, -1.0) => p!(across, 101.0))];
+        for plate in 0..plates {
+            let x = f64::from(plate) * 100.0;
+            boxes.push(boxed!(p!(x, 0.0) => p!(x + 90.0, 90.0)));
+            for letter in 0..32_u32 {
+                let at = p!(x + 2.0 + 10.0 * f64::from(letter % 8), 2.0 + 20.0 * f64::from(letter / 8));
+                boxes.push(Box2::Spanned(Span2 { min: at, max: p!(at.x + 1.0, at.y + 2.0) }));
+            }
+        }
+        boxes
+    };
+    let tried = |plates: u32| {
+        let boxes = drawing(plates);
+        let counted = qymcad_math::work::counted(|| meeting_boxes(&boxes));
+        let small = usize::try_from(plates).expect("a count") * 32;
+        // every letter meets its plate and the frame, every plate the frame
+        assert_eq!(counted.answer.len(), 2 * small + small / 32, "{plates} plates");
+        counted.work.of(qymcad_math::work::WorkKind::PairTried)
+    };
+    let (few, many) = (tried(16), tried(64));
+    assert!(many <= few * 5, "64 plates tried {many} pairs of boxes, 16 tried {few}");
 }
 
 /// THE PAIRS OF BOXES FOUND ARE EVERY PAIR THAT MEETS: on boxes of sizes from a point to past the whole set, empty

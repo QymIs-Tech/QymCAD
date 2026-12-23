@@ -73,12 +73,12 @@ impl RegionMark {
         for region in list {
             let held = sets.entry(curves_of(region)).or_insert(SetBox { regions: 0, span: Box2::Empty });
             held.regions += 1;
-            held.span = grown(held.span, region);
+            held.span = held.span.union(region.outer.bounds());
         }
         list.iter()
             .map(|r| {
                 let set = sets.get(&curves_of(r)).filter(|set| set.regions > 1)?;
-                RegionMark::from_middle(r, middle(set.span)?)
+                RegionMark::from_middle(r, set.span.centre()?)
             })
             .collect()
     }
@@ -86,8 +86,8 @@ impl RegionMark {
     /// The mark of `region` among `set`, the regions cut from the same curves as it, `region` among them.
     #[must_use]
     pub fn among(region: &Region<Id<EntityRec>>, set: &[&Region<Id<EntityRec>>]) -> Option<RegionMark> {
-        let span = set.iter().fold(Box2::Empty, |held, r| grown(held, r));
-        RegionMark::from_middle(region, middle(span)?)
+        let span = set.iter().fold(Box2::Empty, |held, r| held.union(r.outer.bounds()));
+        RegionMark::from_middle(region, span.centre()?)
     }
 
     /// The mark of `region` from `middle`.
@@ -187,22 +187,4 @@ struct SetBox {
 /// The curves the outer loop of `region` is cut from.
 pub(crate) fn curves_of(region: &Region<Id<EntityRec>>) -> BTreeSet<Id<EntityRec>> {
     region.outer.edges().iter().map(|e| e.tag).collect()
-}
-
-/// The box holding `held` and the outer loop of `region`.
-fn grown(held: Box2, region: &Region<Id<EntityRec>>) -> Box2 {
-    match region.outer.bounds() {
-        Box2::Empty => held,
-        Box2::Spanned(span) => held.with(span.min).with(span.max),
-    }
-}
-
-/// The middle of a box; `None` for an empty one.
-fn middle(span: Box2) -> Option<Point2> {
-    match span {
-        Box2::Empty => None,
-        Box2::Spanned(span) => {
-            Some(Point2 { x: f64::midpoint(span.min.x, span.max.x), y: f64::midpoint(span.min.y, span.max.y) })
-        }
-    }
 }

@@ -414,7 +414,8 @@ impl Curve {
 
     /// The parameters the curve is laid at, from the start of its range to the end, no piece straying from it by
     /// more than `sag` (never finer than [`tol::SAG_MIN`]): a line its two ends; any other curve laid in even pieces
-    /// and each halved until its chord lies within the sag at a quarter, a half and three quarters of it. One look at
+    /// (a spline in even pieces of every span between its knots, however short its run of the parameter) and each
+    /// halved until its chord lies within the sag at a quarter, a half and three quarters of it. One look at
     /// the middle alone misses the sag of a spline at a turn of its curvature: 0.03 mm on an S-shaped span.
     pub(crate) fn places(&self, sag: Length) -> Vec<f64> {
         self.laid_places(sag).into_iter().map(|place| place.t).collect()
@@ -430,23 +431,34 @@ impl Curve {
             ];
         }
         let sag = sag.mm.max(tol::SAG_MIN.mm);
-        let spans = match self {
-            Curve::Spline(b) => qymcad_value::count32(b.spans()),
-            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => 1,
-        };
-        let pieces = spans.saturating_mul(LAY_PER_SPAN).max(LAY_LEAST);
+        let spans = self.knot_spans();
+        let pieces = LAY_PER_SPAN.max(LAY_LEAST.div_ceil(qymcad_value::count32(spans.len()).max(1)));
         let mut start = self.at(range.from);
         let mut out = vec![LaidPlace { t: range.from, at: start }];
-        for k in 0..pieces {
-            let run = Span {
-                from: along(range, Share { part: k, whole: pieces }),
-                to: along(range, Share { part: k + 1, whole: pieces }),
-            };
-            let end = self.at(run.to);
-            self.refine(Laying { run, start, end }, sag, LAY_DEPTH, &mut out);
-            start = end;
+        for span in spans {
+            for k in 0..pieces {
+                let run = Span {
+                    from: along(span, Share { part: k, whole: pieces }),
+                    to: along(span, Share { part: k + 1, whole: pieces }),
+                };
+                let end = self.at(run.to);
+                self.refine(Laying { run, start, end }, sag, LAY_DEPTH, &mut out);
+                start = end;
+            }
         }
         out
+    }
+
+    /// The runs of the parameter the curve is one polynomial or one conic over: the spans between the knots of a
+    /// spline, the whole range of any other curve.
+    pub(crate) fn knot_spans(&self) -> Vec<Span> {
+        let range = self.range();
+        let inner = match self {
+            Curve::Spline(b) => b.inner_knots(),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => Vec::new(),
+        };
+        let mut from = range.from;
+        inner.into_iter().chain([range.to]).map(|to| Span { from: core::mem::replace(&mut from, to), to }).collect()
     }
 
     /// The end of a laid piece pushed, after the places that split it until it lies within `sag`.

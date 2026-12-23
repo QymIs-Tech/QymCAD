@@ -324,12 +324,14 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 - `pub struct SheetScene` - The sheet as it stands in one frame: the sketch shown on it, how it is laid on the screen and the layouts drawn over it.
 - `pub fn pick_sheet(scene: &SheetScene<'_>, at: PointerAt, wants: &Wants, reach: &ReachTable) -> Option<Hit>` - The hit the pointer takes on the sheet, for the tool's wish; `None` where nothing it takes is within reach.
 - `fn is_a_mark(hit: &Hit) -> bool` - Whether a layout hit is a mark of a constraint ([`SketchHit::Dimension`], [`SketchHit::Badge`], [`SketchHit::SizeCaption`]): what a point within reach stands over.
+- `struct Passing` - Where a curve passes near the pointer.
 - `struct Look` - One pick on a sheet.
 - `impl Look<'_, '_>`
   - `fn off(&self, p: Point2) -> f64` - How far the sheet point `p` lands from the pointer.
   - `fn here(&self) -> Point2` - The sheet point under the pointer.
   - `fn point(&self) -> Option<SketchHit>` - A point, the middle of a line, a quadrant or a crossing of two curves within the reach of a point.
   - `fn crossings(&self, within: f64) -> Vec<Place>` - The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a point standing there is the thing the pointer takes, the ends two lines share among them.
+  - `fn passing(&self, curve: &Curve, within: f64) -> Option<Passing>` - The place of `curve` nearest the pointer, where it passes within `within` logical points of it.
   - `fn stands(&self, at: Point2) -> bool` - Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
   - `fn places_of(&self, item: &SheetCurve, within: f64) -> Vec<Place>` - The middles and quadrants of a curve the tool takes within `within` of the pointer; where a point of the sketch stands, the point is offered instead to a tool that takes points.
   - `fn curve(&self) -> Option<SketchHit>` - The nearest curve within the reach of a curve, a construction curve yielding to geometry.
@@ -349,7 +351,7 @@ What is under the pointer on the sheet of a sketch. The one job owned here: [`pi
 Where the cursor snaps on the sheet while drawing. The one job owned here: [`snap_sheet`], the place a click of a
 
 - `const GRID_LEAST: f64` - The least step the grid is snapped to, in millimetres: a step typed as nought or below would put a node under every pixel.
-- `const NEAR_MARGIN: f64` - How much farther than the reach of a snap a curve may pass the pointer and still be asked for places, in logical points: every place offered lies on its curve and is taken within the reach of a snap, so a curve farther than that offers nothing.
+- `pub(crate) const NEAR_MARGIN: f64` - How much farther than the reach of a snap a curve may pass the pointer and still be asked for places, in logical points: every place offered lies on its curve and is taken within the reach of a snap, so a curve farther than that offers nothing.
 - `const CROSS_SPAN: f64` - How long the pieces of the axes and grid lines crossed with the curves near the pointer are, in reaches of a snap either side of the pointer.
 - `pub enum Ties` - Whether a drawing tool ties its points to what they land on.
 - `pub enum Inference` - Whether the snaps beyond the points are on: middles, crossings, quadrants, places on curves, the axes, the grid.
@@ -416,8 +418,9 @@ The lines of the 3D view a pick takes: the edges of bodies (a straight one also 
 - `pub(crate) fn piece_off(probe: &Probe<'_>, piece: DrawnPiece) -> Option<f64>` - How far the pointer is from the piece on the screen; `None` when an end stands behind the eye.
 - `fn datum_axes(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>)` - The datum axes within reach, as the scene draws them: the piece either way from the origin.
 - `fn sketch_curves(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>)` - The curves of the sketches shown within reach, a construction curve yielding to geometry.
+- `pub(crate) struct On` - A curve of a sketch shown.
 - `pub(crate) struct CurveNear` - The place of a sketch's curve nearest the pointer on the screen.
-- `pub(crate) fn nearest_on_curve(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<CurveNear>` - The place of `curve` of `sketch` nearest the pointer on the screen: the curve laid as the view draws it (within the sag of its scale), the nearest of its pieces on the screen, and the place of the exact curve nearest the point of that piece.
+- `pub(crate) fn nearest_on_curve(probe: &Probe<'_>, on: On<'_>, within: f64) -> Option<CurveNear>` - The place of `curve` of `sketch` nearest the pointer on the screen: the curve laid as the view draws it (within the sag of its scale), the nearest of its pieces on the screen, and the place of the exact curve nearest the point of that piece; `None` where the curve passes farther than `within` logical points off, its exact place not asked.
 - `pub(crate) fn laid_on_screen(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<Vec<ScreenPoint>>` - The pieces of a sketch's curve on the screen, for the boxes: `None` when a point stands behind the eye.
 
 ## `qymcad_pick::space::openings`

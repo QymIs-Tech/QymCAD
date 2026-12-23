@@ -637,6 +637,7 @@ The walk over a document file that finds the first number that is not finite and
   - `fn serialize_f64(self, value: f64) -> Result<(), Stop>`
   - `fn serialize_char(self, _value: char) -> Result<(), Stop>`
   - `fn serialize_str(self, value: &str) -> Result<(), Stop>`
+  - `fn is_human_readable(&self) -> bool` - The walk takes the bytes of an embedded file as one run, as the key of the document does: walked one by one, a mesh of 55 MB held the window for 220 ms at every edit.
   - `fn serialize_bytes(self, _value: &[u8]) -> Result<(), Stop>`
   - `fn serialize_none(self) -> Result<(), Stop>`
   - `fn serialize_some<T: ?Sized + Serialize>(self, value: &T) -> Result<(), Stop>`
@@ -850,9 +851,6 @@ Typed ids. Every record kind has its own id type (`Id<SketchRec>`, `Id<JointRec>
 
 A value fed to the key hasher through its own serialization: every field the file stores, by construction, with no
 
-- `const SPREAD_FIRST: u128` - The two odd multipliers of [`spread`]: the 128-bit multiplier and increment of the PCG generator, each odd.
-- `const SPREAD_SECOND: u128`
-- `fn spread(bits: u128) -> u128` - THE HASH OF AN ENTRY OF A MAP SPREAD OVER ALL ITS BITS before the entries are summed (a map is fed in any order of its entries, so their hashes are added).
 - `pub(crate) struct KeyHasher` - A running 128-bit FNV-1a hash.
 - `impl KeyHasher`
   - `pub(crate) fn start() -> KeyHasher` - A hash of nothing yet.
@@ -956,7 +954,7 @@ A value fed to the key hasher through its own serialization: every field the fil
   - `type Error`
   - `fn serialize_key<T: Serialize + ?Sized>(&mut self, key: &T) -> Result<(), FeedFailed>`
   - `fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), FeedFailed>`
-  - `fn end(self) -> Result<(), FeedFailed>`
+  - `fn end(self) -> Result<(), FeedFailed>` - The hashes of the entries are summed spread over all their bits: the raw ones of two points of a sketch with ids one apart, mirrored about the y axis and moved together along it, cancelled, and the edit was taken for no change.
 
 ## `qymcad_doc::key`
 
@@ -1629,6 +1627,31 @@ THE POINTS A DIMENSION STANDS ON BY ITSELF: a dimension from the middle of a lin
   - `pub fn dimension_anchors(&self) -> DimensionAnchors` - THE POINTS THE DIMENSIONS STAND ON BY THEMSELVES ([`DimensionAnchors`]): the points made for a dimension, and the constraints that are no dimension tying them - the ties of their places.
   - `pub fn ties_an_anchor(&self, constraint: &ConstraintRec) -> bool` - Whether `constraint` is a tie of the place of a point made for a dimension ([`SketchRec::dimension_anchors`]): the middle of a line or of an arc, a circle, or the level or upright of its centre the point is held at.
 
+## `qymcad_doc::records::sketch::arranged`
+
+THE REGIONS OF A SKETCH, REMEMBERED WITH IT: the geometry curves of a sketch and the regions they enclose
+
+- `const KEPT: usize` - How many arrangements a sketch remembers: read as its points stand and with the curves of the last rebuild laid over them, for the revision shown and the one an edit makes from it.
+- `pub struct ArrangedCurves` - The geometry curves of a sketch and the regions they enclose.
+- `pub struct RememberedRegions` - WHAT A SKETCH REMEMBERS OF ITS REGIONS ([`SketchRec::arranged`]): empty when made, shared by its copies.
+- `impl RememberedRegions`
+  - `pub fn spread_on(&self, threads: &ThreadBudget)` - Works out the regions asked from now on, of this sketch and its copies, on `threads`: what is found does not depend on it.
+  - `pub fn forget_followed(&self)` - Forgets what the frames of a drag carried ([`SketchRec::remember_frame`]): the drag is over, and every asking from now on is answered from the curves themselves.
+- `struct Memory` - The arrangements remembered, the oldest first, and the groups of the curves of the last one of each kind of pieces.
+- `pub enum HeldAs` - How closely what a sketch remembers is what its curves enclose.
+- `struct Held` - One arrangement and what it was worked out from.
+- `impl Held`
+  - `fn answers(&self, sketch: &SketchRec, laid: LaidCurves<'_>, pieces: Pieces) -> bool` - Whether this is what `sketch` read through `laid` in `pieces` gives.
+- `struct Read` - How a sketch is read into an arrangement.
+- `impl SketchRec`
+  - `pub fn arranged(&self, laid: LaidCurves<'_>, pieces: Pieces) -> Arc<ArrangedCurves>` - THE GEOMETRY CURVES OF THE SKETCH AND THE REGIONS THEY ENCLOSE, the boundaries made of `pieces`: what [`qymcad_curve2::arrange::regions_laid`] finds in [`SketchRec::geometry_curves`], worked out at the first asking and remembered while the points, the curves and `laid` stay as they are.
+  - `pub fn remember_frame(&self, laid: LaidCurves<'_>, answers_as: HeldAs, found: &Arc<ArrangedCurves>)` - REMEMBERS `found`, WHAT A FRAME OF A DRAG WORKED OUT, as what [`SketchRec::arranged`] answers for the sketch as it stands, its curves read through `laid` in joined pieces: the view draws the frame from it and cuts nothing.
+  - `fn hold(&self, memory: &mut Memory, read: Read<'_>, found: &Arc<ArrangedCurves>)` - `found` held in `memory` for the sketch as it stands, read as `read` says; the oldest goes where it is full.
+- `impl PartialEq for RememberedRegions`
+  - `fn eq(&self, _other: &RememberedRegions) -> bool` - What a sketch remembers is no part of what it is.
+- `impl fmt::Debug for RememberedRegions`
+  - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
+
 ## `qymcad_doc::records::sketch::constraint`
 
 The constraints and dimensions of a sketch.
@@ -1686,8 +1709,6 @@ The contours of a sketch as records with stable ids. A node of the timeline refe
   - `fn tone(&self) -> qymcad_phrase::Tone`
 - `struct SetBox` - The regions cut from one set of curves: how many, and the box of their outer loops.
 - `pub(crate) fn curves_of(region: &Region<Id<EntityRec>>) -> BTreeSet<Id<EntityRec>>` - The curves the outer loop of `region` is cut from.
-- `fn grown(held: Box2, region: &Region<Id<EntityRec>>) -> Box2` - The box holding `held` and the outer loop of `region`.
-- `fn middle(span: Box2) -> Option<Point2>` - The middle of a box; `None` for an empty one.
 
 ## `qymcad_doc::records::sketch::curves`
 
@@ -1707,7 +1728,8 @@ A sketch read as exact plane curves: THE door that turns a stored curve into the
   - `pub fn geometry_curves(&self, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - Every geometry curve of the sketch (construction aids left out), tagged by its id, each read through [`SketchRec::curve_as_laid`]: what the regions and the profiles of the sketch are found from.
   - `pub fn contour_curves(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Vec<TaggedCurve<Id<EntityRec>>>` - The curves the boundary of `contour` is cut from, each once, in the order the boundary names them, read through [`SketchRec::curve_as_laid`]; a curve gone or of no size is left out.
   - `pub fn contour_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>>` - The exact outline of a contour of curves, each edge tagged with the curve it is cut from.
-  - `pub fn contour_outline_cut(&self, contour: &ContourRec, laid: LaidCurves<'_>, pieces: Pieces) -> Option<Contour<Id<EntityRec>>>` - The outline of [`SketchRec::contour_outline`], the edges of a closed contour made of pieces as `pieces` says: joined back into one edge for each stretch of a curve along it, or a piece between every two places something meets a line, an arc or a circle - what the released drawing of a sketch wrote (the propeller's hub circle met by two blade lines, two halves).
+  - `pub fn contour_outlines(&self, contours: &[&ContourRec], laid: LaidCurves<'_>, pieces: Pieces) -> Vec<Option<Contour<Id<EntityRec>>>>` - THE OUTLINES OF MANY CONTOURS of the sketch, each as [`SketchRec::contour_outline`] gives it, found from one arrangement of the curves, the edges of a closed contour made of pieces as `pieces` says: joined back into one edge for each stretch of a curve along it, or a piece between every two places something meets a line, an arc or a circle - what the released drawing of a sketch wrote (the propeller's hub circle met by two blade lines, two halves).
+  - `fn open_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>>` - The one chain the curves of an open contour make, end to end.
   - `pub fn point_at(&self, point: Id<SketchPointRec>) -> Option<Point2>` - Where a point of the sketch stands; `None` when the sketch holds no such point.
   - `fn arc(&self, arc: ArcPoints) -> Option<Arc2>` - The arc of a circle a stored arc is ([`Arc2::from_ends`]): its radius is the distance of its start from the centre, ends at one place make the whole circle; `None` for a radius within [`tol::SAME_POINT`].
   - `fn oval(&self, frame: EllipseFrame, span: Option<&EllipseSpan>) -> Option<EllipseArc2>` - The ellipse, or arc of one, a stored ellipse is.
@@ -1847,6 +1869,7 @@ What a document keeps of the files a person brought in: the embedded originals o
 
 - `pub struct SourceRec` - The embedded original of an imported file (a drawing, an exact model, a mesh).
 - `pub struct SideRec` - A file an embedded original reads beside itself - a glTF's buffers and pictures, an OBJ's materials - under the name the original gives it, so the original reads again with no folder beside it.
+- `fn file_bytes<S: Serializer>(bytes: &Arc<[u8]>, serializer: S) -> Result<S::Ok, S::Error>` - The bytes of a file as one run of bytes, not as a sequence of numbers: the key of the document digests them whole (`key/feed.rs`).
 - `pub struct Colours` - The colours files gave.
 - `pub const PART_COLOURS: [Rgb; 8]` - The colours parts take in turn when neither a file nor a person gave one: steel, brass, green, lilac, olive, light blue, terracotta, grey.
 - `impl Colours`
@@ -1858,6 +1881,7 @@ What a document keeps of the files a person brought in: the embedded originals o
 - `pub struct FaceColour` - The colour of one face, by its topological name, so it follows the face through rebuilds above it.
 - `pub const MAX_PALETTE: usize` - The most colours a triangle palette holds: the place of a colour is one byte, and the view keeps one value free for "the body's own colour". A mesh of more colours is cut to this many by [`TriangleColours::of_triangles`].
 - `pub struct TriangleColours` - The colours of the triangles of a mesh: the distinct colours, and for every triangle the place of its colour among them.
+- `fn place_bytes<S: Serializer>(places: &[u8], serializer: S) -> Result<S::Ok, S::Error>` - The places of the colours as one run of bytes, by the rule of [`file_bytes`]: a mesh of a million triangles holds a million of them.
 - `impl TriangleColours`
   - `pub fn new(palette: Vec<Rgb>, places: Vec<u8>) -> Option<TriangleColours>` - The colours of a mesh, when every place stands in `palette` and the palette holds at most [`MAX_PALETTE`].
   - `pub fn is_sound(&self) -> bool` - Whether every place stands in the palette and the palette fits [`MAX_PALETTE`].

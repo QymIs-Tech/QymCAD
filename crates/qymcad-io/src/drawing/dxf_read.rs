@@ -9,6 +9,7 @@ use std::io::Cursor;
 
 use dxf::Drawing;
 use dxf::entities::{Entity, EntityType};
+use dxf::enums::Units;
 use qymcad_curve2::{Arc2, EllipseArc2, Segment2, Sweep};
 use qymcad_math::{Affine3, Angle, Matrix3, Point2, Point3, Vec2, Vec3};
 use qymcad_value::Limits;
@@ -18,7 +19,7 @@ use crate::drawing::{EntityName, LeftOutWhy, Pen, ReadDrawing, Shown, named};
 use crate::format::FormatId;
 use crate::place::identity;
 use crate::refusal::FileRefusal;
-use crate::unit::FileUnitSeen;
+use crate::unit::{FileUnit, FileUnitSeen};
 
 /// An extrusion direction whose part along the drawing plane is above this share of its length tilts the plane:
 /// the entity is not read flat.
@@ -44,8 +45,39 @@ pub(crate) fn read(bytes: &[u8], pen: &mut Pen) -> Result<ReadDrawing, FileRefus
     };
     let entities: Vec<&Entity> = drawing.entities().collect();
     let reader = Reader { drawing: &drawing };
-    reader.entities(&entities, Level { place: identity(), depth: 0 }, pen)?;
-    Ok(ReadDrawing { unit: FileUnitSeen::NotStated, shown: Shown::Placed })
+    let unit = unit_of(drawing.header.default_drawing_units);
+    let place = Affine3::scale(unit.length().mm);
+    reader.entities(&entities, Level { place, depth: 0 }, pen)?;
+    Ok(ReadDrawing { unit, shown: Shown::Placed })
+}
+
+/// The unit a drawing names in `$INSUNITS`; a unit the program does not know is no unit stated. Reported behaviour: a
+/// drawing in centimetres came in ten times smaller than drawn.
+fn unit_of(units: Units) -> FileUnitSeen {
+    let unit = match units {
+        Units::Inches | Units::USSurveyInch => FileUnit::Inch,
+        Units::Feet | Units::USSurveyFeet => FileUnit::Foot,
+        Units::Yards | Units::USSurveyYard => FileUnit::Yard,
+        Units::Miles | Units::USSurveyMile => FileUnit::Mile,
+        Units::Millimeters => FileUnit::Millimetre,
+        Units::Centimeters => FileUnit::Centimetre,
+        Units::Decimeters => FileUnit::Decimetre,
+        Units::Meters => FileUnit::Metre,
+        Units::Kilometers => FileUnit::Kilometre,
+        Units::Microinches => FileUnit::Microinch,
+        Units::Mils => FileUnit::Mil,
+        Units::Microns => FileUnit::Micron,
+        Units::Unitless
+        | Units::Angstroms
+        | Units::Nanometers
+        | Units::Decameters
+        | Units::Hectometers
+        | Units::Gigameters
+        | Units::AstronomicalUnits
+        | Units::LightYears
+        | Units::Parsecs => return FileUnitSeen::NotStated,
+    };
+    FileUnitSeen::Stated(unit)
 }
 
 /// An ASCII drawing with only the sections the import reads kept, pair by pair as the file has them; `None` for a

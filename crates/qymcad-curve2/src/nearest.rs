@@ -1,7 +1,7 @@
 //! The place of a curve nearest a point, and the marked places a person snaps to: quadrants and the point half way
 //! along. One door for "nearest point on a curve" ([`Curve::nearest`]); every mark here is found through it.
 
-use qymcad_math::{Bracket, Point2, Tried, Vec2, golden_least, tol};
+use qymcad_math::{Box2, Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
 
 use crate::{Curve, Segment2, Span, Sweep};
 
@@ -36,6 +36,14 @@ enum Way {
 struct Seek {
     start: f64,
     way: Way,
+}
+
+/// A stretch of a curve between two even places: its chord, and how far its two places stand from the point sought.
+struct Stretch {
+    run: Span,
+    chord: f64,
+    off_from: f64,
+    off_to: f64,
 }
 
 /// How many even places a curve is looked along for where it runs along a line.
@@ -80,9 +88,33 @@ impl Curve {
                     }
                 }
             }
-            Curve::Oval(_) | Curve::Spline(_) => self.nearest_sampled(p),
+            Curve::Oval(_) | Curve::Spline(_) => self.end_at(p).unwrap_or_else(|| self.nearest_sampled(p)),
         };
         At { t, point: self.at(t) }
+    }
+
+    /// The parameter of the end of an open curve standing at `p` to the last bit: no place is nearer. The curves of a
+    /// drawing follow on end to end, and half the ends asked of a neighbour are its own.
+    fn end_at(&self, p: Point2) -> Option<f64> {
+        let ends = self.ends()?;
+        let range = self.range();
+        if ends.start.distance(p) <= 0.0 { Some(range.from) } else { (ends.end.distance(p) <= 0.0).then_some(range.to) }
+    }
+
+    /// THE PLACE OF THE CURVE NEAREST `p`, where it stands within `within` of it; `None` where the curve is farther
+    /// off. A point farther than that from the box no place of the curve leaves is answered without a search:
+    /// what a pick or a snap asks of every curve of a drawing on every move of the pointer.
+    #[must_use]
+    pub fn nearest_within(&self, p: Point2, within: Length) -> Option<At> {
+        let away = match self {
+            Curve::Spline(b) => Box2::of_points(b.poles().iter().copied()).distance(p),
+            Curve::Oval(oval) => p.distance(oval.centre) - oval.major.length() - oval.minor.length(),
+            Curve::Line(_) | Curve::Round(_) => 0.0,
+        };
+        if away > within.mm + tol::SAME_POINT.mm {
+            return None;
+        }
+        Some(self.nearest(p)).filter(|at| at.point.distance(p) <= within.mm)
     }
 
     /// The nearest of even places along the curve, polished. Every stretch between two even places that may hold the
@@ -96,20 +128,22 @@ impl Curve {
     /// its places held the point (a search from the two nearest stretches answers 1.36 off).
     fn nearest_sampled(&self, p: Point2) -> f64 {
         let range = self.range();
-        let places = self.near_places();
-        let points: Vec<Point2> = places.iter().map(|t| self.at(*t)).collect();
-        let off: Vec<f64> = points.iter().map(|q| q.distance(p)).collect();
-        let step = points.windows(2).map(|w| w[0].distance(w[1])).fold(0.0, f64::max);
-        let last = off.len() - 1;
-        let nearest = off.iter().copied().fold(f64::INFINITY, f64::min);
-        // the stretch between even places i and i + 1 may hold the nearest place when the curve there, within `step`
+        let stretches = self.stretches_near(p);
+        let step = stretches.iter().map(|stretch| stretch.chord).fold(0.0, f64::max);
+        let nearest =
+            stretches.iter().map(|stretch| stretch.off_from.min(stretch.off_to)).fold(f64::INFINITY, f64::min);
+        // the stretch between two even places may hold the nearest place when the curve there, within `step`
         // of both its places, can come nearer than the nearest even place: a point between two places on a run where
         // the distance only rises (a curve looping round the point) shows no dip at either, and a search from the
         // dips alone answers 0.289 off, from the dip of another stretch
         // A point past an end of the curve on the line of its longest stretch meets the bound exactly, and a point
         // 2.6e-13 mm past it lost the one stretch to the rounding: the bound is held within one point.
         let near = nearest + tol::SAME_POINT.mm;
-        let gaps: Vec<usize> = (0..last).filter(|i| 0.5 * (off[*i] + off[*i + 1] - step) <= near).collect();
+        let gaps: Vec<Span> = stretches
+            .iter()
+            .filter(|stretch| 0.5 * (stretch.off_from + stretch.off_to - step) <= near)
+            .map(|stretch| stretch.run)
+            .collect();
         let distance_at = |t: f64| self.at(t).distance(p);
         // Where a spline turns back at a near cusp (its speed 8 against 690 either side) it runs back within 0.022 mm
         // of its own leg: the distance dips twice among the fine places, the fine place on the far leg (0.024 off)
@@ -117,11 +151,9 @@ impl Curve {
         // alone answers 0.0217 off. So every fine dip within the longest fine step of the nearest is a seed. Each gap
         // is looked at finely on its own stretch and seeded from its two places: over the solver's matrix of kinds a
         // look polishes 5.9 seeds.
-        let finely = |gap: usize| -> Vec<f64> {
-            let from = places[gap];
-            let to = places[gap + 1];
-            let fine = (to - from) / f64::from(FINE_LOOKS);
-            let seeds: Vec<f64> = (0..=FINE_LOOKS).map(|k| self.held(from + fine * f64::from(k))).collect();
+        let finely = |gap: Span| -> Vec<f64> {
+            let fine = (gap.to - gap.from) / f64::from(FINE_LOOKS);
+            let seeds: Vec<f64> = (0..=FINE_LOOKS).map(|k| self.held(gap.from + fine * f64::from(k))).collect();
             let at: Vec<Point2> = seeds.iter().map(|t| self.at(*t)).collect();
             let fine_off: Vec<f64> = at.iter().map(|q| q.distance(p)).collect();
             let fine_step = at.windows(2).map(|w| w[0].distance(w[1])).fold(0.0, f64::max);
@@ -134,7 +166,7 @@ impl Curve {
             .iter()
             .flat_map(|gap| {
                 let mut seeds = finely(*gap);
-                seeds.extend([places[*gap], places[*gap + 1]]);
+                seeds.extend([gap.from, gap.to]);
                 seeds
             })
             .collect();
@@ -162,28 +194,40 @@ impl Curve {
         if distance_at(seed) < distance_at(polished) - tol::SAME_POINT.mm { seed } else { polished }
     }
 
-    /// The even places the search for the nearest place starts from: for a spline [`NEAR_LOOKS`] in every span between
-    /// its knots, however short its run of the parameter, and at least [`NEAR_LOOKS_LEAST`] over the whole; for an
-    /// ellipse [`NEAR_LOOKS_LEAST`] evenly. Reported behaviour: a spline through a node 1 mm from the one before,
-    /// among nodes 10 to 30 mm apart, ran that span in 0.003 of its parameter, the even places stepped over it, and
-    /// the node was answered 0.02 mm off on another stretch passing near it.
-    fn near_places(&self) -> Vec<f64> {
-        let range = self.range();
-        let even = |run: Span, looks: u32| {
-            (0..looks).map(move |k| run.from + (run.to - run.from) * f64::from(k) / f64::from(looks))
+    /// The stretches between even places the search for the place nearest `p` starts from: for a spline [`NEAR_LOOKS`]
+    /// in every span between its knots that may hold it ([`crate::BSpline::spans_near`]), however short its run of the
+    /// parameter, and as many more as give the whole spline [`NEAR_LOOKS_LEAST`]; for an ellipse [`NEAR_LOOKS_LEAST`]
+    /// evenly. Reported behaviour: a spline through a node 1 mm from the one before, among nodes 10 to 30 mm apart, ran
+    /// that span in 0.003 of its parameter, the even places stepped over it, and the node was answered 0.02 mm off on
+    /// another stretch passing near it.
+    fn stretches_near(&self, p: Point2) -> Vec<Stretch> {
+        let spans = match self {
+            Curve::Spline(b) => b.spans_near(p),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => vec![self.range()],
         };
-        let mut places: Vec<f64> = match self {
-            Curve::Spline(b) => {
-                let knots: Vec<f64> =
-                    core::iter::once(range.from).chain(b.inner_knots()).chain(core::iter::once(range.to)).collect();
-                let spans = u32::try_from(b.spans()).unwrap_or(1).max(1);
-                let per_span = NEAR_LOOKS.max(NEAR_LOOKS_LEAST.div_ceil(spans));
-                knots.windows(2).flat_map(|w| even(Span { from: w[0], to: w[1] }, per_span)).collect()
+        let whole = match self {
+            Curve::Spline(b) => qymcad_value::count32(b.poles().len().saturating_sub(3)),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => 1,
+        };
+        let looks = NEAR_LOOKS.max(NEAR_LOOKS_LEAST.div_ceil(whole.max(1)));
+        let mut out = Vec::new();
+        for span in spans {
+            let place = |k: u32| {
+                if k == looks { span.to } else { span.from + (span.to - span.from) * f64::from(k) / f64::from(looks) }
+            };
+            let mut from = At { t: span.from, point: self.at(span.from) };
+            for k in 1..=looks {
+                let to = At { t: place(k), point: self.at(place(k)) };
+                out.push(Stretch {
+                    run: Span { from: from.t, to: to.t },
+                    chord: from.point.distance(to.point),
+                    off_from: from.point.distance(p),
+                    off_to: to.point.distance(p),
+                });
+                from = to;
             }
-            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => even(range, NEAR_LOOKS_LEAST).collect(),
-        };
-        places.push(range.to);
-        places
+        }
+        out
     }
 
     /// How far the way from the curve at `t` to `p` leans along the curve: 0 where it stands square to it.
@@ -291,7 +335,10 @@ impl Curve {
         }
         let share = along.clamp(0.0, total) / total;
         let range = self.range();
-        if let Curve::Line(_) | Curve::Round(_) = self {
+        // the ends are the ends of the range: asked of the nearest place, the whole length of a closed curve is the
+        // seam, answered as either end of the range by the last bit of the point
+        let end = share <= 0.0 || share >= 1.0;
+        if end || matches!(self, Curve::Line(_) | Curve::Round(_)) {
             let t = range.from + (range.to - range.from) * share;
             return Some(At { t, point: self.at(t) });
         }

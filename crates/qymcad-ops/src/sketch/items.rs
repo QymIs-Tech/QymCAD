@@ -21,6 +21,7 @@ use crate::{
     Applied, Cascade, DeleteItems, DragPoints, FigureSize, PlacePoints, SetFigure, SetNote, SetText, SketchItems,
     SketchSize,
 };
+use qymcad_math::Point2;
 use qymcad_solver::sketch::{Drag, SketchResult};
 
 /// The roots a choice of items names.
@@ -314,6 +315,7 @@ pub(super) fn drag(edit: &mut Edit<'_>, op: &DragPoints, probe: &dyn crate::Tria
         solve: &mut |problem, led| probe.drag_sketch(problem, led),
         problem: &mut |sketch, evaluation| probe.sketch_problem(sketch, evaluation),
         floor: &floor,
+        led: None,
     };
     drag_solving(edit, op, &evaluation, doors)
 }
@@ -329,6 +331,11 @@ pub(super) struct DragDoors<'d> {
     /// The size of every circle and arc (its radius) and of every side of a polygon (its length) as the drag began
     /// ([`round_radii`]): a frame that shrinks one below [`LEAST_DRAGGED_SHARE`] of it is not written.
     pub(super) floor: &'d BTreeMap<Id<qymcad_doc::EntityRec>, f64>,
+    /// Where the frame before led the first point to; none in the first frame and in a run. The points gripped beside it go by as
+    /// much as the pointer went since, not since where the first point stands: a point its constraints hold short of
+    /// the pointer stands behind it, and the others went over the way it lagged again in every frame - a spline tied to
+    /// the X axis, led 4 mm up in 12 frames beside a line, sent the line 21 mm.
+    pub(super) led: Option<Point2>,
 }
 
 /// How small a circle or an arc a drag may leave it, as a share of its radius when the drag began: below a tenth the
@@ -453,7 +460,7 @@ pub(super) fn drag_solving(
     evaluation: &qymcad_doc::Evaluation,
     doors: DragDoors<'_>,
 ) -> Result<Applied, Refusal> {
-    let DragDoors { solve, problem: problem_of, floor } = doors;
+    let DragDoors { solve, problem: problem_of, floor, led } = doors;
     let before = edit.base().view().sketch(op.sketch).cloned();
     let mut work = Work::open(edit, op.sketch)?;
     let Some((&lead, others)) = op.grip.split_first() else {
@@ -462,8 +469,9 @@ pub(super) fn drag_solving(
     let Some(start) = work.at(lead) else {
         return Err(Refusal::gone(AnyId::Sketch(op.sketch)));
     };
-    let by = op.to - start;
-    let still = |sketch: &SketchRec, point: Id<SketchPointRec>| super::translate::holds_still(sketch, point);
+    // what the first point carries alone stands about it, wherever the solve left it
+    let by = op.to - led.filter(|_| !others.is_empty()).unwrap_or(start);
+    let still = super::translate::held_points(&work.sketch);
     let carried = carried_with(&work.sketch, lead);
     let mut moved: BTreeSet<Id<SketchPointRec>> = others.iter().copied().collect();
     if !carried.is_empty() {
@@ -471,7 +479,7 @@ pub(super) fn drag_solving(
         moved.extend(carried);
     }
     for point in &moved {
-        if !still(&work.sketch, *point)
+        if !still.contains(point)
             && let Some(at) = work.at(*point)
         {
             work.move_point(*point, at + by);
@@ -506,7 +514,7 @@ pub(super) fn drag_solving(
         }
         true
     };
-    if !pull(&mut work, &by_centre) && !still(&work.sketch, lead) {
+    if !pull(&mut work, &by_centre) && !still.contains(&lead) {
         work.move_point(lead, op.to);
     }
     let shrunk = collapsed(&work.sketch, floor);
@@ -531,8 +539,9 @@ pub(super) fn drag_solving(
 pub(super) fn place(edit: &mut Edit<'_>, op: &PlacePoints, probe: &dyn crate::TrialProbe) -> Result<Applied, Refusal> {
     let evaluation = super::work::numbers(edit);
     let mut work = Work::open(edit, op.sketch)?;
+    let still = super::translate::held_points(&work.sketch);
     for place in &op.places {
-        if !super::translate::holds_still(&work.sketch, place.point) {
+        if !still.contains(&place.point) {
             work.move_point(place.point, place.to);
         }
     }

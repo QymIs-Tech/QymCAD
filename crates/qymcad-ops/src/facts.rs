@@ -276,8 +276,8 @@ pub struct PlateAsk {
     pub thickness: Length,
 }
 
-/// The copy of a shape as the kernel saved it: what it is of and the bytes, which only the kernel reads. What an add-on
-/// keeps of a body or a plate it works on ([`crate::SectionWrite`]).
+/// The copy of a shape: what it is of and its bytes - the kernel's exact shape, or the triangles of a bare mesh - read
+/// back only by who drew them. What an add-on keeps of a body or a plate it works on ([`crate::SectionWrite`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShapeCopy {
     /// What was copied.

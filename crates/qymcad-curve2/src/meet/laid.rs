@@ -1,30 +1,25 @@
 //! The meetings of any other pair, laid out as points and settled from their starts, the touches found by golden
 //! sections, and the crossings of a curve with itself.
 
-use qymcad_math::{Box2, Bracket, Length, Point2, Tried, golden_least, tol};
+use qymcad_math::{Box2, Bracket, Length, Point2, Tried, Vec2, golden_least, tol};
 
 use super::{Apart, Both, Found, Meeting, bend_radius, distinct};
 use crate::arrange::{BoxPair, meeting_boxes};
-use crate::contour::default_sag;
-use crate::{Curve, Span};
+use crate::contour::{Closure, default_sag};
+use crate::{At, Curve, Span};
 
 /// The most settling steps a start is given. A step about doubles the correct digits of a crossing (it is Newton's
 /// step on the two parameters), so a start that has not settled in forty is no crossing; the loop ends sooner as soon
 /// as a step brings the two points no closer.
 const SETTLE_STEPS: usize = 40;
 
-/// The steps of the golden-section search for a touch: each keeps 0.618 of the window, so eighty narrow a piece of
-/// any length below the rounding of its parameter.
-const GOLDEN_STEPS: usize = 80;
+/// The steps of the golden-section search for a touch: each keeps 0.618 of the window, so forty narrow it to 4e-9 of
+/// itself, below what the least of a smooth distance can be told by (the root of the rounding, 1.5e-8).
+const GOLDEN_STEPS: usize = 40;
 
-/// How many laid pieces a curve is sampled into per piece of its own polyline: the polyline places its points by the
-/// curvature, the search places them evenly in the parameter, so twice as many keep the pieces within the sag where
-/// the speed of a spline varies.
-const LAID_DENSITY: usize = 2;
-
-/// The most pieces a curve is sampled into for the search, so the work stays bounded for any curve within
-/// `tol::MAX_COORD`: a circle ten kilometres round laid in 65536 pieces stands within 0.002 mm of its chords.
-const LAID_MOST: usize = 1 << 16;
+/// How many pieces the search lays per piece of the curve's own polyline: a start stands within half a piece of the
+/// meeting it settles onto.
+const LAID_DENSITY: u32 = 2;
 
 /// How many sags two laid pieces may stand apart and still give a start: two curves nearly touching come within a
 /// sag of each other between the points they are laid at, so four leave room for both layouts' sag and the pass.
@@ -37,7 +32,7 @@ struct Place {
     point: Point2,
 }
 
-/// A curve laid as points evenly in its parameter, for the search.
+/// A curve laid as points, for the search.
 struct Laid {
     places: Vec<Place>,
     sag: f64,
@@ -54,16 +49,13 @@ impl Laid {
     /// The curve laid with `LAID_DENSITY` pieces per piece of its polyline at the sag of its size.
     fn of(curve: &Curve) -> Laid {
         let sag = default_sag(curve);
-        let pieces = curve.polyline(sag).len().saturating_sub(1).max(1).saturating_mul(LAID_DENSITY).min(LAID_MOST);
-        let range = curve.range();
-        let count = qymcad_value::real(pieces);
-        let places = (0..=pieces)
-            .map(|k| {
-                let share = qymcad_value::real(k) / count;
-                let t = range.from + (range.to - range.from) * share;
-                Place { t, point: curve.at(t) }
-            })
-            .collect();
+        let own = curve.places(sag);
+        let first = own.first().copied().unwrap_or(curve.range().from);
+        let within = own.windows(2).flat_map(|run| {
+            let run = Span { from: run[0], to: run[1] };
+            (1..=LAID_DENSITY).map(move |k| run.from + (run.to - run.from) * f64::from(k) / f64::from(LAID_DENSITY))
+        });
+        let places = core::iter::once(first).chain(within).map(|t| Place { t, point: curve.at(t) }).collect();
         Laid { places, sag: sag.mm }
     }
 
@@ -97,6 +89,11 @@ pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found> {
     let boxes: Vec<Box2> =
         pieces_first.iter().chain(&pieces_second).map(|piece| piece_box(piece, Length::mm(0.5 * near))).collect();
     let split = pieces_first.len();
+    let (boxes_first, boxes_second) = boxes.split_at(split);
+    let first_on_second = Ride::of(&laid_first, second, pair.holds)
+        .map(|ride| ride.beside(boxes_first, &Beside { pieces: &pieces_second, boxes: boxes_second }));
+    let second_on_first = Ride::of(&laid_second, first, pair.holds)
+        .map(|ride| ride.beside(boxes_second, &Beside { pieces: &pieces_first, boxes: boxes_first }));
     let mut out = Vec::new();
     for BoxPair { first: k, second: j } in meeting_boxes(&boxes) {
         if k >= split || j < split {
@@ -105,6 +102,12 @@ pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found> {
         let (Some(first_piece), Some(second_piece)) = (pieces_first.get(k), pieces_second.get(j - split)) else {
             continue;
         };
+        let along = |runs: &Option<Vec<Run>>, own: usize, other: usize| {
+            runs.as_ref().and_then(|runs| runs.get(own)).is_some_and(|run| run.holds(other))
+        };
+        if along(&first_on_second, k, j - split) || along(&second_on_first, j - split, k) {
+            continue;
+        }
         let near_pieces = PiecePair { first: *first_piece, second: *second_piece };
         let begins = starts(&near_pieces, near);
         if begins.is_empty() {
@@ -122,11 +125,91 @@ pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found> {
             .collect();
         // pieces that come near and settle onto no crossing may touch: one search for the nearest place over the piece
         if settled.is_empty() {
-            out.extend(touch(pair, Span { from: first_piece.start.t, to: first_piece.end.t }));
+            out.extend(touch(pair, &near_pieces));
         }
         out.extend(settled);
     }
     out
+}
+
+/// A CURVE LYING WHOLE ON ANOTHER: where on that other each of its laid places stands. Such a pair touches all along
+/// and meets at the ends of the curve that lies on the other, as two lines or two arcs of one circle do. Reported
+/// behaviour: a drawing holding every outline twice, the second run the other way, gave some 40 touches along each
+/// pair, and one step of its 3236 curves had not ended in 80 s.
+struct Ride {
+    /// The parameters on the other curve, one for each laid place.
+    on: Vec<f64>,
+    /// Whether the other curve closes on itself.
+    other: Closure,
+}
+
+impl Ride {
+    /// The ride of the curve laid as `laid` on `other`, or `None` where a laid place stands farther than `holds` from
+    /// it.
+    fn of(laid: &Laid, other: &Curve, holds: f64) -> Option<Ride> {
+        // a curve that only starts on the other ends off it: two curves following on, most pairs of a drawing
+        let last = laid.places.last()?;
+        let _ends_on_it = other.nearest_within(last.point, Length::mm(holds))?;
+        let mut on: Vec<f64> = Vec::with_capacity(laid.places.len());
+        for place in &laid.places {
+            // the next place stands beside the last: the steps from there find it, and the whole curve is asked only
+            // where they do not
+            let beside = on.last().map(|last| near_from(other, place.point, *last));
+            let near = beside
+                .filter(|near| near.point.distance(place.point) <= holds)
+                .or_else(|| other.nearest_within(place.point, Length::mm(holds)))?;
+            on.push(near.t);
+        }
+        Some(Ride { on, other: if other.is_closed() { Closure::Closed } else { Closure::Open } })
+    }
+
+    /// For every laid piece, boxed as `own`, the run of pieces of the other curve it lies along: the piece under it
+    /// and, both ways from there, the pieces whose boxes still meet its own. Another stretch of the other curve passing
+    /// over the same place is in no such run.
+    fn beside(&self, own: &[Box2], other: &Beside<'_>) -> Vec<Run> {
+        let count = other.pieces.len();
+        own.iter()
+            .zip(&self.on)
+            .map(|(own_box, on)| {
+                let under = other.pieces.partition_point(|piece| piece.end.t < *on).min(count.saturating_sub(1));
+                let meets = |at: &usize| other.boxes.get(at % count).is_some_and(|it| it.meets(*own_box));
+                // a closed curve runs on through its seam, an open one ends at its last piece
+                let most = match self.other {
+                    Closure::Closed => Run { count, under, ahead: count, back: count },
+                    Closure::Open => Run { count, under, ahead: count.saturating_sub(under + 1), back: under },
+                };
+                Run {
+                    ahead: (1..=most.ahead).map(|k| under + k).take_while(meets).count(),
+                    back: (1..=most.back).map(|k| under + count - k).take_while(meets).count(),
+                    ..most
+                }
+            })
+            .collect()
+    }
+}
+
+/// The other curve of a [`Ride`] as it is laid: its pieces and their boxes.
+struct Beside<'a> {
+    pieces: &'a [LaidPiece],
+    boxes: &'a [Box2],
+}
+
+/// A run of neighbouring pieces of a layout of `count`: the piece `under`, `ahead` pieces after it and `back` before
+/// it, round through the seam of a closed curve.
+#[derive(Clone, Copy, Debug)]
+struct Run {
+    count: usize,
+    under: usize,
+    ahead: usize,
+    back: usize,
+}
+
+impl Run {
+    /// Whether the piece `at` is one of the run.
+    fn holds(&self, at: usize) -> bool {
+        (at + self.count - self.under) % self.count <= self.ahead
+            || (self.under + self.count - at) % self.count <= self.back
+    }
 }
 
 /// A piece of each of two layouts.
@@ -233,6 +316,20 @@ fn tangent_crossing(pair: &Both<'_, Curve>, at: Params) -> Point2 {
     on_first + way_first.get() * ((on_second - on_first).cross(way_second.get()) / sine)
 }
 
+/// The place of `curve` nearest `target` by the steps from its place at `from`: exact for a segment and an arc. Two
+/// laid pieces that come near are a start within half a piece of what they meet at, so the whole curve is not asked
+/// again. Reported behaviour: two outlines of over a thousand spans each, running side by side, asked it 430 thousand
+/// times, and a drawing of them held the window for 9 s a step.
+fn near_from(curve: &Curve, target: Point2, from: f64) -> At {
+    match curve {
+        Curve::Line(_) | Curve::Round(_) => curve.nearest(target),
+        Curve::Oval(_) | Curve::Spline(_) => {
+            let t = curve.polish(target, from);
+            At { t, point: curve.at(t) }
+        }
+    }
+}
+
 /// The start settled onto both curves: the crossing of their tangent lines brought back onto each by its nearest
 /// point, while the two points come closer. A crossing when they end within `tol::SAME_POINT`; `None` otherwise.
 fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found> {
@@ -247,8 +344,8 @@ fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found> {
             break;
         }
         let target = tangent_crossing(pair, at);
-        let near_first = first.nearest(target);
-        let near_second = second.nearest(target);
+        let near_first = near_from(first, target, at.on_first);
+        let near_second = near_from(second, target, at.on_second);
         let next_gap = near_first.point.distance(near_second.point);
         if next_gap >= gap || next_gap.is_nan() {
             break;
@@ -262,28 +359,60 @@ fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found> {
     (gap <= tol::SAME_POINT.mm).then_some(Found::new(meeting, Apart { gap, touch: pair.touch, merge: pair.merge }))
 }
 
-/// A touch of the two curves within `window` of the first: the place of the first nearest the second, by golden
-/// section of the distance from the first to the second over the window; a meeting where the two come within the
-/// touch distance there.
-fn touch(pair: &Both<'_, Curve>, window: Span) -> Option<Found> {
+/// A touch of the two curves within two near pieces of their layouts: the place of the first piece nearest the second
+/// curve about the second piece, by golden section of that distance over the first piece; a meeting where the two come
+/// within the touch distance there. Two pieces whose nearest place lies in a neighbour of either are left to that
+/// neighbour ([`touch_is_elsewhere`]).
+fn touch(pair: &Both<'_, Curve>, near: &PiecePair) -> Option<Found> {
     let first = pair.first;
     let second = pair.second;
-    let bracket = Bracket { low: window.from.min(window.to), high: window.from.max(window.to) };
-    let best = golden_least(bracket, GOLDEN_STEPS, |t| {
+    let window = Span { from: near.first.start.t, to: near.first.end.t };
+    let beside = near.second;
+    let chord = crate::Segment2 { from: beside.start.point, to: beside.end.point };
+    let read = |t: f64| {
         let p = first.at(t);
-        let on = second.nearest(p);
-        Tried { t, value: p.distance(on.point), with: Probe { on_second: on.t, at: p.lerp(on.point, 0.5) } }
-    });
-    let meeting = Meeting { on_first: best.t, on_second: best.with.on_second, at: best.with.at };
+        let seed = beside.start.t + (beside.end.t - beside.start.t) * chord.nearest_share(p);
+        let on = near_from(second, p, seed);
+        Tried { t, value: p.distance(on.point), with: Probe { on_second: on.t, off: p - on.point } }
+    };
+    if touch_is_elsewhere(first, &beside, &Ends { from: read(window.from), to: read(window.to) }) {
+        return None;
+    }
+    let bracket = Bracket { low: window.from.min(window.to), high: window.from.max(window.to) };
+    let best = golden_least(bracket, GOLDEN_STEPS, read);
+    let at = first.at(best.t) - best.with.off * 0.5;
+    let meeting = Meeting { on_first: best.t, on_second: best.with.on_second, at };
     (best.value <= pair.touch).then_some(Found { meeting, gap: best.value, reach: pair.touch })
 }
 
+/// The distance from the first curve to the second read at the two ends of a piece of the first.
+struct Ends {
+    from: Tried<Probe>,
+    to: Tried<Probe>,
+}
+
+/// Whether the nearest place of a piece of `first` lies in a neighbour: the distance grows from its very start or falls
+/// to its very end, or both its ends stand nearest to the other curve past one end of the piece `beside` by more than
+/// the piece. An end of a whole curve is asked of every pair by [`super::ends_on`]. Two readings in place of the
+/// `GOLDEN_STEPS`: all the pieces of two splines 0.003 mm long meeting at an end are near each other, one such pair
+/// took 26 ms, a drawing of 3236 curves 16 s.
+fn touch_is_elsewhere(first: &Curve, beside: &LaidPiece, ends: &Ends) -> bool {
+    let grows = |end: &Tried<Probe>| end.with.off.dot(first.velocity(end.t));
+    if grows(&ends.from) > 0.0 || grows(&ends.to) < 0.0 {
+        return true;
+    }
+    let share = |end: &Tried<Probe>| (end.with.on_second - beside.start.t) / (beside.end.t - beside.start.t);
+    let from = share(&ends.from);
+    let to = share(&ends.to);
+    from.max(to) < -1.0 || from.min(to) > 2.0
+}
+
 /// What a reading of the distance from the first curve to the second reads besides it: the parameter of the second
-/// curve's nearest point and the middle of the two points.
+/// curve's nearest point and the way from there to the point of the first.
 #[derive(Clone, Copy, Debug)]
 struct Probe {
     on_second: f64,
-    at: Point2,
+    off: Vec2,
 }
 
 /// The crossings of a curve with itself: every two laid pieces that are not neighbours and come near give starts, each

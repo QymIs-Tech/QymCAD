@@ -108,7 +108,7 @@ pub use sketch::{
     as_reference, break_marks, carried_with, carries, corner_limit, corner_lines, corner_pairs, curve_distance_places,
     curve_follows_body, curves_ending_at, deleted_said, dimension_laid_as, dimension_measure, dimension_misfit,
     dimension_standing, draw_ties, ends_of, extend_lines, extend_marks, farther_end, follows_body, held_points,
-    holds_still, least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,
+    least_distance, offset_lines, offset_side, reference_point, repeated_pins, shape_lines, shape_refusal,
     sketch_freedom, sketch_problem, sketch_standings, solved_copy, step_cuts, stitched_points, tangency, text_lines,
     text_place, tie_held, trail_crosses, trim_lines,
 };

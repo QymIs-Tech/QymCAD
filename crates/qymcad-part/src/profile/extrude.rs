@@ -3,9 +3,10 @@
 //! this tool taken with the combine mode on cut. The one job owned here: the extrusion's spec, its hooks, its reopen
 //! and its contract.
 
+use qymcad_curve2::arrange::Pieces;
 use qymcad_doc::{
-    Combine, Crossing, Extent, FeatureCode, FeatureField, FeatureKind, PrismFeature, Refusal, Sides, SketchPlane,
-    Value, ValueInput,
+    Combine, ContourRec, Crossing, Extent, FeatureCode, FeatureField, FeatureKind, LaidCurves, PrismFeature, Refusal,
+    Sides, SketchPlane, Value, ValueInput,
 };
 use qymcad_math::{Point2, Point3, Unit3};
 use qymcad_notice::Notice;
@@ -255,12 +256,10 @@ impl Keys {
         let (Some(plane), Some(record)) = (read.facts.sketch_plane(sketch), read.doc.sketch(sketch)) else {
             return Vec::new();
         };
-        let outlines = record
-            .contours
-            .iter()
-            .filter(|c| contours.contains(&c.id))
-            .filter_map(|c| record.contour_outline(c, qymcad_doc::LaidCurves::Nothing));
-        let points: Vec<Point2> = outlines.flat_map(|outline| outline.points(qymcad_math::tol::SAG_MAX)).collect();
+        let taken: Vec<&ContourRec> = record.contours.iter().filter(|c| contours.contains(&c.id)).collect();
+        let outlines = record.contour_outlines(&taken, LaidCurves::Nothing, Pieces::Joined);
+        let points: Vec<Point2> =
+            outlines.into_iter().flatten().flat_map(|outline| outline.points(qymcad_math::tol::SAG_MAX)).collect();
         if points.is_empty() {
             return Vec::new();
         }

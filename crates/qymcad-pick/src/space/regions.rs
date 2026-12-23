@@ -12,7 +12,7 @@ use qymcad_math::{Best, Point2, Point3, Span2, tol};
 use qymcad_scene::SceneSketch;
 
 use crate::rims::{ContourNear, Inside, rims_taken};
-use crate::space::lines::nearest_on_curve;
+use crate::space::lines::{On, nearest_on_curve};
 use crate::space::probe::{Candidate, Probe, Seen, nearest_seen};
 use crate::{Hit, Reach, SketchHit, SketchKind, WantKind};
 
@@ -81,13 +81,13 @@ pub(crate) fn contour(probe: &Probe<'_>) -> Option<Hit> {
                 .outline
                 .edges()
                 .iter()
-                .filter_map(|edge| nearest_on_curve(probe, sketch, &edge.curve))
+                .filter_map(|edge| nearest_on_curve(probe, On { sketch, curve: &edge.curve }, within))
                 .min_by(|one, other| one.off.total_cmp(&other.off));
             let inside = on.as_ref().filter(|on| contour.outline.contains(on.here) && probe.seen(on.at));
             if let Some(on) = inside {
                 around.push(Around { t: on.t, area: contour.outline.signed_area().abs(), hit });
             }
-            let rim = rim.map(|near| near.off).filter(|off| *off <= within);
+            let rim = rim.map(|near| near.off);
             near.push(ContourNear { item: hit, rim, inside: if inside.is_some() { Inside::In } else { Inside::Out } });
         }
         // the rims of this sketch a click may take ([`crate::rims::rims_taken`]); the rims of other sketches stand as

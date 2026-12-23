@@ -366,12 +366,13 @@ The geometry of the open sketch dragged with nothing in hand: a press on a point
 - `pub(crate) fn curve_points(sketch: &SketchRec, curve: Id<EntityRec>) -> Vec<Id<SketchPointRec>>` - The points of a curve: the door the tools read the points a picked curve stands on by.
 - `fn value_points(sketch: &SketchRec, value: &SlotValue) -> Vec<Id<SketchPointRec>>` - The points a value of the grip slot stands for: a point selected, or every point of a curve selected.
 - `fn selected(values: &[SlotValue], curve: Id<EntityRec>) -> bool` - Whether the selection the tool was taken with holds `curve`.
-- `fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -> Option<Grip>` - The points a press on `hit` drags, before the held ones are left out, and where the press took them: a point by itself; a curve selected, with everything selected.
+- `fn goes_with_selection(sketch: &SketchRec, point: Id<SketchPointRec>, selection: &[SlotValue]) -> bool` - Whether `point` goes with everything selected: two curves or more are selected, and every curve standing on the point is one of them.
+- `fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -> Option<Grip>` - The points a press on `hit` drags, before the held ones are left out, and where the press took them: a point by itself, or with everything selected when it goes with it ([`goes_with_selection`]); a curve selected, with everything selected.
 - `pub fn takes_press(sketch: &SketchRec, hit: SketchHit, selected: &[Picked]) -> bool` - WHETHER A BARE PRESS ON `hit` OF `sketch` IS TAKEN BY THE DRAG with nothing in hand, `selected` selected: a point dragged by itself, a curve selected; a point a drag does not lead (an end of an arc, a point held at a middle, a pinned point, a point of a projection that follows its body) and a curve not selected are not, and their press moves the sheet as a press on nothing would have it (released: `sketch_drag_start` took none of them, and `sketch_drag_update` panned the sheet on a left drag that took nothing).
 - `struct Rim` - An arc a press on its curve sizes.
 - `enum RimWay` - How a drag of an arc's curve sizes it.
 - `fn rim_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Rim>` - The rim of `curve` when it is an arc a drag may size: by its centre when that is free, else by its ends.
-- `fn centre_held(sketch: &SketchRec, centre: Id<SketchPointRec>) -> bool` - Whether the centre of an arc is bound: held still itself ([`qymcad_ops::holds_still`]), or tied by a constraint (made one with the origin, laid on an axis, sized from another point).
+- `fn centre_held(sketch: &SketchRec, centre: Id<SketchPointRec>) -> bool` - Whether the centre of an arc is bound: held still itself ([`qymcad_ops::held_points`]), or tied by a constraint (made one with the origin, laid on an axis, sized from another point).
 - `fn grip_rim(state: &ToolState, sketch: &SketchRec) -> Option<Rim>` - The arc the tool sizes, once a drag of its curve has begun: the grip holds the arc alone, no point.
 - `fn rim_places(sketch: &SketchRec, rim: Rim, to: Point2) -> Option<Vec<qymcad_ops::PointPlace>>` - The places of `rim` sized by the pointer at `to` ([`RimWay`]).
 - `struct Grip` - What a press takes: the points it drags and where it took them.
@@ -1429,7 +1430,7 @@ The tangent handles of the splines of the open sketch, laid once on its sheet an
 - `pub struct SketchHandles` - THE TANGENT HANDLES of the splines picked in the open sketch, laid on its sheet: the value the pick hits ([`HitLayout`]) and the painters draw ([`DrawLayout`]).
 - `impl SketchHandles`
   - `pub fn lay(ask: &HandlesAsk<'_>, sheet: &Sheet) -> SketchHandles` - The handles of the splines `ask` picks, laid on `sheet`.
-- `fn with_handles<'s>(sketch: &'s SketchRec, picked: &[Picked]) -> Vec<&'s EntityRec>` - The splines of `sketch` whose handles show: picked by their curve or by one of their nodes, no copy an offset holds.
+- `fn with_handles<'s>(sketch: &'s SketchRec, picked: &[Picked]) -> Vec<&'s EntityRec>` - The splines of `sketch` whose handles show: picked by their curve or by one of their nodes, no other curve picked beside them, and no copy an offset holds.
 - `fn role_of(ask: &HandlesAsk<'_>, spline: &EntityRec, node: u32) -> OverlayRole` - How the handle of node `node` of `spline` is drawn: dragged, under the pointer, or at rest.
 - `impl HitLayout for SketchHandles`
   - `fn id(&self) -> LayoutId`

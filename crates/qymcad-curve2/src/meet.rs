@@ -361,9 +361,8 @@ fn ends_on(pair: &Both<'_, Curve>) -> Vec<Found> {
     if let Some(ends) = first.ends() {
         let range = first.range();
         for end in [EndOf { t: range.from, at: ends.start }, EndOf { t: range.to, at: ends.end }] {
-            let on = second.nearest(end.at);
-            let gap = on.point.distance(end.at);
-            if gap <= pair.touch {
+            if let Some(on) = second.nearest_within(end.at, Length::mm(pair.touch)) {
+                let gap = on.point.distance(end.at);
                 let meeting = Meeting { on_first: end.t, on_second: on.t, at: end.at.lerp(on.point, 0.5) };
                 out.push(Found::new(meeting, Apart { gap, touch: pair.touch, merge: pair.merge }));
             }
@@ -372,9 +371,8 @@ fn ends_on(pair: &Both<'_, Curve>) -> Vec<Found> {
     if let Some(ends) = second.ends() {
         let range = second.range();
         for end in [EndOf { t: range.from, at: ends.start }, EndOf { t: range.to, at: ends.end }] {
-            let on = first.nearest(end.at);
-            let gap = on.point.distance(end.at);
-            if gap <= pair.touch {
+            if let Some(on) = first.nearest_within(end.at, Length::mm(pair.touch)) {
+                let gap = on.point.distance(end.at);
                 let meeting = Meeting { on_first: on.t, on_second: end.t, at: on.point.lerp(end.at, 0.5) };
                 out.push(Found::new(meeting, Apart { gap, touch: pair.touch, merge: pair.merge }));
             }

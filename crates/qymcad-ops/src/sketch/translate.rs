@@ -364,13 +364,6 @@ pub(super) fn held_by_layer(sketch: &SketchRec, point: Id<SketchPointRec>) -> bo
     sketch.frame.holds(point) || laid_by_layer(sketch).contains(&point)
 }
 
-/// Whether no solve moves `point`: the frame or what a projection or an offset lays holds it, or a pin.
-#[must_use]
-pub fn holds_still(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool {
-    held_by_layer(sketch, point)
-        || sketch.constraints.iter().any(|c| matches!(c.kind, ConstraintKind::Fixed { point: p } if p == point))
-}
-
 /// The points a projection that follows its body or an offset lays: each is pinned by what lays it.
 pub(super) fn laid_by_layer(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>> {
     let mut laid = BTreeSet::new();

@@ -10,7 +10,7 @@
 //! to be one spline.
 
 use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Segment2, SplineThrough, Sweep};
-use qymcad_io::{FormatId, ReadLimits, read_drawing, write_drawing};
+use qymcad_io::{FileUnit, FileUnitSeen, FormatId, ReadLimits, read_drawing, write_drawing};
 use qymcad_math::{Angle, Length, Point2, Vec2};
 
 /// The sag the curves are laid with to be compared.
@@ -86,6 +86,7 @@ fn an_ellipse_and_a_spline_written_to_dxf_come_back_as_themselves() {
         failures.push(format!("the file holds {counted:?} ELLIPSE, SPLINE and LINE, not [2, 1, 0]"));
     }
     let back = read_drawing(&bytes, FormatId::Dxf, &ReadLimits::STANDARD).expect("the DXF is read back");
+    assert_eq!(back.unit, FileUnitSeen::Stated(FileUnit::Millimetre), "the DXF names no unit");
     if !back.left_out.is_empty() {
         failures.push(format!("left out {:?}", back.left_out));
     }

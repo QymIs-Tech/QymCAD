@@ -342,10 +342,7 @@ impl<T: Copy> Contour<T> {
     /// segments and arcs, within the sag of the exact box for an ellipse and a spline.
     #[must_use]
     pub fn bounds(&self) -> Box2 {
-        Box2::of_points(self.edges.iter().flat_map(|edge| match edge.curve.bounds() {
-            Box2::Spanned(span) => vec![span.min, span.max],
-            Box2::Empty => Vec::new(),
-        }))
+        self.edges.iter().fold(Box2::Empty, |held, edge| held.union(edge.curve.bounds()))
     }
 
     /// The length of the contour: the sum of the lengths of its edges.

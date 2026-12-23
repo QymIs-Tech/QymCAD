@@ -85,6 +85,9 @@ impl<T: Copy> Region<T> {
 pub struct Regions<T: Copy> {
     /// Every region: the smallest faces the curves enclose, each with its holes.
     pub list: Vec<Region<T>>,
+    /// The region each lies directly inside, both by their places in [`Regions::list`]: the one of whose holes the
+    /// outline of its piece of the drawing is. `None` for a region in no other.
+    pub inside: Vec<Option<usize>>,
     /// The outline of every connected piece of the drawing that encloses any area, counter-clockwise: the regions
     /// lying inside it touch it from within. A curve that bounds nothing (an open chain) has no outline.
     pub outlines: Vec<Contour<T>>,
@@ -182,11 +185,13 @@ fn arranged<T: Copy>(curves: &[TaggedCurve<T>], how: Arranging) -> Walked<T> {
     let tolerance = weld_of(how.tolerance);
     let pieces = how.pieces;
     let mut left = Vec::new();
-    let graph = cut::cut(curves, cut::Cutting { tolerance, laid: pieces, touch: cut::Touch::OfTheCurves }, &mut left);
+    let cutting = cut::Cutting { tolerance, laid: pieces, touch: cut::Touch::OfTheCurves, threads: None };
+    let graph = cut::cut(curves, cutting, &mut left);
     let faces = walk::faces(&graph, curves, tolerance, pieces, how.record);
     Walked {
         regions: Regions {
             list: faces.regions,
+            inside: faces.inside,
             outlines: faces.outlines,
             left,
             covered: graph.covered,

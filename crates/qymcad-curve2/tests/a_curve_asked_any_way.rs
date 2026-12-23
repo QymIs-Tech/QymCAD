@@ -348,3 +348,34 @@ fn a_turned_ellipse_is_met_by_its_major_axis_at_an_eighth_from_either_end() {
         "the axis meets the ellipse at {on_axis:?} of its way, not at 0.125 and 0.875"
     );
 }
+
+/// A place asked for within a distance is the nearest place where that is as near, and none where it is farther: for
+/// every kind, points in a net over its box and past it, and its own ends.
+#[test]
+fn the_place_within_a_distance_is_the_nearest_place_or_none() {
+    let mut failures = Vec::new();
+    for k in kinds() {
+        let ends = k.curve.ends().into_iter().flat_map(|ends| [ends.start, ends.end]);
+        let net = (-12..=12).flat_map(|i| (-12..=12).map(move |j| Point2 { x: f64::from(i), y: f64::from(j) }));
+        for p in net.chain(ends) {
+            let nearest = k.curve.nearest(p);
+            let off = nearest.point.distance(p);
+            for within in [0.0, 0.1, 1.0, 5.0] {
+                match k.curve.nearest_within(p, Length::mm(within)) {
+                    Some(at) if (at.point.distance(p) - off).abs() > 1e-9 => {
+                        failures.push(format!("{}: {p:?} within {within}: {:?}, not {off}", k.name, at.point));
+                    }
+                    Some(_) if off > within + 1e-9 => {
+                        failures.push(format!("{}: {p:?} stands {off} off, answered within {within}", k.name));
+                    }
+                    None if off < within - 1e-9 => {
+                        failures.push(format!("{}: {p:?} stands {off} off, not found within {within}", k.name));
+                    }
+                    Some(_) | None => {}
+                }
+            }
+        }
+    }
+    failures.truncate(12);
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

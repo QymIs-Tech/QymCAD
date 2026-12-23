@@ -145,6 +145,7 @@ fn laid() -> Laid {
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: qymcad_doc::RememberedRegions::default(),
     };
     Laid { sketch, points: alone, curves }
 }

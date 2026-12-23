@@ -97,10 +97,7 @@ fn sketch_curves(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) 
     }
     for sketch in probe.scene.sketches().iter().filter(|s| probe.takes_pass(s.look.pass)) {
         for item in &sketch.curves {
-            let Some(near) = nearest_on_curve(probe, sketch, &item.curve) else { continue };
-            if near.off > within {
-                continue;
-            }
+            let Some(near) = nearest_on_curve(probe, On { sketch, curve: &item.curve }, within) else { continue };
             let ranked = match item.usage {
                 EntityUse::Geometry => near.off,
                 EntityUse::Construction => near.off + CONSTRUCTION_YIELDS,
@@ -115,6 +112,15 @@ fn sketch_curves(probe: &Probe<'_>, within: f64, out: &mut Vec<Candidate<Hit>>) 
     }
 }
 
+/// A curve of a sketch shown.
+#[derive(Clone, Copy)]
+pub(crate) struct On<'a> {
+    /// The sketch.
+    pub(crate) sketch: &'a SceneSketch,
+    /// The curve, in its units.
+    pub(crate) curve: &'a Curve,
+}
+
 /// The place of a sketch's curve nearest the pointer on the screen.
 pub(crate) struct CurveNear {
     /// How far from the pointer, in logical points.
@@ -125,17 +131,19 @@ pub(crate) struct CurveNear {
 
 /// The place of `curve` of `sketch` nearest the pointer on the screen: the curve laid as the view draws it (within the
 /// sag of its scale), the nearest of its pieces on the screen, and the place of the exact curve nearest the point of
-/// that piece.
-pub(crate) fn nearest_on_curve(probe: &Probe<'_>, sketch: &SceneSketch, curve: &Curve) -> Option<CurveNear> {
+/// that piece; `None` where the curve passes farther than `within` logical points off, its exact place not asked.
+pub(crate) fn nearest_on_curve(probe: &Probe<'_>, on: On<'_>, within: f64) -> Option<CurveNear> {
+    let On { sketch, curve } = on;
     let laid: Vec<Point3> = curve.polyline(probe.sag()).into_iter().map(|p| sketch.lift(p)).collect();
     let mut best = Best::least();
     for pair in laid.windows(2) {
         let piece = DrawnPiece { from: pair[0], to: pair[1] };
         let Some(off) = piece_off(probe, piece) else { continue };
-        best.offer_with(off, || curve.nearest(sketch.frame.project(probe.nearest_on_piece(piece))).point);
+        best.offer(off, piece);
     }
-    let off = *best.measure()?;
-    best.found().map(|on_sheet| CurveNear { off, on_sheet })
+    let off = *best.measure().filter(|off| **off <= within)?;
+    let near = probe.nearest_on_piece(best.found()?);
+    Some(CurveNear { off, on_sheet: curve.nearest(sketch.frame.project(near)).point })
 }
 
 /// The pieces of a sketch's curve on the screen, for the boxes: `None` when a point stands behind the eye.

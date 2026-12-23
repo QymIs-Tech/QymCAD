@@ -211,6 +211,7 @@ fn dimension_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>, rows: &mut Rows
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: RememberedRegions::default(),
     };
     edit.sketches().insert(record).expect("a fresh sketch id");
     let node = fixture::node(edit, part, FeatureKind::Sketch(sketch));

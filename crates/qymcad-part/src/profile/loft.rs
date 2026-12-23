@@ -8,9 +8,10 @@
 //! the contour of the section is clicked on it, taking the sketch's place in the order; the node keeps contours only,
 //! so a reopened loft runs through the contours it was made through.
 
+use qymcad_curve2::arrange::Pieces;
 use qymcad_doc::{
-    AnyId, ContourRec, ContourUse, DocView, FaceRef, FeatureCode, FeatureKind, Id, ItemRef, LoftFeature, LoftResult,
-    LoftSection, LoftWalls, Refusal, RefusalPlace, SketchRec, TopoKind,
+    AnyId, ContourRec, ContourUse, DocView, FaceRef, FeatureCode, FeatureKind, Id, ItemRef, LaidCurves, LoftFeature,
+    LoftResult, LoftSection, LoftWalls, Refusal, RefusalPlace, SketchRec, TopoKind,
 };
 use qymcad_math::{Box3, Point2, Point3};
 use qymcad_notice::Notice;
@@ -516,11 +517,12 @@ fn section_under(pick: &Pick, read: &ToolRead<'_>) -> Option<Hit> {
         }
         let here = plane.project(at);
         let Some(record) = read.doc.sketch(sketch) else { continue };
-        for contour in closed_contours(read.doc, sketch) {
-            let outline =
-                record.contours.get(contour).and_then(|c| record.contour_outline(c, qymcad_doc::LaidCurves::Nothing));
+        let closed: Vec<&ContourRec> =
+            closed_contours(read.doc, sketch).into_iter().filter_map(|c| record.contours.get(c)).collect();
+        let outlines = record.contour_outlines(&closed, LaidCurves::Nothing, Pieces::Joined);
+        for (contour, outline) in closed.iter().zip(outlines) {
             if let Some(outline) = outline.filter(|outline| outline.contains(here)) {
-                best.offer(outline.signed_area().abs(), Hit::Contour { sketch, contour });
+                best.offer(outline.signed_area().abs(), Hit::Contour { sketch, contour: contour.id });
             }
         }
     }

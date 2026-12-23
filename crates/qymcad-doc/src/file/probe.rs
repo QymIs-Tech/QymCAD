@@ -266,6 +266,12 @@ impl Serializer for &mut Walk {
         Ok(())
     }
 
+    /// The walk takes the bytes of an embedded file as one run, as the key of the document does: walked one by one, a
+    /// mesh of 55 MB held the window for 220 ms at every edit.
+    fn is_human_readable(&self) -> bool {
+        false
+    }
+
     fn serialize_bytes(self, _value: &[u8]) -> Result<(), Stop> {
         Ok(())
     }

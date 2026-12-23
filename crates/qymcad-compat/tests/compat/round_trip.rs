@@ -6,7 +6,7 @@ use std::io::{Cursor, Read, Write};
 
 use qymcad_compat::{SCHEMA, UpgradeRefusal, upgrade};
 use qymcad_doc::{DocumentFile, from_file};
-use qymcad_io::{Bundle, BundleKind, FileRefusal, ReadLimits, read_bundle, write_bundle};
+use qymcad_io::{Bundle, BundleKind, FileRefusal, ReadLimits, Writing, read_bundle, write_bundle};
 use qymcad_ops::OpsSettle;
 use qymcad_threads::{ThreadCount, ThreadPool};
 use zip::ZipArchive;
@@ -27,7 +27,7 @@ fn written(document: DocumentFile) -> Vec<u8> {
         kept: None,
         names: None,
     };
-    write_bundle(&bundle, None).expect("a bundle written")
+    write_bundle(&bundle, Writing::default()).expect("a bundle written")
 }
 
 /// An entry of a bundle and the text it is to hold.
@@ -151,7 +151,7 @@ fn a_file_of_schema_three_opens_as_it_is_with_its_cache_and_its_picture() {
         kept: None,
         names: None,
     };
-    let current = write_bundle(&bundle, None).expect("a bundle written");
+    let current = write_bundle(&bundle, Writing::default()).expect("a bundle written");
     let mut zip = ZipArchive::new(Cursor::new(current.as_slice())).expect("a zip");
     let mut head = String::new();
     zip.by_name("bundle.ron").expect("a head").read_to_string(&mut head).expect("its text");

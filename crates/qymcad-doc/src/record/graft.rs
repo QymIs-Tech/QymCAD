@@ -173,6 +173,7 @@ fn each_carried(graft: &Graft, f: &mut dyn FnMut(AnyId, &RefSet)) {
             projections,
             offsets,
             contours,
+            remembered: _,
         } = sketch;
         hand_store(points, f);
         hand_store(entities, f);

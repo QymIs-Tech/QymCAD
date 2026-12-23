@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use qymcad_math::Rgb;
 
@@ -27,6 +27,7 @@ pub struct SourceRec {
     /// The bytes of the file as read. Shared, so an undo step, a copy of the document and the file schema hold the
     /// one buffer of an embedded original of tens of megabytes instead of copying it. The file schema writes them to
     /// the bundle beside the document, not into the document text.
+    #[serde(serialize_with = "file_bytes")]
     pub bytes: Arc<[u8]>,
     /// The files it read beside itself when it came in, in the order read; none for a file that reads alone.
     #[serde(default)]
@@ -40,7 +41,14 @@ pub struct SideRec {
     /// The name the original gives it, relative to the original: `scene.bin`, `textures/wood.png`.
     pub name: String,
     /// The bytes, shared as the original's are.
+    #[serde(serialize_with = "file_bytes")]
     pub bytes: Arc<[u8]>,
+}
+
+/// The bytes of a file as one run of bytes, not as a sequence of numbers: the key of the document digests them whole
+/// (`key/feed.rs`). A text form keeps the sequence, which is what its reader takes.
+fn file_bytes<S: Serializer>(bytes: &Arc<[u8]>, serializer: S) -> Result<S::Ok, S::Error> {
+    if serializer.is_human_readable() { bytes.serialize(serializer) } else { serializer.serialize_bytes(bytes) }
 }
 
 /// The colours files gave. Keyed by the part, because a colour belongs to the part, not to a mesh or a body made by
@@ -146,7 +154,14 @@ pub const MAX_PALETTE: usize = 255;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TriangleColours {
     palette: Vec<Rgb>,
+    #[serde(serialize_with = "place_bytes")]
     places: Vec<u8>,
+}
+
+/// The places of the colours as one run of bytes, by the rule of [`file_bytes`]: a mesh of a million triangles holds a
+/// million of them.
+fn place_bytes<S: Serializer>(places: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+    if serializer.is_human_readable() { places.serialize(serializer) } else { serializer.serialize_bytes(places) }
 }
 
 impl TriangleColours {

@@ -12,6 +12,7 @@ license.workspace = true
 [dependencies]
 qymcad-math.workspace = true
 qymcad-phrase.workspace = true
+qymcad-threads.workspace = true
 qymcad-value.workspace = true
 serde.workspace = true
 rustc-hash.workspace = true

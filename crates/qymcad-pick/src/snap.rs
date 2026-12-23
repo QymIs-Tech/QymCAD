@@ -37,7 +37,7 @@ const GRID_LEAST: f64 = 0.1;
 /// How much farther than the reach of a snap a curve may pass the pointer and still be asked for places, in logical
 /// points: every place offered lies on its curve and is taken within the reach of a snap, so a curve farther than
 /// that offers nothing. Crossing every pair of 70 000 pieces each frame took 15 s.
-const NEAR_MARGIN: f64 = 1.0;
+pub(crate) const NEAR_MARGIN: f64 = 1.0;
 
 /// How long the pieces of the axes and grid lines crossed with the curves near the pointer are, in reaches of a snap
 /// either side of the pointer.
@@ -314,7 +314,7 @@ impl<'s, 'a> Snapper<'s, 'a> {
             .curves
             .iter()
             .filter(|c| !c.stands_on.iter().any(|id| ask.moving.contains(id)))
-            .filter(|c| c.curve.nearest(here).point.distance(here) <= reach_mm)
+            .filter(|c| c.curve.nearest_within(here, Length::mm(reach_mm)).is_some())
             .collect();
         let near_centre_lines = centre_lines(scene.sketch)
             .into_iter()

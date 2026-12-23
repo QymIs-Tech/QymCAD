@@ -1,11 +1,12 @@
 //! DXF write: an R2000 drawing with an ENTITIES section of LINE, CIRCLE, ARC, ELLIPSE and SPLINE, each curve the
-//! entity it is - R2000 is the first version whose readers take an ELLIPSE and a SPLINE as plainly as a LINE.
+//! entity it is, in millimetres as its header names - R2000 is the first version whose readers take an ELLIPSE and a
+//! SPLINE as plainly as a LINE.
 //!
 //! DXF runs Y upwards as the sketch does. Arcs and ellipses in DXF run counter-clockwise from start to end, so a
 //! clockwise curve has its ends swapped.
 
 use dxf::entities::{Arc, Circle, Ellipse, Entity, EntityType, Line, Spline};
-use dxf::enums::AcadVersion;
+use dxf::enums::{AcadVersion, Units};
 use dxf::{Drawing, Point, Vector};
 use qymcad_curve2::{Arc2, BSpline, Curve, EllipseArc2, Sweep};
 use qymcad_math::{Angle, Point2, Vec2};
@@ -20,6 +21,7 @@ const WHOLE: f64 = 1e-12;
 pub(crate) fn write(curves: &[Curve]) -> Result<Vec<u8>, FileRefusal> {
     let mut drawing = Drawing::new();
     drawing.header.version = AcadVersion::R2000;
+    drawing.header.default_drawing_units = Units::Millimeters;
     for curve in curves {
         let specific = match curve {
             Curve::Line(s) => EntityType::Line(Line::new(at(s.from), at(s.to))),

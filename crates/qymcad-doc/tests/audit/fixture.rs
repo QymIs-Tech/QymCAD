@@ -174,6 +174,7 @@ pub(super) fn sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>, plane: SketchP
         projections: Store::default(),
         offsets: Store::default(),
         contours: [contour].into_iter().collect(),
+        remembered: RememberedRegions::default(),
     };
     edit.sketches().insert(record).expect("a fresh sketch id");
     node(edit, part, FeatureKind::Sketch(ids.sketch));

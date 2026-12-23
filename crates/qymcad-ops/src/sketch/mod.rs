@@ -107,7 +107,6 @@ pub use standings::{
 };
 pub use touch::{Tangency, TouchPair, tangency};
 pub(crate) use translate::KeptProblem;
-pub use translate::holds_still;
 pub use translate::{dimension_measure, held_points, sketch_problem};
 
 /// Why the check of a drawing refuses `shape` drawn in `sketch`, by the same check its request runs; `None` when it

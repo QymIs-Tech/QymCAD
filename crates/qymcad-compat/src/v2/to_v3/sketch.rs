@@ -210,6 +210,7 @@ fn one(cx: &mut Ctx<'_>, sketch: &Sketch, ordinal: u32, made: &mut Sketches) -> 
         projections: projections(cx, sketch)?.into_iter().collect(),
         offsets: offsets.into_iter().collect(),
         contours: contours.records.into_iter().collect(),
+        remembered: qymcad_doc::RememberedRegions::default(),
     };
     record.mark_by_loops(&contours.loops);
     Ok(record)

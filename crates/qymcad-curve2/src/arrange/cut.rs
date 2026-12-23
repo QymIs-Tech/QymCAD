@@ -1,12 +1,15 @@
 //! The curves cut at their meetings into exact pieces between welded nodes: the edges of the planar graph.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
-use qymcad_math::{Box2, Point2};
+use qymcad_math::{Box2, Point2, Span2};
+use qymcad_threads::{ThreadBudget, map_on};
 
+use super::kept::curve_bits;
 use super::{BoxPair, Curve, LeftCurve, LeftReason, Length, Pieces, TaggedCurve, meeting_boxes, tol};
 use crate::MeetReach;
 use crate::Span;
+use crate::contour::default_sag;
 use crate::meet::bend_radius;
 use crate::weld::Grid;
 
@@ -33,6 +36,33 @@ pub(super) struct Piece {
     pub(super) round: Round,
     /// What the node it ends at is to its curve: where something met it, or a node put in.
     pub(super) end: EndNode,
+}
+
+/// The point half way along a piece by its parameter, and how near the middle of another between the same nodes
+/// stands when the two lie on top of each other, mm.
+#[derive(Clone, Copy, Debug)]
+struct Middle {
+    at: Point2,
+    reach: f64,
+}
+
+impl Piece {
+    /// Whether a piece between the same two nodes, shaped `shape` with its middle at `middle`, lies on top of this one:
+    /// their middles stand together, or, as two splines over one way may run along it at different paces, the middle of
+    /// each stands on the other. Reported behaviour: an outline drawn twice was brought in cut at its corners, the
+    /// second also where it began; its pieces lay on the first ones with their middles elsewhere, both were kept, and
+    /// the shape bounded no region.
+    fn lies_under(&self, shape: &Curve, middle: Middle) -> bool {
+        let reach = middle.reach.min(self.reach);
+        if self.mid.distance(middle.at) <= reach {
+            return true;
+        }
+        let paced = |curve: &Curve| matches!(curve, Curve::Oval(_) | Curve::Spline(_));
+        let reach = Length::mm(reach);
+        (paced(&self.shape) || paced(shape))
+            && self.shape.nearest_within(middle.at, reach).is_some()
+            && shape.nearest_within(self.mid, reach).is_some()
+    }
 }
 
 /// What the node a piece ends at is to the piece's curve.
@@ -109,10 +139,12 @@ struct NodePair {
 
 /// How a cut is asked: the weld, how the pieces are laid, and the touch distance its boxes and its walk read.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Cutting {
+pub(super) struct Cutting<'t> {
     pub(super) tolerance: Length,
     pub(super) laid: Pieces,
     pub(super) touch: Touch,
+    /// The threads the pairs are met on; `None` for the calling thread alone. What is found does not depend on it.
+    pub(super) threads: Option<&'t ThreadBudget>,
 }
 
 /// The greatest touch distance a cut reads, mm: two pieces meeting at a node may end that far apart, and two curves
@@ -126,42 +158,47 @@ pub(super) enum Touch {
     Given(f64),
 }
 
-/// THE GRAPH OF THE CURVES: every curve that can be cut is cut at its meetings with the others, and its pieces are
-/// laid between welded nodes; the curves that cannot are put in `left`. Pieces of two curves that lie on top of each
-/// other (two rectangles sharing a side) are kept once, or the walk would find two ways along one place.
-pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut Vec<LeftCurve>) -> Graph {
-    let Cutting { tolerance, laid, touch } = asked;
-    qymcad_math::work::did(qymcad_math::work::WorkKind::CurveArranged, curves.len());
-    let admitted = admit(curves, left);
-    let curve_at = |place: usize| admitted.get(place).and_then(|&k| curves.get(k));
-    let kept: Vec<&Curve> = admitted.iter().filter_map(|&k| curves.get(k)).map(|c| &c.curve).collect();
-    let touch = match touch {
-        Touch::OfTheCurves => greatest_touch(&kept),
-        Touch::Given(touch) => touch,
-    };
-    let margin = Length::mm(tolerance.mm + touch);
-    let boxes: Vec<Box2> =
-        kept.iter().map(|c| if c.is_finite() { reach_box(c, margin) } else { Box2::Empty }).collect();
-    let mut marks: Vec<Vec<Mark>> = (0..admitted.len())
-        .map(|place| {
-            // a spline crossing itself is cut at both of its parameters there, as two curves are at their meeting
-            let own = curve_at(place).map_or_else(Vec::new, |c| c.curve.meet_itself());
-            own.into_iter()
-                .flat_map(|m| [m.on_first, m.on_second].map(|t| Mark { t, at: m.at, kind: MarkKind::Cut }))
-                .collect()
-        })
-        .collect();
-    for BoxPair { first, second } in meeting_boxes(&boxes) {
-        let (Some(one), Some(other)) = (curve_at(first), curve_at(second)) else { continue };
-        for m in one.curve.meet(&other.curve, MeetReach::Touch) {
-            let on_first = seam_side(
-                SeamAsk { round: &one.curve, partner: &other.curve, t: m.on_first, on_partner: m.on_second },
-                laid,
-            );
-            let on_second = seam_side(
-                SeamAsk { round: &other.curve, partner: &one.curve, t: m.on_second, on_partner: m.on_first },
-                laid,
-            );
+/// The curves of a cut that can be cut, which of them repeat an earlier one, and the box each reaches.
+struct Kept<'a> {
+    curves: &'a [&'a Curve],
+    repeats: &'a [Repeat],
+    boxes: &'a [Box2],
+}
+
+impl Kept<'_> {
+    /// Whether the curve at `place` repeats an earlier one.
+    fn repeated(&self, place: usize) -> bool {
+        self.repeats.get(place).is_some_and(|is| *is == Repeat::OfAnEarlier)
+    }
+}
+
+/// The places every one of the curves `kept` is cut at: its meetings with itself and with those whose boxes it reaches.
+fn marks_of(kept: &Kept<'_>, asked: Cutting<'_>) -> Vec<Vec<Mark>> {
+    let Cutting { laid, threads, .. } = asked;
+    let places: Vec<usize> = (0..kept.curves.len()).collect();
+    let mut marks: Vec<Vec<Mark>> = map_on(threads, &places, LEAST_RUN, |place| {
+        if kept.repeated(*place) {
+            return Vec::new();
+        }
+        // a spline crossing itself is cut at both of its parameters there, as two curves are at their meeting
+        let own = kept.curves.get(*place).map_or_else(Vec::new, |curve| curve.meet_itself());
+        own.into_iter()
+            .flat_map(|m| [m.on_first, m.on_second].map(|t| Mark { t, at: m.at, kind: MarkKind::Cut }))
+            .collect()
+    });
+    let pairs = meeting_boxes(kept.boxes);
+    let met =
+        map_on(threads, &pairs, LEAST_RUN, |pair| match (kept.curves.get(pair.first), kept.curves.get(pair.second)) {
+            (Some(one), Some(other)) => one.meet(other, MeetReach::Touch),
+            (None, _) | (_, None) => Vec::new(),
+        });
+    for (BoxPair { first, second }, met) in pairs.into_iter().zip(met) {
+        let (Some(one), Some(other)) = (kept.curves.get(first), kept.curves.get(second)) else { continue };
+        for m in met {
+            let on_first =
+                seam_side(SeamAsk { round: one, partner: other, t: m.on_first, on_partner: m.on_second }, laid);
+            let on_second =
+                seam_side(SeamAsk { round: other, partner: one, t: m.on_second, on_partner: m.on_first }, laid);
             if let Some(list) = marks.get_mut(first) {
                 list.push(Mark { t: on_first, at: m.at, kind: MarkKind::Cut });
             }
@@ -170,6 +207,30 @@ pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut
             }
         }
     }
+    marks
+}
+
+/// THE GRAPH OF THE CURVES: every curve that can be cut is cut at its meetings with the others, and its pieces are
+/// laid between welded nodes; the curves that cannot are put in `left`. Pieces of two curves that lie on top of each
+/// other (two rectangles sharing a side) are kept once, or the walk would find two ways along one place.
+pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting<'_>, left: &mut Vec<LeftCurve>) -> Graph {
+    let Cutting { tolerance, laid, touch, .. } = asked;
+    qymcad_math::work::did(qymcad_math::work::WorkKind::CurveArranged, curves.len());
+    let admitted = admit(curves, left);
+    let kept: Vec<&Curve> = admitted.iter().filter_map(|&k| curves.get(k)).map(|c| &c.curve).collect();
+    let touch = match touch {
+        Touch::OfTheCurves => greatest_touch(&kept),
+        Touch::Given(touch) => touch,
+    };
+    let margin = Length::mm(tolerance.mm + touch);
+    let repeats = repeats(&kept, tolerance);
+    let repeated = |place: usize| repeats.get(place).is_some_and(|is| *is == Repeat::OfAnEarlier);
+    let boxes: Vec<Box2> = kept
+        .iter()
+        .enumerate()
+        .map(|(place, c)| if c.is_finite() && !repeated(place) { reach_box(c, margin) } else { Box2::Empty })
+        .collect();
+    let marks = marks_of(&Kept { curves: &kept, repeats: &repeats, boxes: &boxes }, asked);
     let mut grid = Grid::new(tolerance);
     let mut pieces: Vec<Piece> = Vec::new();
     let mut seen: FxHashMap<NodePair, Vec<usize>> = FxHashMap::default();
@@ -178,6 +239,10 @@ pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut
     for (place, own) in marks.into_iter().enumerate() {
         let Some(&index) = admitted.get(place) else { continue };
         let Some(tagged) = curves.get(index) else { continue };
+        if repeated(place) {
+            covered.push(index);
+            continue;
+        }
         if laid == Pieces::AtMeetings && met_fewer_than_twice(&tagged.curve, &own) {
             alone.push(index);
             continue;
@@ -199,6 +264,92 @@ pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut
     }
     Graph { nodes: grid.points().to_vec(), pieces, touch, alone, covered }
 }
+
+/// The fewest curves or pairs of curves a thread is started for: two splines following on are met in some 0.1 ms.
+const LEAST_RUN: usize = 16;
+
+/// Whether a curve of a drawing is drawn in it before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Repeat {
+    /// It is the first on its place.
+    First,
+    /// An earlier curve runs over the same place: its pieces lie on the pieces of that one.
+    OfAnEarlier,
+}
+
+/// WHICH OF `curves` REPEAT AN EARLIER ONE: a spline number for number (its meetings are searched for, and a drawing
+/// holding each outline several times asks for the square of the copies), and a closed curve by the way it runs, within
+/// `tolerance`, wherever it begins and whichever way round it goes. Two closed curves on one place have no single place
+/// they meet at, so nothing else of the arrangement tells them for one. Reported behaviour: a drawing held each inner
+/// outline twice, the second begun at another point; the two bounded two regions on one place, one a hole of the
+/// other, and the shape could not be extruded.
+fn repeats(curves: &[&Curve], tolerance: Length) -> Vec<Repeat> {
+    let mut seen: FxHashSet<Vec<u64>> = FxHashSet::default();
+    let mut is: Vec<Repeat> = curves
+        .iter()
+        .map(|curve| {
+            let Curve::Spline(_) = curve else { return Repeat::First };
+            let mut bits = Vec::new();
+            curve_bits(curve, &mut bits);
+            if seen.insert(bits) { Repeat::First } else { Repeat::OfAnEarlier }
+        })
+        .collect();
+    // two curves on one place have one box: each is asked against those whose box begins where its own does alone
+    let mut loops: Vec<ClosedLoop<'_>> = curves
+        .iter()
+        .enumerate()
+        .filter(|(place, curve)| is.get(*place) == Some(&Repeat::First) && curve.is_closed())
+        .filter_map(|(place, curve)| match curve.bounds() {
+            Box2::Spanned(span) => Some(ClosedLoop { place, curve, span }),
+            Box2::Empty => None,
+        })
+        .collect();
+    loops.sort_by(|a, b| a.span.min.x.total_cmp(&b.span.min.x).then(a.place.cmp(&b.place)));
+    for (k, one) in loops.iter().enumerate() {
+        for other in loops.iter().skip(k + 1).take_while(|other| other.span.min.x - one.span.min.x <= BOX_OFF.mm) {
+            let later = one.place.max(other.place);
+            if is.get(later) == Some(&Repeat::First)
+                && one.runs_over(other, tolerance)
+                && let Some(slot) = is.get_mut(later)
+            {
+                *slot = Repeat::OfAnEarlier;
+            }
+        }
+    }
+    is
+}
+
+/// A closed curve of a drawing: its place in the list and its box.
+struct ClosedLoop<'a> {
+    place: usize,
+    curve: &'a Curve,
+    span: Span2,
+}
+
+impl ClosedLoop<'_> {
+    /// Whether this loop and `other` run over one place: their boxes are one, they are as long as each other to
+    /// [`AS_LONG`], and every place `other` is laid at stands on this one.
+    fn runs_over(&self, other: &ClosedLoop<'_>, tolerance: Length) -> bool {
+        if self.span.min.distance(other.span.min) > BOX_OFF.mm || self.span.max.distance(other.span.max) > BOX_OFF.mm {
+            return false;
+        }
+        let long = self.curve.length();
+        (other.curve.length() - long).abs() <= AS_LONG * long
+            && other
+                .curve
+                .places(default_sag(other.curve))
+                .into_iter()
+                .all(|t| self.curve.nearest_within(other.curve.at(t), tolerance).is_some())
+    }
+}
+
+/// How far apart the boxes of two loops on one place may stand: the box of an ellipse or a spline is read off the
+/// points it is laid at, which stand elsewhere from another start.
+const BOX_OFF: Length = Length::mm(2.0 * tol::SAG_MAX.mm);
+
+/// How far apart, as a share, the lengths of two loops on one place may stand: a loop that runs twice over the way of
+/// another is twice as long, and the length of one ellipse is summed a little otherwise from another start.
+const AS_LONG: f64 = 0.01;
 
 /// A meeting on a whole circle whose seam side is asked: the circle, the curve meeting it, the parameter on each.
 #[derive(Clone, Copy)]
@@ -522,8 +673,9 @@ fn lay_pieces(
         let span = Span { from: end.from.t, to: end.to.t };
         let mid = laid.curve.at(middle(laid.curve, span));
         let key = NodePair { low: end.from.node.min(end.to.node), high: end.from.node.max(end.to.node) };
+        let shape = laid.curve.piece(span);
         let on_top = seen.get(&key).is_some_and(|list| {
-            list.iter().filter_map(|&p| pieces.get(p)).any(|p| p.mid.distance(mid) <= reach.min(p.reach))
+            list.iter().filter_map(|&p| pieces.get(p)).any(|p| p.lies_under(&shape, Middle { at: mid, reach }))
         });
         if on_top {
             on_others += 1;
@@ -534,7 +686,7 @@ fn lay_pieces(
         pieces.push(Piece {
             curve: laid.index,
             span,
-            shape: laid.curve.piece(span),
+            shape,
             mid,
             reach,
             from: end.from.node,

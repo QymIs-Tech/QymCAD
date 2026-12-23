@@ -9,9 +9,10 @@ mod holes;
 
 use super::cut::{EndNode, Graph, Piece, Round};
 use super::{Contour, ContourRefusal, Curve, Length, Pieces, Region, Step, TaggedCurve, Walk};
+use crate::Map2;
 use crate::contour::edge_area;
 use crate::{Span, Sweep, TaggedEdge, Winding};
-use holes::{FacesFound, holes_of};
+use holes::{FacesFound, Placed, holes_of};
 
 /// The share of a piece's parameter range the curvature of an ellipse or a spline is read over at its start: fine
 /// enough to see the bend at the node, coarse enough to stay clear of rounding (a piece of 1 m is read over 1 mm).
@@ -74,6 +75,8 @@ enum Side {
 /// What the walk found.
 pub(super) struct Faces<T: Copy> {
     pub(super) regions: Vec<Region<T>>,
+    /// The region whose hole every region stands in, by its place.
+    pub(super) inside: Vec<Option<usize>>,
     pub(super) outlines: Vec<Contour<T>>,
     pub(super) refused: Vec<ContourRefusal>,
     /// Every walk as walked, where they were asked for.
@@ -128,6 +131,26 @@ impl<T: Copy> Found<T> {
     pub(super) fn of_groups(faced: Faced<T>) -> Found<T> {
         let Faced { inner, outer, refused, alone } = faced;
         Found { inner, outer, refused, alone, walked: Vec::new() }
+    }
+
+    /// The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
+    pub(super) fn shifted(&self, by: Vec2) -> Found<T> {
+        let map = Map2::shift(by);
+        let face = |f: &Face<T>| Face {
+            contour: f.contour.transformed(map),
+            sample: f.sample + by,
+            start: f.start,
+            component: f.component,
+            area: f.area,
+        };
+        let circle = |a: &Alone<T>| Alone { curve: a.curve, made: a.made.clone().map(|made| made.transformed(map)) };
+        Found {
+            inner: self.inner.iter().map(face).collect(),
+            outer: self.outer.iter().map(face).collect(),
+            refused: self.refused.clone(),
+            alone: self.alone.iter().map(circle).collect(),
+            walked: Vec::new(),
+        }
     }
 }
 
@@ -256,7 +279,8 @@ pub(super) fn found<T: Copy>(
 /// itself, then the regions in the order walked; the walks that made no contour, then the circles that made none.
 pub(super) fn assembled<T: Copy>(found: Found<T>) -> Faces<T> {
     let Found { inner, outer, refused, alone, walked } = found;
-    let mut holes = holes_of(FacesFound { inner: &inner, outer: &outer }).into_iter();
+    let Placed { holes, stands_in } = holes_of(FacesFound { inner: &inner, outer: &outer });
+    let mut holes = holes.into_iter();
     let mut regions: Vec<Region<T>> = Vec::with_capacity(alone.len() + inner.len());
     let mut refused: Vec<ContourRefusal> = refused.into_iter().map(|r| r.refusal).collect();
     for circle in alone {
@@ -265,9 +289,12 @@ pub(super) fn assembled<T: Copy>(found: Found<T>) -> Faces<T> {
             Err(refusal) => refused.push(refusal),
         }
     }
+    // a circle left alone is no hole of the region round it, and stands in none
+    let ahead = regions.len();
+    let inside = vec![None; ahead].into_iter().chain(stands_in.into_iter().map(|at| at.map(|k| k + ahead))).collect();
     regions
         .extend(inner.into_iter().map(|face| Region { outer: face.contour, holes: holes.next().unwrap_or_default() }));
-    Faces { regions, outlines: outer.into_iter().map(|face| face.contour).collect(), refused, walks: walked }
+    Faces { regions, inside, outlines: outer.into_iter().map(|face| face.contour).collect(), refused, walks: walked }
 }
 
 /// A walk as walked, spikes and all: a step a piece, its tag and its ends in the way the walk goes along it.

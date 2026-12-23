@@ -193,8 +193,8 @@ impl<T: Copy + PartialEq> Grouping<T> {
             joined_anew.push(number);
             let near = self.grid.near(reach);
             tried += near.len();
-            // a box the grid offers is a group touched only where the two boxes meet: a wide box is offered to every
-            // query, and joined again it asks every box of the drawing
+            // the grid offers by whole cells: a box offered is a group touched only where the two boxes meet, or a
+            // group beside the curve is joined and cut again for nothing
             for near in near {
                 if let Some(held) = self.held.get(&near)
                     && boxes_meet(Boxes { one: reach, other: held.reach })

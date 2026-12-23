@@ -4,7 +4,8 @@
 //! frame is written by the hold of the gesture ([`History::gesture_hold`], [`DragHold::frame`]); both finish by the
 //! same door ([`History::gesture_finish_after`] with [`after_frames`]). Every frame shows the same points to the bit,
 //! the same contours and is refused or not alike; the drag ends in the same document (the same key, the same sketches, the
-//! same ids handed out) and one step, which undo takes back to the document the drag began on.
+//! same ids handed out) and one step, which undo takes back to the document the drag began on. No drag here grips a
+//! second point beside a first one its constraints hold behind the pointer: the hold alone knows how far the pointer went.
 //!
 //! The documents: a sketch drawn here (a rectangle, a circle in it, a stick dragged through it), the shipped
 //! examples, and the private samples where this tree has them (passed over where it has not).

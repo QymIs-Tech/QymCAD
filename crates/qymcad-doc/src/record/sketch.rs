@@ -32,6 +32,7 @@ impl Walk for SketchRec {
             projections: _,
             offsets: _,
             contours: _,
+            remembered: _,
         } = self;
         walk_own(w, id);
         match plane {
@@ -69,6 +70,7 @@ impl Walk for SketchRec {
             projections,
             offsets,
             contours,
+            remembered: _,
         } = self;
         walk_store(points, w);
         walk_store(entities, w);

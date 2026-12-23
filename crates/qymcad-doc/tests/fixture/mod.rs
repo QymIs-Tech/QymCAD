@@ -298,6 +298,7 @@ pub(crate) fn sketch(edit: &mut Edit<'_>) -> Id<SketchRec> {
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: qymcad_doc::RememberedRegions::default(),
     };
     edit.sketches().insert(made).expect("a sketch")
 }

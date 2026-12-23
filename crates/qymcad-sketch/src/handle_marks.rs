@@ -4,10 +4,13 @@
 //!
 //! The handles of a spline show while it is picked by its curve or by one of its nodes:
 //! shown on every spline of a sketch they covered the drawing, and one standing under a point
-//! took the point's drag. A copy an offset holds shows none: it is laid again from the curve offset. A handle is a stem
-//! from its node to the end of the tangent the spline leaves the node by and a dot there of 3.5 points with a dark
-//! ring; the handle under the pointer is drawn at 5 points in the colour of a preview, the one being dragged at 5 points
-//! in the colour of what is moving.
+//! took the point's drag. Two curves picked or more show none: they are picked to be moved together, and a drawing of
+//! 3 236 curves picked whole stood under its own handles, a press meant to move it bending one spline. A copy an offset
+//! holds shows none: it is laid again from the curve offset. A handle is a stem from its node to the end of the tangent
+//! the spline leaves the node by and a dot there of 3.5 points with a dark ring; the handle under the pointer is drawn
+//! at 5 points in the colour of a preview, the one being dragged at 5 points in the colour of what is moving.
+
+use std::collections::HashSet;
 
 use qymcad_curve2::Curve;
 use qymcad_doc::{AnyId, EntityKind, EntityRec, ItemRef, SketchRec};
@@ -78,9 +81,15 @@ impl SketchHandles {
     }
 }
 
-/// The splines of `sketch` whose handles show: picked by their curve or by one of their nodes, no copy an offset holds.
+/// The splines of `sketch` whose handles show: picked by their curve or by one of their nodes, no other curve picked
+/// beside them, and no copy an offset holds.
 fn with_handles<'s>(sketch: &'s SketchRec, picked: &[Picked]) -> Vec<&'s EntityRec> {
-    let chosen = |item: AnyId| picked.iter().any(|p| p.item == ItemRef::Record(item));
+    let curves = picked.iter().filter(|p| matches!(p.item, ItemRef::Record(AnyId::Entity(_))));
+    if curves.take(2).count() > 1 {
+        return Vec::new();
+    }
+    let picked: HashSet<ItemRef> = picked.iter().map(|p| p.item).collect();
+    let chosen = |item: AnyId| picked.contains(&ItemRef::Record(item));
     sketch
         .entities
         .iter()

@@ -2,36 +2,19 @@
 //! text made. A hand-written list of fields kept missing some (a document's title, a part's colour, a circle's radius,
 //! a sketch's notes), and a forgotten field is a lost edit: the document looks saved and closing it loses the change.
 //!
-//! A number goes in as its bits, a string as its bytes, a variant as its index, a sequence with its length. Each item is
-//! preceded by a tag of its kind, so `None` and an empty list, or a unit variant and a number, never feed the same
-//! bytes. A map goes in regardless of the order it iterates in - each entry is hashed on its own and the results are
-//! added - because two equal maps may iterate in different orders, and the key must not call that an edit.
+//! A number goes in as its bits, a string as its bytes, the bytes of a file as their digest, a variant as its index, a
+//! sequence with its length. Each item is preceded by a tag of its kind, so `None` and an empty list, or a unit variant
+//! and a number, never feed the same bytes. A map goes in regardless of the order it iterates in - each entry is hashed
+//! on its own and the results are added - because two equal maps may iterate in different orders, and the key must not
+//! call that an edit.
 //!
 //! The hash is FNV-1a over 128 bits, written out here rather than taken from the standard library: the standard hasher
 //! may change between compiler releases, and the key is stamped into the cache section of a saved file.
 
 use core::fmt;
 
+use qymcad_math::spread;
 use serde::ser::{self, Serialize};
-
-/// The two odd multipliers of [`spread`]: the 128-bit multiplier and increment of the PCG generator, each odd.
-const SPREAD_FIRST: u128 = 0x2360_ed05_1fc6_5da4_4385_df64_9fcc_f645;
-const SPREAD_SECOND: u128 = 0x5851_f42d_4c95_7f2d_1405_7b7e_f767_814f;
-
-/// THE HASH OF AN ENTRY OF A MAP SPREAD OVER ALL ITS BITS before the entries are summed (a map is fed in any order of
-/// its entries, so their hashes are added). FNV-1a leaves the low bits of a hash depending on the low bits of the
-/// bytes alone, and the sum of the raw hashes of two entries that differ in a few bits cancelled: two points of a sketch
-/// with ids one apart, mirrored about the y axis, moved together along it left the key of the document as it was, and
-/// the edit was taken for no change. Xor-shifts and odd multiplies, each a bijection of the 128 bits, make every bit of
-/// the result depend on every bit of the entry.
-fn spread(bits: u128) -> u128 {
-    let mut x = bits;
-    x ^= x >> 67;
-    x = x.wrapping_mul(SPREAD_FIRST);
-    x ^= x >> 61;
-    x = x.wrapping_mul(SPREAD_SECOND);
-    x ^ (x >> 64)
-}
 
 /// A running 128-bit FNV-1a hash.
 #[derive(Clone, Copy, Debug)]
@@ -262,7 +245,7 @@ impl<'a> ser::Serializer for Feed<'a> {
     fn serialize_bytes(mut self, v: &[u8]) -> Result<(), FeedFailed> {
         self.tagged(Tag::Bytes);
         self.hasher.count(v.len());
-        self.hasher.bytes(v);
+        self.hasher.number(qymcad_math::digest_of_file(v));
         Ok(())
     }
 
@@ -474,6 +457,9 @@ impl ser::SerializeMap for Entries<'_> {
         fed
     }
 
+    /// The hashes of the entries are summed spread over all their bits: the raw ones of two points of a sketch with ids
+    /// one apart, mirrored about the y axis and moved together along it, cancelled, and the edit was taken for no
+    /// change.
     fn end(self) -> Result<(), FeedFailed> {
         self.hasher.count(self.count);
         self.hasher.number(self.sum);

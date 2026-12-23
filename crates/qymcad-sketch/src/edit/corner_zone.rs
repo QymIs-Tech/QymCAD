@@ -14,7 +14,7 @@ use core::f64::consts::TAU;
 
 use qymcad_curve2::{Curve, End, MeetReach, meetings_among};
 use qymcad_doc::{EntityRec, EntityUse, Id, SketchPointRec, SketchRec};
-use qymcad_math::{Best, Point2, Vec2, tol};
+use qymcad_math::{Best, Length, Point2, Vec2, tol};
 use qymcad_pick::SketchHit;
 use qymcad_tool::{Pick, SheetPoint, SlotValue};
 
@@ -171,7 +171,7 @@ fn crossing_near(sketch: &SketchRec, here: Point2, zone: f64) -> Option<Zoned> {
         .iter()
         .filter(|e| e.usage == EntityUse::Geometry)
         .filter_map(|e| sketch.curve(e).map(|curve| Laid { id: e.id, curve }))
-        .filter(|laid| laid.curve.nearest(here).point.distance(here) <= zone)
+        .filter(|laid| laid.curve.nearest_within(here, Length::mm(zone)).is_some())
         .collect();
     let curves: Vec<&Curve> = near.iter().map(|laid| &laid.curve).collect();
     let mut best: Best<f64, Zoned> = Best::least();

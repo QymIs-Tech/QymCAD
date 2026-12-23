@@ -163,6 +163,15 @@ impl Box2 {
         }
     }
 
+    /// The box grown to hold another box.
+    #[must_use]
+    pub fn union(self, other: Box2) -> Box2 {
+        match (self, other) {
+            (Box2::Spanned(_), Box2::Spanned(two)) => self.with(two.min).with(two.max),
+            (held, Box2::Empty) | (Box2::Empty, held) => held,
+        }
+    }
+
     /// The size along each axis; zero for an empty box.
     #[must_use]
     pub fn size(self) -> Vec2 {
@@ -179,6 +188,15 @@ impl Box2 {
         match self {
             Box2::Empty => Box2::Empty,
             Box2::Spanned(s) => Box2::Spanned(Span2 { min: s.min - grow, max: s.max + grow }),
+        }
+    }
+
+    /// How far `p` stands from the box: nought inside it and on its border, infinite for an empty box.
+    #[must_use]
+    pub fn distance(self, p: Point2) -> f64 {
+        match self {
+            Box2::Empty => f64::INFINITY,
+            Box2::Spanned(s) => p.distance(Point2 { x: p.x.clamp(s.min.x, s.max.x), y: p.y.clamp(s.min.y, s.max.y) }),
         }
     }
 

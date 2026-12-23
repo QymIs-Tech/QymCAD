@@ -1,7 +1,7 @@
 //! The union of boxes over seeded spans across the coordinate range: it holds both, it is the smallest such box, it
 //! does not depend on the order, and the box of an empty side is the other side.
 
-use qymcad_math::{Box3, Point3, Span3};
+use qymcad_math::{Box2, Box3, Point2, Point3, Span3};
 
 /// Spans drawn per run: enough that every ordering of corners along every axis is met many times.
 const RUNS: usize = 2000;
@@ -88,4 +88,21 @@ fn the_eight_corners_of_a_span_are_its_corners_in_order() {
         assert_eq!(corners[1], Point3 { x: span.max.x, ..span.min }, "{span:?}: X changes fastest");
         assert_eq!(Box3::of_points(corners), Box3::Spanned(span), "{span:?}: the box of its corners");
     }
+}
+
+/// THE UNION OF TWO PLANE BOXES holds both and no more, in either order; an empty one adds nothing.
+#[test]
+fn the_union_of_two_plane_boxes_is_the_smallest_box_holding_both() {
+    let mut numbers = Numbers { state: 13 };
+    for _ in 0..RUNS {
+        let corners: [Point2; 4] =
+            core::array::from_fn(|_| Point2 { x: numbers.coordinate(), y: numbers.coordinate() });
+        let one = Box2::of_points([corners[0], corners[1]]);
+        let two = Box2::of_points([corners[2], corners[3]]);
+        assert_eq!(one.union(two), Box2::of_points(corners), "no larger than the corners need");
+        assert_eq!(one.union(two), two.union(one), "the order does not matter");
+        assert_eq!(one.union(Box2::Empty), one);
+        assert_eq!(Box2::Empty.union(one), one);
+    }
+    assert_eq!(Box2::Empty.union(Box2::Empty), Box2::Empty);
 }

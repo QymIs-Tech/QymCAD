@@ -625,7 +625,7 @@ The facts of the derived data a check or an apply may read: what the rebuild and
 - `pub struct ShownBody` - A body a part shows ([`DerivedFacts::shown_bodies`]).
 - `pub enum ShapeOf` - What an exact shape is copied of, for an add-on that keeps its own copy.
 - `pub struct PlateAsk` - A plate asked of a sketch: its closed contours ([`crate::plate_contours`]) pushed down from the plane of the sketch.
-- `pub struct ShapeCopy` - The copy of a shape as the kernel saved it: what it is of and the bytes, which only the kernel reads.
+- `pub struct ShapeCopy` - The copy of a shape: what it is of and its bytes - the kernel's exact shape, or the triangles of a bare mesh - read back only by who drew them.
 - `pub struct BodyFacts` - What a body is as it was last built ([`DerivedFacts::body_facts`]).
 - `pub struct EdgeFacts` - An edge of a body as it was last built, in world space ([`DerivedFacts::edge_facts`]).
 - `pub struct Clash` - Two bodies of different parts of an assembly that go into each other, or that the kernel could not measure.
@@ -1316,9 +1316,9 @@ A drawing landed as a sketch: the one job of turning the exact curves of a drawi
 - `struct Laid` - The points and curves of a drawing, before ids are given.
 - `struct LaidEnds` - The ends of a laid curve, welded.
 - `fn lay(curves: &[Curve]) -> Result<Laid, Refusal>` - The laying of `curves`, or why it is refused.
+- `fn to_the_zero(curves: &[Curve]) -> Option<Vec<Curve>>` - WHERE A DRAWING LIES IN ITS SKETCH: as the file places it while the zero of the file is on the drawing or inside its box - the zero is then a place its author chose, a corner or a centre - else with the middle of its box at the zero of the sketch.
 - `fn smooth_run(curves: &[Curve]) -> Vec<&BSpline>` - THE PIECES OF A SPLINE GOING ON SMOOTHLY ONE INTO THE NEXT from the first of `curves`, laid as one spline: each starts where the one before ends, the way it ends with, to a millionth of a radian; a corner between two ends the spline.
 - `const JOINT: f64` - How far apart two ends are one joint, mm.
-- `const SAME_WAY: f64` - The sine of the turn between two tangents that are one way.
 - `struct Joint` - Two splines met one after the other in a drawing.
 - `fn goes_on(joint: Joint<'_>) -> bool` - Whether the next spline of `joint` starts where the one before ends, the way that one ends with.
 - `struct Layer` - The laying in progress: the weld of the ends and what has been laid.
@@ -2101,14 +2101,9 @@ The pass of a frame of a held gesture over the contours of a sketch: only the cu
 
 ## `qymcad_ops::sketch::contours::regions`
 
-The regions of the contours of a sketch: the boundary of a contour, the nesting of contours in each other, the
+The regions of the contours of a sketch: the boundary of a contour, the parent of a glyph, and a point inside a loop.
 
 - `pub(super) fn boundary(contour: &Contour<Id<EntityRec>>) -> Vec<Id<EntityRec>>` - The curves a contour is cut from, in order along it, each once.
-- `pub(super) struct Nesting` - What the nesting of the regions is read from, worked out once per region: the point that stands for it, the size of its outer loop, and every hole of every region with its box.
-- `pub(super) struct HoleAt` - A hole of a region and its box: a hole holds a point only within its box.
-- `impl Nesting`
-  - `pub(super) fn of(all: &[Region<Id<EntityRec>>]) -> Nesting`
-  - `pub(super) fn parent_of(&self, index: usize, all: &[Region<Id<EntityRec>>]) -> Option<usize>` - The place of the region at `index` lies directly inside: the smallest region one of whose holes holds it, the first of equal ones in the order of the regions.
 - `pub(super) fn glyph_parent(index: usize, all: &[GlyphLoopAt]) -> Option<usize>` - The place of the loop of a text the loop at `index` lies directly inside, among the loops of the same text: the smallest that holds the whole of it.
 - `pub(super) fn region_around<T: Copy>(contour: &Contour<T>, all: &[Region<Id<EntityRec>>]) -> Option<usize>` - The place of the smallest region of the curves whose outer loop holds a loop of a text: a letter written inside a square lies in the square.
 - `fn inner_point<T: Copy>(contour: &Contour<T>) -> Option<Point2>` - A point just inside a counter-clockwise contour: off the middle of its first edge, to the left of its run.
@@ -2122,12 +2117,11 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `pub(super) struct Refound` - What the contours of a sketch are found again from.
 - `pub(crate) enum ContourPass` - How far the contours of a sketch are found again.
 - `pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal>` - Finds the contours of a sketch again when its curves, points or texts changed since the revision the edit started from, or when it has projected curves the rebuild laid again (they may stand elsewhere than its points say), keeps the id of every contour whose region is still there, and removes the others by the one delete policy (a node that read a removed contour stays, red with the cause).
-- `fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, asked: Whole<'_, '_>) -> Result<(), Refusal>` - The whole pass: every contour found again and matched, the contours of regions gone removed.
+- `fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, refound: &Refound<'_>, known: Option<&[Found]>) -> Result<(), Refusal>` - The whole pass: every contour found again and matched, the contours of regions gone removed.
 - `fn settle_left(edit: &mut Edit<'_>, mut written: SketchRec, left: &[Id<ContourRec>]) -> Result<(), Refusal>` - THE SKETCH `written` PUT IN ITS SLOT with the contours `left` without a region settled ([`left_behind`]): those a node reads emptied to wait, the rest removed by the delete policy.
 - `struct Leftover` - The contours a pass left without a region, by what becomes of them.
 - `fn left_behind(edit: &Edit<'_>, left: &[Id<ContourRec>]) -> Leftover` - WHAT BECOMES OF THE CONTOURS `left` WITHOUT A REGION: one a node still reads waits for its region - the node builds of its other contours meanwhile, red when none is left - and the region drawn again in its place takes its id ([`match_ids`]); one nothing reads goes.
 - `pub(crate) fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>])` - THE CONTOURS `waits` OF `sketch` MADE TO WAIT for their region ([`ContourRec::waiting`]): the one place the operations of a sketch make a contour wait - the pass of the contours, and the removal of a curve or a text.
-- `struct Whole` - How the whole pass is asked: what it finds again, the contours a held gesture found already, and the regions of the groups of the curves kept from the pass before.
 - `pub(crate) struct KeptCurves` - THE CURVES THE FRAME BEFORE FOUND ITS CONTOURS FROM, kept by the gesture that holds the frames of a drag ([`super::DragHold`]): the curves of the revision a frame starts from are the curves of the frame before, which laid them already.
 - `struct LaidFrom` - Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
 - `impl KeptCurves`
@@ -2152,9 +2146,10 @@ The contours of a sketch kept with stable ids. After every run that changed the 
 - `struct Group` - The found contours of one key and the contours that were, by their places.
 - `struct Close` - A found contour and one that was of the same key, and how far apart their marks stand.
 - `struct Pairing` - A found contour paired with one that was.
-- `fn find(sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptArrangement<Id<EntityRec>>) -> Vec<Found>` - The contours the geometry curves and texts of the sketch make: every region, with the region it lies directly inside, then every open chain of the curves that bound no region, then every loop of a text.
-- `struct FoundIn` - The contours `curves` make, and the regions they were found from.
-- `fn found_in(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> FoundIn` - The contours `curves` make: every region, with the region it lies directly inside, then every open chain of the curves that bound no region.
+- `fn find(sketch: &SketchRec, refound: &Refound<'_>) -> Vec<Found>` - The contours the geometry curves and texts of the sketch make: every region, with the region it lies directly inside, then every open chain of the curves that bound no region, then every loop of a text.
+- `fn found_with_texts(sketch: &SketchRec, refound: &Refound<'_>, arranged: &ArrangedCurves) -> Vec<Found>` - The contours `arranged` holds, and the loops of the texts of `sketch` among them.
+- `fn followed(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves` - `curves` and the regions they enclose, by the rule the sketch is read by ([`SketchRec::arranged`]), a group gone whole since the frame before carried.
+- `fn found_in(arranged: &ArrangedCurves) -> Vec<Found>` - The contours `arranged` holds: every region, with the region it lies directly inside, then every open chain of the curves that bound no region.
 
 ## `qymcad_ops::sketch::copy::moved`
 
@@ -3002,8 +2997,6 @@ THE CURVES OF A SKETCH AS THE CAD READS THEM NOW, in runs: a curve picked stands
 - `pub fn sketch_picked(doc: DocView<'_>, pick: AnyId) -> Option<Id<SketchRec>>` - THE SKETCH A PICK IS OF: the sketch itself, or the one its curve, text or contour lies in; `None` for anything else.
 - `pub(super) fn one_sketch(doc: DocView<'_>, picks: &[AnyId]) -> Result<Id<SketchRec>, RunsRefused>` - The one sketch every pick lies in.
 - `struct PickRead` - What one pick of a sketch is read against.
-- `impl PickRead<'_>`
-  - `fn regions(&self) -> &[Region<Id<EntityRec>>]` - The regions its curves bound.
 - `struct Taken` - The runs taken so far and the contours they are, so a contour picked twice runs once.
 - `fn runs_of_pick(on: PickRead<'_>, pick: AnyId, taken: &mut Taken) -> Result<(), RunsRefused>` - The runs of one pick added to `taken`.
 - `fn letters_of(on: PickRead<'_>, text: &TextRec, taken: &mut Taken) -> Result<(), RunsRefused>` - Every loop of the letters of `text` added to `taken`, but one run already by its contour.
@@ -3413,7 +3406,6 @@ THE TRANSLATOR of a sketch into the sketch solver's problem ([`sketch_problem`])
   - `pub(super) fn of(sketch: &SketchRec, evaluation: &Evaluation) -> HeldByPattern`
 - `fn image_rows(held: &HeldByPattern, problem: &mut SketchProblem)` - THE ROWS A PATTERN HOLDS ITS COPIES BY: every point held ([`HeldByPattern`]) where the map of its instance takes the point of the source, so the copies follow an edit of the source and a size given to a copy sizes the source.
 - `pub(super) fn held_by_layer(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether a point is laid by the frame, a projection that follows its body or an offset.
-- `pub fn holds_still(sketch: &SketchRec, point: Id<SketchPointRec>) -> bool` - Whether no solve moves `point`: the frame or what a projection or an offset lays holds it, or a pin.
 - `pub(super) fn laid_by_layer(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points a projection that follows its body or an offset lays: each is pinned by what lays it.
 - `pub(super) fn layer_curves(sketch: &SketchRec) -> BTreeSet<Id<EntityRec>>` - The curves a projection that follows its body or an offset lays: their records hold the points [`laid_by_layer`] pins and, for a projected circle, the radius its row reads.
 - `pub fn held_points(sketch: &SketchRec) -> BTreeSet<Id<SketchPointRec>>` - The points no solve moves: the frame of the sketch, what a projection or an offset lays, a point held fixed.

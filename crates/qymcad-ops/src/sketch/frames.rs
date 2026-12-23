@@ -6,7 +6,9 @@
 //!
 //! A frame writes what the frame of a gesture that follows the frame before wrote through the door of every run
 //! ([`crate::run`] and [`crate::OpsSettle::following`]): the check of the request, the drag with the points held, and
-//! the settle of the sketch dragged - its solve, its driven copies, the contours round the curves that moved. What it
+//! the settle of the sketch dragged - its solve, its driven copies, the contours round the curves that moved; but where
+//! the first point lags behind the pointer, held by its constraints, the others go by the step of the pointer, which
+//! only the gesture knows ([`super::items::DragDoors::led`]). What it
 //! leaves out is what a drag cannot change. The values: a drag moves points and radii, which no value reads, so they
 //! are the values of the frame before. The counts a value drives ([`super::counts`]): the sides of a polygon are laid
 //! again when their number differs from its count, the copies of a pattern when its record or the maps its values give
@@ -40,6 +42,8 @@ pub struct DragHold {
     problem: KeptProblem,
     /// The radius of every circle and arc of the sketch as the gesture began: what a frame holds a round to.
     radii: BTreeMap<Id<EntityRec>, f64>,
+    /// The last frame written, for where it led the first point to ([`super::items::DragDoors::led`]).
+    led: Option<DragPoints>,
 }
 
 /// What a frame reads besides the hold: the context of the run and the settle of every run, for its thread budget.
@@ -61,6 +65,7 @@ impl DragHold {
             settle: SettleLayouts::default(),
             problem: KeptProblem::default(),
             radii: BTreeMap::new(),
+            led: None,
         }
     }
 
@@ -97,6 +102,7 @@ impl DragHold {
             },
             problem: &mut |sketch, evaluation| kept.problem(sketch, evaluation),
             floor: &self.radii,
+            led: self.led.as_ref().filter(|last| last.grip == op.grip).map(|last| last.to),
         };
         let applied = super::items::drag_solving(edit, op, &values, doors)?;
         if changed(edit, op.sketch) {
@@ -108,6 +114,7 @@ impl DragHold {
                 contours: ContourPass::Frame,
             };
             settle_sketch(edit, op.sketch, settling, &mut self.settle, None)?;
+            self.led = Some(op.clone());
         }
         // a reference dimension reads where its points stand: the frame shows what it measures now, as the run does
         // (a reference held 23.324 in the frame and 24.698 after the run)

@@ -184,6 +184,7 @@ pub fn each_record<'v>(view: DocView<'v>, f: &mut dyn FnMut(RecordEntry<'v>)) {
             projections,
             offsets,
             contours,
+            remembered: _,
         } = sketch;
         each_in(points, home, Held::SketchPoint, f);
         each_in(entities, home, Held::Entity, f);

@@ -86,10 +86,55 @@ fn finite(v: Vec2) -> bool {
     v.x.is_finite() && v.y.is_finite()
 }
 
-/// The spline of nodes and their tangents: each span a cubic from its node to the next, the knots giving each span
-/// the width of parameter that keeps the pace the same on either side of a node (the derivative `arrive / h` at the
-/// end of one span is `leave / h'` at the start of the next), so the curve is as smooth in its parameter as in its
-/// shape. The knots are scaled to run from 0 to 1.
+/// How many times wider or narrower a span may stand than its share of the length before it is given that share: a
+/// chain of smooth spans each faster at one end than at the other carries its pace on and on, and within a thousand
+/// times the parameter still tells every span apart.
+const PACE_MOST: f64 = 1e3;
+
+/// The widths of parameter of the spans, the first of them 1.
+///
+/// Where two spans meet smoothly the width keeps the pace the same on either side of the node (the derivative
+/// `arrive / h` at the end of one span is `leave / h'` at the start of the next), so the curve is as smooth in its
+/// parameter as in its shape. At a corner there is no pace to keep: the span takes the width of its share of the
+/// length laid before it, as does one that left that share by more than [`PACE_MOST`].
+///
+/// Reported behaviour: an outline of a drawing, 5888 cubic pieces with 1800 corners in one spline, had its pace
+/// carried across every corner, the widths ran 3.8e9 to 1, and the pieces of no width were laid as nothing.
+fn widths(nodes: &[Point2], tangents: &[NodeTangents], spans: usize) -> Vec<f64> {
+    let count = nodes.len();
+    let mut out: Vec<f64> = Vec::with_capacity(spans);
+    let mut along = 0.0;
+    let mut laid = 0.0;
+    for (k, tangent) in tangents.iter().enumerate().take(spans) {
+        let next = (k + 1) % count;
+        let leave = tangent.leave * (1.0 / 3.0);
+        let arrive = tangents[next].arrive * (1.0 / 3.0);
+        let middle = (nodes[next] - arrive) - (nodes[k] + leave);
+        let length = (leave.length() + middle.length() + arrive.length()).max(tol::SAME_POINT.mm);
+        let width = out.last().map_or(1.0, |before: &f64| {
+            let share = length * along / laid;
+            let paced = same_way(tangent).then(|| before * tangent.leave.length() / tangent.arrive.length());
+            paced.filter(|width| (share / PACE_MOST..=share * PACE_MOST).contains(width)).unwrap_or(share)
+        });
+        along += width;
+        laid += length;
+        out.push(width);
+    }
+    out
+}
+
+/// True when the curve runs on through a node without a corner: both its tangents have a direction, and one direction.
+fn same_way(tangent: &NodeTangents) -> bool {
+    let arrive = tangent.arrive.length();
+    let leave = tangent.leave.length();
+    arrive > tol::DIRECTION
+        && leave > tol::DIRECTION
+        && tangent.arrive.dot(tangent.leave) > 0.0
+        && tangent.arrive.cross(tangent.leave).abs() <= arrive * leave * tol::TANGENT.sin()
+}
+
+/// The spline of nodes and their tangents: each span a cubic from its node to the next, as wide as [`widths`] says.
+/// The knots are scaled to run from 0 to 1.
 fn of_hermite(nodes: &[Point2], tangents: &[NodeTangents], closure: Closure) -> Result<BSpline, SplineRefusal> {
     let count = nodes.len();
     let spans = match closure {
@@ -98,16 +143,8 @@ fn of_hermite(nodes: &[Point2], tangents: &[NodeTangents], closure: Closure) -> 
     };
     let mut knots = Vec::with_capacity(spans + 1);
     knots.push(0.0);
-    let mut width = 1.0;
     let mut along = 0.0;
-    for (k, tangent) in tangents.iter().enumerate().take(spans) {
-        if k > 0 {
-            let arrive = tangent.arrive.length();
-            let leave = tangent.leave.length();
-            if arrive > tol::DIRECTION && leave > tol::DIRECTION {
-                width *= leave / arrive;
-            }
-        }
+    for width in widths(nodes, tangents, spans) {
         along += width;
         knots.push(along);
     }

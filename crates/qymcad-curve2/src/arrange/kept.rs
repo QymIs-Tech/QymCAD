@@ -5,10 +5,17 @@
 //! of the groups are put together in the order the walks of the whole graph begin in (the order of the curves), and the
 //! outlines given to the regions as holes over all of them: what [`super::regions_laid`] answers, bit for bit. A curve
 //! moved among 4 096 separate shapes cuts and walks its own group, not the 4 096.
+//!
+//! A frame of a drag asks less ([`KeptArrangement::regions_followed`]): a group that went whole since the pass before
+//! has the faces it had, carried by as much. A drawing of 1 040 curves dragged whole was cut anew on every frame, 150
+//! ms of the 155 its solve and its contours took.
 
 use rustc_hash::FxHashMap;
 
-use qymcad_math::{Fnv64, Length};
+use std::hash::Hash;
+
+use qymcad_math::{Fnv64, Length, Vec2};
+use qymcad_threads::ThreadBudget;
 
 mod grouping;
 
@@ -24,11 +31,31 @@ use crate::Sweep;
 pub struct KeptArrangement<T: Copy> {
     groups: FxHashMap<u64, Vec<KeptGroup<T>>>,
     grouping: Grouping<T>,
+    /// The threads the groups are cut on; `None` for the calling thread alone.
+    threads: Option<ThreadBudget>,
+}
+
+/// How closely the regions asked are the regions of the curves as they stand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Closeness {
+    /// What cutting the curves themselves finds, bit for bit.
+    Exact,
+    /// A group gone whole since the pass before may keep its faces, carried by as much: off by the rounding of a sum.
+    Followed,
+}
+
+/// Where the faces of a group come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FacesOf {
+    /// The curves of the group cut and walked.
+    Cut,
+    /// The faces of the group before it went, carried.
+    Carried,
 }
 
 impl<T: Copy> Default for KeptArrangement<T> {
     fn default() -> KeptArrangement<T> {
-        KeptArrangement { groups: FxHashMap::default(), grouping: Grouping::default() }
+        KeptArrangement { groups: FxHashMap::default(), grouping: Grouping::default(), threads: None }
     }
 }
 
@@ -37,13 +64,24 @@ impl<T: Copy> Default for KeptArrangement<T> {
 struct KeptGroup<T: Copy> {
     bits: Vec<u64>,
     tags: Vec<T>,
+    faces: FacesOf,
     found: Found<T>,
     left: Vec<LeftCurve>,
     covered: Vec<usize>,
     nodes: usize,
 }
 
-impl<T: Copy + PartialEq> KeptArrangement<T> {
+impl<T: Copy + Eq + Hash> KeptArrangement<T> {
+    /// Cuts the groups on `threads` from now on: what is found does not depend on it.
+    pub fn spread_on(&mut self, threads: &ThreadBudget) {
+        self.threads = Some(threads.clone());
+    }
+
+    /// Nothing kept any more, the threads as they were.
+    fn forget(&mut self) {
+        *self = KeptArrangement { threads: self.threads.take(), ..KeptArrangement::default() };
+    }
+
     /// THE PLACES OF THE CURVES TIED TO WHAT CHANGED since the drawing laid out before, ascending: the curves of every
     /// group a curve gone, changed or added stood in or reaches now, as the groups are taken to `curves` - what
     /// [`super::tied`] gives for the curves that changed, before and after, or more. `None` where it cannot tell
@@ -52,7 +90,7 @@ impl<T: Copy + PartialEq> KeptArrangement<T> {
     /// those round what changed; the bits of every curve are read.
     pub fn changed_groups(&mut self, curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Vec<usize>> {
         let Some(reach) = reach_of(curves, tolerance) else {
-            *self = KeptArrangement::default();
+            self.forget();
             return None;
         };
         self.grouping.changed_groups(curves, reach)
@@ -62,29 +100,113 @@ impl<T: Copy + PartialEq> KeptArrangement<T> {
     /// and walked again only where something it was laid out from differs. A drawing with a curve the arrangement
     /// leaves out (a number that is not finite, past the range) is laid out whole, and nothing is kept.
     pub fn regions_laid(&mut self, curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T> {
+        self.laid(curves, Reading { tolerance, pieces, closeness: Closeness::Exact })
+    }
+
+    /// THE REGIONS `curves` ENCLOSE WHERE THEY FOLLOW THE PASS BEFORE, a frame of a drag: a group of curves that went
+    /// whole, every curve of it by one shift, has the faces it had, carried by as much and not cut again; every other
+    /// group is laid out as [`KeptArrangement::regions_laid`] lays it. What is carried stands where the cut would lay
+    /// it to the rounding of a sum, and is told apart ([`KeptArrangement::carried`]): it answers no exact asking.
+    pub fn regions_followed(&mut self, curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T> {
+        self.laid(curves, Reading { tolerance, pieces, closeness: Closeness::Followed })
+    }
+
+    /// Whether a group of the drawing laid out last has faces that were carried and not cut.
+    #[must_use]
+    pub fn carried(&self) -> bool {
+        self.groups.values().flatten().any(|group| group.faces == FacesOf::Carried)
+    }
+
+    /// The regions of `curves` read as `reading` says.
+    fn laid(&mut self, curves: &[TaggedCurve<T>], reading: Reading) -> Regions<T> {
+        let Reading { tolerance, pieces, closeness } = reading;
         let Some(reach) = reach_of(curves, tolerance) else {
-            *self = KeptArrangement::default();
+            self.forget();
             return super::regions_laid(curves, super::weld_of(tolerance), pieces);
         };
         let groups = self.grouping.groups(curves, reach);
         let Reach { tolerance, touch } = reach;
-        let laid = Laying { tolerance, pieces, touch };
+        let laid = Laying { tolerance, pieces, touch, threads: self.threads.as_ref() };
         let mut kept: FxHashMap<u64, Vec<KeptGroup<T>>> = FxHashMap::default();
         let mut whole = Whole::default();
+        let mut stood = match closeness {
+            Closeness::Exact => FxHashMap::default(),
+            Closeness::Followed => self.by_first_curve(),
+        };
         for places in groups {
             let bits = bits_of(&places, curves, laid);
             let hash = hash_of(&bits);
             let tags: Vec<T> = places.iter().filter_map(|&k| curves.get(k)).map(|c| c.tag).collect();
             let taken = self.groups.get_mut(&hash).and_then(|bucket| {
-                let at = bucket.iter().position(|g| g.bits == bits && g.tags == tags)?;
+                let answers = |g: &KeptGroup<T>| closeness == Closeness::Followed || g.faces == FacesOf::Cut;
+                let at = bucket.iter().position(|g| g.bits == bits && g.tags == tags && answers(g))?;
                 Some(bucket.swap_remove(at))
             });
-            let group = taken.unwrap_or_else(|| laid_out(&places, curves, laid, Kept { bits, tags }));
+            let kept_as = Kept { bits, tags };
+            let group = match taken {
+                Some(group) => group,
+                None => match self.gone_whole(&places, curves, &mut stood, &kept_as) {
+                    Some(gone) => gone.group.carried(gone.by, kept_as),
+                    None => laid_out(&places, curves, laid, kept_as),
+                },
+            };
             whole.take(&group, &places);
             kept.entry(hash).or_default().push(group);
         }
         self.groups = kept;
         whole.regions()
+    }
+
+    /// The groups of the pass before, each by the tag of its first curve: the hash of its bits.
+    fn by_first_curve(&self) -> FxHashMap<T, u64> {
+        let groups = self.groups.iter().flat_map(|(hash, bucket)| bucket.iter().map(move |group| (group, *hash)));
+        groups.filter_map(|(group, hash)| Some((*group.tags.first()?, hash))).collect()
+    }
+
+    /// The group of the pass before the curves at `places` are, every one of them gone by one shift, told by `now`;
+    /// `None` where none of `stood` is, and always for an exact asking, whose `stood` is empty.
+    fn gone_whole(
+        &self,
+        places: &[usize],
+        curves: &[TaggedCurve<T>],
+        stood: &mut FxHashMap<T, u64>,
+        now: &Kept<T>,
+    ) -> Option<Gone<'_, T>> {
+        let hash = stood.remove(now.tags.first()?)?;
+        let group = self.groups.get(&hash)?.iter().find(|group| group.tags == now.tags)?;
+        let bits = Bits { was: &group.bits, now: &now.bits };
+        let by = shift_between(bits, places.iter().filter_map(|&k| curves.get(k)))?;
+        Some(Gone { group, by })
+    }
+}
+
+/// How a drawing is read into regions.
+#[derive(Clone, Copy)]
+struct Reading {
+    tolerance: Length,
+    pieces: Pieces,
+    closeness: Closeness,
+}
+
+/// A group of the pass before and how far it went.
+struct Gone<'g, T: Copy> {
+    group: &'g KeptGroup<T>,
+    by: Vec2,
+}
+
+impl<T: Copy> KeptGroup<T> {
+    /// This group gone by `by`, told by `kept` now.
+    fn carried(&self, by: Vec2, kept: Kept<T>) -> KeptGroup<T> {
+        let Kept { bits, tags } = kept;
+        KeptGroup {
+            bits,
+            tags,
+            faces: FacesOf::Carried,
+            found: self.found.shifted(by),
+            left: self.left.clone(),
+            covered: self.covered.clone(),
+            nodes: self.nodes,
+        }
     }
 }
 
@@ -103,10 +225,11 @@ fn reach_of<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Rea
 
 /// How the groups are laid out: the weld, the pieces and the touch distance of the whole drawing.
 #[derive(Clone, Copy)]
-struct Laying {
+struct Laying<'t> {
     tolerance: Length,
     pieces: Pieces,
     touch: f64,
+    threads: Option<&'t ThreadBudget>,
 }
 
 /// What a group is told by in the memory.
@@ -116,14 +239,15 @@ struct Kept<T> {
 }
 
 /// The group of the curves at `places` cut and walked by itself, with the touch distance of the whole drawing.
-fn laid_out<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying, kept: Kept<T>) -> KeptGroup<T> {
+fn laid_out<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying<'_>, kept: Kept<T>) -> KeptGroup<T> {
     let own: Vec<TaggedCurve<T>> = places.iter().filter_map(|&k| curves.get(k)).cloned().collect();
     let mut left = Vec::new();
-    let asked = Cutting { tolerance: laid.tolerance, laid: laid.pieces, touch: Touch::Given(laid.touch) };
+    let touch = Touch::Given(laid.touch);
+    let asked = Cutting { tolerance: laid.tolerance, laid: laid.pieces, touch, threads: laid.threads };
     let graph = cut::cut(&own, asked, &mut left);
     let found = walk::found(&graph, &own, laid.tolerance, laid.pieces, walk::Record::Regions);
     let Kept { bits, tags } = kept;
-    KeptGroup { bits, tags, found, left, covered: graph.covered, nodes: graph.nodes.len() }
+    KeptGroup { bits, tags, faces: FacesOf::Cut, found, left, covered: graph.covered, nodes: graph.nodes.len() }
 }
 
 /// The faces of the groups put together, by places in the whole drawing.
@@ -184,13 +308,20 @@ impl<T: Copy> Whole<T> {
         self.covered.sort_unstable();
         let Whole { inner, outer, refused, alone, left, covered, .. } = self;
         let faces = walk::assembled(Found::of_groups(walk::Faced { inner, outer, refused, alone }));
-        Regions { list: faces.regions, outlines: faces.outlines, left, covered, refused: faces.refused }
+        Regions {
+            list: faces.regions,
+            inside: faces.inside,
+            outlines: faces.outlines,
+            left,
+            covered,
+            refused: faces.refused,
+        }
     }
 }
 
 /// The bits of everything a group is laid out from but the tags: the weld, the pieces, the touch distance and every
 /// number of every curve, each curve told apart from the next by its kind and its length.
-fn bits_of<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying) -> Vec<u64> {
+fn bits_of<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying<'_>) -> Vec<u64> {
     let mut out = vec![
         laid.tolerance.mm.to_bits(),
         match laid.pieces {
@@ -213,39 +344,110 @@ const SPLINE: u64 = 13;
 const WHOLE_TURN: u64 = 20;
 const PART_TURN: u64 = 21;
 
+/// One number of a curve, by what a shift of the curve does to it.
+#[derive(Clone, Copy, Debug)]
+enum Number {
+    /// A kind or a count: the same for every place of the curve.
+    Mark(u64),
+    /// A size or a turn, which a shift leaves as it was.
+    Size(f64),
+    /// A coordinate along the first axis, which goes by the shift.
+    X(f64),
+    /// A coordinate along the second axis.
+    Y(f64),
+}
+
 /// The numbers of `curve` by their bits, after a mark of its kind.
-fn curve_bits(curve: &Curve, out: &mut Vec<u64>) {
+pub(super) fn curve_bits(curve: &Curve, out: &mut Vec<u64>) {
+    each_number(curve, &mut |number| {
+        out.push(match number {
+            Number::Mark(mark) => mark,
+            Number::Size(value) | Number::X(value) | Number::Y(value) => value.to_bits(),
+        });
+    });
+}
+
+/// How far two numbers of a curve gone by one shift may stand apart: the rounding of the sums a drag moves its points
+/// by, 1e-12 mm at 10 m, a thousand times over, and a hundred times under the weld.
+const DRIFT: f64 = 1e-9;
+
+/// The bits of a group before and now.
+#[derive(Clone, Copy)]
+struct Bits<'b> {
+    was: &'b [u64],
+    now: &'b [u64],
+}
+
+/// THE SHIFT A GROUP WENT BY, told by the `bits` of the group before and now, `curves` its curves now:
+/// every coordinate of every curve gone by one shift, every size and turn as it was. `None` where the group did more
+/// than go.
+fn shift_between<'c, T: Copy + 'c>(bits: Bits<'_>, curves: impl Iterator<Item = &'c TaggedCurve<T>>) -> Option<Vec2> {
+    let Bits { was, now } = bits;
+    let ([weld, pieces, touch, was @ ..], [weld_now, pieces_now, touch_now, ..]) = (was, now) else { return None };
+    let near = |a: f64, b: f64| (a - b).abs() <= DRIFT;
+    if weld != weld_now || pieces != pieces_now || !near(f64::from_bits(*touch), f64::from_bits(*touch_now)) {
+        return None;
+    }
+    let mut stood = was.iter().copied();
+    let mut along_x: Option<f64> = None;
+    let mut along_y: Option<f64> = None;
+    let mut whole = true;
+    for curve in curves {
+        each_number(&curve.curve, &mut |number| {
+            let Some(before) = stood.next() else {
+                whole = false;
+                return;
+            };
+            let gone = |value: f64, by: &mut Option<f64>| {
+                let step = value - f64::from_bits(before);
+                near(*by.get_or_insert(step), step)
+            };
+            whole &= match number {
+                Number::Mark(mark) => mark == before,
+                Number::Size(value) => near(value, f64::from_bits(before)),
+                Number::X(value) => gone(value, &mut along_x),
+                Number::Y(value) => gone(value, &mut along_y),
+            };
+        });
+        if !whole {
+            return None;
+        }
+    }
+    if stood.next().is_some() {
+        return None;
+    }
+    Some(Vec2 { x: along_x?, y: along_y? })
+}
+
+/// Gives `each` the numbers of `curve` one after another, a mark of its kind first.
+fn each_number(curve: &Curve, each: &mut impl FnMut(Number)) {
+    use Number::{Mark, Size, X, Y};
     let sweep = |sweep: Sweep| match sweep {
-        Sweep::Whole => [WHOLE_TURN, 0],
-        Sweep::Part(angle) => [PART_TURN, angle.to_radians().to_bits()],
+        Sweep::Whole => [Mark(WHOLE_TURN), Mark(0)],
+        Sweep::Part(angle) => [Mark(PART_TURN), Size(angle.to_radians())],
     };
     match curve {
-        Curve::Line(s) => {
-            out.extend([LINE, s.from.x.to_bits(), s.from.y.to_bits(), s.to.x.to_bits(), s.to.y.to_bits()]);
-        }
+        Curve::Line(s) => [Mark(LINE), X(s.from.x), Y(s.from.y), X(s.to.x), Y(s.to.y)].into_iter().for_each(each),
         Curve::Round(a) => {
-            out.extend([ROUND, a.centre.x.to_bits(), a.centre.y.to_bits(), a.radius.to_bits()]);
-            out.push(a.start.to_radians().to_bits());
-            out.extend(sweep(a.sweep));
+            let stands = [Mark(ROUND), X(a.centre.x), Y(a.centre.y), Size(a.radius), Size(a.start.to_radians())];
+            stands.into_iter().chain(sweep(a.sweep)).for_each(each);
         }
         Curve::Oval(e) => {
-            out.extend([OVAL, e.centre.x.to_bits(), e.centre.y.to_bits(), e.major.x.to_bits(), e.major.y.to_bits()]);
-            out.extend([e.minor.x.to_bits(), e.minor.y.to_bits(), e.start.to_radians().to_bits()]);
-            out.extend(sweep(e.sweep));
+            let axes = [Size(e.major.x), Size(e.major.y), Size(e.minor.x), Size(e.minor.y), Size(e.start.to_radians())];
+            let stands = [Mark(OVAL), X(e.centre.x), Y(e.centre.y)];
+            stands.into_iter().chain(axes).chain(sweep(e.sweep)).for_each(each);
         }
         Curve::Spline(b) => {
             let closed = match b.closure() {
                 crate::Closure::Open => 0,
                 crate::Closure::Closed => 1,
             };
-            out.extend([
-                SPLINE,
-                closed,
-                u64::try_from(b.knots().len()).unwrap_or(u64::MAX),
-                u64::try_from(b.poles().len()).unwrap_or(u64::MAX),
-            ]);
-            out.extend(b.knots().iter().map(|k| k.to_bits()));
-            out.extend(b.poles().iter().flat_map(|p| [p.x.to_bits(), p.y.to_bits()]));
+            let count = |n: usize| Mark(u64::try_from(n).unwrap_or(u64::MAX));
+            [Mark(SPLINE), Mark(closed), count(b.knots().len()), count(b.poles().len())]
+                .into_iter()
+                .for_each(&mut *each);
+            b.knots().iter().map(|k| Size(*k)).for_each(&mut *each);
+            b.poles().iter().flat_map(|p| [X(p.x), Y(p.y)]).for_each(each);
         }
     }
 }

@@ -142,6 +142,7 @@ fn sketch(start: &mut Start) -> Id<Node> {
             projections: Store::default(),
             offsets: Store::default(),
             contours: Store::default(),
+            remembered: qymcad_doc::RememberedRegions::default(),
         };
         let made = edit.sketches().insert(sketch)?;
         held(edit, part, FeatureKind::Sketch(made))

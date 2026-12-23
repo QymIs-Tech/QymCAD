@@ -16,10 +16,11 @@ use qymcad_curve2::arrange::{KeptArrangement, Pieces, Region, TaggedCurve};
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{Closure, Contour, Curve, TaggedEdge};
 use qymcad_doc::{
-    AnyId, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id, LaidCurves,
-    NameLinks, Refusal, RegionMark, SketchRec, StoreEdit,
+    AnyId, ArrangedCurves, ContourClosure, ContourRec, DependencyIndex, Edit, EntityRec, Evaluation, GlyphOf, Id,
+    LaidCurves, NameLinks, Refusal, RegionMark, SketchRec, StoreEdit,
 };
 use qymcad_math::{Best, Box2, Point2, Span2, tol};
+use qymcad_threads::ThreadBudget;
 
 use super::glyphs::{GlyphLoopAt, text_loops};
 use crate::Cascade;
@@ -28,7 +29,7 @@ use crate::remove::{deletion, remove_all};
 mod frame;
 mod regions;
 use frame::frame;
-use regions::{Nesting, boundary, glyph_parent, region_around};
+use regions::{boundary, glyph_parent, region_around};
 
 /// How far inside a region, from the middle of its first edge, the point that stands for the region is taken: ten
 /// welds (0.001 mm). A region is never thinner than a weld, and the step stays far below any drawn size.
@@ -63,6 +64,8 @@ pub(super) struct Refound<'r> {
     pub(super) relaid: &'r BTreeMap<Id<EntityRec>, Curve>,
     /// How far the contours are found again.
     pub(super) pass: ContourPass,
+    /// The threads the curves are met on; `None` for the calling thread alone.
+    pub(super) threads: Option<&'r ThreadBudget>,
 }
 
 /// How far the contours of a sketch are found again.
@@ -85,10 +88,15 @@ pub(crate) enum ContourPass {
 /// read a removed contour stays, red with the cause). A projected curve is read as the rebuild laid it, every other
 /// curve as its points stand.
 pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut KeptCurves) -> Result<(), Refusal> {
-    let Refound { sketch: id, evaluation, relaid, pass } = *refound;
+    let Refound { sketch: id, evaluation, relaid, pass, threads } = *refound;
     let Some(sketch) = edit.view().sketch(id).cloned() else {
         return Ok(());
     };
+    if let Some(threads) = threads {
+        kept.followed.spread_on(threads);
+        kept.group.spread_on(threads);
+        sketch.remembered.spread_on(threads);
+    }
     let changed = match edit.base().view().sketch(id) {
         Some(was) => {
             was.entities != sketch.entities
@@ -105,18 +113,22 @@ pub(super) fn refresh(edit: &mut Edit<'_>, refound: &Refound<'_>, kept: &mut Kep
     if pass == ContourPass::Frame {
         return frame(edit, &sketch, refound, kept);
     }
-    whole(edit, &sketch, Whole { refound, known: None, arranged: &mut kept.arranged })
+    whole(edit, &sketch, refound, None)
 }
 
 /// The whole pass: every contour found again and matched, the contours of regions gone removed.
 /// `known` is what [`find`] finds in `sketch` where it was found already.
-fn whole(edit: &mut Edit<'_>, sketch: &SketchRec, asked: Whole<'_, '_>) -> Result<(), Refusal> {
-    let Whole { refound, known, arranged } = asked;
+fn whole(
+    edit: &mut Edit<'_>,
+    sketch: &SketchRec,
+    refound: &Refound<'_>,
+    known: Option<&[Found]>,
+) -> Result<(), Refusal> {
     let fresh;
     let found: &[Found] = if let Some(known) = known {
         known
     } else {
-        fresh = find(sketch, refound, arranged);
+        fresh = find(sketch, refound);
         &fresh
     };
     let before = Before { matchable: matchable(sketch), awaiting: awaiting(sketch) };
@@ -198,14 +210,6 @@ pub(crate) fn empty_waiting(sketch: &mut SketchRec, waits: &[Id<ContourRec>]) {
     }
 }
 
-/// How the whole pass is asked: what it finds again, the contours a held gesture found already, and the regions of the
-/// groups of the curves kept from the pass before.
-struct Whole<'r, 'k> {
-    refound: &'r Refound<'r>,
-    known: Option<&'r [Found]>,
-    arranged: &'k mut KeptArrangement<Id<EntityRec>>,
-}
-
 /// THE CURVES THE FRAME BEFORE FOUND ITS CONTOURS FROM, kept by the gesture that holds the frames of a drag
 /// ([`super::DragHold`]): the curves of the revision a frame starts from are the curves of the frame before, which laid
 /// them already. Kept with the stores of points and curves they were laid from and the curves the rebuild laid again,
@@ -214,9 +218,11 @@ struct Whole<'r, 'k> {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct KeptCurves {
     kept: Option<LaidFrom>,
-    /// The regions of the groups of the curves of the pass before, each group laid out again only where its curves
-    /// changed ([`KeptArrangement`]).
-    arranged: KeptArrangement<Id<EntityRec>>,
+    /// The groups of the curves of the frame before, each cut again only where its curves did more than go together
+    /// ([`KeptArrangement::regions_followed`]).
+    followed: KeptArrangement<Id<EntityRec>>,
+    /// The group a frame looks at alone, apart from the memory of the whole sketch, which it would replace.
+    group: KeptArrangement<Id<EntityRec>>,
 }
 
 /// Curves laid and what they were laid from, and what the whole pass found in them where a frame made it.
@@ -320,8 +326,11 @@ pub fn after_frames(
         }
         let relaid = super::relaid::relaid(&sketch, facts);
         let known = hold.and_then(|hold| hold.found_for(&sketch, &relaid));
-        let refound = Refound { sketch: id, evaluation: &evaluation, relaid: &relaid, pass: ContourPass::Whole };
-        whole(edit, &sketch, Whole { refound: &refound, known, arranged: &mut KeptArrangement::default() })?;
+        // what the frames carried is let go: the contours the gesture ends with are found from the curves themselves
+        sketch.remembered.forget_followed();
+        let refound =
+            Refound { sketch: id, evaluation: &evaluation, relaid: &relaid, pass: ContourPass::Whole, threads: None };
+        whole(edit, &sketch, &refound, known)?;
     }
     Ok(())
 }
@@ -551,15 +560,21 @@ struct Pairing {
 
 /// The contours the geometry curves and texts of the sketch make: every region, with the region it lies directly
 /// inside, then every open chain of the curves that bound no region, then every loop of a text.
-fn find(sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptArrangement<Id<EntityRec>>) -> Vec<Found> {
-    let curves: Vec<TaggedCurve<Id<EntityRec>>> = sketch.geometry_curves(LaidCurves::Over(refound.relaid));
-    let FoundIn { mut found, regions: arranged } = found_in(curves, kept);
+fn find(sketch: &SketchRec, refound: &Refound<'_>) -> Vec<Found> {
+    let arranged = sketch.arranged(LaidCurves::Over(refound.relaid), Pieces::Joined);
+    found_with_texts(sketch, refound, &arranged)
+}
+
+/// The contours `arranged` holds, and the loops of the texts of `sketch` among them.
+fn found_with_texts(sketch: &SketchRec, refound: &Refound<'_>, arranged: &ArrangedCurves) -> Vec<Found> {
+    let mut found = found_in(arranged);
+    let arranged = &arranged.regions.list;
     let loops = text_loops(sketch, refound.evaluation);
     let base = found.len();
     for (index, one) in loops.iter().enumerate() {
         let parent = match glyph_parent(index, &loops) {
             Some(glyph) => Some(base + glyph),
-            None => region_around(&one.contour, &arranged),
+            None => region_around(&one.contour, arranged),
         };
         let glyph = Some(one.of);
         found.push(Found {
@@ -574,26 +589,28 @@ fn find(sketch: &SketchRec, refound: &Refound<'_>, kept: &mut KeptArrangement<Id
     found
 }
 
-/// The contours `curves` make, and the regions they were found from.
-struct FoundIn {
-    found: Vec<Found>,
-    regions: Vec<Region<Id<EntityRec>>>,
+/// `curves` and the regions they enclose, by the rule the sketch is read by ([`SketchRec::arranged`]), a group gone
+/// whole since the frame before carried.
+fn followed(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> ArrangedCurves {
+    let regions = kept.regions_followed(&curves, tol::SKETCH_WELD, Pieces::Joined);
+    ArrangedCurves { curves, regions }
 }
 
-/// The contours `curves` make: every region, with the region it lies directly inside, then every open chain of the
+/// The contours `arranged` holds: every region, with the region it lies directly inside, then every open chain of the
 /// curves that bound no region.
-fn found_in(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<Id<EntityRec>>) -> FoundIn {
-    let arranged = kept.regions_laid(&curves, tol::SKETCH_WELD, Pieces::Joined);
+fn found_in(arranged: &ArrangedCurves) -> Vec<Found> {
+    let ArrangedCurves { curves, regions: arranged } = arranged;
     let marks = RegionMark::of_all(&arranged.list);
     let mut found: Vec<Found> = arranged
         .list
         .iter()
         .zip(marks)
-        .map(|(r, mark)| Found {
+        .zip(&arranged.inside)
+        .map(|((r, mark), inside)| Found {
             boundary: boundary(&r.outer),
             glyph: None,
             closure: ContourClosure::Closed,
-            parent: None,
+            parent: *inside,
             mark,
             place: match r.outer.bounds() {
                 Box2::Spanned(span) => Some(span),
@@ -601,10 +618,6 @@ fn found_in(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<
             },
         })
         .collect();
-    let nesting = Nesting::of(&arranged.list);
-    for (index, contour) in found.iter_mut().enumerate() {
-        contour.parent = nesting.parent_of(index, &arranged.list);
-    }
     let bounding: BTreeSet<Id<EntityRec>> = arranged
         .list
         .iter()
@@ -616,9 +629,9 @@ fn found_in(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<
     let covered: BTreeSet<Id<EntityRec>> =
         arranged.covered.iter().filter_map(|&index| curves.get(index)).map(|c| c.tag).collect();
     let open: Vec<TaggedEdge<Id<EntityRec>>> = curves
-        .into_iter()
+        .iter()
         .filter(|c| !bounding.contains(&c.tag) && !covered.contains(&c.tag) && !c.curve.is_closed())
-        .map(|c| TaggedEdge { curve: c.curve, tag: c.tag })
+        .map(|c| TaggedEdge { curve: c.curve.clone(), tag: c.tag })
         .collect();
     for chain in chains(open, tol::WELD).contours {
         let closure = match chain.closure() {
@@ -627,5 +640,5 @@ fn found_in(curves: Vec<TaggedCurve<Id<EntityRec>>>, kept: &mut KeptArrangement<
         };
         found.push(Found { boundary: boundary(&chain), glyph: None, closure, parent: None, mark: None, place: None });
     }
-    FoundIn { found, regions: arranged.list }
+    found
 }

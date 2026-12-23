@@ -16,8 +16,11 @@ click selects geometry instead of drawing.
 ## What to do with the selection
 
 The editing tools and the constraints take what is selected: Delete removes it, a constraint button ties it,
-"Construction" turns it into layout, and the mirror, the offset and the patterns work on it. A point or a line can be
-dragged with the mouse - the sketch follows its constraints and dimensions.
+"Construction" turns it into layout, and the mirror, the offset and the patterns work on it.
+
+**Dragging with the mouse.** Several curves selected (**Ctrl+A** takes the whole sketch) go together, whatever place of
+them you take - a line, a corner or a centre. With one curve selected, or nothing, a point is led by itself: a line is
+stretched by its end. The sketch follows its constraints and dimensions.
 
 ## Lines lying over each other
 

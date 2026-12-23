@@ -250,7 +250,7 @@ pub(super) fn settle_sketch(
         *slot = written;
     }
     follow::copies(edit, id, evaluation)?;
-    let refound = Refound { sketch: id, evaluation, relaid: &relaid, pass: contours };
+    let refound = Refound { sketch: id, evaluation, relaid: &relaid, pass: contours, threads: Some(threads) };
     super::contours::refresh(edit, &refound, &mut layouts.curves)?;
     // the sketch as the settle leaves it, marked where it stands solved: the rebuild's copy answers at once ([`marks`])
     if let Some(marks) = marks

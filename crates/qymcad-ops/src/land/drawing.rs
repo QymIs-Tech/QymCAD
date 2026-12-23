@@ -12,13 +12,13 @@
 use std::collections::BTreeSet;
 
 use qymcad_curve2::weld::Grid;
-use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Segment2, Sweep};
+use qymcad_curve2::{Arc2, BSpline, Closure, Curve, EllipseArc2, Map2, Segment2, Sweep};
 use qymcad_doc::{
     ArcPoints, ArriveTangent, Edit, EllipseFrame, EllipseSpan, EllipseValues, EntityKind, EntityRec, EntityUse, Id,
     LeaveTangent, LinePoints, Refusal, RefusalPlace, SketchPointRec, SketchRec, SplineEnds, SplineNode, StoreEdit,
     Turning,
 };
-use qymcad_math::{Length, Point2, Vec2, tol};
+use qymcad_math::{Box2, Length, Point2, Vec2, tol};
 use qymcad_phrase::{Phrase, key};
 
 use super::import::embed;
@@ -132,6 +132,18 @@ fn lay(curves: &[Curve]) -> Result<Laid, Refusal> {
     if curves.iter().any(|curve| !curve.is_finite()) {
         return Err(said(Phrase::new(key!("land-drawing-curve-not-finite")), RefusalPlace::Whole));
     }
+    let placed = to_the_zero(curves);
+    let curves = placed.as_deref().unwrap_or(curves);
+    // A FILE WRITES A WHOLE OUTLINE AS ONE SPLINE, its sides and corners inside it: a corner is an end of the sketch's
+    // curves, to draw from and to dimension, and an edge of the body, not a crease inside one. Reported behaviour: an
+    // extrusion of such an outline came out broken.
+    let curves: Vec<Curve> = curves
+        .iter()
+        .flat_map(|curve| match curve {
+            Curve::Spline(spline) => spline.without_corners(),
+            Curve::Line(_) | Curve::Round(_) | Curve::Oval(_) => vec![curve.clone()],
+        })
+        .collect();
     let mut layer = Layer { grid: Grid::new(tol::WELD), welded: Vec::new(), laid: Laid::default() };
     let mut at = 0;
     while let Some(curve) = curves.get(at) {
@@ -146,6 +158,19 @@ fn lay(curves: &[Curve]) -> Result<Laid, Refusal> {
         }
     }
     Ok(layer.laid)
+}
+
+/// WHERE A DRAWING LIES IN ITS SKETCH: as the file places it while the zero of the file is on the drawing or inside its
+/// box - the zero is then a place its author chose, a corner or a centre - else with the middle of its box at the zero
+/// of the sketch. `None` when it stays. A file keeps where on a large sheet the drawing stood. Reported behaviour: a
+/// cliche 100 x 130 mm stood 1.3 m from the zero of the sketch it was brought into.
+fn to_the_zero(curves: &[Curve]) -> Option<Vec<Curve>> {
+    let bounds = curves.iter().fold(Box2::Empty, |all, curve| all.union(curve.bounds()));
+    if bounds.distance(Point2::ORIGIN) <= tol::WELD.mm {
+        return None;
+    }
+    let by = Map2::shift(Point2::ORIGIN - bounds.centre()?);
+    Some(curves.iter().map(|curve| curve.mapped(by)).collect())
 }
 
 /// THE PIECES OF A SPLINE GOING ON SMOOTHLY ONE INTO THE NEXT from the first of `curves`, laid as one spline: each
@@ -168,8 +193,6 @@ fn smooth_run(curves: &[Curve]) -> Vec<&BSpline> {
 
 /// How far apart two ends are one joint, mm.
 const JOINT: f64 = 1e-9;
-/// The sine of the turn between two tangents that are one way.
-const SAME_WAY: f64 = 1e-6;
 
 /// Two splines met one after the other in a drawing.
 #[derive(Clone, Copy)]
@@ -188,7 +211,7 @@ fn goes_on(joint: Joint<'_>) -> bool {
     let lengths = way.length() * next_way.length();
     before.at(end).distance(next.at(start)) < JOINT
         && lengths > 0.0
-        && way.cross(next_way).abs() < SAME_WAY * lengths
+        && way.cross(next_way).abs() < tol::SAME_WAY * lengths
         && way.dot(next_way) > 0.0
 }
 

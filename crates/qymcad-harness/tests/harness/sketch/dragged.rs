@@ -585,3 +585,109 @@ fn a_spline_being_drawn_shows_its_nodes_and_one_line_to_the_pointer() {
     driver.quit();
     assert!(seen.lines == vec![2] && seen.dots == 3, "the ghost of the spline: {seen:?}");
 }
+
+/// EVERYTHING SELECTED GOES WHOLE BY WHATEVER PLACE IT IS TAKEN: a rectangle 40 x 30 tied to nothing selected whole and led 6, 4 by a
+/// corner, by its centre and by a side goes there as it was drawn, every point by as much; with one side selected, or
+/// nothing, its corner is led and the rectangle changes its size. Reported behaviour: an imported drawing selected
+/// whole and dragged was torn at the point the press fell on, its closed contours bent.
+#[test]
+fn a_shape_selected_whole_is_dragged_whole_by_its_corner_its_centre_and_its_side() {
+    /// What is selected before the press.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Chosen {
+        Whole,
+        OneSide,
+        Nothing,
+    }
+    /// What is selected and where the drag begins.
+    struct Row {
+        chosen: Chosen,
+        from: Point2,
+    }
+    let by = qymcad_math::Vec2 { x: 6.0, y: 4.0 };
+    // off the axes, so the drawing ties it to nothing
+    let near = Point2 { x: 13.0, y: 17.0 };
+    let corner = Point2 { x: 53.0, y: 47.0 };
+    let side = Point2 { x: 53.0, y: 26.0 };
+    let rows = [
+        Row { chosen: Chosen::Whole, from: corner },
+        Row { chosen: Chosen::Whole, from: near.lerp(corner, 0.5) },
+        Row { chosen: Chosen::Whole, from: side },
+        Row { chosen: Chosen::OneSide, from: corner },
+        Row { chosen: Chosen::Nothing, from: corner },
+    ];
+    let mut faults = Vec::new();
+    for (row, Row { chosen, from }) in rows.into_iter().enumerate() {
+        let mut driver = start(&format!("drag-whole-{row}"));
+        Fixture::LineInSketch.build(&mut driver).expect("a sketch");
+        let tool = driver.tool("sketch", code!("rect")).expect("the rectangle tool");
+        driver.use_tool(&ToolUse::drawn(tool, vec![Aim::Sheet(near), Aim::Sheet(corner)])).expect("a rectangle");
+        driver.settle().expect("settled");
+        driver.clear_selection().expect("nothing selected");
+        match chosen {
+            Chosen::Whole => driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A"),
+            Chosen::OneSide => driver.click_aim(&Aim::Sheet(side)).expect("the side"),
+            Chosen::Nothing => {}
+        }
+        let before = standing(&mut driver);
+        lead(&mut driver, qymcad_curve2::Segment2 { from, to: from + by });
+        let after = standing(&mut driver);
+        driver.quit();
+        let frame = |at: Point2| at.x.abs() < 1e-9 && at.y.abs() < 1e-9;
+        let moved = before
+            .iter()
+            .zip(&after)
+            .filter(|(was, now)| was.id == now.id && now.at.distance(was.at + by) < 0.6 && !frame(was.at))
+            .count();
+        let whole = moved >= 4;
+        if whole != (chosen == Chosen::Whole) {
+            faults.push(format!("{chosen:?} by {from:?}: {moved} points went as led: {before:?} -> {after:?}"));
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}
+
+/// TWO CURVES SELECTED SHOW NO HANDLES AND GO TOGETHER: beside the spline of the fixture a line is drawn, both
+/// selected; the place the handle of a node stood at pressed and led 5, 5 turns no tangent, and the node itself pressed
+/// and led 6, 4 takes every point of the two by as much, but the two nodes the X axis holds, which go along it alone.
+/// Reported behaviour: an imported drawing of splines selected
+/// whole and dragged bent the one spline whose handle the press fell on.
+#[test]
+fn a_spline_selected_with_another_curve_has_no_handles_and_goes_with_it() {
+    let mut driver = start("spline-with-a-line");
+    Fixture::SplineInSketch.build(&mut driver).expect("a spline");
+    driver.run_named("sketch", code!("line")).expect("the line");
+    for at in [Point2 { x: -20.0, y: -30.0 }, Point2 { x: 20.0, y: -33.0 }] {
+        driver.click_aim(&Aim::Sheet(at)).expect("an end of the line");
+    }
+    driver.escape().expect("the chain ended");
+    driver.escape().expect("the line put down");
+    driver.settle().expect("settled");
+    let node = second_node(&mut driver).expect("the second node of the spline");
+    driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A");
+    lead(
+        &mut driver,
+        qymcad_curve2::Segment2 { from: node.handle, to: node.handle + qymcad_math::Vec2 { x: 5.0, y: 5.0 } },
+    );
+    let turned = second_node(&mut driver).and_then(|now| now.given);
+    driver.key_with(egui::Key::A, egui::Modifiers::COMMAND).expect("Ctrl+A");
+    let before = standing(&mut driver);
+    let by = qymcad_math::Vec2 { x: 6.0, y: 4.0 };
+    lead(&mut driver, qymcad_curve2::Segment2 { from: node.at, to: node.at + by });
+    let after = standing(&mut driver);
+    driver.quit();
+    assert!(turned.is_none(), "the tangent of a node was turned: {turned:?}");
+    let moved = before.iter().zip(&after).filter(|(was, now)| was.id == now.id && was.at != now.at);
+    let mut faults = Vec::new();
+    let mut gone = 0_usize;
+    for (was, now) in moved {
+        gone += 1;
+        let on_axis = was.at.y.abs() < 1e-9;
+        let wanted = if on_axis { qymcad_math::Vec2 { x: by.x, y: 0.0 } } else { by };
+        if (now.at - was.at - wanted).length() > 0.6 {
+            faults.push(format!("{was:?} -> {now:?}"));
+        }
+    }
+    assert_eq!(gone, 6, "four nodes and two ends go: {before:?} -> {after:?}");
+    assert!(faults.is_empty(), "not by as much: {faults:#?}");
+}

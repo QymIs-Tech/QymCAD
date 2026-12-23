@@ -1,6 +1,7 @@
 //! The outlines of the pieces of the drawing given to the regions they stand in as holes.
 
 use qymcad_math::Box2;
+use rustc_hash::FxHashMap;
 
 use super::super::boxes::{BoxGrid, typical_side};
 use super::{Contour, Face};
@@ -17,11 +18,19 @@ pub(super) struct FacesFound<'a, T: Copy> {
 /// tests. Walked whole for each of the 4096 outlines of a sketch of 4096 rectangles, the holes took 67 ms a pass.
 const OUTLINES_ON_A_GRID: usize = 16;
 
+/// What the outlines gave the regions: the holes of each, and the region each stands in a hole of.
+pub(super) struct Placed<T: Copy> {
+    /// The holes of every region, by its place.
+    pub(super) holes: Vec<Vec<Contour<T>>>,
+    /// The region whose hole every region stands in, by its place: the outline of its piece of the drawing is that hole.
+    pub(super) stands_in: Vec<Option<usize>>,
+}
+
 /// THE HOLES OF THE REGIONS `inner`: each outline of `outer` goes to the smallest region of another piece of the
 /// drawing, larger than it, that holds its sample point - of regions of one area, the first. Past
 /// [`OUTLINES_ON_A_GRID`] outlines only the regions whose boxes may hold the sample are asked, found on a grid of
 /// their boxes, in their order: the same region as the walk of all of them gives.
-pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Vec<Vec<Contour<T>>> {
+pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Placed<T> {
     let FacesFound { inner, outer } = found;
     let mut holes: Vec<Vec<Contour<T>>> = vec![Vec::new(); inner.len()];
     // the box of each region, laid once and only for a region that may hold an outline (of another piece of the
@@ -45,6 +54,8 @@ pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Vec<Vec<Contour<T>>
         }
         Held { grid, unboxed }
     });
+    // the region each piece of the drawing stands in, by the piece
+    let mut lies_in: FxHashMap<usize, usize> = FxHashMap::default();
     for outline in outer {
         let mut home: Option<usize> = None;
         let at_sample = Box2::of_points([outline.sample]);
@@ -74,11 +85,15 @@ pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Vec<Vec<Contour<T>>
                 home = Some(k);
             }
         }
-        if let Some(list) = home.and_then(|h| holes.get_mut(h)) {
+        if let Some(home) = home
+            && let Some(list) = holes.get_mut(home)
+        {
             list.push(outline.contour.clone());
+            let _first = lies_in.insert(outline.component, home);
         }
     }
-    holes
+    let stands_in = inner.iter().map(|face| lies_in.get(&face.component).copied()).collect();
+    Placed { holes, stands_in }
 }
 
 /// The boxes of the regions on a grid, and the regions of no box.

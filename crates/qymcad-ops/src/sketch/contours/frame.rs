@@ -3,12 +3,15 @@
 //! job owned here: the contours of one frame of a drag.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
-use qymcad_curve2::arrange::{KeptArrangement, TaggedCurve, tied};
-use qymcad_doc::{ContourRec, Edit, EntityRec, Id, LaidCurves, Refusal, SketchRec, StoreEdit};
+use qymcad_curve2::arrange::{TaggedCurve, tied};
+use qymcad_doc::{ContourRec, Edit, EntityRec, HeldAs, Id, LaidCurves, Refusal, SketchRec, StoreEdit};
 use qymcad_math::tol;
 
-use super::{Before, Found, KeptCurves, Refound, find, found_in, match_ids, matchable, settle_left};
+use super::{
+    Before, Found, KeptCurves, Refound, followed, found_in, found_with_texts, match_ids, matchable, settle_left,
+};
 
 /// The fewest curves a frame looks for the group of what moved among: the group is found from the box of every curve,
 /// a spline laid as points for it, and among a few curves the whole pass costs no more.
@@ -32,12 +35,15 @@ pub(super) fn frame(
         Moved::Whole => None,
     };
     let now = &curves.now;
-    let found = match &group {
-        // a group alone is laid out apart from the memory of the whole sketch, which it would replace
-        Some(group) => {
-            found_in(group.iter().filter_map(|k| now.get(*k).cloned()).collect(), &mut KeptArrangement::default()).found
-        }
-        None => find(sketch, refound, &mut kept.arranged),
+    let found = if let Some(group) = &group {
+        let group = group.iter().filter_map(|k| now.get(*k).cloned()).collect();
+        found_in(&followed(group, &mut kept.group))
+    } else {
+        let arranged = Arc::new(followed(now.clone(), &mut kept.followed));
+        // what the view asks of the sketch next is what was just worked out
+        let held_as = if kept.followed.carried() { HeldAs::Followed } else { HeldAs::Exact };
+        sketch.remember_frame(LaidCurves::Over(refound.relaid), held_as, &arranged);
+        found_with_texts(sketch, refound, &arranged)
     };
     // the contours looked at: those on a curve of a region found, and those on a curve of the group searched, so a
     // contour of the group whose region is gone with none of its curves bounding a region found goes or waits too
@@ -67,8 +73,9 @@ pub(super) fn frame(
         .filter(|c| !refound_ids.contains(c))
         .collect();
     settle_left(edit, written, &left)?;
-    // what the whole pass finds in the sketch as it stands, kept for the finish of the gesture
-    if group.is_none() && sketch.texts.is_empty() {
+    // what the whole pass finds in the sketch as it stands, kept for the finish of the gesture; what was carried is not
+    // what it finds to the bit
+    if group.is_none() && sketch.texts.is_empty() && !kept.followed.carried() {
         kept.keep_found(found);
     }
     Ok(())
@@ -119,6 +126,10 @@ fn moved_group(curves: &FrameCurves, kept: &mut KeptCurves) -> Moved {
     if moved.is_empty() {
         return Moved::Nothing;
     }
+    // the group holds what moved: more than half the curves moved are most of the sketch before the group is looked for
+    if 2 * moved.len() > now.len() {
+        return Moved::Whole;
+    }
     // what the moved curves touched before the frame and touch after it: a curve that leaves the curves it crossed
     // leaves a cell of them to be made whole again, found only from the curves it touched before.
     // Reported behaviour: a line dragged off the grid it crossed left one cell of the grid with no loop.
@@ -129,8 +140,8 @@ fn moved_group(curves: &FrameCurves, kept: &mut KeptCurves) -> Moved {
     let group = if now.len() < GROUPED_FROM {
         Vec::new()
     } else {
-        let _before = kept.arranged.changed_groups(was, tol::SKETCH_WELD);
-        kept.arranged.changed_groups(now, tol::SKETCH_WELD).unwrap_or_else(|| {
+        let _before = kept.followed.changed_groups(was, tol::SKETCH_WELD);
+        kept.followed.changed_groups(now, tol::SKETCH_WELD).unwrap_or_else(|| {
             let before = tied(was, &moved, tol::SKETCH_WELD);
             tied(now, &before, tol::SKETCH_WELD)
         })

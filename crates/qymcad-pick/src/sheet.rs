@@ -21,12 +21,13 @@
 
 use qymcad_curve2::{Contour, Curve, MeetReach, Meeting, meetings_among};
 use qymcad_doc::{ContourRec, EntityRec, EntityUse, Id, SketchPointRec, SketchRec, TextRec};
-use qymcad_math::{Best, Point2, Span2, Unit2, Vec2, tol};
+use qymcad_math::{Best, Length, Point2, Span2, Unit2, Vec2, tol};
 use qymcad_view::{ScreenPoint, ScreenRect, Sheet};
 
 use crate::layout::{LayoutAsk, Roles, layout_hit};
 use crate::rims::{ContourNear, Inside, rims_taken};
 use crate::screen::to_rect;
+use crate::snap::NEAR_MARGIN;
 use crate::{
     Hit, HitLayout, PointerAt, QuadrantSide, Reach, ReachTable, SheetAxis, SheetReference, Showing, SketchHit,
     SketchKind, WantKind, Wants,
@@ -180,6 +181,14 @@ fn is_a_mark(hit: &Hit) -> bool {
     )
 }
 
+/// Where a curve passes near the pointer.
+struct Passing {
+    /// Its place nearest the pointer.
+    at: Point2,
+    /// How far from the pointer, in logical points.
+    off: f64,
+}
+
 /// One pick on a sheet.
 struct Look<'s, 'a> {
     scene: &'s SheetScene<'a>,
@@ -234,9 +243,8 @@ impl Look<'_, '_> {
     /// The places two curves passing within `within` of the pointer cross, where no point of the sketch stands: a
     /// point standing there is the thing the pointer takes, the ends two lines share among them.
     fn crossings(&self, within: f64) -> Vec<Place> {
-        let here = self.here();
         let near: Vec<&SheetCurve> =
-            self.scene.sketch.curves.iter().filter(|item| self.off(item.curve.nearest(here).point) <= within).collect();
+            self.scene.sketch.curves.iter().filter(|item| self.passing(&item.curve, within).is_some()).collect();
         crossings_among(&near)
             .into_iter()
             .filter(|found| !self.stands(found.meeting.at))
@@ -245,6 +253,14 @@ impl Look<'_, '_> {
                 Place { at, hit: SketchHit::Crossing { curve: found.first.id, with: found.second.id, at } }
             })
             .collect()
+    }
+
+    /// The place of `curve` nearest the pointer, where it passes within `within` logical points of it.
+    fn passing(&self, curve: &Curve, within: f64) -> Option<Passing> {
+        let reach = (within + NEAR_MARGIN) / self.scene.sheet.scale.px_per_mm.max(tol::DIRECTION);
+        let at = curve.nearest_within(self.here(), Length::mm(reach))?.point;
+        let off = self.off(at);
+        (off <= within).then_some(Passing { at, off })
     }
 
     /// Whether a point of the sketch stands at `at`: the place is that point, and only the point is offered there.
@@ -283,14 +299,9 @@ impl Look<'_, '_> {
             return None;
         }
         let within = self.reach.px(Reach::Curve).points;
-        let here = self.here();
         let mut best: Best<f64, SketchHit> = Best::least();
         for item in &self.scene.sketch.curves {
-            let at = item.curve.nearest(here).point;
-            let off = self.off(at);
-            if off > within {
-                continue;
-            }
+            let Some(Passing { at, off }) = self.passing(&item.curve, within) else { continue };
             let ranked = match item.usage {
                 EntityUse::Geometry => off,
                 EntityUse::Construction => off + CONSTRUCTION_YIELDS,

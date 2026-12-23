@@ -65,6 +65,7 @@ fn sketch_of(case: &Case) -> OneArc {
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: qymcad_doc::RememberedRegions::default(),
     };
     OneArc { sketch, centre }
 }

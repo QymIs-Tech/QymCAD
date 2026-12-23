@@ -18,7 +18,6 @@ use crate::drawing::{EntityName, LeftOutWhy, Pen, ReadDrawing, Shown};
 use crate::format::FormatId;
 use crate::place::identity;
 use crate::refusal::FileRefusal;
-use crate::unit::FileUnitSeen;
 
 /// Entity types of IGES the drawing knows.
 mod types {
@@ -45,11 +44,7 @@ const SAME_END: f64 = 1e-9;
 pub(crate) fn read(bytes: &[u8], pen: &mut Pen) -> Result<ReadDrawing, FileRefusal> {
     let text = String::from_utf8_lossy(bytes);
     let file = IgesFile::parse(&text).ok_or(FileRefusal::NotThisFormat { format: FormatId::Iges })?;
-    let to_mm = match file.unit {
-        FileUnitSeen::Stated(unit) => unit.length().mm,
-        FileUnitSeen::NotStated => 1.0,
-    };
-    let drawing = Drawing { file: &file, to_mm: Affine3::scale(to_mm) };
+    let drawing = Drawing { file: &file, to_mm: Affine3::scale(file.unit.length().mm) };
     let shown = drawing.draw(pen)?;
     Ok(ReadDrawing { unit: file.unit, shown })
 }

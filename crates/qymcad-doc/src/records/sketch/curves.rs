@@ -10,7 +10,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use qymcad_curve2::arrange::{Pieces, Region, TaggedCurve, regions, regions_laid};
+use qymcad_curve2::arrange::{Pieces, Region, TaggedCurve};
 use qymcad_curve2::weld::chains;
 use qymcad_curve2::{
     Arc2, BSpline, Closure, Contour, Curve, EllipseArc2, Ends2, NodeTangents, Segment2, SplineThrough, Sweep,
@@ -170,43 +170,60 @@ impl SketchRec {
     /// no longer make it, and for the contour of a letter.
     #[must_use]
     pub fn contour_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>> {
-        self.contour_outline_cut(contour, laid, Pieces::Joined)
+        self.contour_outlines(&[contour], laid, Pieces::Joined).pop().flatten()
     }
 
-    /// The outline of [`SketchRec::contour_outline`], the edges of a closed contour made of pieces as `pieces` says:
-    /// joined back into one edge for each stretch of a curve along it, or a piece between every two places something
-    /// meets a line, an arc or a circle - what the released drawing of a sketch wrote (the propeller's hub circle met
-    /// by two blade lines, two halves).
+    /// THE OUTLINES OF MANY CONTOURS of the sketch, each as [`SketchRec::contour_outline`] gives it, found from one
+    /// arrangement of the curves, the edges of a closed contour made of pieces as `pieces` says: joined back into one
+    /// edge for each stretch of a curve along it, or a piece between every two places something meets a line, an arc or
+    /// a circle - what the released drawing of a sketch wrote (the propeller's hub circle met by two blade lines, two
+    /// halves). Every reader of more than one contour asks here, for the arrangement is most of the
+    /// work of one outline and the same for all of them.
     #[must_use]
-    pub fn contour_outline_cut(
+    pub fn contour_outlines(
         &self,
-        contour: &ContourRec,
+        contours: &[&ContourRec],
         laid: LaidCurves<'_>,
         pieces: Pieces,
-    ) -> Option<Contour<Id<EntityRec>>> {
+    ) -> Vec<Option<Contour<Id<EntityRec>>>> {
+        let closes = |c: &ContourRec| c.glyph.is_none() && c.closure == ContourClosure::Closed;
+        let arranged = contours.iter().any(|c| closes(c)).then(|| self.arranged(laid, pieces));
+        let list = arranged.as_ref().map_or(&[][..], |arranged| arranged.regions.list.as_slice());
+        // the regions by the curves their outer loop is cut from: a contour is matched among the regions of its own
+        // curves (`ContourRec::region_in`), not among all of them, each of which it would gather the curves of
+        let mut by_curves: BTreeMap<BTreeSet<Id<EntityRec>>, Vec<Region<Id<EntityRec>>>> = BTreeMap::new();
+        if contours.len() > 1 {
+            for region in list {
+                by_curves.entry(curves_of(region)).or_default().push(region.clone());
+            }
+        }
+        contours
+            .iter()
+            .map(|contour| match contour.closure {
+                ContourClosure::Closed => {
+                    let wanted: BTreeSet<Id<EntityRec>> = contour.boundary.iter().copied().collect();
+                    let among = by_curves.get(&wanted).map_or(list, Vec::as_slice);
+                    contour.region_in(among).map(|region| region.outer.clone())
+                }
+                ContourClosure::Open => self.open_outline(contour, laid),
+            })
+            .collect()
+    }
+
+    /// The one chain the curves of an open contour make, end to end.
+    fn open_outline(&self, contour: &ContourRec, laid: LaidCurves<'_>) -> Option<Contour<Id<EntityRec>>> {
         if contour.glyph.is_some() {
             return None;
         }
-        match contour.closure {
-            ContourClosure::Closed => {
-                let arranged = regions_laid(&self.geometry_curves(laid), tol::SKETCH_WELD, pieces);
-                contour.region_in(&arranged.list).map(|region| region.outer.clone())
-            }
-            ContourClosure::Open => {
-                let edges = self
-                    .contour_curves(contour, laid)
-                    .into_iter()
-                    .map(|c| TaggedEdge { curve: c.curve, tag: c.tag })
-                    .collect();
-                let found = chains(edges, tol::WELD);
-                if !found.left.is_empty() {
-                    return None;
-                }
-                let mut contours = found.contours.into_iter();
-                let one = contours.next()?;
-                (contours.next().is_none() && one.closure() == Closure::Open).then_some(one)
-            }
+        let edges =
+            self.contour_curves(contour, laid).into_iter().map(|c| TaggedEdge { curve: c.curve, tag: c.tag }).collect();
+        let found = chains(edges, tol::WELD);
+        if !found.left.is_empty() {
+            return None;
         }
+        let mut contours = found.contours.into_iter();
+        let one = contours.next()?;
+        (contours.next().is_none() && one.closure() == Closure::Open).then_some(one)
     }
 
     /// Where a point of the sketch stands; `None` when the sketch holds no such point.
@@ -318,9 +335,9 @@ impl SketchRec {
         if stored.is_empty() {
             return;
         }
-        let curves = self.geometry_curves(LaidCurves::Nothing);
-        let arranged = regions(&curves, tol::SKETCH_WELD);
-        let marks = RegionMark::of_all(&arranged.list);
+        let arranged = self.arranged(LaidCurves::Nothing, Pieces::Joined);
+        let list = &arranged.regions.list;
+        let marks = RegionMark::of_all(list);
         let mut contours = StoreEdit::over(&mut self.contours);
         for (id, outline) in stored {
             let (Some(contour), Some(near)) = (contours.get_mut(*id), from_origin(outline)) else {
@@ -328,8 +345,7 @@ impl SketchRec {
             };
             let wanted: BTreeSet<Id<EntityRec>> = contour.boundary.iter().copied().collect();
             let apart = |r: &Region<Id<EntityRec>>| from_origin(&r.outer).map_or(f64::INFINITY, |m| m.apart(&near));
-            let nearest = arranged
-                .list
+            let nearest = list
                 .iter()
                 .zip(&marks)
                 .filter(|(r, _)| curves_of(r) == wanted)

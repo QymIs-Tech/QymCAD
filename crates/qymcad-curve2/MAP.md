@@ -12,26 +12,36 @@ Which boxes may meet, without a look at every pair: a grid that boxes are put on
 - `pub(super) struct Boxes` - Two boxes asked whether they meet.
 - `struct Both` - Two spans.
 - `fn spans_meet(both: Both) -> bool`
-- `pub(super) fn typical_side(laid: &[Box2]) -> Length` - The side of the cells the boxes `laid` are put on: the middle of their larger sides, so a box covers a few cells; a box past the grid's most cells is offered for every query ([`BoxGrid`]).
-- `const MOST_CELLS: i64` - The most cells a box is put on.
+- `pub(super) fn typical_side(laid: &[Box2]) -> Length` - The side of the smallest cells the boxes `laid` are put on: the middle of their larger sides; a larger box lies on larger cells ([`BoxGrid`]).
+- `const LEVEL_STEP: f64` - How many times larger the cells of a level are than those of the level under it: a box lies on at most nine cells of its level, and a drawing of letters inside plates is on three or four levels.
+- `const MOST_LEVELS: usize` - The most levels of a grid: the cells of the last are 4^20 times the first, past any drawing.
 - `struct CellRect` - The cells a box covers: its first and last column and row.
 - `impl CellRect`
   - `fn cells(self) -> impl Iterator<Item = Cell>` - Every cell of the rectangle.
+  - `fn holds(self, cell: Cell) -> bool` - Whether `cell` is of the rectangle.
+  - `fn count(self) -> i64` - How many cells it is of.
 - `enum Cover` - Where a box lies on a grid.
+- `struct Lain` - The cells a box lies on and the level they are of.
+- `type Cells` - The cells of one size, those with a box on them.
 - `pub struct BoxGrid` - Boxes on a grid by a key of the caller, to find the boxes that may meet a box without a look at every one.
 - `impl<K: Copy + Eq + Hash + Ord> BoxGrid<K>`
-  - `pub fn new(cell: Length) -> BoxGrid<K>` - An empty grid of square cells of side `cell`.
+  - `pub fn new(cell: Length) -> BoxGrid<K>` - An empty grid whose smallest cells are squares of side `cell`.
   - `pub fn put(&mut self, key: K, b: Box2)` - Puts `key` on the cells of `b`.
   - `pub fn take(&mut self, key: K, b: Box2)` - Takes `key` off the cells of `b`, the box it was put with.
-  - `pub fn near(&self, b: Box2) -> Vec<K>` - The keys whose boxes may meet `b`, each once, in order: those on its cells and the wide ones; every key for a wide `b`; none for an empty one.
-  - `fn cover(&self, b: Box2) -> Cover` - Where `b` lies on the grid.
-- `fn cells_of(span: Span2, cell: Length) -> Option<CellRect>` - The cells of side `cell` the span covers; `None` when a corner has no cell, the span is inverted, or it covers more than [`MOST_CELLS`].
+  - `pub fn near(&self, b: Box2) -> Vec<K>` - The keys whose boxes may meet `b`, each once, in order: those on the cells of every level under it and the wide ones; every key for a wide `b`; none for an empty one.
+  - `fn on_cells(&self, span: Span2) -> Vec<K>` - The keys on the cells of every level under `span`, a key as many times as it is on them.
+  - `fn cover(&self, b: Box2) -> Cover` - Where `b` lies on the grid: the cells of the lowest level whose cells are at least half as large as it.
+- `fn side_of(cell: Length, level: usize) -> Length` - The side of the cells of the level `level` of a grid whose smallest cells are of side `cell`.
+- `fn cells_of(span: Span2, cell: Length) -> Option<CellRect>` - The cells of side `cell` the span covers; `None` when a corner has no cell or the span is inverted.
 
 ## `qymcad_curve2::arrange::cut`
 
 The curves cut at their meetings into exact pieces between welded nodes: the edges of the planar graph.
 
 - `pub(super) struct Piece` - A piece of a curve between two nodes of the graph, as it runs along its curve.
+- `struct Middle` - The point half way along a piece by its parameter, and how near the middle of another between the same nodes stands when the two lie on top of each other, mm.
+- `impl Piece`
+  - `fn lies_under(&self, shape: &Curve, middle: Middle) -> bool` - Whether a piece between the same two nodes, shaped `shape` with its middle at `middle`, lies on top of this one: their middles stand together, or, as two splines over one way may run along it at different paces, the middle of each stands on the other.
 - `pub(super) enum EndNode` - What the node a piece ends at is to the piece's curve.
 - `pub(super) enum Round` - Whether the pieces of a closed curve go all the way round it.
 - `pub(super) struct Graph` - The planar graph: the nodes where pieces end, and the pieces.
@@ -41,7 +51,19 @@ The curves cut at their meetings into exact pieces between welded nodes: the edg
 - `struct NodePair` - The two nodes of a piece, the lower first: pieces between the same two nodes may lie on top of each other.
 - `pub(super) struct Cutting` - How a cut is asked: the weld, how the pieces are laid, and the touch distance its boxes and its walk read.
 - `pub(super) enum Touch` - The greatest touch distance a cut reads, mm: two pieces meeting at a node may end that far apart, and two curves whose boxes are that far apart may still touch.
-- `pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting, left: &mut Vec<LeftCurve>) -> Graph` - THE GRAPH OF THE CURVES: every curve that can be cut is cut at its meetings with the others, and its pieces are laid between welded nodes; the curves that cannot are put in `left`.
+- `struct Kept` - The curves of a cut that can be cut, which of them repeat an earlier one, and the box each reaches.
+- `impl Kept<'_>`
+  - `fn repeated(&self, place: usize) -> bool` - Whether the curve at `place` repeats an earlier one.
+- `fn marks_of(kept: &Kept<'_>, asked: Cutting<'_>) -> Vec<Vec<Mark>>` - The places every one of the curves `kept` is cut at: its meetings with itself and with those whose boxes it reaches.
+- `pub(super) fn cut<T: Copy>(curves: &[TaggedCurve<T>], asked: Cutting<'_>, left: &mut Vec<LeftCurve>) -> Graph` - THE GRAPH OF THE CURVES: every curve that can be cut is cut at its meetings with the others, and its pieces are laid between welded nodes; the curves that cannot are put in `left`.
+- `const LEAST_RUN: usize` - The fewest curves or pairs of curves a thread is started for: two splines following on are met in some 0.1 ms.
+- `enum Repeat` - Whether a curve of a drawing is drawn in it before.
+- `fn repeats(curves: &[&Curve], tolerance: Length) -> Vec<Repeat>` - WHICH OF `curves` REPEAT AN EARLIER ONE: a spline number for number (its meetings are searched for, and a drawing holding each outline several times asks for the square of the copies), and a closed curve by the way it runs, within `tolerance`, wherever it begins and whichever way round it goes.
+- `struct ClosedLoop` - A closed curve of a drawing: its place in the list and its box.
+- `impl ClosedLoop<'_>`
+  - `fn runs_over(&self, other: &ClosedLoop<'_>, tolerance: Length) -> bool` - Whether this loop and `other` run over one place: their boxes are one, they are as long as each other to [`AS_LONG`], and every place `other` is laid at stands on this one.
+- `const BOX_OFF: Length` - How far apart the boxes of two loops on one place may stand: the box of an ellipse or a spline is read off the points it is laid at, which stand elsewhere from another start.
+- `const AS_LONG: f64` - How far apart, as a share, the lengths of two loops on one place may stand: a loop that runs twice over the way of another is twice as long, and the length of one ellipse is summed a little otherwise from another start.
 - `struct SeamAsk` - A meeting on a whole circle whose seam side is asked: the circle, the curve meeting it, the parameter on each.
 - `fn seam_side(ask: SeamAsk<'_>, laid: Pieces) -> f64` - THE PARAMETER OF A MEETING ON A WHOLE CIRCLE as the pieces of the circle are ordered by (`Pieces::AtMeetings`): a circle met by a segment, at the angle about its centre of the segment's own point there, from its start round to below a whole turn.
 - `fn line_point(line: &crate::Segment2, arc: &crate::Arc2, near: f64) -> Point2` - THE POINT OF A SEGMENT WHERE IT MEETS A CIRCLE, from the segment's start along its direction by the roots of the segment's line and the circle: the point of the line nearest the centre where that stands within the touch distance of the rim (a touch), else the root nearest the parameter `near` the meeting was found at.
@@ -93,30 +115,48 @@ THE GROUPS OF THE CURVES OF A DRAWING FOUND AGAIN AND AGAIN: the boxes of reach 
 THE REGIONS OF A DRAWING FOUND AGAIN AND AGAIN, laid out group by group: the curves fall into the groups whose boxes
 
 - `pub struct KeptArrangement` - The groups of the last drawing laid out, by the hash of what each was laid out from.
+- `enum Closeness` - How closely the regions asked are the regions of the curves as they stand.
+- `enum FacesOf` - Where the faces of a group come from.
 - `impl<T: Copy> Default for KeptArrangement<T>`
   - `fn default() -> KeptArrangement<T>`
 - `struct KeptGroup` - One group laid out: what it was laid out from, and what its cut and its walks found, by places in the group.
-- `impl<T: Copy + PartialEq> KeptArrangement<T>`
+- `impl<T: Copy + Eq + Hash> KeptArrangement<T>`
+  - `pub fn spread_on(&mut self, threads: &ThreadBudget)` - Cuts the groups on `threads` from now on: what is found does not depend on it.
+  - `fn forget(&mut self)` - Nothing kept any more, the threads as they were.
   - `pub fn changed_groups(&mut self, curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Vec<usize>>` - THE PLACES OF THE CURVES TIED TO WHAT CHANGED since the drawing laid out before, ascending: the curves of every group a curve gone, changed or added stood in or reaches now, as the groups are taken to `curves` - what [`super::tied`] gives for the curves that changed, before and after, or more.
   - `pub fn regions_laid(&mut self, curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T>` - THE REGIONS `curves` ENCLOSE, as [`super::regions_laid`] finds them, bit for bit: each group of the curves cut and walked again only where something it was laid out from differs.
+  - `pub fn regions_followed(&mut self, curves: &[TaggedCurve<T>], tolerance: Length, pieces: Pieces) -> Regions<T>` - THE REGIONS `curves` ENCLOSE WHERE THEY FOLLOW THE PASS BEFORE, a frame of a drag: a group of curves that went whole, every curve of it by one shift, has the faces it had, carried by as much and not cut again; every other group is laid out as [`KeptArrangement::regions_laid`] lays it.
+  - `pub fn carried(&self) -> bool` - Whether a group of the drawing laid out last has faces that were carried and not cut.
+  - `fn laid(&mut self, curves: &[TaggedCurve<T>], reading: Reading) -> Regions<T>` - The regions of `curves` read as `reading` says.
+  - `fn by_first_curve(&self) -> FxHashMap<T, u64>` - The groups of the pass before, each by the tag of its first curve: the hash of its bits.
+  - `fn gone_whole(&self, places: &[usize], curves: &[TaggedCurve<T>], stood: &mut FxHashMap<T, u64>, now: &Kept<T>) -> Option<Gone<'_, T>>` - The group of the pass before the curves at `places` are, every one of them gone by one shift, told by `now`; `None` where none of `stood` is, and always for an exact asking, whose `stood` is empty.
+- `struct Reading` - How a drawing is read into regions.
+- `struct Gone` - A group of the pass before and how far it went.
+- `impl<T: Copy> KeptGroup<T>`
+  - `fn carried(&self, by: Vec2, kept: Kept<T>) -> KeptGroup<T>` - This group gone by `by`, told by `kept` now.
 - `fn reach_of<T: Copy>(curves: &[TaggedCurve<T>], tolerance: Length) -> Option<Reach>` - The weld of `tolerance` and the touch distance of the whole drawing of `curves`; `None` where the arrangement leaves a curve out (a number that is not finite, past the range).
 - `struct Laying` - How the groups are laid out: the weld, the pieces and the touch distance of the whole drawing.
 - `struct Kept` - What a group is told by in the memory.
-- `fn laid_out<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying, kept: Kept<T>) -> KeptGroup<T>` - The group of the curves at `places` cut and walked by itself, with the touch distance of the whole drawing.
+- `fn laid_out<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying<'_>, kept: Kept<T>) -> KeptGroup<T>` - The group of the curves at `places` cut and walked by itself, with the touch distance of the whole drawing.
 - `struct Whole` - The faces of the groups put together, by places in the whole drawing.
 - `impl<T: Copy> Default for Whole<T>`
   - `fn default() -> Whole<T>`
 - `impl<T: Copy> Whole<T>`
   - `fn take(&mut self, group: &KeptGroup<T>, places: &[usize])` - The faces of `group`, whose curves stand at `places` of the whole drawing, put among the others: each place in the group read as its place in the drawing, the pieces of the drawing told apart from those of the other groups.
   - `fn regions(mut self) -> Regions<T>` - The regions of the whole drawing: the faces in the order the walks of the whole graph begin in, the outlines given to the regions as holes over every group.
-- `fn bits_of<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying) -> Vec<u64>` - The bits of everything a group is laid out from but the tags: the weld, the pieces, the touch distance and every number of every curve, each curve told apart from the next by its kind and its length.
+- `fn bits_of<T: Copy>(places: &[usize], curves: &[TaggedCurve<T>], laid: Laying<'_>) -> Vec<u64>` - The bits of everything a group is laid out from but the tags: the weld, the pieces, the touch distance and every number of every curve, each curve told apart from the next by its kind and its length.
 - `const LINE: u64` - The marks the bits of a curve start with, one for each kind, and of a whole turn and a part of one.
 - `const ROUND: u64`
 - `const OVAL: u64`
 - `const SPLINE: u64`
 - `const WHOLE_TURN: u64`
 - `const PART_TURN: u64`
-- `fn curve_bits(curve: &Curve, out: &mut Vec<u64>)` - The numbers of `curve` by their bits, after a mark of its kind.
+- `enum Number` - One number of a curve, by what a shift of the curve does to it.
+- `pub(super) fn curve_bits(curve: &Curve, out: &mut Vec<u64>)` - The numbers of `curve` by their bits, after a mark of its kind.
+- `const DRIFT: f64` - How far two numbers of a curve gone by one shift may stand apart: the rounding of the sums a drag moves its points by, 1e-12 mm at 10 m, a thousand times over, and a hundred times under the weld.
+- `struct Bits` - The bits of a group before and now.
+- `fn shift_between<'c, T: Copy + 'c>(bits: Bits<'_>, curves: impl Iterator<Item = &'c TaggedCurve<T>>) -> Option<Vec2>` - THE SHIFT A GROUP WENT BY, told by the `bits` of the group before and now, `curves` its curves now: every coordinate of every curve gone by one shift, every size and turn as it was.
+- `fn each_number(curve: &Curve, each: &mut impl FnMut(Number))` - Gives `each` the numbers of `curve` one after another, a mark of its kind first.
 - `fn hash_of(bits: &[u64]) -> u64` - The hash of the bits of a group.
 
 ## `qymcad_curve2::arrange::walk::holes`
@@ -125,7 +165,8 @@ The outlines of the pieces of the drawing given to the regions they stand in as 
 
 - `pub(super) struct FacesFound` - The faces a walk of the graph found: its regions and the outlines of the pieces of the drawing.
 - `const OUTLINES_ON_A_GRID: usize` - How many outlines past which the regions that may hold one are found on a grid of their boxes ([`holes_of`]): below it the regions are walked whole for each outline, their boxes laid only for those that pass the cheaper tests.
-- `pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Vec<Vec<Contour<T>>>` - THE HOLES OF THE REGIONS `inner`: each outline of `outer` goes to the smallest region of another piece of the drawing, larger than it, that holds its sample point - of regions of one area, the first.
+- `pub(super) struct Placed` - What the outlines gave the regions: the holes of each, and the region each stands in a hole of.
+- `pub(super) fn holes_of<T: Copy>(found: FacesFound<'_, T>) -> Placed<T>` - THE HOLES OF THE REGIONS `inner`: each outline of `outer` goes to the smallest region of another piece of the drawing, larger than it, that holds its sample point - of regions of one area, the first.
 - `struct Held` - The boxes of the regions on a grid, and the regions of no box.
 
 ## `qymcad_curve2::arrange::walk`
@@ -145,6 +186,7 @@ The faces of the planar graph walked, the spikes taken out of them, the runs alo
 - `pub(super) struct Faced` - The faces of several groups put together, as [`Found`] holds them: the faces of a drawing laid out group by group.
 - `impl<T: Copy> Found<T>`
   - `pub(super) fn of_groups(faced: Faced<T>) -> Found<T>` - The faces of a drawing laid out group by group, no walk kept as walked.
+  - `pub(super) fn shifted(&self, by: Vec2) -> Found<T>` - The faces carried by `by`, no walk kept as walked: a shift changes no way round, no area and no order.
 - `pub(super) struct Refused` - A walk that made no contour, by the curve it began on.
 - `pub(super) struct Alone` - A circle left out of the graph, by its place among the curves: a region by itself, or why it is none.
 - `pub(super) fn found<T: Copy>(graph: &Graph, curves: &[TaggedCurve<T>], tolerance: Length, laid: Pieces, record: Record) -> Found<T>` - The faces the walks of `graph` find ([`Found`]).
@@ -373,6 +415,15 @@ WHAT A SPLINE IS LAID AS, REMEMBERED WITH IT: its points laid within a sag ([`cr
 - `impl fmt::Debug for Laid`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 
+## `qymcad_curve2::bspline::near`
+
+WHICH SPANS OF A SPLINE MAY HOLD THE PLACE NEAREST A POINT: a span lies within the box of its own four poles, so a
+
+- `const FIRST_LOOKS: u32` - How many even places of the span of the nearest box tell how near the curve comes at the least.
+- `struct Reach` - A span of the parameter and how near its poles let the curve come over it, mm.
+- `impl BSpline`
+  - `pub(crate) fn spans_near(&self, p: Point2) -> Vec<Span>` - The spans between the knots that may hold the place of the spline nearest `p`, in their order: every span the box of whose poles comes as near as the spline is found to come at even places of the nearest box.
+
 ## `qymcad_curve2::bspline::refusal`
 
 The words of a refused spline: its catalogue key, its phrase for the person and its developer form.
@@ -385,6 +436,22 @@ The words of a refused spline: its catalogue key, its phrase for the person and 
 - `impl fmt::Display for SplineRefusal`
   - `fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result`
 
+## `qymcad_curve2::bspline::runs`
+
+A spline taken apart at its corners: a file of drawings writes a whole outline as one spline, its sides and its
+
+- `const CORNER: Angle` - The turn from which two spans meet at a corner.
+- `struct Piece` - A span of the spline as its cubic piece, with the run of the parameter it takes.
+- `struct Run` - A run of spans told to be one curve: the parameter it takes and whether all of it is one straight.
+- `enum Form` - What a span is.
+- `impl BSpline`
+  - `pub fn without_corners(&self) -> Vec<Curve>` - THE CURVES THE SPLINE IS WITHOUT ITS CORNERS, in the order it runs: cut at every joint of two spans that turns by more than [`CORNER`], and where a straight span meets a curved one; straight spans going on one way as one line.
+- `fn form(piece: &CubicBezier) -> Form` - What a span is: straight when both its pulls stand on the chord between its ends, within one point.
+- `struct Joint` - Two pieces following on.
+- `fn turns(joint: &Joint<'_>) -> bool` - True when the way the next piece leaves by turns off the way the one before arrives by.
+- `fn leaving(piece: &CubicBezier) -> Option<Unit2>` - The way a piece leaves its start: towards the first of its poles standing off it.
+- `fn arriving(piece: &CubicBezier) -> Option<Unit2>` - The way a piece arrives at its end: from the last of its poles standing off it.
+
 ## `qymcad_curve2::bspline::through`
 
 A spline through nodes: the tangents of the nodes solved for continuous curvature, the spline of nodes and
@@ -394,7 +461,10 @@ A spline through nodes: the tangents of the nodes solved for continuous curvatur
   - `pub fn tangents_through(spec: &SplineThrough) -> Result<Vec<NodeTangents>, SplineRefusal>` - The tangents [`BSpline::through`] lays the spline of `spec` by, one per node: a held node's own, the rest solved for continuous curvature.
   - `pub fn hermite(&self) -> SplineThrough` - The spline as a sketch holds it: a node at every knot, with the tangents of the spans on either side (the derivative times the width of the span), every node held.
 - `fn finite(v: Vec2) -> bool` - True when both components are finite.
-- `fn of_hermite(nodes: &[Point2], tangents: &[NodeTangents], closure: Closure) -> Result<BSpline, SplineRefusal>` - The spline of nodes and their tangents: each span a cubic from its node to the next, the knots giving each span the width of parameter that keeps the pace the same on either side of a node (the derivative `arrive / h` at the end of one span is `leave / h'` at the start of the next), so the curve is as smooth in its parameter as in its shape.
+- `const PACE_MOST: f64` - How many times wider or narrower a span may stand than its share of the length before it is given that share: a chain of smooth spans each faster at one end than at the other carries its pace on and on, and within a thousand times the parameter still tells every span apart.
+- `fn widths(nodes: &[Point2], tangents: &[NodeTangents], spans: usize) -> Vec<f64>` - The widths of parameter of the spans, the first of them 1.
+- `fn same_way(tangent: &NodeTangents) -> bool` - True when the curve runs on through a node without a corner: both its tangents have a direction, and one direction.
+- `fn of_hermite(nodes: &[Point2], tangents: &[NodeTangents], closure: Closure) -> Result<BSpline, SplineRefusal>` - The spline of nodes and their tangents: each span a cubic from its node to the next, as wide as [`widths`] says.
 - `struct Neighbour` - A neighbour of a node in the equation of its tangent: the node, its weight in the equation, and its derivative by length where its handle holds it.
 - `fn node_tangents(points: &[Point2], handles: &[Option<NodeTangents>], closure: Closure) -> Option<Vec<NodeTangents>>` - The tangents of every node: those of its handle where a node has one, the rest solved so the curve runs through the nodes with its curvature unbroken (a C2 cubic spline in the chord lengths), natural at the free ends of an open one.
 
@@ -625,18 +695,25 @@ The meetings of two curves of closed form: two segments, a segment and a circle,
 The meetings of any other pair, laid out as points and settled from their starts, the touches found by golden
 
 - `const SETTLE_STEPS: usize` - The most settling steps a start is given.
-- `const GOLDEN_STEPS: usize` - The steps of the golden-section search for a touch: each keeps 0.618 of the window, so eighty narrow a piece of any length below the rounding of its parameter.
-- `const LAID_DENSITY: usize` - How many laid pieces a curve is sampled into per piece of its own polyline: the polyline places its points by the curvature, the search places them evenly in the parameter, so twice as many keep the pieces within the sag where the speed of a spline varies.
-- `const LAID_MOST: usize` - The most pieces a curve is sampled into for the search, so the work stays bounded for any curve within `tol::MAX_COORD`: a circle ten kilometres round laid in 65536 pieces stands within 0.002 mm of its chords.
+- `const GOLDEN_STEPS: usize` - The steps of the golden-section search for a touch: each keeps 0.618 of the window, so forty narrow it to 4e-9 of itself, below what the least of a smooth distance can be told by (the root of the rounding, 1.5e-8).
+- `const LAID_DENSITY: u32` - How many pieces the search lays per piece of the curve's own polyline: a start stands within half a piece of the meeting it settles onto.
 - `const NEAR_SAGS: f64` - How many sags two laid pieces may stand apart and still give a start: two curves nearly touching come within a sag of each other between the points they are laid at, so four leave room for both layouts' sag and the pass.
 - `struct Place` - A point a curve is laid at, with its parameter.
-- `struct Laid` - A curve laid as points evenly in its parameter, for the search.
+- `struct Laid` - A curve laid as points, for the search.
 - `struct LaidPiece` - A straight piece of a layout: its two places.
 - `impl Laid`
   - `fn of(curve: &Curve) -> Laid` - The curve laid with `LAID_DENSITY` pieces per piece of its polyline at the sag of its size.
   - `fn pieces(&self) -> Vec<LaidPiece>` - The pieces between consecutive places.
 - `fn piece_box(piece: &LaidPiece, margin: Length) -> Box2` - The box of a laid piece grown by `margin` on every side.
 - `pub(super) fn laid_meetings(pair: &Both<'_, Curve>) -> Vec<Found>` - The meetings of any two curves by their layouts: the pieces of the two that come within `NEAR_SAGS` sags of each other (found by a sweep of their boxes, not every pair), the starts they give settled onto both curves.
+- `struct Ride` - A CURVE LYING WHOLE ON ANOTHER: where on that other each of its laid places stands.
+- `impl Ride`
+  - `fn of(laid: &Laid, other: &Curve, holds: f64) -> Option<Ride>` - The ride of the curve laid as `laid` on `other`, or `None` where a laid place stands farther than `holds` from it.
+  - `fn beside(&self, own: &[Box2], other: &Beside<'_>) -> Vec<Run>` - For every laid piece, boxed as `own`, the run of pieces of the other curve it lies along: the piece under it and, both ways from there, the pieces whose boxes still meet its own.
+- `struct Beside` - The other curve of a [`Ride`] as it is laid: its pieces and their boxes.
+- `struct Run` - A run of neighbouring pieces of a layout of `count`: the piece `under`, `ahead` pieces after it and `back` before it, round through the seam of a closed curve.
+- `impl Run`
+  - `fn holds(&self, at: usize) -> bool` - Whether the piece `at` is one of the run.
 - `struct PiecePair` - A piece of each of two layouts.
 - `struct Params` - A parameter on each of two curves (or a share along each of two pieces).
 - `fn starts(pair: &PiecePair, near: f64) -> Vec<Params>` - Where two laid pieces cross and come near, as shares along each: the crossing first where they cross, then the ends of either within `near` of the other, nearest first.
@@ -644,9 +721,12 @@ The meetings of any other pair, laid out as points and settled from their starts
 - `struct Close` - An end of one piece near the other: how far it stands from it, and the shares along the two pieces there.
 - `fn close_end(p: Point2, other: &LaidPiece, end: EndShare) -> Close` - The end `p` against the piece `other`: its distance to the piece and the shares of the two.
 - `fn tangent_crossing(pair: &Both<'_, Curve>, at: Params) -> Point2` - The point where the tangent lines of the two curves at their points cross, or the middle of the two points where the tangents run parallel (a touch) or a tangent is undefined.
+- `fn near_from(curve: &Curve, target: Point2, from: f64) -> At` - The place of `curve` nearest `target` by the steps from its place at `from`: exact for a segment and an arc.
 - `fn settle(pair: &Both<'_, Curve>, start: Params) -> Option<Found>` - The start settled onto both curves: the crossing of their tangent lines brought back onto each by its nearest point, while the two points come closer.
-- `fn touch(pair: &Both<'_, Curve>, window: Span) -> Option<Found>` - A touch of the two curves within `window` of the first: the place of the first nearest the second, by golden section of the distance from the first to the second over the window; a meeting where the two come within the touch distance there.
-- `struct Probe` - What a reading of the distance from the first curve to the second reads besides it: the parameter of the second curve's nearest point and the middle of the two points.
+- `fn touch(pair: &Both<'_, Curve>, near: &PiecePair) -> Option<Found>` - A touch of the two curves within two near pieces of their layouts: the place of the first piece nearest the second curve about the second piece, by golden section of that distance over the first piece; a meeting where the two come within the touch distance there.
+- `struct Ends` - The distance from the first curve to the second read at the two ends of a piece of the first.
+- `fn touch_is_elsewhere(first: &Curve, beside: &LaidPiece, ends: &Ends) -> bool` - Whether the nearest place of a piece of `first` lies in a neighbour: the distance grows from its very start or falls to its very end, or both its ends stand nearest to the other curve past one end of the piece `beside` by more than the piece.
+- `struct Probe` - What a reading of the distance from the first curve to the second reads besides it: the parameter of the second curve's nearest point and the way from there to the point of the first.
 - `pub(super) fn self_crossings(curve: &Curve) -> Vec<Meeting>` - The crossings of a curve with itself: every two laid pieces that are not neighbours and come near give starts, each settled by Newton's steps on the two parameters with the exact speeds of the curve ([`Curve::velocity`]).
 - `fn settle_on_itself(curve: &Curve, start: Params) -> Option<Meeting>` - Newton's steps on two parameters of one curve until its points there are one, within `tol::SAME_POINT`; `None` where they do not settle or the two run along one tangent.
 
@@ -692,14 +772,17 @@ The place of a curve nearest a point, and the marked places a person snaps to: q
 - `const POLISH_LEAST: f64` - The step of the parameter below which polishing stops.
 - `enum Way` - How the steps toward a foot on a curve are taken.
 - `struct Seek` - Where the search for a foot starts and how it steps.
+- `struct Stretch` - A stretch of a curve between two even places: its chord, and how far its two places stand from the point sought.
 - `const ALONG_LOOKS: u32` - How many even places a curve is looked along for where it runs along a line.
 - `const GOLDEN_STEPS: usize` - How many golden sections narrow the place where a curve runs along a line: 40 shrink the bracket by 0.618^40, below 1e-8 of the spacing of the even places.
 - `const PAST_THE_LINE: f64` - How far past the ends of a line drawn by a curve the place the curve runs along it may stand, in lengths of the line: a tenth, so a line drawn a little short of the place it touches still counts.
 - `pub struct At` - A place on a curve: its parameter and the point there.
 - `impl Curve`
   - `pub fn nearest(&self, p: Point2) -> At` - The place of the curve nearest to `p`: exact for a line and a circle or arc; for an ellipse or a spline found among even places and polished by Newton steps on the derivative of the distance.
+  - `fn end_at(&self, p: Point2) -> Option<f64>` - The parameter of the end of an open curve standing at `p` to the last bit: no place is nearer.
+  - `pub fn nearest_within(&self, p: Point2, within: Length) -> Option<At>` - THE PLACE OF THE CURVE NEAREST `p`, where it stands within `within` of it; `None` where the curve is farther off.
   - `fn nearest_sampled(&self, p: Point2) -> f64` - The nearest of even places along the curve, polished.
-  - `fn near_places(&self) -> Vec<f64>` - The even places the search for the nearest place starts from: for a spline [`NEAR_LOOKS`] in every span between its knots, however short its run of the parameter, and at least [`NEAR_LOOKS_LEAST`] over the whole; for an ellipse [`NEAR_LOOKS_LEAST`] evenly.
+  - `fn stretches_near(&self, p: Point2) -> Vec<Stretch>` - The stretches between even places the search for the place nearest `p` starts from: for a spline [`NEAR_LOOKS`] in every span between its knots that may hold it ([`crate::BSpline::spans_near`]), however short its run of the parameter, and as many more as give the whole spline [`NEAR_LOOKS_LEAST`]; for an ellipse [`NEAR_LOOKS_LEAST`] evenly.
   - `fn lean(&self, p: Point2, t: f64) -> f64` - How far the way from the curve at `t` to `p` leans along the curve: 0 where it stands square to it.
   - `pub(crate) fn polish(&self, p: Point2, start: f64) -> f64` - The parameter near `start` where the curve is nearest to `p`, by Newton steps on the derivative of the squared distance, held on the curve (round past the seam of a closed one: a point 0.001 of the way before the start of a closed spline, held at the end, was answered 0.025 mm off).
   - `pub(crate) fn foot(&self, p: Point2, start: f64) -> f64` - The parameter near `start` where the distance to `p` stops changing along the curve: its nearest place there, or, where `p` stands past the centre of the bend there (the offset of a bend tighter than its distance), the place `start` itself, whose normal `p` stands on.
@@ -890,8 +973,9 @@ The bodies of the curve methods declared in `shapes.rs`, and the derivatives and
   - `pub fn velocity(&self, t: f64) -> Vec2` - The derivative of the point by the parameter at `t`: the way the curve runs there, as fast as it runs per unit of its parameter.
   - `pub fn acceleration(&self, t: f64) -> Vec2` - The second derivative of the point by the parameter at `t`.
   - `pub fn held(&self, t: f64) -> f64` - The parameter held on the curve: wrapped round a closed curve, clamped to the range of an open one.
-  - `pub(crate) fn places(&self, sag: Length) -> Vec<f64>` - The parameters the curve is laid at, from the start of its range to the end, no piece straying from it by more than `sag` (never finer than [`tol::SAG_MIN`]): a line its two ends; any other curve laid in even pieces and each halved until its chord lies within the sag at a quarter, a half and three quarters of it.
+  - `pub(crate) fn places(&self, sag: Length) -> Vec<f64>` - The parameters the curve is laid at, from the start of its range to the end, no piece straying from it by more than `sag` (never finer than [`tol::SAG_MIN`]): a line its two ends; any other curve laid in even pieces (a spline in even pieces of every span between its knots, however short its run of the parameter) and each halved until its chord lies within the sag at a quarter, a half and three quarters of it.
   - `fn laid_places(&self, sag: Length) -> Vec<LaidPlace>` - The places of [`Curve::places`], each with the point there, worked out as `at` works it out.
+  - `pub(crate) fn knot_spans(&self) -> Vec<Span>` - The runs of the parameter the curve is one polynomial or one conic over: the spans between the knots of a spline, the whole range of any other curve.
   - `fn refine(&self, laying: Laying, sag: f64, depth: u32, out: &mut Vec<LaidPlace>)` - The end of a laid piece pushed, after the places that split it until it lies within `sag`.
 - `impl Sweep`
   - `pub fn radians(self) -> f64` - The sweep in radians, signed: a whole turn for [`Sweep::Whole`].

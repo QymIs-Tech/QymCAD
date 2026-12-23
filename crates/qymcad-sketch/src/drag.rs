@@ -1,13 +1,10 @@
 //! The geometry of the open sketch dragged with nothing in hand: a press on a point and a drag moves the point, a press
-//! on a curve that is selected moves everything selected, a press on a curve not selected takes nothing and the drag
-//! moves the sheet,
-//! a press on a text or a note moves it, a press on the tangent handle of a spline picked turns the tangent of its
-//! node.
-//! The
-//! drag is laid in the document itself frame by frame through a gesture of the session
-//! ([`qymcad_tool::PreviewKind::Gesture`]), so the solver carries what is tied to the points dragged as the pointer
-//! moves: a free point follows the pointer, a point its constraints hold moves as far as they let it. The release
-//! writes one undo step; Esc during the drag gives everything back.
+//! on a curve that is selected, or on a point all the curves of which are, moves everything selected, a press on a
+//! curve not selected takes nothing and the drag moves the sheet, a press on a text or a note moves it, a press on the
+//! tangent handle of a spline picked turns the tangent of its node. The drag is laid in the document itself frame by
+//! frame through a gesture of the session ([`qymcad_tool::PreviewKind::Gesture`]), so the solver carries what is tied
+//! to the points dragged as the pointer moves: a free point follows the pointer, a point its constraints hold moves as
+//! far as they let it. The release writes one undo step; Esc during the drag gives everything back.
 //!
 //! What a press takes is what was pressed on, read once at the press: the viewport decides a press is a drag once the
 //! pointer has gone 6 px from it, and a point is taken within 8 px. Looked for under the pointer at that moment, the
@@ -28,6 +25,7 @@
 //! The one job owned here: the drag tool of the sketch, its spec, hooks and contract, and the press of the view that
 //! takes it.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use qymcad_doc::{
@@ -146,18 +144,41 @@ fn selected(values: &[SlotValue], curve: Id<EntityRec>) -> bool {
     })
 }
 
+/// Whether `point` goes with everything selected: two curves or more are selected, and every curve standing on the
+/// point is one of them. A line selected alone is stretched by its end, and so is a corner one side of which stays.
+/// Reported behaviour: a drawing of 1040 curves selected whole and dragged by a place where two of them meet was torn
+/// there, the one point led away from the rest.
+fn goes_with_selection(sketch: &SketchRec, point: Id<SketchPointRec>, selection: &[SlotValue]) -> bool {
+    let curves: HashSet<Id<EntityRec>> = selection
+        .iter()
+        .filter_map(|value| match value {
+            SlotValue::Item(Picked { item: ItemRef::Record(AnyId::Entity(curve)), sub: _ }) => Some(*curve),
+            SlotValue::Item(_)
+            | SlotValue::Sheet(_)
+            | SlotValue::Plane(_)
+            | SlotValue::Axis(_)
+            | SlotValue::Space(_) => None,
+        })
+        .collect();
+    let mut standing = sketch.entities.iter().filter(|entity| entity.kind.points().contains(&point)).peekable();
+    curves.len() > 1 && standing.peek().is_some() && standing.all(|entity| curves.contains(&entity.id))
+}
+
 /// The points a press on `hit` drags, before the held ones are left out, and where the press took them: a point by
-/// itself; a curve selected, with everything selected. `None` for a press on anything else, a curve not selected
+/// itself, or with everything selected when it goes with it ([`goes_with_selection`]); a curve selected, with
+/// everything selected. `None` for a press on anything else, a curve not selected
 /// among them: the released drag moved the selected geometry whole and nothing else, a press on a curve not selected
 /// panned the sheet.
 fn pressed_points(sketch: &SketchRec, hit: SketchHit, selection: &[SlotValue]) -> Option<Grip> {
+    let all = || selection.iter().flat_map(|value| value_points(sketch, value)).collect();
     match hit {
         SketchHit::Point(point) if draggable_alone(sketch, point) => {
-            Some(Grip { points: vec![point], press: sketch.points.get(point)?.at })
+            let points = if goes_with_selection(sketch, point, selection) { all() } else { vec![point] };
+            Some(Grip { points, press: sketch.points.get(point)?.at })
         }
         // a line pressed at its middle is pressed on the line
         SketchHit::Curve { curve, at } | SketchHit::Midpoint { line: curve, at } if selected(selection, curve) => {
-            Some(Grip { points: selection.iter().flat_map(|value| value_points(sketch, value)).collect(), press: at })
+            Some(Grip { points: all(), press: at })
         }
         SketchHit::Curve { .. }
         | SketchHit::Midpoint { .. }
@@ -238,11 +259,11 @@ fn rim_of(sketch: &SketchRec, curve: Id<EntityRec>) -> Option<Rim> {
     Some(Rim { arc: curve, centre: arc.centre, start: arc.start, end: arc.end, way })
 }
 
-/// Whether the centre of an arc is bound: held still itself ([`qymcad_ops::holds_still`]), or tied by a constraint
+/// Whether the centre of an arc is bound: held still itself ([`qymcad_ops::held_points`]), or tied by a constraint
 /// (made one with the origin, laid on an axis, sized from another point). Only a free centre goes to the centre of the
 /// circle through the arc's ends and the pointer; a bound one would refuse every frame.
 fn centre_held(sketch: &SketchRec, centre: Id<SketchPointRec>) -> bool {
-    qymcad_ops::holds_still(sketch, centre) || sketch.constraints.iter().any(|c| c.kind.ties_point(centre))
+    qymcad_ops::held_points(sketch).contains(&centre) || sketch.constraints.iter().any(|c| c.kind.ties_point(centre))
 }
 
 /// The arc the tool sizes, once a drag of its curve has begun: the grip holds the arc alone, no point.
@@ -460,12 +481,9 @@ impl Drag {
         let Some(grip) = pressed_points(sketch, hit, state.values(&GRIP)) else {
             return HitAnswer::Refuse(common::pick_not_taken());
         };
-        let mut points: Vec<Id<SketchPointRec>> = Vec::new();
-        for point in grip.points {
-            if movable(sketch, point) && !points.contains(&point) {
-                points.push(point);
-            }
-        }
+        let mut seen: HashSet<Id<SketchPointRec>> = HashSet::new();
+        let points: Vec<Id<SketchPointRec>> =
+            grip.points.into_iter().filter(|point| seen.insert(*point) && movable(sketch, *point)).collect();
         let Some(from) = points.first().and_then(|first| sketch.points.get(*first)).map(|p| p.at) else {
             return HitAnswer::Refuse(said(Phrase::new(key!("sk-move-held"))));
         };

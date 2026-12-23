@@ -4,8 +4,8 @@
 
 use qymcad_doc::{
     AnyId, BodyRef, ComponentRec, DocView, Edit, ExternalSource, FeatureKind, FrameShift, Id, NameKind, NameMove, Node,
-    NodePlace, NodeState, Record, Refusal, SketchFrame, SketchPlane, SketchPointRec, SketchRec, Store, StoreEdit,
-    TopoMap, TopoRef,
+    NodePlace, NodeState, Record, Refusal, RememberedRegions, SketchFrame, SketchPlane, SketchPointRec, SketchRec,
+    Store, StoreEdit, TopoMap, TopoRef,
 };
 use qymcad_math::{Angle, Point2, SeatRule};
 
@@ -105,6 +105,7 @@ pub(super) fn create(edit: &mut Edit<'_>, ctx: &ApplyCtx<'_>, op: &NewSketch) ->
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: RememberedRegions::default(),
     };
     edit.sketches().insert(sketch)?;
     let mut made = vec![AnyId::Sketch(id)];

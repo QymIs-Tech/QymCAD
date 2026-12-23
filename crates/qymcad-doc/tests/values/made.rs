@@ -152,6 +152,7 @@ fn build_sketch(edit: &mut Edit<'_>, part: Id<ComponentRec>) -> Result<Vec<Repre
         projections: Store::default(),
         offsets: Store::default(),
         contours: Store::default(),
+        remembered: qymcad_doc::RememberedRegions::default(),
     };
     fill(&mut record.points, points)?;
     fill(&mut record.constraints, vec![aligned, across, up])?;
